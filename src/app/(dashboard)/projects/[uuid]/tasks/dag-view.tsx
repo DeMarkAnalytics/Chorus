@@ -13,6 +13,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useTranslations } from "next-intl";
+import { isHiddenTaskLink } from "@/lib/task-links";
 import { useSearchParams } from "next/navigation";
 import { Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -61,7 +62,9 @@ export function DagView({ projectUuid, onTaskSelect, refreshKey }: DagViewProps)
     );
 
     let filteredNodes = data.nodes;
-    let filteredEdgeData = data.edges;
+    // The graph draws only this project's tasks, so a hidden link has no node to connect to.
+    const visibleEdges = data.edges.flatMap((e) => (isHiddenTaskLink(e) ? [] : [e]));
+    let filteredEdgeData = visibleEdges;
 
     // Filter by the task scope if set
     if (scopeFilter) {
@@ -70,7 +73,7 @@ export function DagView({ projectUuid, onTaskSelect, refreshKey }: DagViewProps)
         linkedTaskUuids.has(n.uuid)
       );
       const visibleNodeIds = new Set(filteredNodes.map((n) => n.uuid));
-      filteredEdgeData = data.edges.filter(
+      filteredEdgeData = visibleEdges.filter(
         (e) => visibleNodeIds.has(e.from) && visibleNodeIds.has(e.to)
       );
     }

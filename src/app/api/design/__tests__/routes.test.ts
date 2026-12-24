@@ -105,12 +105,12 @@ describe("credential routes", () => {
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 
-  it("only a design admin may list or revoke another actor's token", async () => {
+  it("only a workspace admin may list or revoke another person's token", async () => {
     await enable();
     as({ ...regular, workspaceAdmin: true });
     await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx);
     const other = "/api/design/credentials/fake?actorType=user&actorUuid=user-1";
-    for (const auth of [agent, projectAdmin]) {
+    for (const auth of [agent, designAdmin, projectAdmin]) {
       as(auth);
       expect((await deleteCredential(req(other, "DELETE"), ctx)).status).toBe(403);
       expect((await getCredential(req("/api/design/credentials/fake?actors=all"), ctx)).status).toBe(403);
@@ -122,6 +122,20 @@ describe("credential routes", () => {
     expect(JSON.parse(list).data.credentials).toHaveLength(1);
     expect((await deleteCredential(req("/api/design/credentials/fake?actorType=user", "DELETE"), ctx)).status).toBe(422);
     expect((await deleteCredential(req(other, "DELETE"), ctx)).status).toBe(200);
+    expect(memoryPrisma.designCredential.all()).toEqual([]);
+  });
+
+  it("lets a user revoke the token of their own agent by naming it", async () => {
+    await enable();
+    as(designAdmin);
+    await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx);
+    memoryPrisma.agent.seed({ uuid: "agent-1", companyUuid: company, name: "A", ownerUuid: "user-1" });
+    const named = "/api/design/credentials/fake?actorType=agent&actorUuid=agent-1";
+    as(projectAdmin);
+    expect((await deleteCredential(req(named, "DELETE"), ctx)).status).toBe(403);
+    expect(memoryPrisma.designCredential.all()).toHaveLength(1);
+    as(regular);
+    expect((await deleteCredential(req(named, "DELETE"), ctx)).status).toBe(200);
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 

@@ -296,11 +296,13 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
     const managed = await idea(lead);
     await expect(service.delegateIdeaTeamProduct(developer, managed.uuid, product.actorUuid)).rejects.toThrow("current assignee");
     await expect(service.delegateIdeaTeamProduct(lead, managed.uuid, developer.actorUuid)).rejects.toThrow("eligible product member");
+    await db.agent.update({ where: { uuid: product.actorUuid }, data: { name: "Bot [QA]" } });
     const context = await service.delegateIdeaTeamProduct(lead, managed.uuid, product.actorUuid);
     expect(context.routing?.productAgentUuid).toBe(product.actorUuid);
     expect(await service.isIdeaTeamProductDelegate(owner.companyUuid, managed.uuid, product.actorUuid)).toBe(true);
     expect(await proposals.checkIdeasAssignee(owner.companyUuid, [managed.uuid], product.actorUuid, "agent")).toMatchObject({ valid: true });
     expect(await db.comment.count({ where: { targetUuid: managed.uuid, content: { contains: `agent:${product.actorUuid}` } } })).toBe(1);
+    await vi.waitFor(async () => expect(await db.mention.count({ where: { mentionedUuid: product.actorUuid } })).toBe(1));
     await elaboration.startElaboration({ companyUuid: owner.companyUuid, ideaUuid: managed.uuid, actorUuid: product.actorUuid, actorType: "agent", depth: "minimal",
       questions: [{ id: "q1", text: "Scope?", category: "scope", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }] });
     await db.idea.update({ where: { uuid: managed.uuid }, data: { assigneeUuid: developer.actorUuid, assignedAt: new Date(Date.now() + 120_000) } });

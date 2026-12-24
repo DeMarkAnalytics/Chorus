@@ -24,6 +24,7 @@ import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
   hasNonEmptyAcceptanceCriteria,
   normalizeAcceptanceCriteria,
+  storedDraftCriteria,
 } from "@/lib/acceptance-criteria";
 
 type ExtendedTransactionClient = Omit<
@@ -31,22 +32,71 @@ type ExtendedTransactionClient = Omit<
   "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends"
 >;
 
-// ===== UUID Helper Functions =====
+// ===== Draft Helper Functions =====
 
-// Ensure DocumentDraft has a UUID
-export function ensureDocumentDraftUuid(draft: Omit<DocumentDraft, "uuid"> & { uuid?: string }): DocumentDraft {
+// Records, so that a field added to a draft type has to be listed here too.
+const DOCUMENT_DRAFT_FIELDS: Record<keyof Omit<DocumentDraft, "uuid">, true> = { type: true, title: true, content: true };
+const TASK_DRAFT_FIELDS: Record<keyof Omit<TaskDraft, "uuid">, true> = {
+  title: true, description: true, storyPoints: true, priority: true, isDeploy: true,
+  acceptanceCriteria: true, acceptanceCriteriaItems: true, dependsOnDraftUuids: true, kind: true,
+};
+
+// Drops the UUID and unknown keys. An undefined value is kept and clears the stored one; server actions and MCP never deliver one.
+function pickFields<T extends object>(input: T, fields: Record<string, true>) {
+  return Object.fromEntries(Object.entries(input).filter(([key]) => Object.hasOwn(fields, key))) as Omit<T, "uuid">;
+}
+
+const isRecord = (item: unknown): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item);
+const isCriterion = (item: unknown) => isRecord(item) && (item.required == null || typeof item.required === "boolean");
+
+// REST and the server actions pass drafts on unparsed.
+function assertDraftList(field: string, value: unknown, isItem: (item: unknown) => boolean, items: string) {
+  if (value === undefined || value === null || (Array.isArray(value) && value.every(isItem))) return;
+  throw new ApiError("VALIDATION_ERROR", `${field} must be an array of ${items}`, 422);
+}
+
+// The known fields of a task draft. A repeated dependency is kept once, because approval stores each pair only once.
+function pickTaskDraftFields<T extends Partial<TaskDraftInput>>(input: T) {
+  assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, isCriterion, "objects with a description and an optional boolean required");
+  assertDraftList("dependsOnDraftUuids", input.dependsOnDraftUuids, (item) => typeof item === "string", "strings");
+  const fields = pickFields(input, TASK_DRAFT_FIELDS);
+  if (input.dependsOnDraftUuids) return { ...fields, dependsOnDraftUuids: [...new Set(input.dependsOnDraftUuids)] };
+  return fields;
+}
+
+// Criteria can be unchecked JSON, and the criteria helpers throw on a description that is not a string.
+function criteriaWithText({ acceptanceCriteriaItems: items }: Pick<TaskDraft, "acceptanceCriteriaItems">) {
+  return Array.isArray(items) ? items.filter((item) => typeof item?.description === "string") : [];
+}
+
+// Only strings: other values can differ here and be equal once they are stored as JSON.
+function draftUuid(uuid: unknown): string {
+  if (!uuid) return randomUUID();
+  if (typeof uuid !== "string") throw new ApiError("VALIDATION_ERROR", "Draft UUIDs must be strings", 422);
+  return uuid;
+}
+
+// The known fields of a DocumentDraft, with a UUID
+export function ensureDocumentDraftUuid(draft: DocumentDraftInput): DocumentDraft {
   return {
-    ...draft,
-    uuid: draft.uuid || randomUUID(),
+    ...pickFields(draft, DOCUMENT_DRAFT_FIELDS),
+    uuid: draftUuid(draft.uuid),
   };
 }
 
-// Ensure TaskDraft has a UUID
-export function ensureTaskDraftUuid(draft: Omit<TaskDraft, "uuid"> & { uuid?: string }): TaskDraft {
+// The known fields of a TaskDraft, with a UUID
+export function ensureTaskDraftUuid(draft: TaskDraftInput): TaskDraft {
   return {
-    ...draft,
-    uuid: draft.uuid || randomUUID(),
+    ...pickTaskDraftFields(draft),
+    acceptanceCriteriaItems: draft.acceptanceCriteriaItems?.map(({ description, required }) => ({ description, required })),
+    uuid: draftUuid(draft.uuid),
   };
+}
+
+function assertUniqueDraftUuids(drafts: Array<{ uuid: string }> = []) {
+  if (new Set(drafts.map((draft) => draft.uuid)).size !== drafts.length) {
+    throw new ApiError("VALIDATION_ERROR", "Draft UUIDs must be unique within a proposal", 422);
+  }
 }
 
 // ===== Type Definitions =====
@@ -425,9 +475,9 @@ export async function validateProposal(
     }
   }
 
-  // E-AC: Every task draft must have structured acceptance criteria items
+  // E-AC: Every task draft must have a structured acceptance criterion with text
   for (const draft of taskDrafts) {
-    if (!draft.acceptanceCriteriaItems || draft.acceptanceCriteriaItems.length === 0) {
+    if (!hasNonEmptyAcceptanceCriteria(criteriaWithText(draft))) {
       issues.push({
         id: "E-AC",
         level: "error",
@@ -844,8 +894,12 @@ export async function createProposal(
   }
 
   // Ensure all drafts have UUIDs (frontend may still pass drafts at creation time)
+  assertDraftList("documentDrafts", params.documentDrafts, isRecord, "objects");
+  assertDraftList("taskDrafts", params.taskDrafts, isRecord, "objects");
   const documentDraftsWithUuids = params.documentDrafts?.map(ensureDocumentDraftUuid);
   const taskDraftsWithUuids = params.taskDrafts?.map(ensureTaskDraftUuid);
+  assertUniqueDraftUuids(documentDraftsWithUuids);
+  assertUniqueDraftUuids(taskDraftsWithUuids);
 
   const proposal = await prisma.proposal.create({
     data: {
@@ -989,6 +1043,7 @@ export async function approveProposal(
 
     const documentDrafts = updated.documentDrafts as DocumentDraft[] | null;
     const taskDrafts = updated.taskDrafts as TaskDraft[] | null;
+    assertUniqueDraftUuids(taskDrafts ?? []);
 
     const matTasks: NonNullable<ApprovalResult["materializedTasks"]> = [];
     const matDocs: Array<{ draftUuid: string; documentUuid: string; title: string }> = [];
@@ -1016,10 +1071,10 @@ export async function approveProposal(
     // 3. Batch create tasks (1 SQL)
     if (taskDrafts && taskDrafts.length > 0) {
       // Validate AC items before materializing — every draft with AC must have
-      // at least one non-blank criterion (shared helper = single source of truth).
+      // at least one non-blank criterion. Only a missing or empty list counts as no AC.
       for (const draft of taskDrafts) {
-        if (draft.acceptanceCriteriaItems && draft.acceptanceCriteriaItems.length > 0
-          && !hasNonEmptyAcceptanceCriteria(draft.acceptanceCriteriaItems)) {
+        const items: unknown = draft.acceptanceCriteriaItems ?? [];
+        if (!(Array.isArray(items) && items.length === 0) && !hasNonEmptyAcceptanceCriteria(criteriaWithText(draft))) {
           throw new Error(
             `Task draft "${draft.title}": acceptanceCriteriaItems has no non-empty description`
           );
@@ -1058,7 +1113,8 @@ export async function approveProposal(
         if (draft.dependsOnDraftUuids && draft.dependsOnDraftUuids.length > 0) {
           const taskUuid = draftToTaskUuidMap.get(draft.uuid);
           if (!taskUuid) continue;
-          for (const depDraftUuid of draft.dependsOnDraftUuids) {
+          // Proposals stored earlier can still repeat a dependency.
+          for (const depDraftUuid of new Set(draft.dependsOnDraftUuids)) {
             const depTaskUuid = draftToTaskUuidMap.get(depDraftUuid);
             if (!depTaskUuid) continue;
             allDeps.push({ taskUuid, dependsOnUuid: depTaskUuid });
@@ -1074,7 +1130,7 @@ export async function approveProposal(
       for (const draft of taskDrafts) {
         const taskUuid = draftToTaskUuidMap.get(draft.uuid);
         if (!taskUuid) continue;
-        const normalized = normalizeAcceptanceCriteria(draft.acceptanceCriteriaItems);
+        const normalized = normalizeAcceptanceCriteria(storedDraftCriteria(draft.acceptanceCriteriaItems));
         normalized.forEach((item, i) => {
           allAC.push({ taskUuid, description: item.description, required: item.required, sortOrder: i });
         });
@@ -1431,7 +1487,7 @@ async function withLockedDraftProposal<T>(
 export async function addDocumentDraft(
   proposalUuid: string,
   companyUuid: string,
-  draft: Omit<DocumentDraft, "uuid"> & { uuid?: string }
+  draft: DocumentDraftInput
 ): Promise<ProposalResponse> {
   const { updated, projectUuid } = await withLockedDraftProposal(
     proposalUuid,
@@ -1440,6 +1496,7 @@ export async function addDocumentDraft(
       const existingDrafts = (proposal.documentDrafts as unknown as DocumentDraft[]) || [];
       const newDraft = ensureDocumentDraftUuid(draft);
       const updatedDrafts = [...existingDrafts, newDraft];
+      assertUniqueDraftUuids(updatedDrafts);
       const updated = await tx.proposal.update({
         where: { uuid: proposalUuid },
         data: {
@@ -1461,7 +1518,7 @@ export async function addDocumentDraft(
 export async function addTaskDraft(
   proposalUuid: string,
   companyUuid: string,
-  draft: Omit<TaskDraft, "uuid"> & { uuid?: string }
+  draft: TaskDraftInput
 ): Promise<ProposalResponse> {
   const { updated, projectUuid } = await withLockedDraftProposal(
     proposalUuid,
@@ -1469,16 +1526,15 @@ export async function addTaskDraft(
     async (tx, proposal) => {
       // Acceptance criteria are mandatory on creation: a task draft must carry at
       // least one criterion with a non-blank description.
-      if (!hasNonEmptyAcceptanceCriteria(draft.acceptanceCriteriaItems)) {
+      const newDraft = ensureTaskDraftUuid(draft);
+      newDraft.acceptanceCriteriaItems = normalizeAcceptanceCriteria(criteriaWithText(newDraft));
+      if (newDraft.acceptanceCriteriaItems.length === 0) {
         throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
       }
 
       const existingDrafts = (proposal.taskDrafts as unknown as TaskDraft[]) || [];
-      const newDraft = ensureTaskDraftUuid({
-        ...draft,
-        acceptanceCriteriaItems: normalizeAcceptanceCriteria(draft.acceptanceCriteriaItems),
-      });
       const updatedDrafts = [...existingDrafts, newDraft];
+      assertUniqueDraftUuids(updatedDrafts);
       const updated = await tx.proposal.update({
         where: { uuid: proposalUuid },
         data: {
@@ -1514,7 +1570,7 @@ export async function updateDocumentDraft(
         throw new Error("Document draft not found");
       }
 
-      existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...updates };
+      existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...pickFields(updates, DOCUMENT_DRAFT_FIELDS) };
       const updated = await tx.proposal.update({
         where: { uuid: proposalUuid },
         data: {
@@ -1553,12 +1609,12 @@ export async function updateTaskDraft(
       // Partial-update semantics for acceptance criteria: if the caller supplied the
       // field (including an explicit empty array), it must be non-empty — the field
       // cannot be used to clear AC. If the caller omitted it, existing AC are kept.
-      const appliedUpdates = { ...updates };
+      const appliedUpdates = pickTaskDraftFields(updates);
       if ("acceptanceCriteriaItems" in updates) {
-        if (!hasNonEmptyAcceptanceCriteria(updates.acceptanceCriteriaItems)) {
+        appliedUpdates.acceptanceCriteriaItems = normalizeAcceptanceCriteria(criteriaWithText(updates));
+        if (appliedUpdates.acceptanceCriteriaItems.length === 0) {
           throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
         }
-        appliedUpdates.acceptanceCriteriaItems = normalizeAcceptanceCriteria(updates.acceptanceCriteriaItems);
       }
 
       existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...appliedUpdates };

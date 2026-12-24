@@ -114,7 +114,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
     ? await filterRowsByProjectAccess(
         auth,
         (await Promise.all(
-          proposal.inputUuids.map((uuid: string) => getIdea(auth.companyUuid, uuid))
+          proposal.inputUuids.map((uuid: string) => getIdea(auth.companyUuid, uuid, auth))
         )).filter(Boolean) as NonNullable<Awaited<ReturnType<typeof getIdea>>>[],
         (idea) => idea.project?.uuid,
       )

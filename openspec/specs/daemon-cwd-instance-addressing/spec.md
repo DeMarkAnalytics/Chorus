@@ -128,6 +128,86 @@ On every instance-picker surface (the @-mention secondary picker, the task-assig
 - **WHEN** the assignment is saved
 - **THEN** that online instance MUST be auto-pinned and its `(host, cwd)` MUST be persisted with the assignment so a later autonomous wake can resolve it
 
+### Requirement: Only callers who may manage an agent SHALL see its instances or pin work to them
+
+The task and idea assign dialogs, and the idea wake-target preview, SHALL return an agent's connection ids, hosts and folders only to a user who may manage that agent (its owner or a workspace admin, or an allow-listed admin for an agent without an owner on an install without local accounts). For any other user they SHALL return none of these and SHALL say that the user cannot pin.
+
+An instance id sent by a client to assign or re-pin a task or an idea (server action, REST route or MCP tool) SHALL be accepted only when the instance belongs to the named agent and the caller may pin to that agent: a user who may manage it, or an agent that is that agent or has the same owner. Two missing owners SHALL NOT count as the same owner. A refused instance SHALL be answered exactly like an unknown one, before anything is written. On every one of these paths a project's fixed folder SHALL take precedence over a client-sent instance wherever it applies to the work (see the project-cwd-anchoring capability). A one-off folder for Start Development or Yolo SHALL be accepted only for the agent it was validated for.
+
+A folder in a mention (the `?cwd=…&host=…` suffix) SHALL be used only when the mention's author may pin to the mentioned agent by the same rule. This SHALL hold for mentions in comments, tasks and ideas, including edits that add a mention. Otherwise, or when the author's auth context is not available, the folder SHALL be ignored and the mention SHALL be delivered exactly like one without a folder: the Idea's own pin and the agent owner's fixed folder apply as usual. The stored text SHALL NOT change. An edit SHALL deliver only the mentions it adds, and text the server quotes in a generated comment (titles, names) SHALL NOT be read as a mention.
+
+#### Scenario: A user assigns another user's agent
+
+- **GIVEN** a user who may not manage agent G
+- **WHEN** the user selects G in the task or idea assign dialog
+- **THEN** no folder picker, connection id, host or folder MUST be shown or returned
+- **AND** the user MUST still be able to assign the work to G without a pin
+
+#### Scenario: A pin the caller may not set is refused
+
+- **GIVEN** a caller who may not pin to agent G
+- **WHEN** the caller assigns a task or an idea to G with one of G's instance ids
+- **THEN** the request MUST be refused with the same answer as for an unknown instance
+- **AND** the assignee MUST be unchanged and no activity MUST be recorded
+
+#### Scenario: The owner picks a folder as before
+
+- **GIVEN** the owner of agent G, which has two online instances
+- **WHEN** the owner selects G in the task or idea assign dialog
+- **THEN** the picker MUST list both instances and the chosen one MUST be saved with the assignment
+
+#### Scenario: A mention names a folder its author may not choose
+
+- **GIVEN** an author who may not pin to agent G
+- **WHEN** the author mentions G with a folder in a comment, or by editing a task or an idea
+- **THEN** G MUST receive the mention and start where a mention without a folder would start it
+
+#### Scenario: Someone else edits a text that already holds a mention
+
+- **GIVEN** a task or an idea whose text already mentions agent G with a folder
+- **WHEN** another person edits the text and adds a mention of someone else
+- **THEN** only the added mention MUST be delivered
+
+#### Scenario: An agent mentions an agent with the same owner
+
+- **GIVEN** two agents with the same owner
+- **WHEN** one mentions the other with a folder
+- **THEN** the mentioned agent MUST start in that folder
+
+### Requirement: Where assigned work runs SHALL be shown only to callers who may manage the agent
+
+Every answer that returns a task's or an idea's assignee, or a stored activity value, SHALL include the instance id, host and folder of an agent only for a caller who may see that agent's connections: a user who may manage it, the agent itself, or an agent with the same owner. This SHALL hold for server actions, REST routes and MCP tools, and also for the assignees of blockers (live and stored) and for the blocked assignees of an idea move.
+
+Any other caller SHALL get a pinned assignee as a plain assignment to its agent (`type: "agent"` with the agent's uuid), with the same name, avatar, time and assigner, and SHALL still be able to reassign the work when their project role allows it. In an activity value, the run target SHALL be left out: `instanceUuid`, `resolvedCwd*`, `resolvedRuntimeCwd`, `temporary*`, and `targetHost` and `targetCwd` in older rows; an `assigneeType` of `agent_instance` SHALL become `agent`. A stored run target that names several agents SHALL be shown only to a caller who may see all of them, and one that names no known agent SHALL be shown to nobody. A stored blocker that was pinned to an instance of a since-deleted agent SHALL keep the name of its assignee, without an id.
+
+The filter SHALL run when the data is read, and stored rows SHALL NOT change. A list SHALL check access once, not once per row. When the caller is not known, the plain form SHALL be returned. Folder text that an author typed into a comment, a task or an idea is not covered.
+
+#### Scenario: A project member reads work pinned by someone else
+
+- **GIVEN** a task and an idea pinned to an instance of agent G, and a project member who may not manage G
+- **WHEN** the member reads them, their lists or their activity
+- **THEN** the assignee MUST be G as a plain agent, and no instance id, host or folder MUST be returned
+- **AND** the member MUST still be able to reassign the work
+
+#### Scenario: A project member assigns the same agent again
+
+- **GIVEN** the same task and idea, and a caller who may not manage G
+- **WHEN** the caller assigns them to G again without choosing an instance
+- **THEN** the pin MUST stay as it was, including its host and folder
+- **AND** the answer MUST be the same as for work without a pin
+
+#### Scenario: The pin is dropped as before in every other case
+
+- **GIVEN** the same task and idea, and no fixed folder
+- **WHEN** a caller who may manage G assigns them to G again without choosing an instance, or any caller assigns them to another agent
+- **THEN** the pin MUST be cleared
+
+#### Scenario: The owner reads the same work
+
+- **GIVEN** the same task and idea
+- **WHEN** G's owner, a workspace admin, G itself or an agent with the same owner reads them
+- **THEN** the instance id, host and folder MUST be returned
+
 ### Requirement: The ad-hoc send flow SHALL let an owner pick an online instance
 
 The immediate ad-hoc "send now" flow SHALL let the owner pick which online `(host, cwd)` instance receives the instruction. The picker SHALL list ONLY online instances — an offline instance is never a live-send target and SHALL NOT be shown — preserving the existing behavior that an instruction to an offline origin is rejected. The send confirmation SHALL show the resolved instance — including its host when the host is needed to disambiguate — before the instruction is sent.

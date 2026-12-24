@@ -66,8 +66,11 @@ export interface NotificationCreateParams {
   sessionAnchorHint?: string | null;
   pinnedHost?: string | null;
   pinnedCwd?: string | null;
+  // The agent each folder was chosen for; the folder is used only for that recipient.
+  temporaryAgentUuid?: string | null;
   temporaryHost?: string | null;
   temporaryRuntimeCwd?: string | null;
+  resolvedCwdAgentUuid?: string | null;
   /** See WakeNotificationContext.resumeOwnSession. */
   resumeOwnSession?: boolean;
   resolvedCwdSource?: string | null;

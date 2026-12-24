@@ -23,6 +23,16 @@ vi.mock("@/services/task.service", () => mockTaskService);
 vi.mock("@/services/agent.service", () => mockAgentService);
 vi.mock("@/lib/prisma", () => mockPrisma);
 
+const mockRequirePinnableInstance = vi.hoisted(() => vi.fn());
+vi.mock("@/services/daemon-connection.service", () => ({
+  requirePinnableInstance: mockRequirePinnableInstance,
+}));
+
+const mockResolveProjectAgentCwdTarget = vi.hoisted(() => vi.fn());
+vi.mock("@/services/project-agent-cwd.service", () => ({
+  resolveProjectAgentCwdTarget: mockResolveProjectAgentCwdTarget,
+}));
+
 vi.mock("@/services/project.service", () => ({ projectExists: vi.fn() }));
 vi.mock("@/services/idea.service", () => ({}));
 vi.mock("@/services/document.service", () => ({}));
@@ -72,6 +82,7 @@ function registerWith(auth: AgentAuthContext) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockResolveProjectAgentCwdTarget.mockResolvedValue({ source: "unconfigured" });
   mockTaskService.getTaskByUuid.mockResolvedValue({
     uuid: taskUuid,
     projectUuid,
@@ -250,6 +261,33 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
     );
     const activityValue = mockTaskService.claimTaskWithAssignmentActivity.mock.calls[0][1].value;
     expect(activityValue).not.toHaveProperty("instanceUuid");
+  });
+
+  it("reads an empty instance as no pin", async () => {
+    registerWith(buildAuth());
+
+    await toolHandlers["chorus_pm_assign_task"]({ taskUuid, agentUuid: targetUuid, instanceUuid: "" });
+
+    const [claim, activity] = mockTaskService.claimTaskWithAssignmentActivity.mock.calls[0];
+    expect(claim).not.toHaveProperty("instanceUuid");
+    expect(activity.value).toMatchObject({ assigneeType: "agent", assigneeUuid: targetUuid });
+    expect(activity.value).not.toHaveProperty("instanceUuid");
+  });
+
+  it("checks the instance before any write", async () => {
+    registerWith(buildAuth());
+    mockRequirePinnableInstance.mockRejectedValueOnce(new Error("Agent instance not found"));
+
+    const res = await toolHandlers["chorus_pm_assign_task"]({ taskUuid, agentUuid: targetUuid, instanceUuid });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/Agent instance not found/);
+    expect(mockRequirePinnableInstance).toHaveBeenCalledWith(
+      expect.objectContaining({ actorUuid: callerUuid, ownerUuid: "owner-1" }),
+      targetUuid,
+      instanceUuid,
+    );
+    expect(mockTaskService.claimTaskWithAssignmentActivity).not.toHaveBeenCalled();
   });
 
   it("rejects with a tool error when the service rejects an unknown / foreign-company instance", async () => {

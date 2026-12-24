@@ -96,6 +96,7 @@ describe("GET /api/ideas/[uuid]/move/preview", () => {
       COMPANY_UUID,
       IDEA_UUID,
       TARGET_PROJECT_UUID,
+      expect.objectContaining({ actorUuid: USER_UUID }),
     );
   });
 
@@ -161,6 +162,7 @@ describe("GET /api/ideas/[uuid]/move/preview", () => {
       COMPANY_UUID,
       IDEA_UUID,
       TARGET_PROJECT_UUID,
+      expect.objectContaining({ actorUuid: USER_UUID }),
     );
   });
 

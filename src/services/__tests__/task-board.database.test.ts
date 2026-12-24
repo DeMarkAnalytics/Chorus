@@ -10,6 +10,7 @@ import {
   taskMatchesScope,
   toBoardScope,
 } from "@/app/(dashboard)/projects/[uuid]/tasks/task-scope-filter";
+import type { AuthContext } from "@/types/auth";
 import { getTask, listBoardTasks, listTasks } from "../task.service";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -17,6 +18,7 @@ vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 
 const project = { companyUuid: "company", projectUuid: "project" };
+const viewer: AuthContext = { type: "user", companyUuid: "company", actorUuid: "viewer" };
 const now = Date.parse("2026-12-22T12:00:00Z");
 const cutoff = now - 7 * 86_400_000;
 const oldCompletion = new Date(cutoff - 1);
@@ -74,7 +76,7 @@ describe("listBoardTasks with Prisma and an isolated database", () => {
 
   it("loads every active task and a newest-first Done window, including the cutoff and legacy rows", async () => {
     vi.spyOn(Date, "now").mockReturnValue(now);
-    const board = await listBoardTasks({ ...project, scope: null });
+    const board = await listBoardTasks({ ...project, viewer, scope: null });
 
     expect(board.doneVisibleDays).toBe(7);
     expect(board.hiddenDoneCount).toBe(3);
@@ -97,7 +99,7 @@ describe("listBoardTasks with Prisma and an isolated database", () => {
       ideaUuid: row.ideaUuid,
     }, scope));
     const visible = matching.filter((row) => (row.completedAt?.valueOf() ?? now) >= cutoff);
-    const board = await listBoardTasks({ ...project, scope: toBoardScope(scope) });
+    const board = await listBoardTasks({ ...project, viewer, scope: toBoardScope(scope) });
 
     expect(board.tasks.map((row) => row.uuid).sort()).toEqual(visible.map((row) => row.uuid).sort());
     expect(board.hiddenDoneCount).toBe(hiddenCount);
@@ -105,14 +107,14 @@ describe("listBoardTasks with Prisma and an isolated database", () => {
   });
 
   it("keeps an explicitly empty scope empty", async () => {
-    expect(await listBoardTasks({ ...project, scope: { proposalUuids: [], ideaUuid: null } }))
+    expect(await listBoardTasks({ ...project, viewer, scope: { proposalUuids: [], ideaUuid: null } }))
       .toEqual({ tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 });
   });
 
   it("shows every finished task and reports zero hidden with the window disabled", async () => {
     await db.project.update({ where: { uuid: project.projectUuid }, data: { doneVisibleDays: 0 } });
     try {
-      const board = await listBoardTasks({ ...project, scope: { proposalUuids: ["proposal"], ideaUuid: "idea" } });
+      const board = await listBoardTasks({ ...project, viewer, scope: { proposalUuids: ["proposal"], ideaUuid: "idea" } });
       expect(board.doneVisibleDays).toBe(0);
       expect(board.hiddenDoneCount).toBe(0);
       expect(board.tasks.filter((row) => ["done", "closed"].includes(row.status)).map((row) => row.uuid))
@@ -125,21 +127,21 @@ describe("listBoardTasks with Prisma and an isolated database", () => {
   it("keeps old finished tasks in list and detail, and shows a reopened task on the next board read", async () => {
     vi.spyOn(Date, "now").mockReturnValue(now);
     const scope = { proposalUuids: ["proposal"], ideaUuid: null };
-    const before = await listBoardTasks({ ...project, scope });
+    const before = await listBoardTasks({ ...project, viewer, scope });
     expect(before.tasks.some((row) => row.uuid === "old-proposal")).toBe(false);
     expect(before.hiddenDoneCount).toBe(1);
-    const list = await listTasks({ ...project, skip: 0, take: 1000, proposalUuids: ["proposal"] });
+    const list = await listTasks({ ...project, viewer, skip: 0, take: 1000, proposalUuids: ["proposal"] });
     expect(list.tasks.map((row) => row.uuid)).toContain("old-proposal");
-    expect(await getTask(project.companyUuid, "old-proposal")).toMatchObject({ status: "closed" });
+    expect(await getTask(project.companyUuid, "old-proposal", viewer)).toMatchObject({ status: "closed" });
 
     await db.task.update({ where: { uuid: "old-proposal" }, data: { status: "open", completedAt: null } });
-    const after = await listBoardTasks({ ...project, scope });
+    const after = await listBoardTasks({ ...project, viewer, scope });
     expect(after.tasks).toContainEqual(expect.objectContaining({ uuid: "old-proposal", status: "open" }));
     expect(after.hiddenDoneCount).toBe(0);
   });
 
   it("rejects reads for projects outside the company", async () => {
-    await expect(listBoardTasks({ ...project, companyUuid: "other-company", scope: null }))
+    await expect(listBoardTasks({ ...project, viewer, companyUuid: "other-company", scope: null }))
       .rejects.toMatchObject({ message: "Project not found" });
   });
 });

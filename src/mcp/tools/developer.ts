@@ -6,14 +6,17 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
 import * as taskService from "@/services/task.service";
+import { claimedTaskAnswer } from "@/mcp/tools/claimed-task-answer";
 import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
 import * as sessionService from "@/services/session.service";
 import { ApiError } from "@/lib/api-handler";
 import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
+import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 
@@ -57,45 +60,9 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         });
 
         // Fetch full task details with dependencies
-        const fullTask = await taskService.getTask(auth.companyUuid, task.uuid);
+        const fullTask = await taskService.getTask(auth.companyUuid, task.uuid, auth);
 
-        // Build compact response with only essential fields
-        const compact: Record<string, unknown> = {
-          uuid: fullTask?.uuid,
-          title: fullTask?.title,
-          description: fullTask?.description,
-          status: fullTask?.status,
-          acceptanceCriteriaItems: fullTask?.acceptanceCriteriaItems?.length
-            ? fullTask.acceptanceCriteriaItems
-            : undefined,
-          dependsOn: fullTask?.dependsOn?.length ? fullTask.dependsOn : undefined,
-          dependedBy: fullTask?.dependedBy?.length ? fullTask.dependedBy : undefined,
-        };
-
-        // Build blocking hints
-        const hints: string[] = [];
-        if (fullTask?.dependsOn?.length) {
-          const unresolved = fullTask.dependsOn.filter(
-            (d) => d.status !== "done" && d.status !== "closed"
-          );
-          if (unresolved.length > 0) {
-            const names = unresolved.map((d) => `"${d.title}" (${d.status})`).join(", ");
-            hints.push(`⚠ BLOCKED: This task depends on unfinished tasks: ${names}. They must be verified to done by an admin or human before you can proceed.`);
-          }
-        }
-        if (fullTask?.dependedBy?.length) {
-          const waiting = fullTask.dependedBy.filter(
-            (d) => d.status !== "done" && d.status !== "closed"
-          );
-          if (waiting.length > 0) {
-            const names = waiting.map((d) => `"${d.title}"`).join(", ");
-            hints.push(`IMPORTANT: Downstream tasks are waiting on this one: ${names}. After you finish, an admin or human must verify this task to done to unblock them.`);
-          }
-        }
-
-        if (hints.length > 0) {
-          compact._hints = hints;
-        }
+        const compact = claimedTaskAnswer(fullTask, { proceed: "you can proceed", finish: "After you finish" });
 
         return {
           content: [{ type: "text", text: JSON.stringify(compact, null, 2) }],
@@ -232,8 +199,8 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         criteria: zArray(z.object({
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           devStatus: z.enum(["passed", "failed"]).describe("Self-check result"),
-          devEvidence: z.string().optional().describe("Optional evidence/notes"),
-        })).describe("Criteria self-check results"),
+          devEvidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
+        }), MAX_CRITERIA_PER_WRITE).describe("Criteria self-check results"),
       }),
     },
     async ({ taskUuid, criteria }) => {
@@ -264,7 +231,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
         report: z.string().describe("Work report content"),
-        status: z.enum(["in_progress", "to_verify"]).optional().describe("Optional: update status at the same time"),
+        status: z.enum(["in_progress", "to_verify"]).optional().describe("Optional: update status at the same time. `in_progress` requires all dependencies resolved. The report is saved even if the change is refused."),
         sessionUuid: z.string().optional().describe("Session UUID (for sub-agent identification)"),
       }),
     },
@@ -292,14 +259,14 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         }
       }
 
-      // An open question round, or a task that moved meanwhile, refuses the status change, but the report is still recorded.
+      // An open question round, an unresolved dependency, or a task that moved meanwhile, refuses the status change, but the report is still recorded.
       let refused: ApiError | null = null;
       if (status && taskService.isValidTaskStatusTransition(task.status, status)) {
         try {
           await taskService.updateTask(
             task.uuid,
             { status },
-            { actorType: auth.type, actorUuid: auth.actorUuid },
+            { actorType: auth.type, actorUuid: auth.actorUuid, auth },
             task.status
           );
         } catch (error) {
@@ -316,6 +283,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         content: report,
         authorType: "agent",
         authorUuid: auth.actorUuid,
+        auth,
       });
 
       // Log activity
@@ -336,6 +304,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         const error = {
           code: refused.code, message: refused.message,
           ...(refused instanceof OpenQuestionRoundError && { roundUuid: refused.roundUuid }),
+          ...(refused instanceof UnresolvedDependenciesError && { blockers: refused.blockers }),
         };
         return {
           content: [{ type: "text", text: JSON.stringify({ error, reportSaved: true }) }],

@@ -41,6 +41,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
+import type { TaskLink } from "@/services/task.service";
 import {
   Lightbulb,
   ClipboardList,
@@ -180,8 +181,8 @@ interface TaskForPanel {
     assignedAt: string | null;
     assignedBy: { type: string; uuid: string; name: string } | null;
   } | null;
-  dependsOn?: { uuid: string; title: string; status: string }[];
-  dependedBy?: { uuid: string; title: string; status: string }[];
+  dependsOn?: TaskLink[];
+  dependedBy?: TaskLink[];
 }
 
 interface DocumentForPanel {
@@ -400,7 +401,13 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // request.
   useRealtimeEntityTypeEvent("idea", reloadGraph);
   useRealtimeEntityTypeEvent("proposal", reloadGraph);
-  useRealtimeEntityTypeEvent("task", reloadGraph);
+  // The open task panel gets its task from this host, so a change to a task reloads that one too.
+  // Without it, the panel's edit form would start from the task as it was before the last save.
+  const reloadTasks = useCallback(() => {
+    void reloadGraph();
+    setTaskReloadKey((key) => key + 1);
+  }, [reloadGraph]);
+  useRealtimeEntityTypeEvent("task", reloadTasks);
   useRealtimeEntityTypeEvent("document", reloadGraph);
 
   const toggleType = useCallback((type: NodeType) => {
@@ -781,7 +788,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   }, []);
 
   // Whenever selectedTaskUuid is set, fetch the task once (or refetch on
-  // UUID change or a refused reopen). Same pattern as the host's useEffect chain — keeps
+  // UUID change or a status refusal). Same pattern as the host's useEffect chain — keeps
   // TaskDetailPanel's `task` prop fresh without making it the fetcher.
   useEffect(() => {
     if (!selectedTaskUuid) {
@@ -957,7 +964,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           mode="overlay"
-          onReopenRefused={() => setTaskReloadKey((key) => key + 1)}
+          onStatusRefused={() => setTaskReloadKey((key) => key + 1)}
           onClose={() => {
             setSelectedTaskUuid(null);
             setSelectedTask(null);

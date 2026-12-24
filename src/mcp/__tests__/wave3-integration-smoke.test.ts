@@ -42,16 +42,12 @@ const mockProjectService = vi.hoisted(() => ({
 const mockTaskService = vi.hoisted(() => ({
   listTasks: vi.fn(),
   getUnblockedTasks: vi.fn(),
-  createTask: vi.fn(),
-  createProposalTaskBatch: vi.fn(),
+  createTaskBatch: vi.fn(),
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
-  checkDependenciesResolved: vi.fn(),
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
-  createAcceptanceCriteria: vi.fn(),
-  replaceAcceptanceCriteria: vi.fn(),
   TaskUpdateParams: {},
 }));
 
@@ -214,11 +210,7 @@ describe("Wave 3 — MCP tool surface convergence: integration smoke", () => {
   describe("Smoke #1 — chorus_create_tasks (Quick Task, no proposalUuid)", () => {
     it("creates a task with status 'open' and no proposal link", async () => {
       mockProjectService.projectExists.mockResolvedValue(true);
-      mockTaskService.createTask.mockResolvedValue({
-        uuid: "task-quick-1",
-        title: "Quick task",
-        status: "open",
-      });
+      mockTaskService.createTaskBatch.mockResolvedValue([{ uuid: "task-quick-1", title: "Quick task" }]);
 
       const { client } = await makeClient(ADMIN_AUTH);
       const result = await client.callTool({
@@ -234,13 +226,13 @@ describe("Wave 3 — MCP tool surface convergence: integration smoke", () => {
       const parsed = JSON.parse(content[0].text);
       expect(parsed.tasks).toHaveLength(1);
       expect(parsed.tasks[0].uuid).toBe("task-quick-1");
-      expect(mockTaskService.createTask).toHaveBeenCalledWith(
+      expect(mockTaskService.createTaskBatch).toHaveBeenCalledWith([
         expect.objectContaining({
           companyUuid: "company-1",
           projectUuid: "project-1",
           proposalUuid: null,
         }),
-      );
+      ]);
       expect(mockActivityService.createActivity).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "created",
@@ -257,7 +249,7 @@ describe("Wave 3 — MCP tool surface convergence: integration smoke", () => {
         uuid: "prop-1",
         projectUuid: "project-1",
       });
-      mockTaskService.createProposalTaskBatch.mockResolvedValue([{
+      mockTaskService.createTaskBatch.mockResolvedValue([{
         uuid: "task-linked-1",
         title: "Linked task",
         status: "open",
@@ -274,7 +266,7 @@ describe("Wave 3 — MCP tool surface convergence: integration smoke", () => {
       });
 
       expect(result.isError).toBeFalsy();
-      expect(mockTaskService.createProposalTaskBatch).toHaveBeenCalledWith([
+      expect(mockTaskService.createTaskBatch).toHaveBeenCalledWith([
         expect.objectContaining({ proposalUuid: "prop-1" }),
       ]);
       expect(mockActivityService.createActivity).toHaveBeenCalledWith(
@@ -432,7 +424,7 @@ describe("Wave 3 — MCP tool surface convergence: integration smoke", () => {
 
         // No state mutation: none of the deleted tools' would-be downstream
         // service calls fired.
-        expect(mockTaskService.createTask).not.toHaveBeenCalled();
+        expect(mockTaskService.createTaskBatch).not.toHaveBeenCalled();
         expect(mockTaskService.addTaskDependency).not.toHaveBeenCalled();
         expect(mockTaskService.removeTaskDependency).not.toHaveBeenCalled();
         expect(mockActivityService.createActivity).not.toHaveBeenCalled();

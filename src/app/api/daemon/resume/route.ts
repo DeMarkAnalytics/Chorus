@@ -15,16 +15,14 @@
 //
 // Entity-generic + connection-targeted (task / idea / proposal / document), so it
 // lives on the daemon surface keyed by connection + entity — NOT a Task-level
-// endpoint. Authorization reuses the shared reverse-control rule (connection
-// agent's owner OR task:admin); a connection absent within the caller's company →
-// 404 non-disclosure. NOT an MCP tool, NO new permission bit.
+// endpoint. Authorization is the shared `authorizeConnectionControl`; a connection
+// absent within the caller's company → 404 non-disclosure. NOT an MCP tool, NO new permission bit.
 
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { withErrorHandler } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
-import { getAuthContext, hasPermission } from "@/lib/auth";
-import type { AgentAuthContext, SuperAdminAuthContext } from "@/types/auth";
+import { getAuthContext } from "@/lib/auth";
 import {
   authorizeConnectionControl,
   dispatchControl,
@@ -68,15 +66,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
   const { connectionUuid, entityType, entityUuid, sessionId } = parsed.data;
 
-  const hasTaskAdmin =
-    (auth.type === "agent" || auth.type === "super_admin") &&
-    hasPermission(auth as AgentAuthContext | SuperAdminAuthContext, "task:admin");
-  const authz = await authorizeConnectionControl({
-    companyUuid: auth.companyUuid,
-    actorUuid: auth.actorUuid,
-    hasTaskAdmin,
-    connectionUuid,
-  });
+  const authz = await authorizeConnectionControl(auth, connectionUuid, "control");
   if (!authz.ok) {
     return authz.reason === "not_found"
       ? errors.notFound("Connection")

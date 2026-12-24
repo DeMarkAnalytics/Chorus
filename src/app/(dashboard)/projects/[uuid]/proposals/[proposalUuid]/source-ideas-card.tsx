@@ -33,7 +33,9 @@ export function SourceIdeasCard({
   currentUserUuid,
 }: SourceIdeasCardProps) {
   const t = useTranslations("proposals");
-  const [selectedIdea, setSelectedIdea] = useState<SourceIdea | null>(null);
+  const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
+  // Read from the list, so the panel shows an idea as it is after a save refreshed the page.
+  const selectedIdea = ideas.find((idea) => idea.uuid === selectedUuid);
 
   if (ideas.length === 0) {
     return null;
@@ -54,7 +56,7 @@ export function SourceIdeasCard({
           {ideas.map((idea) => (
             <button
               key={idea.uuid}
-              onClick={() => setSelectedIdea(idea)}
+              onClick={() => setSelectedUuid(idea.uuid)}
               className="flex w-full items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-left transition-colors hover:bg-[#EDE9E3] dark:hover:bg-[#2a2a2e]"
             >
               <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -73,7 +75,7 @@ export function SourceIdeasCard({
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           isUsedInProposal={true}
-          onClose={() => setSelectedIdea(null)}
+          onClose={() => setSelectedUuid(null)}
         />
       )}
     </>

@@ -1211,6 +1211,31 @@
       "area": "tasks",
       "action": "move"
     },
+    "ltanote01": {
+      "name": "NOTE Linked task without details, and Assign Task with the folder of the task's idea (Chorus#178)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "ltdL0000": {
+      "name": "Task Detail Panel — Dependencies with a linked task without details — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "ltdD0000": {
+      "name": "Task Detail Panel — Dependencies with a linked task without details — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "atiL0000": {
+      "name": "Dialog — Assign Task, working directory of the task's idea (states) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "atiD0000": {
+      "name": "Dialog — Assign Task, working directory of the task's idea (states) — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
     "schFoldLight000": {
       "name": "Chorus - Schedules (folded table, 768px) — Light",
       "area": "schedules",
@@ -1259,6 +1284,26 @@
     "schTabCronDark000": {
       "name": "Modal - Edit Schedule (Cron schedule tab) — Dark",
       "area": "schedules",
+      "action": "move"
+    },
+    "blockedStartLight": {
+      "name": "Dialog — Start blocked by dependencies (board and task panel) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedStartDark": {
+      "name": "Dialog — Start blocked by dependencies (board and task panel) — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedReopenLight": {
+      "name": "Pending — Reopen refused by dependencies — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedReopenDark": {
+      "name": "Pending — Reopen refused by dependencies — Dark",
+      "area": "tasks",
       "action": "move"
     }
   }

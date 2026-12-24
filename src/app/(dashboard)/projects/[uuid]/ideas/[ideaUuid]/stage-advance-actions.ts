@@ -92,7 +92,7 @@ export async function startDevelopmentAction(
       ideaUuid,
       actorUuid: auth.actorUuid,
       actorType: auth.type,
-      temporaryCwd,
+      temporaryCwd: temporary && temporaryCwd && { agentUuid: temporary.agentUuid, ...temporaryCwd },
     });
 
     // Revalidate the ideas page so the panel refreshes
@@ -151,8 +151,7 @@ function toYoloErrorCode(error: unknown): YoloRequestedErrorCode {
         return "instance_offline";
       case "FIXED_CWD_HOST_OFFLINE":
         return "fixed_cwd_host_offline";
-      // PRECONDITION_FAILED cannot occur for yolo_requested (the precondition
-      // only throws ASSIGNEE_NOT_AGENT), but keep the exhaustive fallthrough.
+      // A one-off folder chosen for another agent.
       case "PRECONDITION_FAILED":
         return "unknown";
     }
@@ -196,7 +195,7 @@ export async function yoloRequestedAction(
       ideaUuid,
       actorUuid: auth.actorUuid,
       actorType: auth.type,
-      temporaryCwd,
+      temporaryCwd: temporary && temporaryCwd && { agentUuid: temporary.agentUuid, ...temporaryCwd },
     });
 
     // Revalidate the ideas page so the panel refreshes

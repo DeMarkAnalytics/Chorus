@@ -15,7 +15,10 @@ import * as activityService from "@/services/activity.service";
 import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { zArray } from "./schema-utils";
+import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 
@@ -173,18 +176,18 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only verify Tasks in to_verify status, current status: ${task.status}` }], isError: true };
       }
 
-      // Check acceptance criteria gate
-      const gate = await taskService.checkAcceptanceCriteriaGate(auth.companyUuid, task.uuid);
-      if (!gate.allowed) {
-        return { content: [{ type: "text", text: `Cannot verify task: ${gate.reason}` }], isError: true };
+      let updated: taskService.TaskResponse;
+      try {
+        updated = await taskService.updateTask(
+          task.uuid,
+          { status: "done" },
+          { actorType: auth.type, actorUuid: auth.actorUuid },
+          task.status
+        );
+      } catch (error) {
+        if (!(error instanceof UnmetCriteriaError)) throw error;
+        return { content: [{ type: "text", text: `Cannot verify task: ${error.message}` }], isError: true };
       }
-
-      const updated = await taskService.updateTask(
-        task.uuid,
-        { status: "done" },
-        { actorType: auth.type, actorUuid: auth.actorUuid },
-        task.status
-      );
 
       await activityService.createActivity({
         companyUuid: auth.companyUuid,
@@ -225,43 +228,23 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only reopen Tasks in to_verify status, current status: ${task.status}` }], isError: true };
       }
 
-      // Check dependencies unless force is true
-      if (force !== true) {
-        const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid);
-        if (!depCheck.resolved) {
-          return {
-            content: [{
-              type: "text",
-              text: JSON.stringify({
-                error: "blocked_by_dependencies",
-                message: `Task is blocked by ${depCheck.blockers.length} unresolved dependency(ies). Use force=true to bypass.`,
-                blockers: depCheck.blockers,
-              }),
-            }],
-            isError: true,
-          };
-        }
-      }
-
-      const updated = await taskService.updateTask(
-        task.uuid,
-        { status: "in_progress" },
-        { actorType: auth.type, actorUuid: auth.actorUuid },
-        task.status
-      );
-
-      // Log force_status_change activity when force is used
-      if (force === true) {
-        await activityService.createActivity({
-          companyUuid: auth.companyUuid,
-          projectUuid: task.projectUuid,
-          targetType: "task",
-          targetUuid: task.uuid,
-          actorType: "agent",
-          actorUuid: auth.actorUuid,
-          action: "force_status_change",
-          value: { status: "in_progress", force: true },
-        });
+      let updated: taskService.TaskResponse;
+      try {
+        const start = force === true ? taskService.forceUpdateTask : taskService.updateTask;
+        updated = await start(task.uuid, { status: "in_progress" }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
+      } catch (error) {
+        if (!(error instanceof UnresolvedDependenciesError)) throw error;
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({
+              error: "blocked_by_dependencies",
+              message: `Task is blocked by ${error.blockers.length} unresolved dependency(ies). Use force=true to bypass.`,
+              blockers: error.blockers,
+            }),
+          }],
+          isError: true,
+        };
       }
 
       await activityService.createActivity({
@@ -293,8 +276,8 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         criteria: zArray(z.object({
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           status: z.enum(["passed", "failed"]).describe("Verification result"),
-          evidence: z.string().optional().describe("Optional evidence/notes"),
-        })).describe("Criteria verification results (batch)"),
+          evidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
+        }), MAX_CRITERIA_PER_WRITE).describe("Criteria verification results (batch)"),
       }),
     },
     async ({ taskUuid, criteria }) => {

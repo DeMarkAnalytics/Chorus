@@ -63,7 +63,7 @@ afterAll(() => stop?.());
 
 describe("a hidden finished task on a project with more than 1,000 tasks", () => {
   it("is in neither the list's rows nor the board", async () => {
-    const { tasks, total } = await listTasks({ companyUuid: world.companyUuid, projectUuid: world.projectUuid, skip: 0, take: LIST_ROWS });
+    const { tasks, total } = await listTasks({ companyUuid: world.companyUuid, projectUuid: world.projectUuid, skip: 0, take: LIST_ROWS, viewer: world.person });
     expect([tasks.length, total]).toEqual([LIST_ROWS, LIST_ROWS + 1]);
     expect(tasks.some((task) => task.uuid === hidden)).toBe(false);
     expect(await readBoard(world.person)).toEqual({ cards: [], hiddenDoneCount: LIST_ROWS + 1 });

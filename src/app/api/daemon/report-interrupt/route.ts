@@ -10,17 +10,15 @@
 //
 // Posture mirrors /api/daemon/execution-state and /api/daemon/control: any valid
 // auth context (notably the daemon's own agent API key) is accepted, NOT an MCP
-// tool, NO new permission bit. Authorization reuses the shared reverse-control rule
-// (owner of the connection's agent OR task:admin) so a caller can only report
-// against a connection it is allowed to control. A connection absent within the
-// caller's company → 404 non-disclosure.
+// tool, NO new permission bit. Authorization is the shared
+// `authorizeConnectionControl`, which here also allows the connection's own agent.
+// A connection absent within the caller's company → 404 non-disclosure.
 
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { withErrorHandler } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
-import { getAuthContext, hasPermission } from "@/lib/auth";
-import type { AgentAuthContext, SuperAdminAuthContext } from "@/types/auth";
+import { getAuthContext } from "@/lib/auth";
 import { authorizeConnectionControl, CONTROL_ENTITY_TYPES } from "@/services/daemon-control.service";
 import {
   INTERRUPT_REASONS,
@@ -56,15 +54,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
   const { connectionUuid, entityType, entityUuid, reason, sessionId } = parsed.data;
 
-  const hasTaskAdmin =
-    (auth.type === "agent" || auth.type === "super_admin") &&
-    hasPermission(auth as AgentAuthContext | SuperAdminAuthContext, "task:admin");
-  const authz = await authorizeConnectionControl({
-    companyUuid: auth.companyUuid,
-    actorUuid: auth.actorUuid,
-    hasTaskAdmin,
-    connectionUuid,
-  });
+  const authz = await authorizeConnectionControl(auth, connectionUuid, "report");
   if (!authz.ok) {
     return authz.reason === "not_found"
       ? errors.notFound("Connection")

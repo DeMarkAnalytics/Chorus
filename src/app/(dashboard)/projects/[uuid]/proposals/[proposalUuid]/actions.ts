@@ -278,7 +278,7 @@ export async function addDocumentDraftAction(
       return { success: false, error: "Proposal not found" };
     }
 
-    const updated = await addDocumentDraft(proposalUuid, auth.companyUuid, draft);
+    const updated = await addDocumentDraft(proposalUuid, auth.companyUuid, { ...draft, uuid: undefined });
 
     revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
 
@@ -314,7 +314,7 @@ export async function addTaskDraftAction(
       return { success: false, error: "Proposal not found" };
     }
 
-    const updated = await addTaskDraft(proposalUuid, auth.companyUuid, draft);
+    const updated = await addTaskDraft(proposalUuid, auth.companyUuid, { ...draft, uuid: undefined });
 
     revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
 

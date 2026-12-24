@@ -82,7 +82,6 @@ const fixture = vi.hoisted(() => {
       getTask: vi.fn(async (_company: string, uuid: string) => entity("task", uuid)),
       getTaskByUuid: vi.fn(async (_company: string, uuid: string) => entity("task", uuid)),
       claimTask: vi.fn(async () => undefined),
-      checkAcceptanceCriteriaGate: vi.fn(async () => ({ allowed: true })),
       updateTask: vi.fn(async (uuid: string, data: Row) => ({ ...entity("task", uuid), ...data })),
     },
     idea: {
@@ -1111,7 +1110,7 @@ describe("MCP central project access", () => {
       const { handlers } = register(auth("editor", ideaOnly));
       const result = await handlers.chorus_move_idea({ ideaUuid: "idea-private", targetProjectUuid: "public" });
       expect(result.isError, JSON.stringify(result)).not.toBe(true);
-      expect(fixture.services.idea.moveIdea).toHaveBeenCalledWith("company", "idea-private", "public", "agent", "agent");
+      expect(fixture.services.idea.moveIdea).toHaveBeenCalledWith("company", "idea-private", "public", "agent", "agent", expect.objectContaining({ actorUuid: "agent" }));
       expect(JSON.parse((result.content[0] as { text: string }).text).project.uuid).toBe("public");
     });
 

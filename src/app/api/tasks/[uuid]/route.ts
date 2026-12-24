@@ -10,14 +10,13 @@ import {
   getTask,
   getTaskByUuid,
   updateTask,
+  forceUpdateTask,
   deleteTask,
   isValidTaskStatusTransition,
-  checkDependenciesResolved,
-  checkAcceptanceCriteriaGate,
 } from "@/services/task.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
-import { createActivity } from "@/services/activity.service";
 import { requireEntityAccess } from "@/services/project-access.service";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -33,7 +32,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
 
     const { uuid } = await context.params;
     await requireEntityAccess(auth, "task", uuid, "viewer");
-    const task = await getTask(auth.companyUuid, uuid);
+    const task = await getTask(auth.companyUuid, uuid, auth);
 
     if (!task) {
       return errors.notFound("Task");
@@ -135,7 +134,6 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     // Status update
-    let forcedPast: unknown[] | undefined;
     if (body.status !== undefined) {
       // Check if state transition is valid
       if (!isValidTaskStatusTransition(task.status, body.status)) {
@@ -155,58 +153,21 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         }
       }
 
-      if (body.status === "done") {
-        const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, task.uuid);
-        if (!gate.allowed) {
-          return errors.badRequest(
-            gate.reason || "Not all required acceptance criteria are passed",
-            { unresolvedCriteria: gate.unresolvedCriteria ?? [] },
-          );
-        }
-      }
-
-      // Dependency check when moving to in_progress
-      if (body.status === "in_progress") {
-        const depResult = await checkDependenciesResolved(auth.companyUuid, task.uuid);
-        if (!depResult.resolved) {
-          // force is only accepted from user or super_admin
-          if (body.force && (auth.type === "user" || auth.type === "super_admin")) {
-            forcedPast = depResult.blockers;
-          } else {
-            return NextResponse.json(
-              {
-                success: false,
-                error: "Dependencies not resolved",
-                blocked: true,
-                blockers: depResult.blockers,
-              },
-              { status: 409 }
-            );
-          }
-        }
-      }
-
       updateData.status = body.status;
     }
 
-    const updated = await updateTask(task.uuid, updateData, {
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-    }, task.status);
-    // Logged only once the change is made, so a refused update leaves no entry.
-    if (forcedPast) {
-      await createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: task.projectUuid,
-        targetType: "task",
-        targetUuid: task.uuid,
-        actorType: auth.type,
-        actorUuid: auth.actorUuid,
-        action: "force_status_change",
-        value: JSON.stringify({ from: task.status, to: body.status, blockers: forcedPast }),
-      });
+    const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
+    // force is only accepted from user or super_admin
+    const force = body.status === "in_progress" && body.force && (auth.type === "user" || auth.type === "super_admin");
+    try {
+      return success(await (force ? forceUpdateTask : updateTask)(task.uuid, updateData, actor, task.status));
+    } catch (error) {
+      if (!(error instanceof UnresolvedDependenciesError)) throw error;
+      return NextResponse.json(
+        { success: false, error: error.message, blocked: true, blockers: error.blockers },
+        { status: error.status }
+      );
     }
-    return success(updated);
   }
 );
 

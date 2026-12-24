@@ -33,7 +33,7 @@ export const PUT = withErrorHandler<Params>(async (request: NextRequest, { param
   return success(await setOwnCredential(auth, (await params).providerId, body));
 });
 
-// Own token by default; `?actorType=&actorUuid=` revokes another actor's token (design admin only).
+// Own token by default; `?actorType=&actorUuid=` revokes another actor's token (workspace admin, or the agent's owner).
 export const DELETE = withErrorHandler<Params>(async (request: NextRequest, { params }) => {
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();

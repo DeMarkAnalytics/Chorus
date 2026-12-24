@@ -140,7 +140,7 @@ function normalizeRow(item: AcceptanceCriteriaItemDraft): {
  * Whitespace-only differences are ignored (`"foo "` and `"foo"` are equal).
  *
  * Used by both panels (Task Draft + Task Detail in Task 2) to decide whether
- * to call `replaceAcceptanceCriteria` on save — skipping the call when the
+ * to send the criteria on save — leaving them out when the
  * set is unchanged preserves dev/admin verification marks.
  */
 export function acCriteriaChanged(

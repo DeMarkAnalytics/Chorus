@@ -1301,7 +1301,7 @@ describe("listVisibleRunningSessionActivities", () => {
         activityUuid: "other-turn",
         directIdeaUuid: "other-idea",
         agentUuid: "other-agent",
-        originConnectionUuid: "other-connection",
+        originConnectionUuid: null,
         canOpen: false,
       },
     ]);

@@ -15,18 +15,15 @@ vi.mock("@/lib/project-access-action", () => ({
 }));
 
 const mockGetTask = vi.hoisted(() => vi.fn());
-const mockGate = vi.hoisted(() => vi.fn());
 const mockUpdateTask = vi.hoisted(() => vi.fn());
 vi.mock("@/services/task.service", () => ({
   getTaskByUuid: mockGetTask,
-  checkAcceptanceCriteriaGate: mockGate,
   updateTask: mockUpdateTask,
   listAcceptanceCriteriaStatus: vi.fn(),
   claimTask: vi.fn(),
   releaseTask: vi.fn(),
   createTask: vi.fn(),
   deleteTask: vi.fn(),
-  replaceAcceptanceCriteria: vi.fn(),
 }));
 
 const mockGetProposal = vi.hoisted(() => vi.fn());
@@ -55,6 +52,7 @@ vi.mock("@/services/project-agent-cwd.service", () => ({ resolveProjectAgentCwdT
 vi.mock("@/services/idea.service", () => ({ listIdeas: vi.fn() }));
 vi.mock("@/services/comment.service", () => ({ createComment: vi.fn(), listComments: vi.fn(), deleteComment: vi.fn() }));
 
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { verifyTaskFromPending, approveProposalFromPending } from "../actions";
 
 const V1 = "2026-11-20T10:00:00.000Z";
@@ -67,18 +65,17 @@ beforeEach(() => {
 });
 
 describe("inline verify keeps the AC gate", () => {
-  it("is rejected by checkAcceptanceCriteriaGate when required criteria are unmet", async () => {
+  it("is rejected when required criteria are unmet", async () => {
     mockGetTask.mockResolvedValue({ uuid: "t1", projectUuid: "pr1", status: "to_verify", updatedAt: new Date(V1) });
-    mockGate.mockResolvedValue({ allowed: false, reason: "Not all required acceptance criteria are passed. Required: 2, Passed: 1" });
+    mockUpdateTask.mockRejectedValue(new UnmetCriteriaError("Not all required acceptance criteria are passed. Required: 2, Passed: 1", []));
     const r = await verifyTaskFromPending("t1", V1);
     expect(r).toEqual({ success: false, error: "Not all required acceptance criteria are passed. Required: 2, Passed: 1" });
-    expect(mockGate).toHaveBeenCalledWith("c1", "t1");
-    expect(mockUpdateTask).not.toHaveBeenCalled();
+    expect(mockUpdateTask).toHaveBeenCalledWith("t1", { status: "done" }, { actorType: "user", actorUuid: "u1" }, "to_verify");
   });
 
   it("verifies when the gate allows it", async () => {
     mockGetTask.mockResolvedValue({ uuid: "t1", projectUuid: "pr1", status: "to_verify", updatedAt: new Date(V1) });
-    mockGate.mockResolvedValue({ allowed: true });
+    mockUpdateTask.mockResolvedValue({});
     expect(await verifyTaskFromPending("t1", V1)).toEqual({ success: true });
     expect(mockUpdateTask).toHaveBeenCalledWith("t1", { status: "done" }, { actorType: "user", actorUuid: "u1" }, "to_verify");
   });

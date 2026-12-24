@@ -28,7 +28,7 @@ export async function TasksPageContent({
       return (Array.isArray(value) ? value[0] : value) ?? null;
     },
   }));
-  const project = { companyUuid: auth.companyUuid, projectUuid };
+  const project = { companyUuid: auth.companyUuid, projectUuid, viewer: auth };
   const [{ tasks }, initialBoard] = await Promise.all([
     listTasks({ ...project, skip: 0, take: 1000 }),
     listBoardTasks({ ...project, scope }),
