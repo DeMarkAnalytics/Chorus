@@ -401,6 +401,8 @@
     "actionDesignWaived": "said no design is needed for",
     "actionDesignWaiverRemoved": "requires a design again for",
     "designWaiverReason": "Reason: {reason}",
+    "actionDesignSnapshotFailed": "had a design snapshot fail on",
+    "designSnapshotFailures": "No snapshot: {designs}",
     "title": "Activity",
     "subtitle": "Recent activity across your project",
     "noActivity": "No activity yet",

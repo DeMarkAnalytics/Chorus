@@ -23,6 +23,11 @@ export interface LinkRow {
   createdAt: Date;
 }
 
+// PostgreSQL text can't hold a NUL, and a title is one line.
+export function cleanTitle(title: unknown): string | null {
+  return typeof title === "string" ? title.replace(/\p{Cc}+/gu, " ").trim().slice(0, 300) || null : null;
+}
+
 export function refOfLink(link: LinkRow): DesignAssetRef {
   return {
     providerId: link.providerId,

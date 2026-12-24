@@ -401,6 +401,8 @@
     "actionDesignWaived": "デザイン不要に設定",
     "actionDesignWaiverRemoved": "デザイン不要を取り消し",
     "designWaiverReason": "理由：{reason}",
+    "actionDesignSnapshotFailed": "デザインのスナップショットに失敗",
+    "designSnapshotFailures": "スナップショットなし：{designs}",
     "title": "アクティビティ",
     "subtitle": "プロジェクト全体の最近のアクティビティ",
     "noActivity": "まだアクティビティはありません",
