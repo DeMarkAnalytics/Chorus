@@ -12,6 +12,7 @@ import { filterRecipientsByProjectAccess } from "./project-access.service";
 import logger from "@/lib/logger";
 import { getIdeaTeamOrchestrators } from "./idea-team.service";
 import { resolveProposalHandlerUserUuids } from "./pending-actions.service";
+import { ACTIVITY_NOTIFICATION_TYPES, AGENT_ONLY_NOTIFICATION_TYPES } from "./notification-types";
 
 const nlLogger = logger.child({ module: "notification-listener" });
 
@@ -19,65 +20,7 @@ const nlLogger = logger.child({ module: "notification-listener" });
 // The activity action names from MCP tools are bare (e.g., "assigned", "submitted")
 // while notification types are prefixed (e.g., "task_assigned").
 function resolveNotificationType(action: string, targetType: string): string | null {
-  const key = `${targetType}:${action}`;
-  const mapping: Record<string, string> = {
-    "task:assigned": "task_assigned",
-    "task:status_changed": "task_status_changed",
-    "task:submitted": "task_submitted_for_verify",
-    "task:verified": "task_verified",
-    "task:reopened": "task_reopened",
-    // An in-progress task changed hands or went back to open: tells the previous owner. Neither is a wake,
-    // and neither is in PREF_FIELD_MAP, because the recipient has just lost work it was doing.
-    "task:handed_off": "task_handed_off",
-    "task:released": "task_released",
-    "idea:assigned": "idea_claimed",
-    // Proposal entered review (draft → pending). Recipients are the Proposal's
-    // USER handlers only (same audience as its Pending item); never agents.
-    "proposal:submitted": "proposal_submitted",
-    "proposal:approved": "proposal_approved",
-    "proposal:rejected_to_draft": "proposal_rejected",
-    // comment_added is the same regardless of target type
-    "task:comment_added": "comment_added",
-    "idea:comment_added": "comment_added",
-    "proposal:comment_added": "comment_added",
-    "document:comment_added": "comment_added",
-    // elaboration events (target type is always "idea")
-    "idea:elaboration_started": "elaboration_requested",
-    "idea:elaboration_answered": "elaboration_answered",
-    // Human verified the elaboration → wake the Idea's assigned daemon agent to
-    // write the proposal. Recipient is the agent (resolved in resolveRecipients);
-    // deliberately NOT in PREF_FIELD_MAP so the agent wake is never preference-gated.
-    "idea:elaboration_verified": "elaboration_verified",
-    // Human clicked Start Development → wake the Idea's assigned daemon agent to
-    // claim and execute ALL remaining tasks. Same agent-only wake shape as
-    // elaboration_verified; deliberately NOT in PREF_FIELD_MAP so the agent wake
-    // is never preference-gated.
-    "idea:start_development": "start_development",
-    // Human clicked Yolo → wake the Idea's assigned daemon agent to drive the
-    // WHOLE idea to done via the yolo skill. Same agent-only wake shape as
-    // start_development; deliberately NOT in PREF_FIELD_MAP so the agent wake is
-    // never preference-gated.
-    "idea:yolo_requested": "yolo_requested",
-    // elaboration_followup is no longer emitted (the validate/follow-up
-    // mechanism was removed); mapping retained for legacy activity rows.
-    "idea:elaboration_followup": "elaboration_requested",
-    "idea:elaboration_resolved": "elaboration_answered",
-    "idea:elaboration_skipped": "elaboration_answered",
-    "idea:report_created": "report_created",
-    // Generic question rounds; Idea rounds keep emitting the elaboration_* actions above.
-    "task:questions_opened": "questions_requested",
-    "proposal:questions_opened": "questions_requested",
-    "document:questions_opened": "questions_requested",
-    "task:questions_answered": "questions_answered",
-    "proposal:questions_answered": "questions_answered",
-    "document:questions_answered": "questions_answered",
-    // The answer has no entry: answerRequest stores the agent's wake with the answer.
-    "idea:approval_requested": "approval_requested",
-    "task:approval_requested": "approval_requested",
-    "proposal:approval_requested": "approval_requested",
-    "document:approval_requested": "approval_requested",
-  };
-  return mapping[key] ?? null;
+  return ACTIVITY_NOTIFICATION_TYPES[`${targetType}:${action}`] ?? null;
 }
 
 // Preference field name for each notification type
@@ -486,27 +429,25 @@ async function resolveRecipients(
       // assigned daemon agent. These are agent-only wakes: the
       // recipient list deliberately excludes the human creator (and any human),
       // so they never surface in a human's notification bell. If the Idea has
-      // no assigned agent (or the assignee is a human), return [] — there is no
-      // daemon to wake — which the chokepoint already treats as a no-op (no
-      // silent error: the activity is still recorded, there is simply no wake
-      // recipient). start_development additionally validated agent liveness at
-      // the server action, so an empty result here is a rare race, not a path.
+      // no assigned agent, return [] — there is no daemon to wake — which the
+      // chokepoint already treats as a no-op (no silent error: the activity is
+      // still recorded, there is simply no wake recipient). start_development
+      // additionally validated agent liveness at the server action, so an empty
+      // result here is a rare race, not a path.
       const verifiedIdea = await prisma.idea.findUnique({
         where: { uuid: targetUuid },
         select: { assigneeType: true, assigneeUuid: true },
       });
       // Resolve the assignee to its agent: an agent_instance idea wakes its owning
       // agent (never the instance uuid). A human assignee resolves to a user
-      // recipient — filtered out below so the agent-only wake invariant holds.
+      // recipient — dropped by the AGENT_ONLY_NOTIFICATION_TYPES filter in
+      // prepareActivityNotifications, so the agent-only wake invariant holds.
       const verifiedRecipient = await resolveAssigneeRecipient(
         companyUuid,
         verifiedIdea?.assigneeType ?? null,
         verifiedIdea?.assigneeUuid ?? null
       );
-      if (verifiedRecipient && verifiedRecipient.type === "agent") {
-        return [verifiedRecipient];
-      }
-      return [];
+      return verifiedRecipient ? [verifiedRecipient] : [];
     }
 
     case "comment_added": {
@@ -792,7 +733,7 @@ async function prepareActivityNotifications(
   ]);
 
   // Resolve recipients (pass notificationType so switch cases match)
-  const resolvedRecipients = await resolveRecipients(
+  const allRecipients = await resolveRecipients(
     notificationType,
     event.targetType,
     event.targetUuid,
@@ -801,6 +742,10 @@ async function prepareActivityNotifications(
     event.actorUuid,
     event.value
   );
+  // An agent-only type has no wording for people, so it must never reach one.
+  const resolvedRecipients = AGENT_ONLY_NOTIFICATION_TYPES.has(notificationType)
+    ? allRecipients.filter((r) => r.type === "agent")
+    : allRecipients;
 
   // Private project access (Tech Design D4): drop recipients who cannot see the
   // event's project — users by membership, agents via their owner. Covers every

@@ -23,6 +23,8 @@ export interface ProviderContext {
 
 export interface SnapshotArtifacts {
   source?: { revision: string; savedAt: Date | null };
+  // The current name of the linked frame. Chorus updates the link's title from it.
+  title?: string;
   // `reduced` is true when the provider stored the image smaller than the design, to fit a size limit.
   image?: { mime: "image/png" | "image/svg+xml"; bytes: Buffer; reduced?: boolean };
   tokens?: unknown;

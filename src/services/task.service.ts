@@ -11,6 +11,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
+import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
@@ -79,7 +80,7 @@ export interface TaskClaimParams {
   // (overriding the `assigneeType`/`assigneeUuid` passed in). The instance must
   // belong to `companyUuid`, else the call is rejected. When omitted/null the
   // task has no override (assigneeType="agent") and its wake-time instance is
-  // inherited from the root idea by the wake path (T6) — not resolved here.
+  // inherited from the root idea or its own idea by the wake path (T6) — not resolved here.
   instanceUuid?: string | null;
   cwdSource?: string | null;
   cwdHost?: string | null;
@@ -1193,7 +1194,31 @@ async function applyTaskUpdate(
       });
     }
 
-    if (newCriteria) await replaceCriteria(tx, uuid, newCriteria);
+    if (newCriteria && current) {
+      const previousCriteria = await tx.acceptanceCriterion.findMany({
+        where: { taskUuid: uuid },
+        orderBy: { sortOrder: "asc" },
+        select: { description: true, required: true },
+      });
+      const auth = actorContext?.auth;
+      const agent = actorContext?.actorType === "agent" || auth?.type === "agent";
+      const canChangeRequired = auth && isAgent(auth) && hasPermission(auth, "task:admin");
+      if (agent && !canChangeRequired &&
+          (criteriaAreProtected(current.status) || criteriaAreProtected(data.status ?? current.status))) {
+        preserveRequiredCriteria(previousCriteria, newCriteria);
+      }
+      await replaceCriteria(tx, uuid, newCriteria);
+      await tx.activity.create({ data: {
+        companyUuid: current.companyUuid,
+        projectUuid: current.projectUuid,
+        targetType: "task",
+        targetUuid: uuid,
+        action: "acceptance_criteria_replaced",
+        actorType: actorContext?.actorType ?? "system",
+        actorUuid: actorContext?.actorUuid ?? "",
+        value: { previousCriteria },
+      } });
+    }
     const include = { project: { select: { uuid: true, name: true } } };
     // Replacing only the criteria leaves the task's row, and so its update time, alone.
     if (newCriteria && Object.values(data).every((value) => value === undefined)) {
@@ -1520,6 +1545,33 @@ async function areLoadedCriteria(db: Pick<typeof prisma, "acceptanceCriterion">,
       && (seen.markedAt ?? null) === (row.markedAt?.toISOString() ?? null)
       && (seen.devMarkedAt ?? null) === (row.devMarkedAt?.toISOString() ?? null);
   });
+}
+
+function criteriaAreProtected(status: string): boolean {
+  return status !== "open" && status !== "assigned";
+}
+
+/** Match every required row, including duplicates, before storing a replacement. */
+function preserveRequiredCriteria(
+  previous: NormalizedAcceptanceCriteriaItem[],
+  replacement: NormalizedAcceptanceCriteriaItem[],
+) {
+  const available = new Map<string, NormalizedAcceptanceCriteriaItem[]>();
+  for (const item of replacement) {
+    if (!item.required) continue;
+    const matches = available.get(item.description) ?? [];
+    matches.push(item);
+    available.set(item.description, matches);
+  }
+  for (const item of previous) {
+    if (!item.required) continue;
+    const match = available.get(item.description.trim())?.pop();
+    if (!match) {
+      throw new ApiError("FORBIDDEN", "Keep every existing required acceptance criterion after work starts. Ask a person or an agent with task:admin to change one.", 403);
+    }
+    // Preserve the exact text of older criteria even if they predate trimming.
+    match.description = item.description;
+  }
 }
 
 /** Deletes the task's criteria, with their marks, and stores `items` in their place. Call it under the task lock. */
