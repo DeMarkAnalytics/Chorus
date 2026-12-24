@@ -168,7 +168,7 @@ afterEach(() => {
 const noReadingLimits = {
   effectiveState: "ok",
   windows: ["five_hour", "seven_day"].map((window) => ({
-    window, usedPercent: null, slow: 70, stop: 90, state: "ok", source: "default",
+    window, usedPercent: null, resetsAt: null, slow: 70, stop: 90, state: "ok", source: "default",
     observedAt: null, stale: true, staleReason: "no_reading",
   })),
 };
@@ -275,7 +275,6 @@ describe("getAgentDashboard", () => {
           limits: noReadingLimits,
         },
       ],
-      accounts: [],
     });
   });
 
@@ -360,7 +359,7 @@ describe("getAgentDashboard", () => {
 
   it("returns an empty list without further queries when the company has no agents", async () => {
     mockPrisma.agent.findMany.mockResolvedValue([]);
-    expect(await getAgentDashboard(auth, now)).toEqual({ generatedAt: now.toISOString(), agents: [], accounts: [] });
+    expect(await getAgentDashboard(auth, now)).toEqual({ generatedAt: now.toISOString(), agents: [] });
     expect(totalPrismaCalls()).toBe(1);
   });
 
@@ -484,13 +483,8 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
     coverage: ["daemon" as const],
   };
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("attaches each agent's tokens and plan limits and groups accounts by alias", async () => {
+  it("attaches each agent's tokens and plan limits", async () => {
     seedTwoAgents();
-    vi.stubEnv("CHORUS_PLAN_LIMIT_ACCOUNT_ALIASES", JSON.stringify({ "Alpha:daemon": "team", "Bob:daemon": "team" }));
     mockTokenUsage.mockResolvedValue(new Map([["agent-a", tokens]]));
     mockClientTypes.mockResolvedValue(new Map([["agent-a", new Set(["claude_code"])], ["agent-b", new Set(["claude_code"])]]));
     mockLatestSamples.mockResolvedValue([
@@ -511,21 +505,6 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
       ["seven_day", "no_data"],
     ]);
     expect(result.agents[1].planLimits.map((p) => p.status)).toEqual(["no_data", "no_data"]);
-    expect(result.accounts).toEqual([
-      {
-        account: "team",
-        aliased: true,
-        credentialKeys: ["Alpha:daemon", "Bob:daemon"],
-        agents: [{ uuid: "agent-a", name: "Alpha" }, { uuid: "agent-b", name: "Bob" }],
-        windows: [
-          {
-            window: "five_hour", credentialKey: "Alpha:daemon", usedPercent: 18, resetsAt: "2026-12-03T15:00:00.000Z",
-            status: "allowed", observedAt: at(10 * M).toISOString(), stale: false,
-          },
-          { window: "seven_day", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
-        ],
-      },
-    ]);
   });
 
   describe("limits", () => {
@@ -552,11 +531,12 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
         where: { companyUuid, OR: [{ agentUuid: { in: ["agent-a", "agent-b"] } }, { agentUuid: null }] },
       });
       const observedAt = at(10 * M).toISOString();
+      const resetsAt = "2026-12-03T15:00:00.000Z";
       expect(agents[0].limits).toEqual({
         effectiveState: "slow",
         windows: [
-          { window: "five_hour", usedPercent: 20, slow: 20, stop: 30, state: "slow", source: "agent", observedAt, stale: false, staleReason: null },
-          { window: "seven_day", usedPercent: 39, slow: 40, stop: 50, state: "ok", source: "agent", observedAt, stale: false, staleReason: null },
+          { window: "five_hour", usedPercent: 20, resetsAt, slow: 20, stop: 30, state: "slow", source: "agent", observedAt, stale: false, staleReason: null },
+          { window: "seven_day", usedPercent: 39, resetsAt, slow: 40, stop: 50, state: "ok", source: "agent", observedAt, stale: false, staleReason: null },
         ],
       });
       expect(agents[1].limits.windows.map((w) => [w.window, w.slow, w.stop, w.source, w.state])).toEqual([
@@ -575,7 +555,7 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
       for (const a of agents) {
         expect(a.limits.effectiveState).toBe("ok");
         expect(a.limits.windows).toEqual(["five_hour", "seven_day"].map((window) => ({
-          window, usedPercent: null, slow: 70, stop: 90, state: "ok", source: "default",
+          window, usedPercent: null, resetsAt: null, slow: 70, stop: 90, state: "ok", source: "default",
           observedAt: null, stale: true, staleReason: "no_reading",
         })));
       }
@@ -591,18 +571,6 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
       expect(agents[0].limits.windows[0]).toMatchObject({ usedPercent: 99, state: "ok", stale: true, staleReason: "older_than_6h" });
       expect(agents[0].limits.effectiveState).toBe("ok");
     });
-  });
-
-  it("keeps each credential its own account when no aliases are set", async () => {
-    seedTwoAgents();
-    mockClientTypes.mockResolvedValue(new Map([["agent-a", new Set(["claude_code"])], ["agent-b", new Set(["codex"])]]));
-
-    const result = await getAgentDashboard(auth, now);
-
-    expect(result.accounts.map((a) => [a.account, a.aliased])).toEqual([
-      ["Alpha:daemon", false],
-      ["Bob:codex", false],
-    ]);
   });
 });
 

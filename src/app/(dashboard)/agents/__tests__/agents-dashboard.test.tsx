@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch, resyncRefreshTokenFromStore } from "@/lib/auth-client";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
+import type { WindowLimitState } from "@/lib/plan-limit-state";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import en from "../../../../../messages/en.json";
 import AgentsPage from "../page";
@@ -39,6 +40,11 @@ function sessionResponse(allowed: boolean) {
   );
 }
 
+const limitWindow = (window: WindowLimitState["window"], over: Partial<WindowLimitState> = {}): WindowLimitState => ({
+  window, usedPercent: null, resetsAt: null, slow: 70, stop: 90, state: "ok", source: "default",
+  observedAt: null, stale: true, staleReason: "no_reading", ...over,
+});
+
 const GENERATED_AT = "2026-12-03T12:00:00.000Z";
 
 function agent(name: string, online: boolean, lastHeartbeatAt: string | null, busy24h: number, busy7d: number): DashboardAgent {
@@ -58,7 +64,7 @@ function agent(name: string, online: boolean, lastHeartbeatAt: string | null, bu
       coverage: [],
     },
     planLimits: [],
-    limits: { effectiveState: "ok", windows: [] },
+    limits: { effectiveState: "ok", windows: [limitWindow("five_hour"), limitWindow("seven_day")] },
   };
 }
 
@@ -87,6 +93,15 @@ const AGENTS: DashboardAgent[] = [
       },
     ],
     historyComplete: { "24h": true, "7d": false },
+    limits: {
+      effectiveState: "slow",
+      windows: [
+        limitWindow("five_hour", {
+          usedPercent: 75, resetsAt: "2026-12-03T15:00:00.000Z", state: "slow", observedAt: GENERATED_AT, stale: false, staleReason: null,
+        }),
+        limitWindow("seven_day", { usedPercent: 30, resetsAt: "2026-12-05T12:00:00.000Z", observedAt: GENERATED_AT, stale: false, staleReason: null }),
+      ],
+    },
   },
   agent("Bea", false, "2026-12-03T11:55:00.000Z", 0, 50),
   agent("Cal", false, null, 0, 0),
@@ -128,29 +143,52 @@ afterEach(() => {
 });
 
 describe("Agents dashboard", () => {
-  it("renders API values, groups check-ins by session, and respects title redaction", async () => {
+  it("renders API values and plan limits in one table without tabs, sessions, tokens or cost", async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(response());
     renderLocalized();
 
     expect(screen.getByRole("status")).toHaveTextContent("Loading agents");
     const row = await screen.findByRole("row", { name: /Zoe/ });
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Name", "Owner", "Status", "Last heartbeat", "Busy (24h)", "Busy (7d)", "Plan limits",
+    ]);
     const cells = within(row).getAllByRole("cell");
     expect(cells[1]).toHaveTextContent("Ada");
     expect(cells[2]).toHaveTextContent("Online");
-    expect(cells[3]).toHaveTextContent(/^2$/);
-    expect(cells[4]).toHaveTextContent("Private task");
-    expect(within(cells[4]).getAllByRole("link")).toHaveLength(2);
-    expect(within(row).getByRole("link", { name: "Build report" })).toHaveAttribute("href", "/projects/project/tasks/task");
-    expect(within(row).getByRole("link", { name: "Reporting" })).toHaveAttribute("href", "/projects/idea-project/dashboard?panel=idea");
-    expect(within(row).getAllByText("Stale")).toHaveLength(1);
-    expect(cells[5]).toHaveTextContent("15m ago");
-    expect(cells[6]).toHaveTextContent("12.5%");
-    expect(cells[6]).not.toHaveTextContent("Partial history");
-    expect(cells[7]).toHaveTextContent("15%Partial history");
-    const missingValues = within(screen.getByRole("row", { name: /^Cal/ })).getAllByRole("cell");
-    expect(missingValues[1]).toHaveTextContent("Unknown");
-    expect(missingValues[5]).toHaveTextContent("Unknown");
+    expect(cells[3]).toHaveTextContent("15m ago");
+    expect(cells[4]).toHaveTextContent("12.5%");
+    expect(cells[4]).not.toHaveTextContent("Partial history");
+    expect(cells[5]).toHaveTextContent("15%Partial history");
+    expect(cells[6]).toHaveTextContent(/^5-hourSlow75%Resets in 3 hoursWeeklyOK30%Resets in 2 days$/);
+    expect(within(cells[6]).getAllByRole("img").map((marker) => marker.getAttribute("aria-label"))).toEqual([
+      "Slow at 70% · Source: Default", "Stop at 90% · Source: Default",
+      "Slow at 70% · Source: Default", "Stop at 90% · Source: Default",
+    ]);
+
+    const missing = within(screen.getByRole("row", { name: /^Cal/ })).getAllByRole("cell");
+    expect(missing[1]).toHaveTextContent("Unknown");
+    expect(missing[3]).toHaveTextContent("Unknown");
+    expect(missing[6]).toHaveTextContent(/^5-hourNo readingWeeklyNo reading$/);
+
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Build report" })).toBeNull();
+    expect(screen.queryByText(/Tokens|Accounts|API-equivalent|Active sessions/)).toBeNull();
     expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", GENERATED_AT);
+  });
+
+  it("ignores the tab stored before the tabs were removed", async () => {
+    localStorage.setItem("chorus_agents_tab", "usage");
+    try {
+      vi.mocked(authFetch).mockResolvedValueOnce(response());
+      renderLocalized();
+      await screen.findByRole("table");
+      expect(rowNames()).toEqual(["Zoe", "Abe", "Bea", "Cal"]);
+      expect(screen.getByRole("group", { name: "View" })).toBeInTheDocument();
+      expect(screen.getByRole("searchbox")).toBeVisible();
+      expect(localStorage.getItem("chorus_agents_tab")).toBe("usage");
+    } finally {
+      localStorage.clear();
+    }
   });
 
   it("defaults to online then recent and sorts by name, status, heartbeat and each busy window", async () => {
@@ -439,7 +477,7 @@ describe("Agents dashboard grid view", () => {
     expect(cards()).toHaveLength(4);
   });
 
-  it("shows every list field and link on a card", async () => {
+  it("shows every list field on a card", async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(response());
     localStorage.setItem(VIEW_MODE_KEY, "grid");
     renderLocalized();
@@ -448,19 +486,17 @@ describe("Agents dashboard grid view", () => {
     const zoe = cards().find((card) => card.textContent?.includes("Zoe"))!;
     expect(zoe).toHaveTextContent("Ada");
     expect(zoe).toHaveTextContent("Online");
-    expect(zoe).toHaveTextContent("Active sessions2");
     expect(zoe).toHaveTextContent("Last heartbeat15m ago");
     expect(zoe).toHaveTextContent("Busy (24h)12.5%");
     expect(zoe).toHaveTextContent("Busy (7d)15%Partial history");
-    expect(within(zoe).getAllByText("Stale")).toHaveLength(1);
-    expect(zoe).toHaveTextContent("Private task");
-    expect(within(zoe).getByRole("link", { name: "Build report" })).toHaveAttribute("href", "/projects/project/tasks/task");
-    expect(within(zoe).getByRole("link", { name: "Reporting" })).toHaveAttribute("href", "/projects/idea-project/dashboard?panel=idea");
+    expect(zoe).toHaveTextContent("Plan limits5-hourSlow75%Resets in 3 hoursWeeklyOK30%Resets in 2 days");
+    expect(zoe).not.toHaveTextContent(/Active sessions|check-in|Private task/);
+    expect(within(zoe).getAllByRole("link")).toHaveLength(1);
 
     const cal = cards().find((card) => card.textContent?.includes("Cal"))!;
     expect(cal).toHaveTextContent("Offline");
     expect(cal).toHaveTextContent("Last heartbeatUnknown");
-    expect(cal).toHaveTextContent("No active sessions");
+    expect(cal).toHaveTextContent("5-hourNo readingWeeklyNo reading");
   });
 
   it("sorts cards with a control that shares the table's sort order", async () => {
@@ -542,18 +578,9 @@ describe("Agents dashboard grid view", () => {
 describe("Agents list cell overflow", () => {
   const LONG_NAME = "Orchestrator-of-the-extremely-long-running-integration-pipeline-agent";
   const LONG_OWNER = "Maximiliana Alexandra Featherstonehaugh-Worthington";
-  const LONG_TASK = "Quarterly infrastructure reliability review and remediation follow-up for the payments platform";
-  const LONG_IDEA = "Consolidate every regional settlement ledger into a single reconciled reporting pipeline";
   const longAgent: DashboardAgent = {
     ...agent(LONG_NAME, true, "2026-12-03T11:45:00.000Z", 10, 10),
     owner: { uuid: "long-owner", name: LONG_OWNER },
-    activeSessions: [{
-      sessionUuid: "long-session",
-      instance: null,
-      lastActiveAt: GENERATED_AT,
-      stale: false,
-      checkins: [{ taskUuid: "long-task", taskTitle: LONG_TASK, ideaUuid: "long-idea", ideaTitle: LONG_IDEA, ideaProjectUuid: "project", projectUuid: "project" }],
-    }],
   };
 
   /** Reports `width` for the table container, and lets a test resize it. */
@@ -634,12 +661,12 @@ describe("Agents list cell overflow", () => {
     // Fixed layout with percentage widths: content can never widen the table past its container.
     expect(table).toHaveClass("table-fixed", "w-full");
     expect(table).not.toHaveClass("min-w-[768px]");
-    for (const text of [LONG_NAME, LONG_OWNER, LONG_TASK, LONG_IDEA]) {
+    for (const text of [LONG_NAME, LONG_OWNER]) {
       expect(cellText(row, text)).toHaveClass("whitespace-normal");
       expect(cellText(row, text)).not.toHaveClass("truncate");
       expect(cellText(row, text)).not.toHaveAttribute("title");
     }
-    expect(within(row).getByRole("link", { name: LONG_TASK })).toHaveAttribute("href", "/projects/project/tasks/long-task");
+    expect(within(row).getByRole("link", { name: LONG_NAME })).toHaveAttribute("href", expect.stringContaining("/agents/"));
   });
 
   it("truncates long text with the full text on hover at a medium container, still without scrolling", async () => {
@@ -647,11 +674,11 @@ describe("Agents list cell overflow", () => {
     expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
     expect(table).toHaveClass("table-fixed", "w-full");
     expect(table).not.toHaveClass("min-w-[768px]");
-    for (const text of [LONG_NAME, LONG_OWNER, LONG_TASK, LONG_IDEA]) {
+    for (const text of [LONG_NAME, LONG_OWNER]) {
       expect(cellText(row, text)).toHaveClass("truncate");
       expect(cellText(row, text)).toHaveAttribute("title", text);
     }
-    expect(within(row).getByRole("link", { name: LONG_TASK })).toBeVisible();
+    expect(within(row).getByRole("link", { name: LONG_NAME })).toBeVisible();
   });
 
   it("keeps a usable 768px table and scrolls horizontally at a narrow container", async () => {

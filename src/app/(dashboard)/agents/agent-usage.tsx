@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Minus, OctagonX } from "lucide-react";
+import { AlertTriangle, Check, Minus, OctagonX } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -12,12 +11,10 @@ import { CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind } from "@/lib
 import type { AgentLimitState, LimitState, WindowLimitState } from "@/lib/plan-limit-state";
 import { formatCompactTokens, headlineTokenTotal } from "@/lib/token-usage-format";
 import { cn } from "@/lib/utils";
-import type { DashboardAgent } from "@/services/agent-dashboard.service";
-import type { AgentTokens, TokenCoverage, TokenTotals } from "@/services/agent-token-usage.service";
-import type { PlanLimitAccount, PlanLimitEntry } from "@/services/plan-limit.service";
+import type { AgentTokens, TokenTotals } from "@/services/agent-token-usage.service";
+import type { PlanLimitEntry } from "@/services/plan-limit.service";
 
-const TOKEN_WINDOWS = ["h24", "d7"] as const;
-type TokenWindow = (typeof TOKEN_WINDOWS)[number];
+type TokenWindow = "h24" | "d7";
 // Sources the dashboard can never count (PRD FR-2 / out of scope).
 const ALWAYS_UNCOUNTED = ["unreportedSessions", "handStartedCodex"] as const;
 type UncountedSource = (typeof ALWAYS_UNCOUNTED)[number] | "handStartedClaude";
@@ -109,6 +106,8 @@ export function ModelBreakdown({ tokens }: { tokens: AgentTokens }) {
   );
 }
 
+// Progress's own dark track is hard to see on a card.
+const BAR_TRACK = "dark:bg-accent";
 const BAR_WARN = "[--progress-indicator:#D4A017] dark:[--progress-indicator:#E0B84A]";
 const BAR_DANGER = "[--progress-indicator:var(--color-destructive)]";
 const MARKER_WARN = "bg-[#D4A017] dark:bg-[#E0B84A]";
@@ -182,7 +181,7 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
     <div className="min-w-0 space-y-0.5" title={asOf} data-testid="limit-bar">
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
         <span className="text-muted-foreground">{label}</span>
-        <span className="flex items-center gap-1 tabular-nums">
+        <span className="flex min-w-0 flex-wrap items-center gap-1 tabular-nums">
           {value?.stale && percent !== null && <Badge variant="warning" className="px-1 py-0 text-[10px]">{t("staleValue")}</Badge>}
           {limit && <LimitStateBadge state={barState} />}
           {!neutral && (percent === null ? <NotAvailable /> : format.number(percent / 100, { style: "percent", maximumFractionDigits: 0 }))}
@@ -193,7 +192,7 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
           <Progress
             value={neutral ? 0 : percent ?? 0}
             aria-label={label}
-            className={STATE_BAR[barState]}
+            className={cn(BAR_TRACK, STATE_BAR[barState])}
           />
           <ThresholdMarker kind="slow" percent={limit.slow} source={limit.source} />
           <ThresholdMarker kind="stop" percent={limit.stop} source={limit.source} />
@@ -202,7 +201,7 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
         <Progress
           value={percent}
           aria-label={label}
-          className={cn(barColor(percent, value?.status ?? null), value?.stale && "opacity-50")}
+          className={cn(BAR_TRACK, barColor(percent, value?.status ?? null), value?.stale && "opacity-50")}
         />
       )}
       {percent !== null && value?.resetsAt && (
@@ -216,18 +215,20 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
   );
 }
 
-/** Per-window bars with threshold markers for one agent; the bar is the worst fresh credential. */
-export function AgentLimits({ limits, now }: { limits: AgentLimitState | undefined; now: Date }) {
+/** Per-window bars with threshold markers for one agent; the bar is the worst fresh credential. `compact` drops the captions. */
+export function AgentLimits({ limits, now, compact = false }: { limits: AgentLimitState | undefined; now: Date; compact?: boolean }) {
   const t = useTranslations("agentsDashboard");
   if (!limits?.windows.length) return null;
   const allNeutral = limits.windows.every((w) => w.stale);
   return (
     <div className="space-y-1" data-testid="agent-limits">
-      <div className="flex items-center gap-2 text-xs">
-        <span className="font-medium">{t("effectiveState")}</span>
-        <LimitStateBadge state={allNeutral ? "neutral" : limits.effectiveState} />
-        <span className="text-muted-foreground">{t("worstCredential")}</span>
-      </div>
+      {!compact && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium">{t("effectiveState")}</span>
+          <LimitStateBadge state={allNeutral ? "neutral" : limits.effectiveState} />
+          <span className="text-muted-foreground">{t("worstCredential")}</span>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {limits.windows.map((w) => (
           <LimitBar
@@ -278,130 +279,52 @@ export function PlanLimits({ planLimits, now }: { planLimits: PlanLimitEntry[] |
   );
 }
 
-function UsageRow({ agent, now }: { agent: DashboardAgent; now: Date }) {
+/** Uncounted sources for one agent's coverage note, derived from its coverage field. */
+export function uncountedSources(tokens: AgentTokens | undefined): UncountedSource[] {
+  return [...ALWAYS_UNCOUNTED, ...(tokens?.coverage.includes("cli_session") ? [] : ["handStartedClaude" as const])];
+}
+
+/** One agent's tokens, estimated cost, limits per login and usage by model. */
+export function AgentUsage({ tokens, planLimits, now }: {
+  tokens: AgentTokens | undefined;
+  planLimits: PlanLimitEntry[] | undefined;
+  now: Date;
+}) {
   const t = useTranslations("agentsDashboard");
-  const [open, setOpen] = useState(false);
-  const canExpand = hasTokenData(agent.tokens) && agent.tokens.byModel.length > 0;
-  const Icon = open ? ChevronDown : ChevronRight;
   return (
-    <>
-      <TableRow className="[&>td]:align-top [&>td]:whitespace-normal">
-        <TableCell className="font-medium">
-          <div className="flex items-start gap-1">
-            {canExpand ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="-ml-2 h-6 px-1"
-                aria-expanded={open}
-                aria-label={t(open ? "hideModels" : "showModels", { name: agent.name })}
-                onClick={() => setOpen((v) => !v)}
-              >
-                <Icon aria-hidden="true" className="size-4" />
-              </Button>
-            ) : <span className="w-5 shrink-0" />}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{agent.name}</span>
+    <Card className="py-4" role="region" aria-label={t("usageTitle")}>
+      <CardContent className="space-y-4 px-4">
+        <div className="grid gap-x-6 gap-y-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.5fr)]">
+          <dl className="grid min-w-0 grid-cols-2 content-start gap-x-4 gap-y-3 text-sm">
+            <div className="min-w-0">
+              <dt className="text-muted-foreground">{t("tokens24h")}</dt>
+              <dd><TokenSpend tokens={tokens} window="h24" /></dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-muted-foreground">{t("tokens7d")}</dt>
+              <dd><TokenSpend tokens={tokens} window="d7" /></dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-muted-foreground" title={t("estHint")}>{t("estCost24h")}</dt>
+              <dd><EstCost tokens={tokens} window="h24" /></dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-muted-foreground" title={t("estHint")}>{t("estCost7d")}</dt>
+              <dd><EstCost tokens={tokens} window="d7" /></dd>
+            </div>
+          </dl>
+          <div className="min-w-0 space-y-2 text-sm">
+            <p className="text-muted-foreground">{t("planLimits")}</p>
+            <PlanLimits planLimits={planLimits} now={now} />
           </div>
-        </TableCell>
-        {TOKEN_WINDOWS.map((window) => (
-          <TableCell key={window}><TokenSpend tokens={agent.tokens} window={window} /></TableCell>
-        ))}
-        {TOKEN_WINDOWS.map((window) => (
-          <TableCell key={`est-${window}`}><EstCost tokens={agent.tokens} window={window} /></TableCell>
-        ))}
-        <TableCell className="space-y-2">
-          <AgentLimits limits={agent.limits} now={now} />
-          <PlanLimits planLimits={agent.planLimits} now={now} />
-        </TableCell>
-      </TableRow>
-      {open && canExpand && (
-        <TableRow data-testid="model-breakdown">
-          <TableCell colSpan={6} className="bg-muted/40 whitespace-normal">
-            <ModelBreakdown tokens={agent.tokens} />
-          </TableCell>
-        </TableRow>
-      )}
-    </>
-  );
-}
-
-/** Uncounted sources for the coverage note, derived from each agent's coverage field. */
-export function uncountedSources(agents: DashboardAgent[]): UncountedSource[] {
-  const counted = new Set<TokenCoverage>(agents.flatMap((a) => a.tokens?.coverage ?? []));
-  return [...ALWAYS_UNCOUNTED, ...(counted.has("cli_session") ? [] : ["handStartedClaude" as const])];
-}
-
-export function UsageTable({ agents, now }: { agents: DashboardAgent[]; now: Date }) {
-  const t = useTranslations("agentsDashboard");
-  const missing = uncountedSources(agents);
-  return (
-    <section className="space-y-2" aria-labelledby="agents-usage-heading">
-      <h2 id="agents-usage-heading" className="text-lg font-semibold">{t("usageTitle")}</h2>
-      <div className="overflow-x-auto rounded-md border">
-        <Table aria-labelledby="agents-usage-heading" className="table-fixed min-w-[768px]">
-          <TableHeader>
-            <TableRow className="[&>th]:whitespace-normal">
-              <TableHead scope="col" className="w-[15%]">{t("name")}</TableHead>
-              <TableHead scope="col" className="w-[11%]">{t("tokens24h")}</TableHead>
-              <TableHead scope="col" className="w-[11%]">{t("tokens7d")}</TableHead>
-              <TableHead scope="col" className="w-[11%]" title={t("estHint")}>{t("estCost24h")}</TableHead>
-              <TableHead scope="col" className="w-[11%]" title={t("estHint")}>{t("estCost7d")}</TableHead>
-              <TableHead scope="col" className="w-[41%]">{t("planLimits")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {agents.map((agent) => <UsageRow key={agent.uuid} agent={agent} now={now} />)}
-          </TableBody>
-        </Table>
-      </div>
-      <p className="text-xs text-muted-foreground" data-testid="coverage-note">
-        {t("coverageNote", { sources: missing.map((s) => t(`uncounted.${s}`)).join(t("listSeparator")) })}
-      </p>
-    </section>
-  );
-}
-
-export function AccountsSection({ accounts, now }: { accounts: PlanLimitAccount[]; now: Date }) {
-  const t = useTranslations("agentsDashboard");
-  return (
-    <section className="space-y-2" aria-labelledby="agents-accounts-heading">
-      <h2 id="agents-accounts-heading" className="text-lg font-semibold">{t("accountsTitle")}</h2>
-      {accounts.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("noAccounts")}</p>
-      ) : (
-        <div className="overflow-x-auto rounded-md border">
-          <Table aria-labelledby="agents-accounts-heading" className="table-fixed min-w-[640px]">
-            <TableHeader>
-              <TableRow className="[&>th]:whitespace-normal">
-                <TableHead scope="col" className="w-[25%]">{t("account")}</TableHead>
-                <TableHead scope="col" className="w-[25%]">{t("accountAgents")}</TableHead>
-                {PLAN_LIMIT_WINDOWS.map((window) => (
-                  <TableHead key={window} scope="col" className="w-[25%]">{windowLabel(t, window)}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {accounts.map((account) => (
-                <TableRow key={`${account.account}|${account.agents.map((a) => a.uuid).join(",")}`} className="[&>td]:align-top [&>td]:whitespace-normal">
-                  <TableCell className="font-medium">
-                    <div className="[overflow-wrap:anywhere]">{account.account}</div>
-                    {account.aliased && (
-                      <div className="text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">{account.credentialKeys.join(t("listSeparator"))}</div>
-                    )}
-                  </TableCell>
-                  <TableCell className="[overflow-wrap:anywhere]">{account.agents.map((a) => a.name).join(t("listSeparator"))}</TableCell>
-                  {PLAN_LIMIT_WINDOWS.map((window) => (
-                    <TableCell key={window}>
-                      <LimitBar label={windowLabel(t, window)} value={account.windows.find((w) => w.window === window)} now={now} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          {hasTokenData(tokens) && tokens.byModel.length > 0 && (
+            <div className="min-w-0" data-testid="model-breakdown"><ModelBreakdown tokens={tokens} /></div>
+          )}
         </div>
-      )}
-    </section>
+        <p className="text-xs text-muted-foreground" data-testid="coverage-note">
+          {t("coverageNote", { sources: uncountedSources(tokens).map((s) => t(`uncounted.${s}`)).join(t("listSeparator")) })}
+        </p>
+      </CardContent>
+    </Card>
   );
 }

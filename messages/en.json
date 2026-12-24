@@ -491,6 +491,7 @@
     "backToSettings": "Back to Settings",
     "tabsLabel": "Agent page sections",
     "capabilities": "Capabilities",
+    "sessions": "Sessions",
     "limits": "Session limits",
     "asOf": "As of {time}"
   },
@@ -500,7 +501,6 @@
     "owner": "Owner",
     "status": "Status",
     "activeSessions": "Active sessions",
-    "checkins": "Session check-ins",
     "heartbeat": "Last heartbeat",
     "heartbeatHint": "Latest heartbeat from a daemon connection or session",
     "busy24h": "Busy (24h)",
@@ -524,9 +524,6 @@
     "sortBy": "Sort by",
     "sortAscending": "Sort ascending",
     "sortDescending": "Sort descending",
-    "tabsLabel": "Agents dashboard sections",
-    "presenceTab": "Presence",
-    "usageTab": "Usage",
     "usageTitle": "Token spend and plan limits",
     "tokens24h": "Tokens (24h)",
     "tokens7d": "Tokens (7d)",
@@ -540,8 +537,6 @@
     "noTokenData": "No token usage reported in the last 7 days",
     "model": "Model",
     "unknownModel": "Unknown model",
-    "showModels": "Show models for {name}",
-    "hideModels": "Hide models for {name}",
     "planLimits": "Plan limits",
     "window5h": "5-hour",
     "windowWeekly": "Weekly",
@@ -567,13 +562,9 @@
     "uncounted": {
       "unreportedSessions": "sessions that never report to Chorus",
       "handStartedCodex": "hand-started Codex sessions",
-      "handStartedClaude": "hand-started Claude sessions (no agent has reported one yet)"
+      "handStartedClaude": "hand-started Claude sessions (none reported yet)"
     },
-    "listSeparator": ", ",
-    "accountsTitle": "Accounts",
-    "account": "Account",
-    "accountAgents": "Agents",
-    "noAccounts": "No plan-limit accounts reported."
+    "listSeparator": ", "
   },
   "nav": {
     "agents": "Agents",

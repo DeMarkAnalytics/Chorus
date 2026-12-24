@@ -19,10 +19,13 @@ async function readSummary(auth: NonNullable<Awaited<ReturnType<typeof getServer
       generatedAt,
       online: agent.online,
       ownerName: agent.owner?.name ?? null,
-      activeSessions: agent.activeSessions.length,
+      activeSessions: agent.activeSessions,
       lastHeartbeatAt: agent.lastHeartbeatAt,
       busyPct: agent.busyPct,
       historyComplete: agent.historyComplete,
+      tokens: agent.tokens,
+      planLimits: agent.planLimits,
+      limits: agent.limits,
     };
   } catch (error) {
     logger.error({ err: error, agentUuid: uuid }, "Failed to read agent summary");

@@ -16,7 +16,6 @@ vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 import {
   PLAN_LIMIT_RETENTION_MS,
   getAgentPlanLimitsForCaller, ACCOUNT_ALIASES_ENV,
-  buildAccounts,
   buildPlanLimits,
   latestPlanLimitSamples,
   parseAccountAliases,
@@ -336,66 +335,6 @@ describe("parseAccountAliases", () => {
   });
 });
 
-describe("buildAccounts", () => {
-  const entry = (credentialKey: string, window: string, observedAt: Date | null, usedPercent: number | null) => ({
-    credentialKey,
-    credentialKind: credentialKey.split(":")[1],
-    source: "claude_code",
-    window,
-    usedPercent,
-    resetsAt: null,
-    status: observedAt ? "allowed" : "no_data",
-    observedAt: observedAt?.toISOString() ?? null,
-    stale: false,
-  });
-
-  it("groups aliased credentials and shows the newest sample per window", () => {
-    const accounts = buildAccounts(
-      [
-        { uuid: "b", name: "bob", planLimits: [entry("bob:daemon", "five_hour", at(2 * H), 16), entry("bob:seat", "seven_day", at(H), 35)] },
-        { uuid: "h", name: "homer", planLimits: [entry("homer:daemon", "five_hour", at(H), 18), entry("homer:daemon", "seven_day", null, null)] },
-        { uuid: "m", name: "mario", planLimits: [entry("mario:codex", "seven_day", at(H), 57)] },
-      ],
-      new Map([["bob:daemon", "claude-team"], ["bob:seat", "claude-team"], ["homer:daemon", "claude-team"]])
-    );
-
-    expect(accounts).toHaveLength(2);
-    expect(accounts[0]).toMatchObject({
-      account: "claude-team",
-      aliased: true,
-      credentialKeys: ["bob:daemon", "bob:seat", "homer:daemon"],
-      agents: [{ uuid: "b", name: "bob" }, { uuid: "h", name: "homer" }],
-    });
-    expect(accounts[0].windows.map((w) => [w.window, w.credentialKey, w.usedPercent])).toEqual([
-      ["five_hour", "homer:daemon", 18],
-      ["seven_day", "bob:seat", 35],
-    ]);
-    expect(accounts[1]).toMatchObject({ account: "mario:codex", aliased: false, credentialKeys: ["mario:codex"] });
-    expect(accounts[1].windows.map((w) => w.window)).toEqual(["seven_day"]);
-  });
-
-  it("never merges two unaliased agents that share a name", () => {
-    const accounts = buildAccounts(
-      [
-        { uuid: "c1", name: "Claude", planLimits: [entry("Claude:daemon", "five_hour", at(H), 10)] },
-        { uuid: "c2", name: "Claude", planLimits: [entry("Claude:daemon", "five_hour", at(2 * H), 90)] },
-      ],
-      new Map()
-    );
-    expect(accounts.map((a) => [a.account, a.agents.map((g) => g.uuid), a.windows[0].usedPercent])).toEqual([
-      ["Claude:daemon", ["c1"], 10],
-      ["Claude:daemon", ["c2"], 90],
-    ]);
-  });
-
-  it("shows no_data for a window none of the group's credentials reported", () => {
-    const [account] = buildAccounts([{ uuid: "r", name: "riker", planLimits: [entry("riker:daemon", "five_hour", null, null)] }], new Map());
-    expect(account.windows).toEqual([
-      { window: "five_hour", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
-    ]);
-  });
-});
-
 describe("getAgentPlanLimitsForCaller", () => {
   const params = { companyUuid, ownerUuid: "owner", now };
 
@@ -497,7 +436,13 @@ describe("getAgentPlanLimitsForCaller", () => {
       fiveHourSlowPercent: 70, fiveHourStopPercent: 90, weeklySlowPercent: 70, weeklyStopPercent: 90, source: "builtin",
     }, now);
 
-    expect(agents[0]).toMatchObject(limits);
+    const windows = limits.windows.map(({ resetsAt: _r, ...window }) => window);
+    expect(agents[0]).toMatchObject({ effectiveState: limits.effectiveState, windows });
+    for (const window of agents[0].windows) {
+      expect(Object.keys(window).sort()).toEqual([
+        "observedAt", "slow", "source", "stale", "staleReason", "state", "stop", "usedPercent", "window",
+      ]);
+    }
     expect(agents[0].windows[0]).toMatchObject({ slow: 70, stop: 90, source: "default", state: "ok" });
     expect(limits.windows.map(({ window, usedPercent, observedAt, staleReason }) => ({ window, usedPercent, observedAt, staleReason })))
       .toEqual(agents[0].readings.map(({ window, usedPercent, observedAt, staleReason }) => ({ window, usedPercent, observedAt, staleReason })));
