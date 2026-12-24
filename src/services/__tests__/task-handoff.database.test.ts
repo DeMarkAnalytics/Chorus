@@ -9,13 +9,14 @@ vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 // Nothing listens here: the test hands each recorded activity to the listener itself, so it can count what follows.
-const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), on: vi.fn(), off: vi.fn() }));
+const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
 
 import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import { buildMentionMarker } from "@/lib/mention-format";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPmTools } from "@/mcp/tools/pm";
+import { enablePresence } from "@/mcp/tools/presence";
 import * as activityService from "@/services/activity.service";
 import { parseMentions } from "@/services/mention.service";
 import { handleActivity } from "@/services/notification-listener";
@@ -699,6 +700,32 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
         .toMatchObject({ ...expected, message: "Assignee does not have access to this project" });
       expect(await taskRow(hidden)).toMatchObject({ status: "in_progress", ...ownedBy(homer) });
       expect(await handoff(hidden)).toMatchObject({ status: "assigned" });
+    });
+
+    it("a caller that cannot reach the task's project is refused before anything changes", async () => {
+      const privateProject = (await db.project.create({ data: { companyUuid, name: "private", visibility: "private", createdByUuid: owner.actorUuid } })).uuid;
+      await db.projectMember.create({ data: { companyUuid, projectUuid: privateProject, userUuid: owner.actorUuid, role: "admin" } });
+      const hidden = await startedTask(ownedBy(homer), { projectUuid: privateProject });
+      // The check runs in the wrapper that the server puts around every tool.
+      const guarded = (auth: AgentAuthContext) => mcpTools((server) => {
+        enablePresence(server, auth);
+        registerPmTools(server, auth);
+        registerAdminTools(server, auth);
+      });
+      const outsidePm = await newAgent("Outside PM", ["pm_agent"], member.actorUuid);
+      const outsideAdmin = await newAgent("Outside Admin", ["admin_agent"], member.actorUuid);
+
+      const handed = await guarded(outsidePm).call("chorus_pm_handoff_task", { taskUuid: hidden, agentUuid: riker.actorUuid, reason: REASON });
+      const released = await guarded(outsideAdmin).call("chorus_admin_release_task", { taskUuid: hidden, reason: REASON });
+
+      // A project the caller cannot see reads like a task that does not exist.
+      expect(handed).toEqual({ isError: true, text: "Task not found" });
+      expect(released).toEqual({ isError: true, text: "Task not found" });
+      expect(await taskRow(hidden)).toMatchObject({ status: "in_progress", ...ownedBy(homer) });
+      expect(await commentsOf(hidden)).toEqual([]);
+      // The same call by an agent whose owner is a member of the project goes through.
+      expect((await guarded(admin).call("chorus_admin_release_task", { taskUuid: hidden, reason: REASON })).isError).toBe(false);
+      expect(await taskRow(hidden)).toMatchObject({ status: "open", assigneeUuid: null });
     });
 
     it("the tools answer with the error's code and text, and an instance the caller may not pin to", async () => {
