@@ -69,6 +69,15 @@ function requiredText(value: unknown, max: number, name: string): string {
   return text;
 }
 
+const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g;
+const oneLine = (text: string) => text.replace(LINE_BREAKS, " ").trim();
+
+function requiredLine(value: unknown, max: number, name: string): string {
+  const text = requiredText(value, max, name);
+  if (text !== oneLine(text)) throw invalid(`${name} must be on one line`);
+  return text;
+}
+
 function optionalText(value: unknown, max: number, name: string): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") throw invalid(`${name} must be text`);
@@ -82,11 +91,11 @@ function validateOptions(options: unknown): ApprovalOption[] {
   }
   const seen = new Set<string>();
   return options.map((option: Partial<ApprovalOption> | null) => {
-    const id = requiredText(option?.id, APPROVAL_LIMITS.optionId, "Answer id");
+    const id = requiredLine(option?.id, APPROVAL_LIMITS.optionId, "Answer id");
     if (seen.has(id)) throw invalid(`Answer id '${id}' is used twice`);
     seen.add(id);
     const description = optionalText(option?.description, APPROVAL_LIMITS.optionDescription, "Answer description");
-    return { id, label: requiredText(option?.label, APPROVAL_LIMITS.optionLabel, "Answer label"), ...(description ? { description } : {}) };
+    return { id, label: requiredLine(option?.label, APPROVAL_LIMITS.optionLabel, "Answer label"), ...(description ? { description } : {}) };
   });
 }
 
@@ -117,7 +126,7 @@ function validateFields(params: CreateApprovalRequestParams) {
     throw invalid(`Reference is limited to ${APPROVAL_LIMITS.reference} characters`);
   }
   return {
-    question: requiredText(params.question, APPROVAL_LIMITS.question, "Question"),
+    question: requiredLine(params.question, APPROVAL_LIMITS.question, "Question"),
     details: optionalText(params.details, APPROVAL_LIMITS.details, "Background"),
     options,
     recommendedOptionId,
@@ -337,8 +346,6 @@ const LOCK_TARGET: Record<ApprovalTargetType, (tx: ExtendedTransactionClient, uu
   document: (tx, uuid) => tx.$queryRaw`SELECT 1 AS locked FROM "Document" WHERE "uuid" = ${uuid} FOR SHARE`,
 };
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-
 const alreadyClosed = () => new ApprovalRequestError("ALREADY_CLOSED", "This request was already answered or withdrawn");
 
 /**
@@ -374,7 +381,6 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
     batchResolveActorIdentities(companyUuid, [actor, { type: "agent", uuid: request.createdByUuid }]),
     prisma.project.findFirst({ where: { companyUuid, uuid: target.projectUuid }, select: { name: true } }),
   ]);
-  // Other people's text goes on one line, so it cannot add its own "Answer:" line to the message.
   const actorName = oneLine(names.get(`user:${actor.uuid}`)?.name ?? "Unknown");
   const title = oneLine(target.title);
 
@@ -406,12 +412,13 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
       // Every installed daemon already wakes on `mentioned` and shows its message.
       action: "mentioned",
       resumeOwnSession: true,
+      // One line each, so no field can add its own "Answer:" line. The answerer's note comes last.
       message: [
         `${actorName} answered your approval request on ${request.targetType} "${title}".`,
-        `Question: ${request.question}`,
-        `Answer: ${option.label} (answer ID: ${option.id})`,
+        `Question: ${oneLine(request.question)}`,
+        `Answer: ${oneLine(option.label)} (answer ID: ${oneLine(option.id)})`,
         `Request UUID: ${request.uuid}`,
-        ...(request.reference ? [`Reference: ${request.reference}`] : []),
+        ...(request.reference ? [`Reference: ${oneLine(request.reference)}`] : []),
         "This answer does not approve a deploy.",
         ...(answerNote ? [`Note: ${answerNote}`] : []),
       ].join("\n"),

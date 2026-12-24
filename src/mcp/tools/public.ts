@@ -1208,10 +1208,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       inputSchema: z.object({
         targetType: questionTargetSchema,
         targetUuid: z.string().describe("Target UUID"),
-        question: z.string().describe(`The decision to make (max ${APPROVAL_LIMITS.question} characters)`),
+        question: z.string().describe(`The decision to make, on one line (max ${APPROVAL_LIMITS.question} characters)`),
         options: zArray(z.object({
-          id: z.string().describe("Answer identifier, returned to you with the answer"),
-          label: z.string().describe(`Button text (max ${APPROVAL_LIMITS.optionLabel} characters)`),
+          id: z.string().describe("Answer identifier on one line, returned to you with the answer"),
+          label: z.string().describe(`Button text on one line (max ${APPROVAL_LIMITS.optionLabel} characters)`),
           description: z.string().optional().describe("What choosing this answer means"),
         })).describe(`Allowed answers (${APPROVAL_LIMITS.optionsMin}-${APPROVAL_LIMITS.optionsMax})`),
         recommendedOptionId: z.string().optional().describe("The answer you recommend"),
@@ -1224,7 +1224,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           type: z.literal("user").describe("Only people can answer"),
           uuid: z.string().describe("User UUID"),
         })).optional().describe("Who should answer. Omit to ask your owner."),
-        reference: z.string().optional().describe(`Text for your own use, returned unchanged (max ${APPROVAL_LIMITS.reference} characters)`),
+        reference: z.string().optional().describe(`Text for your own use, returned unchanged; the message that wakes you shows it on one line (max ${APPROVAL_LIMITS.reference} characters)`),
       }),
     },
     async (params) => {
