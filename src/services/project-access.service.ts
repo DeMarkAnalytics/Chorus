@@ -497,28 +497,59 @@ export async function filterRecipientsByProjectAccess<T extends { type: string; 
   });
 }
 
+/**
+ * For each private project in `projectUuids`, the users who may see it: project members, members of its group, and
+ * the automatic admin where one applies. Public, unknown and other-company projects are left out.
+ * The number of queries does not depend on the number of projects.
+ */
+export async function privateProjectMembers(companyUuid: string, projectUuids: string[]): Promise<Map<string, string[]>> {
+  const members = new Map<string, string[]>();
+  if (projectUuids.length === 0) return members;
+  const projects = (await prisma.project.findMany({
+    where: { companyUuid, uuid: { in: projectUuids } },
+    select: { uuid: true, visibility: true, groupUuid: true },
+  })).filter((project) => project.visibility === "private");
+  if (projects.length === 0) return members;
+  const groupUuids = [...new Set(projects.flatMap((project) => (project.groupUuid ? [project.groupUuid] : [])))];
+  const [direct, inherited, groups] = await Promise.all([
+    prisma.projectMember.findMany({
+      where: { companyUuid, projectUuid: { in: projects.map((project) => project.uuid) } },
+      select: { projectUuid: true, userUuid: true, role: true },
+    }),
+    groupUuids.length > 0 ? prisma.projectGroupMember.findMany({
+      where: { companyUuid, groupUuid: { in: groupUuids }, role: { in: [...PROJECT_MEMBER_ROLES] } },
+      select: { groupUuid: true, userUuid: true, role: true },
+    }) : [],
+    groupUuids.length > 0 ? prisma.projectGroup.findMany({
+      where: { companyUuid, uuid: { in: groupUuids } }, select: { uuid: true },
+    }) : [],
+  ]);
+  const liveGroups = new Set(groups.map((group) => group.uuid));
+  const groupsWithAdmin = new Set(inherited.filter((row) => row.role === "admin").map((row) => row.groupUuid));
+  const projectsWithAdmin = new Set(direct.filter((row) => row.role === "admin").map((row) => row.projectUuid));
+  // The same fallbacks as implicitGroupAdmin and implicitProjectAdmin: a live group with no admin, and a project
+  // with no admin of its own and no live group, are administered by the company's first user.
+  const needsFirstUser = (project: { uuid: string; groupUuid: string | null }) => {
+    const liveGroup = project.groupUuid !== null && liveGroups.has(project.groupUuid);
+    return liveGroup ? !groupsWithAdmin.has(project.groupUuid!) : !projectsWithAdmin.has(project.uuid);
+  };
+  const firstUser = projects.some(needsFirstUser) ? await firstCompanyUser(companyUuid) : null;
+  for (const project of projects) {
+    members.set(project.uuid, [...new Set([
+      ...direct.filter((row) => row.projectUuid === project.uuid).map((row) => row.userUuid),
+      ...inherited.filter((row) => row.groupUuid === project.groupUuid).map((row) => row.userUuid),
+      ...(firstUser && needsFirstUser(project) ? [firstUser] : []),
+    ])]);
+  }
+  return members;
+}
+
 // For a PRIVATE project, the user UUIDs of its members (so candidate queries can
 // be scoped in the database instead of filtered after a `take`). Returns null
 // for public projects or a project not in the company — callers then apply no
 // membership restriction (and should still run their usual post-filter).
 export async function privateProjectMemberUuids(companyUuid: string, projectUuid: string): Promise<string[] | null> {
-  const project = await prisma.project.findFirst({
-    where: { uuid: projectUuid, companyUuid },
-    select: { visibility: true, groupUuid: true },
-  });
-  if (!project || project.visibility !== "private") return null;
-  const rows = await prisma.projectMember.findMany({
-    where: { projectUuid, companyUuid },
-    select: { userUuid: true },
-  });
-  const inherited = project.groupUuid ? await prisma.projectGroupMember.findMany({
-    where: { companyUuid, groupUuid: project.groupUuid, role: { in: [...PROJECT_MEMBER_ROLES] } },
-    select: { userUuid: true },
-  }) : [];
-  const automaticAdmin = project.groupUuid ? await implicitGroupAdmin(companyUuid, project.groupUuid) : null;
-  const automaticProjectAdmin = await implicitProjectAdmin(companyUuid, projectUuid);
-  return [...new Set([...rows, ...inherited].map((r) => r.userUuid)
-    .concat(automaticAdmin ? [automaticAdmin] : [], automaticProjectAdmin ? [automaticProjectAdmin] : []))];
+  return (await privateProjectMembers(companyUuid, [projectUuid])).get(projectUuid) ?? null;
 }
 
 // A proposal's stored inputs (ideas / documents) may live in other projects and

@@ -28,7 +28,7 @@ vi.mock("@/app/(dashboard)/workspace-actions", () => ({
   getWorkspaceAgentsAction: fetchAction,
   getWorkspaceScopeOptionsAction: async () => ({
     success: true,
-    data: { groups: [], ungrouped: [{ uuid: "p", name: "Current" }, { uuid: "q", name: "Other" }] },
+    data: { groups: [], ungrouped: [{ uuid: "p", name: "Current", active: true }, { uuid: "q", name: "Other", active: true }] },
   }),
 }));
 vi.mock("@/contexts/dashboard-event-context", async (importOriginal) => ({

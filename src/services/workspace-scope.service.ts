@@ -14,10 +14,19 @@ export const workspaceScopeSchema = z.discriminatedUnion("kind", [
 
 export type WorkspaceScope = z.infer<typeof workspaceScopeSchema>;
 
-export interface WorkspaceScopeOptions {
-  groups: { uuid: string; name: string; projects: { uuid: string; name: string }[] }[];
-  ungrouped: { uuid: string; name: string }[];
+type ScopeProject = { uuid: string; name: string };
+
+/** The projects a viewer can see, by group. */
+export interface WorkspaceScopeProjects<P extends ScopeProject = ScopeProject> {
+  groups: { uuid: string; name: string; projects: P[] }[];
+  ungrouped: P[];
 }
+
+/**
+ * What the scope dropdown is built from: every visible project, marked `active` when an online agent has a task
+ * in progress there. The dropdown lists the active ones; the rest name a viewed scope and route a group's events.
+ */
+export type WorkspaceScopeOptions = WorkspaceScopeProjects<ScopeProject & { active: boolean }>;
 
 /** The scope with unknown keys stripped, or null when `value` is not a scope. */
 export function parseWorkspaceScope(value: unknown): WorkspaceScope | null {
@@ -42,15 +51,15 @@ export async function resolveWorkspaceScopeProjects(auth: AuthContext, scope: Wo
   return projects.map((p) => p.uuid);
 }
 
-/** Dropdown entries: visible groups that hold a visible project, plus visible ungrouped projects. */
-export async function listWorkspaceScopeOptions(auth: AuthContext): Promise<WorkspaceScopeOptions> {
+/** Visible groups that hold a visible project, plus visible ungrouped projects. */
+export async function listWorkspaceScopeProjects(auth: AuthContext): Promise<WorkspaceScopeProjects> {
   const projects = await prisma.project.findMany({
     where: await accessibleProjectWhere(auth),
     select: { uuid: true, name: true, group: { select: { uuid: true, name: true } } },
     orderBy: { name: "asc" },
   });
-  const groups = new Map<string, WorkspaceScopeOptions["groups"][number]>();
-  const ungrouped: WorkspaceScopeOptions["ungrouped"] = [];
+  const groups = new Map<string, WorkspaceScopeProjects["groups"][number]>();
+  const ungrouped: WorkspaceScopeProjects["ungrouped"] = [];
   for (const { uuid, name, group } of projects) {
     if (!group) ungrouped.push({ uuid, name });
     else (groups.get(group.uuid) ?? groups.set(group.uuid, { ...group, projects: [] }).get(group.uuid)!)

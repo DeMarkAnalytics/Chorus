@@ -2,11 +2,10 @@
 
 import { getServerAuthContext } from "@/lib/auth-server";
 import logger from "@/lib/logger";
-import { getWorkspaceAgents, type WorkspaceAgent } from "@/services/agent-activity.service";
+import { getWorkspaceAgents, listWorkspaceScopeOptions, type WorkspaceAgent } from "@/services/agent-activity.service";
 import { ProjectAccessDeniedError, ProjectNotFoundError } from "@/services/project-access.service";
 import { GroupNotFoundError } from "@/services/project-group-access.service";
 import {
-  listWorkspaceScopeOptions,
   parseWorkspaceScope,
   type WorkspaceScope,
   type WorkspaceScopeOptions,

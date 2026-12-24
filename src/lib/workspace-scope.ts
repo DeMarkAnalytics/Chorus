@@ -2,11 +2,12 @@
 
 import type { WorkspaceScope, WorkspaceScopeOptions } from "@/services/workspace-scope.service";
 
-type ScopeProject = { uuid: string; name: string };
+type ScopeProject = WorkspaceScopeOptions["ungrouped"][number];
+type ScopeEntry = { uuid: string; name: string };
 
 const ALL_SCOPE: WorkspaceScope = { kind: "all" };
 
-/** The scope the view opens on: the current project when there is one, otherwise all projects. */
+/** The scope the view opens on: the current project when there is one (see `openingScope`), otherwise all projects. */
 export function defaultWorkspaceScope(currentProjectUuid: string | null): WorkspaceScope {
   return currentProjectUuid ? { kind: "project", projectUuid: currentProjectUuid } : ALL_SCOPE;
 }
@@ -31,6 +32,37 @@ export function scopeFromKey(key: string): WorkspaceScope {
 export function allProjects(options: WorkspaceScopeOptions): ScopeProject[] {
   return [...options.groups.flatMap((g) => g.projects), ...options.ungrouped]
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The scope a view opened from a project page starts on: that project while an online agent has a task in progress
+ * there, otherwise all projects. Without a list to go by (`null`), the project.
+ */
+export function openingScope(projectUuid: string, options: WorkspaceScopeOptions | null): WorkspaceScope {
+  const active = !options || allProjects(options).some((p) => p.uuid === projectUuid && p.active);
+  return active ? { kind: "project", projectUuid } : ALL_SCOPE;
+}
+
+/**
+ * What the scope dropdown lists under "All projects": the projects where agents are working, by name, and the groups
+ * that hold one. The viewed scope is listed too, so it keeps its name and place when work there stops; it leaves
+ * the list once another scope is viewed.
+ */
+export function pickerEntries(
+  options: WorkspaceScopeOptions | null,
+  viewed: WorkspaceScope | null,
+): { groups: ScopeEntry[]; projects: ScopeEntry[] } {
+  if (!options) return { groups: [], projects: [] };
+  const viewedGroup = viewed?.kind === "group" ? viewed.groupUuid : null;
+  const viewedProject = viewed?.kind === "project" ? viewed.projectUuid : null;
+  return {
+    groups: options.groups
+      .filter((g) => g.uuid === viewedGroup || g.projects.some((p) => p.active))
+      .map(({ uuid, name }) => ({ uuid, name })),
+    projects: allProjects(options)
+      .filter((p) => p.active || p.uuid === viewedProject)
+      .map(({ uuid, name }) => ({ uuid, name })),
+  };
 }
 
 /** The group or project name, or undefined for `all` and while the option list is missing it. */
