@@ -17,14 +17,21 @@ import {
   updateTaskDraft,
   removeDocumentDraft,
   removeTaskDraft,
+  ProposalValidationError,
   type DocumentDraft,
   type TaskDraft,
+  type ValidationIssue,
 } from "@/services/proposal.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProposalInputsAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
-import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { DesignGateError, hasDesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+
+async function errorTexts(issues: ValidationIssue[]): Promise<string> {
+  const t = await getTranslations("proposalValidation");
+  return issues.filter((issue) => issue.level === "error").map((issue) => t(issue.id, { title: issue.field ?? "", ...issue.params })).join(" · ");
+}
 
 export async function approveProposalAction(proposalUuid: string, reviewNote?: string) {
   const auth = await getServerAuthContext();
@@ -66,8 +73,7 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
   } catch (caught) {
     const error = caught instanceof DesignGateError ? await readableRefusal(auth, proposalUuid, caught) : caught;
     if (error instanceof DesignGateError) {
-      const t = await getTranslations("proposalValidation");
-      return { success: false, error: error.issues.map((issue) => t(issue.id, { title: issue.field ?? "", ...issue.params })).join(" · "), designCheckFailed: true };
+      return { success: false, error: await errorTexts(error.issues), designCheckFailed: true };
     }
     logger.error({ err: error }, "Failed to approve proposal");
     return { success: false, error: "Failed to approve proposal" };
@@ -107,6 +113,9 @@ export async function submitProposalAction(proposalUuid: string) {
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
+    if (error instanceof ProposalValidationError && hasDesignGateError(error.issues)) {
+      return { success: false, error: await errorTexts(error.issues) };
+    }
     logger.error({ err: error }, "Failed to submit proposal");
     return { success: false, error: "Failed to submit proposal" };
   }

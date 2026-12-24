@@ -29,6 +29,11 @@ export class DesignGateError extends ApiError {
   }
 }
 
+/** True when the design check is one of the reasons for a refusal. */
+export function hasDesignGateError(issues: ValidationIssue[]): boolean {
+  return issues.some(({ id, level }) => level === "error" && (id === "E-UI-MARK" || id.startsWith("E-DESIGN-")));
+}
+
 export function validationFailureMessage(issues: ValidationIssue[]): string {
   return `Proposal validation failed:\n${issues.map((issue) => `[${issue.level}] ${issue.message}`).join("\n")}`;
 }

@@ -286,6 +286,14 @@ export interface ValidationIssue {
   params?: Record<string, string>; // Context for localized UI messages
 }
 
+/** A submission refused by the checklist. The message lists every issue in English; `issues` lets a page translate them. */
+export class ProposalValidationError extends Error {
+  constructor(public readonly issues: ValidationIssue[]) {
+    super(validationFailureMessage(issues));
+    this.name = "ProposalValidationError";
+  }
+}
+
 /**
  * Return dependency cycles among task drafts, each rendered as "A -> B -> A".
  * Deterministic DFS (draft order), reporting each cycle once.
@@ -1360,7 +1368,7 @@ export async function submitProposal(
   // Run full validation (includes elaboration gate E5 and all other checks)
   const validation = await validateProposal(companyUuid, proposalUuid);
   if (!validation.valid) {
-    throw new Error(validationFailureMessage(validation.issues));
+    throw new ProposalValidationError(validation.issues);
   }
 
   // Re-checked in the same transaction as the status-guarded write, so a round opened during validation still refuses.
