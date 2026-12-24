@@ -1020,6 +1020,21 @@
       "area": "proposals-documents",
       "action": "move"
     },
+    "pdsnote01": {
+      "name": "NOTE Proposal page — Designs as a collapsible section (task 77b022fb)",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdsL000": {
+      "name": "Proposal page — Designs section (collapsible, main column) — Light",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdsD000": {
+      "name": "Proposal page — Designs section (collapsible, main column) — Dark",
+      "area": "proposals-documents",
+      "action": "move"
+    },
     "capInv061": {
       "name": "Agent capability inventory — Light",
       "area": "agents",
