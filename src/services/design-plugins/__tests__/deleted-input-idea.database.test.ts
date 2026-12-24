@@ -210,7 +210,15 @@ describe("a proposal whose input idea was deleted or is hidden", () => {
       const { idea, remove } = await deletedIdea();
       const both = await w.newProposal([idea, await hiddenIdea(true)]);
       const deletedOnly = await w.newProposal([idea]);
+      // A hidden idea without UI needs no design, but the editor must get the same answer: it must not tell which.
+      const hiddenPlain = await w.newProposal([await hiddenIdea(false)]);
       await remove();
+
+      as(w.person);
+      expect((await callRoute(waive, { uuid: hiddenPlain }, { reason: "Copy change" })).status).toBe(400);
+      as(editor);
+      expect(await callRoute(waive, { uuid: hiddenPlain }, { reason: "Copy change" }))
+        .toEqual(await callRoute(waive, { uuid: hiddenOnly }, { reason: "Copy change" }));
 
       for (const proposal of [hiddenOnly, both]) {
         // The person who can see every idea gets the button; the editor who cannot gets neither button nor waiver.
