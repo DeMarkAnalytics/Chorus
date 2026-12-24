@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../messages/en.json";
 import ja from "../../../messages/ja.json";
@@ -726,37 +727,59 @@ describe("DesignsPanel", () => {
       expect(onLinksChanged).toHaveBeenCalledTimes(1);
     });
 
-    it("reports no list once it is gone: one on its way is dropped, and none is asked for after that", async () => {
-      const { promise: unlinkDone, resolve: finishUnlink } = Promise.withResolvers<void>();
+    it("reports no list that was on its way when it went", async () => {
       const answers: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) return new Promise<Response>((resolve) => answers.push(() => resolve(ok({ links: [link()] }))));
+        return ok({ embedUrl: null });
+      });
+      const onLinksLoaded = vi.fn();
+      const view = mount({ canWrite: true, onLinksLoaded });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      view.unmount();
+      await act(async () => { answers[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded).not.toHaveBeenCalled();
+    });
+
+    it("asks for no list after it went, when a change ends only then, and still tells of the change", async () => {
+      const { promise: unlinkDone, resolve: finishUnlink } = Promise.withResolvers<void>();
+      let listRequests = 0;
       authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
         const path = String(url);
         if (init?.method === "DELETE") { await unlinkDone; return ok({}); }
         if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
-        if (path.startsWith("/api/design/links?")) return new Promise<Response>((resolve) => answers.push(() => resolve(ok({ links: [link()] }))));
+        if (path.startsWith("/api/design/links?")) { listRequests++; return ok({ links: [link()] }); }
         return ok({ embedUrl: null });
       });
       const user = userEvent.setup();
       const onLinksLoaded = vi.fn();
       const onLinksChanged = vi.fn();
       const view = mount({ canWrite: true, onLinksLoaded, onLinksChanged });
-      await waitFor(() => expect(answers).toHaveLength(1));
-      await act(async () => answers[0]());
       await screen.findByTestId("design-link");
-      expect(onLinksLoaded).toHaveBeenCalledTimes(1);
-
-      // A reload on its way when the panel goes.
-      fireEvent.focus(window);
       await user.click(screen.getByRole("button", { name: "Unlink" }));
       await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
       view.unmount();
-      // The unlink ends after the panel went: the caller still hears of the change, and no list is asked for.
-      const asked = answers.length;
       await act(async () => { finishUnlink(); await new Promise((done) => setTimeout(done, 20)); });
       expect(onLinksChanged).toHaveBeenCalledTimes(1);
-      expect(answers).toHaveLength(asked);
-      await act(async () => { answers.forEach((answer) => answer()); await new Promise((done) => setTimeout(done, 20)); });
+      expect(listRequests).toBe(1);
       expect(onLinksLoaded).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads and reports once when React mounts it twice, as StrictMode does in development", async () => {
+      setup({ links: [link()], providers: [provider()] });
+      const onLinksLoaded = vi.fn();
+      render(
+        <StrictMode>
+          <NextIntlClientProvider locale="en" messages={en}>
+            <DesignsPanel proposalUuid={PROPOSAL} canWrite onLinksLoaded={onLinksLoaded} />
+          </NextIntlClientProvider>
+        </StrictMode>,
+      );
+      await screen.findByTestId("design-link");
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded.mock.calls).toEqual([[1]]);
     });
   });
 

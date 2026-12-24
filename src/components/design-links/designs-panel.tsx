@@ -57,7 +57,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoad
       setLoadError("");
       callbacks.current.onLinksLoaded?.(nextLinks.length);
     } catch (error) {
-      if (!gone.current && id === latestLoad.current) setLoadError(errorText(error));
+      if (id === latestLoad.current) setLoadError(errorText(error));
     }
   }, [proposalUuid, documentUuid, errorText]);
 
