@@ -194,6 +194,30 @@ describe("PixelCanvasWidget scene agents", () => {
     for (const [key, home] of at5) expect(home).toBe(at60.get(key));
   });
 
+  it("keeps the seats when the view is closed and opened again on the same scope, and drops them on another", async () => {
+    ctx.open = true;
+    const roster = (n: number) => Array.from({ length: n }, (_, i) => worker(`agent-${i}`));
+    const homes = () => new Map(canvasProps.last!.agents.map((a) => [a.key, a.home]));
+    fetchAction.mockResolvedValueOnce({ success: true, data: roster(60) });
+    const { rerender } = render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    // Five agents left in seats spread over a floor laid out for sixty: a fresh seating would not put them there.
+    fetchAction.mockResolvedValueOnce({ success: true, data: roster(5) });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    const before = homes();
+    expect(before.size).toBe(5);
+    fetchAction.mockResolvedValue({ success: true, data: roster(5) });
+
+    await reopen(rerender);
+    expect(homes()).toEqual(before);
+
+    // Another scope seats the same five from scratch.
+    fireEvent.click(screen.getByRole("button", { name: "scopeAll" }));
+    await flush();
+    expect(homes().size).toBe(5);
+    expect(homes()).not.toEqual(before);
+  });
+
   it("shows a summary for every agent under one click", async () => {
     ctx.open = true;
     fetchAction.mockResolvedValueOnce({ success: true, data: [worker("a"), { ...worker("b"), activity: "idle" }] });

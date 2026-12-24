@@ -173,6 +173,8 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // Only the newest fetch may update homes, so a late response cannot reseat agents.
   const [rosterRequests] = useState<Requests>(() => ({ seq: 0, inFlight: 0 }));
   const shownScopeRef = useRef(key);
+  // The scope the seats in homesRef belong to. It outlives a close, so the same scope reopened seats agents as before.
+  const seatedScopeRef = useRef(key);
   const scopeRef = useRef(viewed);
   scopeRef.current = viewed;
   const openRef = useRef(open);
@@ -266,11 +268,15 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setOverflowCount(agents.length - homes.size);
   }, [rosterRequests]);
 
-  // A scope switch discards the previous scope's seats and details. So does closing, which leaves no scope.
+  // A scope switch discards the previous scope's seats and details. Closing leaves no scope: it discards the details
+  // too, but keeps the seats until the view shows a different scope.
   useEffect(() => {
     if (shownScopeRef.current === key) return;
     shownScopeRef.current = key;
-    homesRef.current = new Map();
+    if (key !== null && seatedScopeRef.current !== key) {
+      seatedScopeRef.current = key;
+      homesRef.current = new Map();
+    }
     setRefreshFailed(false);
     setPlaced([]);
     setSelectedKeys([]);
