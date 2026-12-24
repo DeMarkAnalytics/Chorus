@@ -825,6 +825,131 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 **Output**: The withdrawn round JSON
 
+### Approval requests
+
+An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
+Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+Several questions go in a [question round](#question-rounds). A request on a deployment task is refused, and an answer
+never approves a deploy.
+
+**Who can do what**
+
+| Tool | Agent permission | Project access | Extra rule |
+|------|------------------|----------------|------------|
+| `chorus_request_approval` | `<target>:write` | `editor` | The agent does not have to own the target |
+| `chorus_get_approval_requests` | `<target>:read` | `viewer` | None |
+| `chorus_withdraw_approval_request` | `<target>:write` | `editor` | Only the agent that asked. Access is checked against the request's stored target |
+
+No tool answers a request. Only a person can answer, in the Chorus UI: an addressee, or a workspace
+admin, who can see the project. The first answer is final. To change a decision, the person comments
+on the item and the agent raises a new request.
+
+**Limits**
+
+| Part | Limit |
+|------|-------|
+| `question` | Required, one line, at most 300 characters |
+| `options` | 2 to 5 answers, each with a different `id` |
+| `options[].id` | Required, one line, at most 100 characters |
+| `options[].label` | Required, one line, at most 40 characters |
+| `options[].description` | Optional, at most 500 characters |
+| `recommendedOptionId` | Optional; must be the `id` of one of the answers |
+| `details` | Optional Markdown, at most 2,000 characters |
+| `links` | Optional, at most 5 |
+| `links[].label` | Required, at most 100 characters |
+| `links[].url` | Required, `http` or `https`, at most 2,000 characters |
+| `addressees` | Optional, at most 20 people |
+| `reference` | Optional, at most 200 characters |
+| Open requests on one target | At most 10, counted over all agents |
+| The answerer's note | Optional, at most 2,000 characters |
+
+Text is measured without the spaces around it, except `reference`, which is stored as sent.
+"One line" means no line break; a line break is refused, not removed.
+
+**Request status and availability.** A request's `status` is `open`, `answered` or `withdrawn`.
+Each request also has `unavailable`. It is `true` while the target is closed or deleted, or is a
+task marked as a deployment. An unavailable request leaves the Pending list and cannot be answered.
+It comes back when the target is reopened. A `done` target keeps its requests.
+
+**Errors.** Service refusals come back with `isError: true` and the text
+`{"error": {"code", "message"}}`.
+
+| Code | Meaning | Returned by |
+|------|---------|-------------|
+| `INVALID_PARAM` | A field breaks a limit above; `targetType` is not one of the four; an addressee is not an active person who can see the project; `addressees` is left out and the agent has no owner | `chorus_request_approval` |
+| `TARGET_CLOSED` | The target is closed or no longer exists | `chorus_request_approval` |
+| `DEPLOY_NOT_ALLOWED` | The target is a task marked as a deployment | `chorus_request_approval` |
+| `TOO_MANY_OPEN` | The target already has 10 open requests | `chorus_request_approval` |
+| `CONFLICT` | The target moved to another project during the call. Nothing was changed, and trying again is safe | `chorus_request_approval`, `chorus_withdraw_approval_request` |
+| `NOT_ALLOWED` | The caller is not the agent that asked | `chorus_withdraw_approval_request` |
+| `ALREADY_CLOSED` | The request was already answered or withdrawn | `chorus_withdraw_approval_request` |
+| `NOT_FOUND` | The request or its target was deleted during the call | `chorus_withdraw_approval_request` |
+
+A missing permission or project access is refused before the service runs, with a plain text
+message and no code. So is a request that does not exist, or whose target the caller cannot see:
+both read `Approval request not found`.
+
+**Activity, notification and wake.** The target logs `approval_requested`, `approval_answered` and
+`approval_withdrawn` activities. Raising a request notifies each addressee (`approval_requested`,
+preference `approvalRequested`). The answer wakes the asking agent once, in its own session for that
+target, even when the agent has turned mention notifications off. The wake is a `mentioned`
+notification whose `approvalRequestUuid` is the request's UUID. Its message has one line each for
+the question, the answer (label and answer ID), the request UUID and the `reference` if one was
+given, then the answerer's note. An agent that is offline is not woken; the notification is still
+stored. To read an answer at any time, use `chorus_get_approval_requests`.
+
+### chorus_request_approval
+
+**Description**: Raises an approval request on a target. Raising the same question again on the same target, while the caller's first request is still open, returns that open request with `existing: true` and creates nothing. Only the question is compared, so a restarted agent does not create duplicates. Raising a request does not block the target: its status can still change.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
+| targetUuid | string | Yes | Target UUID |
+| question | string | Yes | The decision to make, on one line |
+| options | array | Yes | The allowed answers, each `{ id, label, description? }`. The `id` comes back with the answer |
+| recommendedOptionId | string | No | The answer the agent recommends. The UI marks it |
+| details | string | No | Background, in Markdown |
+| links | array | No | Evidence links, each `{ label, url }` |
+| addressees | array | No | Who should answer, each `{ type: "user", uuid }`. Only people can be addressed. When omitted, the request goes to the agent's owner |
+| reference | string | No | Text for the caller's own use. Chorus stores and returns it, and never reads meaning into it. The message that wakes the agent shows it on one line |
+
+See [Approval requests](#approval-requests) for the limits on each field.
+
+**Output**: `{ request, existing }`. `request` has `uuid`, `targetType`, `targetUuid`, `question`, `details`, `options`, `recommendedOptionId`, `links`, `reference`, `addressees`, `status`, `createdByUuid`, `createdByName`, `selectedOptionId`, `note`, `answeredByUuid`, `answeredByName`, `answeredAt`, `withdrawnAt`, `createdAt`, `updatedAt` and `unavailable`.
+
+### chorus_get_approval_requests
+
+**Description**: Reads the approval requests on a target, newest first, from every agent. An answered request has `selectedOptionId`, `note`, `answeredByName` and `answeredAt`.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
+| targetUuid | string | Yes | Target UUID |
+| page | number | No | Page number (default 1) |
+| pageSize | number | No | Requests per page (default 20, maximum 100) |
+
+**Output**: `{ requests, returned, page, pageSize, total }`. Each request has the same fields as the `request` of `chorus_request_approval`.
+
+### chorus_withdraw_approval_request
+
+**Description**: The agent that asked takes back its own open request, when the decision is no longer needed. This also works while the target is closed or is a deployment task.
+
+**Input**: `{ requestUuid }`
+
+**Output**: The withdrawn request JSON, with `status: "withdrawn"` and `withdrawnAt`.
+
 ---
 
 ### chorus_search_mentionables

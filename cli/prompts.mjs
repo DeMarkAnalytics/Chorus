@@ -135,7 +135,10 @@ function wakerSessionGuidance(n) {
  * This block tells the agent that fact and routes every human-decision point through
  * Chorus's async channels instead.
  *
- * Wording note: the re-routing guidance names `chorus_add_comment` and describes the
+ * Wording note: the re-routing guidance says WHICH channel fits (one decision with fixed
+ * answers → an approval request; several questions or free text → a round; an older server
+ * without the request tool → a comment that @mentions the person). The skills carry the same
+ * rule at length. It names `chorus_request_approval` and `chorus_add_comment` and describes the
  * elaboration panel in prose ON PURPOSE — it must NOT embed the literal
  * `chorus_pm_start_elaboration` / `chorus_pm_validate_elaboration` tool names, because
  * this preamble rides EVERY wake including `elaboration_verified` (write-the-proposal),
@@ -152,8 +155,12 @@ export const HEADLESS_PREAMBLE = [
   "",
   "Do NOT call AskUserQuestion or any interactive / blocking terminal prompt — it reaches",
   "no one and will hang or be silently dropped. Whenever you would ask the human something,",
-  "route it through Chorus instead: post a comment with chorus_add_comment and @mention the",
-  "requester, and/or open an elaboration round the human answers in the Chorus UI panel.",
+  "route it through Chorus instead: for one decision with fixed answers, raise an approval",
+  "request (chorus_request_approval) and do not also @mention the human about it; for several",
+  "questions or a free-text answer, open a question or elaboration round the human answers in",
+  "the Chorus UI panel. Proposal approval, task verification and deploys never use a request.",
+  "If chorus_request_approval is missing, post a comment with chorus_add_comment and @mention",
+  "the requester.",
   "",
   "A few examples (not exhaustive): when a skill says to present elaboration questions via",
   "AskUserQuestion, open an elaboration round and @mention the requester in a comment so they",
@@ -167,8 +174,8 @@ export const HEADLESS_PREAMBLE = [
   "chorus_add_reference. Make it a reflex, not an afterthought.",
   "",
   "After you post something that needs a human decision, END THE TURN and leave the work",
-  "pending — do not poll or wait for a synchronous reply. The human's later comment or",
-  "elaboration answer wakes a fresh turn that continues the work.",
+  "pending — do not poll or wait for a synchronous reply. The human's later comment, request",
+  "answer or elaboration answer wakes a fresh turn that continues the work.",
 ].join("\n");
 
 function scopeHeader(sessionId) {

@@ -144,8 +144,12 @@ HEADLESS_PREAMBLE = "\n".join([
     "",
     "Do NOT call AskUserQuestion or any interactive / blocking terminal prompt — it reaches",
     "no one and will hang or be silently dropped. Whenever you would ask the human something,",
-    "route it through Chorus instead: post a comment with chorus_add_comment and @mention the",
-    "requester, and/or open an elaboration round the human answers in the Chorus UI panel.",
+    "route it through Chorus instead: for one decision with fixed answers, raise an approval",
+    "request (chorus_request_approval) and do not also @mention the human about it; for several",
+    "questions or a free-text answer, open a question or elaboration round the human answers in",
+    "the Chorus UI panel. Proposal approval, task verification and deploys never use a request.",
+    "If chorus_request_approval is missing, post a comment with chorus_add_comment and @mention",
+    "the requester.",
     "",
     "A few examples (not exhaustive): when a skill says to present elaboration questions via",
     "AskUserQuestion, open an elaboration round and @mention the requester in a comment so they",
@@ -159,8 +163,8 @@ HEADLESS_PREAMBLE = "\n".join([
     "chorus_add_reference. Make it a reflex, not an afterthought.",
     "",
     "After you post something that needs a human decision, END THE TURN and leave the work",
-    "pending — do not poll or wait for a synchronous reply. The human's later comment or",
-    "elaboration answer wakes a fresh turn that continues the work.",
+    "pending — do not poll or wait for a synchronous reply. The human's later comment, request",
+    "answer or elaboration answer wakes a fresh turn that continues the work.",
 ])
 
 

@@ -263,6 +263,33 @@ the answers with `chorus_get_questions`, act on them, then resolve the round or 
 Answers never count as gate approvals. Who may ask and who is notified: Question rounds in
 `chorus`.
 
+### Step 5.6: Ask a Person for One Decision (optional)
+
+When the task needs one decision from a person (a sign-off, "combine" or "keep separate", a merge),
+raise an approval request on the task instead of asking in a comment.
+
+```
+chorus_request_approval({
+  targetType: "task",
+  targetUuid: "<task-uuid>",
+  question: "Merge the pull request now?",
+  options: [{ id: "merge", label: "Merge" }, { id: "wait", label: "Wait" }],
+  recommendedOptionId: "merge"
+})
+```
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+The request does not block the task, and you do not have to be its assignee. When you are woken, the
+message carries the answer; act on it. Tools, limits and refusals: see Approval requests in the
+Chorus overview skill.
+
 ### Step 6: Report Progress
 
 Report periodically with `chorus_report_work`. Include:

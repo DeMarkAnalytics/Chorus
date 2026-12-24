@@ -221,6 +221,33 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
 
+### Step 5.6: Ask a Person for One Decision (optional)
+
+When the task needs one decision from a person (a sign-off, "combine" or "keep separate", a merge),
+raise an approval request on the task instead of asking in a comment.
+
+```
+chorus_request_approval({
+  targetType: "task",
+  targetUuid: "<task-uuid>",
+  question: "Merge the pull request now?",
+  options: [{ id: "merge", label: "Merge" }, { id: "wait", label: "Wait" }],
+  recommendedOptionId: "merge"
+})
+```
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+The request does not block the task, and you do not have to be its assignee. When you are woken, the
+message carries the answer; act on it. Tools, limits and refusals: see Approval requests in the
+Chorus overview skill.
+
 ### Step 6: Report Progress
 
 Report periodically with `chorus_report_work`. Include:
@@ -277,59 +304,6 @@ chorus_report_criteria_self_check({
 ```
 
 > For **required** criteria, keep working until you can self-check as `passed`. Only use `failed` for **optional** criteria that are out of scope.
-
-### Step 8: Submit for Verification
-
-**Subagents** — checkout first:
-```
-chorus_session_checkout_task({ sessionUuid: "<session-uuid>", taskUuid: "<task-uuid>" })
-```
-
-Then submit:
-```
-chorus_submit_for_verify({
-  taskUuid: "<task-uuid>",
-  summary: "Implemented auth feature:\n- Added login/logout endpoints\n- JWT middleware\n- 95% test coverage\n- All AC self-checked (3/3 passed)"
-})
-```
-
-> `to_verify` does NOT unblock downstream tasks — only `done` (after admin verification) does.
-
-> **Review Subagent:** After `chorus_submit_for_verify`, the plugin's `PostToolUse` hook queues a nudge (injected before your next model call) instructing you to spawn the `chorus-task-reviewer` — an independent, read-only review subagent (`tools: [read_file, run_command, call_mcp_tool]`, no file-edit tools). You MUST spawn it yourself (it is NOT auto-launched) with `invoke_subagent` (`TypeName: "chorus-task-reviewer"`) and wait for its completion message — `invoke_subagent` returns immediately and the subagent messages you when it finishes. The reviewer posts a VERDICT comment on the task — that comment, not the `invoke_subagent` result or the subagent's message, is the verdict.
-
-After the reviewer completes, read **this round's** VERDICT:
-```
-chorus_get_comments({ targetType: "task", targetUuid: "<task-uuid>" })
-```
-Find the `VERDICT:` comment posted **after you dispatched the reviewer** — not an older round's — and act on it. Do not verify or reopen before you have read that comment:
-
-- **VERDICT: PASS** — All AC verified, no issues. Proceed to admin verification.
-- **VERDICT: PASS WITH NOTES** — All AC verified, minor notes. Proceed to admin verification (notes are non-blocking).
-- **VERDICT: FAIL** — BLOCKERs found. Do NOT verify. Fix the BLOCKERs listed in the reviewer's comment, then resubmit.
-
-If no new `VERDICT:` comment appears after the reviewer returns, check what it *did* post. A comment reporting that the round limit was reached, or any other explicit refusal to review, is a deliberate escalation to a human: STOP — do not respawn, do not self-review, do not post a VERDICT of your own. If it posted nothing at all, respawn it ONCE, telling it to stay within its turn budget and reserve its last turns for the VERDICT, then apply this same check again to what the retry posts. An explicit refusal from the retry still means STOP; only a second true silence lets you review the task yourself as a read-only pass using the checklist and POST the VERDICT comment. **Absence is never a PASS.**
-
-> **Final code-review gateway (after the Idea's LAST task is verified):** when the task you just verified is the **last** task of its idea-rooted proposal, the feature is about to ship — the `PostToolUse` hook injects a reminder to spawn the `chorus-code-reviewer` subagent. Spawn it yourself with `invoke_subagent` (`TypeName: "chorus-code-reviewer"`) and wait for its completion message, passing the `ideaUuid` + round number; then read THIS round's `VERDICT` comment on the idea before deciding. It reviews the Idea's **aggregate** code change across all its tasks (cross-task integration, architecture, security, regression, feature-level coverage) and posts one `VERDICT` comment on the **idea**. `PASS` / `PASS WITH NOTES` → ship; `FAIL` → fix via `/chorus-quick-dev` (`chorus_create_tasks` with `proposalUuid` set to the current approved proposal so the fix tasks attach to it — do NOT reopen the verified tasks). Group related small BLOCKERs by default; split only materially large or independently testable fixes. Require AC self-check, independent task review, and admin verification for every fix task. Re-run aggregate review only after every fix is successfully `done`; a failed or cancelled fix stops the loop and escalates. Advisory/behavioral, like the other reviewers. Run it **before** any idea-completion report.
->
-> **Quick Tasks linked to an Idea (`ideaUuid`):** a Quick Task created with `ideaUuid` (and no `proposalUuid`) counts toward that Idea — the Idea completes when all its linked Quick Tasks (plus any approved-proposal tasks) are `done`/`closed`. The `PostToolUse` hook injects the same gateway reminder when the verified task is the **last** Quick Task linked to a proposal-less Idea (check with `chorus_list_tasks({ projectUuid, ideaUuid })`), and for a proposal-rooted Idea it waits until the Idea's linked Quick Tasks are terminal too. On `FAIL` for a proposal-less Idea, create the fix tasks as Quick Tasks with the same `ideaUuid` (no `proposalUuid`); no idea-completion report applies, because `chorus_create_report` needs a proposal.
-
-### Step 9: Handle Review Feedback
-
-If the reviewer returns **FAIL**, or the task is reopened after verification:
-
-**All acceptance criteria are reset to pending** when a task is reopened.
-
-1. Check feedback:
-   ```
-   chorus_get_task({ taskUuid: "<task-uuid>" })
-   chorus_get_comments({ targetType: "task", targetUuid: "<task-uuid>" })
-   ```
-2. Fix every BLOCKER listed in the reviewer's FAIL comment.
-3. Checkin again, fix issues, report fixes, resubmit.
-
-### Step 10: Task Complete
-
-Once Admin verifies (status: `done`), move to the next available task (back to Step 2).
 
 
 <!-- agy-continued -->
