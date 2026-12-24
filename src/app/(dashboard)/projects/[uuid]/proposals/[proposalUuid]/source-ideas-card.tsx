@@ -19,18 +19,23 @@ interface SourceIdea {
     assignedBy: { type: string; uuid: string; name: string } | null;
   } | null;
   createdAt: string;
+  includesUi: boolean | null;
+  includesUiSetByType: string | null;
+  canSetUiMark: boolean;
 }
 
 interface SourceIdeasCardProps {
   ideas: SourceIdea[];
   projectUuid: string;
   currentUserUuid: string;
+  requireDesign: boolean;
 }
 
 export function SourceIdeasCard({
   ideas,
   projectUuid,
   currentUserUuid,
+  requireDesign,
 }: SourceIdeasCardProps) {
   const t = useTranslations("proposals");
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
@@ -71,10 +76,13 @@ export function SourceIdeasCard({
 
       {selectedIdea && (
         <IdeaDetailPanel
+          // A panel of its own for each idea: an answer or a form still being saved never shows on another idea.
+          key={selectedIdea.uuid}
           idea={selectedIdea}
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           isUsedInProposal={true}
+          requireDesign={requireDesign}
           onClose={() => setSelectedUuid(null)}
         />
       )}

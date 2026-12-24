@@ -5,6 +5,7 @@ import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { X, User, CheckCircle2, Loader2, Pencil, Check, Trash2, ArrowRightLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,8 @@ import { MarkdownContent } from "@/components/markdown-content";
 import { ContentWithMentions } from "@/components/mention-renderer";
 import { AssignIdeaModal } from "./assign-idea-modal";
 import { MoveIdeaDialog } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/move-idea-dialog";
+import { IncludesUiCard } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/includes-ui-card";
+import { notifyProposalDesignChanged } from "@/components/design-links/api";
 import { ElaborationPanel } from "@/components/elaboration-panel";
 import { getElaborationAction, skipElaborationAction, verifyElaborationAction } from "./[ideaUuid]/elaboration-actions";
 import { getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAction } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/actions";
@@ -79,6 +82,11 @@ interface Idea {
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
   createdAt: string;
+  // For the "Includes UI" card.
+  includesUi?: boolean | null;
+  includesUiSetByType?: string | null;
+  // The viewer has edit rights in the idea's own project, where the mark is saved. Absent: the card is read-only.
+  canSetUiMark?: boolean;
 }
 
 interface IdeaDetailPanelProps {
@@ -86,6 +94,8 @@ interface IdeaDetailPanelProps {
   projectUuid: string;
   currentUserUuid: string;
   isUsedInProposal: boolean;
+  /** The project of the proposal this idea was opened from requires a design for UI ideas: show "Includes UI". */
+  requireDesign?: boolean;
   onClose: () => void;
   onDeleted?: () => void;
 }
@@ -172,6 +182,7 @@ export function IdeaDetailPanel({
   projectUuid,
   currentUserUuid,
   isUsedInProposal,
+  requireDesign = false,
   onClose,
   onDeleted,
 }: IdeaDetailPanelProps) {
@@ -290,6 +301,20 @@ export function IdeaDetailPanel({
   const loadedIdea = useRef(idea);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // "Includes UI". Held here so a new answer shows at once; it follows the idea when the page reloads it.
+  const ideaIncludesUi = idea.includesUi ?? null;
+  const ideaIncludesUiSetByType = idea.includesUiSetByType ?? null;
+  const [uiMark, setUiMark] = useState({ includesUi: ideaIncludesUi, setByType: ideaIncludesUiSetByType });
+  const [isSavingUiMark, setIsSavingUiMark] = useState(false);
+  useEffect(() => {
+    // The same answer keeps the same object, so the panel does not render again for it.
+    setUiMark((current) =>
+      current.includesUi === ideaIncludesUi && current.setByType === ideaIncludesUiSetByType
+        ? current
+        : { includesUi: ideaIncludesUi, setByType: ideaIncludesUiSetByType },
+    );
+  }, [ideaIncludesUi, ideaIncludesUiSetByType]);
+
   // Move-to-project dialog open state. The dialog itself owns project list +
   // preview + execute logic — see MoveIdeaDialog under dashboard/panels/.
   const [showMoveDialog, setShowMoveDialog] = useState(false);
@@ -372,6 +397,24 @@ export function IdeaDetailPanel({
       router.refresh();
     } else {
       setEditError(isChangedSinceLoaded(result) ? t("ideas.changedSinceLoaded") : result.error || t("ideas.updateFailed"));
+    }
+  };
+
+  // Only the mark is sent, so the save logs no title or content edit. Then the proposal page checks its
+  // checklist again and reloads its data: "No design needed" depends on the mark.
+  const handleUiMarkChange = async (next: boolean | null) => {
+    const previous = uiMark;
+    setIsSavingUiMark(true);
+    setUiMark({ includesUi: next, setByType: next === null ? null : "user" });
+    // A request that never got an answer reverts like a refusal.
+    const result = await updateIdeaAction({ ideaUuid: idea.uuid, projectUuid, includesUi: next }).catch(() => null);
+    setIsSavingUiMark(false);
+    if (result?.success) {
+      notifyProposalDesignChanged();
+      router.refresh();
+    } else {
+      setUiMark(previous);
+      toast.error(result?.error || t("ideas.updateFailed"));
     }
   };
 
@@ -551,6 +594,18 @@ export function IdeaDetailPanel({
             ) : (
               /* View Mode */
               <motion.div variants={fadeIn} initial="initial" animate="animate">
+                {/* First, because the proposal's checklist sends people here to set it. */}
+                {/* On a theme too: an idea can become one after its proposal was made, and the checklist still asks it for a mark. */}
+                {requireDesign && (
+                  <IncludesUiCard
+                    includesUi={uiMark.includesUi}
+                    setByType={uiMark.setByType}
+                    canEdit={idea.canSetUiMark ?? false}
+                    saving={isSavingUiMark}
+                    onChange={handleUiMarkChange}
+                  />
+                )}
+
                 {/* Assignee Section */}
                 <div>
                   <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">

@@ -21,7 +21,8 @@ export type DesignPreviewData = Pick<DesignSession, "embedUrl" | "embedOrigin"> 
 
 export interface DesignApiError { code?: string; message?: string }
 
-// Fired on `window` after a change that can alter the proposal's submission checklist: links, snapshots and the waiver.
+// Fired on `window` after a change that can alter the proposal's submission checklist: links, snapshots, the waiver
+// and the "Includes UI" mark of an input idea.
 export const PROPOSAL_DESIGN_CHANGED = "proposal-design-changed";
 export const notifyProposalDesignChanged = () => window.dispatchEvent(new Event(PROPOSAL_DESIGN_CHANGED));
 
