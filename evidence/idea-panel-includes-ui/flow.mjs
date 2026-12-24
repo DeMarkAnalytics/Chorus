@@ -447,7 +447,7 @@ if (phase === "login") {
     const settled = { locked: await no.isDisabled(), shown: await card(page).locator('[role=radio][aria-checked=true]').textContent() };
     const stored = await mark(seed.ideaUuid);
     log(`${stage}: requests held back ${held} | on reopening ${JSON.stringify(reopened)} | settled ${JSON.stringify(settled)} | saves sent ${saves} | stored ${stored.includesUi}/${stored.includesUiSetByType} | console errors: ${JSON.stringify(errors)}`);
-    if (!reopened.locked || settled.locked || settled.shown.trim() !== "Yes" || saves !== 1 || stored.includesUi !== true) { log("  FAILED"); process.exitCode = 1; }
+    if (!reopened.locked || reopened.shown.trim() !== "Yes" || settled.locked || settled.shown.trim() !== "Yes" || saves !== 1 || stored.includesUi !== true) { log("  FAILED"); process.exitCode = 1; }
     await ctx.close();
   }
 }

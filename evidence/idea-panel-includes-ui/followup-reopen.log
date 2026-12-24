@@ -1,2 +1,2 @@
-save: requests held back 1 | on reopening {"locked":true,"shown":"Not set","reloaded":0} | settled {"locked":false,"shown":"Yes"} | saves sent 1 | stored true/user | console errors: []
-reload: requests held back 6 | on reopening {"locked":true,"shown":"Not set","reloaded":0} | settled {"locked":false,"shown":"Yes"} | saves sent 1 | stored true/user | console errors: []
+save: requests held back 1 | on reopening {"locked":true,"shown":"Yes","reloaded":0} | settled {"locked":false,"shown":"Yes"} | saves sent 1 | stored true/user | console errors: []
+reload: requests held back 6 | on reopening {"locked":true,"shown":"Yes","reloaded":0} | settled {"locked":false,"shown":"Yes"} | saves sent 1 | stored true/user | console errors: []
