@@ -139,10 +139,11 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
       if (next?.grant && (next.grant !== live || !(await prisma.designLink.count({ where })))) {
         await closeGrant(provider, ctx, link, next.grant);
       }
-      await prisma.designLink.updateMany({
+      await didUpdate(prisma.designLink.update({
         where: owner,
         data: { embedGrantClaimedAt: null, ...(clear ? { embedGrant: null, embedGrantExpiresAt: null } : {}) },
-      });
+        select: { uuid: true },
+      }));
     }
   }
 }

@@ -85,7 +85,7 @@ export async function releaseAgentAssignments(
     }),
     tx.idea.findMany({
       where: { companyUuid, OR: assigneeMatch },
-      select: { uuid: true, projectUuid: true, status: true },
+      select: { uuid: true, projectUuid: true },
     }),
   ]);
 
@@ -97,12 +97,8 @@ export async function releaseAgentAssignments(
   );
   const ideaCandidates = ideas.filter((i) => derivedByIdea.get(i.uuid) !== "done");
 
-  // Every write re-checks the assignee: plain SELECTs take no locks, so a
-  // concurrent claim/assign may hand a row to someone else before we write.
-  // UPDATE re-evaluates its own WHERE against the latest row version, so such a
-  // row is left alone. A task only needs to still be unfinished; an idea must
-  // still have the status read above, since that decides whether elaboration is
-  // reset. Only rows actually updated count as released (activity + SSE).
+  // Every write checks the assignee again, so a row that someone else has claimed since the read
+  // is left alone. Only rows actually updated count as released (activity + SSE).
   const tasks: { uuid: string; projectUuid: string }[] = [];
   for (const task of taskCandidates) {
     const cleared = await didUpdate(tx.task.update({
@@ -118,13 +114,20 @@ export async function releaseAgentAssignments(
   const ideasToRelease: { uuid: string; projectUuid: string }[] = [];
   for (const idea of ideaCandidates) {
     const cleared = await didUpdate(tx.idea.update({
-      where: { companyUuid, uuid: idea.uuid, status: idea.status, OR: assigneeMatch },
-      data: normalizeIdeaStatus(idea.status) === "elaborated"
-        ? IDEA_ASSIGNEE_CLEAR_DATA
-        : { ...IDEA_ASSIGNEE_CLEAR_DATA, status: "open", elaborationDepth: null, elaborationStatus: null },
+      where: { companyUuid, uuid: idea.uuid, OR: assigneeMatch },
+      data: IDEA_ASSIGNEE_CLEAR_DATA,
       select: { uuid: true },
     }));
-    if (cleared) ideasToRelease.push({ uuid: idea.uuid, projectUuid: idea.projectUuid });
+    if (!cleared) continue;
+    // The update locked the row, so this status is current and stays.
+    const { status } = await tx.idea.findUniqueOrThrow({ where: { uuid: idea.uuid }, select: { status: true } });
+    if (normalizeIdeaStatus(status) !== "elaborated") {
+      await tx.idea.update({
+        where: { uuid: idea.uuid },
+        data: { status: "open", elaborationDepth: null, elaborationStatus: null },
+      });
+    }
+    ideasToRelease.push({ uuid: idea.uuid, projectUuid: idea.projectUuid });
   }
 
   const publishers: Array<() => void> = [];

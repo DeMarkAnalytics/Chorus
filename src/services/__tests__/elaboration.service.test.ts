@@ -447,13 +447,14 @@ describe("answerElaboration", () => {
       select: { uuid: true },
     });
 
-    expect(mockPrisma.idea.updateMany).toHaveBeenCalledWith({
+    expect(mockPrisma.idea.update).toHaveBeenCalledWith({
       where: {
         uuid: IDEA_UUID,
         companyUuid: COMPANY_UUID,
         OR: [{ elaborationStatus: null }, { elaborationStatus: { not: "resolved" } }],
       },
       data: { elaborationStatus: "validating" },
+      select: { uuid: true },
     });
 
     expect(mockCreateActivity).toHaveBeenCalledWith(
@@ -586,7 +587,7 @@ describe("answerElaboration", () => {
 
     // R2 guard: the Idea's elaborationStatus must NOT be downgraded to validating.
     // The only idea.update calls (if any) must not write elaborationStatus.
-    const wroteValidating = [...mockPrisma.idea.update.mock.calls, ...mockPrisma.idea.updateMany.mock.calls].some(
+    const wroteValidating = mockPrisma.idea.update.mock.calls.some(
       (call) => call[0]?.data?.elaborationStatus === "validating"
     );
     expect(wroteValidating).toBe(false);
@@ -1286,7 +1287,6 @@ describe("round closing and legacy statuses", () => {
       .mockRejectedValueOnce(recordNotFound);
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
     mockPrisma.questionRound.findUnique.mockResolvedValue(makeRound({ status: "resolved", questions: answered }));
-    mockPrisma.idea.updateMany.mockClear();
     await answerElaboration({
       companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, roundUuid: ROUND_UUID, actorUuid: ACTOR_UUID, actorType: "user",
       answers: [
@@ -1295,7 +1295,6 @@ describe("round closing and legacy statuses", () => {
       ],
     });
     expect(mockPrisma.idea.update).not.toHaveBeenCalled();
-    expect(mockPrisma.idea.updateMany).not.toHaveBeenCalled();
   });
 
   it.each([

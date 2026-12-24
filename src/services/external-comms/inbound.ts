@@ -1,5 +1,6 @@
 import type { ExternalInboundEvent, Prisma } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { writeExternalAudit } from "./audit";
 import { ExternalThreadUnavailable, ReplayRateLimited, type Conversation, type ExternalMessage, type ReadPage, type ReadRequest, type SendRequest, type SentMessage, type Subscription } from "./provider";
@@ -152,9 +153,9 @@ export class InboundQueue {
       }
       if (replayAfterTs && current()) {
         // An earlier repair arriving during this scan must survive for the next one.
-        await tx.externalConversation.updateMany({
-          where: { ...key, replayAfterTs }, data: { replayAfterTs: null },
-        });
+        await didUpdate(tx.externalConversation.update({
+          where: { provider_channel_thread: key, replayAfterTs }, data: { replayAfterTs: null }, select: { thread: true },
+        }));
       }
     });
   }
@@ -271,10 +272,12 @@ export class InboundQueue {
         const { provider, channel, ts } = event;
         excluded.push(conversationKey(event));
         const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
-        await prisma.externalInboundEvent.updateMany({
-          where: { provider, channel, ts, status: { not: "delivered" } },
+        // Another worker may have delivered the event since this one lost it.
+        await didUpdate(prisma.externalInboundEvent.update({
+          where: { provider_channel_ts: { provider, channel, ts }, status: { not: "delivered" } },
           data: { status: "failed", attempts: { increment: 1 }, retryAt: new Date(retryAt) },
-        });
+          select: { ts: true },
+        }));
         log.warn({ provider, channel, ts }, "External inbound delivery failed and will retry");
       }
     }

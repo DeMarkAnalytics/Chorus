@@ -123,7 +123,9 @@ if (!globalForPrisma.prisma && typeof basePrisma.$on === "function") {
     dbLogger.warn(e.message);
   });
   basePrisma.$on("error" as never, (e: { message: string }) => {
-    dbLogger.error(e.message);
+    // The caller also gets this one as P2025, and for didUpdate() it only means another caller won.
+    if (e.message.includes("No record was found for an update")) dbLogger.debug(e.message);
+    else dbLogger.error(e.message);
   });
 }
 

@@ -3202,6 +3202,12 @@ describe("advanceTurnForWake", () => {
 });
 
 // ===== advanceTurnForWake — coalesced-away pending-turn settlement (daemon-wake-coalescing) =====
+const mergeCalls = () => mockPrisma.daemonSessionTurn.update.mock.calls
+  .map((call: [{ data: { status?: string } }]) => call[0]).filter((arg: { data: { status?: string } }) => arg.data.status === MERGED_TURN_STATUS);
+const mergeCall = (uuid: string, fence = {}) => ({
+  where: { uuid, status: "pending", AND: fence }, data: { status: MERGED_TURN_STATUS }, select: { uuid: true },
+});
+
 describe("advanceTurnForWake — coalescedCount settlement of superseded pending turns", () => {
   // Set up a legal pending→running advance where the OLDEST pending turn resolves at `seq`
   // (the settlement filter needs the running turn's seq).
@@ -3246,10 +3252,7 @@ describe("advanceTurnForWake — coalescedCount settlement of superseded pending
     expect(findArg.take).toBe(2);
 
     // They are settled to the terminal 'merged' status by uuid — nothing else touched.
-    expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledWith({
-      where: { uuid: { in: ["turn-2", "turn-3"] }, status: "pending", ...legacyFifoFilter },
-      data: { status: MERGED_TURN_STATUS },
-    });
+    expect(mergeCalls()).toEqual([mergeCall("turn-2", legacyFifoFilter), mergeCall("turn-3", legacyFifoFilter)]);
     expect(MERGED_TURN_STATUS).toBe("merged");
 
     // Live convergence: exactly N-1 turn_status_changed events carry the settled turns as
@@ -3287,25 +3290,22 @@ describe("advanceTurnForWake — coalescedCount settlement of superseded pending
     const findArg = mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0];
     expect(findArg.take).toBe(1);
     expect(findArg.where.seq).toEqual({ gt: 10 });
-    expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledWith({
-      where: { uuid: { in: ["turn-2"] }, status: "pending", ...legacyFifoFilter },
-      data: { status: MERGED_TURN_STATUS },
-    });
+    expect(mergeCalls()).toEqual([mergeCall("turn-2", legacyFifoFilter)]);
   });
 
-  it("coalescedCount=1 (default, omitted) settles NOTHING — no settlement query, no updateMany, other pending turns untouched", async () => {
+  it("coalescedCount=1 (default, omitted) settles NOTHING — no settlement query or write, other pending turns untouched", async () => {
     runningTransition(10);
     const res = await advanceTurnForWake({ companyUuid, agentUuid, connectionUuid, sessionId, status: "running" });
     expect(res).toMatchObject({ ok: true });
     // Only the running-transition ran; no coalesced-settlement read or write.
     expect(mockPrisma.daemonSessionTurn.findMany).not.toHaveBeenCalled();
-    expect(mockPrisma.daemonSessionTurn.updateMany).not.toHaveBeenCalled();
+    expect(mergeCalls()).toEqual([]);
   });
 
   it("explicit coalescedCount=1 also settles nothing (byte-identical to the pre-coalescing single-wake path)", async () => {
     runningTransition(10);
     await advanceTurnForWake({ companyUuid, agentUuid, connectionUuid, sessionId, status: "running", coalescedCount: 1 });
-    expect(mockPrisma.daemonSessionTurn.updateMany).not.toHaveBeenCalled();
+    expect(mergeCalls()).toEqual([]);
   });
 
   it("coalescedCount=1 publishes ZERO merged-settlement events (only the running-transition emit fires)", async () => {
@@ -3330,7 +3330,7 @@ describe("advanceTurnForWake — coalescedCount settlement of superseded pending
     mockPrisma.daemonSession.findUnique.mockResolvedValue({ companyUuid });
 
     await advanceTurnForWake({ companyUuid, agentUuid, connectionUuid, sessionId, status: "ended", coalescedCount: 3 });
-    expect(mockPrisma.daemonSessionTurn.updateMany).not.toHaveBeenCalled();
+    expect(mergeCalls()).toEqual([]);
   });
 
   it("does NOT settle when the running-transition itself fails (invalid_transition) — no half-applied merge", async () => {
@@ -3348,17 +3348,17 @@ describe("advanceTurnForWake — coalescedCount settlement of superseded pending
       coalescedCount: 3,
     });
     expect(res.ok).toBe(false);
-    expect(mockPrisma.daemonSessionTurn.updateMany).not.toHaveBeenCalled();
+    expect(mergeCalls()).toEqual([]);
   });
 
-  it("skips the updateMany when there are no coalesced-away pending turns to settle (settlement query returns empty)", async () => {
+  it("writes nothing when there are no coalesced-away pending turns to settle (settlement query returns empty)", async () => {
     runningTransition(10);
     mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([]);
 
     await advanceTurnForWake({ companyUuid, agentUuid, connectionUuid, sessionId, status: "running", coalescedCount: 3 });
     // The settlement read still ran once, but with nothing to settle no write is issued.
     expect(mockPrisma.daemonSessionTurn.findMany).toHaveBeenCalledTimes(1);
-    expect(mockPrisma.daemonSessionTurn.updateMany).not.toHaveBeenCalled();
+    expect(mergeCalls()).toEqual([]);
   });
 });
 
@@ -3782,7 +3782,6 @@ describe("createResumeTurn", () => {
         backendSessionId: null, startedAt: null, endedAt: null, createdAt: new Date(), interruptedReason: null,
         relayError: null, wakeError: null, usage: null, operationPayload: null, executionUuid: "exec-0" },
     ]);
-    mockPrisma.daemonSessionTurn.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.daemonSession.findUnique.mockResolvedValue({ uuid: "s1", companyUuid, directIdeaUuid: null });
     mockPrisma.daemonSessionTurn.findFirst.mockResolvedValue({ seq: 3 });
     mockPrisma.daemonSessionTurn.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
@@ -3790,10 +3789,7 @@ describe("createResumeTurn", () => {
       interruptedReason: null, relayError: null, wakeError: null, usage: null, operationPayload: null, ...data,
     }));
     const view = await createResumeTurn({ sessionUuid: "s1", executionUuid: "exec-1", resumedFrom: "user" });
-    expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledWith({
-      where: { uuid: { in: ["turn-old"] }, status: "pending" },
-      data: { status: "merged" },
-    });
+    expect(mergeCalls()).toEqual([mergeCall("turn-old")]);
     expect(mockPrisma.daemonSessionTurn.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         sessionUuid: "s1", seq: 4, trigger: "resume", status: "pending",

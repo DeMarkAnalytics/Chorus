@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { recordNotFound } from "./record-not-found";
 
 // ===== Prisma mock =====
 const mockPrisma = vi.hoisted(() => ({
@@ -1011,27 +1012,27 @@ describe("registerConnection → AgentInstance upsert + connection link", () => 
 // ===== markDisconnected =====
 describe("markDisconnected", () => {
   it("sets status=offline + disconnectedAt, fenced by companyUuid + uuid + connectedAt", async () => {
-    mockPrisma.daemonConnection.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.daemonConnection.update.mockResolvedValue({ uuid: connectionUuid });
     await markDisconnected(companyUuid, handle);
-    expect(mockPrisma.daemonConnection.updateMany).toHaveBeenCalledTimes(1);
-    const arg = mockPrisma.daemonConnection.updateMany.mock.calls[0][0];
+    expect(mockPrisma.daemonConnection.update).toHaveBeenCalledTimes(1);
+    const arg = mockPrisma.daemonConnection.update.mock.calls[0][0];
     // connectedAt in the where clause is the generation fence: a stale abort
-    // from an older generation matches 0 rows once the row has been re-registered.
+    // from an older generation matches no row once the row has been re-registered.
     expect(arg.where).toEqual({ uuid: connectionUuid, companyUuid, connectedAt });
     expect(arg.data.status).toBe("offline");
     expect(arg.data.disconnectedAt).toBeInstanceOf(Date);
   });
 
   it("matches 0 rows (no-op) when a newer generation has refreshed connectedAt", async () => {
-    // The conditional update simply affects 0 rows — the service neither throws
+    // The conditional update simply matches no row — the service neither throws
     // nor logs an error for the stale-abort case.
-    mockPrisma.daemonConnection.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.daemonConnection.update.mockRejectedValue(recordNotFound);
     await expect(markDisconnected(companyUuid, handle)).resolves.toBeUndefined();
     expect(mockLogger.error).not.toHaveBeenCalled();
   });
 
   it("swallows + logs a persistence error (never throws)", async () => {
-    mockPrisma.daemonConnection.updateMany.mockRejectedValue(new Error("db down"));
+    mockPrisma.daemonConnection.update.mockRejectedValue(new Error("db down"));
     await expect(markDisconnected(companyUuid, handle)).resolves.toBeUndefined();
     expect(mockLogger.error).toHaveBeenCalledTimes(1);
   });

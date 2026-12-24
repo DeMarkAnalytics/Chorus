@@ -161,7 +161,7 @@ async function deliverAdminRelay(
         // Only a rejected send rules out a receipt. A failed lookup must keep
         // waiting for recovery, and a deleted root uses the separate reset below.
         if (thread && !(error instanceof ExternalThreadUnavailable) && provider.isDefinitiveSendRejection?.(error)) {
-          await prisma.externalAdminRelay.updateMany({ where: lease, data: { attemptedAt: null } });
+          await didUpdate(prisma.externalAdminRelay.update({ where: lease, data: { attemptedAt: null }, select: { uuid: true } }));
         }
         throw error;
       });
@@ -233,7 +233,9 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
         if (reset) continue;
       }
       const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
-      await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: new Date(retryAt) } });
+      await didUpdate(prisma.externalAdminRelay.update({
+        where: lease, data: { nextAttemptAt: new Date(retryAt) }, select: { uuid: true },
+      }));
       log.warn({ relayUuid: job.uuid }, "Could not relay Chorus mention to Slack and will retry");
     }
   }

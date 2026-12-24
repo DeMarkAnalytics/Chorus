@@ -1,4 +1,4 @@
-// Two callers at once on every status or lease claim. PGlite has one connection, so there the callers take turns;
+// Two callers at once on every status or lease write that must not overwrite the other one. PGlite has one connection, so there the callers take turns;
 // on PostgreSQL (RESEARCH_DATABASE_URL) a row lock makes them overlap between reading and writing.
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -25,14 +25,22 @@ async function startPostgres() {
   const url = new URL(databaseUrl!);
   url.pathname = `/${name}`;
   const pool = new pg.Pool({ connectionString: url.href, max: 6, application_name: APP });
-  for (const { sql } of await migrationSql()) await pool.query(sql);
+  // DROP ... WITH (FORCE) can still find a connection that is closing.
+  pool.on("error", () => {});
   const db = new PrismaClient({ adapter: new PrismaPg(pool) });
-  return { db, stop: async () => {
+  const stop = async () => {
     await db.$disconnect();
     await pool.end();
     await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
     await admin.end();
-  } };
+  };
+  try {
+    for (const { sql } of await migrationSql()) await pool.query(sql);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return { db, stop };
 }
 
 const backends = [
@@ -151,6 +159,17 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
       expect(results).toContainEqual(expect.objectContaining({ embedAvailable: true }));
     });
 
+    it("keeps a newer claim when a late share fails", async () => {
+      const { uuid, provider, open } = await setup();
+      const newer = { embedGrantClaimedAt: later(60_000) };
+      vi.spyOn(provider, "openEmbed").mockImplementationOnce(async () => {
+        await rivalWrites((tx) => tx.designLink.update({ where: { uuid }, data: newer }));
+        throw new Error("late");
+      });
+      expect(await open()).toMatchObject({ embedAvailable: false });
+      expect(await db.designLink.findUniqueOrThrow({ where: { uuid } })).toMatchObject(newer);
+    });
+
     it("does not store a late share over a newer claim", async () => {
       const { uuid, provider, open } = await setup();
       const newer = { embedGrant: "newer", embedGrantClaimedAt: later(60_000) };
@@ -162,6 +181,42 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
       expect(await open()).toMatchObject({ embedPending: true });
       expect(await db.designLink.findUniqueOrThrow({ where: { uuid } })).toMatchObject(newer);
       expect(closeEmbed).toHaveBeenCalledWith(expect.anything(), expect.anything(), "late");
+    });
+  });
+
+  describe("Slack inbound queue", () => {
+    const provider = "race";
+    const message = { provider, channel: "C1", ts: "5.0" };
+    afterEach(async () => { await db.externalInboundEvent.deleteMany(); await db.externalConversation.deleteMany(); });
+
+    it("does not retry an event that another worker delivered", async () => {
+      const { InboundQueue } = await import("../external-comms/inbound");
+      await db.externalInboundEvent.create({ data: { ...message, message: { ...message, user: "U1", text: "Hi" }, originalAt: new Date(5_000) } });
+      const lost = async () => {
+        // The other worker waits for this delivery to roll back, and commits once the failure is being recorded.
+        rival = db.$transaction(async (tx) => {
+          await tx.externalInboundEvent.update({ where: { provider_channel_ts: message }, data: { status: "delivered" } });
+          if (overlaps) await waiters(1);
+        }, { timeout: 15_000, maxWait: 15_000 });
+        if (overlaps) await waiters(1);
+        throw new Error("The connection lock is gone");
+      };
+      await new InboundQueue(provider).drain(lost, [], () => true);
+      await rival;
+      expect(await db.externalInboundEvent.findUniqueOrThrow({ where: { provider_channel_ts: message } }))
+        .toMatchObject({ status: "delivered", retryAt: null });
+    });
+
+    it("keeps an earlier replay that was requested during the scan", async () => {
+      const { InboundQueue } = await import("../external-comms/inbound");
+      const key = { provider, channel: "C1", thread: "1.0" };
+      await db.externalConversation.create({ data: { ...key, replayAfterTs: "5.0" } });
+      const read = async () => {
+        await rivalWrites((tx) => tx.externalConversation.update({ where: { provider_channel_thread: key }, data: { replayAfterTs: "2.0" } }));
+        return { messages: [] };
+      };
+      await new InboundQueue(provider).backfill({ channel: "C1", thread: "1.0" }, read, () => true);
+      expect((await db.externalConversation.findUniqueOrThrow({ where: { provider_channel_thread: key } })).replayAfterTs).toBe("2.0");
     });
   });
 
@@ -183,6 +238,54 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
     const row = kind === "task" ? await db.task.findUniqueOrThrow({ where: { uuid } }) : await db.idea.findUniqueOrThrow({ where: { uuid } });
     expect(row).toMatchObject({ assigneeUuid: next.actorUuid, status: kind === "task" ? "assigned" : "elaborating" });
     expect(await actions(uuid)).toEqual([]);
+  });
+
+  it("keeps the approval of an idea that is approved while its agent is deleted", async () => {
+    const { deleteAgent } = await import("../agent.service");
+    const old = await w.newAgent("Old", ["developer_agent"]);
+    const uuid = await w.newIdea();
+    await db.idea.update({ where: { uuid }, data: {
+      status: "elaborating", elaborationStatus: "validating", assigneeType: "agent", assigneeUuid: old.actorUuid,
+    } });
+    const approved = { status: "elaborated", elaborationStatus: "resolved" };
+    await rivalWrites((tx) => tx.idea.update({ where: { uuid }, data: approved }));
+    expect(await deleteAgent(w.person, old.actorUuid)).not.toBeNull();
+    expect(await db.idea.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ ...approved, assigneeUuid: null });
+  });
+
+  describe("elaboration status of an idea", () => {
+    const setup = async () => {
+      const uuid = await w.newIdea();
+      await db.idea.update({ where: { uuid }, data: { status: "elaborating", elaborationStatus: "pending_answers" } });
+      return uuid;
+    };
+    const status = async (uuid: string) => (await db.idea.findUniqueOrThrow({ where: { uuid } })).elaborationStatus;
+
+    it("stays resolved when the last answer arrives during the approval", async () => {
+      const { answerElaboration } = await import("../elaboration.service");
+      const ideaUuid = await setup();
+      const { companyUuid, person } = w;
+      const round = await db.questionRound.create({ data: {
+        companyUuid, targetType: "idea", targetUuid: ideaUuid, roundNumber: 1, status: "pending_answers", createdByType: "user", createdByUuid: person.actorUuid,
+        questions: { create: { questionId: "q1", text: "Which?", category: "scope", required: true, options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] } },
+      } });
+      await rivalWrites((tx) => tx.idea.update({ where: { uuid: ideaUuid }, data: { elaborationStatus: "resolved" } }));
+      await answerElaboration({
+        companyUuid, ideaUuid, roundUuid: round.uuid, actorUuid: person.actorUuid, actorType: "user",
+        answers: [{ questionId: "q1", selectedOptionId: "a", customText: null }],
+      });
+      expect(await status(ideaUuid)).toBe("resolved");
+    });
+
+    it("keeps the status of a round that opens during a withdrawal", async () => {
+      const { syncIdeaAfterWithdraw } = await import("../elaboration.service");
+      const uuid = await setup();
+      await db.idea.update({ where: { uuid }, data: { elaborationStatus: "validating" } });
+      // On one connection the write cannot fall between the read and the update, so there it comes after both.
+      if (overlaps) await rivalWrites((tx) => tx.idea.update({ where: { uuid }, data: { elaborationStatus: "pending_answers" } }));
+      await syncIdeaAfterWithdraw(w.companyUuid, uuid);
+      expect(await status(uuid)).toBe(overlaps ? "pending_answers" : null);
+    });
   });
 
   describe("daemon sessions", () => {
@@ -265,6 +368,27 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
       expect(await turnRow(turn)).toMatchObject({ status: "running", interruptedReason: null });
     });
 
+    it("does not merge a resume turn that has just started", async () => {
+      const { createResumeTurn } = await import("../daemon-session.service");
+      const session = await newSession();
+      const turn = await newTurn(session.uuid, { trigger: "resume" });
+      await rivalWrites((tx) => tx.daemonSessionTurn.update({ where: { uuid: turn }, data: { status: "running" } }));
+      await createResumeTurn({ sessionUuid: session.uuid, executionUuid: randomUUID(), resumedFrom: "user" });
+      expect((await turnRow(turn)).status).toBe("running");
+    });
+
+    it("does not merge a queued wake that was just interrupted", async () => {
+      const { advanceTurnForWake } = await import("../daemon-session.service");
+      const session = await newSession();
+      const first = await newTurn(session.uuid);
+      const second = await newTurn(session.uuid, { seq: 2 });
+      await rivalWrites((tx) => tx.daemonSessionTurn.update({ where: { uuid: second }, data: { status: "interrupted" } }));
+      expect(await advanceTurnForWake({
+        companyUuid: w.companyUuid, agentUuid, connectionUuid, sessionId: session.sessionId, status: "running", coalescedCount: 2,
+      })).toMatchObject({ ok: true });
+      expect([(await turnRow(first)).status, (await turnRow(second)).status]).toEqual(["running", "interrupted"]);
+    });
+
     it("delivers a queued turn once", async () => {
       const { drainQueuedTurns } = await import("../daemon-session.service");
       const { controlEventName, eventBus } = await import("@/lib/event-bus");
@@ -288,6 +412,37 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
       const results = values(await together("DaemonSessionTurn", turnUuid, [report("first"), report("second")]));
       expect(results).toMatchObject([{ ok: true }, { ok: false, reason: "backend_session_conflict" }]);
       expect((await turnRow(turnUuid)).backendSessionId).toBe("first");
+    });
+  });
+
+  describe("daemon connections and executions", () => {
+    let agentUuid: string;
+    beforeEach(async () => { agentUuid = (await w.newAgent("Worker", ["developer_agent"])).actorUuid; });
+
+    it("keeps a connection online that reconnected before its old stream closed", async () => {
+      const { markDisconnected } = await import("../daemon-connection.service");
+      const connectedAt = later(-60_000);
+      const { uuid } = await db.daemonConnection.create({ data: {
+        companyUuid: w.companyUuid, agentUuid, clientType: "claude_code", status: "online", host: "box", cwd: "/repo", connectedAt, lastSeenAt: new Date(),
+      } });
+      await rivalWrites((tx) => tx.daemonConnection.update({ where: { uuid }, data: { connectedAt: new Date() } }));
+      await markDisconnected(w.companyUuid, { uuid, connectedAt });
+      expect(await db.daemonConnection.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "online", disconnectedAt: null });
+    });
+
+    it.each(["reconcileOffline", "reconcileSnapshot"] as const)("%s keeps an execution resumable that was just interrupted", async (kind) => {
+      const service = await import("../daemon-execution.service");
+      const connectionUuid = randomUUID();
+      const { id } = await db.daemonExecution.create({ data: {
+        companyUuid: w.companyUuid, agentUuid, connectionUuid, entityType: "task", entityUuid: randomUUID(), status: "running",
+      } });
+      const interrupted = { status: "interrupted", interruptedReason: "user" };
+      await rivalWrites((tx) => tx.daemonExecution.update({ where: { id }, data: interrupted }));
+      const ended = kind === "reconcileOffline"
+        ? await service.reconcileOffline(w.companyUuid, connectionUuid)
+        : await service.reconcileSnapshot(w.companyUuid, agentUuid, connectionUuid, []);
+      expect(ended).toBe(0);
+      expect(await db.daemonExecution.findUniqueOrThrow({ where: { id } })).toMatchObject(interrupted);
     });
   });
 
@@ -371,6 +526,20 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
       send.mockImplementationOnce(async () => { await takeOver(); throw new ExternalThreadUnavailable("D1", "0.9"); });
       await drain();
       expect(await relay()).toMatchObject({ nextAttemptAt: other, thread: "0.9", attemptedAt: expect.any(Date) });
+    });
+
+    it("leaves the retry to the worker that took the job during a failed send", async () => {
+      send.mockImplementationOnce(async () => { await takeOver(); throw new Error("timeout"); });
+      await drain();
+      expect((await relay()).nextAttemptAt).toEqual(other);
+    });
+
+    it("keeps the send mark of the worker that took the job during a rejected send", async () => {
+      await db.externalAdminRelay.update({ where: { uuid }, data: { channel: "D1", thread: "0.9" } });
+      provider.isDefinitiveSendRejection = () => true;
+      send.mockImplementationOnce(async () => { await takeOver(); throw new Error("rejected"); });
+      await drain();
+      expect(await relay()).toMatchObject({ nextAttemptAt: other, attemptedAt: expect.any(Date) });
     });
   });
 
