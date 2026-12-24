@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
       //    `connection_registered`, since no row was written).
       //  - registered → the usual `connection_registered` with the connectionUuid the
       //    daemon attributes its execution-state snapshots to.
-      //  - neither (non-daemon clientType) → no handshake event at all, as before.
+      //  - neither (non-agent or non-daemon clientType) → no handshake event at all, as before.
       // Browser clients ignore both unrecognized `type`s (same as today's
       // connection_registered / control).
       if (conflict) {

@@ -44,6 +44,7 @@ import { GET as notifications } from "../notifications/route";
 const companyUuid = "company";
 const connectedAt = new Date("2026-12-24T00:00:00.000Z");
 const report = "clientType=claude_code&host=box&cwd=/work&startedAt=2026-12-24T00:00:00.000Z";
+const otherProcess = { status: "online", startedAt: new Date("2026-12-23T00:00:00.000Z"), clientType: "claude_code" };
 const writes = ["create", "update", "updateMany", "upsert"] as const;
 let stops: (() => void)[];
 
@@ -96,9 +97,7 @@ for (const [label, route] of [["events", events], ["notifications", notification
     });
 
     it("tells an agent about a live connection from another process", async () => {
-      db.daemonConnection.findMany.mockResolvedValue([
-        { status: "online", lastSeenAt: new Date(), startedAt: new Date("2026-12-23T00:00:00.000Z"), clientType: "claude_code" },
-      ]);
+      db.daemonConnection.findMany.mockResolvedValue([{ ...otherProcess, lastSeenAt: new Date() }]);
       const stream = await open(route, "agent", report);
       expect(stream.text()).toContain('"type":"connection_conflict"');
       expect(rowWrites()).toEqual([]);
@@ -106,9 +105,10 @@ for (const [label, route] of [["events", events], ["notifications", notification
 
     // Without cwd the service takes its separate find-then-create path.
     it.each(["user", "super_admin"].flatMap((type) => [
-      [type, "cwd", report], [type, "no cwd", "clientType=claude_code&host=box"],
-    ]))("serves a %s as a browser client (%s)", async (type, _case, query) => {
+      [type, "cwd", report], [type, "no cwd", "clientType=claude_code&host=box"], [type, "other process", report],
+    ]))("serves a %s as a browser client (%s)", async (type, name, query) => {
       vi.useFakeTimers();
+      if (name === "other process") db.daemonConnection.findMany.mockResolvedValue([{ ...otherProcess, lastSeenAt: new Date() }]);
       const stream = await open(route, type, `${query}&livenessAck=v1&wakeRecoveryProtocol=1`);
       expect(stream.status).toBe(200);
       expect(rowWrites()).toEqual([]);
