@@ -75,7 +75,7 @@ export interface ApprovalRequestForViewer extends ApprovalRequestView {
   canAnswer: boolean;
   /** Names of the people it is addressed to. A removed person is left out. */
   addresseeNames: string[];
-  /** Why it cannot be answered now; null while it can. */
+  /** Why the item puts it on hold; null when it does not. */
   unavailableReason: "closed" | "deploy" | null;
 }
 
