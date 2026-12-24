@@ -284,7 +284,7 @@ describe("DesignsSection", () => {
 
     it("follows linking and unlinking while open, and never opens or closes the section", async () => {
       const user = serve({ links: [link("a")] });
-      mount({ initialOpen: true, count: 1 });
+      const { refreshed } = mount({ initialOpen: true, count: 1 });
       await waitFor(() => expect(rows()).toHaveLength(1));
 
       await user.click(within(section()).getByRole("button", { name: "Link design" }));
@@ -306,6 +306,34 @@ describe("DesignsSection", () => {
       }
       expect(within(section()).getByText(en.designLinks.empty)).toBeInTheDocument();
       expect(refresh).toHaveBeenCalledTimes(3);
+
+      // The refresh the last unlink asked for arrives: a first visit would now start closed. This section stays open.
+      const requests = listRequests();
+      refreshed({ initialOpen: false, count: 0, countReadAt: 2 });
+      expect(isOpen()).toBe(true);
+      expect(number()).toBe("0");
+      expect(within(section()).getByText(en.designLinks.empty)).toBeInTheDocument();
+      expect(listRequests()).toBe(requests);
+    });
+
+    it("stays closed when the refresh after the person's own link arrives, though a first visit would now start open", async () => {
+      const user = serve({ links: [] });
+      const { refreshed } = mount({ initialOpen: false, count: 0, countReadAt: 1 });
+      await user.click(header());
+      await within(section()).findByText(en.designLinks.empty);
+      await user.click(within(section()).getByRole("button", { name: "Link design" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await user.type(dialog.getByLabelText("Or create a new file"), "Checkout mockups");
+      await user.click(dialog.getByRole("button", { name: "Create new file" }));
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      await user.click(header());
+      expect(isOpen()).toBe(false);
+
+      refreshed({ initialOpen: true, count: 1, countReadAt: 2 });
+      expect(isOpen()).toBe(false);
+      expect(number()).toBe("1");
+      expectNothingBelowHeader();
     });
 
     it("takes the page's newer number when the section is closed right after an unlink, before the list is back", async () => {
