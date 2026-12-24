@@ -2,6 +2,7 @@ import { SocketModeClient } from "@slack/socket-mode";
 import { WebAPIPlatformError, WebAPIRateLimitedError, WebClient, type WebClientOptions } from "@slack/web-api";
 import logger from "@/lib/logger";
 import { ExternalThreadUnavailable, ReplayRateLimited } from "./provider";
+import { isRecord, slackRichText } from "./slack-text";
 import type {
   ExternalChannelProvider,
   ExternalMessage,
@@ -71,10 +72,6 @@ const definitePostRejections = new Set([
   "send_on_behalf_not_allowed", "team_access_not_granted", "token_expired", "token_revoked",
 ]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isBotAuthor(message: { user?: unknown; bot_id?: unknown }, bot: { userId: string; botId?: string }): boolean {
   return message.user === bot.userId || (bot.botId !== undefined && message.bot_id === bot.botId);
 }
@@ -122,6 +119,12 @@ function messageFromSlack(raw: Record<string, unknown>, channel: string, root?: 
     text: [text, ...links].filter(Boolean).join("\n"),
     raw,
   };
+}
+
+// For reads only: inbound replies become comments and gate answers, so their text must stay what the person typed.
+function withRichText(message: ExternalMessage): ExternalMessage {
+  if (typeof message.raw.text === "string" && message.raw.text.trim()) return message;
+  return { ...message, text: [slackRichText(message.raw), message.text.trim()].filter(Boolean).join("\n") };
 }
 
 function isInbound(raw: Record<string, unknown>, botUser: string): boolean {
@@ -328,7 +331,10 @@ export class SlackProvider implements ExternalChannelProvider {
   }
 
   read(request: ReadRequest): Promise<ReadPage> {
-    return this.recordOutbound(() => this.readPage(request));
+    return this.recordOutbound(async () => {
+      const page = await this.readPage(request);
+      return { ...page, messages: page.messages.map(withRichText) };
+    });
   }
 
   async readInbound(request: ReadRequest): Promise<ReadPage> {

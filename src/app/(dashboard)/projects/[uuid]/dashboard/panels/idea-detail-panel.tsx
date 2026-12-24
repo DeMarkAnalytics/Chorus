@@ -51,6 +51,8 @@ import { IdeaActionsMenu } from "./idea-actions-menu";
 import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { ActiveSessionIndicator } from "@/components/active-session-indicator";
+import { useReopenByLink } from "@/contexts/unsent-text-context";
+import { resolveIdeaRedirect } from "@/lib/idea-url-redirect";
 import { useAgentPresenceOptional } from "@/contexts/agent-presence-context";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
 import { WakeCwdPickerDialog } from "@/components/agent-presence/wake-cwd-picker-dialog";
@@ -176,6 +178,8 @@ function getDefaultTab(badgeHint: string | null): TabId {
 
 interface IdeaDetailPanelProps {
   ideaUuid: string;
+  /** The `?tab=` of the page, where the page address selects the idea. */
+  urlTab?: string | null;
   projectUuid: string;
   currentUserUuid: string;
   onClose: () => void;
@@ -186,9 +190,41 @@ interface IdeaDetailPanelProps {
   onNavigate?: (ideaUuid: string) => void;
 }
 
-export function IdeaDetailPanel(props: IdeaDetailPanelProps) {
+/** The idea and tab a link opens on the page at `pathname`, also for the old `/ideas/` addresses. */
+function ideaLink(target: URL) {
+  const moved = resolveIdeaRedirect(target.pathname, target.searchParams.get("idea"));
+  return moved
+    ? { pathname: moved.pathname, idea: moved.panel, tab: null }
+    : { pathname: target.pathname, idea: target.searchParams.get("panel"), tab: target.searchParams.get("tab") };
+}
+
+export function IdeaDetailPanel({ urlTab, ...props }: IdeaDetailPanelProps) {
+  const { ideaUuid } = props;
+  const [openCount, setOpenCount] = useState(0);
+  // The tab of a link to this idea that was clicked, until the address has changed to it.
+  const awaited = useRef<{ tab: string | null } | null>(null);
+  useReopenByLink({
+    shows: (target) => {
+      const { pathname, idea } = ideaLink(target);
+      return pathname === window.location.pathname && idea === ideaUuid;
+    },
+    reopen: (target) => {
+      const { tab } = ideaLink(target);
+      if (tab === new URLSearchParams(window.location.search).get("tab")) setOpenCount((count) => count + 1);
+      else awaited.current = { tab };
+    },
+  });
+  const shownIdea = useRef(ideaUuid);
+  useEffect(() => {
+    const opened = awaited.current !== null && awaited.current.tab === urlTab && shownIdea.current === ideaUuid;
+    shownIdea.current = ideaUuid;
+    awaited.current = null;
+    if (opened) setOpenCount((count) => count + 1);
+  }, [ideaUuid, urlTab]);
+  // Writing the address cancels a navigation that has not finished.
+  const onAddressWritten = useCallback(() => { awaited.current = null; }, []);
   // A new URL-selected idea must not inherit another idea's gates or dialogs.
-  return <IdeaDetailPanelContent key={props.ideaUuid} {...props} />;
+  return <IdeaDetailPanelContent key={`${ideaUuid}:${openCount}`} {...props} onAddressWritten={onAddressWritten} />;
 }
 
 function IdeaDetailPanelContent({
@@ -197,7 +233,8 @@ function IdeaDetailPanelContent({
   currentUserUuid,
   onClose,
   onNavigate,
-}: IdeaDetailPanelProps) {
+  onAddressWritten,
+}: Omit<IdeaDetailPanelProps, "urlTab"> & { onAddressWritten: () => void }) {
   const t = useTranslations();
   // Project Viewers are read-only: no actions menu (edit / move / delete /
   // develop / verify …) and no reassign.
@@ -330,8 +367,9 @@ function IdeaDetailPanelContent({
   const switchTab = useCallback((tab: string) => {
     const params = new URLSearchParams(window.location.search);
     params.set("tab", tab);
+    onAddressWritten();
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
-  }, []);
+  }, [onAddressWritten]);
 
   // Fetch single idea
   const fetchIdea = useCallback(async () => {

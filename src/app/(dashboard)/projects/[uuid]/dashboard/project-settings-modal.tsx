@@ -454,7 +454,7 @@ export function ProjectSettingsModal({
         </TabsContent>
         <TabsContent value="team" className="min-h-0 overflow-y-auto">
           <div className="p-5 sm:p-7">
-            <ProjectTeamTab projectUuid={projectUuid} onDirtyChange={setTeamDirty} onBusyChange={setTeamBusy} />
+            <ProjectTeamTab projectUuid={projectUuid} onDirtyChange={setTeamDirty} onBusyChange={setTeamBusy} onLeave={() => setOpen(false)} />
           </div>
         </TabsContent>
         </Tabs>

@@ -17,6 +17,7 @@ import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
 import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 import { clearUserSessionCookies } from "@/lib/user-session";
 import { getUserByUuid } from "@/services/user.service";
+import { httpOrigin } from "@/lib/chorus-link";
 
 // GET /api/session - Get current user session
 export async function GET(request: NextRequest) {
@@ -48,6 +49,8 @@ export async function GET(request: NextRequest) {
       uuid: user.company.uuid,
       name: user.company.name,
     },
+    // Lets the browser recognize links that use the configured address. Omitted when unset or invalid.
+    publicOrigin: httpOrigin(process.env.NEXTAUTH_URL),
   });
   response.headers.set("Cache-Control", "private, no-store");
   if (await canViewAgentDashboard(auth)) {

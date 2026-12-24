@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRouter } from "@/hooks/use-progress-router";
 import { sessionLimits } from "./actions";
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof sessionLimits>>>;
@@ -13,6 +14,7 @@ const fields = ["fiveHourSlowPercent", "fiveHourStopPercent", "weeklySlowPercent
 
 export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapshot }) {
   const t = useTranslations("sessionLimit");
+  const router = useRouter();
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -30,7 +32,11 @@ export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapsh
         unit: "percent", fiveHourSlowPercent: a, fiveHourStopPercent: b,
         weeklySlowPercent: c, weeklyStopPercent: d,
       } } : { kind: "clear" });
-      if (next) setData(next);
+      if (next) {
+        setData(next);
+        // The page's session graphs are server-rendered from the saved limits.
+        router.refresh();
+      }
       setMessage(next ? "saved" : "failed");
     } catch {
       setMessage("failed");

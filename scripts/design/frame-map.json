@@ -1340,6 +1340,16 @@
       "name": "Pending — Reopen refused by dependencies — Dark",
       "area": "tasks",
       "action": "move"
+    },
+    "leaveUnsentLight": {
+      "name": "Dialog — Leave without sending (Chorus link with unsent text) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "leaveUnsentDark": {
+      "name": "Dialog — Leave without sending (Chorus link with unsent text) — Dark",
+      "area": "tasks",
+      "action": "move"
     }
   }
 }

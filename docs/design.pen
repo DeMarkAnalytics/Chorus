@@ -298032,6 +298032,234 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "leaveUnsentLight",
+      "x": 0,
+      "y": 102000,
+      "name": "Dialog — Leave without sending (Chorus link with unsent text) — Light",
+      "theme": {
+        "Mode": "Light"
+      },
+      "width": 512,
+      "fill": "#FAF8F4",
+      "stroke": "#E5E0D8",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "cornerRadius": 8,
+      "layout": "vertical",
+      "padding": 24,
+      "gap": 16,
+      "children": [
+        {
+          "type": "frame",
+          "id": "leaveUnsentLightN1",
+          "name": "header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 6,
+          "children": [
+            {
+              "type": "text",
+              "id": "leaveUnsentLightN2",
+              "name": "title",
+              "fill": "#2C2C2C",
+              "content": "Leave without sending?",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 18,
+              "fontWeight": "600",
+              "width": "fill_container",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "leaveUnsentLightN3",
+              "name": "description",
+              "fill": "#6B6B6B",
+              "content": "You have text that is not sent. If you open this link, the text will be lost.",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "width": "fill_container",
+              "textGrowth": "fixed-width"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "leaveUnsentLightN4",
+          "name": "actions",
+          "width": "fill_container",
+          "gap": 8,
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "leaveUnsentLightN5",
+              "name": "stayBtn",
+              "fill": "#FAF8F4",
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 6,
+              "padding": [
+                9,
+                16
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "leaveUnsentLightN6",
+                  "name": "label",
+                  "fill": "#2C2C2C",
+                  "content": "Stay",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "leaveUnsentLightN7",
+              "name": "openLinkBtn",
+              "fill": "#C67A52",
+              "cornerRadius": 6,
+              "padding": [
+                9,
+                16
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "leaveUnsentLightN8",
+                  "name": "label",
+                  "fill": "#FFFFFF",
+                  "content": "Open link",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "leaveUnsentDark",
+      "x": 600,
+      "y": 102000,
+      "name": "Dialog — Leave without sending (Chorus link with unsent text) — Dark",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "width": 512,
+      "fill": "#211E1C",
+      "stroke": "#40392F",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "cornerRadius": 8,
+      "layout": "vertical",
+      "padding": 24,
+      "gap": 16,
+      "children": [
+        {
+          "type": "frame",
+          "id": "leaveUnsentDarkN1",
+          "name": "header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 6,
+          "children": [
+            {
+              "type": "text",
+              "id": "leaveUnsentDarkN2",
+              "name": "title",
+              "fill": "#F0EBE4",
+              "content": "Leave without sending?",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 18,
+              "fontWeight": "600",
+              "width": "fill_container",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "leaveUnsentDarkN3",
+              "name": "description",
+              "fill": "#AFA59E",
+              "content": "You have text that is not sent. If you open this link, the text will be lost.",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "width": "fill_container",
+              "textGrowth": "fixed-width"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "leaveUnsentDarkN4",
+          "name": "actions",
+          "width": "fill_container",
+          "gap": 8,
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "leaveUnsentDarkN5",
+              "name": "stayBtn",
+              "fill": "#211E1C",
+              "stroke": "#40392F",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 6,
+              "padding": [
+                9,
+                16
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "leaveUnsentDarkN6",
+                  "name": "label",
+                  "fill": "#F0EBE4",
+                  "content": "Stay",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "leaveUnsentDarkN7",
+              "name": "openLinkBtn",
+              "fill": "#BF6F40",
+              "cornerRadius": 6,
+              "padding": [
+                9,
+                16
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "leaveUnsentDarkN8",
+                  "name": "label",
+                  "fill": "#FFFFFF",
+                  "content": "Open link",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {

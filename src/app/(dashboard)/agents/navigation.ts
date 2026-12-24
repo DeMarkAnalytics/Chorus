@@ -4,7 +4,8 @@ export const sortColumns = ["name", "status", "heartbeat", "24h", "7d"] as const
 export type CapabilityFilter = (typeof capabilityTypes)[number] | "all";
 export type SortColumn = (typeof sortColumns)[number];
 export type Sort = { column: SortColumn; direction: "ascending" | "descending" };
-export type AgentTab = "capabilities" | "limits";
+const agentTabs = ["capabilities", "sessions", "limits"] as const;
+export type AgentTab = (typeof agentTabs)[number];
 export type AgentSearchParams = Record<string, string | string[] | undefined>;
 
 export type AgentListState = {
@@ -70,5 +71,6 @@ export function getAgentBackLink(query: AgentSearchParams, canViewAgents: boolea
 }
 
 export function getAgentTab(query: AgentSearchParams): AgentTab {
-  return firstValue(query.tab) === "limits" ? "limits" : "capabilities";
+  const requested = firstValue(query.tab);
+  return agentTabs.find((tab) => tab === requested) ?? "capabilities";
 }
