@@ -24,7 +24,7 @@ import { MarkdownContent } from "@/components/markdown-content";
 import { FormattedDateTime } from "@/components/formatted-date-time";
 import { getProposal, type DocumentDraft, type TaskDraft, getMaterializedEntities } from "@/services/proposal.service";
 import { getIdea } from "@/services/idea.service";
-import { filterRowsByProjectAccess } from "@/services/project-access.service";
+import { filterRowsByProjectAccess, getProjectAccess, levelAtLeast } from "@/services/project-access.service";
 import { requireProjectPageAccess, requireEntityInProject } from "../../access-guard";
 import { ProposalActions } from "./proposal-actions";
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
@@ -119,6 +119,12 @@ export default async function ProposalDetailPage({ params }: PageProps) {
         (idea) => idea.project?.uuid,
       )
     : [];
+
+  // The "Includes UI" mark is saved under the rights of the idea's own project, which may not be this one.
+  const canSetUiMark = new Map(await Promise.all(sourceIdeas.map(async (idea) => {
+    const level = idea.project ? (await getProjectAccess(auth, idea.project.uuid)).level : "none";
+    return [idea.uuid, levelAtLeast(level, "editor")] as const;
+  })));
 
   // "No design needed" and Undo on the Designs card. Agents never get them.
   const { canWaive: canWaiveDesign, canUndo: canUndoWaiver } = await designWaiverControls(auth, canEdit, project, proposal);
@@ -330,6 +336,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
                 isContainer: idea!.isContainer,
                 includesUi: idea!.includesUi,
                 includesUiSetByType: idea!.includesUiSetByType,
+                canSetUiMark: canSetUiMark.get(idea!.uuid) ?? false,
               }))}
               projectUuid={projectUuid}
               currentUserUuid={auth.actorUuid}

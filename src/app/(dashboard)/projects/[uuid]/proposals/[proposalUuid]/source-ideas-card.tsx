@@ -22,6 +22,7 @@ interface SourceIdea {
   isContainer: boolean;
   includesUi: boolean | null;
   includesUiSetByType: string | null;
+  canSetUiMark: boolean;
 }
 
 interface SourceIdeasCardProps {

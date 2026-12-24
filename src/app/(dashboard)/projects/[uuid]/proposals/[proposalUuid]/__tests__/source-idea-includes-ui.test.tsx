@@ -61,7 +61,7 @@ const unmarked = en.proposalValidation["E-UI-MARK"].replace("{title}", "Export w
 type SourceIdea = React.ComponentProps<typeof SourceIdeasCard>["ideas"][number];
 const idea = (over: Partial<SourceIdea> = {}): SourceIdea => ({
   uuid: IDEA, title: "Export wizard", content: "body", status: "elaborated", assignee: null, createdAt: "2026-06-20T00:00:00.000Z",
-  isContainer: false, includesUi: null, includesUiSetByType: null, ...over,
+  isContainer: false, includesUi: null, includesUiSetByType: null, canSetUiMark: true, ...over,
 });
 
 const answer = (issues: unknown[]) => ({ ok: true, json: async () => ({ data: { valid: !issues.some((issue) => (issue as { level: string }).level === "error"), issues } }) });
@@ -229,11 +229,24 @@ describe("the idea opened from a proposal: Includes UI", () => {
     [{ includesUi: false, includesUiSetByType: "agent" }, text.no, text.setByReadOnly.agent],
     [{ includesUi: null, includesUiSetByType: null }, text.unset, null],
   ] as const)("is read-only without edit rights: %o", async (mark, label, setBy) => {
-    await openIdea({ accessLevel: "viewer", ideas: [idea(mark)] });
+    await openIdea({ accessLevel: "viewer", ideas: [idea({ ...mark, canSetUiMark: false })] });
     expect(card().queryByRole("radio")).toBeNull();
     expect(card().getByText(label)).toBeTruthy();
     if (setBy) expect(card().getByText(setBy)).toBeTruthy();
     else for (const line of [...Object.values(text.setBy), ...Object.values(text.setByReadOnly)]) expect(card().queryByText(line)).toBeNull();
     expect(mocks.updateIdea).not.toHaveBeenCalled();
+  });
+
+  // An input idea can live in another project. The mark is saved under that project's rights.
+  it("is read-only for an editor of the proposal's project who cannot edit the idea's own project", async () => {
+    await openIdea({ accessLevel: "editor", ideas: [idea({ canSetUiMark: false })] });
+    expect(card().queryByRole("radio")).toBeNull();
+    expect(card().getByText(text.unset)).toBeTruthy();
+  });
+
+  it("can be set by a viewer of the proposal's project who can edit the idea's own project", async () => {
+    await openIdea({ accessLevel: "viewer", ideas: [idea({ canSetUiMark: true })] });
+    fireEvent.click(card().getByRole("radio", { name: text.yes }));
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: true }));
   });
 });
