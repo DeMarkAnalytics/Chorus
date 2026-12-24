@@ -91,7 +91,7 @@ interface UiMarkControl {
   /** A save is under way, or the page has not yet reloaded after one. */
   locked: boolean;
   /** The answer being saved for this idea. It shows in place of the stored one. */
-  beingSaved: { includesUi: boolean | null } | null;
+  beingSaved: { includesUi: boolean | null; setByType: string | null } | null;
   save: (next: boolean | null) => void;
 }
 
@@ -312,10 +312,7 @@ export function IdeaDetailPanel({
 
   // "Includes UI": the answer being saved, else the idea's stored one, so the card follows the idea when the page
   // reloads it.
-  const answerBeingSaved = uiMarkControl?.beingSaved;
-  const uiMark = answerBeingSaved
-    ? { includesUi: answerBeingSaved.includesUi, setByType: answerBeingSaved.includesUi === null ? null : "user" }
-    : { includesUi: idea.includesUi ?? null, setByType: idea.includesUiSetByType ?? null };
+  const uiMark = uiMarkControl?.beingSaved ?? { includesUi: idea.includesUi ?? null, setByType: idea.includesUiSetByType ?? null };
 
   // Move-to-project dialog open state. The dialog itself owns project list +
   // preview + execute logic — see MoveIdeaDialog under dashboard/panels/.

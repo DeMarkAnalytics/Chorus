@@ -90,7 +90,7 @@ async function openIdea(options: PageOptions = {}, title = "Export wizard") {
 const card = () => within(screen.getByTestId("includes-ui-card"));
 const selected = () => card().getAllByRole("radio").filter((item) => item.getAttribute("aria-checked") === "true").map((item) => item.textContent);
 const radio = (name: string) => card().getByRole("radio", { name }) as HTMLButtonElement;
-/** A click on the locked card sends nothing: the one save made so far stays the only one. */
+/** The card is locked, and the one save made so far stays the only one. (The click is belt and braces: a disabled button takes none.) */
 function expectLocked(name: string) {
   expect(radio(name).disabled).toBe(true);
   fireEvent.click(radio(name));
@@ -253,7 +253,7 @@ describe("the idea opened from a proposal: Includes UI", () => {
     // The lock is the Source Ideas card's: it holds on the next idea until the first idea's save has ended.
     expectLocked(text.yes);
 
-    // The first idea's save ends after the switch. The open idea keeps its own answer, and the page still hears of it.
+    // The first idea's save ends after the switch. The open idea keeps its own answer; a saved answer still reloads the page.
     release(result);
     if (outcome === "refused") await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
     else await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
@@ -263,6 +263,24 @@ describe("the idea opened from a proposal: Includes UI", () => {
     await waitFor(() => expect(radio(text.yes).disabled).toBe(false));
     fireEvent.click(radio(text.yes));
     await waitFor(() => expect(mocks.updateIdea).toHaveBeenLastCalledWith({ ideaUuid: OTHER_IDEA, projectUuid: PROJECT, includesUi: true }));
+  });
+
+  it("keeps the lock, and the first idea's answer off it, on the next idea opened while the page's reload has not landed", async () => {
+    const landed = hold(mocks.refresh);
+    const ideas = [idea(), idea({ uuid: OTHER_IDEA, title: "Audit log", includesUi: false, includesUiSetByType: "agent" })];
+    const view = await openIdea({ ideas });
+    fireEvent.click(radio(text.yes));
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Audit log" }));
+    await screen.findByRole("heading", { name: "Audit log" });
+    expect(selected()).toEqual([text.no]);
+    expectLocked(text.yes);
+
+    view.rerender(page({ ideas: [idea({ includesUi: true, includesUiSetByType: "user" }), ideas[1]] }));
+    await act(async () => { landed(undefined); });
+    await waitFor(() => expect(radio(text.yes).disabled).toBe(false));
+    expect(selected()).toEqual([text.no]);
   });
 
   it("puts the answer back, says so, and leaves the checklist alone when the save is refused", async () => {
