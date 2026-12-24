@@ -26,7 +26,8 @@ function escapeMrkdwn(text: string): string {
 }
 
 function link(url: string, label: string): string {
-  return label ? `<${url}|${label}>` : `<${url}>`;
+  const target = url.replace(/[<>|]/g, encodeURIComponent);
+  return label ? `<${target}|${label}>` : `<${target}>`;
 }
 
 function richTextInline(element: SlackObject): string {
@@ -44,33 +45,41 @@ function richTextInline(element: SlackObject): string {
   }
 }
 
+function richTextLine(element: SlackObject): string {
+  return objects(element.elements).map(richTextInline).join("").replace(/\n$/, "");
+}
+
 function richText(element: SlackObject): string {
-  const children = objects(element.elements);
-  if (element.type !== "rich_text_list") return children.map(richTextInline).join("");
-  const indent = "  ".repeat(typeof element.indent === "number" ? element.indent : 0);
+  if (element.type !== "rich_text_list") return richTextLine(element);
+  // Clamped so that one malformed post cannot fail the whole page.
+  const indent = "  ".repeat(typeof element.indent === "number" ? Math.min(Math.max(element.indent, 0), 8) : 0);
   const first = typeof element.offset === "number" ? element.offset + 1 : 1;
-  return children
-    .map((item, index) => `${indent}${element.style === "ordered" ? `${first + index}.` : "•"} ${richText(item)}`)
+  return objects(element.elements)
+    .map((item, index) => `${indent}${element.style === "ordered" ? `${first + index}.` : "•"} ${richTextLine(item)}`)
     .join("\n");
 }
 
+function textObject(value: unknown): string {
+  const { type, text } = object(value);
+  return type === "plain_text" ? escapeMrkdwn(string(text)) : string(text);
+}
+
 function blockText(block: SlackObject): string {
-  const textOf = (value: unknown) => string(object(value).text);
   switch (block.type) {
-    case "header": return textOf(block.text);
-    case "section": return lines([textOf(block.text), ...objects(block.fields).map(textOf)]);
-    case "context": return objects(block.elements).map(textOf).filter(Boolean).join(" ");
+    case "header": return textObject(block.text);
+    case "section": return lines([textObject(block.text), ...objects(block.fields).map(textObject)]);
+    case "context": return objects(block.elements).map(textObject).filter(Boolean).join(" ");
     case "rich_text": return lines(objects(block.elements).map(richText));
     default: return "";
   }
 }
 
 function attachmentText(attachment: SlackObject): string {
-  const title = string(attachment.title);
+  const title = escapeMrkdwn(string(attachment.title));
   const titleLink = string(attachment.title_link);
   const text = lines([
     string(attachment.pretext),
-    titleLink ? link(titleLink, title) : title,
+    title && titleLink ? link(titleLink, title) : title,
     string(attachment.text),
     ...objects(attachment.fields).map(field => lines([string(field.title), string(field.value)])),
     ...objects(attachment.blocks).map(blockText),
@@ -81,6 +90,8 @@ function attachmentText(attachment: SlackObject): string {
 
 /** Returns the text of a Slack message's blocks, then its attachments, as mrkdwn with links as `<url|label>`. */
 export function slackRichText(raw: SlackObject): string {
-  const parts = [...objects(raw.blocks).map(blockText), ...objects(raw.attachments).map(attachmentText)];
-  return lines([...new Set(parts.map(part => part.trim()))]);
+  const blocks = lines(objects(raw.blocks).map(blockText)).trim();
+  // Some apps send their blocks a second time as an attachment.
+  const attachments = objects(raw.attachments).map(attachmentText).filter(text => text.trim() !== blocks);
+  return lines([blocks, ...attachments]).trim();
 }

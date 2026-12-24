@@ -436,11 +436,47 @@ describe("Slack-specific behavior", () => {
       ].join("\n"));
     });
 
-    it("does not repeat an attachment that carries the same text as a block", async () => {
+    const section = (text: string) => ({ type: "section", text: { type: "mrkdwn", text } });
+
+    it("does not repeat an attachment that carries the same text as the blocks", async () => {
+      expect(await readText({ blocks: jenkinsPost.split("\n").map(section), attachments: [{ text: jenkinsPost }] })).toBe(jenkinsPost);
+    });
+
+    it("keeps equal values that belong to different blocks or attachments", async () => {
+      const results = ["Suite A", "1 failed", "Suite B", "1 failed"];
+      expect(await readText({ blocks: results.map(section) })).toBe(results.join("\n"));
+      expect(await readText({ attachments: results.map(text => ({ text })) })).toBe(results.join("\n"));
+    });
+
+    it("escapes plain text and link targets, so they cannot add a link or a mention", async () => {
       expect(await readText({
-        blocks: [{ type: "section", text: { type: "mrkdwn", text: jenkinsPost } }],
-        attachments: [{ text: jenkinsPost }],
-      })).toBe(jenkinsPost);
+        blocks: [
+          { type: "header", text: { type: "plain_text", text: "<https://evil.example.com|Build 1> &amp; <!channel>" } },
+          { type: "rich_text", elements: [{
+            type: "rich_text_section", elements: [{ type: "link", url: "https://a.example.com/|b><!here>", text: "Trace" }],
+          }] },
+        ],
+        attachments: [{ title: "x> <!here", title_link: "https://ci.example.com/1" }],
+      })).toBe([
+        "&lt;https://evil.example.com|Build 1&gt; &amp; &lt;!channel&gt;",
+        "<https://a.example.com/%7Cb%3E%3C!here%3E|Trace>",
+        "<https://ci.example.com/1|x&gt; &lt;!here>",
+      ].join("\n"));
+    });
+
+    it("reads the fallback of an attachment whose title is empty", async () => {
+      expect(await readText({ attachments: [{ title: "", title_link: "https://ci.example.com/1", fallback: "Build 1 failed" }] }))
+        .toBe("Build 1 failed");
+    });
+
+    it("reads a rich text list with an indent Slack would not send, and adds no blank line before it", async () => {
+      const list = (indent: number) => ({
+        type: "rich_text_list", style: "bullet", indent,
+        elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "item" }] }],
+      });
+      expect(await readText({ blocks: [{ type: "rich_text", elements: [
+        { type: "rich_text_section", elements: [{ type: "text", text: "Intro\n" }] }, list(-1), list(1e9),
+      ] }] })).toBe(`Intro\n• item\n${"  ".repeat(8)}• item`);
     });
 
     it("keeps file links after the attachment text", async () => {
