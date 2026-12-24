@@ -15,8 +15,11 @@ vi.mock("../../../ideas/idea-detail-panel", () => ({
 
 import { SourceIdeasCard } from "../source-ideas-card";
 
-const idea = (uuid: string, content: string) => ({ uuid, title: `Idea ${uuid}`, content, status: "open", assignee: null, createdAt: "2026-12-01T00:00:00.000Z" });
-const card = (ideas: ReturnType<typeof idea>[]) => <SourceIdeasCard ideas={ideas} projectUuid="project-1" currentUserUuid="user-1" />;
+const idea = (uuid: string, content: string) => ({
+  uuid, title: `Idea ${uuid}`, content, status: "open", assignee: null, createdAt: "2026-12-01T00:00:00.000Z",
+  isContainer: false, includesUi: null, includesUiSetByType: null, canSetUiMark: false,
+});
+const card = (ideas: ReturnType<typeof idea>[]) => <SourceIdeasCard ideas={ideas} projectUuid="project-1" currentUserUuid="user-1" requireDesign={false} />;
 
 describe("SourceIdeasCard", () => {
   it("shows nothing without ideas", () => {
