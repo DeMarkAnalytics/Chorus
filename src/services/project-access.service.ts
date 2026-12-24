@@ -497,6 +497,17 @@ export async function filterRecipientsByProjectAccess<T extends { type: string; 
   });
 }
 
+/** The users of `rows`, listed under each row's key, in row order. */
+function usersByKey<R extends { userUuid: string }>(rows: R[], keyOf: (row: R) => string): Map<string, string[]> {
+  const users = new Map<string, string[]>();
+  for (const row of rows) {
+    const listed = users.get(keyOf(row));
+    if (listed) listed.push(row.userUuid);
+    else users.set(keyOf(row), [row.userUuid]);
+  }
+  return users;
+}
+
 /**
  * For each private project in `projectUuids`, the users who may see it: project members, members of its group, and
  * the automatic admin where one applies. Public, unknown and other-company projects are left out.
@@ -533,10 +544,13 @@ export async function privateProjectMembers(companyUuid: string, projectUuids: s
     groupUuid && liveGroups.has(groupUuid) ? !groupsWithAdmin.has(groupUuid) : !projectsWithAdmin.has(uuid)
   )).map((project) => project.uuid));
   const firstUser = needsFirstUser.size > 0 ? await firstCompanyUser(companyUuid) : null;
+  // Indexed once, so the work grows with the rows read and not with rows times projects.
+  const directUsers = usersByKey(direct, (row) => row.projectUuid);
+  const inheritedUsers = usersByKey(inherited, (row) => row.groupUuid);
   for (const project of projects) {
     members.set(project.uuid, [...new Set([
-      ...direct.filter((row) => row.projectUuid === project.uuid).map((row) => row.userUuid),
-      ...inherited.filter((row) => row.groupUuid === project.groupUuid).map((row) => row.userUuid),
+      ...(directUsers.get(project.uuid) ?? []),
+      ...((project.groupUuid && inheritedUsers.get(project.groupUuid)) || []),
       ...(firstUser && needsFirstUser.has(project.uuid) ? [firstUser] : []),
     ])]);
   }
