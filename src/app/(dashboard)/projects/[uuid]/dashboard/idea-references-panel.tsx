@@ -4,20 +4,21 @@
 // presentational: IdeaCard (which hosts the Collapsible and stays mounted
 // across toggles) owns the lazy fetch and passes the result down. Rendered
 // inside a <CollapsibleContent> below the row, it shows each reference
-// READ-ONLY (type badge + title-as-external-link + notes). No add/edit/delete
+// READ-ONLY (type badge + title link + notes). No add/edit/delete
 // here — that CRUD lives on the idea detail panel's ReferencesSection.
 //
 // Dark-mode: type badges reuse the shared hue-matched palette (light + dark);
 // all other surfaces use semantic tokens, so it reads correctly in BOTH themes.
 
 import { useTranslations } from "next-intl";
-import { Link as LinkIcon, ExternalLink, Loader2 } from "lucide-react";
+import { Link as LinkIcon, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   referenceTypeConfig as typeConfig,
   isKnownReferenceType as isKnownType,
 } from "@/components/reference-type-config";
 import { ReferenceNotes } from "@/components/reference-notes";
+import { ReferenceTitleLink } from "@/components/reference-title-link";
 import type { ReferenceArtifactResponse } from "@/services/reference-artifact.service";
 
 interface IdeaReferencesContentProps {
@@ -61,16 +62,7 @@ export function IdeaReferencesContent({
                   {cfg ? t(cfg.labelKey) : ref.type}
                 </Badge>
               </div>
-              <a
-                href={ref.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={ref.title}
-                className="flex min-w-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
-              >
-                <span className="truncate">{ref.title}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
-              </a>
+              <ReferenceTitleLink url={ref.url} title={ref.title} />
               <ReferenceNotes notes={ref.notes} />
             </div>
           );

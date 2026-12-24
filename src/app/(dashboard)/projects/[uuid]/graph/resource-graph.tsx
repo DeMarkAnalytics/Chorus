@@ -219,11 +219,9 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // there IS an SSR seed. Passing `null` is the right choice here AND
   // preserves the gate inside the hook untouched.
   const basePath = `/projects/${projectUuid}/graph`;
-  // `selectedTab` is left to the IdeaDetailPanel to consume — it reads
-  // ?tab from URLSearchParams itself (idea-detail-panel.tsx, urlTabRef).
-  // Pulling it here too would cost a render with no consumer.
   const {
     selectedId: urlPanelUuid,
+    selectedTab: urlPanelTab,
     openPanel,
     closePanel,
   } = usePanelUrl(basePath, null);
@@ -947,6 +945,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         <IdeaDetailPanel
           key={urlPanelUuid}
           ideaUuid={urlPanelUuid}
+          urlTab={urlPanelTab}
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           onClose={closePanel}

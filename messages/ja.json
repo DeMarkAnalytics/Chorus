@@ -1249,12 +1249,19 @@
     "deleteFailed": "文書の削除に失敗しました。",
     "deleteFailedNotFound": "この文書はすでに存在しません。"
   },
+  "unsentText": {
+    "title": "送信せずに移動しますか？",
+    "description": "未送信のテキストがあります。このリンクを開くと、テキストは失われます。",
+    "stay": "このページに残る",
+    "openLink": "リンクを開く"
+  },
   "references": {
     "citationLoading": "エビデンスを読み込み中…",
     "citationMissing": "エビデンスが見つかりません",
     "citationError": "エビデンスを読み込めませんでした。ホバーまたはフォーカスで再試行します。",
     "citationRefreshError": "エビデンスを更新できませんでした。前回読み込んだ詳細を表示しています。",
     "citationOpen": "新しいタブでエビデンスを開く",
+    "citationOpenHere": "エビデンスを開く",
     "citationUnsafe": "このエビデンスのURLは開けません。",
     "title": "参考資料",
     "empty": "公式ドキュメント・参考実装・課題スレッドをリンクして、根拠を示しましょう。",

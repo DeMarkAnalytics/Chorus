@@ -18,10 +18,12 @@ import { TeamStatusBadge } from "./team-status-badge";
 import { TeamHandoffDialog } from "./team-handoff-dialog";
 import { teamRequest as request, teamErrorKey } from "./team-request";
 
-export function ProjectTeamTab({ projectUuid, onDirtyChange, onBusyChange }: {
+export function ProjectTeamTab({ projectUuid, onDirtyChange, onBusyChange, onLeave }: {
   projectUuid: string;
   onDirtyChange?: (dirty: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
+  /** A link in the hand-off dialog opens a page, so the settings window must close. */
+  onLeave?: () => void;
 }) {
   const t = useTranslations("projectTeam");
   const labels = useTranslations("settings.teams");
@@ -187,6 +189,6 @@ export function ProjectTeamTab({ projectUuid, onDirtyChange, onBusyChange }: {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-    {handoffOpen && team && <TeamHandoffDialog projectUuid={projectUuid} leads={team.roles.lead} onClose={() => setHandoffOpen(false)} onSuccess={() => setTeam({ ...team, handoffWarning: null })} />}
+    {handoffOpen && team && <TeamHandoffDialog projectUuid={projectUuid} leads={team.roles.lead} onClose={() => setHandoffOpen(false)} onLeave={() => { setHandoffOpen(false); onLeave?.(); }} onSuccess={() => setTeam({ ...team, handoffWarning: null })} />}
   </div>;
 }

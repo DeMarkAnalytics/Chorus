@@ -1249,12 +1249,19 @@
     "deleteFailed": "Failed to delete document.",
     "deleteFailedNotFound": "This document no longer exists."
   },
+  "unsentText": {
+    "title": "Leave without sending?",
+    "description": "You have text that is not sent. If you open this link, the text will be lost.",
+    "stay": "Stay",
+    "openLink": "Open link"
+  },
   "references": {
     "citationLoading": "Loading evidence…",
     "citationMissing": "Evidence not found",
     "citationError": "Could not load evidence. Hover or focus to retry.",
     "citationRefreshError": "Could not refresh evidence. Showing previously loaded details.",
     "citationOpen": "Open evidence in a new tab",
+    "citationOpenHere": "Open evidence",
     "citationUnsafe": "This evidence URL cannot be opened.",
     "title": "References",
     "empty": "Link official docs, a reference implementation, or an issue thread to ground this in evidence.",

@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+// The proposal card and a Chorus link in its description are two separate links.
+import "@testing-library/jest-dom/vitest";
+import React from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../../../../../../messages/en.json";
+
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
+vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {}, useRealtimeEntityEvent: () => {} }));
+vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock("@/components/user-identity-avatar", () => ({ UserIdentityAvatar: () => null }));
+vi.mock("@/components/ui/agent-avatar", () => ({ AgentAvatar: () => null }));
+vi.mock("@/lib/streamdown-plugins", () => ({ streamdownPluginsFor: () => ({}), streamdownControls: {} }));
+vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({ getOpenQuestionTargetsAction: vi.fn(async () => ({ success: true, data: [] })) }));
+vi.mock("../actions", () => ({ fetchProposalsAction: vi.fn(async () => ({ success: false })) }));
+
+import { linkPush } from "@/__test-utils__/next-link";
+import { ProposalKanban } from "../proposal-kanban";
+
+afterEach(cleanup);
+
+it("opens the proposal from its title and the linked page from its description", () => {
+  const proposal = {
+    uuid: "p1", title: "A proposal", description: "See [the task](/projects/x/tasks?panel=t1)", status: "pending", inputType: "idea",
+    documentDrafts: null, taskDrafts: null, createdByType: "user", createdBy: { type: "user", uuid: "u", name: "U" }, createdAt: "2026-12-24T00:00:00Z",
+  } as unknown as React.ComponentProps<typeof ProposalKanban>["proposals"][number];
+  const { container } = render(
+    <NextIntlClientProvider locale="en" messages={en}><ProposalKanban projectUuid="x" proposals={[proposal]} /></NextIntlClientProvider>,
+  );
+  expect(container.querySelector("a a, a button")).toBeNull();
+  fireEvent.click(screen.getByRole("link", { name: "the task" }));
+  fireEvent.click(screen.getByRole("link", { name: "A proposal" }));
+  expect(linkPush.mock.calls).toEqual([["/projects/x/tasks?panel=t1"], ["/projects/x/proposals/p1"]]);
+});

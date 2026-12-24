@@ -69,6 +69,20 @@ describe("GET /api/session", () => {
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
   });
 
+  it.each([
+    ["https://chorus.example.test/base", "https://chorus.example.test"],
+    ["not an address", undefined],
+    ["ftp://chorus.example.test", undefined],
+    [undefined, undefined],
+  ])("publishes the origin of the configured public address (%s)", async (configured, expected) => {
+    vi.stubEnv("NEXTAUTH_URL", configured);
+    getAuthContext.mockResolvedValue({ type: "user", companyUuid: "c1", actorUuid: "u1" });
+    getUserByUuid.mockResolvedValue({ uuid: "u1", company: { uuid: "c1", name: "Co" } });
+
+    const { data } = await (await GET(makeRequest())).json();
+    expect(data.publicOrigin).toBe(expected);
+  });
+
   it("401s with no auth context", async () => {
     getAuthContext.mockResolvedValue(null);
     const res = await GET(makeRequest());
