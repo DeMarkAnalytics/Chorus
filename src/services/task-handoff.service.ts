@@ -61,14 +61,21 @@ export type ReleaseInProgressTaskParams = HandoffBase;
 
 type LockedTask = NonNullable<Awaited<ReturnType<typeof prisma.task.findUnique>>>;
 
+/** The reason as the comment, the activity and the notification show it: trimmed, with mentions as plain names. */
 function requireReason(reason: unknown): string {
   const trimmed = typeof reason === "string" ? reason.trim() : "";
   if (!trimmed) throw new ApiError("VALIDATION_ERROR", "A reason is required", 422);
   if (trimmed.length > MAX_HANDOFF_REASON_LENGTH) {
     throw new ApiError("VALIDATION_ERROR", `The reason can be at most ${MAX_HANDOFF_REASON_LENGTH} characters`, 422);
   }
-  return trimmed;
+  return neutralizeMentions(trimmed);
 }
+
+/**
+ * The parts of a generated comment as one text that mentions nobody. Names, the reason and the quoted comment
+ * are free text, and a marker can also be split between two of them, so the whole text is checked at once.
+ */
+const plainParts = (parts: Array<string | null>) => neutralizeMentions(parts.filter((part) => part !== null).join("\n\n"));
 
 /**
  * Takes the project lock, then the task row, in the order `updateTask` uses, and returns the task as it is now.
@@ -143,9 +150,7 @@ async function lastCommentBlock(tx: ResearchDb, task: LockedTask, previous: Live
   return `**Last comment from ${ownerName(previous)}** (${comment.createdAt.toISOString()}):\n${quote(shown)}`;
 }
 
-// Names and the reason are free text, and the hand-off comment is parsed for mentions.
-const plain = (text: string) => neutralizeMentions(text);
-const ownerName = (owner: LiveAssignee | null) => plain(owner?.name?.trim() || (owner ? `an unnamed ${owner.type}` : "nobody"));
+const ownerName = (owner: LiveAssignee | null) => owner?.name?.trim() || (owner ? `an unnamed ${owner.type}` : "nobody");
 
 /** The previous owner as an activity stores it: the agent, never one of its instances, which not every reader may see. */
 const previousOwnerValue = (previous: LiveAssignee | null) => ({
@@ -190,7 +195,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
       409,
     );
   }
-  const actorName = plain((await getActorName(actor.type, actor.uuid)) ?? "Someone");
+  const actorName = (await getActorName(actor.type, actor.uuid)) ?? "Someone";
   // In a fixed project folder the wake goes to the host and starts there, even when no daemon is connected in
   // that folder. A chosen instance is an exact place. Otherwise the mention finds the place as any mention does.
   const fixedFolder = Boolean(runtimeCwd && cwdSource?.trim());
@@ -234,9 +239,10 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
       ? (await tx.questionRound.updateMany({ where: rounds, data: { createdByType: "agent", createdByUuid: agentUuid } })).count
       : 0;
 
-    const content = [
-      `${marker} ${actorName} handed this task over to you${previous ? ` from ${ownerName(previous)}` : ""}.`,
-      `**Reason:** ${plain(reason)}`,
+    // Only the marker at the start is a mention.
+    const content = `${marker} ${plainParts([
+      `${actorName} handed this task over to you${previous ? ` from ${ownerName(previous)}` : ""}.`,
+      `**Reason:** ${reason}`,
       await lastCommentBlock(tx, current, previous),
       moved === 1
         ? "1 open question round on this task is now yours. Read it, and resolve or withdraw it."
@@ -244,7 +250,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
           ? `${moved} open question rounds on this task are now yours. Read them, and resolve or withdraw each one.`
           : null,
       "Look for an existing branch or PR before you start, then set the task to in_progress.",
-    ].filter((part) => part !== null).join("\n\n");
+    ])}`;
     const comment = {
       companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,
     };
@@ -289,7 +295,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
 export async function releaseInProgressTask(params: ReleaseInProgressTaskParams): Promise<TaskResponse> {
   const { companyUuid, taskUuid, actor, auth } = params;
   const reason = requireReason(params.reason);
-  const actorName = plain((await getActorName(actor.type, actor.uuid)) ?? "Someone");
+  const actorName = (await getActorName(actor.type, actor.uuid)) ?? "Someone";
 
   const { task, publishers } = await prisma.$transaction(async (tx) => {
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "released with a reason");
@@ -320,11 +326,11 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
       ? (await tx.questionRound.updateMany({ where: rounds, data: { status: "withdrawn", withdrawnAt: new Date() } })).count
       : 0;
 
-    const content = [
+    const content = plainParts([
       `${actorName} released this task${previous ? ` from ${ownerName(previous)}` : ""}. It is open again.`,
-      `**Reason:** ${plain(reason)}`,
+      `**Reason:** ${reason}`,
       withdrawn === 1 ? "1 open question round was withdrawn." : withdrawn > 1 ? `${withdrawn} open question rounds were withdrawn.` : null,
-    ].filter((part) => part !== null).join("\n\n");
+    ]);
     const stored = await createGeneratedTaskCommentInTx(tx, {
       companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,
     }, current.projectUuid);

@@ -1785,7 +1785,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 **Description**: Hand an in-progress task over to another agent. The task stays the same record: its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link do not change. It becomes `assigned` to the new agent, which sets it to `in_progress` when it starts.
 
-Chorus posts one hand-off comment, written by the caller. It holds the reason, the previous owner's last comment on the task (up to 1,500 characters) and, when there are any, the number of open question rounds that changed hands. The comment mentions the new owner, and that mention is the only wake: the call records no `assigned` activity. Mentions inside the reason or the quoted comment are turned into plain `@Name` text and notify nobody.
+Chorus posts one hand-off comment, written by the caller. It holds the reason, the previous owner's last comment on the task (up to 1,500 characters) and, when there are any, the number of open question rounds that changed hands. The comment mentions the new owner, and that mention is the only wake: the call records no `assigned` activity. Mentions inside the reason or the quoted comment are turned into plain `@Name` text and notify nobody; the activity and the notification show the reason the same way.
 
 The previous owner's sessions are checked out of this task only. The previous owner gets one `task_handed_off` notification that does not start a turn, unless it made the call itself. Open question rounds it opened on the task move to the new owner.
 
@@ -1810,6 +1810,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | `AGENT_AT_PLAN_LIMIT` | A fresh plan-limit reading of the target agent is at its stop threshold in the 5-hour or the weekly window. A missing reading, one older than 6 hours, or one whose window has reset is accepted. The message gives no usage numbers. |
 | `NOT_FOUND` | The task, the agent or the agent instance does not exist in your company |
 | `FORBIDDEN` | The target agent lacks `task:write`, or cannot access the task's project |
+| `CONFLICT` | The task moved to another project while the call ran. Read the task again and retry. |
 
 ### chorus_pm_start_elaboration
 
@@ -2352,7 +2353,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 **Output**: `{ uuid, status: "open" }`
 
-**Errors**: returned as `CODE: message`: `VALIDATION_ERROR` (reason empty or too long), `TASK_NOT_IN_PROGRESS` (any other status), `NOT_FOUND`.
+**Errors**: returned as `CODE: message`: `VALIDATION_ERROR` (reason empty or too long), `TASK_NOT_IN_PROGRESS` (any other status), `NOT_FOUND`, `CONFLICT` (the task moved to another project while the call ran).
 
 ### chorus_admin_close_task
 

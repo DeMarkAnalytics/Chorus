@@ -21,6 +21,7 @@ import * as activityService from "@/services/activity.service";
 import { parseMentions } from "@/services/mention.service";
 import { handleActivity } from "@/services/notification-listener";
 import { NOTIFICATION_ACTION_TO_TURN_TRIGGER } from "@/services/notification-turn";
+import * as researchEligibility from "@/services/research-eligibility.service";
 import { getResearchEligibility } from "@/services/research-eligibility.service";
 import { handoffTask, MAX_HANDOFF_REASON_LENGTH, MAX_QUOTED_COMMENT_LENGTH, releaseInProgressTask } from "@/services/task-handoff.service";
 import { countLockWaits, mcpTools, startDatabase, startPostgresDatabase } from "../design-plugins/__tests__/design-database-kit";
@@ -395,6 +396,44 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await notificationsOf(bystander)).toEqual([]);
       expect(await notificationsOf(member)).toEqual([]);
       expect((await db.mention.findMany({ where: { companyUuid } })).map((m) => m.mentionedUuid)).toEqual([riker.actorUuid]);
+    });
+
+    it("a mention split between the reason and the quoted comment notifies nobody", async () => {
+      const taskUuid = await startedTask();
+      await online(riker, "/work");
+      await online(bystander, "/bystander");
+      await comment(taskUuid, actorOf(homer), `](agent:${bystander.actorUuid}) is done`);
+
+      await handoff(taskUuid, { reason: "see @[x" });
+      await deliver();
+
+      expect(parseMentions((await lastComment(taskUuid)).content)).toEqual([{ type: "agent", uuid: riker.actorUuid, displayName: "Riker" }]);
+      expect(await turnsOf(riker)).toHaveLength(1);
+      expect(await turnsOf(bystander)).toEqual([]);
+      expect(await notificationsOf(bystander)).toEqual([]);
+
+      const released = await startedTask();
+      await comment(released, actorOf(homer), `](agent:${bystander.actorUuid}) is done`);
+      await release(released, { reason: "see @[x" });
+      expect(parseMentions((await lastComment(released)).content)).toEqual([]);
+    });
+
+    it("shows a mention in the reason as a plain name in the activity and in the previous owner's notice too", async () => {
+      const reason = `Ask ${marker(bystander)} first`;
+      const handed = await startedTask();
+      await handoff(handed, { reason });
+      const released = await startedTask();
+      await release(released, { reason });
+      await deliver();
+
+      for (const [taskUuid, action] of [[handed, "handed_off"], [released, "released"]]) {
+        expect((await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action } })).value)
+          .toMatchObject({ reason: "Ask @Bystander first" });
+      }
+      const notices = (await notificationsOf(homer)).map((notice) => notice.message);
+      expect(notices).toHaveLength(2);
+      for (const message of notices) expect(message).toMatch(/Reason: Ask @Bystander first$/);
+      expect(await notificationsOf(bystander)).toEqual([]);
     });
 
     it("an agent that hands the task to itself is not woken again", async () => {
@@ -816,6 +855,26 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(outcomes(results)).toEqual(["TASK_NOT_IN_PROGRESS", "done"]);
       expect(await commentsOf(taskUuid)).toHaveLength(1);
       expect(await db.activity.count({ where: { targetUuid: taskUuid, action: { in: ["handed_off", "released"] } } })).toBe(1);
+    });
+
+    it.each([
+      ["hand-off", (taskUuid: string) => handoff(taskUuid)],
+      ["release", (taskUuid: string) => release(taskUuid)],
+    ])("a %s of a task that moves to another project during the call is refused", async (_name, run) => {
+      const taskUuid = await startedTask();
+      const elsewhere = (await db.project.create({ data: { companyUuid, name: "elsewhere", createdByUuid: owner.actorUuid } })).uuid;
+      const lock = researchEligibility.lockResearchProject;
+      // The move lands after the call read the task's project and before it holds the task.
+      vi.spyOn(researchEligibility, "lockResearchProject").mockImplementationOnce(async (tx, company, project) => {
+        await tx.task.update({ where: { uuid: taskUuid }, data: { projectUuid: elsewhere } });
+        return lock(tx, company, project);
+      });
+
+      expect(await refusal(run(taskUuid))).toEqual({ code: "CONFLICT", status: 409, message: "Task changed during update. Refresh and try again." });
+
+      expect(await taskRow(taskUuid)).toMatchObject({ status: "in_progress", ...ownedBy(homer), projectUuid });
+      expect(await commentsOf(taskUuid)).toEqual([]);
+      expect(bus.emitChange).not.toHaveBeenCalled();
     });
 
     it.each([
