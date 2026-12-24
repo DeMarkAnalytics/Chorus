@@ -16,18 +16,35 @@ vi.mock("@/services/session.service", async (importOriginal) => ({
   getReportedActivitiesForAgents: getReported,
 }));
 const getMembers = vi.hoisted(() => vi.fn());
+const getMemberMap = vi.hoisted(() => vi.fn());
 vi.mock("@/services/project-access.service", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/services/project-access.service")>(),
   privateProjectMemberUuids: getMembers,
+  privateProjectMembers: getMemberMap,
 }));
 
 const resolveScope = vi.hoisted(() => vi.fn());
-vi.mock("@/services/workspace-scope.service", () => ({ resolveWorkspaceScopeProjects: resolveScope }));
+const listProjects = vi.hoisted(() => vi.fn());
+vi.mock("@/services/workspace-scope.service", () => ({
+  resolveWorkspaceScopeProjects: resolveScope,
+  listWorkspaceScopeProjects: listProjects,
+}));
 
-import { getAgentActivities, getWorkspaceAgents } from "@/services/agent-activity.service";
+import {
+  getActiveProjectUuids,
+  getAgentActivities,
+  getWorkspaceAgents,
+  listWorkspaceScopeOptions,
+} from "@/services/agent-activity.service";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const company = "company-1";
+// What makes an agent online: a fresh session, an online daemon connection, or a CLI lease.
+const onlineAgents = [
+  { sessions: { some: { companyUuid: company, status: "active", lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } } } },
+  { daemonConnections: { some: { companyUuid: company, status: "online", lastSeenAt: { gte: new Date("2026-12-08T11:58:30Z") } } } },
+  { daemonSessions: { some: { companyUuid: company, cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } } },
+];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -228,11 +245,7 @@ describe("getWorkspaceAgents", () => {
       where: {
         companyUuid: company,
         ownerUuid: { in: ["owner-1"] },
-        OR: [
-          { sessions: { some: { companyUuid: company, status: "active", lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } } } },
-          { daemonConnections: { some: { companyUuid: company, status: "online", lastSeenAt: { gte: new Date("2026-12-08T11:58:30Z") } } } },
-          { daemonSessions: { some: { companyUuid: company, cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } } },
-        ],
+        OR: onlineAgents,
       },
     }));
     expect(mockPrisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({
@@ -345,5 +358,172 @@ describe("getWorkspaceAgents", () => {
     expect(shared).not.toHaveProperty("reason");
     const [owned] = await getWorkspaceAgents(company, { kind: "all" }, { auth: { ...auth, actorUuid: "o1" }, now });
     expect(owned.reason).toBe("secret");
+  });
+});
+
+describe("getActiveProjectUuids", () => {
+  const visible = ["p1", "p2", "p3"];
+  const inProgress = (projectUuid: string, assigneeType: string, assigneeUuid: string, checkedIn: string[] = []) => ({
+    projectUuid, assigneeType, assigneeUuid,
+    sessionCheckins: checkedIn.map((agentUuid) => ({ session: { agentUuid } })),
+  });
+  const active = async (projects = visible) => [...await getActiveProjectUuids(company, projects, now)].sort();
+
+  beforeEach(() => {
+    getMemberMap.mockResolvedValue(new Map());
+    mockPrisma.agent.findMany.mockResolvedValue([
+      { uuid: "a1", ownerUuid: "o1" },
+      { uuid: "a2", ownerUuid: "o2" },
+    ]);
+  });
+
+  it("lists a project where an online agent is the assignee of a task in progress", async () => {
+    mockPrisma.task.findMany.mockResolvedValue([inProgress("p2", "agent", "a1")]);
+    expect(await active()).toEqual(["p2"]);
+  });
+
+  it("reads online agents as the scene does, and only tasks in progress in the given projects", async () => {
+    await active();
+    expect(mockPrisma.agent.findMany.mock.calls[0][0].where).toEqual({
+      companyUuid: company,
+      OR: onlineAgents,
+    });
+    const liveCheckin = {
+      checkoutAt: null,
+      session: { companyUuid: company, agentUuid: { in: ["a1", "a2"] }, status: "active",
+        lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } },
+    };
+    // Assigned, to verify, done, closed and open tasks never reach the list: the status is in_progress alone.
+    expect(mockPrisma.task.findMany.mock.calls[0][0].where).toEqual({
+      companyUuid: company,
+      projectUuid: { in: visible },
+      status: "in_progress",
+      OR: [{ assigneeType: "agent", assigneeUuid: { in: ["a1", "a2"] } }, { sessionCheckins: { some: liveCheckin } }],
+    });
+    expect(mockPrisma.idea.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.proposal.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.daemonSessionTurn.findMany).not.toHaveBeenCalled();
+  });
+
+  it("resolves an agent instance assignee to its online agent", async () => {
+    mockPrisma.agentInstance.findMany.mockResolvedValue([{ uuid: "inst-1", agentUuid: "a2" }]);
+    mockPrisma.task.findMany.mockResolvedValue([inProgress("p1", "agent_instance", "inst-1")]);
+    expect(await active()).toEqual(["p1"]);
+    expect(mockPrisma.agentInstance.findMany.mock.calls[0][0].where).toEqual({ companyUuid: company, agentUuid: { in: ["a1", "a2"] } });
+    expect(mockPrisma.task.findMany.mock.calls[0][0].where.OR)
+      .toContainEqual({ assigneeType: "agent_instance", assigneeUuid: { in: ["inst-1"] } });
+  });
+
+  it("counts a person's task only when an online agent is checked in to it", async () => {
+    mockPrisma.task.findMany.mockResolvedValue([
+      inProgress("p1", "user", "person", ["a1"]),
+      inProgress("p2", "user", "person"),
+      // A person whose UUID happens to equal an online agent's is still a person.
+      inProgress("p3", "user", "a2"),
+    ]);
+    expect(await active()).toEqual(["p1"]);
+  });
+
+  it("does not count an agent that is offline, or an instance of one", async () => {
+    mockPrisma.task.findMany.mockResolvedValue([
+      inProgress("p1", "agent", "offline"),
+      inProgress("p2", "agent_instance", "offline-instance"),
+    ]);
+    expect(await active()).toEqual([]);
+  });
+
+  it("lists nothing, and reads no tasks, when no agent is online or no project is visible", async () => {
+    expect(await active([])).toEqual([]);
+    expect(mockPrisma.agent.findMany).not.toHaveBeenCalled();
+    mockPrisma.agent.findMany.mockResolvedValue([]);
+    expect(await active()).toEqual([]);
+    expect(mockPrisma.task.findMany).not.toHaveBeenCalled();
+    expect(getMemberMap).not.toHaveBeenCalled();
+  });
+
+  it("lists nothing when agents are online but none has a task in progress", async () => {
+    expect(await active()).toEqual([]);
+    expect(getMemberMap).toHaveBeenCalledWith(company, []);
+  });
+
+  it("counts only members' agents in a private project, as its scene does", async () => {
+    mockPrisma.agent.findMany.mockResolvedValue([
+      { uuid: "member-agent", ownerUuid: "member" },
+      { uuid: "outsider-agent", ownerUuid: "outsider" },
+      { uuid: "ownerless-agent", ownerUuid: null },
+    ]);
+    mockPrisma.task.findMany.mockResolvedValue([
+      inProgress("priv-member", "agent", "member-agent"),
+      inProgress("priv-outsider", "agent", "outsider-agent"),
+      inProgress("priv-ownerless", "agent", "ownerless-agent"),
+      inProgress("priv-both", "agent", "outsider-agent", ["member-agent"]),
+      inProgress("priv-nobody-allowed", "agent", "member-agent"),
+      inProgress("public", "agent", "outsider-agent"),
+    ]);
+    getMemberMap.mockResolvedValue(new Map([
+      ["priv-member", ["member"]],
+      ["priv-outsider", ["member"]],
+      ["priv-ownerless", ["member", ""]],
+      ["priv-both", ["member"]],
+      ["priv-nobody-allowed", []],
+    ]));
+    const projects = ["priv-member", "priv-outsider", "priv-ownerless", "priv-both", "priv-nobody-allowed", "public"];
+    expect(await active(projects)).toEqual(["priv-both", "priv-member", "public"]);
+    // One batch, for the projects that have a worker.
+    expect(getMemberMap).toHaveBeenCalledTimes(1);
+    expect(getMemberMap).toHaveBeenCalledWith(company, projects);
+  });
+
+  it("runs the same number of queries for one project as for hundreds, private ones included", async () => {
+    const queries = () => Object.values(mockPrisma).reduce((n, model) => n + model.findMany.mock.calls.length, 0)
+      + getMemberMap.mock.calls.length;
+    mockPrisma.task.findMany.mockResolvedValue([inProgress("p0", "agent", "a1")]);
+    expect(await active(["p0"])).toEqual(["p0"]);
+    const forOne = queries();
+    expect(forOne).toBe(4);
+
+    vi.clearAllMocks();
+    const many = Array.from({ length: 300 }, (_, i) => `p${i}`);
+    mockPrisma.task.findMany.mockResolvedValue(many.map((p) => inProgress(p, "agent", "a1")));
+    getMemberMap.mockResolvedValue(new Map(many.filter((_, i) => i % 2).map((p) => [p, ["o1"]])));
+    expect(await active(many)).toHaveLength(300);
+    expect(queries()).toBe(forOne);
+  });
+});
+
+describe("listWorkspaceScopeOptions", () => {
+  const auth = { type: "user" as const, companyUuid: company, actorUuid: "viewer" };
+  const visible = {
+    groups: [{ uuid: "g1", name: "Group", projects: [{ uuid: "p1", name: "One" }, { uuid: "p2", name: "Two" }] }],
+    ungrouped: [{ uuid: "p3", name: "Three" }],
+  };
+
+  beforeEach(() => {
+    listProjects.mockResolvedValue(visible);
+    getMemberMap.mockResolvedValue(new Map());
+    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", ownerUuid: "o1" }]);
+  });
+
+  it("returns every visible project, marked by whether an online agent has a task in progress there", async () => {
+    mockPrisma.task.findMany.mockResolvedValue([
+      { projectUuid: "p2", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] },
+      { projectUuid: "p3", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] },
+    ]);
+    await expect(listWorkspaceScopeOptions(auth, now)).resolves.toEqual({
+      groups: [{ uuid: "g1", name: "Group", projects: [
+        { uuid: "p1", name: "One", active: false },
+        { uuid: "p2", name: "Two", active: true },
+      ] }],
+      ungrouped: [{ uuid: "p3", name: "Three", active: true }],
+    });
+    expect(listProjects).toHaveBeenCalledWith(auth);
+    // Only the projects the viewer can see are checked, so no other project can be marked or returned.
+    expect(mockPrisma.task.findMany.mock.calls[0][0].where.projectUuid).toEqual({ in: ["p1", "p2", "p3"] });
+  });
+
+  it("marks nothing active when nobody is working anywhere", async () => {
+    const options = await listWorkspaceScopeOptions(auth, now);
+    expect([...options.groups.flatMap((g) => g.projects), ...options.ungrouped].map((p) => p.active))
+      .toEqual([false, false, false]);
   });
 });

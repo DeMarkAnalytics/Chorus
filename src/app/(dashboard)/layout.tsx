@@ -161,7 +161,7 @@ export default function DashboardLayout({
       .catch(() => setCurrentGroupName(null));
   }, [currentGroupUuid]);
 
-  // The workspace view opens on the current project, or on all projects elsewhere.
+  // The page the workspace view is opened from: the current project, or none. The view decides where it opens.
   const defaultPixelScope = useMemo(
     () => defaultWorkspaceScope(currentProjectUuid),
     [currentProjectUuid],

@@ -1166,6 +1166,21 @@
       "area": "pixel-view",
       "action": "move"
     },
+    "ppanote01": {
+      "name": "NOTE Pixel View scope picker lists only projects with an agent at work (task b2bedc2e)",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "ppaLN00": {
+      "name": "Dialog - Pixel Workspace scope picker open (only projects with an agent at work) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "ppaDN00": {
+      "name": "Dialog - Pixel Workspace scope picker open (only projects with an agent at work) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
     "agentPageCapLight": {
       "name": "Agent detail - Capabilities — Light",
       "area": "agents",

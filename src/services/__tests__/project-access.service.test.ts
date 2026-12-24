@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
 function matchesWhere(p: P, where: Record<string, unknown>): boolean {
   if (where.companyUuid && p.companyUuid !== where.companyUuid) return false;
   if (where.uuid && typeof where.uuid === "string" && p.uuid !== where.uuid) return false;
+  const uuidIn = (where.uuid as { in?: string[] } | undefined)?.in;
+  if (uuidIn && !uuidIn.includes(p.uuid)) return false;
   if (Array.isArray(where.OR)) {
     return (where.OR as Record<string, unknown>[]).some((clause) => {
       const vis = clause.visibility as { not?: string } | undefined;
@@ -51,7 +53,7 @@ Object.assign(mockPrisma, {
       return p ? { ...p } : null;
     }),
     findMany: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
-      db.projects.filter((x) => matchesWhere(x, where)).map((p) => ({ uuid: p.uuid })),
+      db.projects.filter((x) => matchesWhere(x, where)).map((p) => ({ uuid: p.uuid, visibility: p.visibility, groupUuid: p.groupUuid })),
     ),
   },
   projectMember: {
@@ -62,11 +64,12 @@ Object.assign(mockPrisma, {
       const m = db.members.find((x) => x.companyUuid === where.companyUuid && x.projectUuid === k.projectUuid && x.userUuid === k.userUuid);
       return m ? { role: m.role } : null;
     }),
-    findMany: vi.fn(async ({ where }: { where: { companyUuid?: string; projectUuid?: string; userUuid?: string | { in: string[] } } }) => {
+    findMany: vi.fn(async ({ where }: { where: { companyUuid?: string; projectUuid?: string | { in: string[] }; userUuid?: string | { in: string[] } } }) => {
       const scoped = db.members.filter((member) => where.companyUuid === undefined || member.companyUuid === where.companyUuid);
       if (where.userUuid === undefined) {
-        return scoped.filter((x) => x.projectUuid === where.projectUuid)
-          .map((m) => ({ userUuid: m.userUuid }));
+        const projects = typeof where.projectUuid === "object" ? where.projectUuid.in : [where.projectUuid];
+        return scoped.filter((x) => projects.includes(x.projectUuid))
+          .map((m) => ({ projectUuid: m.projectUuid, userUuid: m.userUuid, role: m.role }));
       }
       if (typeof where.userUuid === "object") {
         const inSet = where.userUuid.in;
