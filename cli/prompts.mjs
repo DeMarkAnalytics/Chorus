@@ -41,7 +41,19 @@ import { parseScopedAnchor } from "./session-anchor.mjs";
  *   promptText onto the wake notification so the daemon reads it in the
  *   `chorus_get_notifications` call it already makes (zero extra fetch); the
  *   event-router threads it here. Present only for the `human_instruction` action.
+ * @property {string | null} [approvalRequestUuid]  Set by the server on the `mentioned` wake that
+ *   carries the answer to an approval request this agent raised. Absent on ordinary mentions and
+ *   on servers that do not send it.
  */
+
+/**
+ * Whether this wake is the answer to an approval request. Decided from the field the server
+ * sets, never from the message text.
+ * @param {NotificationDetail} n
+ */
+function isApprovalAnswer(n) {
+  return n.action === "mentioned" && typeof n.approvalRequestUuid === "string" && n.approvalRequestUuid !== "";
+}
 
 /** @param {NotificationDetail} n @param {string} entityType */
 function mentionGuidance(n, entityType) {
@@ -219,6 +231,11 @@ export function buildPrompt(n) {
  *    text lives ONLY on the turn/notification (not re-fetchable), so collapsing to
  *    newest-only would silently drop earlier chat and defeat the feature. Each renders its
  *    full body as its own block, in arrival order.
+ *  - **An approval answer is NEVER collapsed**: it arrives as `mentioned` on the item the
+ *    request was raised on, so a later comment mention or a second answer on that item would
+ *    hide it behind "showing the newest". An agent that never sees the answer has no reason to
+ *    look it up, so each answer (`isApprovalAnswer`) renders its full body as its own block,
+ *    in arrival order. Ordinary mentions on the same item still collapse among themselves.
  *  - Events whose body is null (empty `human_instruction`, non-wake action) are omitted; a
  *    batch with no renderable event returns null (the router then spawns nothing).
  *
@@ -241,11 +258,12 @@ export function buildBatchPrompt(notifications) {
   if (items.length === 1) return buildPrompt(items[0].n);
 
   // Group into ordered blocks. Collapsible actions merge by (action, entityUuid) at their
-  // first-seen slot; human_instruction is exempt and always gets its own block.
+  // first-seen slot; human_instruction and approval answers are exempt and always get their
+  // own block.
   const blocks = [];
   const collapseIndex = new Map(); // "action::entityUuid" -> index into `blocks`
   for (const { n, body } of items) {
-    if (n.action === "human_instruction") {
+    if (n.action === "human_instruction" || isApprovalAnswer(n)) {
       blocks.push({ notif: n, body, count: 1 });
       continue;
     }

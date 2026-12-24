@@ -472,6 +472,12 @@ def build_prompt(n: Mapping[str, Any]) -> Optional[str]:
     )
 
 
+def _is_approval_answer(n: Mapping[str, Any]) -> bool:
+    """``isApprovalAnswer``: the server marks the wake; the message text is never inspected."""
+    request_uuid = _g(n, "approvalRequestUuid")
+    return _g(n, "action") == "mentioned" and isinstance(request_uuid, str) and request_uuid != ""
+
+
 def build_batch_prompt(notifications: Iterable[Mapping[str, Any]]) -> Optional[str]:
     """One combined prompt for a coalesced same-session batch (``buildBatchPrompt``)."""
     if not isinstance(notifications, (list, tuple)) or not notifications:
@@ -489,7 +495,7 @@ def build_batch_prompt(notifications: Iterable[Mapping[str, Any]]) -> Optional[s
     blocks: list[dict] = []
     collapse_index: dict[str, int] = {}
     for n, body in items:
-        if _g(n, "action") == "human_instruction":
+        if _g(n, "action") == "human_instruction" or _is_approval_answer(n):
             blocks.append({"notif": n, "body": body, "count": 1})
             continue
         entity_uuid = _g(n, "entityUuid")

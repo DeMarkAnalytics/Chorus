@@ -426,6 +426,8 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
         `${actorName} mentioned you: "answer to approval request ${request.uuid}"`,
       ].join("\n"),
       actorType: "user", actorUuid: actor.uuid, actorName,
+      // Tells the daemon this mention is an answer, so it is never folded into a newer mention.
+      approvalRequestUuid: request.uuid,
     }, commit);
   } catch (error) {
     // Delivery can also fail after the commit; the answer is saved by then.

@@ -1136,7 +1136,8 @@ model Notification {
   // daemon read the instruction body in the chorus_get_notifications call it already
   // makes, with no extra round-trip. Null for every non-instruction notification.
   instructionText String?
-  // approval_requested only: the request whose state drives stillPending.
+  // The approval request this notification is about. On approval_requested its state drives
+  // stillPending; on the mentioned wake that carries the answer it marks the wake as an answer.
   approvalRequestUuid String?
   wakeTurn DaemonSessionTurn?
   actorType       String // user | agent

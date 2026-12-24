@@ -442,17 +442,29 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       const live = wakes();
       expect(live).toHaveLength(1);
       expect(live[0][1]).toMatchObject({ action: "mentioned", sessionId: `task:${targets.task}`, targetConnectionUuid: connection.uuid, suppressWake: false });
+      // The daemon tells an answer from an ordinary mention by this field, on both of its read paths.
+      expect(live[0][1]).toMatchObject({ wakeContext: { notification: { action: "mentioned", approvalRequestUuid: request.uuid } } });
       expect(state.emit.mock.calls.filter(([channel]) => channel === `control:${connection.uuid}`)).toHaveLength(1);
       expect((await deliverActivities()).map((e) => e.action)).toEqual(["approval_answered"]);
 
       const [notification, ...rest] = await db.notification.findMany({ where: { companyUuid, recipientUuid: asker.actorUuid } });
       expect(rest).toEqual([]);
-      expect(notification).toMatchObject({ action: "mentioned", actorType: "user", actorUuid: owner.actorUuid, entityType: "task", entityUuid: targets.task });
+      expect(notification).toMatchObject({
+        action: "mentioned", actorType: "user", actorUuid: owner.actorUuid, entityType: "task", entityUuid: targets.task,
+        approvalRequestUuid: request.uuid,
+      });
+      const listed = await notifications.list({
+        auth: { ...asker }, companyUuid, recipientType: "agent", recipientUuid: asker.actorUuid,
+      });
+      expect(listed.notifications).toMatchObject([{ uuid: notification.uuid, action: "mentioned", approvalRequestUuid: request.uuid }]);
       for (const part of ["Combine the two PRs?", "Combine (answer ID: combine)", "Olive Owner", "Note: go ahead", request.uuid, "Reference: gate-7", "does not approve a deploy", "other answers on this task, use chorus_get_approval_requests"]) {
         expect(notification.message).toContain(part);
       }
       const turns = await db.daemonSessionTurn.findMany({ where: { session: { companyUuid } } });
-      expect(turns).toMatchObject([{ trigger: "mentioned", status: "pending", wakeNotificationUuid: notification.uuid }]);
+      expect(turns).toMatchObject([{
+        trigger: "mentioned", status: "pending", wakeNotificationUuid: notification.uuid,
+        wakeContext: { notification: { uuid: notification.uuid, approvalRequestUuid: request.uuid } },
+      }]);
     });
 
     it.each(APPROVAL_TARGET_TYPES)("stores the notification without a turn when it is offline (%s)", async (targetType) => {

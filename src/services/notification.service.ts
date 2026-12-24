@@ -50,7 +50,8 @@ export interface NotificationCreateParams {
   // copy lives on the created `DaemonSessionTurn.promptText`. Null for every
   // non-instruction notification.
   instructionText?: string | null;
-  // `approval_requested` only: the request whose state drives `stillPending`.
+  // The approval request this notification is about. On `approval_requested` its state drives
+  // `stillPending`; on the `mentioned` wake that carries the answer it marks the wake as an answer.
   approvalRequestUuid?: string;
   // Pinned target daemon instance carried by a `mentioned` wake (cwd-addressable
   // instances). The mention markup encodes the owner-chosen `(host, cwd)` and
@@ -116,6 +117,10 @@ export interface NotificationResponse {
   // fetch). Surfaced here in the read projection so the daemon's event-router can thread
   // it into the wake prompt.
   instructionText: string | null;
+  // Present only when the notification is about an approval request: the request raised
+  // (`approval_requested`) or the answer that wakes the asking agent (`mentioned`). The daemon
+  // keeps every answer visible when it merges queued mentions, so it must not be dropped here.
+  approvalRequestUuid?: string;
   orchestrator: OrchestratorAttribution | null;
   // Derived, NON-persisted waker-session anchor (wake-carry-waker-session-anchor, T1). Present
   // (non-null) ONLY for an agent-caused wake on an idea/task-anchored resource whose waking
@@ -356,6 +361,7 @@ function formatNotification(
     createdAt: n.createdAt.toISOString(),
     // Denormalized human_instruction body (子1) — null for every non-instruction action.
     instructionText: n.instructionText ?? null,
+    ...(n.approvalRequestUuid ? { approvalRequestUuid: n.approvalRequestUuid } : {}),
     orchestrator,
     // Derived waker-session anchor (T1) — sibling of `orchestrator`, null unless the waking
     // agent has a live, online-origin session for this resource's idea.

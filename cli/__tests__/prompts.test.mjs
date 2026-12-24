@@ -309,6 +309,73 @@ describe("buildBatchPrompt — same-(action,entityUuid) collapse", () => {
   });
 });
 
+describe("buildBatchPrompt — an approval answer is NEVER collapsed", () => {
+  // The answer to an approval request arrives as `mentioned` on the item the request was raised
+  // on, marked by the server with `approvalRequestUuid`.
+  const item = { action: "mentioned", entityType: "task", entityUuid: "task-A", entityTitle: "Alpha" };
+  const answer = (uuid, requestUuid, text) => mk({
+    ...item, uuid, approvalRequestUuid: requestUuid,
+    message: `Olive answered your approval request on task "Alpha".\nAnswer: ${text}\nRequest UUID: ${requestUuid}`,
+  });
+  const comment = (uuid, text) => mk({ ...item, uuid, message: text });
+
+  it("shows the full answer and the newest comment when a comment mention follows on the same item", () => {
+    const p = buildBatchPrompt([answer("a1", "req-1", "FIRSTANSWERTEXT"), comment("m1", "LATERCOMMENTTEXT")]);
+
+    expect(occurrences(p, "### Event ")).toBe(2);
+    expect(p).toContain("### Event 1 — mentioned on task task-A");
+    expect(p).toContain("### Event 2 — mentioned on task task-A");
+    expect(p).toContain("Answer: FIRSTANSWERTEXT\nRequest UUID: req-1");
+    expect(p).toContain("LATERCOMMENTTEXT");
+    expect(p.indexOf("FIRSTANSWERTEXT")).toBeLessThan(p.indexOf("LATERCOMMENTTEXT"));
+    // Nothing was folded away, so no block claims to show only the newest.
+    expect(p).not.toContain("showing the newest");
+    expect(p).toContain("You have 2 queued Chorus events");
+  });
+
+  it("shows two answers on one item in full, in arrival order", () => {
+    const p = buildBatchPrompt([answer("a1", "req-1", "FIRSTANSWERTEXT"), answer("a2", "req-2", "SECONDANSWERTEXT")]);
+
+    expect(occurrences(p, "### Event ")).toBe(2);
+    expect(p).toContain("Answer: FIRSTANSWERTEXT\nRequest UUID: req-1");
+    expect(p).toContain("Answer: SECONDANSWERTEXT\nRequest UUID: req-2");
+    expect(p.indexOf("FIRSTANSWERTEXT")).toBeLessThan(p.indexOf("SECONDANSWERTEXT"));
+    expect(p).not.toContain("showing the newest");
+  });
+
+  it("keeps grouping the ordinary mentions around an answer", () => {
+    const p = buildBatchPrompt([comment("m1", "OLDERCOMMENTTEXT"), answer("a1", "req-1", "THEANSWERTEXT"), comment("m2", "NEWERCOMMENTTEXT")]);
+
+    // The two comments share one block at the first comment's slot; the answer has its own.
+    expect(occurrences(p, "### Event ")).toBe(2);
+    expect(p).toContain("(2 mentioned events on this task arrived — showing the newest");
+    expect(p).toContain("NEWERCOMMENTTEXT");
+    expect(p).not.toContain("OLDERCOMMENTTEXT");
+    expect(p).toContain("Answer: THEANSWERTEXT");
+    expect(p.indexOf("NEWERCOMMENTTEXT")).toBeLessThan(p.indexOf("THEANSWERTEXT"));
+    expect(p).toContain("You have 3 queued Chorus events");
+  });
+
+  it("gives exactly the same prompt as before for batches without an approval answer", () => {
+    // An empty or missing marker, and a marker on another action, change nothing.
+    const plain = [comment("m1", "OLDERCOMMENTTEXT"), comment("m2", "NEWERCOMMENTTEXT")];
+    const reopened = (uuid) => mk({ ...item, uuid, action: "task_reopened" });
+    for (const marker of ["", null, undefined, 7]) {
+      expect(buildBatchPrompt(plain.map((n) => ({ ...n, approvalRequestUuid: marker })))).toBe(buildBatchPrompt(plain));
+    }
+    expect(buildBatchPrompt([reopened("r1"), reopened("r2")].map((n) => ({ ...n, approvalRequestUuid: "req-1" }))))
+      .toBe(buildBatchPrompt([reopened("r1"), reopened("r2")]));
+    expect(occurrences(buildBatchPrompt(plain), "### Event ")).toBe(1);
+  });
+
+  it("renders a lone answer exactly like any other single mention", () => {
+    const lone = answer("a1", "req-1", "ONLYANSWERTEXT");
+    expect(buildBatchPrompt([lone])).toBe(buildPrompt(lone));
+    const { approvalRequestUuid: _marker, ...unmarked } = lone;
+    expect(buildPrompt(lone)).toBe(buildPrompt(unmarked));
+  });
+});
+
 describe("buildBatchPrompt — human_instruction is NEVER collapsed", () => {
   it("renders three same-session chat messages as three full blocks in arrival order", () => {
     // AC: human_instruction is EXEMPT from collapse: three queued chat messages render
