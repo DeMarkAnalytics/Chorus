@@ -218,7 +218,10 @@ describe("PixelCanvasWidget scene agents", () => {
     expect(homes()).not.toEqual(before);
   });
 
-  it("drops the seats when the view is closed and opened again on another scope", async () => {
+  it.each<[string, WorkspaceScope]>([
+    ["another project's page", scopeOf("pu")],
+    ["a page with no project", { kind: "all" }],
+  ])("drops the seats when the view is closed and opened again from %s", async (_from, next) => {
     ctx.open = true;
     const roster = (n: number) => Array.from({ length: n }, (_, i) => worker(`agent-${i}`));
     const homes = () => new Map(canvasProps.last!.agents.map((a) => [a.key, a.home]));
@@ -233,9 +236,9 @@ describe("PixelCanvasWidget scene agents", () => {
     rerender(<PixelCanvasWidget defaultScope={P} />);
     await flush();
     ctx.open = true;
-    rerender(<PixelCanvasWidget defaultScope={scopeOf("pu")} />);
+    rerender(<PixelCanvasWidget defaultScope={next} />);
     await flush();
-    expect(fetchAction).toHaveBeenLastCalledWith(scopeOf("pu"));
+    expect(fetchAction).toHaveBeenLastCalledWith(next);
     expect(homes().size).toBe(5);
     expect(homes()).not.toEqual(before);
   });

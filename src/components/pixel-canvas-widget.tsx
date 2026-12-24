@@ -134,8 +134,9 @@ function AgentDetails({ selected, onNavigate, className }: { selected: Selected;
 }
 
 interface PixelCanvasWidgetProps {
-  // Where the view opens, read once each time it opens: a project is viewed only while agents are working in it,
-  // otherwise all projects. A change while the view is open (the page behind it navigating) does not move the view.
+  // The page the view is opened from, read once each time it opens. From a project's page it opens on that project
+  // if agents are working in it or the list cannot be loaded, and on all projects otherwise. A change while the view
+  // is open (the page behind it navigating) does not move the view.
   defaultScope: WorkspaceScope;
 }
 
@@ -335,7 +336,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     applyList(held.data);
   }, [applyList]);
 
-  // The list is loaded for each opening, never kept from an earlier one, and rechecked like the roster: agents going
+  // Each opening loads its own list and never uses an earlier opening's. It is rechecked like the roster: agents going
   // online or offline change which projects are active without a project event.
   useEffect(() => {
     if (!open) return;
