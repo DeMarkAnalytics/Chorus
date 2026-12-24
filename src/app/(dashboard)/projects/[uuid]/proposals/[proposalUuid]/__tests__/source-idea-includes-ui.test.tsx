@@ -191,6 +191,7 @@ describe("the idea opened from a proposal: Includes UI", () => {
     expect(selected()).toEqual([text.yes]);
 
     view.rerender(page({ ideas: [idea({ includesUi: false, includesUiSetByType: "agent" })] }));
+    expect(selected()).toEqual([text.yes]);
     await act(async () => { landed(); });
     await waitFor(() => expect(selected()).toEqual([text.no]));
     expect(card().getByText(text.setBy.agent)).toBeTruthy();
@@ -276,22 +277,18 @@ describe("the idea opened from a proposal: Includes UI", () => {
     expect(selected()).toEqual([text.unset]);
   });
 
-  // The save may have landed though its answer was lost, so the page reloads and the card shows what is stored.
-  it("says so and reloads the page when the save gets no answer, then shows the answer the reload brings", async () => {
+  // No reload here: with the network down it would fail too, and Next would then leave the page.
+  it("puts the answer back, says so and unlocks the card when the save gets no answer, without reloading the page", async () => {
     mocks.updateIdea.mockRejectedValue(new Error("offline"));
-    const view = await openIdea({ ideas: [idea({ includesUi: true, includesUiSetByType: "agent" })] });
+    await openIdea({ ideas: [idea({ includesUi: true, includesUiSetByType: "agent" })] });
     await screen.findByText("1 error");
     fireEvent.click(card().getByRole("radio", { name: text.no }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
     expect(selected()).toEqual([text.yes]);
     expect(card().getByText(text.setBy.agent)).toBeTruthy();
-    await waitFor(() => expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false));
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(checks()).toBe(2));
-
-    view.rerender(page({ ideas: [idea({ includesUi: false, includesUiSetByType: "user" })] }));
-    expect(selected()).toEqual([text.no]);
-    expect(card().getByText(text.setBy.person)).toBeTruthy();
+    expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(checks()).toBe(1);
   });
 
   it("puts back the stored answer, not the one shown at the click, when the page reloaded during a refused save", async () => {

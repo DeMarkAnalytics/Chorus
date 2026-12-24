@@ -55,9 +55,10 @@ export function SourceIdeasCard({
   // page reloads its data: "No design needed" depends on the mark.
   const saveUiMark = async (ideaUuid: string, includesUi: boolean | null) => {
     setIsSavingUiMark(true);
+    // A request that got no answer is reported like a refusal, without a reload: with the network down the
+    // reload would fail too, and Next would then leave the page.
     const result = await updateIdeaAction({ ideaUuid, projectUuid, includesUi }).catch(() => null);
-    // A request that got no answer may have been saved all the same, so the page reloads for it too.
-    if (result === null || result.success) {
+    if (result?.success) {
       notifyProposalDesignChanged();
       startUiMarkReload(() => router.refresh());
     }

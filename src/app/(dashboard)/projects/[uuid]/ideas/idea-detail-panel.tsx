@@ -310,8 +310,9 @@ export function IdeaDetailPanel({
   const loadedIdea = useRef(idea);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // "Includes UI". The answer being saved shows at once and for as long as the card is locked; otherwise the
-  // card shows the idea's stored answer, so it follows the idea when the page reloads it.
+  // "Includes UI". The answer just chosen shows while its save keeps the card locked; otherwise the card shows the
+  // idea's stored answer, so it follows the idea when the page reloads it. A lock this panel sees after a click
+  // is always that click's own: another idea's save is held by another panel.
   const [uiMarkBeingSaved, setUiMarkBeingSaved] = useState<{ includesUi: boolean | null; setByType: string | null } | null>(null);
   const uiMark = (uiMarkControl?.locked && uiMarkBeingSaved) || {
     includesUi: idea.includesUi ?? null,
@@ -406,10 +407,8 @@ export function IdeaDetailPanel({
   const handleUiMarkChange = async (save: UiMarkControl["save"], next: boolean | null) => {
     setUiMarkBeingSaved({ includesUi: next, setByType: next === null ? null : "user" });
     const result = await save(next);
-    if (!result?.success) {
-      setUiMarkBeingSaved(null);
-      toast.error(result?.error || t("ideas.updateFailed"));
-    }
+    // A failed save has unlocked the card, so it shows the stored answer again.
+    if (!result?.success) toast.error(result?.error || t("ideas.updateFailed"));
   };
 
   const handleDelete = async () => {
