@@ -72,7 +72,7 @@ wins when both Ideas are anchored to the Agent. Without a saved fixed cwd the di
 
 #### Scenario: Proposal stage advance inherits the root anchor
 - **WHEN** an approval or elaboration transition wakes the same Agent under an anchored Idea
-- **THEN** the wake MUST target the root Idea's host and cwd
+- **THEN** the wake MUST target the root Idea's host and cwd, except that a wake for an Idea with its own anchor to the Agent MUST target that Idea's
 
 #### Scenario: A Task of an anchored Idea is assigned after the preference changed
 - **GIVEN** an Idea anchored to an Agent in one folder, and a fixed cwd for that Agent saved later for another folder

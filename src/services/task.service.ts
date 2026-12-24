@@ -79,7 +79,7 @@ export interface TaskClaimParams {
   // (overriding the `assigneeType`/`assigneeUuid` passed in). The instance must
   // belong to `companyUuid`, else the call is rejected. When omitted/null the
   // task has no override (assigneeType="agent") and its wake-time instance is
-  // inherited from the root idea by the wake path (T6) — not resolved here.
+  // inherited from the root idea or its own idea by the wake path (T6) — not resolved here.
   instanceUuid?: string | null;
   cwdSource?: string | null;
   cwdHost?: string | null;

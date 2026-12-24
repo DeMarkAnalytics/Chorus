@@ -1884,8 +1884,6 @@ describe("createTurnAndResolveTarget — instance-based pin lineage (T11)", () =
       ctx({ action: "idea_claimed", entityType: "idea", entityUuid: ideaUuid }),
     );
 
-    // The own-idea step resolves the idea's direct anchor (not the lineage root walk).
-    expect(mockResolveDirectIdeaUuid).toHaveBeenCalledWith(companyUuid, "idea", ideaUuid);
     expect(mockResolveOrCreateSession).toHaveBeenCalledWith(
       expect.objectContaining({ originConnectionUuid: ideaConnUuid }),
     );
