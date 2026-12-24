@@ -19,7 +19,6 @@ interface SourceIdea {
     assignedBy: { type: string; uuid: string; name: string } | null;
   } | null;
   createdAt: string;
-  isContainer: boolean;
   includesUi: boolean | null;
   includesUiSetByType: string | null;
   canSetUiMark: boolean;
@@ -77,6 +76,8 @@ export function SourceIdeasCard({
 
       {selectedIdea && (
         <IdeaDetailPanel
+          // A panel of its own for each idea: an answer or a form still being saved never shows on another idea.
+          key={selectedIdea.uuid}
           idea={selectedIdea}
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}

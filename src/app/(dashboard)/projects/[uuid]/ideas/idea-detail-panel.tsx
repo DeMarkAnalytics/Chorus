@@ -82,8 +82,7 @@ interface Idea {
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
   createdAt: string;
-  // For the "Includes UI" card. A theme holds other ideas and has no mark.
-  isContainer?: boolean;
+  // For the "Includes UI" card.
   includesUi?: boolean | null;
   includesUiSetByType?: string | null;
   // The viewer has edit rights in the idea's own project, where the mark is saved. Absent: the card is read-only.
@@ -401,9 +400,8 @@ export function IdeaDetailPanel({
     }
   };
 
-  // Set or clear the UI mark, as on the tracker's idea panel: only the mark is sent, so the save logs no title
-  // or content edit. The proposal page behind this panel then checks its checklist again, and reloads its data
-  // for "No design needed", which depends on the mark.
+  // Only the mark is sent, so the save logs no title or content edit. Then the proposal page checks its
+  // checklist again and reloads its data: "No design needed" depends on the mark.
   const handleUiMarkChange = async (next: boolean | null) => {
     const previous = uiMark;
     setIsSavingUiMark(true);
@@ -597,7 +595,8 @@ export function IdeaDetailPanel({
               /* View Mode */
               <motion.div variants={fadeIn} initial="initial" animate="animate">
                 {/* First, because the proposal's checklist sends people here to set it. */}
-                {requireDesign && !idea.isContainer && (
+                {/* On a theme too: an idea can become one after its proposal was made, and the checklist still asks it for a mark. */}
+                {requireDesign && (
                   <IncludesUiCard
                     includesUi={uiMark.includesUi}
                     setByType={uiMark.setByType}

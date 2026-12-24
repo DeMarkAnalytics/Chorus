@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 //
-// "Includes UI" on the idea panel that the proposal page opens from Source Ideas, and the submission checklist
-// on the same page checking again after the mark is saved. The panel, the card and the checklist are real; the
-// panel's other sections are stubbed.
+// "Includes UI" on the idea panel that the proposal page opens from Source Ideas, and the checklist on that page
+// checking again after a save. The panel, the card and the checklist are real; the panel's other sections are stubbed.
 
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,7 +60,7 @@ const unmarked = en.proposalValidation["E-UI-MARK"].replace("{title}", "Export w
 type SourceIdea = React.ComponentProps<typeof SourceIdeasCard>["ideas"][number];
 const idea = (over: Partial<SourceIdea> = {}): SourceIdea => ({
   uuid: IDEA, title: "Export wizard", content: "body", status: "elaborated", assignee: null, createdAt: "2026-06-20T00:00:00.000Z",
-  isContainer: false, includesUi: null, includesUiSetByType: null, canSetUiMark: true, ...over,
+  includesUi: null, includesUiSetByType: null, canSetUiMark: true, ...over,
 });
 
 const answer = (issues: unknown[]) => ({ ok: true, json: async () => ({ data: { valid: !issues.some((issue) => (issue as { level: string }).level === "error"), issues } }) });
@@ -120,9 +119,28 @@ describe("the idea opened from a proposal: Includes UI", () => {
     expect(screen.queryByText(text.label)).toBeNull();
   });
 
-  it("is absent on a theme, which holds other ideas", async () => {
-    await openIdea({ ideas: [idea({ isContainer: true })] });
-    expect(screen.queryByTestId("includes-ui-card")).toBeNull();
+  // An idea can become a theme after its proposal was made. The checklist still asks it for a mark, so the card
+  // shows here. `isContainer` is what the idea's record carries; the card takes no such flag.
+  it("shows the card on an input idea that became a theme, and setting it clears its checklist row", async () => {
+    const theme = { ...idea(), isContainer: true };
+    await openIdea({ ideas: [theme] });
+    await screen.findByText("1 error");
+    fireEvent.click(screen.getByRole("button", { name: /Submission Checklist/ }));
+    expect(screen.getByText(unmarked)).toBeTruthy();
+    expect(selected()).toEqual([text.unset]);
+
+    fetchMock.mockResolvedValue(answer([]));
+    fireEvent.click(card().getByRole("radio", { name: text.no }));
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: false }));
+    await waitFor(() => expect(screen.queryByText(unmarked)).toBeNull());
+    expect(selected()).toEqual([text.no]);
+  });
+
+  it("is read-only on a theme without edit rights, as on any other idea", async () => {
+    const theme = { ...idea({ canSetUiMark: false }), isContainer: true };
+    await openIdea({ accessLevel: "viewer", ideas: [theme] });
+    expect(card().queryByRole("radio")).toBeNull();
+    expect(card().getByText(text.unset)).toBeTruthy();
   });
 
   it("is the first thing in the panel and shows the stored answer with who set it", async () => {
@@ -182,6 +200,28 @@ describe("the idea opened from a proposal: Includes UI", () => {
     expect(selected()).toEqual([text.no]);
     fireEvent.click(card().getByRole("radio", { name: text.yes }));
     await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: OTHER_IDEA, projectUuid: PROJECT, includesUi: true }));
+  });
+
+  // The Source Ideas buttons stay reachable by keyboard while the panel is open.
+  it("keeps an answer that is still being saved off the next idea that is opened", async () => {
+    let release!: (value: unknown) => void;
+    mocks.updateIdea.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    await openIdea({ ideas: [idea(), idea({ uuid: OTHER_IDEA, title: "Audit log" })] });
+    fireEvent.click(card().getByRole("radio", { name: text.yes }));
+    await waitFor(() => expect(selected()).toEqual([text.yes]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Audit log" }));
+    await screen.findByRole("heading", { name: "Audit log" });
+    expect(selected()).toEqual([text.unset]);
+    expect((card().getByRole("radio", { name: text.yes }) as HTMLButtonElement).disabled).toBe(false);
+
+    // The first idea's save is refused after the switch: the other idea keeps its own answer.
+    release({ success: false, error: "" });
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
+    expect(selected()).toEqual([text.unset]);
+
+    fireEvent.click(card().getByRole("radio", { name: text.yes }));
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenLastCalledWith({ ideaUuid: OTHER_IDEA, projectUuid: PROJECT, includesUi: true }));
   });
 
   it("puts the answer back, says so, and leaves the checklist alone when the save is refused", async () => {

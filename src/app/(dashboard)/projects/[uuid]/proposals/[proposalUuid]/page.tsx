@@ -333,7 +333,6 @@ export default async function ProposalDetailPage({ params }: PageProps) {
                 status: idea!.status,
                 assignee: idea!.assignee,
                 createdAt: idea!.createdAt,
-                isContainer: idea!.isContainer,
                 includesUi: idea!.includesUi,
                 includesUiSetByType: idea!.includesUiSetByType,
                 canSetUiMark: canSetUiMark.get(idea!.uuid) ?? false,

@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 //
-// What the proposal page hands to the Source Ideas card for "Includes UI": the setting of the proposal's
-// project, each idea's mark, and whether the viewer may set that mark. An input idea can live in another
-// project, and the save is checked against that project, so the right is worked out per idea.
-// The page is real; its services and child components are stubbed.
+// What the real proposal page hands to the Source Ideas card for "Includes UI". Services and child components are stubbed.
+// The viewer's right to set a mark is worked out per idea: an input idea can live in another project.
 
 import React from "react";
 import { cleanup, render } from "@testing-library/react";
@@ -83,7 +81,7 @@ async function sourceIdeasProps({ here, elsewhere, requireDesign = true, elsewhe
   mocks.getIdea.mockImplementation(async (_company: string, uuid: string) => ideas[uuid]);
   render(await ProposalDetailPage({ params: Promise.resolve({ uuid: PROJECT, proposalUuid: PROPOSAL }) }));
   expect(mocks.sourceIdeasCard).toHaveBeenCalledTimes(1);
-  return mocks.sourceIdeasCard.mock.calls[0][0] as { requireDesign: boolean; ideas: { uuid: string; canSetUiMark: boolean; includesUi: boolean | null; includesUiSetByType: string | null; isContainer: boolean }[] };
+  return mocks.sourceIdeasCard.mock.calls[0][0] as { requireDesign: boolean; ideas: { uuid: string; canSetUiMark: boolean; includesUi: boolean | null; includesUiSetByType: string | null }[] };
 }
 const rights = (props: Awaited<ReturnType<typeof sourceIdeasProps>>) => Object.fromEntries(props.ideas.map((idea) => [idea.uuid, idea.canSetUiMark]));
 
@@ -119,9 +117,15 @@ describe("proposal page: what the Source Ideas card gets for Includes UI", () =>
   it.each([true, false])("passes the setting of the proposal's project (%s) and each idea's mark", async (requireDesign) => {
     const props = await sourceIdeasProps({ here: "editor", elsewhere: "editor", requireDesign });
     expect(props.requireDesign).toBe(requireDesign);
-    expect(props.ideas.map(({ uuid, includesUi, includesUiSetByType, isContainer }) => ({ uuid, includesUi, includesUiSetByType, isContainer }))).toEqual([
-      { uuid: IDEA_HERE, includesUi: null, includesUiSetByType: null, isContainer: false },
-      { uuid: IDEA_ELSEWHERE, includesUi: false, includesUiSetByType: "agent", isContainer: true },
+    expect(props.ideas.map(({ uuid, includesUi, includesUiSetByType }) => ({ uuid, includesUi, includesUiSetByType }))).toEqual([
+      { uuid: IDEA_HERE, includesUi: null, includesUiSetByType: null },
+      { uuid: IDEA_ELSEWHERE, includesUi: false, includesUiSetByType: "agent" },
     ]);
+  });
+
+  // The second idea of the fixture became a theme after the proposal was made. The checklist still asks it for a mark.
+  it("hands over an input idea that became a theme like any other idea", async () => {
+    const props = await sourceIdeasProps({ here: "editor", elsewhere: "editor" });
+    expect(props.ideas.find((idea) => idea.uuid === IDEA_ELSEWHERE)).toMatchObject({ includesUi: false, includesUiSetByType: "agent", canSetUiMark: true });
   });
 });
