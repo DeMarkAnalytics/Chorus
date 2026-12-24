@@ -1,0 +1,13 @@
+import { pw, base, dir } from "./lib.mjs";
+const browser = await pw.chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await ctx.newPage();
+await page.goto(base + "/login");
+await page.getByRole("textbox").first().fill("dev@chorus.local");
+await page.getByRole("button", { name: /continue/i }).click();
+await page.getByLabel(/password/i).fill("chorus123");
+await page.getByRole("button", { name: /sign in/i }).click();
+await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60000 });
+console.log("logged in at", page.url());
+await ctx.storageState({ path: `${dir}/state.json` });
+await browser.close();
