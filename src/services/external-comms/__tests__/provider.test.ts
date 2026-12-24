@@ -114,6 +114,8 @@ interface SlackMessage {
   thread_ts?: string;
   bot_id?: string;
   files?: { permalink: string }[];
+  attachments?: Record<string, unknown>[];
+  blocks?: Record<string, unknown>[];
   subtype?: string;
 }
 
@@ -341,6 +343,144 @@ describe("Slack-specific behavior", () => {
       messages: [{ channel, ts: reply, thread: root, text: "attachment\nhttps://example.slack.com/files/file" }],
     });
     expect(calls.at(-1)?.params.get("include_all_metadata")).toBe("true");
+  });
+
+  describe("posts whose text is in attachments or blocks", () => {
+    const build = "https://jenkins.example.com/job/bdd/job/main/17064/";
+    const jenkinsPost = [
+      ":fire: *QA* BDD #17064 — 2 failure(s)",
+      "• features/scans.feature › Scans: create &amp; run  (<https://s3.example.com/v0.webm|:movie_camera: Video> | <https://s3.example.com/t0.zip|:mag: Trace>)",
+      "• features/smoke.feature › Portfolios  (<https://s3.example.com/v1.webm|:movie_camera: Video>)",
+      `Report: <${build}report.html|:page_facing_up: Cucumber Report> | <${build}|:jenkins: Build #17064>`,
+    ].join("\n");
+
+    async function readText(message: Partial<SlackMessage>) {
+      const { provider, messages } = slackFixture();
+      messages.push({ channel, ts: root, user: "UJENKINS", bot_id: "BJENKINS", text: "", ...message });
+      const [channelPage, threadPage] = [await provider.read({ channel }), await provider.read(subscription)];
+      expect(threadPage.messages[0].text).toBe(channelPage.messages[0].text);
+      return channelPage.messages[0].text;
+    }
+
+    it("returns a Jenkins post once, unchanged, from its attachment field", async () => {
+      expect(await readText({
+        attachments: [{ color: "a30200", fallback: jenkinsPost, fields: [{ title: "", value: jenkinsPost, short: false }] }],
+      })).toBe(jenkinsPost);
+    });
+
+    it("reads every text part of an attachment, and its fallback only when there is nothing else", async () => {
+      expect(await readText({
+        attachments: [
+          {
+            fallback: "not repeated", pretext: "Deploy finished", title: "api #12", title_link: "https://ci.example.com/12",
+            text: "All checks passed", fields: [{ title: "Branch", value: "main" }],
+            blocks: [{ type: "section", text: { type: "mrkdwn", text: "from a block" } }],
+          },
+          { title: "No link" },
+          { fallback: "fallback only" },
+        ],
+      })).toBe([
+        "Deploy finished", "<https://ci.example.com/12|api #12>", "All checks passed", "Branch", "main", "from a block",
+        "No link", "fallback only",
+      ].join("\n"));
+    });
+
+    it("reads header, section, context and rich text blocks, and skips the rest", async () => {
+      expect(await readText({
+        blocks: [
+          { type: "header", text: { type: "plain_text", text: "Nightly run" } },
+          { type: "divider" },
+          {
+            type: "section", text: { type: "mrkdwn", text: "*Failed* <https://ci.example.com/1|Build 1>" },
+            fields: [{ type: "mrkdwn", text: "env: qa" }, { type: "mrkdwn", text: "2 failures" }],
+          },
+          { type: "context", elements: [{ type: "image", alt_text: "logo" }, { type: "mrkdwn", text: "by CI" }, { type: "plain_text", text: "at 06:00" }] },
+          {
+            type: "rich_text", elements: [
+              {
+                type: "rich_text_section", elements: [
+                  { type: "emoji", name: "fire" }, { type: "text", text: " a < b & c &amp; d " },
+                  { type: "text", text: "main #7", style: { code: true } }, { type: "text", text: " " },
+                  { type: "link", url: "https://ci.example.com/7", text: "Trace" }, { type: "text", text: " " },
+                  { type: "link", url: "https://ci.example.com/8" },
+                ],
+              },
+              {
+                type: "rich_text_list", style: "bullet", elements: [
+                  { type: "rich_text_section", elements: [{ type: "user", user_id: "U1" }, { type: "channel", channel_id: "C1" }] },
+                  { type: "rich_text_section", elements: [{ type: "usergroup", usergroup_id: "S1" }, { type: "broadcast", range: "here" }] },
+                ],
+              },
+              {
+                type: "rich_text_list", style: "ordered", indent: 1, offset: 2, elements: [
+                  { type: "rich_text_section", elements: [{ type: "date", timestamp: 1, fallback: "Jan 1" }, { type: "color", value: "#fff" }] },
+                ],
+              },
+            ],
+          },
+        ],
+      })).toBe([
+        "Nightly run", "*Failed* <https://ci.example.com/1|Build 1>", "env: qa", "2 failures", "by CI at 06:00",
+        ":fire: a &lt; b &amp; c &amp; d `main #7` <https://ci.example.com/7|Trace> <https://ci.example.com/8>",
+        "• <@U1><#C1>", "• <!subteam^S1><!here>", "  3. Jan 1",
+      ].join("\n"));
+    });
+
+    it("does not repeat an attachment that carries the same text as a block", async () => {
+      expect(await readText({
+        blocks: [{ type: "section", text: { type: "mrkdwn", text: jenkinsPost } }],
+        attachments: [{ text: jenkinsPost }],
+      })).toBe(jenkinsPost);
+    });
+
+    it("keeps file links after the attachment text", async () => {
+      expect(await readText({
+        attachments: [{ text: "report" }], files: [{ permalink: "https://example.slack.com/files/file" }],
+      })).toBe("report\nhttps://example.slack.com/files/file");
+    });
+
+    it("leaves a post without any text empty", async () => {
+      expect(await readText({ blocks: [{ type: "divider" }], attachments: [{ color: "good" }] })).toBe("");
+    });
+
+    it("leaves a reply that has text unchanged in reads, replay and live events", async () => {
+      const { provider, messages, socket } = slackFixture();
+      const event = {
+        channel, ts: reply, thread_ts: root, user: alice, text: "approve",
+        blocks: [{ type: "rich_text", elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "approve" }] }] }],
+        attachments: [{ title: "Link preview", text: "preview text" }],
+      };
+      messages.push({ channel, ts: root, user: alice, text: "root" }, event);
+      expect((await provider.read(subscription)).messages[1].text).toBe("approve");
+      expect((await provider.readInbound(subscription)).messages.map(message => message.text)).toEqual(["approve"]);
+
+      const receiver = vi.fn(async (_message: ExternalMessage) => {});
+      provider.onInbound(receiver);
+      await provider.connect(lifecycle);
+      socket.envelope(event, async () => {});
+      await vi.waitFor(() => expect(receiver).toHaveBeenCalledOnce());
+      expect(receiver.mock.calls[0][0].text).toBe("approve");
+      await provider.disconnect();
+    });
+
+    it("does not add block or attachment text to an inbound message without text", async () => {
+      const { provider, messages, socket } = slackFixture();
+      const event = {
+        channel, ts: reply, thread_ts: root, user: alice, text: "",
+        blocks: [{ type: "section", text: { type: "mrkdwn", text: "approve" } }],
+        attachments: [{ text: "approve" }],
+      };
+      messages.push({ channel, ts: root, user: alice, text: "root" }, event);
+      expect((await provider.readInbound(subscription)).messages.map(message => message.text)).toEqual([""]);
+
+      const receiver = vi.fn(async (_message: ExternalMessage) => {});
+      provider.onInbound(receiver);
+      await provider.connect(lifecycle);
+      socket.envelope(event, async () => {});
+      await vi.waitFor(() => expect(receiver).toHaveBeenCalledOnce());
+      expect(receiver.mock.calls[0][0].text).toBe("");
+      await provider.disconnect();
+    });
   });
 
   it("waits for the inbound write before acknowledging a message", async () => {
