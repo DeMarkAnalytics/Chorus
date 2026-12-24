@@ -1546,6 +1546,8 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 **Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE, E-DESIGN-IDEA-DELETED). The design issues carry `params` for the translated text: E-DESIGN-MISSING has the first UI idea's title in `field` and the number of other UI ideas in `params.more`; I-DESIGN-WAIVED has the person's name in `params.name`.
 
+**Stored inputs**: validation and submission read the proposal's stored inputs, so both refuse with `Idea not found` or `Document not found` while the caller cannot see one of them. An input idea that was deleted does not refuse: it is left out, and in a project with `requireDesign` it gives E-DESIGN-IDEA-DELETED. A deleted input document still refuses.
+
 ### chorus_pm_submit_proposal
 
 **Description**: Submit a Proposal for approval (draft → pending). Runs `chorus_pm_validate_proposal` internally and rejects with a formatted error if any error-level issues are found. Call `chorus_pm_validate_proposal` first to preview issues before submitting. Refused with `OPEN_QUESTION_ROUND` while a question round on the Proposal is open (see [Question rounds](#question-rounds)).

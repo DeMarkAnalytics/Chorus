@@ -21,10 +21,10 @@ import {
 import { POST as approveRoute } from "@/app/api/proposals/[uuid]/approve/route";
 import { POST as waive } from "@/app/api/proposals/[uuid]/design-waiver/route";
 import { GET as validateRoute } from "@/app/api/projects/[uuid]/proposals/[proposalUuid]/validate/route";
-import { getToolProjectAccessPolicy } from "@/mcp/tools/permission-map";
-import { authorizeToolProjectAccess, McpResourceNotFoundError } from "@/mcp/tools/project-access";
+import { registerPmTools } from "@/mcp/tools/pm";
+import { enablePresence } from "@/mcp/tools/presence";
 import { deleteIdea } from "../../idea.service";
-import { adminAgent, callRoute, createWorld, startDatabase, type World } from "./design-database-kit";
+import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "./design-database-kit";
 import { fakeProvider, resetWorld } from "./design-test-kit";
 
 const DELETED = "E-DESIGN-IDEA-DELETED";
@@ -69,6 +69,15 @@ describe("a proposal whose input idea was deleted or is hidden", () => {
     return callRoute(validateRoute, { uuid: w.projectUuid, proposalUuid: proposal }, undefined, "GET");
   };
   const submit = (proposal: string) => { as(editor); return submitProposalAction(proposal); };
+  /** The MCP tools of an agent owned by the editor, behind the same access guard as the real server. */
+  const editorsAgentTools = async () => {
+    const agent = { ...await adminAgent(w), ownerUuid: editor.actorUuid };
+    await db.agent.update({ where: { uuid: agent.actorUuid }, data: { ownerUuid: editor.actorUuid } });
+    return mcpTools((server) => {
+      enablePresence(server, agent);
+      registerPmTools(server, agent);
+    });
+  };
 
   describe.each([["on", true], ["off", false]])("with the setting %s", (_name, on) => {
     beforeEach(() => requireDesign(on));
@@ -96,16 +105,35 @@ describe("a proposal whose input idea was deleted or is hidden", () => {
       expect(await status(proposal)).toBe("pending");
     });
 
-    it("leaves an agent's validate and submit as they were: the MCP guard refuses the deleted idea", async () => {
+    it("gives an agent the same through the MCP tools: a deleted idea does not block, a hidden one does", async () => {
       const { idea, remove } = await deletedIdea();
-      const proposal = await w.newProposal([idea]);
-      const agent = await adminAgent(w);
-      const call = (tool: string) => authorizeToolProjectAccess(tool, { proposalUuid: proposal }, agent, getToolProjectAccessPolicy(tool));
-      await expect(call("chorus_pm_submit_proposal")).resolves.toBeDefined();
+      const deletedOnly = await w.newProposal([idea, await w.newIdea({ includesUi: false })]);
+      const hiddenOnly = await w.newProposal([await hiddenIdea()]);
+      const both = await w.newProposal([idea, await hiddenIdea()]);
       await remove();
-      for (const tool of ["chorus_pm_validate_proposal", "chorus_pm_submit_proposal"]) {
-        await expect(call(tool), tool).rejects.toBeInstanceOf(McpResourceNotFoundError);
+      const tools = await editorsAgentTools();
+      const call = (tool: string, proposal: string) => tools.call(tool, { proposalUuid: proposal });
+
+      for (const proposal of [hiddenOnly, both]) {
+        for (const tool of ["chorus_pm_validate_proposal", "chorus_pm_submit_proposal"]) {
+          expect(await call(tool, proposal), tool).toEqual({ isError: true, text: "Idea not found" });
+        }
+        expect(await status(proposal)).toBe("draft");
       }
+
+      const validated = await call("chorus_pm_validate_proposal", deletedOnly);
+      expect(validated.isError).toBe(false);
+      expect(validated.text).not.toContain(idea);
+      const { valid, issues } = JSON.parse(validated.text) as { valid: boolean; issues: { id: string }[] };
+      expect(issues.some((issue) => issue.id === DELETED)).toBe(on);
+      expect(valid).toBe(!on);
+
+      const submitted = await call("chorus_pm_submit_proposal", deletedOnly);
+      expect(submitted.text).not.toContain(idea);
+      // With the setting on, the design check refuses it, not the access check.
+      expect(submitted.isError).toBe(on);
+      if (on) expect(submitted.text).toMatch(/input idea of this proposal was deleted/);
+      expect(await status(deletedOnly)).toBe(on ? "draft" : "pending");
     });
 
     it("still refuses a hidden idea, alone or beside a deleted one", async () => {

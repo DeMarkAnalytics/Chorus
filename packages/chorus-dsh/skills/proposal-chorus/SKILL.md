@@ -216,7 +216,7 @@ chorus_pm_remove_task_draft({
 
 ### Proposals for UI ideas (projects that require a design)
 
-This applies when `chorus_get_project` returns `requireDesign: true` and an input idea has `includesUi: true`. **When `requireDesign` is false, skip this section.** The earlier steps (mark the idea, wait for a direction, create the draft proposal and the design task) are in the idea skill.
+This applies when `chorus_get_project` returns `requireDesign: true` and an input idea has `includesUi: true` or was deleted. **When `requireDesign` is false, skip this section.** The earlier steps (mark the idea, wait for a direction, create the draft proposal and the design task) are in the idea skill.
 
 1. **Reuse the draft proposal** that holds the design task. Add the PRD, the tech design and the task drafts to it (Steps 2 to 4). Never create a second proposal for the idea.
 2. **Wait for the designer.** Write the documents while the designer works, but do not submit until the designer has submitted the design task (`to_verify`).

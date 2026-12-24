@@ -889,11 +889,27 @@ describe("MCP central project access", () => {
         expect(eventBus.emitChange).not.toHaveBeenCalled();
         expect(eventBus.emitPresence).not.toHaveBeenCalled();
 
-        // A private source is indistinguishable from a missing source.
-        proposal.inputUuids = [`${inputType}-missing`];
+        // A private document is indistinguishable from a missing one. A missing idea was deleted
+        // and no longer blocks (next test), but beside a private idea the refusal stays the same.
+        proposal.inputUuids = inputType === "idea" ? ["idea-missing", "idea-private"] : ["document-missing"];
         expect(await handlers[name](params)).toEqual(denied);
         expect(originals[name]).not.toHaveBeenCalled();
         expect(eventBus.emitPresence).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(storedSourceTools)(
+      "skips a stored idea source that was deleted, alone or beside a readable one, through %s",
+      async (name) => {
+        fixture.rows.idea[0].elaborationStatus = "resolved";
+        const { handlers, originals } = register(auth());
+        for (const inputUuids of [["idea-missing"], ["idea-missing", "idea-public"]]) {
+          const proposal = setProposalInputs("idea", inputUuids);
+          const response = await handlers[name]({ proposalUuid: proposal.uuid });
+          expect(JSON.stringify(response)).not.toContain("Idea not found");
+          expect(JSON.stringify(response)).not.toContain("idea-missing");
+        }
+        expect(originals[name]).toHaveBeenCalledTimes(2);
       },
     );
 
