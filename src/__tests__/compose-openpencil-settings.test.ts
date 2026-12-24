@@ -10,10 +10,11 @@ const settings = [
 ];
 
 describe("OpenPencil settings in the Compose files", () => {
-  it("covers every OpenPencil setting that .env.example documents, except the path the image sets", () => {
-    const documented = [...read(".env.example").matchAll(/^# (\w*OPENPENCIL\w*)=/gm)].map(([, name]) => name);
-    expect(documented).toContain("OPENPENCIL_RENDER_PATH");
-    expect(settings).toEqual(expect.arrayContaining(documented.filter((name) => name !== "OPENPENCIL_RENDER_PATH")));
+  // The image sets the renderer path, and the fake provider is for development only.
+  it("covers every design setting that .env.example documents, except two", () => {
+    const section = read(".env.example").split("# Design plugins:")[1].split("\n\n")[0];
+    const documented = [...section.matchAll(/^# ([A-Z_]+)=/gm)].map(([, name]) => name);
+    expect(documented.sort()).toEqual([...settings, "DESIGN_PLUGIN_FAKE", "OPENPENCIL_RENDER_PATH"].sort());
   });
 
   // An empty string is a restriction for two of these, so an unset one must stay unset in the container.

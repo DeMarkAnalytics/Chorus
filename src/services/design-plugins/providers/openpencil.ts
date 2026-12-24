@@ -184,7 +184,8 @@ async function listFrames(ctx: ProviderContext, id: string, signal: AbortSignal,
   const doc = renderDocument(ctx, id);
   const { revisionId, assets } = await renderAssets(doc, signal, node);
   const key = revisionKey(doc.baseUrl, id, revisionId);
-  const names = new Map([...frameNames.get(key) ?? [], ...assets.map(({ nodeId, title }) => [nodeId, title] as const)]);
+  const names = frameNames.get(key) ?? new Map<string, string>();
+  for (const { nodeId, title } of assets) names.set(nodeId, title);
   frameNames.delete(key);
   frameNames.set(key, names);
   if (frameNames.size > maxNamedRevisions) frameNames.delete(frameNames.keys().next().value!);
