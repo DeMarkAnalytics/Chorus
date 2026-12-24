@@ -341,13 +341,60 @@ describe("ApprovalRequestsSection", () => {
     view.rerender(<Section targetUuid="task-2" />);
     await section();
     expect(screen.getByText("On the second task?")).toBeTruthy();
+    // And starts an answer there.
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "half-typed" } });
 
-    // The late answer reloads the first task; that reply must not replace the second task's list.
+    // The late answer reloads the first task; that reply must not replace the second task's list,
+    // and must not close the confirmation opened on the second task.
     mocks.getApprovalRequestsAction.mockResolvedValue(loaded(answered({ uuid: "req-open", question: "Merge it now?" })));
     await act(async () => finishAnswer({ success: true, data: answered({ uuid: "req-open", question: "Merge it now?" }) }));
     await act(async () => {});
-    expect(screen.getByText("On the second task?")).toBeTruthy();
+    expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["open"]);
+    expect(within(rows()[0]).getByText("On the second task?")).toBeTruthy();
     expect(screen.queryByText("Merge it now?")).toBeNull();
+    expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe("half-typed");
+  });
+
+  it("uses a slow first reply for an item the person came back to, when the reload there failed", async () => {
+    let finishFirst: (value: unknown) => void = () => {};
+    mocks.getApprovalRequestsAction.mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }));
+    const view = render(<Section />);
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(
+      loaded(request({ uuid: "req-other", question: "On the second task?", targetUuid: "task-2" })),
+    );
+    view.rerender(<Section targetUuid="task-2" />);
+    await section();
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce({ success: false, code: "FAILED", error: "x" });
+    view.rerender(<Section />);
+    await act(async () => {});
+    expect(screen.queryByTestId("approval-requests-section")).toBeNull();
+
+    await act(async () => finishFirst(loaded(request())));
+    expect(screen.getByText("Merge it now?")).toBeTruthy();
+    expect(screen.queryByText("On the second task?")).toBeNull();
+  });
+
+  it("keeps the answer shown when a reload from before the answer lands after it", async () => {
+    const saved = answered({ uuid: "req-open", question: "Merge it now?", selectedOptionId: "merge", note: null });
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
+    render(<Section />);
+    await section();
+    // A live update starts a reload that still sees the request open, and is slow.
+    let finishOld: (value: unknown) => void = () => {};
+    mocks.getApprovalRequestsAction.mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }));
+    await act(async () => mocks.onEntityEvent?.());
+    // The person answers; the reload that should confirm it fails.
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce({ success: false, code: "FAILED", error: "x" });
+    mocks.answerApprovalRequestAction.mockResolvedValue({ success: true, data: saved });
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+    await waitFor(() => expect(rows()[0].getAttribute("data-status")).toBe("answered"));
+    await act(async () => {});
+
+    await act(async () => finishOld(loaded(request())));
+    expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["answered"]);
+    expect(screen.queryByTestId("approval-answer-button")).toBeNull();
   });
 
   it("never shows the previous item's requests after moving to another item", async () => {

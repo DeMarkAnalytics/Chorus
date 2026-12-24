@@ -4,7 +4,7 @@
 // Open requests come first, with answer buttons for the people who may answer; closed ones follow
 // with their result. Renders nothing while the item has no requests.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Bot, Clock, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -70,27 +70,37 @@ export function ApprovalRequestsSection({
     option: ApprovalOption;
   } | null>(null);
 
-  // A reply sets the list only for the item still shown, and only when no later load has set it
-  // already. So a reload for the item the person has left, or an older reply, changes nothing.
-  const current = useRef(target);
-  current.current = target;
+  // A reply sets the list only for the item still shown, and only when nothing newer has set that
+  // item's list already. So a reload for the item the person has left, or an older reply, changes
+  // nothing.
+  const shown = useRef(target);
+  useLayoutEffect(() => {
+    shown.current = target;
+  }, [target]);
   const started = useRef(0);
-  const used = useRef(0);
+  const used = useRef({ target, at: 0 });
+  const claim = useCallback(
+    (mine: number) => {
+      if (shown.current !== target) return false;
+      if (used.current.target === target && mine < used.current.at) return false;
+      used.current = { target, at: mine };
+      return true;
+    },
+    [target],
+  );
   const load = useCallback(async () => {
     const mine = ++started.current;
     const result = await getApprovalRequestsAction(targetType, targetUuid).catch(() => null);
-    if (current.current !== target || mine < used.current) return;
     if (result?.success) {
-      used.current = mine;
+      if (!claim(mine)) return;
       setLoaded({ target, requests: result.data });
       setNow(Date.now());
     } else if (result?.code === "NOT_FOUND") {
       // The item is gone, or no longer this person's to open: stop showing its requests.
-      used.current = mine;
-      setLoaded({ target, requests: [] });
+      if (claim(mine)) setLoaded({ target, requests: [] });
     }
     // Any other failed reload keeps what is shown; the next live update tries again.
-  }, [target, targetType, targetUuid]);
+  }, [target, targetType, targetUuid, claim]);
 
   useEffect(() => {
     setShowAllPast(false);
@@ -110,14 +120,20 @@ export function ApprovalRequestsSection({
     return () => clearInterval(id);
   }, [hasOpen]);
 
+  // A reply to an answer sent on the item the person has left must not close a confirmation
+  // opened on the item now shown.
+  const closeAnswering = () => setAnswering((a) => (a?.target === target ? null : a));
+
   const closeAndReload = () => {
-    setAnswering(null);
+    closeAnswering();
     refreshPendingCount();
     void load();
   };
 
   const onAnswered = (answered: ApprovalRequestView) => {
-    // Show the result at once; the reload confirms it.
+    // Show the result at once; the reload confirms it. A load that started before the answer
+    // holds the request as still open, so it no longer counts.
+    claim(++started.current);
     setLoaded((prev) =>
       prev?.target === target
         ? {
@@ -137,7 +153,7 @@ export function ApprovalRequestsSection({
       targetType={targetType}
       targetUuid={targetUuid}
       askerName={answering.request.createdByName}
-      onCancel={() => setAnswering(null)}
+      onCancel={closeAnswering}
       onAnswered={onAnswered}
       onStale={closeAndReload}
     />
