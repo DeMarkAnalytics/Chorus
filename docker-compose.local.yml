@@ -25,8 +25,8 @@ services:
       - DEFAULT_USER=${DEFAULT_USER:-admin@example.com}
       - DEFAULT_PASSWORD=${DEFAULT_PASSWORD:-changeme}
       # ── OpenPencil design plugin (optional) ───────────────────────────────
-      # A name without a value is passed on only when .env sets it: an empty
-      # address or origin list is a restriction. NODE_EXTRA_CA_CERTS needs a mount.
+      # A name without a value is passed on only when .env or the shell sets it: an
+      # empty address or origin list is a restriction. NODE_EXTRA_CA_CERTS needs a mount.
       - DESIGN_CREDENTIALS_KEY
       - DESIGN_PLUGIN_OPENPENCIL_ENABLED
       - DESIGN_PLUGIN_OPENPENCIL_BASE_URL
