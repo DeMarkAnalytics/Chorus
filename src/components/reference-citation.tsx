@@ -48,7 +48,7 @@ export function ReferenceCitation({
   const focused = useRef(false);
   // The two kinds of link are different elements, so a change between them drops the focus.
   useLayoutEffect(() => {
-    if (focused.current) anchor.current?.focus();
+    if (focused.current) anchor.current?.focus({ preventScroll: true });
   }, [sameTab]);
   const description = reference
     ? `${reference.title} — ${t(sameTab ? "references.citationOpenHere" : href ? "references.citationOpen" : "references.citationUnsafe")}`

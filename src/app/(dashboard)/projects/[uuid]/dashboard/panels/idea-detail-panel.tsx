@@ -50,6 +50,7 @@ import { canVerifyElaboration } from "@/lib/elaboration-verify";
 import { IdeaActionsMenu } from "./idea-actions-menu";
 import { ReferencesSection } from "@/components/references-section";
 import { ActiveSessionIndicator } from "@/components/active-session-indicator";
+import { useReopenByLink } from "@/contexts/unsent-text-context";
 import { useAgentPresenceOptional } from "@/contexts/agent-presence-context";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
 import { WakeCwdPickerDialog } from "@/components/agent-presence/wake-cwd-picker-dialog";
@@ -187,23 +188,26 @@ interface IdeaDetailPanelProps {
   onNavigate?: (ideaUuid: string) => void;
 }
 
-const tabInAddress = () => new URLSearchParams(window.location.search).get("tab");
-
 export function IdeaDetailPanel({ urlTab, ...props }: IdeaDetailPanelProps) {
   const { ideaUuid } = props;
-  const known = useRef({ ideaUuid, tab: urlTab });
-  const [linkCount, setLinkCount] = useState(0);
+  const [openCount, setOpenCount] = useState(0);
+  // The tab of a link to this idea that was clicked, until the address has changed to it.
+  const awaited = useRef<{ tab: string | null } | null>(null);
+  useReopenByLink({
+    shows: (target) => target.pathname === window.location.pathname && target.searchParams.get("panel") === ideaUuid,
+    reopen: (target) => {
+      const tab = target.searchParams.get("tab");
+      if (tab === new URLSearchParams(window.location.search).get("tab")) setOpenCount((count) => count + 1);
+      else awaited.current = { tab };
+    },
+  });
   useEffect(() => {
-    const sameIdea = known.current.ideaUuid === ideaUuid;
-    // The panel records its own tab changes, and its address can be a step ahead of `urlTab`.
-    if (sameIdea && (urlTab === known.current.tab || urlTab !== tabInAddress())) return;
-    known.current = { ideaUuid, tab: urlTab };
-    // A link to the idea that is already open: start fresh, as for any other idea.
-    if (sameIdea) setLinkCount((count) => count + 1);
-  }, [ideaUuid, urlTab]);
-  const onTabWritten = useCallback((tab: string) => { known.current.tab = tab; }, []);
+    if (!awaited.current || awaited.current.tab !== urlTab) return;
+    awaited.current = null;
+    setOpenCount((count) => count + 1);
+  }, [urlTab]);
   // A new URL-selected idea must not inherit another idea's gates or dialogs.
-  return <IdeaDetailPanelContent key={`${ideaUuid}:${linkCount}`} {...props} onTabWritten={onTabWritten} />;
+  return <IdeaDetailPanelContent key={`${ideaUuid}:${openCount}`} {...props} />;
 }
 
 function IdeaDetailPanelContent({
@@ -212,8 +216,7 @@ function IdeaDetailPanelContent({
   currentUserUuid,
   onClose,
   onNavigate,
-  onTabWritten,
-}: Omit<IdeaDetailPanelProps, "urlTab"> & { onTabWritten: (tab: string) => void }) {
+}: Omit<IdeaDetailPanelProps, "urlTab">) {
   const t = useTranslations();
   // Project Viewers are read-only: no actions menu (edit / move / delete /
   // develop / verify …) and no reassign.
@@ -346,9 +349,8 @@ function IdeaDetailPanelContent({
   const switchTab = useCallback((tab: string) => {
     const params = new URLSearchParams(window.location.search);
     params.set("tab", tab);
-    onTabWritten(tab);
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
-  }, [onTabWritten]);
+  }, []);
 
   // Fetch single idea
   const fetchIdea = useCallback(async () => {

@@ -17,10 +17,16 @@ interface LinkWindow {
   close: () => void;
 }
 
+/** A panel that a link can point at while it is already open. */
+interface OpenPanel {
+  shows: (target: URL) => boolean;
+  reopen: (target: URL) => void;
+}
+
 interface PendingLink {
   path: string;
   link: HTMLElement | null;
-  window: LinkWindow | null;
+  leave: () => void;
 }
 
 interface UnsentTextStore {
@@ -28,6 +34,7 @@ interface UnsentTextStore {
   windows: () => (LinkWindow | null)[];
   hasText: () => boolean;
   subscribe: (notify: () => void) => () => void;
+  panels: Set<OpenPanel>;
 }
 
 const UnsentTextContext = createContext<{
@@ -56,6 +63,7 @@ function createUnsentTextStore(): UnsentTextStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    panels: new Set(),
   };
 }
 
@@ -75,7 +83,7 @@ export function UnsentTextProvider({ children }: { children: ReactNode }) {
     const next = pending.current;
     pending.current = null;
     if (!next) return;
-    next.window?.close();
+    next.leave();
     if (isAppPage(next.path)) router.push(next.path);
     else window.location.assign(next.path);
   };
@@ -123,6 +131,22 @@ export function useUnsentText(value: string): void {
   useEffect(() => (store && unsent ? store.add(window) : undefined), [store, unsent, window]);
 }
 
+/** Lets a Chorus link to the panel's own address open the panel fresh, and ask first when text would be lost. */
+export function useReopenByLink(panel: OpenPanel): void {
+  const store = useContext(UnsentTextContext)?.store;
+  const latest = useRef(panel);
+  useEffect(() => { latest.current = panel; });
+  useEffect(() => {
+    if (!store) return;
+    const entry: OpenPanel = {
+      shows: (target) => latest.current.shows(target),
+      reopen: (target) => latest.current.reopen(target),
+    };
+    store.panels.add(entry);
+    return () => { store.panels.delete(entry); };
+  }, [store]);
+}
+
 const noSubscription = () => () => {};
 const noText = () => false;
 
@@ -143,14 +167,22 @@ export function useLinkGuard() {
     const { pathname, search } = window.location;
     const target = new URL(href, window.location.href);
     const changesPage = target.pathname !== pathname || target.search !== search;
+    const jumps = !changesPage && target.hash !== "";
+    const reopened = jumps ? [] : [...(unsent?.store.panels ?? [])].filter((panel) => panel.shows(target));
+    const leave = () => {
+      linkWindow?.close();
+      reopened.forEach((panel) => panel.reopen(target));
+    };
     const windows = unsent?.store.windows() ?? [];
-    // Without a page change, only the text in the window that is about to close is lost.
-    const losesText = changesPage ? windows.length > 0 : !!linkWindow && windows.includes(linkWindow);
+    // When the page stays as it is, only the text in the window that is about to close is lost.
+    const losesText = changesPage || reopened.length > 0
+      ? windows.length > 0
+      : !!linkWindow && windows.includes(linkWindow);
     if (unsent && losesText) {
-      unsent.ask({ path: target.pathname + target.search + target.hash, link, window: linkWindow });
+      unsent.ask({ path: target.pathname + target.search + target.hash, link, leave });
       return false;
     }
-    linkWindow?.close();
+    leave();
     return true;
   };
   return { hasUnsentText, beforeOpen };

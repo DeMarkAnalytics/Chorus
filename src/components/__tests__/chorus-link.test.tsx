@@ -262,6 +262,7 @@ describe("Chorus links in formatted text", () => {
     ["an inline link", (id: string) => `See [task](/projects/${id}) now`],
     ["a bare address", (id: string) => `See ${window.location.origin}/projects/${id}`],
     ["an address with brackets", (id: string) => `See [task](/projects/(a)${id})`],
+    ["an address after a space", (id: string) => `See [task]( /projects/${id} )`],
     ["an address in angle brackets", (id: string) => `See [task](</projects/a)${id}>)`],
     ["a raw HTML link", (id: string) => `See <a href="/projects/${id}">task</a>`],
     ["a link definition", (id: string) => `> [r]: /projects/${id}\n>\n> See [task][r]`],

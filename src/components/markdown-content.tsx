@@ -35,7 +35,7 @@ const citationUrlTransform: UrlTransform = (url, key, node) => {
 };
 
 // Inline links, link definitions, raw HTML links and bare addresses.
-const LINKS = /(?:\[[^[\]]*)?\]\((?:<[^>]*>|\S*)|\]:\s*\S+|\bhref\s*=\s*\S+|https?:\/\/[^\s<>)\]]+/gi;
+const LINKS = /(?:\[[^[\]]*)?\]\(\s*(?:<[^<>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)|\]:\s*\S+|\bhref\s*=\s*\S+|https?:\/\/[^\s<>)\]]+/gi;
 
 interface HtmlNode {
   properties?: Record<string, unknown>;

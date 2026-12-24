@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 const mocks = vi.hoisted(() => ({ getIdea: vi.fn(), updateIdea: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
 
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
@@ -62,6 +63,9 @@ vi.mock("next-intl", async () => {
   matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), onchange: null, dispatchEvent: vi.fn(),
 });
 
+import { linkPush } from "@/__test-utils__/next-link";
+import { ChorusLink } from "@/components/chorus-link";
+import { UnsentTextProvider, useUnsentText } from "@/contexts/unsent-text-context";
 import { ProjectAccessProvider } from "@/contexts/project-access-context";
 import { IdeaDetailPanel } from "../idea-detail-panel";
 
@@ -81,38 +85,60 @@ function ideaResponse(over: Record<string, unknown> = {}, requireDesign = true) 
 
 vi.stubGlobal("fetch", vi.fn(async () => new Response("{}")));
 
-const panel = (ideaUuid: string) => (
-  <ProjectAccessProvider accessLevel="editor">
-    <IdeaDetailPanel ideaUuid={ideaUuid} urlTab={new URLSearchParams(window.location.search).get("tab")} projectUuid={PROJECT} currentUserUuid="u" onClose={vi.fn()} />
-  </ProjectAccessProvider>
-);
-const open = (search: string) => window.history.replaceState(null, "", `/projects/${PROJECT}/dashboard${search}`);
+function Draft({ text }: { text: string }) { useUnsentText(text); return null; }
+const address = (query: string) => `/projects/${PROJECT}/dashboard?panel=${IDEA}${query}`;
+const go = (href: string) => window.history.replaceState(null, "", href);
 const tab = () => new URLSearchParams(window.location.search).get("tab");
+const page = (link = address(""), draft = "") => (
+  <UnsentTextProvider>
+    <Draft text={draft} />
+    <ChorusLink href={link}>go</ChorusLink>
+    <ProjectAccessProvider accessLevel="editor">
+      <IdeaDetailPanel ideaUuid={IDEA} urlTab={tab()} projectUuid={PROJECT} currentUserUuid="u" onClose={vi.fn()} />
+    </ProjectAccessProvider>
+  </UnsentTextProvider>
+);
 // Stands for everything the open panel holds: a task on top of it, a typed comment, the chosen tab.
 const state = async () => (await screen.findAllByLabelText<HTMLInputElement>("state")).map((input) => input.value).join("");
 const hold = async () => fireEvent.change((await screen.findAllByLabelText("state"))[0], { target: { value: "held" } });
+const click = () => fireEvent.click(screen.getByText("go"));
 
-beforeEach(() => { vi.clearAllMocks(); mocks.getIdea.mockResolvedValue(ideaResponse()); });
+beforeEach(() => { vi.clearAllMocks(); mocks.getIdea.mockResolvedValue(ideaResponse()); go(address("&tab=overview")); });
 afterEach(cleanup);
 
 describe("a link to the idea that is already open", () => {
-  it.each([["without a tab", ""], ["with another tab", "&tab=elaboration"]])("starts the panel fresh %s", async (_name, query) => {
-    open(`?panel=${IDEA}&tab=overview`);
-    const view = render(panel(IDEA));
+  it.each([["without a tab", ""], ["with another tab", "&tab=elaboration"], ["with the same address", "&tab=overview"]])("starts the panel fresh %s", async (_name, query) => {
+    const view = render(page(address(query)));
     await hold();
-    open(`?panel=${IDEA}${query}`);
-    view.rerender(panel(IDEA));
+    click();
+    expect(linkPush).toHaveBeenCalledExactlyOnceWith(address(query));
+    go(address(query));
+    view.rerender(page(address(query)));
     await waitFor(async () => expect(await state()).toBe(""));
-    await waitFor(() => expect(tab()).not.toBeNull());
-    if (query) expect(tab()).toBe("elaboration");
+    await waitFor(() => expect(tab()).toBe(query === "&tab=elaboration" ? "elaboration" : "overview"));
   });
 
-  it("keeps the panel when it changed the tab itself", async () => {
-    open(`?panel=${IDEA}`);
-    const view = render(panel(IDEA));
-    await waitFor(() => expect(tab()).not.toBeNull());
+  it("asks first when text would be lost, also for the same address, and Stay keeps the panel", async () => {
+    const same = address("&tab=overview");
+    render(page(same, "draft"));
     await hold();
-    view.rerender(panel(IDEA));
+    click();
+    expect(linkPush).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Stay" }));
     expect(await state()).toBe("held");
+    click();
+    fireEvent.click(await screen.findByRole("button", { name: "Open link" }));
+    await waitFor(async () => expect(await state()).toBe(""));
+  });
+
+  it("keeps the panel for a section link, its own tab change, and an address changed by something else", async () => {
+    const view = render(page(`${address("&tab=overview")}#notes`));
+    await hold();
+    click();
+    for (const query of ["&tab=activity", "&tab=overview", ""]) {
+      go(address(query));
+      view.rerender(page());
+      expect(await state()).toBe("held");
+    }
   });
 });
