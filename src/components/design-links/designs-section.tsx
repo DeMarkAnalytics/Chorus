@@ -56,8 +56,8 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
   const Arrow = open ? ChevronUp : ChevronDown;
 
   return (
-    <Collapsible open={open} onOpenChange={toggle} asChild>
-      <Card data-testid="designs-section" className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+    <Card data-testid="designs-section" className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+      <Collapsible open={open} onOpenChange={toggle}>
         {/* The whole header is one button, with nothing else to click inside it. The ring is inset because the card clips. */}
         <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-6 py-4 text-left outline-none transition-colors hover:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=open]:rounded-b-none">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -69,7 +69,8 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
               </Badge>
             )}
             {waiver && (
-              <Badge variant="outline" data-testid="designs-waived" className="border-border text-[11px] font-medium text-foreground">
+              // py-px: with its border this badge is as tall as the number, so the header keeps its height.
+              <Badge variant="outline" data-testid="designs-waived" className="border-border py-px text-[11px] font-medium text-foreground">
                 <CircleSlash aria-hidden />
                 {t("waiver.title")}
               </Badge>
@@ -85,7 +86,7 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
             {canWaive && <NoDesignNeeded proposalUuid={proposalUuid} />}
           </div>
         </CollapsibleContent>
-      </Card>
-    </Collapsible>
+      </Collapsible>
+    </Card>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-// "No design needed" on the proposal page's Designs card: the button with its dialog, and the notice a waived
+// "No design needed" in the proposal page's Designs section: the button with its dialog, and the notice a waived
 // proposal shows to everyone. The page decides who may waive or undo; the API enforces it.
 
 import { useState, type FormEvent } from "react";

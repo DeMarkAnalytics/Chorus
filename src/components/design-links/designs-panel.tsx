@@ -1,6 +1,6 @@
 "use client";
 
-// Designs panel body for the proposal and document detail pages (rendered inside the page's own Card).
+// Designs panel body: inside the Designs section of the proposal page and the Designs card of the document page.
 // Reads and writes go through /api/design/*, which enforce the permissions; `canWrite` only hides actions that would be refused.
 
 import { useCallback, useEffect, useRef, useState } from "react";
