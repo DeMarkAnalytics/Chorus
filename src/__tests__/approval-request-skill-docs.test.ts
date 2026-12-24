@@ -86,6 +86,21 @@ describe("approval request guidance in the shipped skills", () => {
       .toContain("act only when its `status` is `answered` and its `selectedOptionId` is the answer in the message");
   });
 
+  it("leaves no older headless rule that sends every decision to a round or a mention", () => {
+    // These three are read by a daemon-woken agent next to the preamble, so they must not contradict it.
+    for (const file of [
+      "packages/chorus-dsh/skills/chorus/SKILL.md",
+      "public/agy-plugin/rules/AGENTS.md",
+      "public/agy-plugin/scripts/on-session-start.sh",
+    ]) {
+      const text = readFileSync(path.join(root, file), "utf8");
+      expect(text, file).not.toContain("elaboration round and/or");
+      expect(text.replace(/\s+/g, " "), file).toMatch(
+        /an approval request \(`?chorus_request_approval`?\) for one decision with fixed answers, a question or elaboration round for several questions or a free-text answer/,
+      );
+    }
+  });
+
   it("lists the tools in every permission table that lists the question tools", () => {
     for (const tree of trees) {
       const text = read(tree.overview);

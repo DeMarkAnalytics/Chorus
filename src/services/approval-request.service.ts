@@ -419,7 +419,7 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
         `Answer: ${oneLine(option.label)} (answer ID: ${oneLine(option.id)})`,
         `Request UUID: ${request.uuid}`,
         ...(request.reference ? [`Reference: ${oneLine(request.reference)}`] : []),
-        // A busy agent's daemon shows only the newest of several mentions on one item.
+        // A daemon from before the answer marker shows a busy agent only the newest of several mentions on one item.
         `This answer does not approve a deploy. For other answers on this ${request.targetType}, use chorus_get_approval_requests.`,
         ...(answerNote ? [`Note: ${answerNote}`] : []),
         // Installed Hermes plugins would otherwise take a recent comment by this person for the cause and drop the wake.

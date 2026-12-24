@@ -385,7 +385,8 @@ describe("buildBatchPrompt — an approval answer is NEVER collapsed", () => {
   it("renders a lone answer exactly like any other single mention", () => {
     const lone = answer("a1", "req-1", "ONLYANSWERTEXT");
     expect(buildBatchPrompt([lone])).toBe(buildPrompt(lone));
-    const { approvalRequestUuid: _marker, ...unmarked } = lone;
+    const unmarked = { ...lone };
+    delete unmarked.approvalRequestUuid;
     expect(buildPrompt(lone)).toBe(buildPrompt(unmarked));
   });
 });

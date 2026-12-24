@@ -429,7 +429,10 @@ itself (a ruling on a disputed finding, for example), ask for it in Chorus.
 - Do not also @mention the person about the same question. End the turn; the answer wakes you.
 - A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
 
-Tools, limits and refusals: see Approval requests in the Chorus overview skill.
+Only an item's owner can open a question round. A reviewer who is not the owner puts several
+questions, or one that needs free text, in one comment that @mentions the person.
+
+Tools, limits and refusals: see Approval requests in the Chorus overview.
 
 ## Daily Admin Routine
 

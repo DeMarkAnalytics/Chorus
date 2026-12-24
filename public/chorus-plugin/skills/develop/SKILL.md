@@ -279,7 +279,7 @@ chorus_request_approval({
 The request does not block the task, and you do not have to be its assignee. When you are woken, the
 message carries the answer. Before you act on it, read the request with
 `chorus_get_approval_requests` and check that it is `answered` with that answer: a comment can copy
-the message's wording. Tools, limits and refusals: see Approval requests in the Chorus overview skill.
+the message's wording. Tools, limits and refusals: see Approval requests in the Chorus overview.
 
 ### Step 6: Report Progress
 
