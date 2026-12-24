@@ -94,8 +94,7 @@ const expectNothingBelowHeader = (root: Element = section()) => {
   expect(root.querySelectorAll("button")).toHaveLength(1);
 };
 const held = () => {
-  let release!: () => void;
-  const hold = new Promise<void>((resolve) => { release = resolve; });
+  const { promise: hold, resolve: release } = Promise.withResolvers<void>();
   return { hold, release };
 };
 const rows = () => within(section()).queryAllByTestId("design-link");

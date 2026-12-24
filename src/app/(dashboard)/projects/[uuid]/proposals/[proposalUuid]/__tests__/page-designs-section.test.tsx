@@ -167,7 +167,7 @@ describe("proposal page: the Designs section", () => {
     render(await page({ status: "pending", start: { open: true, count: 0 } }));
     expect(mocks.start).toHaveBeenCalledTimes(1);
     expect(mocks.start).toHaveBeenCalledWith(
-      { type: "user", companyUuid: "company", actorUuid: "viewer" }, PROJECT, expect.objectContaining({ uuid: PROPOSAL, status: "pending" }),
+      { type: "user", companyUuid: "company", actorUuid: "viewer" }, expect.objectContaining({ uuid: PROJECT }), expect.objectContaining({ uuid: PROPOSAL, status: "pending" }),
     );
     expect(header()).toHaveAttribute("aria-expanded", "true");
     expect(within(header()).getByTestId("designs-count")).toHaveTextContent("0");
@@ -193,10 +193,10 @@ describe("proposal page: the Designs section", () => {
   });
 
   describe("a status change", () => {
+    const CHANGES = [["draft", "pending"], ["pending", "approved"], ["pending", "draft"], ["draft", "closed"], ["approved", "draft"]];
+
     // The page a first visit would get after the change starts the other way round.
-    it.each([
-      ["draft", "pending"], ["pending", "approved"], ["pending", "draft"], ["draft", "closed"], ["approved", "draft"],
-    ])("from %s to %s leaves an open section open, with its list and without loading it again", async (from, to) => {
+    it.each(CHANGES)("from %s to %s leaves an open section open, with its list and without loading it again", async (from, to) => {
       const view = render(await page({ status: from, start: { open: true, count: 0 } }));
       await within(section()).findByText(en.designLinks.empty);
       const requests = mocks.authFetch.mock.calls.length;
@@ -207,9 +207,7 @@ describe("proposal page: the Designs section", () => {
       expect(mocks.authFetch.mock.calls).toHaveLength(requests);
     });
 
-    it.each([
-      ["draft", "pending"], ["pending", "approved"], ["pending", "draft"], ["draft", "closed"], ["approved", "draft"],
-    ])("from %s to %s leaves a closed section closed, and still sends no request", async (from, to) => {
+    it.each(CHANGES)("from %s to %s leaves a closed section closed, and still sends no request", async (from, to) => {
       const view = render(await page({ status: from, start: { open: false, count: 0 } }));
       view.rerender(await page({ status: to, start: { open: true, count: 1, readAt: 2 } }));
       expect(header()).toHaveAttribute("aria-expanded", "false");

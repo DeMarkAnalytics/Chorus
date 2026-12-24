@@ -27,7 +27,7 @@ export function designsSectionStartsOpen(count: number | null, status: string, n
 /** Never throws: a failed read starts the section closed, with no number, and the page still opens. */
 export async function designsSectionStart(
   auth: AuthContext,
-  projectUuid: string,
+  project: { uuid: string; requireDesign: boolean },
   proposal: { uuid: string; status: string; inputType: string; inputUuids: unknown; designWaiver: unknown },
 ): Promise<DesignsSectionStart> {
   let count: number | null = null;
@@ -39,11 +39,11 @@ export async function designsSectionStart(
   }
 
   let needsDesign = false;
-  // Only asked when it decides the answer: nothing linked, on a draft or pending proposal.
-  if (count === 0 && awaitsDesign(proposal.status)) {
+  // Only asked when it decides the answer: nothing linked, on a draft or pending proposal, in a project that requires designs.
+  if (count === 0 && awaitsDesign(proposal.status) && project.requireDesign) {
     try {
       needsDesign = await proposalNeedsDesign({
-        companyUuid: auth.companyUuid, projectUuid, inputType: proposal.inputType, inputUuids: proposal.inputUuids, waived: !!proposal.designWaiver,
+        companyUuid: auth.companyUuid, projectUuid: project.uuid, inputType: proposal.inputType, inputUuids: proposal.inputUuids, waived: !!proposal.designWaiver,
       });
     } catch (error) {
       log.warn({ err: error, proposalUuid: proposal.uuid }, "Could not tell whether the proposal needs a design");

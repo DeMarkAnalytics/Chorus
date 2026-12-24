@@ -3,7 +3,7 @@
 // The Designs section of the proposal page: a card between Document Drafts and Task Drafts that opens and closes.
 // The page works out the first state and the number on the server. After that only the person opens or closes it.
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronDown, ChevronUp, CircleSlash, Palette } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -42,10 +42,10 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
     if (!(open && listLoaded)) setCount(serverCount);
   }
 
-  const onLinksLoaded = useCallback((linked: number) => {
+  function onLinksLoaded(linked: number) {
     setCount(linked);
     setListLoaded(true);
-  }, []);
+  }
 
   function toggle(next: boolean) {
     setOpen(next);

@@ -125,10 +125,12 @@ export default async function ProposalDetailPage({ params }: PageProps) {
     return [idea.uuid, levelAtLeast(level, "editor")] as const;
   })));
 
-  // "No design needed" and Undo in the Designs section. Agents never get them.
-  const { canWaive: canWaiveDesign, canUndo: canUndoWaiver } = await designWaiverControls(auth, canEdit, project, proposal);
-  // Whether the Designs section starts open, and its number. Both reach the section as props, so it is drawn right the first time.
-  const designsStart = await designsSectionStart(auth, project.uuid, proposal);
+  // For the Designs section: "No design needed" and Undo (agents never get them), and whether it starts open, with
+  // its number. All reach the section as props, so it is drawn right the first time.
+  const [{ canWaive: canWaiveDesign, canUndo: canUndoWaiver }, designsStart] = await Promise.all([
+    designWaiverControls(auth, canEdit, project, proposal),
+    designsSectionStart(auth, project, proposal),
+  ]);
 
   // Fetch materialized entities for revoke dialog (approved only)
   const materializedEntities = proposal.status === "approved"

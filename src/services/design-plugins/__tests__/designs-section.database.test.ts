@@ -16,9 +16,9 @@ import { adminAgent, createWorld, startDatabase, type World } from "./design-dat
 import { fakeProvider, resetWorld } from "./design-test-kit";
 
 const FRAME = "https://fake-design.example/frame/f1/edit";
-const EVERY_STATUS = ["draft", "pending", "approved", "rejected", "revised", "closed"];
 const UNDECIDED = ["draft", "pending"];
 const DECIDED = ["approved", "rejected", "revised", "closed"];
+const EVERY_STATUS = [...UNDECIDED, ...DECIDED];
 
 // How the Designs section of the proposal page starts (PRD FR-4), read by the page on the server:
 //
@@ -46,7 +46,8 @@ describe("Designs section of the proposal page: how it starts", () => {
 
   /** What the page gets. A fresh auth object per call, like a request: project access is cached per auth object. */
   const start = async (proposalUuid: string, auth: AuthContext = w.person) => {
-    const { readAt, ...shown } = await designsSectionStart({ ...auth }, w.projectUuid, (await getProposal(w.companyUuid, proposalUuid))!);
+    const project = await db.project.findUniqueOrThrow({ where: { uuid: w.projectUuid } });
+    const { readAt, ...shown } = await designsSectionStart({ ...auth }, project, (await getProposal(w.companyUuid, proposalUuid))!);
     expect(readAt).toBeGreaterThan(Date.now() - 60_000);
     return shown;
   };
