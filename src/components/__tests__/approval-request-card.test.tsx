@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// The shared approval request card: answers as buttons or text, the confirmation with its note,
-// and what a person sees for each result of answering.
+// The shared approval request card and its confirmation: answers as buttons or text, the
+// confirmation with its note, and what a person sees for each result of answering.
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -19,7 +20,12 @@ vi.mock("@/components/collapsible-markdown", () => ({
   CollapsibleMarkdown: ({ content }: { content: string }) => <div data-testid="background">{content}</div>,
 }));
 
-import { ApprovalRequestCard, ApprovalRequestOutcome } from "@/components/approval-request-card";
+import {
+  ApprovalAnswerDialog,
+  ApprovalRequestCard,
+  ApprovalRequestOutcome,
+} from "@/components/approval-request-card";
+import type { ApprovalOption, ApprovalRequestView } from "@/types/approval-request";
 
 const REQUEST = {
   uuid: "req-1",
@@ -42,24 +48,51 @@ const ANSWERED = {
 };
 
 const MESSAGES = { en, zh, ja, ko };
-function renderCard(props: Partial<Parameters<typeof ApprovalRequestCard>[0]> = {}, locale: keyof typeof MESSAGES = "en") {
+
+interface HostProps {
+  request?: Parameters<typeof ApprovalRequestCard>[0]["request"];
+  canAnswer?: boolean;
+  askerName?: string | null;
+  onAnswered?: (request: ApprovalRequestView) => void;
+  onStale?: () => void;
+}
+
+/** What a page does with the two parts: the card picks an answer, the page shows its confirmation. */
+function Host({ request = REQUEST, canAnswer = true, askerName = "Marvin", onAnswered, onStale }: HostProps) {
+  const [option, setOption] = useState<ApprovalOption | null>(null);
+  return (
+    <>
+      <ApprovalRequestCard request={request} onChoose={canAnswer ? setOption : undefined} meta={<span>meta line</span>}>
+        <span>extra control</span>
+      </ApprovalRequestCard>
+      {option && (
+        <ApprovalAnswerDialog
+          request={request}
+          option={option}
+          targetType="task"
+          targetUuid="task-1"
+          askerName={askerName}
+          onCancel={() => setOption(null)}
+          onAnswered={(answered) => {
+            setOption(null);
+            onAnswered?.(answered);
+          }}
+          onStale={() => {
+            setOption(null);
+            onStale?.();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function renderCard(props: HostProps = {}, locale: keyof typeof MESSAGES = "en") {
   const onAnswered = vi.fn();
   const onStale = vi.fn();
   render(
     <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
-      <ApprovalRequestCard
-        request={REQUEST}
-        targetType="task"
-        targetUuid="task-1"
-        askerName="Marvin"
-        canAnswer
-        onAnswered={onAnswered}
-        onStale={onStale}
-        meta={<span>meta line</span>}
-        {...props}
-      >
-        <span>extra control</span>
-      </ApprovalRequestCard>
+      <Host onAnswered={onAnswered} onStale={onStale} {...props} />
     </NextIntlClientProvider>,
   );
   return { onAnswered, onStale };
@@ -346,29 +379,17 @@ describe("ApprovalRequestCard", () => {
     await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
   });
 
-  it("tells the host when the confirmation opens and closes, after the result callback", async () => {
-    const calls: string[] = [];
-    const onConfirmingChange = (open: boolean) => calls.push(`confirming:${open}`);
-    const onAnswered = vi.fn(() => calls.push("answered"));
-    const onStale = vi.fn(() => calls.push("stale"));
-    renderCard({ onConfirmingChange, onAnswered, onStale });
-
-    let dialog = openDialog();
-    fireEvent.click(within(dialog).getByText("Cancel"));
-    expect(calls).toEqual(["confirming:true", "confirming:false"]);
-
-    calls.length = 0;
-    actions.answerApprovalRequestAction.mockResolvedValueOnce({ success: true, data: ANSWERED });
-    openDialog();
-    confirm();
-    await waitFor(() => expect(calls).toEqual(["confirming:true", "answered", "confirming:false"]));
-
-    calls.length = 0;
-    actions.answerApprovalRequestAction.mockResolvedValueOnce({ success: false, code: "NOT_FOUND", error: "x" });
-    dialog = openDialog();
-    confirm();
-    fireEvent.click(await within(dialog).findByTestId("approval-dialog-close"));
-    expect(calls).toEqual(["confirming:true", "stale", "confirming:false"]);
+  it("hands the pressed answer to the page and shows no confirmation of its own", () => {
+    const onChoose = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ApprovalRequestCard request={REQUEST} onChoose={onChoose} />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(answerButton("Keep separate"));
+    expect(onChoose).toHaveBeenCalledTimes(1);
+    expect(onChoose.mock.calls[0][0]).toEqual({ id: "separate", label: "Keep separate" });
+    expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
   });
 
   it.each([

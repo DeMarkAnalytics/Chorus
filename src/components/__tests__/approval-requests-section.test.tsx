@@ -361,53 +361,74 @@ describe("ApprovalRequestsSection", () => {
     const theirs = () => answered({ uuid: "req-open", question: "Merge it now?", answeredByName: "Ada Admin" });
     async function openThenLoseTheRequest(next: ApprovalRequestForViewer) {
       mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request(), request({ uuid: "req-2", question: "Second?" })));
-      render(<Section />);
+      const view = render(<Section />);
       await section();
       fireEvent.click(within(rows()[0]).getAllByTestId("approval-answer-button")[0]);
       fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "half-typed" } });
       mocks.getApprovalRequestsAction.mockResolvedValue(loaded(next, withdrawn({ uuid: "req-2", question: "Second?" })));
       await act(async () => mocks.onEntityEvent?.());
+      return view;
     }
 
     it.each([
-      ["answered by someone else", () => theirs()],
-      ["put on hold", () => request({ unavailable: true, canAnswer: false, unavailableReason: "closed" })],
-      ["no longer the viewer's to answer", () => request({ canAnswer: false })],
-    ])("keeps the request open with its note while it is %s, and updates the other rows", async (_name, next) => {
+      ["answered by someone else", () => theirs(), "answered"],
+      ["put on hold", () => request({ unavailable: true, canAnswer: false, unavailableReason: "closed" }), "on-hold"],
+      ["no longer the viewer's to answer", () => request({ canAnswer: false }), "open"],
+    ])("keeps the confirmation open with its note while the request is %s, and updates the rows behind it", async (_name, next, status) => {
       await openThenLoseTheRequest(next());
-      expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["open", "withdrawn"]);
+      expect(rows().map((row) => row.getAttribute("data-status"))).toEqual([status, "withdrawn"]);
+      expect(screen.queryByTestId("approval-answer-button")).toBeNull();
       expect(screen.getByTestId("approval-answer-dialog")).toBeTruthy();
       expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe("half-typed");
     });
 
-    it("shows the result as soon as the person cancels", async () => {
+    it("keeps the confirmation open when the item has no requests left", async () => {
+      mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
+      render(<Section />);
+      await section();
+      fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+      mocks.getApprovalRequestsAction.mockResolvedValue(loaded());
+      await act(async () => mocks.onEntityEvent?.());
+      expect(screen.queryByTestId("approval-requests-section")).toBeNull();
+      expect(screen.getByTestId("approval-answer-dialog")).toBeTruthy();
+      fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
+      expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
+    });
+
+    it("sends nothing and loads nothing more when the person cancels", async () => {
       await openThenLoseTheRequest(theirs());
       const loads = mocks.getApprovalRequestsAction.mock.calls.length;
       fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
-      await waitFor(() => expect(rows()[0].getAttribute("data-status")).toBe("answered"));
+      expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
       expect(within(rows()[0]).getByTestId("approval-outcome").textContent).toContain("Hold · Ada Admin");
-      expect(mocks.getApprovalRequestsAction).toHaveBeenCalledTimes(loads + 1);
+      expect(mocks.getApprovalRequestsAction).toHaveBeenCalledTimes(loads);
       expect(mocks.answerApprovalRequestAction).not.toHaveBeenCalled();
+      expect(mocks.refreshCount).not.toHaveBeenCalled();
     });
 
-    it("says who answered when the person confirms, then shows the result with one reload", async () => {
+    it("says who answered when the person confirms, then reloads once on close", async () => {
       await openThenLoseTheRequest(theirs());
       mocks.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
       fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
       expect((await screen.findByTestId("approval-already-closed")).textContent).toContain("Ada Admin");
       const loads = mocks.getApprovalRequestsAction.mock.calls.length;
       fireEvent.click(screen.getByTestId("approval-dialog-close"));
-      await waitFor(() => expect(rows()[0].getAttribute("data-status")).toBe("answered"));
-      expect(mocks.getApprovalRequestsAction).toHaveBeenCalledTimes(loads + 1);
+      expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
+      await waitFor(() => expect(mocks.getApprovalRequestsAction).toHaveBeenCalledTimes(loads + 1));
+      expect(rows()[0].getAttribute("data-status")).toBe("answered");
+      expect(mocks.refreshCount).toHaveBeenCalledTimes(1);
     });
 
-    it("does not carry a kept request over to the next item", async () => {
-      await openThenLoseTheRequest(theirs());
-      cleanup();
-      mocks.getApprovalRequestsAction.mockResolvedValue(loaded(answered({ uuid: "req-open", question: "Other item" })));
-      render(<Section targetUuid="task-2" />);
+    it("does not carry an open confirmation over to the next item, or back to this one", async () => {
+      const view = await openThenLoseTheRequest(theirs());
+      mocks.getApprovalRequestsAction.mockResolvedValue(loaded(answered({ uuid: "req-other", question: "Other item" })));
+      view.rerender(<Section targetUuid="task-2" />);
+      expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
       await section();
       expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["answered"]);
+      view.rerender(<Section />);
+      await act(async () => {});
+      expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
     });
   });
 

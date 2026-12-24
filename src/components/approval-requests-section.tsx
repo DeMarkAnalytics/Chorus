@@ -9,24 +9,36 @@ import { useTranslations } from "next-intl";
 import { Bot, Clock, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ApprovalRequestCard, ApprovalRequestOutcome } from "@/components/approval-request-card";
+import {
+  ApprovalAnswerDialog,
+  ApprovalRequestCard,
+  ApprovalRequestOutcome,
+  WRAP_ANYWHERE,
+} from "@/components/approval-request-card";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { usePendingCount } from "@/contexts/pending-count-context";
 import { formatDateTime } from "@/lib/format-date";
 import { elapsedBucket } from "@/lib/pending-time";
 import { getApprovalRequestsAction } from "@/app/(dashboard)/pending/approval-request-actions";
-import type { ApprovalRequestForViewer, ApprovalRequestView, ApprovalTargetType } from "@/types/approval-request";
+import type {
+  ApprovalOption,
+  ApprovalRequestForViewer,
+  ApprovalRequestView,
+  ApprovalTargetType,
+} from "@/types/approval-request";
 
 /** Closed requests shown before "Show earlier", unless the host asks for another number. */
 const PAST_SHOWN = 3;
 
 // Status pills: light hue + dark: pair (CLAUDE.md dark-theme rules).
+const GREY_PILL = "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]";
 const STATUS_CLASS = {
   open: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
   answered: "bg-[#E8F5E9] text-[#2E7D32] dark:bg-[#14281a] dark:text-[#6FD19A]",
-  withdrawn: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",
-  onHold: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",
+  withdrawn: GREY_PILL,
+  onHold: GREY_PILL,
 } as const;
+const META_LINE = "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground";
 
 interface ApprovalRequestsSectionProps {
   targetType: ApprovalTargetType;
@@ -52,30 +64,26 @@ export function ApprovalRequestsSection({
   current.current = target;
   const [showAllPast, setShowAllPast] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  // The request whose confirmation is open, and whether a reload has closed it since.
-  const confirming = useRef<{ uuid: string; closed: boolean } | null>(null);
+  // The answer being confirmed. It holds its own copy of the request, so the confirmation stays
+  // open, and can say who closed the request, after a reload has moved it to the closed ones.
+  const [answering, setAnswering] = useState<{
+    target: string;
+    request: ApprovalRequestForViewer;
+    option: ApprovalOption;
+  } | null>(null);
 
   const load = useCallback(async () => {
-    const asked = `${targetType}:${targetUuid}`;
+    const asked = target;
     const result = await getApprovalRequestsAction(targetType, targetUuid).catch(() => null);
     // A failed reload keeps what is shown; the next live update tries again.
     if (current.current !== asked || !result?.success) return;
-    const next = result.data;
-    setLoaded((prev) => {
-      // A request stays open on screen while its confirmation is open: confirming then says who closed it.
-      const open = confirming.current;
-      const shown = open && prev?.target === asked ? prev.requests.find((r) => r.uuid === open.uuid) : undefined;
-      const fresh = shown && next.find((r) => r.uuid === shown.uuid);
-      if (!open || !shown || !fresh || (fresh.status === "open" && fresh.canAnswer)) return { target: asked, requests: next };
-      open.closed = true;
-      return { target: asked, requests: next.map((r) => (r === fresh ? shown : r)) };
-    });
+    setLoaded({ target: asked, requests: result.data });
     setNow(Date.now());
-  }, [targetType, targetUuid]);
+  }, [target, targetType, targetUuid]);
 
   useEffect(() => {
     setShowAllPast(false);
-    confirming.current = null;
+    setAnswering(null);
     void load();
   }, [load]);
 
@@ -91,43 +99,40 @@ export function ApprovalRequestsSection({
     return () => clearInterval(id);
   }, [hasOpen]);
 
-  const onAnswered = useCallback(
-    (answered: ApprovalRequestView) => {
-      const asked = `${targetType}:${targetUuid}`;
-      // Show the result at once; the reload confirms it.
-      setLoaded((prev) =>
-        prev?.target === asked
-          ? {
-              target: asked,
-              requests: prev.requests.map((r) => (r.uuid === answered.uuid ? { ...r, ...answered, canAnswer: false } : r)),
-            }
-          : prev,
-      );
-      confirming.current = null;
-      refreshPendingCount();
-      void load();
-    },
-    [targetType, targetUuid, load, refreshPendingCount],
-  );
-
-  const onStale = useCallback(() => {
-    // This reload settles the request kept for the confirmation.
-    confirming.current = null;
+  const closeAndReload = () => {
+    setAnswering(null);
     refreshPendingCount();
     void load();
-  }, [load, refreshPendingCount]);
+  };
 
-  const onConfirmingChange = useCallback(
-    (uuid: string, open: boolean) => {
-      const was = confirming.current;
-      confirming.current = open ? { uuid, closed: false } : null;
-      // Cancelled on a request that was closed meanwhile: show its result now.
-      if (!open && was?.closed) void load();
-    },
-    [load],
+  const onAnswered = (answered: ApprovalRequestView) => {
+    // Show the result at once; the reload confirms it.
+    setLoaded((prev) =>
+      prev?.target === target
+        ? {
+            target,
+            requests: prev.requests.map((r) => (r.uuid === answered.uuid ? { ...r, ...answered, canAnswer: false } : r)),
+          }
+        : prev,
+    );
+    closeAndReload();
+  };
+
+  // Outside the list, so it is there whatever the list shows.
+  const dialog = answering?.target === target && (
+    <ApprovalAnswerDialog
+      request={answering.request}
+      option={answering.option}
+      targetType={targetType}
+      targetUuid={targetUuid}
+      askerName={answering.request.createdByName}
+      onCancel={() => setAnswering(null)}
+      onAnswered={onAnswered}
+      onStale={closeAndReload}
+    />
   );
 
-  if (!requests || requests.length === 0) return null;
+  if (!requests || requests.length === 0) return dialog || null;
 
   const open = requests.filter((r) => r.status === "open");
   const past = requests.filter((r) => r.status !== "open");
@@ -151,11 +156,8 @@ export function ApprovalRequestsSection({
             key={request.uuid}
             request={request}
             targetType={targetType}
-            targetUuid={targetUuid}
             now={now}
-            onAnswered={onAnswered}
-            onStale={onStale}
-            onConfirmingChange={onConfirmingChange}
+            onChoose={(option) => setAnswering({ target, request, option })}
           />
         ))}
         {shownPast.map((request) => (
@@ -173,6 +175,7 @@ export function ApprovalRequestsSection({
           </Button>
         )}
       </div>
+      {dialog}
     </section>
   );
 }
@@ -180,19 +183,13 @@ export function ApprovalRequestsSection({
 function OpenRequest({
   request,
   targetType,
-  targetUuid,
   now,
-  onAnswered,
-  onStale,
-  onConfirmingChange,
+  onChoose,
 }: {
   request: ApprovalRequestForViewer;
   targetType: ApprovalTargetType;
-  targetUuid: string;
   now: number;
-  onAnswered: (request: ApprovalRequestView) => void;
-  onStale: () => void;
-  onConfirmingChange: (uuid: string, open: boolean) => void;
+  onChoose: (option: ApprovalOption) => void;
 }) {
   const t = useTranslations("approvalRequests");
   const tPending = useTranslations("pending");
@@ -207,24 +204,18 @@ function OpenRequest({
     >
       <ApprovalRequestCard
         request={request}
-        targetType={targetType}
-        targetUuid={targetUuid}
-        askerName={request.createdByName}
-        canAnswer={request.canAnswer}
-        onAnswered={onAnswered}
-        onStale={onStale}
-        onConfirmingChange={(open) => onConfirmingChange(request.uuid, open)}
+        onChoose={request.canAnswer ? onChoose : undefined}
         meta={
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <div className={META_LINE}>
             <Badge className={request.unavailable ? STATUS_CLASS.onHold : STATUS_CLASS.open}>
               {request.unavailable ? t("status.onHold") : t("status.open")}
             </Badge>
-            <span className="flex min-w-0 items-center gap-1 break-words [overflow-wrap:anywhere]">
+            <span className={`flex min-w-0 items-center gap-1 ${WRAP_ANYWHERE}`}>
               <Bot className="h-3.5 w-3.5 shrink-0" aria-hidden />
               {tPending("actor", { name: request.createdByName ?? t("unknownAgent") })}
             </span>
             {names && (
-              <span className="flex min-w-0 items-center gap-1 break-words [overflow-wrap:anywhere]">
+              <span className={`flex min-w-0 items-center gap-1 ${WRAP_ANYWHERE}`}>
                 <Users className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 {t("for", { names })}
               </span>
@@ -261,12 +252,12 @@ function PastRequest({ request }: { request: ApprovalRequestForViewer }) {
       data-testid="approval-request"
       data-status={request.status}
     >
-      <p className="break-words text-sm font-medium text-foreground [overflow-wrap:anywhere]">{request.question}</p>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <p className={`text-sm font-medium text-foreground ${WRAP_ANYWHERE}`}>{request.question}</p>
+      <div className={META_LINE}>
         <Badge className={withdrawn ? STATUS_CLASS.withdrawn : STATUS_CLASS.answered}>
           {withdrawn ? t("status.withdrawn") : t("status.answered")}
         </Badge>
-        <span className="flex min-w-0 items-center gap-1 break-words [overflow-wrap:anywhere]">
+        <span className={`flex min-w-0 items-center gap-1 ${WRAP_ANYWHERE}`}>
           <Bot className="h-3.5 w-3.5 shrink-0" aria-hidden />
           {t("askedBy", {
             name: request.createdByName ?? t("unknownAgent"),

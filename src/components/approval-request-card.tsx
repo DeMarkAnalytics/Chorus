@@ -1,7 +1,9 @@
 "use client";
 
 // One approval request: its question, background, links and answers, and the confirmation
-// that sends an answer. The Pending page and the item pages share it.
+// that sends an answer. The Pending page and the item pages share both. The page renders the
+// confirmation next to its list, not inside the card, so a reload that moves or drops the
+// request leaves the confirmation open.
 
 import { useId, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
@@ -22,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { CollapsibleMarkdown } from "@/components/collapsible-markdown";
 import { formatDateTime } from "@/lib/format-date";
+import { safeReferenceUrl } from "@/lib/reference-citations";
 import {
   answerApprovalRequestAction,
   getApprovalRequestsAction,
@@ -34,7 +37,7 @@ import {
   type ApprovalTargetType,
 } from "@/types/approval-request";
 
-export type ApprovalRequestCardRequest = Pick<
+type CardRequest = Pick<
   ApprovalRequestView,
   "uuid" | "question" | "details" | "options" | "recommendedOptionId" | "links"
 >;
@@ -44,13 +47,12 @@ type Outcome = Pick<
   "status" | "options" | "selectedOptionId" | "note" | "answeredByName" | "answeredAt" | "withdrawnAt" | "createdByName"
 >;
 
-// Long words and URLs wrap instead of widening the card.
-const WRAP = "break-words [overflow-wrap:anywhere]";
+/** Long words and URLs wrap instead of widening the card. */
+export const WRAP_ANYWHERE = "break-words [overflow-wrap:anywhere]";
 // The renderer's own list classes are not always generated, and the collapsed box clips markers outside it.
 const BACKGROUND = "[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5";
 // A 40-character answer wraps inside its button on a narrow screen.
 const ANSWER_BUTTON = "h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left";
-const isWebLink = (url: string) => /^https?:\/\//i.test(url);
 
 /** After these the request cannot be answered by this person now, so the host reloads on close. */
 const TERMINAL_CODES = new Set<ApprovalRequestActionErrorCode>([
@@ -71,57 +73,30 @@ const ERROR_KEY: Partial<Record<ApprovalRequestActionErrorCode, string>> = {
 };
 
 interface ApprovalRequestCardProps {
-  request: ApprovalRequestCardRequest;
-  /** The item the request is on. */
-  targetType: ApprovalTargetType;
-  targetUuid: string;
-  /** The asking agent; null when it was removed. */
-  askerName: string | null;
-  /** Show each answer as a button. Without it the answers are listed as text. */
-  canAnswer: boolean;
-  /** The answer was saved. */
-  onAnswered: (request: ApprovalRequestView) => void;
-  /** The request changed under the viewer, or can no longer be answered: reload. */
-  onStale: () => void;
+  request: CardRequest;
   /**
-   * The confirmation opened or closed. While it is open the host keeps this card mounted,
-   * even when a live update says the request is gone, so the person is told what happened.
+   * The person pressed an answer: open ApprovalAnswerDialog for it. Each answer is a button
+   * when this is given; without it the answers are listed as text.
    */
-  onConfirmingChange?: (confirming: boolean) => void;
+  onChoose?: (option: ApprovalOption) => void;
   /** Shown under the question: who asked, for whom, how long ago. */
   meta?: ReactNode;
   /** Extra controls after the answers. */
   children?: ReactNode;
 }
 
-export function ApprovalRequestCard({
-  request,
-  targetType,
-  targetUuid,
-  askerName,
-  canAnswer,
-  onAnswered,
-  onStale,
-  onConfirmingChange,
-  meta,
-  children,
-}: ApprovalRequestCardProps) {
+export function ApprovalRequestCard({ request, onChoose, meta, children }: ApprovalRequestCardProps) {
   const t = useTranslations("approvalRequests");
-  const [chosen, setChosen] = useState<ApprovalOption | null>(null);
-  const confirm = (option: ApprovalOption | null) => {
-    setChosen(option);
-    onConfirmingChange?.(option !== null);
-  };
-  const links = request.links.filter((link) => isWebLink(link.url));
+  const links = request.links.filter((link) => safeReferenceUrl(link.url));
   const described = request.options.some((option) => option.description);
 
   return (
     <div className="@container flex min-w-0 flex-col gap-2.5" data-testid="approval-request-card">
-      <p className={`text-sm font-medium text-foreground ${WRAP}`}>{request.question}</p>
+      <p className={`text-sm font-medium text-foreground ${WRAP_ANYWHERE}`}>{request.question}</p>
       {meta}
 
       {request.details && (
-        <CollapsibleMarkdown content={request.details} className={`text-sm text-muted-foreground ${BACKGROUND} ${WRAP}`} />
+        <CollapsibleMarkdown content={request.details} className={`text-sm text-muted-foreground ${BACKGROUND} ${WRAP_ANYWHERE}`} />
       )}
 
       {links.length > 0 && (
@@ -149,16 +124,16 @@ export function ApprovalRequestCard({
                   described ? "flex min-w-0 flex-col gap-1 @lg:flex-row @lg:items-center @lg:gap-3" : "min-w-0 max-w-full"
                 }
               >
-                {canAnswer ? (
+                {onChoose ? (
                   <Button
                     size="sm"
                     variant={recommended ? "default" : "outline"}
                     className={`${ANSWER_BUTTON} ${described ? "self-start @lg:max-w-[50%] @lg:self-auto" : ""}`}
-                    onClick={() => confirm(option)}
+                    onClick={() => onChoose(option)}
                     data-testid="approval-answer-button"
                     data-recommended={recommended || undefined}
                   >
-                    <span className={`min-w-0 ${WRAP}`}>{option.label}</span>
+                    <span className={`min-w-0 ${WRAP_ANYWHERE}`}>{option.label}</span>
                     {recommended && (
                       <span className="shrink-0 rounded-sm bg-primary-foreground/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide">
                         {t("recommended")}
@@ -174,7 +149,7 @@ export function ApprovalRequestCard({
                     data-testid="approval-answer-text"
                   >
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60" aria-hidden />
-                    <span className={`min-w-0 ${WRAP}`}>{option.label}</span>
+                    <span className={`min-w-0 ${WRAP_ANYWHERE}`}>{option.label}</span>
                     {recommended && (
                       <Badge variant="secondary" className="text-[10px]">
                         {t("recommended")}
@@ -183,7 +158,7 @@ export function ApprovalRequestCard({
                   </span>
                 )}
                 {option.description && (
-                  <span className={`min-w-0 text-xs text-muted-foreground ${WRAP}`}>{option.description}</span>
+                  <span className={`min-w-0 text-xs text-muted-foreground ${WRAP_ANYWHERE}`}>{option.description}</span>
                 )}
               </li>
             );
@@ -191,25 +166,6 @@ export function ApprovalRequestCard({
         </ul>
         {children}
       </div>
-
-      {chosen && (
-        <AnswerDialog
-          request={request}
-          option={chosen}
-          targetType={targetType}
-          targetUuid={targetUuid}
-          askerName={askerName}
-          onCancel={() => confirm(null)}
-          onAnswered={(answered) => {
-            onAnswered(answered);
-            confirm(null);
-          }}
-          onStale={() => {
-            onStale();
-            confirm(null);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -217,7 +173,7 @@ export function ApprovalRequestCard({
 /** A link on a request: a Chorus page opens in the same tab, any other address in a new one. */
 function RequestLink({ url, label }: { url: string; label: string }) {
   const chorusHref = useChorusHref(url);
-  const className = `inline-flex max-w-full items-start gap-1 text-primary hover:underline ${WRAP}`;
+  const className = `inline-flex max-w-full items-start gap-1 text-primary hover:underline ${WRAP_ANYWHERE}`;
   const text = <span className="min-w-0">{label}</span>;
   if (chorusHref !== null) {
     return (
@@ -240,7 +196,7 @@ export function ApprovalRequestOutcome({ request }: { request: Outcome }) {
   const t = useTranslations("approvalRequests");
   if (request.status === "withdrawn") {
     return (
-      <p className={`flex items-start gap-1.5 text-sm text-muted-foreground ${WRAP}`} data-testid="approval-outcome">
+      <p className={`flex items-start gap-1.5 text-sm text-muted-foreground ${WRAP_ANYWHERE}`} data-testid="approval-outcome">
         <Undo2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span className="min-w-0">
           {t("withdrawnBy", {
@@ -254,7 +210,7 @@ export function ApprovalRequestOutcome({ request }: { request: Outcome }) {
   const answer = request.options.find((option) => option.id === request.selectedOptionId);
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-testid="approval-outcome">
-      <p className={`flex items-start gap-1.5 text-sm text-foreground ${WRAP}`}>
+      <p className={`flex items-start gap-1.5 text-sm text-foreground ${WRAP_ANYWHERE}`}>
         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2E7D32] dark:text-[#6FD19A]" aria-hidden />
         <span className="min-w-0">
           <span className="font-medium">{answer?.label ?? request.selectedOptionId}</span>
@@ -269,7 +225,7 @@ export function ApprovalRequestOutcome({ request }: { request: Outcome }) {
       </p>
       {request.note && (
         <p
-          className={`whitespace-pre-wrap rounded-md border border-border bg-background px-3 py-2 text-xs text-muted-foreground ${WRAP}`}
+          className={`whitespace-pre-wrap rounded-md border border-border bg-background px-3 py-2 text-xs text-muted-foreground ${WRAP_ANYWHERE}`}
         >
           <span className="font-medium text-foreground">{t("note")}</span> {request.note}
         </p>
@@ -278,7 +234,25 @@ export function ApprovalRequestOutcome({ request }: { request: Outcome }) {
   );
 }
 
-function AnswerDialog({
+interface ApprovalAnswerDialogProps {
+  request: CardRequest;
+  /** The answer the person pressed. */
+  option: ApprovalOption;
+  /** The item the request is on. */
+  targetType: ApprovalTargetType;
+  targetUuid: string;
+  /** The asking agent; null when it was removed. */
+  askerName: string | null;
+  /** Closed without sending. */
+  onCancel: () => void;
+  /** The answer was saved. */
+  onAnswered: (request: ApprovalRequestView) => void;
+  /** Closed after the request changed under the viewer, or can no longer be answered: reload. */
+  onStale: () => void;
+}
+
+/** The confirmation for one answer, with its optional note. Each callback means it should close. */
+export function ApprovalAnswerDialog({
   request,
   option,
   targetType,
@@ -287,16 +261,7 @@ function AnswerDialog({
   onCancel,
   onAnswered,
   onStale,
-}: {
-  request: ApprovalRequestCardRequest;
-  option: ApprovalOption;
-  targetType: ApprovalTargetType;
-  targetUuid: string;
-  askerName: string | null;
-  onCancel: () => void;
-  onAnswered: (request: ApprovalRequestView) => void;
-  onStale: () => void;
-}) {
+}: ApprovalAnswerDialogProps) {
   const t = useTranslations("approvalRequests");
   const noteId = useId();
   const [note, setNote] = useState("");
@@ -345,7 +310,7 @@ function AnswerDialog({
       >
         <DialogHeader>
           <DialogTitle>{closed ? t("alreadyClosed.title") : t("dialog.title")}</DialogTitle>
-          <DialogDescription className={WRAP}>{request.question}</DialogDescription>
+          <DialogDescription className={WRAP_ANYWHERE}>{request.question}</DialogDescription>
         </DialogHeader>
 
         {closed ? (
@@ -372,9 +337,9 @@ function AnswerDialog({
               <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 {t("dialog.yourAnswer")}
               </p>
-              <p className={`mt-1 text-sm font-medium text-foreground ${WRAP}`}>{option.label}</p>
+              <p className={`mt-1 text-sm font-medium text-foreground ${WRAP_ANYWHERE}`}>{option.label}</p>
               {option.description && (
-                <p className={`mt-0.5 text-xs text-muted-foreground ${WRAP}`}>{option.description}</p>
+                <p className={`mt-0.5 text-xs text-muted-foreground ${WRAP_ANYWHERE}`}>{option.description}</p>
               )}
             </div>
 

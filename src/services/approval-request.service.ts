@@ -219,14 +219,17 @@ function toView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: A
   };
 }
 
+/** The asking agent and, once answered, the person who answered: the names a view shows. */
+const viewActors = (r: ApprovalRequest) => [
+  { type: "agent", uuid: r.createdByUuid },
+  ...(r.answeredByUuid ? [{ type: "user", uuid: r.answeredByUuid }] : []),
+];
+
 async function toViews(companyUuid: string, requests: ApprovalRequest[]): Promise<ApprovalRequestView[]> {
   if (requests.length === 0) return [];
   const [targets, names] = await Promise.all([
     loadApprovalTargets(companyUuid, requests),
-    batchResolveActorIdentities(companyUuid, requests.flatMap((r) => [
-      { type: "agent", uuid: r.createdByUuid },
-      ...(r.answeredByUuid ? [{ type: "user", uuid: r.answeredByUuid }] : []),
-    ])),
+    batchResolveActorIdentities(companyUuid, requests.flatMap(viewActors)),
   ]);
   return requests.map((r) => toView(r, targets.get(approvalTargetKey(r)), names));
 }
@@ -276,8 +279,7 @@ export async function listForViewer(
   const [target, names] = await Promise.all([
     loadTarget(companyUuid, { targetType, targetUuid }),
     batchResolveActorIdentities(companyUuid, requests.flatMap((r) => [
-      { type: "agent", uuid: r.createdByUuid },
-      ...(r.answeredByUuid ? [{ type: "user", uuid: r.answeredByUuid }] : []),
+      ...viewActors(r),
       ...people(r).map((a) => ({ type: "user", uuid: a.uuid })),
     ])),
   ]);

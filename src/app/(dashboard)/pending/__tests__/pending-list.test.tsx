@@ -479,7 +479,7 @@ describe("PendingList approval requests", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
-    // The row stays until the person has read the result.
+    // No live update came, so the row is still there behind the confirmation.
     expect(screen.getByTestId("pending-item")).toBeTruthy();
     expect(mockAuthFetch).not.toHaveBeenCalled();
 
@@ -541,19 +541,19 @@ describe("PendingList approval requests", () => {
       pendingCount.generation += 1;
       view.rerender(tree([proposalItem, requestItem, taskItem]));
       await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(screen.getByTestId("pending-tab-all").textContent).toBe("All3"));
+      await waitFor(() => expect(screen.getByTestId("pending-tab-all").textContent).toBe("All2"));
       return view;
     }
     const types = () => screen.getAllByTestId("pending-item").map((row) => row.getAttribute("data-type"));
 
-    it("keeps the row in its place and the note in the confirmation", async () => {
+    it("drops the row behind the confirmation, which stays open with its note", async () => {
       await openThenLoseTheRequest();
-      expect(types()).toEqual(["proposal_pending", "approval_requested", "task_to_verify"]);
+      expect(types()).toEqual(["proposal_pending", "task_to_verify"]);
       expect(screen.getByTestId("approval-answer-dialog")).toBeTruthy();
       expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe("half-typed");
     });
 
-    it("says who answered when the person confirms, and drops the row once they close it", async () => {
+    it("says who answered when the person confirms, and reloads once when they close it", async () => {
       await openThenLoseTheRequest();
       requestActions.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
       requestActions.getApprovalRequestsAction.mockResolvedValue({
@@ -566,22 +566,24 @@ describe("PendingList approval requests", () => {
       fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
       expect((await screen.findByTestId("approval-already-closed")).textContent).toContain("Ada Admin");
       fireEvent.click(screen.getByTestId("approval-dialog-close"));
-      await waitFor(() => expect(types()).toEqual(["proposal_pending", "task_to_verify"]));
-      // One reload for the live update and one after closing: not a third for the kept row.
-      expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
+      // One reload for the live update and one after closing.
+      await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
       expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
+      expect(types()).toEqual(["proposal_pending", "task_to_verify"]);
     });
 
-    it("drops the row when the person cancels instead", async () => {
+    it("sends nothing and reloads nothing more when the person cancels instead", async () => {
       await openThenLoseTheRequest();
       fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
-      await waitFor(() => expect(types()).toEqual(["proposal_pending", "task_to_verify"]));
-      expect(mockAuthFetch).toHaveBeenCalledTimes(2);
-      expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
+      expect(types()).toEqual(["proposal_pending", "task_to_verify"]);
+      expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+      expect(pendingCount.refresh).not.toHaveBeenCalled();
       expect(requestActions.answerApprovalRequestAction).not.toHaveBeenCalled();
     });
 
-    it("does not keep a row whose confirmation was already cancelled, and reloads nothing extra", async () => {
+    it("reloads nothing when a confirmation is cancelled, and drops the row on the next live update", async () => {
       const view = render(tree([requestItem, proposalItem]));
       fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
       fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
