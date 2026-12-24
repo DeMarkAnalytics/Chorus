@@ -99,8 +99,7 @@ function ProposalCard({
   const typeTagKey = getTypeTagKey(proposal);
 
   return (
-    <div className="block">
-      <PresenceIndicator entityType="proposal" entityUuid={proposal.uuid}>
+    <PresenceIndicator entityType="proposal" entityUuid={proposal.uuid}>
       <Card className="relative cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm">
         {/* Row 1: Status badge + Type tag */}
         <div className="mb-2 flex items-start justify-between">
@@ -150,8 +149,7 @@ function ProposalCard({
           {questionsPending && <QuestionsPendingBadge />}
         </div>
       </Card>
-      </PresenceIndicator>
-    </div>
+    </PresenceIndicator>
   );
 }
 

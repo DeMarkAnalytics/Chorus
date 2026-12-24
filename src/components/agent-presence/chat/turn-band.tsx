@@ -22,7 +22,6 @@
 // than re-resolving a project-scoped URL here.
 
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import {
   AtSign,
   BadgeCheck,
@@ -41,6 +40,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { ChorusLink } from "@/components/chorus-link";
 import { Badge } from "@/components/ui/badge";
 import {
   Collapsible,
@@ -257,13 +257,13 @@ export function TurnBand({
               Renders nothing for a turn that reported no usage (no misleading zeros). */}
           <TokenUsageBadge usage={turn.usage} />
           {href && (
-            <Link
+            <ChorusLink
               href={href}
               className="group inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:text-[#B56A44]"
             >
               {linkLabel}
               <ExternalLink className="h-3 w-3" aria-hidden />
-            </Link>
+            </ChorusLink>
           )}
         </div>
 
@@ -427,13 +427,13 @@ function MergedEventRow({
           {t("turnLabel", { seq: turn.seq })}
         </span>
         {href && (
-          <Link
+          <ChorusLink
             href={href}
             className="group inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:text-primary/80"
           >
             {linkLabel}
             <ExternalLink className="h-3 w-3" aria-hidden />
-          </Link>
+          </ChorusLink>
         )}
       </div>
       {prompt.length > 0 && (

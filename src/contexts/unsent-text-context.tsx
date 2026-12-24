@@ -90,6 +90,7 @@ export function UnsentTextProvider({ children }: { children: ReactNode }) {
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             pending.current?.link?.focus();
+            pending.current = null;
           }}
         >
           <AlertDialogHeader>

@@ -37,7 +37,10 @@ import { linkPush } from "@/__test-utils__/next-link";
 import { ChorusLink } from "@/components/chorus-link";
 import { AgentConnectionsModal } from "@/components/agent-presence/connections-modal";
 import { UnifiedComments } from "@/components/unified-comments";
-import { UnsentTextProvider } from "@/contexts/unsent-text-context";
+import { TurnBand } from "@/components/agent-presence/chat/turn-band";
+import type { ExecutionView } from "@/components/agent-presence/types";
+import { LinkWindowProvider, UnsentTextProvider } from "@/contexts/unsent-text-context";
+import type { TurnWithMessagesView } from "@/services/daemon-session.service";
 
 const app = (children: React.ReactNode) =>
   render(<NextIntlClientProvider locale="en" messages={en}><UnsentTextProvider>{children}</UnsentTextProvider></NextIntlClientProvider>);
@@ -107,5 +110,30 @@ describe.each([["desktop", false], ["phone", true]])("chat window on %s", (_name
     fireEvent.click(link());
     expect(dialog()).toBeNull();
     expect(mocks.setModalOpen).toHaveBeenCalledExactlyOnceWith(false);
+  });
+});
+
+describe("work item links on a chat turn", () => {
+  const execution = (entityUuid: string) => ({ entityType: "task", entityUuid, projectUuid: "p1" }) as unknown as ExecutionView;
+  const turn = (seq: number, status: string) => ({
+    uuid: `turn-${seq}`, seq, status, trigger: "task_assigned", promptText: null, usage: null, messages: [],
+  }) as unknown as TurnWithMessagesView;
+
+  it("close the chat like the links in its messages, on the turn and on a merged event", () => {
+    const leave = vi.fn();
+    app(
+      <LinkWindowProvider onLeave={leave}>
+        <TurnBand
+          turn={turn(1, "ended")}
+          agentName="A"
+          linkedExecution={execution("t1")}
+          mergedEvents={[{ turn: turn(2, "merged"), linkedExecution: execution("t2") }]}
+        />
+      </LinkWindowProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /merged 1 event/i }));
+    screen.getAllByRole("link", { name: /Open task/i }).forEach((item) => fireEvent.click(item));
+    expect(linkPush.mock.calls).toEqual([["/projects/p1/tasks/t1"], ["/projects/p1/tasks/t2"]]);
+    expect(leave).toHaveBeenCalledTimes(2);
   });
 });
