@@ -85,7 +85,7 @@ interface Idea {
   isContainer?: boolean;
   includesUi?: boolean | null;
   includesUiSetByType?: string | null;
-  // The viewer has edit rights in the idea's own project, where the mark is saved. Absent: this page's project decides.
+  // The viewer has edit rights in the idea's own project, where the mark is saved. Absent: the card is read-only.
   canSetUiMark?: boolean;
 }
 
@@ -602,7 +602,7 @@ export function IdeaDetailPanel({
                   <IncludesUiCard
                     includesUi={uiMark.includesUi}
                     setByType={uiMark.setByType}
-                    canEdit={idea.canSetUiMark ?? canMutate}
+                    canEdit={idea.canSetUiMark ?? false}
                     saving={isSavingUiMark}
                     onChange={handleUiMarkChange}
                   />
