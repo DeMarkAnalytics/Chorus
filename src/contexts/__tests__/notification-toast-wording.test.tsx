@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
-// The toast for a new notification reads its wording from the real language
-// files, so a type with no entry shows up here as a raw key.
+// The toast for a new notification reads its wording from the real en.json, so
+// a type with no entry shows up here as a raw key. Every language is checked in
+// src/i18n/__tests__/notification-type-wording.test.ts.
 
 import React from "react";
 import { act, render } from "@testing-library/react";
@@ -10,7 +11,7 @@ import { DashboardEventProvider } from "@/contexts/dashboard-event-context";
 import { NotificationProvider } from "@/contexts/notification-context";
 
 const toast = vi.fn();
-const state = vi.hoisted(() => ({ locale: "en", router: { push: vi.fn() } }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock("@/lib/auth-client", () => ({
   authFetch: vi.fn(async () => ({
@@ -19,32 +20,22 @@ vi.mock("@/lib/auth-client", () => ({
   })),
 }));
 vi.mock("@/hooks/use-progress-router", () => ({
-  useRouter: () => state.router,
+  useRouter: () => router,
 }));
 vi.mock("sonner", () => ({ toast: (...args: unknown[]) => toast(...args) }));
 vi.mock("next-intl", async () => {
-  const messages: Record<string, Record<string, unknown>> = {
-    en: (await import("../../../messages/en.json")).default,
-    zh: (await import("../../../messages/zh.json")).default,
-    ja: (await import("../../../messages/ja.json")).default,
-    ko: (await import("../../../messages/ko.json")).default,
-  };
+  const en = (await import("../../../messages/en.json")).default as Record<string, unknown>;
   // An unknown key comes back as the full key, as next-intl shows it on screen.
   const resolve = (fullKey: string) => {
-    let node: unknown = messages[state.locale];
+    let node: unknown = en;
     for (const part of fullKey.split(".")) {
       node = node && typeof node === "object" ? (node as Record<string, unknown>)[part] : undefined;
     }
     return typeof node === "string" ? node : fullKey;
   };
-  const translators = new Map<string, (key: string) => string>();
-  return {
-    useTranslations: (namespace: string) => {
-      const cacheKey = `${state.locale}:${namespace}`;
-      if (!translators.has(cacheKey)) translators.set(cacheKey, (key) => resolve(`${namespace}.${key}`));
-      return translators.get(cacheKey)!;
-    },
-  };
+  // One stable function, as the real hook returns: the provider's effects depend on it.
+  const t = (key: string) => resolve(`notifications.${key}`);
+  return { useTranslations: () => t };
 });
 
 class MockEventSource {
@@ -73,8 +64,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function toastDescriptionFor(locale: string, action: string): Promise<string> {
-  state.locale = locale;
+async function toastDescriptionFor(action: string): Promise<string> {
   const view = render(
     <DashboardEventProvider>
       <NotificationProvider>
@@ -102,21 +92,10 @@ async function toastDescriptionFor(locale: string, action: string): Promise<stri
 
 describe("NotificationProvider toast wording", () => {
   it.each([
-    ["en", "approval_requested", "Riker · Decision requested"],
-    ["en", "questions_requested", "Riker · Questions requested"],
-    ["en", "questions_answered", "Riker · Questions answered"],
-    ["zh", "approval_requested", "Riker · 请求你做出决定"],
-    ["zh", "questions_requested", "Riker · 收到提问"],
-    ["zh", "questions_answered", "Riker · 问题已回答"],
-    ["ja", "approval_requested", "Riker · 判断の依頼"],
-    ["ja", "questions_requested", "Riker · 質問が届きました"],
-    ["ja", "questions_answered", "Riker · 質問に回答がありました"],
-    ["ko", "approval_requested", "Riker · 결정 요청"],
-    ["ko", "questions_requested", "Riker · 질문이 요청됨"],
-    ["ko", "questions_answered", "Riker · 질문에 답변함"],
-  ])("%s %s reads as wording, not a key", async (locale, action, expected) => {
-    const description = await toastDescriptionFor(locale, action);
-    expect(description).toBe(expected);
-    expect(description).not.toContain("notifications.types");
+    ["approval_requested", "Riker · Decision requested"],
+    ["questions_requested", "Riker · Questions requested"],
+    ["questions_answered", "Riker · Questions answered"],
+  ])("%s reads as wording, not a key", async (action, expected) => {
+    expect(await toastDescriptionFor(action)).toBe(expected);
   });
 });

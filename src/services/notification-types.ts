@@ -1,9 +1,9 @@
 // src/services/notification-types.ts
 // The notification types written from activity events, and which of them never
-// reach a person. No imports: the listener and the wording test both read it.
+// reach a person. No imports: the listener's resolveNotificationType and the
+// wording test both read it.
 
-// Map (targetType:action) → notification type. The listener's
-// resolveNotificationType reads it.
+// Map (targetType:action) → notification type
 export const ACTIVITY_NOTIFICATION_TYPES: Readonly<Record<string, string>> = {
   "task:assigned": "task_assigned",
   "task:status_changed": "task_status_changed",

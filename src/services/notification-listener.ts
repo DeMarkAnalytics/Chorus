@@ -419,11 +419,11 @@ async function resolveRecipients(
       // assigned daemon agent. These are agent-only wakes: the
       // recipient list deliberately excludes the human creator (and any human),
       // so they never surface in a human's notification bell. If the Idea has
-      // no assigned agent (or the assignee is a human), return [] — there is no
-      // daemon to wake — which the chokepoint already treats as a no-op (no
-      // silent error: the activity is still recorded, there is simply no wake
-      // recipient). start_development additionally validated agent liveness at
-      // the server action, so an empty result here is a rare race, not a path.
+      // no assigned agent, return [] — there is no daemon to wake — which the
+      // chokepoint already treats as a no-op (no silent error: the activity is
+      // still recorded, there is simply no wake recipient). start_development
+      // additionally validated agent liveness at the server action, so an empty
+      // result here is a rare race, not a path.
       const verifiedIdea = await prisma.idea.findUnique({
         where: { uuid: targetUuid },
         select: { assigneeType: true, assigneeUuid: true },

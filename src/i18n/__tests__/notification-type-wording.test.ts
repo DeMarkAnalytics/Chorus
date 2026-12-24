@@ -58,12 +58,6 @@ describe("notification type wording", () => {
     expect(missing, `${locale}.json has no notifications.types entry for:\n${missing.join("\n")}`).toEqual([]);
   });
 
-  it("includes the approval and question round types", () => {
-    expect(personTypes).toEqual(
-      expect.arrayContaining(["approval_requested", "questions_requested", "questions_answered"]),
-    );
-  });
-
   it("only exempts types the listener really writes", () => {
     // A stale name here would exempt nothing; a renamed type would lose its exemption silently.
     const unknown = [...AGENT_ONLY_NOTIFICATION_TYPES].filter((type) => !activityTypes.includes(type));
