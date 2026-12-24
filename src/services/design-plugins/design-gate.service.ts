@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { createActivityInTx } from "@/services/activity.service";
-import { requireProposalInputsAccess } from "@/services/project-access.service";
+import { ProjectAccessDeniedError, ProjectNotFoundError, requireProposalInputsAccess } from "@/services/project-access.service";
 import type { ValidationIssue } from "@/services/proposal.service";
 import type { AuthContext } from "@/types/auth";
 
@@ -104,18 +104,25 @@ async function designCanBeWaived(proposal: GateProposalInputs, db: GateDb): Prom
 
 /**
  * The waiver controls the proposal page gives a caller; the waiver routes enforce the same rules. Both need a
- * person who can approve (`canEdit`: project editor) and a draft. "No design needed" also needs a design that
- * can be waived.
+ * person who can approve (`canEdit`: project editor) and a draft. "No design needed" also needs access to every
+ * input idea that still exists, as the checklist does, and a design that can be waived.
  */
 export async function designWaiverControls(
   auth: AuthContext,
   canEdit: boolean,
   project: { uuid: string; requireDesign: boolean },
-  proposal: { status: string; inputType: string; inputUuids: unknown; designWaiver: unknown },
+  proposal: { uuid: string; status: string; inputType: string; inputUuids: unknown; designWaiver: unknown },
 ): Promise<{ canWaive: boolean; canUndo: boolean }> {
   const canChange = auth.type === "user" && canEdit && proposal.status === "draft";
   const waived = !!proposal.designWaiver;
   if (!canChange || waived || !project.requireDesign) return { canWaive: false, canUndo: canChange && waived };
+  try {
+    await requireProposalInputsAccess(auth, proposal.uuid);
+  } catch (error) {
+    // No button for a person who cannot see an input idea; the page itself still opens. Anything else surfaces.
+    if (error instanceof ProjectNotFoundError || error instanceof ProjectAccessDeniedError) return { canWaive: false, canUndo: false };
+    throw error;
+  }
   const canWaive = await designCanBeWaived({ ...proposal, companyUuid: auth.companyUuid, projectUuid: project.uuid }, prisma);
   return { canWaive, canUndo: false };
 }
@@ -184,13 +191,16 @@ export async function designGateIssues(proposal: GateProposal, db: GateDb = pris
 // Also the dialog's `maxLength`. The reason is copied into the activity log.
 const WAIVER_REASON_MAX = 2000;
 
-// Callers check project editor access first, the same right as approving.
+// Callers check project editor access first, the same right as approving. Waiving also needs access to every
+// input idea that still exists: nobody says "no design needed" for an idea they cannot read. Undo does not.
 async function updateWaiver(
   auth: AuthContext,
   proposalUuid: string,
   waiver: { reason: unknown } | null,
 ): Promise<void> {
   if (auth.type !== "user") throw new ApiError("FORBIDDEN", "Only people can waive a design", 403);
+  // Before every other check, so the answer never tells whether a hidden idea includes UI.
+  if (waiver) await requireProposalInputsAccess(auth, proposalUuid);
   const change = waiver && { reason: typeof waiver.reason === "string" ? waiver.reason.trim() : "" };
   if (change && !change.reason) throw new ApiError("VALIDATION_ERROR", "A reason is required to waive the design", 422);
   if (change && change.reason.length > WAIVER_REASON_MAX) {

@@ -1541,7 +1541,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | W-IMPL | warning | Some drafts declare a kind, but none is `implementation` |
 | I1 | info | Every task draft should have priority set |
 | I2 | info | Every task draft should have storyPoints set |
-| I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING, E-DESIGN-CAPTURE and E-DESIGN-IDEA-DELETED. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver`, and only on a draft whose project requires a design and whose input ideas include UI or were deleted; otherwise it answers 400 |
+| I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING, E-DESIGN-CAPTURE and E-DESIGN-IDEA-DELETED. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver`, and only on a draft whose project requires a design and whose input ideas include UI or were deleted; otherwise it answers 400. The person must also be able to read every input idea that still exists, or it answers 404 "Idea not found"; undoing a waiver does not need that |
 | I-KIND | info | No task draft declares a kind, so implementation coverage cannot be checked |
 
 **Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE, E-DESIGN-IDEA-DELETED). The design issues carry `params` for the translated text: E-DESIGN-MISSING has the first UI idea's title in `field` and the number of other UI ideas in `params.more`; I-DESIGN-WAIVED has the person's name in `params.name`.

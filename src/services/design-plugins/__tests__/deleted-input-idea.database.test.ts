@@ -19,11 +19,14 @@ import {
   approveProposalAction, rejectProposalAction, submitProposalAction,
 } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
 import { POST as approveRoute } from "@/app/api/proposals/[uuid]/approve/route";
-import { POST as waive } from "@/app/api/proposals/[uuid]/design-waiver/route";
+import { DELETE as unwaive, POST as waive } from "@/app/api/proposals/[uuid]/design-waiver/route";
 import { GET as validateRoute } from "@/app/api/projects/[uuid]/proposals/[proposalUuid]/validate/route";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { enablePresence } from "@/mcp/tools/presence";
+import * as projectAccess from "@/services/project-access.service";
+import { getProposal } from "@/services/proposal.service";
 import { deleteIdea } from "../../idea.service";
+import { designWaiverControls } from "../design-gate.service";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "./design-database-kit";
 import { fakeProvider, resetWorld } from "./design-test-kit";
 
@@ -59,8 +62,8 @@ describe("a proposal whose input idea was deleted or is hidden", () => {
     const idea = await w.newIdea({ title: "Deleted title", includesUi: false });
     return { idea, remove: () => deleteIdea(idea) };
   };
-  const hiddenIdea = async () => {
-    const idea = await w.newIdea({ title: "Hidden title", includesUi: false });
+  const hiddenIdea = async (includesUi = false) => {
+    const idea = await w.newIdea({ title: "Hidden title", includesUi });
     await db.idea.update({ where: { uuid: idea }, data: { projectUuid: await w.newProject("elsewhere") } });
     return idea;
   };
@@ -196,6 +199,49 @@ describe("a proposal whose input idea was deleted or is hidden", () => {
       as(editor);
       expect(await approveProposalAction(proposal)).toEqual({ success: true });
       expect(await status(proposal)).toBe("approved");
+    });
+
+    it("lets nobody waive a design for an idea they cannot see, alone or beside a deleted one", async () => {
+      /** What the proposal page offers this person; the page has already checked they are a project editor. */
+      const controls = async (auth: UserAuthContext, proposal: string) => designWaiverControls(
+        as(auth), true, await db.project.findUniqueOrThrow({ where: { uuid: w.projectUuid } }), (await getProposal(w.companyUuid, proposal))!,
+      );
+      const hiddenOnly = await w.newProposal([await hiddenIdea(true)]);
+      const { idea, remove } = await deletedIdea();
+      const both = await w.newProposal([idea, await hiddenIdea(true)]);
+      const deletedOnly = await w.newProposal([idea]);
+      await remove();
+
+      for (const proposal of [hiddenOnly, both]) {
+        // The person who can see every idea gets the button; the editor who cannot gets neither button nor waiver.
+        expect(await controls(w.person, proposal)).toEqual({ canWaive: true, canUndo: false });
+        expect(await controls(editor, proposal)).toEqual({ canWaive: false, canUndo: false });
+        as(editor);
+        for (const body of [{ reason: "Copy change" }, {}]) {
+          const refusal = await callRoute(waive, { uuid: proposal }, body);
+          expect(refusal).toMatchObject({ status: 404, body: { error: { message: "Idea not found" } } });
+          expect(JSON.stringify(refusal.body)).not.toContain("Hidden title");
+        }
+        expect((await db.proposal.findUniqueOrThrow({ where: { uuid: proposal } })).designWaivedAt).toBeNull();
+        expect(await db.activity.count({ where: { targetUuid: proposal } })).toBe(0);
+
+        // Once someone who can see the idea has waived, the editor may still undo it: Undo needs no more than approving.
+        as(w.person);
+        expect((await callRoute(waive, { uuid: proposal }, { reason: "Copy change" })).status).toBe(200);
+        expect(await controls(editor, proposal)).toEqual({ canWaive: false, canUndo: true });
+        as(editor);
+        expect((await callRoute(unwaive, { uuid: proposal }, undefined, "DELETE")).status).toBe(200);
+      }
+
+      expect(await controls(editor, deletedOnly)).toEqual({ canWaive: true, canUndo: false });
+      // Only a refused access hides the button. Any other failure reaches the page instead of hiding it.
+      const project = await db.project.findUniqueOrThrow({ where: { uuid: w.projectUuid } });
+      const proposal = (await getProposal(w.companyUuid, deletedOnly))!;
+      const failure = vi.spyOn(projectAccess, "requireProposalInputsAccess").mockRejectedValueOnce(new Error("database is down"));
+      await expect(designWaiverControls(as(editor), true, project, proposal)).rejects.toThrow("database is down");
+      failure.mockRestore();
+      as(editor);
+      expect((await callRoute(waive, { uuid: deletedOnly }, { reason: "The idea was a duplicate" })).status).toBe(200);
     });
 
     it("tells an approver who cannot see another idea about the deleted one, without naming either", async () => {
