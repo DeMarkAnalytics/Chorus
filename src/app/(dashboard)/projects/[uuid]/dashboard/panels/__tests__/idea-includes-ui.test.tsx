@@ -141,6 +141,14 @@ describe("dashboard IdeaDetailPanel: Includes UI", () => {
     expect(mocks.toast.error).not.toHaveBeenCalled();
   });
 
+  it("saves the theme switch the same way: the flag alone", async () => {
+    mocks.getIdea.mockResolvedValue(ideaResponse());
+    renderPanel();
+    await card();
+    fireEvent.click(document.getElementById("container-toggle")!);
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledWith({ ideaUuid: IDEA, projectUuid: PROJECT, isContainer: true }));
+  });
+
   it("sends Not set as null", async () => {
     mocks.getIdea.mockResolvedValue(ideaResponse({ includesUi: false, includesUiSetByType: "user" }));
     renderPanel();

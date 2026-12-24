@@ -904,10 +904,12 @@ describe("MCP central project access", () => {
         fixture.rows.idea[0].elaborationStatus = "resolved";
         const { handlers, originals } = register(auth());
         for (const inputUuids of [["idea-missing"], ["idea-missing", "idea-public"]]) {
-          const proposal = setProposalInputs("idea", inputUuids);
+          // A draft again: the first submit made it pending.
+          const proposal = Object.assign(setProposalInputs("idea", inputUuids), { status: "draft" });
           const response = await handlers[name]({ proposalUuid: proposal.uuid });
           expect(JSON.stringify(response)).not.toContain("Idea not found");
           expect(JSON.stringify(response)).not.toContain("idea-missing");
+          expect(response.isError).not.toBe(true);
         }
         expect(originals[name]).toHaveBeenCalledTimes(2);
       },
