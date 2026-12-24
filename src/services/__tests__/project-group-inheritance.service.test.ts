@@ -27,6 +27,7 @@ const mockPrisma = vi.hoisted(() => ({
   user: { findFirst: vi.fn() },
   projectGroup: {
     findFirst: vi.fn<(args: Prisma.ProjectGroupFindFirstArgs) => Promise<ProjectGroup | null>>(),
+    findMany: vi.fn<(args: Prisma.ProjectGroupFindManyArgs) => Promise<ProjectGroup[]>>(),
   },
   agent: {
     findFirst: vi.fn<(args: Prisma.AgentFindFirstArgs) => Promise<Agent | null>>(),
@@ -36,6 +37,7 @@ const mockPrisma = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
+import { implicitGroupAdmin, implicitProjectAdmin } from "@/services/project-group-implicit-admin.service";
 import {
   accessibleProjectUuids,
   accessibleProjectWhere,
@@ -45,6 +47,7 @@ import {
   getProjectAccess,
   invalidateProjectAccessCache,
   privateProjectMemberUuids,
+  privateProjectMembers,
   resolveInheritedAccessLevel,
   type ProjectAccessClient,
   type ProjectAccessLevel,
@@ -152,7 +155,9 @@ beforeEach(() => {
 
   mockPrisma.project.findFirst.mockImplementation(async ({ where }) =>
     db.projects.find((row) => matchesScalars(row, where)) ?? null);
-  mockPrisma.project.findMany.mockResolvedValue([]);
+  // Only the private member lookup reads projects by a uuid list here; relation filters get no rows.
+  mockPrisma.project.findMany.mockImplementation(async ({ where }) =>
+    where && "OR" in where ? [] : db.projects.filter((row) => matchesScalars(row, where)));
   mockPrisma.projectMember.findUnique.mockImplementation(async ({ where }) => {
     const key = where.projectUuid_userUuid;
     if (!key) throw new Error("Expected the project/user unique membership key");
@@ -168,6 +173,8 @@ beforeEach(() => {
     db.inherited.filter((row) => matchesScalars(row, where)));
   mockPrisma.projectGroup.findFirst.mockImplementation(async ({ where }) =>
     db.groups.find((row) => matchesScalars(row, where)) ?? null);
+  mockPrisma.projectGroup.findMany.mockImplementation(async ({ where }) =>
+    db.groups.filter((row) => matchesScalars(row, where)));
   mockPrisma.agent.findFirst.mockImplementation(async ({ where }) =>
     db.agents.find((row) => matchesScalars(row, where)) ?? null);
   mockPrisma.agent.findMany.mockImplementation(async ({ where }) =>
@@ -552,14 +559,15 @@ describe("effective recipient and private member union", () => {
     expect(members).toHaveLength(3);
     expect(members).toEqual(expect.arrayContaining([DIRECT_USER, USER, INHERITED_USER]));
     expect(mockPrisma.projectMember.findMany).toHaveBeenCalledWith({
-      where: { projectUuid: PROJECT, companyUuid: COMPANY }, select: { userUuid: true },
+      where: { companyUuid: COMPANY, projectUuid: { in: [PROJECT] } },
+      select: { projectUuid: true, userUuid: true, role: true },
     });
     expect(mockPrisma.projectGroupMember.findMany).toHaveBeenCalledWith({
       where: {
-        companyUuid: COMPANY, groupUuid: GROUP,
+        companyUuid: COMPANY, groupUuid: { in: [GROUP] },
         role: { in: ["viewer", "editor", "admin"] },
       },
-      select: { userUuid: true },
+      select: { groupUuid: true, userUuid: true, role: true },
     });
   });
 
@@ -633,5 +641,110 @@ describe("third-party inherited access", () => {
     expect(mockPrisma.agent.findFirst).toHaveBeenCalledWith({
       where: { uuid: AGENT, companyUuid: COMPANY }, select: { ownerUuid: true },
     });
+  });
+});
+
+describe("private members of many projects in one batch", () => {
+  const FIRST = uuid(34);
+  const [GROUPED, NO_GROUP_ADMIN, UNGROUPED, UNGROUPED_ADMIN, ORPHANED, PUBLIC, FOREIGN, ORPHANED_ADMIN] =
+    [21, 22, 23, 24, 25, 26, 27, 28].map(uuid);
+  const GONE_GROUP = uuid(12);
+
+  beforeEach(() => {
+    mockPrisma.user.findFirst.mockResolvedValue({ uuid: FIRST });
+    db.groups = [groupRow(), groupRow({ id: 2, uuid: OTHER_GROUP })];
+    db.projects = [
+      projectRow({ id: 2, uuid: GROUPED }),
+      projectRow({ id: 3, uuid: NO_GROUP_ADMIN, groupUuid: OTHER_GROUP }),
+      projectRow({ id: 4, uuid: UNGROUPED, groupUuid: null }),
+      projectRow({ id: 5, uuid: UNGROUPED_ADMIN, groupUuid: null }),
+      projectRow({ id: 6, uuid: ORPHANED, groupUuid: GONE_GROUP }),
+      projectRow({ id: 7, uuid: PUBLIC, visibility: "public" }),
+      projectRow({ id: 8, uuid: FOREIGN, companyUuid: OTHER_COMPANY }),
+      projectRow({ id: 9, uuid: ORPHANED_ADMIN, groupUuid: GONE_GROUP }),
+    ];
+    db.locals = [
+      localRow("viewer", { projectUuid: GROUPED, userUuid: DIRECT_USER }),
+      localRow("editor", { projectUuid: NO_GROUP_ADMIN, userUuid: DIRECT_USER }),
+      localRow("admin", { projectUuid: UNGROUPED_ADMIN, userUuid: USER }),
+      localRow("admin", { projectUuid: ORPHANED_ADMIN, userUuid: USER }),
+      // An admin of the project itself does not stand in for the admin its live group lacks.
+      localRow("admin", { projectUuid: NO_GROUP_ADMIN, userUuid: OUTSIDER }),
+    ];
+    db.inherited = [
+      inheritedRow("admin", { userUuid: INHERITED_USER }),
+      inheritedRow("viewer", { userUuid: DIRECT_USER }),
+      inheritedRow("editor", { groupUuid: OTHER_GROUP, userUuid: USER }),
+      inheritedRow("owner", { groupUuid: OTHER_GROUP, userUuid: uuid(35) }),
+      inheritedRow("viewer", { groupUuid: GONE_GROUP, userUuid: INHERITED_USER }),
+    ];
+  });
+
+  const all = [GROUPED, NO_GROUP_ADMIN, UNGROUPED, UNGROUPED_ADMIN, ORPHANED, ORPHANED_ADMIN, PUBLIC, FOREIGN, uuid(99)];
+  const queries = () => [
+    mockPrisma.project.findMany, mockPrisma.projectMember.findMany, mockPrisma.projectGroupMember.findMany,
+    mockPrisma.projectGroup.findMany, mockPrisma.user.findFirst, mockPrisma.project.findFirst,
+    mockPrisma.projectMember.findFirst, mockPrisma.projectGroupMember.findFirst, mockPrisma.projectGroup.findFirst,
+  ].reduce((n, mock) => n + mock.mock.calls.length, 0);
+
+  it("unions direct and group members per project, with the automatic admin where one applies", async () => {
+    const members = await privateProjectMembers(COMPANY, all);
+    expect(Object.fromEntries(members)).toEqual({
+      // A live group with its own admin: no fallback.
+      [GROUPED]: [DIRECT_USER, INHERITED_USER],
+      // A live group without an admin falls back to the company's first user.
+      [NO_GROUP_ADMIN]: [DIRECT_USER, OUTSIDER, USER, FIRST],
+      // No group and no project admin: the first user again.
+      [UNGROUPED]: [FIRST],
+      [UNGROUPED_ADMIN]: [USER],
+      // A group that no longer exists still lends its member rows, and the project falls back like an ungrouped one.
+      [ORPHANED]: [INHERITED_USER, FIRST],
+      // Its own admin is enough once the group is gone.
+      [ORPHANED_ADMIN]: [USER, INHERITED_USER],
+    });
+  });
+
+  it("leaves out public, other-company and unknown projects", async () => {
+    const members = await privateProjectMembers(COMPANY, [PUBLIC, FOREIGN, uuid(99)]);
+    expect(members.size).toBe(0);
+    expect(mockPrisma.projectMember.findMany).not.toHaveBeenCalled();
+    expect((await privateProjectMembers(COMPANY, [])).size).toBe(0);
+  });
+
+  it("gives each project the same members in a batch as when it is asked for alone", async () => {
+    const members = await privateProjectMembers(COMPANY, all);
+    for (const projectUuid of all) {
+      expect(await privateProjectMemberUuids(COMPANY, projectUuid)).toEqual(members.get(projectUuid) ?? null);
+    }
+  });
+
+  it("adds the automatic admin exactly where the single-project fallbacks name one", async () => {
+    const members = await privateProjectMembers(COMPANY, all);
+    expect(members.size).toBe(6);
+    for (const [projectUuid, users] of members) {
+      const { groupUuid } = db.projects.find((project) => project.uuid === projectUuid)!;
+      const fallback = await implicitProjectAdmin(COMPANY, projectUuid)
+        ?? (groupUuid ? await implicitGroupAdmin(COMPANY, groupUuid) : null);
+      expect([projectUuid, users.includes(FIRST)]).toEqual([projectUuid, fallback === FIRST]);
+    }
+  });
+
+  it("reads the first user only when a project needs the fallback", async () => {
+    await privateProjectMembers(COMPANY, [GROUPED, UNGROUPED_ADMIN]);
+    expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
+    await privateProjectMembers(COMPANY, [UNGROUPED, ORPHANED, NO_GROUP_ADMIN]);
+    expect(mockPrisma.user.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the same number of queries for one project as for many", async () => {
+    await privateProjectMembers(COMPANY, [NO_GROUP_ADMIN]);
+    const forOne = queries();
+    expect(forOne).toBe(5);
+    vi.clearAllMocks();
+    db.projects = Array.from({ length: 200 }, (_, i) =>
+      projectRow({ id: 100 + i, uuid: uuid(1000 + i), groupUuid: i % 2 ? OTHER_GROUP : null }));
+    const members = await privateProjectMembers(COMPANY, db.projects.map((project) => project.uuid));
+    expect(members.size).toBe(200);
+    expect(queries()).toBe(forOne);
   });
 });

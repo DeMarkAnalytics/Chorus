@@ -52,7 +52,7 @@ export type PendingTab = "all" | "approvals" | "elaboration" | "execution";
 // Mirrors PENDING_TYPE_GROUPS in the service (value import would pull prisma
 // into the client bundle).
 const TAB_TYPES: Record<Exclude<PendingTab, "all">, PendingItemType[]> = {
-  approvals: ["proposal_pending", "task_to_verify"],
+  approvals: ["proposal_pending", "task_to_verify", "approval_requested"],
   elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };
@@ -65,6 +65,7 @@ const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
   task_to_verify: "bg-[#F3E5F5] text-[#7B1FA2] dark:bg-[#2A1830] dark:text-[#CE93D8]",
   elaboration_pending: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
   questions_pending: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
+  approval_requested: "bg-[#E8F5E9] text-[#2E7D32] dark:bg-[#14281a] dark:text-[#6FD19A]",
   exec_interrupted: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
   exec_failed_turn: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
   agent_offline: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",

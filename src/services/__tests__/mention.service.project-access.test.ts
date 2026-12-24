@@ -14,9 +14,9 @@ const { mockPrisma, mockGetPreferences, mockCreateBatch } = vi.hoisted(() => ({
     mention: { createMany: vi.fn() },
     user: { findFirst: vi.fn(), findMany: vi.fn() },
     agent: { findFirst: vi.fn(), findMany: vi.fn() },
-    project: { findUnique: vi.fn(), findFirst: vi.fn() },
+    project: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
     projectMember: { findFirst: vi.fn(), findMany: vi.fn() },
-    projectGroup: { findFirst: vi.fn() },
+    projectGroup: { findFirst: vi.fn(), findMany: vi.fn() },
     projectGroupMember: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
     comment: { findUnique: vi.fn() },
     task: { findFirst: vi.fn() },
@@ -83,18 +83,29 @@ function setupPrisma() {
       where.companyUuid === COMPANY && where.uuid === PROJECT
         ? { uuid: PROJECT, companyUuid: COMPANY, visibility, groupUuid } : null,
   );
+  // The private member list reads projects and groups by a uuid list.
+  mockPrisma.project.findMany.mockImplementation(
+    async ({ where }: { where: { companyUuid: string; uuid: { in: string[] } } }) =>
+      where.companyUuid === COMPANY && where.uuid.in.includes(PROJECT) ? [{ uuid: PROJECT, visibility, groupUuid }] : [],
+  );
   // Explicit Admin rows suppress the fallback, keeping outsider/revocation cases
   // about actual grants. Group fixtures represent a live group in this company.
   mockPrisma.projectGroup.findFirst.mockImplementation(
     async ({ where }: { where: { companyUuid: string; uuid: string } }) =>
       groupUuid && where.companyUuid === COMPANY && where.uuid === groupUuid ? { uuid: groupUuid } : null,
   );
+  mockPrisma.projectGroup.findMany.mockImplementation(
+    async ({ where }: { where: { companyUuid: string; uuid: { in: string[] } } }) =>
+      groupUuid && where.companyUuid === COMPANY && where.uuid.in.includes(groupUuid) ? [{ uuid: groupUuid }] : [],
+  );
   const inheritedMembers = () => groupUuid
-    ? [{ userUuid: ACTOR, role: "admin" }, ...[...groupMembers].map((userUuid) => ({ userUuid, role: "viewer" }))]
+    ? [{ groupUuid, userUuid: ACTOR, role: "admin" }, ...[...groupMembers].map((userUuid) => ({ groupUuid, userUuid, role: "viewer" }))]
     : [];
-  type GroupMemberWhere = { companyUuid: string; groupUuid: string; userUuid?: string | { in: string[] }; role?: string | { in: string[] } };
+  type GroupMemberWhere = { companyUuid: string; groupUuid: string | { in: string[] }; userUuid?: string | { in: string[] }; role?: string | { in: string[] } };
+  const inGroup = (filter: GroupMemberWhere["groupUuid"]) =>
+    groupUuid !== null && (typeof filter === "string" ? filter === groupUuid : filter.in.includes(groupUuid));
   const matchingGroupMembers = (where: GroupMemberWhere) =>
-    where.companyUuid === COMPANY && where.groupUuid === groupUuid
+    where.companyUuid === COMPANY && inGroup(where.groupUuid)
       ? inheritedMembers().filter((member) =>
           (!where.userUuid || (typeof where.userUuid === "string"
             ? member.userUuid === where.userUuid : where.userUuid.in.includes(member.userUuid)))
@@ -143,12 +154,14 @@ function setupPrisma() {
       where.companyUuid === COMPANY && where.projectUuid === PROJECT && where.role === "admin"
         ? { userUuid: ACTOR, role: "admin" } : null,
   );
-  // Serves both the company-scoped private-project member list and the
+  // Serves both the company-scoped private-project member list (projectUuid IN) and the
   // access filter's batched membership check (userUuid IN).
   mockPrisma.projectMember.findMany.mockImplementation(
-    async ({ where }: { where: { companyUuid: string; projectUuid: string; userUuid?: { in: string[] } } }) =>
-      where.companyUuid === COMPANY && where.projectUuid === PROJECT
-        ? (where.userUuid ? where.userUuid.in.filter((u) => MEMBERS.has(u)) : [...MEMBERS]).map((userUuid) => ({ userUuid }))
+    async ({ where }: { where: { companyUuid: string; projectUuid: string | { in: string[] }; userUuid?: { in: string[] } } }) =>
+      where.companyUuid === COMPANY
+        && (typeof where.projectUuid === "string" ? where.projectUuid === PROJECT : where.projectUuid.in.includes(PROJECT))
+        ? (where.userUuid ? where.userUuid.in.filter((u) => MEMBERS.has(u)) : [...MEMBERS])
+            .map((userUuid) => ({ projectUuid: PROJECT, userUuid, role: userUuid === ACTOR ? "admin" : "viewer" }))
         : [],
   );
   // Honors `uuid IN` scoping and `take`, so a non-member flood can be modelled.

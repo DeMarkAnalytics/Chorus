@@ -38,6 +38,8 @@ import { answerItemSchema, questionItemSchema, zArray } from "./schema-utils";
 import * as notificationService from "@/services/notification.service";
 import * as elaborationService from "@/services/elaboration.service";
 import * as questionRoundService from "@/services/question-round.service";
+import * as approvalRequestService from "@/services/approval-request.service";
+import { APPROVAL_LIMITS } from "@/types/approval-request";
 import { QUESTION_TARGET_TYPES, type QuestionTargetType } from "@/types/question-round";
 import * as projectGroupService from "@/services/project-group.service";
 import { listGroupMembers } from "@/services/project-group-member.service";
@@ -1073,10 +1075,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   const questionActor = { type: "agent", uuid: auth.actorUuid };
   const questionResult = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
   // Coded service errors come back as {error: {code, message}} so callers can branch on the code.
-  const questionError = (action: string, error: unknown) => ({
+  const codedError = (action: string, error: unknown) => ({
     content: [{
       type: "text" as const,
-      text: error instanceof questionRoundService.QuestionRoundError
+      text: error instanceof questionRoundService.QuestionRoundError || error instanceof approvalRequestService.ApprovalRequestError
         ? JSON.stringify({ error: { code: error.code, message: error.message } })
         : `Failed to ${action}: ${error instanceof Error ? error.message : "Unknown error"}`,
     }],
@@ -1111,7 +1113,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           actor: questionActor,
         }));
       } catch (error) {
-        return questionError("ask questions", error);
+        return codedError("ask questions", error);
       }
     }
   );
@@ -1140,7 +1142,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         });
         return questionResult(round);
       } catch (error) {
-        return questionError("answer questions", error);
+        return codedError("answer questions", error);
       }
     }
   );
@@ -1160,7 +1162,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         const state = await questionRoundService.getQuestionState({ companyUuid: auth.companyUuid, targetType, targetUuid });
         return questionResult({ targetType, targetUuid, ...state });
       } catch (error) {
-        return questionError("get questions", error);
+        return codedError("get questions", error);
       }
     }
   );
@@ -1178,7 +1180,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       try {
         return questionResult(await questionRoundService.resolveRound({ companyUuid: auth.companyUuid, roundUuid, actor: questionActor }));
       } catch (error) {
-        return questionError("resolve question round", error);
+        return codedError("resolve question round", error);
       }
     }
   );
@@ -1201,7 +1203,89 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           actorIsIdeaAdmin: auth.permissions.includes("idea:admin"),
         }));
       } catch (error) {
-        return questionError("withdraw question round", error);
+        return codedError("withdraw question round", error);
+      }
+    }
+  );
+
+  // ===== Approval Request Tools (no tool answers a request: people answer in the UI) =====
+
+  // chorus_request_approval - Ask a person for one decision
+  server.registerTool(
+    "chorus_request_approval",
+    {
+      description: "Ask a person for one decision with fixed answers on an Idea, Proposal, Task or Document. You do not have to own it. The request waits in the person's Pending list, and their answer wakes you, so end your turn after asking. Raising the same question again while it is open returns the open request (existing: true). Not for deploys, proposal approval or task verification, which have their own steps.",
+      inputSchema: z.object({
+        targetType: questionTargetSchema,
+        targetUuid: z.string().describe("Target UUID"),
+        question: z.string().describe(`The decision to make, on one line (max ${APPROVAL_LIMITS.question} characters)`),
+        options: zArray(z.object({
+          id: z.string().describe("Answer identifier on one line, returned to you with the answer"),
+          label: z.string().describe(`Button text on one line (max ${APPROVAL_LIMITS.optionLabel} characters)`),
+          description: z.string().optional().describe("What choosing this answer means"),
+        })).describe(`Allowed answers (${APPROVAL_LIMITS.optionsMin}-${APPROVAL_LIMITS.optionsMax})`),
+        recommendedOptionId: z.string().optional().describe("The answer you recommend"),
+        details: z.string().optional().describe(`Background in Markdown (max ${APPROVAL_LIMITS.details} characters)`),
+        links: zArray(z.object({
+          label: z.string().describe("Link text"),
+          url: z.string().describe("http or https URL"),
+        })).optional().describe(`Evidence links (max ${APPROVAL_LIMITS.links})`),
+        addressees: zArray(z.object({
+          type: z.literal("user").describe("Only people can answer"),
+          uuid: z.string().describe("User UUID"),
+        })).optional().describe("Who should answer. Omit to ask your owner."),
+        reference: z.string().optional().describe(`Text for your own use, returned unchanged; the message that wakes you shows it on one line (max ${APPROVAL_LIMITS.reference} characters)`),
+      }),
+    },
+    async (params) => {
+      try {
+        return questionResult(await approvalRequestService.createRequest({ ...params, companyUuid: auth.companyUuid, actor: questionActor }));
+      } catch (error) {
+        return codedError("request approval", error);
+      }
+    }
+  );
+
+  // chorus_get_approval_requests - Read the requests on a target
+  server.registerTool(
+    "chorus_get_approval_requests",
+    collectionToolConfig({
+      description: "Get the approval requests on an Idea, Proposal, Task or Document, newest first, with their status, answer and note.",
+      inputSchema: z.object({
+        targetType: questionTargetSchema,
+        targetUuid: z.string().describe("Target UUID"),
+        page: collectionPageSchema,
+        pageSize: collectionPageSizeSchema,
+      }),
+    }),
+    async ({ targetType, targetUuid, page, pageSize }) => {
+      try {
+        const target = { companyUuid: auth.companyUuid, targetType, targetUuid };
+        const [requests, total] = await Promise.all([
+          approvalRequestService.listForTarget({ ...target, skip: (page - 1) * pageSize, take: pageSize }),
+          approvalRequestService.countForTarget(target),
+        ]);
+        return { content: [{ type: "text", text: serializeAuthoritativePage("requests", requests, total, page, pageSize) }] };
+      } catch (error) {
+        return codedError("get approval requests", error);
+      }
+    }
+  );
+
+  // chorus_withdraw_approval_request - Take back an open request (asker only)
+  server.registerTool(
+    "chorus_withdraw_approval_request",
+    {
+      description: "Withdraw your own open approval request when the decision is no longer needed.",
+      inputSchema: z.object({
+        requestUuid: z.string().describe("Approval request UUID"),
+      }),
+    },
+    async ({ requestUuid }) => {
+      try {
+        return questionResult(await approvalRequestService.withdrawRequest({ companyUuid: auth.companyUuid, actor: questionActor, requestUuid }));
+      } catch (error) {
+        return codedError("withdraw approval request", error);
       }
     }
   );

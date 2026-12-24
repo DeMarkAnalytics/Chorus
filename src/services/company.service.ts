@@ -196,6 +196,8 @@ export async function deleteCompany(id: number) {
     await tx.agent.deleteMany({ where: { companyUuid } });
     // After the agents: an in-flight sample write holds FOR SHARE on its agent until it commits.
     await tx.agentPlanLimitSample.deleteMany({ where: { companyUuid } });
+    await tx.approvalRequest.deleteMany({ where: { companyUuid } });
+    await tx.externalUserNotice.deleteMany({ where: { companyUuid } });
     await tx.userCredentialToken.deleteMany({ where: { companyUuid } });
     await tx.localUserAudit.deleteMany({ where: { companyUuid } });
     await tx.user.deleteMany({ where: { companyUuid } });

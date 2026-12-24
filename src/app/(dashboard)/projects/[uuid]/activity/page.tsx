@@ -34,6 +34,9 @@ const actionConfig: Record<string, { i18nKey: string; color: string }> = {
   claimed: { i18nKey: "activity.actionClaimed", color: "text-[#7B1FA2] dark:text-[#C98FE0]" },
   at_job_ran: { i18nKey: "activity.actionAtJobRan", color: "text-green-700 dark:text-green-400" },
   at_job_missed: { i18nKey: "activity.actionAtJobMissed", color: "text-amber-700 dark:text-amber-400" },
+  approval_requested: { i18nKey: "activity.actionApprovalRequested", color: "text-amber-700 dark:text-amber-400" },
+  approval_answered: { i18nKey: "activity.actionApprovalAnswered", color: "text-green-700 dark:text-green-400" },
+  approval_withdrawn: { i18nKey: "activity.actionApprovalWithdrawn", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
   completed: { i18nKey: "activity.actionCompleted", color: "text-[#00796B] dark:text-[#4FD1C0]" },
 };
 

@@ -218,6 +218,8 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
     "viewer check in guardProposal/guardTask, then delegates to the detail-page action which enforces editor access",
   "src/app/(dashboard)/pending/actions.ts#reopenTaskFromPending":
     "viewer check in guardProposal/guardTask, then delegates to the detail-page action which enforces editor access",
+  "src/app/(dashboard)/pending/approval-request-actions.ts#answerApprovalRequestAction":
+    "answerRequest checks project access on the stored target, then addressee or workspace admin",
 };
 
 // Whole files of server actions that are not project-scoped.
