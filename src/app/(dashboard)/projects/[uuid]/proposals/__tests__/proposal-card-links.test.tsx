@@ -35,10 +35,11 @@ it("opens the proposal from its title and the linked page from its description",
   fireEvent.click(screen.getByRole("link", { name: "the task" }));
   fireEvent.click(screen.getByRole("link", { name: "A proposal" }));
   expect(linkPush.mock.calls).toEqual([["/projects/x/tasks?panel=t1"], ["/projects/x/proposals/p1"]]);
-  // The title's link reaches over the badge, which sits on the card's top edge and outside the link.
+  // The badge sits on the card's top edge, outside the link: it lets the click through to the link behind it.
   const present = screen.getByText("Riker").closest("[data-agent-present]");
   const title = screen.getByRole("link", { name: "A proposal" });
   expect(present).toContainElement(title);
-  expect(title).toHaveClass("after:z-10", "in-data-agent-present:after:-top-2.5");
+  expect(screen.getByText("Riker").closest(".pointer-events-none")).not.toBeNull();
+  expect(title).toHaveClass("after:inset-0", "in-data-agent-present:after:-top-2.5");
   expect(title.closest(".relative")).toBe(present);
 });
