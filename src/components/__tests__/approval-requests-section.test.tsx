@@ -290,6 +290,31 @@ describe("ApprovalRequestsSection", () => {
     expect(mocks.getApprovalRequestsAction).toHaveBeenCalledTimes(3);
   });
 
+  it("stops showing the requests when the item is gone or no longer the viewer's to open", async () => {
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request(), answered()));
+    render(<Section />);
+    await section();
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce({ success: false, code: "NOT_FOUND", error: "Item not found" });
+    await act(async () => mocks.onEntityEvent?.());
+    expect(screen.queryByTestId("approval-requests-section")).toBeNull();
+    expect(screen.queryByText("Merge it now?")).toBeNull();
+  });
+
+  it("ignores an older reply that lands after a newer one for the same item", async () => {
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
+    render(<Section />);
+    await section();
+    // Two reloads overlap; the first one to start still sees the request open and finishes last.
+    let finishOld: (value: unknown) => void = () => {};
+    mocks.getApprovalRequestsAction.mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }));
+    await act(async () => mocks.onEntityEvent?.());
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(answered({ uuid: "req-open", question: "Merge it now?" })));
+    await act(async () => mocks.onEntityEvent?.());
+    expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["answered"]);
+    await act(async () => finishOld(loaded(request())));
+    expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["answered"]);
+  });
+
   it("never shows the previous item's requests after moving to another item", async () => {
     mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
     const view = render(<Section />);

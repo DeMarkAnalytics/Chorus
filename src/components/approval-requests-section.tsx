@@ -60,8 +60,6 @@ export function ApprovalRequestsSection({
   // Tagged with its target, so a soft navigation never shows the previous item's requests.
   const [loaded, setLoaded] = useState<{ target: string; requests: ApprovalRequestForViewer[] } | null>(null);
   const requests = loaded?.target === target ? loaded.requests : null;
-  const current = useRef(target);
-  current.current = target;
   const [showAllPast, setShowAllPast] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   // The answer being confirmed. It holds its own copy of the request, so the confirmation stays
@@ -72,13 +70,21 @@ export function ApprovalRequestsSection({
     option: ApprovalOption;
   } | null>(null);
 
+  // Only the newest load may set the list: a reply for the item the person has left, or an
+  // older reply for this one, is dropped.
+  const loads = useRef(0);
   const load = useCallback(async () => {
-    const asked = target;
+    const mine = ++loads.current;
     const result = await getApprovalRequestsAction(targetType, targetUuid).catch(() => null);
-    // A failed reload keeps what is shown; the next live update tries again.
-    if (current.current !== asked || !result?.success) return;
-    setLoaded({ target: asked, requests: result.data });
-    setNow(Date.now());
+    if (mine !== loads.current) return;
+    if (result?.success) {
+      setLoaded({ target, requests: result.data });
+      setNow(Date.now());
+    } else if (result?.code === "NOT_FOUND") {
+      // The item is gone, or no longer this person's to open: stop showing its requests.
+      setLoaded({ target, requests: [] });
+    }
+    // Any other failed reload keeps what is shown; the next live update tries again.
   }, [target, targetType, targetUuid]);
 
   useEffect(() => {

@@ -699,6 +699,20 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       expect(await list(owner, "document")).toEqual([]);
     });
 
+    it("answers NOT_FOUND for a missing item and for one in a project the viewer cannot see, with or without requests", async () => {
+      const notFound = { code: "NOT_FOUND", message: "Item not found" };
+      await expect(svc.listForViewer({ ...owner }, { targetType: "task", targetUuid: randomUUID() })).rejects.toMatchObject(notFound);
+
+      // The item moves to a project the viewer is not in: first without requests, then with one.
+      const other = (await db.project.create({ data: { companyUuid, name: "Elsewhere", visibility: "private" } })).uuid;
+      await db.idea.update({ where: { uuid: targets.idea }, data: { projectUuid: other } });
+      await expect(list(viewer, "idea")).rejects.toMatchObject(notFound);
+      await raise();
+      expect(await list(viewer)).toHaveLength(1);
+      await db.task.update({ where: { uuid: targets.task }, data: { projectUuid: other } });
+      await expect(list(viewer)).rejects.toMatchObject(notFound);
+    });
+
     it("lets an addressee and a workspace admin answer, and nobody else", async () => {
       await raise(address(owner, viewer));
       for (const [who, expected] of [[owner, true], [viewer, true], [admin, true], [member, false], [asker, false], [otherAgent, false]] as const) {

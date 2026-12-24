@@ -81,6 +81,12 @@ describe("getApprovalRequestsAction", () => {
     expect(listForViewer).not.toHaveBeenCalled();
   });
 
+  it("gives that same answer when the service finds the item hidden on its own read", async () => {
+    // The item moved to a project the caller cannot see after the first check passed.
+    listForViewer.mockRejectedValue(new ApprovalRequestError("NOT_FOUND", "Item not found"));
+    expect(await getApprovalRequestsAction("task", "t1")).toEqual({ success: false, code: "NOT_FOUND", error: "Item not found" });
+  });
+
   it("returns FAILED without details when the list cannot be read", async () => {
     listForViewer.mockRejectedValue(new Error("secret"));
     expect(await getApprovalRequestsAction("idea", "i1")).toEqual({ success: false, code: "FAILED", error: "Failed to load the requests" });

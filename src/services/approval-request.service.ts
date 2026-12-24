@@ -264,32 +264,35 @@ export const VIEWER_LIST_MAX = 100;
 
 /**
  * The requests on one item for its page, newest first, with what this viewer may do.
- * The caller checks that the viewer can open the item.
+ * NOT_FOUND when the item is missing or in a project the viewer cannot see. That is decided on
+ * the read of the item made here, so an item moved to a hidden project after the caller's own
+ * access check does not show its requests.
  */
 export async function listForViewer(
   auth: AuthContext,
   { targetType, targetUuid }: Omit<TargetFilter, "companyUuid">,
 ): Promise<ApprovalRequestForViewer[]> {
   const { companyUuid } = auth;
-  const requests = await prisma.approvalRequest.findMany({
-    where: { companyUuid, targetType, targetUuid }, orderBy: { id: "desc" }, take: VIEWER_LIST_MAX,
-  });
+  const [target, requests] = await Promise.all([
+    visibleTarget(auth, { targetType, targetUuid }),
+    prisma.approvalRequest.findMany({
+      where: { companyUuid, targetType, targetUuid }, orderBy: { id: "desc" }, take: VIEWER_LIST_MAX,
+    }),
+  ]);
+  if (!target) throw new ApprovalRequestError("NOT_FOUND", "Item not found");
   if (requests.length === 0) return [];
   const people = (r: ApprovalRequest) => rows<ApprovalAddressee>(r.addressees);
-  const [target, names] = await Promise.all([
-    loadTarget(companyUuid, { targetType, targetUuid }),
-    batchResolveActorIdentities(companyUuid, requests.flatMap((r) => [
-      ...viewActors(r),
-      ...people(r).map((a) => ({ type: "user", uuid: a.uuid })),
-    ])),
-  ]);
+  const names = await batchResolveActorIdentities(companyUuid, requests.flatMap((r) => [
+    ...viewActors(r),
+    ...people(r).map((a) => ({ type: "user", uuid: a.uuid })),
+  ]));
   return requests.map((r) => {
     const view = toView(r, target, names);
     return {
       ...view,
       canAnswer: auth.type === "user" && view.status === "open" && !view.unavailable && isAnswerer(auth, r.addressees),
       addresseeNames: people(r).flatMap((a) => names.get(`user:${a.uuid}`)?.name ?? []),
-      unavailableReason: target?.unavailable ?? null,
+      unavailableReason: target.unavailable,
     };
   });
 }

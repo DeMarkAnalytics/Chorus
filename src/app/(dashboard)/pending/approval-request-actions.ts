@@ -59,6 +59,8 @@ export async function getApprovalRequestsAction(
   try {
     return { success: true, data: await listForViewer(auth, { targetType, targetUuid }) };
   } catch (error) {
+    // The service checks again on its own read of the item: it may have moved since the check above.
+    if (error instanceof ApprovalRequestError) return { success: false, code: error.code, error: error.message };
     logger.error({ err: error, targetType, targetUuid }, "Failed to load approval requests");
     return { success: false, code: "FAILED", error: "Failed to load the requests" };
   }
