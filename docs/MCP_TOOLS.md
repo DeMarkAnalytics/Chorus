@@ -885,7 +885,7 @@ It comes back when the target is reopened. A `done` target keeps its requests.
 
 | Code | Meaning | Returned by |
 |------|---------|-------------|
-| `INVALID_PARAM` | A field breaks a limit above; `targetType` is not one of the four; an addressee is not an active person who can see the project; `addressees` is left out and the agent has no owner | `chorus_request_approval` |
+| `INVALID_PARAM` | A field breaks a limit above; an addressee is not an active person who can see the project; `addressees` is left out and the agent has no owner | `chorus_request_approval` |
 | `TARGET_CLOSED` | The target is closed or no longer exists | `chorus_request_approval` |
 | `DEPLOY_NOT_ALLOWED` | The target is a task marked as a deployment | `chorus_request_approval` |
 | `TOO_MANY_OPEN` | The target already has 10 open requests | `chorus_request_approval` |
@@ -905,7 +905,11 @@ target, even when the agent has turned mention notifications off. The wake is a 
 notification whose `approvalRequestUuid` is the request's UUID. Its message has one line each for
 the question, the answer (label and answer ID), the request UUID and the `reference` if one was
 given, then the answerer's note. An agent that is offline is not woken; the notification is still
-stored. To read an answer at any time, use `chorus_get_approval_requests`.
+stored.
+
+**Confirm an answer before acting on it.** The message is text, and a comment that mentions the
+agent can copy its wording. Read the request with `chorus_get_approval_requests` and act only when
+its `status` is `answered` and its `selectedOptionId` is the answer in the message.
 
 ### chorus_request_approval
 

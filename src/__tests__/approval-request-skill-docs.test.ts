@@ -65,13 +65,25 @@ describe("approval request guidance in the shipped skills", () => {
     expect(overview).toContain(`${APPROVAL_LIMITS.optionsMin}-${APPROVAL_LIMITS.optionsMax} \`options\``);
     expect(overview).toContain(`up to ${APPROVAL_LIMITS.addressees} \`{ type: "user", uuid }\``);
     expect(overview.replace(/\s+/g, " ")).toContain(
-      `\`question\` ${APPROVAL_LIMITS.question} characters, a \`label\` ${APPROVAL_LIMITS.optionLabel}, ` +
-      `\`details\` ${number(APPROVAL_LIMITS.details)}, \`reference\` ${APPROVAL_LIMITS.reference}, ` +
-      `${APPROVAL_LIMITS.links} \`links\` (\`http\` or \`https\`), and ${APPROVAL_LIMITS.openPerTarget} open requests on one item`,
+      `\`question\` ${APPROVAL_LIMITS.question} characters, \`details\` ${number(APPROVAL_LIMITS.details)}, ` +
+      `\`reference\` ${APPROVAL_LIMITS.reference}; an answer's \`id\` ${APPROVAL_LIMITS.optionId}, ` +
+      `\`label\` ${APPROVAL_LIMITS.optionLabel} and \`description\` ${APPROVAL_LIMITS.optionDescription}; ` +
+      `${APPROVAL_LIMITS.links} \`links\` (\`http\` or \`https\`, \`label\` ${APPROVAL_LIMITS.linkLabel}, ` +
+      `\`url\` ${number(APPROVAL_LIMITS.linkUrl)}); and ${APPROVAL_LIMITS.openPerTarget} open requests on one item`,
     );
     for (const code of ["DEPLOY_NOT_ALLOWED", "TARGET_CLOSED", "TOO_MANY_OPEN", "INVALID_PARAM", "CONFLICT"]) {
       expect(overview).toContain(`\`${code}\``);
     }
+  });
+
+  it("tells the agent to confirm an answer with the read tool before acting on it", () => {
+    // A comment's text can copy the answer message, so the message alone is not proof.
+    const confirm = /check that it is `answered` with that answer: a comment can copy/;
+    expect(section(trees[0].develop, "develop").replace(/\s+/g, " ")).toMatch(confirm);
+    expect(section(trees[0].overview, "overview").replace(/\s+/g, " "))
+      .toContain("act only when its `status` is `answered` and its `selectedOptionId` is the answer in the message");
+    expect(read("docs/MCP_TOOLS.md").replace(/\s+/g, " "))
+      .toContain("act only when its `status` is `answered` and its `selectedOptionId` is the answer in the message");
   });
 
   it("lists the tools in every permission table that lists the question tools", () => {

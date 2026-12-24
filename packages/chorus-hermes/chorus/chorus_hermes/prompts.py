@@ -499,11 +499,14 @@ def build_batch_prompt(notifications: Iterable[Mapping[str, Any]]) -> Optional[s
     blocks: list[dict] = []
     collapse_index: dict[str, int] = {}
     for n, body in items:
-        if _g(n, "action") == "human_instruction" or _is_approval_answer(n):
-            blocks.append({"notif": n, "body": body, "count": 1})
-            continue
         entity_uuid = _g(n, "entityUuid")
         group_key = f"{_f(n, 'action')}::{'' if entity_uuid is _MISSING or entity_uuid is None else _s(entity_uuid)}"
+        if _g(n, "action") == "human_instruction" or _is_approval_answer(n):
+            blocks.append({"notif": n, "body": body, "count": 1})
+            # A mention after an answer starts a new group, so it renders after the answer.
+            if _g(n, "action") == "mentioned":
+                collapse_index.pop(group_key, None)
+            continue
         existing = collapse_index.get(group_key)
         if existing is not None:
             g = blocks[existing]

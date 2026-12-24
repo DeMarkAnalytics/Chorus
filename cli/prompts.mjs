@@ -242,7 +242,9 @@ export function buildPrompt(n) {
  *    request was raised on, so a later comment mention or a second answer on that item would
  *    hide it behind "showing the newest". An agent that never sees the answer has no reason to
  *    look it up, so each answer (`isApprovalAnswer`) renders its full body as its own block,
- *    in arrival order. Ordinary mentions on the same item still collapse among themselves.
+ *    in arrival order. It also ends the item's mention group: a comment that came after the
+ *    answer may change the decision, so it must not render before it. Mentions before the
+ *    answer collapse among themselves, and so do the mentions after it.
  *  - Events whose body is null (empty `human_instruction`, non-wake action) are omitted; a
  *    batch with no renderable event returns null (the router then spawns nothing).
  *
@@ -270,11 +272,13 @@ export function buildBatchPrompt(notifications) {
   const blocks = [];
   const collapseIndex = new Map(); // "action::entityUuid" -> index into `blocks`
   for (const { n, body } of items) {
+    const groupKey = `${n.action}::${n.entityUuid ?? ""}`;
     if (n.action === "human_instruction" || isApprovalAnswer(n)) {
       blocks.push({ notif: n, body, count: 1 });
+      // A mention after an answer starts a new group, so it renders after the answer.
+      if (n.action === "mentioned") collapseIndex.delete(groupKey);
       continue;
     }
-    const groupKey = `${n.action}::${n.entityUuid ?? ""}`;
     const existing = collapseIndex.get(groupKey);
     if (existing != null) {
       const g = blocks[existing];

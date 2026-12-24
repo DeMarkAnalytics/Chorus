@@ -343,17 +343,31 @@ describe("buildBatchPrompt — an approval answer is NEVER collapsed", () => {
     expect(p).not.toContain("showing the newest");
   });
 
-  it("keeps grouping the ordinary mentions around an answer", () => {
-    const p = buildBatchPrompt([comment("m1", "OLDERCOMMENTTEXT"), answer("a1", "req-1", "THEANSWERTEXT"), comment("m2", "NEWERCOMMENTTEXT")]);
+  it("shows a comment that came after the answer after it, and groups mentions only on each side", () => {
+    // A later comment may change the decision, so it must not be read before the answer.
+    const p = buildBatchPrompt([
+      comment("m1", "FIRSTCOMMENTTEXT"), comment("m2", "SECONDCOMMENTTEXT"),
+      answer("a1", "req-1", "THEANSWERTEXT"),
+      comment("m3", "THIRDCOMMENTTEXT"), comment("m4", "FOURTHCOMMENTTEXT"),
+    ]);
 
-    // The two comments share one block at the first comment's slot; the answer has its own.
+    expect(occurrences(p, "### Event ")).toBe(3);
+    expect(occurrences(p, "(2 mentioned events on this task arrived — showing the newest")).toBe(2);
+    expect(p).not.toContain("FIRSTCOMMENTTEXT");
+    expect(p).not.toContain("THIRDCOMMENTTEXT");
+    expect(p.indexOf("SECONDCOMMENTTEXT")).toBeLessThan(p.indexOf("Answer: THEANSWERTEXT"));
+    expect(p.indexOf("Answer: THEANSWERTEXT")).toBeLessThan(p.indexOf("FOURTHCOMMENTTEXT"));
+    expect(p).toContain("You have 5 queued Chorus events");
+  });
+
+  it("an answer on one item leaves the mention group of another item alone", () => {
+    const other = (uuid, text) => mk({ ...item, entityUuid: "task-B", uuid, message: text });
+    const p = buildBatchPrompt([other("o1", "OLDEROTHERTEXT"), answer("a1", "req-1", "THEANSWERTEXT"), other("o2", "NEWEROTHERTEXT")]);
+
     expect(occurrences(p, "### Event ")).toBe(2);
-    expect(p).toContain("(2 mentioned events on this task arrived — showing the newest");
-    expect(p).toContain("NEWERCOMMENTTEXT");
-    expect(p).not.toContain("OLDERCOMMENTTEXT");
-    expect(p).toContain("Answer: THEANSWERTEXT");
-    expect(p.indexOf("NEWERCOMMENTTEXT")).toBeLessThan(p.indexOf("THEANSWERTEXT"));
-    expect(p).toContain("You have 3 queued Chorus events");
+    expect(p).toContain("### Event 1 — mentioned on task task-B");
+    expect(p).toContain("NEWEROTHERTEXT");
+    expect(p).not.toContain("OLDEROTHERTEXT");
   });
 
   it("gives exactly the same prompt as before for batches without an approval answer", () => {
