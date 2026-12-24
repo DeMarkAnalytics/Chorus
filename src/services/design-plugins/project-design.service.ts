@@ -81,8 +81,9 @@ export async function resolveProjectDesignUpdate(
   if (requireDesign !== undefined && typeof requireDesign !== "boolean") {
     throw new ApiError("VALIDATION_ERROR", "requireDesign must be a boolean", 422);
   }
-  if (designerAgentUuid !== undefined && designerAgentUuid !== null && typeof designerAgentUuid !== "string") {
-    throw new ApiError("VALIDATION_ERROR", "designerAgentUuid must be a string or null", 422);
+  // An empty string would skip the designer check below and be stored; null is the way to clear the designer.
+  if (designerAgentUuid !== undefined && designerAgentUuid !== null && (typeof designerAgentUuid !== "string" || !designerAgentUuid)) {
+    throw new ApiError("VALIDATION_ERROR", "designerAgentUuid must be an agent UUID or null", 422);
   }
 
   const current = await getProjectDesignSettings(auth.companyUuid, projectUuid);

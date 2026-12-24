@@ -530,6 +530,8 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       expect((await listDesignerCandidates(w.companyUuid)).map((agent) => agent.uuid)).toEqual(able.map((agent) => agent.actorUuid));
       for (const { actorUuid } of able) expect((await patch(w.person, { designerAgentUuid: actorUuid })).status).toBe(200);
       for (const { actorUuid } of [...unable, foreign]) expect((await patch(w.person, { designerAgentUuid: actorUuid })).status).toBe(422);
+      // Not a UUID at all: an empty string must not be stored in place of null.
+      for (const designerAgentUuid of ["", " ", 5]) expect((await patch(w.person, { designerAgentUuid })).status, JSON.stringify(designerAgentUuid)).toBe(422);
       expect((await stored()).designerAgentUuid).toBe(able[1].actorUuid);
     });
 
