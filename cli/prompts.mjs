@@ -266,9 +266,9 @@ export function buildBatchPrompt(notifications) {
   // batch that reduced to one renderable event after null-body events were dropped.
   if (items.length === 1) return buildPrompt(items[0].n);
 
-  // Group into ordered blocks. Collapsible actions merge by (action, entityUuid) at their
-  // first-seen slot; human_instruction and approval answers are exempt and always get their
-  // own block.
+  // Group into ordered blocks. Collapsible actions merge by (action, entityUuid) at the
+  // group's first-seen slot; human_instruction and approval answers are exempt and always get
+  // their own block, and an answer ends the mention group of its item.
   const blocks = [];
   const collapseIndex = new Map(); // "action::entityUuid" -> index into `blocks`
   for (const { n, body } of items) {
