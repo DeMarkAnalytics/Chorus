@@ -266,6 +266,23 @@ describe("secrets", () => {
     expect(await field(await get(), "appToken")).toEqual(expect.objectContaining({ isSet: true, source: "env" }));
   });
 
+  it("refuses to clear a token that Slack still needs, with or without the key, and clears it once Slack is turned off in the same save", async () => {
+    await put({ enabled: true, adminUserId: "UADMIN1", botToken: BOT, appToken: APP });
+    const before = stored();
+    for (const key of [KEY, undefined]) {
+      vi.stubEnv("CHORUS_SECRETS_KEY", key);
+      const res = await put({ botToken: null });
+      expect(res.status).toBe(422);
+      expect((await res.json()).error.details.problems).toEqual({ botToken: { code: "slack.required" } });
+      expect(stored()).toBe(before);
+    }
+    expect(await field(await get(), "botToken")).toEqual(expect.objectContaining({ isSet: true, source: "stored" }));
+
+    expect((await put({ enabled: false, botToken: null })).status).toBe(200);
+    expect(Object.keys(mocks.rows.get("slack")!.secrets as object)).toEqual(["appToken"]);
+    expect(await field(await get(), "botToken")).toEqual(expect.objectContaining({ isSet: false, source: "default" }));
+  });
+
   it("rejects a secret with the wrong shape without echoing it", async () => {
     const res = await put({ botToken: "not-a-token" });
     expect(res.status).toBe(422);
