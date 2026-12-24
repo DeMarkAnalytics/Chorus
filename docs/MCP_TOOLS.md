@@ -1977,12 +1977,12 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 **Description**: Update a task — edit fields, manage dependencies, or change status.
 
-> **Public tool** — not permission-gated. Available to every agent. Field edits and dependency edits require no special permission; status transitions are still gated at the handler level to the task's assignee.
+> **Public tool** — not permission-gated. Available to every agent. Task edits require `task:write`. Only the assignee can change status.
 
 Three distinct edit modes can be combined in a single call:
 
 - **Field editing** (any agent): `title`, `description`, `priority`, `storyPoints`, `ideaUuid`, `addDependsOn`, `removeDependsOn`.
-- **Acceptance criteria editing** (any agent): `acceptanceCriteriaItems` — **replaces** the task's acceptance criteria with the provided non-empty set. Omit it to leave criteria untouched.
+- **Acceptance criteria editing**: `acceptanceCriteriaItems` replaces the list with the provided non-empty set. From `in_progress` onward, agents without `task:admin` must include every existing required criterion with the same text and required flag. This also applies to edits submitted with the transition into `in_progress`. People and agents with `task:admin` can change required criteria. Omit the field to keep the current list.
 - **Status update** (assignee only): `status` (`in_progress` requires all dependencies resolved; `to_verify` submits for human verification).
 
 **Input**:
@@ -2003,7 +2003,7 @@ Three distinct edit modes can be combined in a single call:
 
 **Behavior**:
 - The fields, the status and the acceptance criteria of one call are saved together. If any of them is refused, none is saved, no dependency is changed and no activity is logged.
-- When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. Refused if the task's status changes while the call runs. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
+- When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. Refused if the task's status changes while the call runs. The activity log records the prior list. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
 - When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 - `addDependsOn` / `removeDependsOn` accept arrays — multiple dependency edits are applied in a single call. Each entry is validated independently (same-project check, self-dependency check, DFS cycle detection); per-entry failures surface in the `warnings` array of the response without rolling back successful edits.
 - **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. A blocker in a project you can't access is listed without details. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.

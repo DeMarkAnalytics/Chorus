@@ -35,6 +35,8 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   let db: PrismaClient;
   let world: World;
   let admin: AgentAuthContext;
+  let developer: AgentAuthContext;
+  let taskAdmin: AgentAuthContext;
   let task: string;
   let criterion: string;
 
@@ -43,6 +45,8 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     world = await createWorld(db);
     admin = await adminAgent(world);
+    taskAdmin = await world.newAgent("Task admin", ["developer_agent"], ["task:admin"]);
+    developer = await world.newAgent("Developer", ["developer_agent"]);
     state.auth = world.person;
   });
   afterAll(async () => {
@@ -93,6 +97,88 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   const failCriterion = () => markCriteriaAction(task, [{ uuid: criterion, status: "failed" }]);
   const verify = () => verifyTaskAction(task);
   const replaceCriteria = (criteria: { description: string }[]) => updateTask(task, {}, undefined, "to_verify", { criteria });
+
+  const editCriteria = (actor: AgentAuthContext, items: { description: string; required?: boolean }[], fields = {}) =>
+    mcpTools((server) => registerPublicTools(server, actor)).call("chorus_update_task", {
+      taskUuid: task, acceptanceCriteriaItems: items, ...fields,
+    });
+
+  const assignToDeveloper = (status: string) => db.task.update({
+    where: { uuid: task }, data: { status, assigneeType: "agent", assigneeUuid: developer.actorUuid },
+  });
+
+  const criteriaHistory = () => db.activity.findMany({
+    where: { targetUuid: task, action: "acceptance_criteria_replaced" },
+    select: { actorType: true, actorUuid: true, value: true },
+  });
+
+  it.each([
+    ["omitted", [{ description: "notes", required: false }]],
+    ["reworded", [{ description: "works sometimes" }]],
+    ["optional", [{ description: "works", required: false }]],
+  ])("refuses an update with a required criterion %s", async (_label, criteria) => {
+    await assignToDeveloper("in_progress");
+    expect(await editCriteria(developer, criteria, { title: "New title", status: "to_verify" }))
+      .toMatchObject({ isError: true, text: expect.stringContaining("Keep every existing required") });
+    expect(await db.task.findUniqueOrThrow({ where: { uuid: task } }))
+      .toMatchObject({ title: "Task", status: "in_progress" });
+    expect(await db.acceptanceCriterion.findUniqueOrThrow({ where: { uuid: criterion } }))
+      .toMatchObject({ description: "works", required: true, status: "passed" });
+    expect(await db.activity.count({ where: { targetUuid: task } })).toBe(0);
+  });
+
+  it("preserves duplicate required criteria and records the prior list on replacement", async () => {
+    await assignToDeveloper("in_progress");
+    await db.acceptanceCriterion.create({ data: { taskUuid: task, description: " works ", required: true, sortOrder: 1 } });
+    const replacement = [{ description: "works" }, { description: "notes", required: false }];
+    expect(await editCriteria(developer, replacement)).toMatchObject({ isError: true });
+    expect(await criteriaHistory()).toEqual([]);
+
+    expect(await editCriteria(developer, [...replacement, { description: "works" }]))
+      .toMatchObject({ isError: false });
+    expect(await criteriaHistory()).toEqual([{
+      actorType: "agent", actorUuid: developer.actorUuid,
+      value: { previousCriteria: [{ description: "works", required: true }, { description: " works ", required: true }] },
+    }]);
+    expect(await db.acceptanceCriterion.findMany({
+      where: { taskUuid: task }, select: { description: true, required: true },
+    })).toEqual(expect.arrayContaining([
+      { description: "works", required: true }, { description: " works ", required: true }, { description: "notes", required: false },
+    ]));
+  });
+
+  it("permits pre-start edits and preserves the criteria when the edit starts work", async () => {
+    await assignToDeveloper("assigned");
+    expect(await editCriteria(developer, [{ description: "new" }], { status: "in_progress" }))
+      .toMatchObject({ isError: true });
+    expect(await stored()).toEqual({ status: "assigned", criteria: ["passed"] });
+    expect(await editCriteria(developer, [{ description: "new" }])).toMatchObject({ isError: false });
+  });
+
+  it("permits a human and an agent with a custom task:admin grant to edit after work starts", async () => {
+    expect(await editCriteria(taskAdmin, [{ description: "admin change" }])).toMatchObject({ isError: false });
+    expect(await updateTaskFieldsAction({
+      taskUuid: task, projectUuid: world.projectUuid, title: "Task",
+      acceptanceCriteriaItems: [{ description: "human change" }],
+    })).toMatchObject({ success: true });
+    expect(await criteriaHistory()).toEqual(expect.arrayContaining([
+      { actorType: "agent", actorUuid: taskAdmin.actorUuid, value: { previousCriteria: [{ description: "works", required: true }] } },
+      { actorType: "user", actorUuid: world.person.actorUuid, value: { previousCriteria: [{ description: "admin change", required: true }] } },
+    ]));
+  });
+
+  it("uses the committed status when work starts concurrently with a criteria edit", async () => {
+    await assignToDeveloper("assigned");
+    const [started, refused] = await overlap("Activity",
+      () => updateTask(task, { status: "in_progress" }, undefined, "assigned"),
+      () => updateTask(task, { title: "New title" }, {
+        actorType: "agent", actorUuid: developer.actorUuid, auth: developer,
+      }, undefined, { criteria: [{ description: "new" }] }));
+    expect(started).toMatchObject({ value: { status: "in_progress" } });
+    expect(refused).toMatchObject({ error: { code: "FORBIDDEN" } });
+    expect(await stored()).toEqual({ status: "in_progress", criteria: ["passed"] });
+    expect(await criteriaHistory()).toEqual([]);
+  });
 
   it.each([
     ["the task panel", verify],

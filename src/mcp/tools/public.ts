@@ -1651,7 +1651,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     "chorus_update_task",
     {
       description:
-        "Update a task: edit fields (title, description, priority, storyPoints, isDeploy), manage dependencies, replace acceptance criteria, or change status. Field/AC/dependency edits are open to any role; status changes are assignee-only.",
+        "Edit task fields, dependencies, or acceptance criteria, or change status as the assignee. Once work starts, agents without task:admin must preserve every required criterion.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
         status: z.enum(["in_progress", "to_verify"]).optional().describe("New status (assignee only). `in_progress` requires all dependencies resolved; `to_verify` submits for verification."),
@@ -1664,7 +1664,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         acceptanceCriteriaItems: zArray(z.object({
           description: z.string().describe(`Criterion description (at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters, unless it repeats a longer description the task already has)`),
           required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
-        }), MAX_CRITERIA_PER_WRITE).optional().describe("Replace the task's acceptance criteria with this non-empty set. Omit to leave AC unchanged; cannot be used to clear AC (empty/all-blank is rejected). Replacing discards any prior dev/admin verification marks on the old criteria."),
+        }), MAX_CRITERIA_PER_WRITE).optional().describe("Replace the task's acceptance criteria with this non-empty set. Omit to leave AC unchanged; cannot be used to clear AC (empty/all-blank is rejected). Starting with in_progress, agents without task:admin must retain every required criterion with the same description and required flag. Replacing discards any prior dev/admin verification marks on the old criteria."),
         addDependsOn: zArray(z.string()).optional().describe("Task UUIDs to add as dependencies (incremental)"),
         removeDependsOn: zArray(z.string()).optional().describe("Task UUIDs to remove from dependencies (incremental)"),
         ideaUuid: z.string().nullable().optional().describe("Quick Tasks only: link to an Idea (same project, not a theme); null clears the link"),
@@ -1708,16 +1708,6 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             content: [{ type: "text", text: `Invalid status transition: ${task.status} -> ${status}` }],
             isError: true,
           };
-        }
-      }
-
-      // Resolve session info
-      let sessionName: string | undefined;
-      if (sessionUuid) {
-        const session = await sessionService.getSession(auth.companyUuid, sessionUuid);
-        if (session && session.agentUuid === auth.actorUuid) {
-          sessionName = session.name;
-          await sessionService.heartbeatSession(auth.companyUuid, sessionUuid);
         }
       }
 
@@ -1773,6 +1763,16 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             return { content: [{ type: "text", text: error.message }], isError: true };
           }
           throw error;
+        }
+      }
+
+      // Resolve session info
+      let sessionName: string | undefined;
+      if (sessionUuid) {
+        const session = await sessionService.getSession(auth.companyUuid, sessionUuid);
+        if (session && session.agentUuid === auth.actorUuid) {
+          sessionName = session.name;
+          await sessionService.heartbeatSession(auth.companyUuid, sessionUuid);
         }
       }
 
