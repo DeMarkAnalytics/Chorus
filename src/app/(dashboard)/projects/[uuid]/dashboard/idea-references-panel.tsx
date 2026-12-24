@@ -1,14 +1,6 @@
 "use client";
 
-// Read-only references content for an idea-tracker row (Thread B). Purely
-// presentational: IdeaCard (which hosts the Collapsible and stays mounted
-// across toggles) owns the lazy fetch and passes the result down. Rendered
-// inside a <CollapsibleContent> below the row, it shows each reference
-// READ-ONLY (type badge + title link + notes). No add/edit/delete
-// here — that CRUD lives on the idea detail panel's ReferencesSection.
-//
-// Dark-mode: type badges reuse the shared hue-matched palette (light + dark);
-// all other surfaces use semantic tokens, so it reads correctly in BOTH themes.
+// Read-only references of an idea-tracker row. IdeaCard fetches them; editing lives in ReferencesSection.
 
 import { useTranslations } from "next-intl";
 import { Link as LinkIcon, Loader2 } from "lucide-react";
