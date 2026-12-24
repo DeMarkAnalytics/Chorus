@@ -158,6 +158,15 @@ export async function unlinkDesign(auth: AuthContext, linkUuid: string): Promise
   return { uuid: link.uuid };
 }
 
+/** How many designs a proposal or document has linked, under the same checks as listing them. */
+export async function countLinks(auth: AuthContext, scope: DesignTarget): Promise<number> {
+  requireDesignPermission(auth, "read");
+  const target = await resolveTarget(auth, scope, "viewer");
+  return prisma.designLink.count({
+    where: { companyUuid: auth.companyUuid, ...(target.proposalUuid ? { proposalUuid: target.proposalUuid } : { documentUuid: target.documentUuid }) },
+  });
+}
+
 export async function listLinks(auth: AuthContext, scope: DesignLinkScope): Promise<DesignLinkDto[]> {
   requireDesignPermission(auth, "read");
   const projectUuid = optionalUuid(scope.projectUuid, "projectUuid");

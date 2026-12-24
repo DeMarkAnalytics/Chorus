@@ -18,9 +18,11 @@ const canEmbed = (provider?: ProviderView) => !!provider?.enabled && !!provider.
 
 interface DesignsPanelProps extends DesignTargetRef {
   canWrite: boolean;
+  /** Called with the number of links each time the list arrives, in the same update that draws it. */
+  onLinksLoaded?: (count: number) => void;
 }
 
-export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPanelProps) {
+export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoaded }: DesignsPanelProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [links, setLinks] = useState<DesignLinkDto[] | null>(null);
@@ -30,6 +32,9 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
   const [loadError, setLoadError] = useState("");
   const [frameFile, setFrameFile] = useState<DesignLinkDto | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Read through a ref, so a caller's new callback never reloads the list.
+  const linksLoaded = useRef(onLinksLoaded);
+  useEffect(() => { linksLoaded.current = onLinksLoaded; });
 
   const target: DesignTargetRef = { proposalUuid, documentUuid };
 
@@ -41,6 +46,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
       if (id !== latestLoad.current) return;
       setLinks(nextLinks);
       setLoadError("");
+      linksLoaded.current?.(nextLinks.length);
     } catch (error) {
       if (id === latestLoad.current) setLoadError(errorText(error));
     }

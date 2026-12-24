@@ -109,6 +109,14 @@ async function designCanBeWaived(proposal: GateProposalInputs, db: GateDb): Prom
 }
 
 /**
+ * Whether the proposal still needs a design: one can be waived and nobody chose "No design needed". Only a yes or
+ * no, for the proposal page's Designs section; the design check's own messages can name an idea.
+ */
+export async function proposalNeedsDesign(proposal: GateProposalInputs & { waived: boolean }, db: GateDb = prisma): Promise<boolean> {
+  return !proposal.waived && designCanBeWaived(proposal, db);
+}
+
+/**
  * The waiver controls the proposal page gives a caller; the waiver routes enforce the same rules. Both need a
  * person who can approve (`canEdit`: project editor) and a draft. "No design needed" also needs access to every
  * input idea that still exists, as the checklist does, and a design that can be waived.

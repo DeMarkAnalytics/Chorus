@@ -1,0 +1,91 @@
+"use client";
+
+// The Designs section of the proposal page: a card between Document Drafts and Task Drafts that opens and closes.
+// The page works out the first state and the number on the server. After that only the person opens or closes it.
+
+import { useCallback, useState } from "react";
+import { useTranslations } from "next-intl";
+import { ChevronDown, ChevronUp, CircleSlash, Palette } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DesignWaiverNotice, NoDesignNeeded, type DesignWaiverView } from "./design-waiver";
+import { DesignsPanel } from "./designs-panel";
+
+interface DesignsSectionProps {
+  proposalUuid: string;
+  /** How the section starts. Later values are ignored: a page refresh never opens or closes it. */
+  initialOpen: boolean;
+  /** The server's number of linked designs, or null when it may not be shown. */
+  count: number | null;
+  /** When the server read `count`. A new value marks a newer reading. */
+  countReadAt: number;
+  canWrite: boolean;
+  waiver: DesignWaiverView | null;
+  canWaive: boolean;
+  canUndoWaiver: boolean;
+}
+
+export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, countReadAt, canWrite, waiver, canWaive, canUndoWaiver }: DesignsSectionProps) {
+  const t = useTranslations("designLinks");
+  const [open, setOpen] = useState(initialOpen);
+  // Off until the person's first click. A section that is open in the server's HTML must not play the opening animation.
+  const [animated, setAnimated] = useState(false);
+  const [count, setCount] = useState(serverCount);
+  // The list below has arrived since the section was last opened. From then on its number is the one shown.
+  const [listLoaded, setListLoaded] = useState(false);
+  const [seenReadAt, setSeenReadAt] = useState(countReadAt);
+
+  // A newer server reading replaces the number, except while the open list shows its own.
+  if (seenReadAt !== countReadAt) {
+    setSeenReadAt(countReadAt);
+    if (!(open && listLoaded)) setCount(serverCount);
+  }
+
+  const onLinksLoaded = useCallback((linked: number) => {
+    setCount(linked);
+    setListLoaded(true);
+  }, []);
+
+  function toggle(next: boolean) {
+    setOpen(next);
+    setAnimated(true);
+    setListLoaded(false);
+  }
+
+  const Arrow = open ? ChevronUp : ChevronDown;
+
+  return (
+    <Collapsible open={open} onOpenChange={toggle} asChild>
+      <Card data-testid="designs-section" className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+        {/* The whole header is one button, with nothing else to click inside it. The ring is inset because the card clips. */}
+        <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-6 py-4 text-left outline-none transition-colors hover:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=open]:rounded-b-none">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <Palette className="h-[18px] w-[18px] shrink-0 text-primary" aria-hidden />
+            <span className="text-sm font-semibold leading-none text-foreground">{t("title")}</span>
+            {count !== null && (
+              <Badge variant="secondary" data-testid="designs-count" className="border-0 bg-secondary text-[11px] font-medium text-muted-foreground">
+                {count}
+              </Badge>
+            )}
+            {waiver && (
+              <Badge variant="outline" data-testid="designs-waived" className="border-border text-[11px] font-medium text-foreground">
+                <CircleSlash aria-hidden />
+                {t("waiver.title")}
+              </Badge>
+            )}
+          </span>
+          <Arrow className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+        </CollapsibleTrigger>
+        {/* Closed, nothing inside is rendered: no preview loads and no design tool is contacted. */}
+        <CollapsibleContent className={animated ? undefined : "data-[state=open]:animate-none"}>
+          <div className="space-y-4 border-t border-secondary px-6 py-5">
+            {waiver && <DesignWaiverNotice proposalUuid={proposalUuid} waiver={waiver} canUndo={canUndoWaiver} />}
+            <DesignsPanel proposalUuid={proposalUuid} canWrite={canWrite} onLinksLoaded={onLinksLoaded} />
+            {canWaive && <NoDesignNeeded proposalUuid={proposalUuid} />}
+          </div>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
+  );
+}
