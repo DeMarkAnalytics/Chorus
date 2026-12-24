@@ -287,10 +287,12 @@ export class SlackProvider implements ExternalChannelProvider {
       throw error;
     });
     const root = page?.messages?.[0];
-    if (root?.ts !== thread || !isBotAuthor(root, bot) || root.metadata?.event_type !== "chorus_post") return;
-    const payload: unknown = root.metadata.event_payload;
+    if (root?.ts !== thread || !isBotAuthor(root, bot)) return;
+    const payload: unknown = root.metadata?.event_payload;
     if (!isRecord(payload)) return;
-    const { agentUuid, entityType, entityUuid } = payload;
+    const { agentUuid, entityType, entityUuid, relayUuid } = payload;
+    if (root.metadata?.event_type === "chorus_notice" && typeof relayUuid === "string") return { noticeUuid: relayUuid };
+    if (root.metadata?.event_type !== "chorus_post") return;
     if (typeof agentUuid === "string" && typeof entityType === "string" && typeof entityUuid === "string") {
       return { agentUuid, entityType, entityUuid };
     }
@@ -306,7 +308,8 @@ export class SlackProvider implements ExternalChannelProvider {
         .catch(error => throwThreadError(channel, thread, error));
       const receipt = page.messages.find(message => {
         const metadata = message.raw.metadata;
-        return isBotAuthor(message.raw, bot) && isRecord(metadata) && metadata.event_type === "chorus_post" &&
+        return isBotAuthor(message.raw, bot) && isRecord(metadata) &&
+          (metadata.event_type === "chorus_post" || metadata.event_type === "chorus_notice") &&
           isRecord(metadata.event_payload) && metadata.event_payload.relayUuid === relayUuid;
       });
       if (receipt) return { channel: receipt.channel, ts: receipt.ts };

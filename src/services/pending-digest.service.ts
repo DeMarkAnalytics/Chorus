@@ -18,6 +18,7 @@
 // non-wake actions); the job additionally refuses any non-user recipient.
 
 import { prisma } from "@/lib/prisma";
+import { digestTime, pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
 import logger from "@/lib/logger";
 import type { AuthContext } from "@/types/auth";
 import * as notificationService from "@/services/notification.service";
@@ -29,29 +30,19 @@ import {
   type PendingItem,
   type PendingItemType,
 } from "@/services/pending-actions.service";
+import { enqueuePendingSummaries } from "@/services/external-comms/user-notices";
+
+export { DEFAULT_PENDING_DIGEST_HOUR, pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
 
 const digestLogger = logger.child({ module: "pending-digest" });
 
 export const PENDING_DIGEST_ACTION = "pending_digest";
 /** Arbitrary constant key for pg_try_advisory_xact_lock ("chorus-pending-digest"). */
 export const PENDING_DIGEST_LOCK_KEY = 7_265_340_101;
-export const DEFAULT_PENDING_DIGEST_HOUR = 9;
 const HOUR_MS = 60 * 60 * 1000;
 /** Long enough for a full digest pass; the lock is released when the transaction ends. */
 const LOCK_TRANSACTION_TIMEOUT_MS = 30 * 60 * 1000;
 const SYSTEM_ACTOR = { actorType: "system", actorUuid: "system", actorName: "Chorus" } as const;
-
-export function pendingDigestHour(raw: string | undefined = process.env.PENDING_DIGEST_HOUR): number {
-  if (raw === undefined || raw.trim() === "") return DEFAULT_PENDING_DIGEST_HOUR;
-  const hour = Number(raw);
-  return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_PENDING_DIGEST_HOUR;
-}
-
-export function startOfLocalDay(now: Date): Date {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  return start;
-}
 
 const TYPE_LABELS: Record<PendingItemType, [singular: string, plural: string]> = {
   proposal_pending: ["proposal awaiting approval", "proposals awaiting approval"],
@@ -157,7 +148,13 @@ export async function runPendingDigest(options: RunPendingDigestOptions = {}): P
   running = true;
   try {
     const lock = options.lock ?? withPendingDigestLock;
-    const outcome = await lock(() => digestPass(now));
+    const outcome = await lock(async () => {
+      // The Slack summary is separate: neither it nor the in-app digest depends on the other.
+      await enqueuePendingSummaries(now, digestTime(now, hour)).catch((err) => {
+        digestLogger.error({ err }, "Could not queue Slack pending summaries");
+      });
+      return digestPass(now);
+    });
     if (!outcome.acquired) return emptyResult("lock_not_acquired");
     return outcome.value;
   } finally {

@@ -82,11 +82,12 @@ export interface ExternalChannelProvider {
   isDefinitiveSendRejection?(error: unknown): boolean;
   read(request: ReadRequest): Promise<ReadPage>;
   openDirectMessage(user: string, options?: { reportOutboundFailure?: boolean }): Promise<string>;
+  /** What our own message at the root of a thread was about: an agent's item, or a user notice. */
   ownThreadRoute?(conversation: Conversation & { thread: string }): Promise<{
     agentUuid: string;
     entityType: string;
     entityUuid: string;
-  } | undefined>;
+  } | { noticeUuid: string } | undefined>;
   findRelayedMessage?(request: Conversation & { relayUuid: string; after: string }): Promise<SentMessage | undefined>;
   userDisplayName?(user: string): Promise<string | undefined>;
   permalink(channel: string, ts: string): Promise<string>;

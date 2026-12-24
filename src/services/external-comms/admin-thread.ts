@@ -1,6 +1,7 @@
 import type { ExternalAdminThread } from "@/generated/prisma/client";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import type { InboundDelivery } from "./inbound";
+import { findNotice } from "./notice-thread";
 import type { ExternalMessage, SubscriptionRoute } from "./provider";
 
 const THREAD_WINDOW_MS = 24 * 60 * 60_000;
@@ -31,6 +32,7 @@ export async function recordQuestion(db: ExtendedTransactionClient, event: Inbou
 export async function activeThread(db: ExtendedTransactionClient, existing: ExternalAdminThread | null) {
   if (!existing?.thread) return;
   const { provider, channel, thread, questionTs, lastSentAt } = existing;
+  if (await findNotice(db, existing)) return;
   const cutoff = Date.now() - THREAD_WINDOW_MS;
   if (+lastSentAt < cutoff) {
     const conversation = await db.externalConversation.findUnique({
@@ -60,10 +62,11 @@ export async function replyDestination(
       select: { channel: true, thread: true, ts: true, message: true },
     });
     if (event && isDm(event.message as unknown as ExternalMessage)) {
-      return {
-        destination: { channel: event.channel, thread: event.thread || event.ts, questionTs: event.ts },
-        hintUsed: true,
-      };
+      const { channel } = event;
+      const thread = event.thread || event.ts;
+      if (!await findNotice(db, { provider: "slack", channel, thread })) {
+        return { destination: { channel, thread, questionTs: event.ts }, hintUsed: true };
+      }
     }
   }
   const existing = await db.externalAdminThread.findFirst({
