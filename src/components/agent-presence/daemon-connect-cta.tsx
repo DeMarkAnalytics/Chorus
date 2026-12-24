@@ -25,17 +25,12 @@ import { clientLogger } from "@/lib/logger-client";
 // ---------------------------------------------------------------------------
 // Single source of truth for the daemon command.
 //
-// The CLI publishes to npm (package `@chorus-aidlc/chorus`, bin `chorus`), and
-// the target user of this CTA has installed nothing — so the most
-// copy-paste-runnable form is the zero-install `npx` form. Verified against the
-// live CLI: `chorus.mjs` declares bin `chorus` for package `@chorus-aidlc/chorus`
-// with subcommands exactly `daemon` and `login`; `daemon` resolves credentials by
-// flag > env > ~/.chorus/daemon.json (written by `login`) > plugin fallback, so a
-// first-time user runs `login` then `daemon`.
+// DeMark fork: npx would fetch upstream's build from npm, so the CTA shows the installed `chorus` bin. "Learn more" leads to the install guide for anyone without it.
+// `daemon` resolves credentials by flag > env > ~/.chorus/daemon.json (written by `login`) >
+// plugin fallback, so a first-time user runs `login` then `daemon`.
 // ---------------------------------------------------------------------------
-export const DAEMON_NPX_PACKAGE = "@chorus-aidlc/chorus";
-export const DAEMON_START_COMMAND = `npx ${DAEMON_NPX_PACKAGE} daemon`;
-export const DAEMON_LOGIN_COMMAND = `npx ${DAEMON_NPX_PACKAGE} login`;
+export const DAEMON_START_COMMAND = "chorus daemon";
+export const DAEMON_LOGIN_COMMAND = "chorus login";
 
 // Where "Learn more" points: the onboarding wizard (which includes the
 // multi-agent install guide as one of its steps) is the stable, always-available

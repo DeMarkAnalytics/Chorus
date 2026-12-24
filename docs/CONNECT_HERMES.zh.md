@@ -29,7 +29,7 @@ Hermes 只能通过可移植包声明 MCP 服务器，而 hooks、技能、平�
 ```bash
 export CHORUS_URL="http://localhost:8637"
 export CHORUS_API_KEY="cho_your_api_key"
-npm install -g @chorus-aidlc/chorus
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 cd /path/to/your/repo        # 这个 gateway 要服务的仓库
 chorus agents add --agents hermes
 ```
@@ -48,14 +48,14 @@ chorus agents add --agents hermes
 Hermes 的 `--ref` **只接受完整的 40 位 commit SHA**，tag 名和短 SHA 都会被拒绝，所以要先解析 tag。Chorus 的 tag 是轻量 tag，因此要保留非 peeled 的回退查询：
 
 ```bash
-VERSION=0.21.1
-REPO=https://github.com/Chorus-AIDLC/Chorus.git
+VERSION=0.25.0-demark.4
+REPO=https://github.com/DeMarkAnalytics/chorus.git
 SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION^{}" | cut -f1)
 [ -n "$SHA" ] || SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION" | cut -f1)
 [ -n "$SHA" ] || { echo "error: tag v$VERSION not found" >&2; exit 1; }
 
-hermes plugins install Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus     --ref "$SHA" --enable
-hermes plugins install Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus-mcp --ref "$SHA" --enable
+hermes plugins install DeMarkAnalytics/chorus/packages/chorus-hermes/chorus     --ref "$SHA" --enable
+hermes plugins install DeMarkAnalytics/chorus/packages/chorus-hermes/chorus-mcp --ref "$SHA" --enable
 hermes plugins list --plain --no-bundled   # 两者都应为：enabled  git pinned@<sha8>
 ```
 

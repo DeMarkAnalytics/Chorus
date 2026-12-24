@@ -191,6 +191,22 @@ dsh tracks the **app version** (currently `0.16.3`), NOT the 0.9.x skill sequenc
 17. Every skill under `packages/chorus-dsh/skills/*/SKILL.md` — `metadata.version: "X.Y.Z"` (the `chorus/` overview + all `-chorus`-suffixed stage/reviewer skills).
    - **Do NOT** hardcode a version in `bin/chorus-mcp-call.mjs` — its `clientInfo.version` is auto-read from `package.json`, so it never drifts.
 
+### DeMark fork: pinned install links
+
+The fork's CLI is not on npm. Skills, hook scripts, READMEs, docs and the web install guide link to
+the tarball on the fork's GitHub release, at this tree's root `package.json` version. When that
+version changes, replace the old version in every link and in the Hermes `VERSION=` lines:
+
+```bash
+OLD=0.25.0-demark.4 NEW=0.25.0-demark.5
+git grep -lF "$OLD" -- 'README*.md' docs plugins public packages/chorus-hermes src/lib/fork-release.ts \
+  | xargs sed -i "s/${OLD//./\\.}/$NEW/g"
+```
+
+This edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
+`src/__tests__/fork-install-sources.test.ts` fails on a stale link or an upstream install command.
+Publish the GitHub release right after merging: the links 404 until it exists.
+
 ### Coordinated npm release identity
 
 When cutting an application release, the four public npm packages are one

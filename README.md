@@ -69,7 +69,7 @@ The labels under each stage are the **permissions** an actor needs there — gra
 Two commands. No database, no Docker, no config files.
 
 ```bash
-npm install -g @chorus-aidlc/chorus@0.21.0
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 chorus
 ```
 
@@ -87,6 +87,8 @@ To turn your local machine into an agent runtime that picks up assigned tasks, r
 chorus upgrade             # CLI only; `chorus update` is an alias
 chorus upgrade --plugins   # Also refresh configured agents' Chorus plugins
 ```
+
+> **DeMark fork builds** (`x.y.z-demark.N`) are not on npm, so `chorus upgrade` stops without changing anything. Install the newest `.tgz` from the [fork's releases](https://github.com/DeMarkAnalytics/chorus/releases) instead. The rest of this section describes upstream builds.
 
 Self-upgrade supports the active **npm global installation** on Linux, macOS and Windows. It checks npm's prefix, resolves the latest stable release, avoids downgrades and verifies the installed version. Source checkouts, links, npx and other package-manager installations must use their own update workflow. CLI discovery, installation or verification failure stops plugin work.
 

@@ -20,7 +20,7 @@
 #   D. `chorus` absent -> takes the curl path.
 #   E. `chorus` present at a higher version (1.2.0, major>0) -> still delegates.
 #   F. `chorus` present but TOO OLD (0.16.4) -> version-gate error naming
-#      `npm install -g @chorus-aidlc/chorus` + the >= 0.17.0 floor; non-zero exit;
+#      the npm upgrade command + the >= 0.17.0 floor; non-zero exit;
 #      NO `chorus mcp call` delegation and NO curl fallback.
 #   G. `chorus` present but version UNPARSEABLE -> same upgrade error, no delegation.
 #   J. curl path against a server that returns no session id, then one that does ->
@@ -172,6 +172,9 @@ while read -r NAME MODE REL; do
   [ -n "${NAME:-}" ] || continue
   case "$NAME" in \#*) continue ;; esac
   WRAPPER="$ROOT/$REL"
+  # The Pi package is upstream's npm build; the others ship with the fork's CLI tarball.
+  UPGRADE="npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/"
+  [ "$NAME" = "PI" ] && UPGRADE="npm install -g @chorus-aidlc/chorus"
   if [ ! -f "$WRAPPER" ]; then bad "$NAME: wrapper not found: $REL"; continue; fi
   printf '  %s (%s)\n' "$NAME" "$REL"
 
@@ -226,7 +229,7 @@ while read -r NAME MODE REL; do
   [ ! -e "$CHORUS_FAKE_MARKER" ] && ok "F: no mcp-call delegation" || bad "F: delegated to an old CLI"
   contains "$OUT" "CHORUS_CLI_SENTINEL_OK" && bad "F: delegated stdout leaked" \
     || ok "F: no delegated stdout"
-  contains "$ERR" "npm install -g @chorus-aidlc/chorus" \
+  contains "$ERR" "$UPGRADE" \
     && ok "F: error names npm upgrade command" || bad "F: error missing npm upgrade command"
   contains "$ERR" "0.17.0" && ok "F: error names >= 0.17.0 floor" || bad "F: error missing floor"
   contains "$ERR" "MCP initialize failed" && bad "F: fell back to curl (gate leaked)" \
@@ -239,7 +242,7 @@ while read -r NAME MODE REL; do
   [ "$RC" != "0" ] && ok "G: garbage version exits non-zero" || bad "G: garbage version exited 0"
   [ ! -e "$CHORUS_FAKE_MARKER" ] && ok "G: no delegation on garbage version" \
     || bad "G: delegated on garbage version"
-  contains "$ERR" "npm install -g @chorus-aidlc/chorus" \
+  contains "$ERR" "$UPGRADE" \
     && ok "G: garbage error names npm upgrade command" || bad "G: garbage error missing npm upgrade"
 
   # H. CHORUS_AGENT_PROFILE + usable CLI, NO url/key -> delegates by profile,
