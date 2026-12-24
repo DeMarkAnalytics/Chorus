@@ -47,13 +47,13 @@ describe("FixedCwdAnchor", () => {
       availability: "ready", promptPolicy: "none", connectionUuid: null, agentInstanceUuid: "instance-1",
     } as const;
     const link = { uuid: "idea-1", title: "Pinned idea", projectUuid: "project-2" };
-    const { rerender } = render(<FixedCwdAnchor target={target} followedIdea={{ isRoot: true, link }} />);
+    const { rerender } = render(<FixedCwdAnchor target={target} followedIdea={{ link }} />);
     expect(screen.getByRole("region", { name: "ideaTitle" }).textContent).toContain("ideaNote");
     expect(screen.getByRole("link", { name: "Pinned idea" }).getAttribute("href")).toBe("/projects/project-2/dashboard?panel=idea-1");
     expect(screen.queryByRole("link", { name: "manage" })).toBeNull();
 
-    rerender(<FixedCwdAnchor target={{ ...target, host: "" }} followedIdea={{ isRoot: false, link: null }} />);
-    expect(screen.getByRole("region").textContent).toContain("ideaSessionNote");
+    rerender(<FixedCwdAnchor target={{ ...target, host: "" }} followedIdea={{ link: null }} />);
+    expect(screen.getByRole("region").textContent).toContain("ideaNote");
     expect(screen.getByText("unknown")).toBeTruthy();
     expect(screen.getByText("/workspace/idea")).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();

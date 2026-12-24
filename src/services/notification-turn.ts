@@ -18,8 +18,8 @@
 // queue / backfill of pending turns).
 //
 // DIRECTED LIVE DELIVERY (fix-pinned-wake-directed-delivery, T1): a PINNED autonomous wake
-// (`mentioned` with a markup pin, or an assignment wake whose Task / root Idea is pinned to
-// an `agent_instance`) and the idea-anchored `elaboration_verified` wake are DIRECTED so
+// (`mentioned` with a markup pin, or an assignment wake whose Task / root Idea / own Idea is
+// pinned to an `agent_instance`) and the idea-anchored `elaboration_verified` wake are DIRECTED so
 // only the resolved instance wakes — mirroring the `human_instruction` keystone (子2). When
 // such a wake resolves to an ONLINE target connection, the turn is created against THAT
 // connection's session and a `deliver_turn` control ping is emitted on its
@@ -30,8 +30,8 @@
 //
 // HARD PINS — the UNIFIED offline policy (owner choice B, pin-cwd-before-wake): EVERY pin
 // is HARD. Whether the pin came from a human-typed mention `(host, cwd)` OR from an
-// assignment (the Task's own `agent_instance` override, or the inherited root-Idea
-// instance), an offline pin is NOTIFY-ONLY, NO WAKE — no turn, no ping, no target; the
+// assignment (the Task's own `agent_instance` override, or the inherited instance of its
+// root Idea or own Idea), an offline pin is NOTIFY-ONLY, NO WAKE — no turn, no ping, no target; the
 // already-created Notification stands as the plain record (recovered on reconnect by the
 // pending-turn backfill for recoverable triggers). This is a deliberate REVERSAL of #354's
 // "offline pin → online-first": silently re-routing a pinned wake to a cwd the owner did
@@ -308,7 +308,7 @@ export interface WakeNotificationContext {
   // connection and pins the session origin there. This is a HARD pin (a human typed an
   // exact place), so an offline mention pin stays notify-only (no wake, no re-route).
   // A `task_assigned` / `idea_claimed` wake does NOT use these — it reads its pin from
-  // the assignment lineage (the Task's / root Idea's `agent_instance` assignee, also a
+  // the assignment lineage (the Task's / root Idea's / own Idea's `agent_instance` assignee, also a
   // HARD pin now: notify-only when offline, never re-routed). Both undefined/null → no
   // pin (online-first, exactly as before). `pinnedHost` "" = unknown-host instance;
   // `pinnedCwd` null = unknown-path instance.
@@ -425,9 +425,11 @@ function makePinnedTarget(
  *     instance place. A child resource targeting a DIFFERENT agent than the idea's
  *     instance does NOT inherit — it resolves against its own agent (online-first).
  *     With `ctx.resumeOwnSession` this reads the DIRECT idea instead of the root.
+ *  3.5 direct-idea fallback (HARD, `soft:false`) — for a task, proposal or document whose root
+ *     idea gives no pin: the pin of the idea it belongs to, under the same guard.
  *  4. else null → caller uses the unchanged online-first selection.
  *
- * Steps 2-3 apply to any non-mention wake, and to a mention with `ctx.resumeOwnSession`,
+ * Steps 2-3.5 apply to any non-mention wake, and to a mention with `ctx.resumeOwnSession`,
  * whose entity is lineage-walkable (task / document / proposal / idea). They are the mechanism behind both `task_assigned`
  * inheritance and the `idea_claimed` / `elaboration_verified` idea-instance priority:
  * an idea-anchored wake reads the idea's own assignee (step 2.5), then falls back to
@@ -467,7 +469,7 @@ async function resolvePinnedTarget(
     return makePinnedTarget(ctx.pinnedHost, ctx.pinnedCwd, false);
   }
 
-  // Steps 2-3 are assignment lineage and only make sense for a lineage-walkable entity.
+  // Steps 2-3.5 are assignment lineage and only make sense for a lineage-walkable entity.
   // Every other wake (human_instruction, or a non-lineage entityType such as a comment)
   // carries no assignment pin → online-first.
   if (!LINEAGE_ENTITY_TYPES.has(ctx.entityType)) return null;
@@ -525,10 +527,23 @@ async function resolvePinnedTarget(
   // that instance belongs to the wake's TARGET agent. A cross-agent child does NOT
   // inherit (it resolves against its own agent → online-first).
   // A resumed session belongs to the direct idea, as for a comment mention, so an ancestor's pin does not apply.
-  const pinIdeaUuid = ctx.resumeOwnSession
-    ? await resolveDirectIdeaUuid(ctx.companyUuid, ctx.entityType as LineageEntityType, ctx.entityUuid)
-    : await resolveRootIdeaUuidForPin(ctx);
-  return resolveIdeaInstancePin(ctx, pinIdeaUuid);
+  if (ctx.resumeOwnSession) {
+    return resolveIdeaInstancePin(
+      ctx,
+      await resolveDirectIdeaUuid(ctx.companyUuid, ctx.entityType as LineageEntityType, ctx.entityUuid),
+    );
+  }
+  const { rootIdeaUuid, directIdeaUuid } = await resolveRootIdea(
+    ctx.companyUuid,
+    ctx.entityType as LineageEntityType,
+    ctx.entityUuid,
+  );
+  const rootPin = await resolveIdeaInstancePin(ctx, rootIdeaUuid);
+  // Step 2.5 already read an idea's own pin.
+  if (rootPin || ctx.entityType === "idea" || directIdeaUuid === rootIdeaUuid) return rootPin;
+
+  // (3.5) Direct-idea fallback — HARD. The assign dialog shows this folder (findPinnedIdea), in this order.
+  return resolveIdeaInstancePin(ctx, directIdeaUuid);
 }
 
 /**
@@ -583,9 +598,10 @@ async function resolveProjectOwnerCwdPin(
  * Resolve an idea's own `agent_instance` assignee to a HARD PinnedTarget, applying the
  * SAME-AGENT GUARD (the idea's instance must belong to the wake's target agent). Returns
  * null when the idea uuid is null, the idea is not instance-pinned, or the guard fails —
- * a legitimate "no pin here" outcome. Shared by the own-idea (step 2.5) and root-idea
- * (step 3) resolution so both apply identical pin + guard semantics. HARD since the
- * owner-choice-B unification: an offline inherited pin is notify-only, never re-routed.
+ * a legitimate "no pin here" outcome. Shared by the own-idea (step 2.5), root-idea
+ * (step 3) and direct-idea (step 3.5) resolution so all apply identical pin + guard
+ * semantics. HARD since the owner-choice-B unification: an offline inherited pin is
+ * notify-only, never re-routed.
  */
 async function resolveIdeaInstancePin(
   ctx: WakeNotificationContext,
@@ -618,25 +634,6 @@ async function resolveIdeaInstancePin(
     }
   }
   return null;
-}
-
-/**
- * Resolve the ROOT idea uuid for the wake's entity via the shared lineage resolver, or
- * null when there is no idea ancestor (a quick task / standalone document / non-idea
- * proposal) — a legitimate "no pin to inherit" outcome, not an error. An `idea` entity
- * resolves to its OWN lineage root (so an idea-anchored wake reads the idea's assignee).
- * Reuses `resolveRootIdea` rather than the direct-idea anchor because inheritance is
- * rooted at the TOP of the lineage forest (DEC: the idea is the authoritative root).
- */
-async function resolveRootIdeaUuidForPin(
-  ctx: WakeNotificationContext,
-): Promise<string | null> {
-  const result = await resolveRootIdea(
-    ctx.companyUuid,
-    ctx.entityType as LineageEntityType,
-    ctx.entityUuid,
-  );
-  return result.rootIdeaUuid;
 }
 
 /**
@@ -822,9 +819,9 @@ type StoreWake = (write: (
  *  2. Only agent recipients can be daemons — bail for `user` recipients.
  *  3. Resolve the wake's pinned target instance via assignment LINEAGE (cwd-addressable
  *     instances): the mention's `(host, cwd)` for a `mentioned` wake; else the Task's own
- *     `agent_instance` override, then the root Idea's `agent_instance` assignee under the
- *     same-agent guard; else none here (DEC-5 is now SCOPED — this lineage step never infers
- *     from the project, but step 4a below adds the agent-owner project-cwd fallback). ALL pins are
+ *     `agent_instance` override, then the root Idea's `agent_instance` assignee, then the
+ *     direct Idea's, both under the same-agent guard; else none here (DEC-5 is now SCOPED —
+ *     this lineage step never infers from the project, but step 4a below adds the agent-owner project-cwd fallback). ALL pins are
  *     HARD now (owner choice B). Select the ONLINE origin, classified by HOW it was chosen:
  *       - `directed`     — pin matched an ONLINE connection (turn delivered to ONLY it).
  *       - `online_first` — un-pinned → first online (broadcast → online-first).

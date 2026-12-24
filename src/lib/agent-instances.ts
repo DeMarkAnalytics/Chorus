@@ -9,8 +9,6 @@ import type { UserAuthContext } from "@/types/auth";
 
 /** The pinned idea that a task follows. */
 export interface FollowedIdea {
-  /** False for an idea below the root: the task runs where its session is online, else in the owner's fixed folder. */
-  isRoot: boolean;
   /** Null when the user can't open the idea. */
   link: { uuid: string; title: string; projectUuid: string } | null;
 }
@@ -50,8 +48,7 @@ export async function getAgentInstances(
       listConnectionsForAgent(auth.companyUuid, agentUuid),
       projectUuid ? resolveProjectFolder(auth, projectUuid, agentUuid, taskUuid) : null,
     ]);
-    const pinned = folder?.pinnedIdea;
-    const idea = pinned?.idea;
+    const idea = folder?.pinnedIdea;
     const ideaTarget = idea && await resolveProjectAgentCwdTarget({
       companyUuid: auth.companyUuid,
       actorUserUuid: auth.actorUuid,
@@ -65,7 +62,7 @@ export async function getAgentInstances(
       canPin: true,
       instances: connections.map(toInstanceCandidate),
       resolvedTarget: ideaTarget ?? folder?.target ?? null,
-      ...(pinned ? { followedIdea: { isRoot: pinned.isRoot, link: await ideaLink(auth, pinned.idea) } } : {}),
+      ...(idea ? { followedIdea: { link: await ideaLink(auth, idea) } } : {}),
     };
   } catch (error) {
     logger.error({ err: error }, "Failed to get agent instances");
