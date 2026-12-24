@@ -20,6 +20,7 @@ interface NotificationPreferences {
   elaborationAnswered: boolean;
   questionsRequested: boolean;
   questionsAnswered: boolean;
+  approvalRequested: boolean;
   mentioned: boolean;
   pendingDigest: boolean;
 }
@@ -38,6 +39,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   elaborationAnswered: true,
   questionsRequested: true,
   questionsAnswered: true,
+  approvalRequested: true,
   mentioned: true,
   pendingDigest: true,
 };
@@ -86,6 +88,10 @@ const PREFERENCE_GROUPS: PreferenceGroup[] = [
     ],
   },
   {
+    labelKey: "approvalEvents",
+    items: [{ key: "approvalRequested", labelKey: "approvalRequested" }],
+  },
+  {
     labelKey: "commentEvents",
     items: [{ key: "commentAdded", labelKey: "commentAdded" }],
   },
@@ -127,6 +133,7 @@ export function NotificationPreferencesForm() {
               elaborationAnswered,
               questionsRequested,
               questionsAnswered,
+              approvalRequested,
               mentioned,
               pendingDigest,
             } = json.data;
@@ -144,6 +151,7 @@ export function NotificationPreferencesForm() {
               elaborationAnswered: elaborationAnswered ?? true,
               questionsRequested: questionsRequested ?? true,
               questionsAnswered: questionsAnswered ?? true,
+              approvalRequested: approvalRequested ?? true,
               mentioned: mentioned ?? true,
               pendingDigest: pendingDigest ?? true,
             });

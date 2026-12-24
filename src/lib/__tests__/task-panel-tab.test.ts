@@ -6,6 +6,7 @@ import {
   resolveTaskPanelTab,
   saveTaskPanelTab,
   taskNotificationPath,
+  withTaskTab,
 } from "../task-panel-tab";
 
 describe("resolveTaskPanelTab", () => {
@@ -39,8 +40,16 @@ describe("taskNotificationPath", () => {
     expect(taskNotificationPath("/projects/p", "t1", "comment_added")).toBe("/projects/p/tasks/t1?tab=activity");
     expect(taskNotificationPath("/projects/p", "t1", "mentioned")).toBe("/projects/p/tasks/t1?tab=activity");
   });
+  it("opens an approval request on the Overview tab, where its answer buttons are", () => {
+    expect(taskNotificationPath("/projects/p", "t1", "approval_requested")).toBe("/projects/p/tasks/t1?tab=overview");
+  });
+  it("adds the same tab to a task link that is already built", () => {
+    expect(withTaskTab("/projects/p/tasks/t1", "approval_requested")).toBe("/projects/p/tasks/t1?tab=overview");
+    expect(withTaskTab("/projects/p/tasks/t1", "task_to_verify")).toBe("/projects/p/tasks/t1");
+  });
   it("leaves other task notifications on the default tab", () => {
     expect(taskNotificationPath("/projects/p", "t1", "task_assigned")).toBe("/projects/p/tasks/t1");
+    expect(taskNotificationPath("/projects/p", "t1", "constructor")).toBe("/projects/p/tasks/t1");
     expect(taskNotificationPath("/projects/p", "t1", undefined)).toBe("/projects/p/tasks/t1");
   });
 });

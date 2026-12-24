@@ -686,6 +686,102 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
     });
   });
 
+  describe("as one viewer sees them on the item's page", () => {
+    const list = (auth: AuthContext, type: ApprovalTargetType = "task") =>
+      svc.listForViewer({ ...auth }, { targetType: type, targetUuid: targets[type] });
+
+    it("returns nothing for an item without requests, and keeps each item's requests apart", async () => {
+      expect(await list(owner)).toEqual([]);
+      await raise({ question: "On the task?" });
+      await raise({ targetType: "idea", question: "On the idea?" });
+      expect((await list(owner)).map((r) => r.question)).toEqual(["On the task?"]);
+      expect((await list(owner, "idea")).map((r) => r.question)).toEqual(["On the idea?"]);
+      expect(await list(owner, "document")).toEqual([]);
+    });
+
+    it("answers NOT_FOUND for a missing item and for one in a project the viewer cannot see, with or without requests", async () => {
+      const notFound = { code: "NOT_FOUND", message: "Item not found" };
+      await expect(svc.listForViewer({ ...owner }, { targetType: "task", targetUuid: randomUUID() })).rejects.toMatchObject(notFound);
+
+      // The item moves to a project the viewer is not in: first without requests, then with one.
+      const other = (await db.project.create({ data: { companyUuid, name: "Elsewhere", visibility: "private" } })).uuid;
+      await db.idea.update({ where: { uuid: targets.idea }, data: { projectUuid: other } });
+      await expect(list(viewer, "idea")).rejects.toMatchObject(notFound);
+      await raise();
+      expect(await list(viewer)).toHaveLength(1);
+      // Nor for a workspace admin outside the project, or a person of another company.
+      await expect(list(outsideAdmin)).rejects.toMatchObject(notFound);
+      await expect(list({ ...owner, companyUuid: randomUUID() })).rejects.toMatchObject(notFound);
+      await db.task.update({ where: { uuid: targets.task }, data: { projectUuid: other } });
+      await expect(list(viewer)).rejects.toMatchObject(notFound);
+    });
+
+    it("lets an addressee and a workspace admin answer, and nobody else", async () => {
+      await raise(address(owner, viewer));
+      for (const [who, expected] of [[owner, true], [viewer, true], [admin, true], [member, false], [asker, false], [otherAgent, false]] as const) {
+        const [view] = await list(who);
+        expect(view.canAnswer).toBe(expected);
+        expect(view.addresseeNames).toEqual(["Olive Owner", "Vic Viewer"]);
+        expect(view).toMatchObject({ status: "open", unavailable: false, unavailableReason: null, createdByName: "Asker" });
+      }
+    });
+
+    it("lists the newest first, with the answer, person, time and note, and nothing to answer once closed", async () => {
+      const first = (await raise({ question: "First?" })).request;
+      await raise({ question: "Second?" });
+      const third = (await raise({ question: "Third?" })).request;
+      await answer(first.uuid, owner, "separate", "Not now");
+      await svc.withdrawRequest({ companyUuid, actor: { type: "agent", uuid: asker.actorUuid }, requestUuid: third.uuid });
+
+      const views = await list(owner);
+      expect(views.map((r) => [r.question, r.status, r.canAnswer])).toEqual([
+        ["Third?", "withdrawn", false], ["Second?", "open", true], ["First?", "answered", false],
+      ]);
+      expect(views[2]).toMatchObject({
+        selectedOptionId: "separate", note: "Not now", answeredByUuid: owner.actorUuid, answeredByName: "Olive Owner",
+      });
+      expect(Date.parse(views[2].answeredAt!)).not.toBeNaN();
+      expect(Date.parse(views[0].withdrawnAt!)).not.toBeNaN();
+    });
+
+    it("holds open requests while the task is closed or a deployment, and says which", async () => {
+      await raise();
+      const state = async () => {
+        const [{ unavailable, unavailableReason, canAnswer }] = await list(owner);
+        return { unavailable, unavailableReason, canAnswer };
+      };
+      await db.task.update({ where: { uuid: targets.task }, data: { status: "closed" } });
+      expect(await state()).toEqual({ unavailable: true, unavailableReason: "closed", canAnswer: false });
+      await db.task.update({ where: { uuid: targets.task }, data: { status: "open", isDeploy: true } });
+      expect(await state()).toEqual({ unavailable: true, unavailableReason: "deploy", canAnswer: false });
+      await db.task.update({ where: { uuid: targets.task }, data: { status: "done", isDeploy: false } });
+      expect(await state()).toEqual({ unavailable: false, unavailableReason: null, canAnswer: true });
+    });
+
+    it("leaves out the name of an addressee who no longer exists", async () => {
+      await raise(address(owner, viewer));
+      await db.projectMember.deleteMany({ where: { userUuid: viewer.actorUuid } });
+      await db.user.delete({ where: { uuid: viewer.actorUuid } });
+      const [view] = await list(owner);
+      expect(view.addresseeNames).toEqual(["Olive Owner"]);
+      expect(view.addressees).toHaveLength(2);
+    });
+
+    it("loads the newest requests only, up to its limit", async () => {
+      await db.approvalRequest.createMany({
+        data: Array.from({ length: svc.VIEWER_LIST_MAX + 1 }, (_, i) => ({
+          companyUuid, targetType: "task", targetUuid: targets.task, question: `Q${i}`, options: OPTIONS,
+          addressees: [{ type: "user", uuid: owner.actorUuid }], createdByUuid: asker.actorUuid,
+          status: "withdrawn", withdrawnAt: new Date(),
+        })),
+      });
+      const views = await list(owner);
+      expect(views).toHaveLength(svc.VIEWER_LIST_MAX);
+      expect(views[0].question).toBe(`Q${svc.VIEWER_LIST_MAX}`);
+      expect(views.at(-1)!.question).toBe("Q1");
+    });
+  });
+
   describe("pending list and still-pending flags", () => {
     it("shows an open request to each addressee, including view-only, and to nobody else", async () => {
       const { request } = await raise({
