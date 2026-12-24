@@ -211,7 +211,8 @@ export default async function ActivityPage({ params }: PageProps) {
                         )}
                       </div>
 
-                      <div className="flex-1 min-w-0">
+                      {/* Full width, so a long line under the sentence ends with an ellipsis inside the card. */}
+                      <div className="w-full flex-1 min-w-0">
                         <div className="flex items-center gap-2 text-sm">
                           <span className="font-medium text-foreground">{activity.actorName}</span>
                           <span className={actionConf.color}>{t(actionConf.i18nKey)}</span>
@@ -220,7 +221,7 @@ export default async function ActivityPage({ params }: PageProps) {
                           </span>
                         </div>
                         {detail !== null ? (
-                          <p className="mt-1 text-sm text-muted-foreground truncate">
+                          <p className="mt-1 text-sm text-muted-foreground truncate" title={detail}>
                             {detail}
                           </p>
                         ) : null}

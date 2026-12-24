@@ -100,6 +100,9 @@ describe("Activity page: design waivers", () => {
     expect(waived.card.querySelectorAll("p")).toHaveLength(1);
     expect(waived.card.querySelector("p")!.className).toBe(titled.card.querySelector("p")!.className);
     expect(waived.card.querySelector("p")!.className).toContain("truncate");
+    // The cut needs a parent as wide as the card; the whole reason stays readable on hover.
+    expect(waived.card.querySelector("p")!.parentElement!.className).toContain("w-full");
+    expect(waived.card.querySelector("p")!.title).toBe(waived.detail);
     expect(waived.detail).toContain("Second line.");
     expect(titled.detail).toBe("Export wizard");
     // Both colours have a dark variant.

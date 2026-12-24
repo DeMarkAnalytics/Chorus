@@ -393,7 +393,7 @@
     "actionCompleted": "completed",
     "actionRevoked": "revoked",
     "actionDesignWaived": "said no design is needed for",
-    "actionDesignWaiverRemoved": "removed \"No design needed\" from",
+    "actionDesignWaiverRemoved": "undid \"No design needed\" on",
     "designWaiverReason": "Reason: {reason}",
     "title": "Activity",
     "subtitle": "Recent activity across your project",
