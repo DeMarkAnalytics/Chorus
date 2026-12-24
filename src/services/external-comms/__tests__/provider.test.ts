@@ -362,6 +362,16 @@ describe("Slack-specific behavior", () => {
       return channelPage.messages[0].text;
     }
 
+    async function liveText({ provider, socket }: ReturnType<typeof slackFixture>, event: Record<string, unknown>) {
+      const receiver = vi.fn(async (_message: ExternalMessage) => {});
+      provider.onInbound(receiver);
+      await provider.connect(lifecycle);
+      socket.envelope(event, async () => {});
+      await vi.waitFor(() => expect(receiver).toHaveBeenCalledOnce());
+      await provider.disconnect();
+      return receiver.mock.calls[0][0].text;
+    }
+
     it("returns a Jenkins post once, unchanged, from its attachment field", async () => {
       expect(await readText({
         attachments: [{ color: "a30200", fallback: jenkinsPost, fields: [{ title: "", value: jenkinsPost, short: false }] }],
@@ -444,7 +454,8 @@ describe("Slack-specific behavior", () => {
     });
 
     it("leaves a reply that has text unchanged in reads, replay and live events", async () => {
-      const { provider, messages, socket } = slackFixture();
+      const fixture = slackFixture();
+      const { provider, messages } = fixture;
       const event = {
         channel, ts: reply, thread_ts: root, user: alice, text: "approve",
         blocks: [{ type: "rich_text", elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "approve" }] }] }],
@@ -453,18 +464,12 @@ describe("Slack-specific behavior", () => {
       messages.push({ channel, ts: root, user: alice, text: "root" }, event);
       expect((await provider.read(subscription)).messages[1].text).toBe("approve");
       expect((await provider.readInbound(subscription)).messages.map(message => message.text)).toEqual(["approve"]);
-
-      const receiver = vi.fn(async (_message: ExternalMessage) => {});
-      provider.onInbound(receiver);
-      await provider.connect(lifecycle);
-      socket.envelope(event, async () => {});
-      await vi.waitFor(() => expect(receiver).toHaveBeenCalledOnce());
-      expect(receiver.mock.calls[0][0].text).toBe("approve");
-      await provider.disconnect();
+      expect(await liveText(fixture, event)).toBe("approve");
     });
 
     it("does not add block or attachment text to an inbound message without text", async () => {
-      const { provider, messages, socket } = slackFixture();
+      const fixture = slackFixture();
+      const { provider, messages } = fixture;
       const event = {
         channel, ts: reply, thread_ts: root, user: alice, text: "",
         blocks: [{ type: "section", text: { type: "mrkdwn", text: "approve" } }],
@@ -472,14 +477,7 @@ describe("Slack-specific behavior", () => {
       };
       messages.push({ channel, ts: root, user: alice, text: "root" }, event);
       expect((await provider.readInbound(subscription)).messages.map(message => message.text)).toEqual([""]);
-
-      const receiver = vi.fn(async (_message: ExternalMessage) => {});
-      provider.onInbound(receiver);
-      await provider.connect(lifecycle);
-      socket.envelope(event, async () => {});
-      await vi.waitFor(() => expect(receiver).toHaveBeenCalledOnce());
-      expect(receiver.mock.calls[0][0].text).toBe("");
-      await provider.disconnect();
+      expect(await liveText(fixture, event)).toBe("");
     });
   });
 

@@ -2,7 +2,7 @@ import { SocketModeClient } from "@slack/socket-mode";
 import { WebAPIPlatformError, WebAPIRateLimitedError, WebClient, type WebClientOptions } from "@slack/web-api";
 import logger from "@/lib/logger";
 import { ExternalThreadUnavailable, ReplayRateLimited } from "./provider";
-import { slackRichText } from "./slack-text";
+import { isRecord, slackRichText } from "./slack-text";
 import type {
   ExternalChannelProvider,
   ExternalMessage,
@@ -71,10 +71,6 @@ const definitePostRejections = new Set([
   "restricted_action_read_only_channel", "restricted_action_thread_locked", "restricted_action_thread_only_channel",
   "send_on_behalf_not_allowed", "team_access_not_granted", "token_expired", "token_revoked",
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isBotAuthor(message: { user?: unknown; bot_id?: unknown }, bot: { userId: string; botId?: string }): boolean {
   return message.user === bot.userId || (bot.botId !== undefined && message.bot_id === bot.botId);

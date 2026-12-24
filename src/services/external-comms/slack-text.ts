@@ -1,9 +1,15 @@
 type SlackObject = Record<string, unknown>;
 
+export function isRecord(value: unknown): value is SlackObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function object(value: unknown): SlackObject {
+  return isRecord(value) ? value : {};
+}
+
 function objects(value: unknown): SlackObject[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is SlackObject => typeof item === "object" && item !== null && !Array.isArray(item))
-    : [];
+  return Array.isArray(value) ? value.filter(isRecord) : [];
 }
 
 function string(value: unknown): string {
@@ -26,10 +32,7 @@ function link(url: string, label: string): string {
 function richTextInline(element: SlackObject): string {
   const text = escapeMrkdwn(string(element.text));
   switch (element.type) {
-    case "text": {
-      const code = typeof element.style === "object" && element.style !== null && "code" in element.style && element.style.code === true;
-      return code ? `\`${text}\`` : text;
-    }
+    case "text": return object(element.style).code === true ? `\`${text}\`` : text;
     case "link": return link(string(element.url), text);
     case "emoji": return `:${string(element.name)}:`;
     case "user": return `<@${string(element.user_id)}>`;
@@ -52,7 +55,7 @@ function richText(element: SlackObject): string {
 }
 
 function blockText(block: SlackObject): string {
-  const textOf = (value: unknown) => string(objects([value])[0]?.text);
+  const textOf = (value: unknown) => string(object(value).text);
   switch (block.type) {
     case "header": return textOf(block.text);
     case "section": return lines([textOf(block.text), ...objects(block.fields).map(textOf)]);
