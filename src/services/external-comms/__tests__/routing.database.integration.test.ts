@@ -4,14 +4,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PrismaClient } from "../../../generated/prisma/client";
 import { createComment, listComments } from "@/services/comment.service";
 import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
-import { digestTime } from "@/lib/digest-time";
 import { drainAdminRelays } from "../admin-relay";
 import { InboundQueue } from "../inbound";
 import { externalProviders } from "../index";
 import { postExternal } from "../outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type ExternalMessage, type SendRequest } from "../provider";
 import { createInboundRouter } from "../routing";
-import { drainUserNotices, enqueuePendingSummaries } from "../user-notices";
+import { prisma } from "@/lib/prisma";
+import { recordNotice } from "../notice-thread";
+import { drainUserNotices } from "../user-notices";
+import { enqueuePendingSummaries } from "../user-notices-enqueue";
 import { InboundWorker } from "../worker";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -1084,7 +1086,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     const retryNow = () => db.externalUserNotice.updateMany({
       where: { companyUuid, nextAttemptAt: { not: null } }, data: { nextAttemptAt: new Date(0) },
     });
-    const enqueueSummaries = () => enqueuePendingSummaries(new Date(), digestTime(new Date()));
+    const enqueueSummaries = () => enqueuePendingSummaries(new Date());
     const texts = () => send.mock.calls.map(([request]) => request.text);
     /** Raised yesterday, with its own message already out of the way. */
     async function raiseEarlier(question?: string, hoursAgo = 48, targetUuid?: string) {
@@ -1146,7 +1148,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
           destination: { channel: channel + slackUser }, displayName: "Riker", iconUrl: expect.stringContaining("seed=Riker"),
           text: "*Riker* needs a decision on task <https://chorus.example.test/projects/" + secret.uuid + "/tasks/" + taskUuid
             + "|External routing>:\n\n> Combine the PRs?\n\n" + link + "Answer on the Pending page>",
-          metadata: { type: "chorus_notice", payload: { relayUuid: first.uuid } },
+          noticeUuid: first.uuid,
         });
       });
 
@@ -1342,12 +1344,16 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid: request.uuid } })).toMatchObject({ status: "open" });
       });
 
-      it("are routed the same when the reply arrives before the message was recorded", async () => {
+      it.each([false, true])("are routed the same when the reply arrives before the message was recorded (recorded during its lookup: %s)", async recorded => {
         await queueNotice(kind);
         const thread = timestamp();
         send.mockImplementationOnce(async () => {
-          const [{ uuid }] = await notices();
-          provider.ownThreadRoute = async root => root.thread === thread ? { noticeUuid: uuid } : undefined;
+          const [notice] = await notices();
+          provider.ownThreadRoute = async root => {
+            if (root.thread !== thread) return;
+            if (recorded) await recordNotice(prisma, notice, { channel, ts: thread });
+            return { noticeUuid: notice.uuid };
+          };
           await receive("Yes", { thread });
           return { channel, ts: thread };
         });

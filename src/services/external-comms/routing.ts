@@ -4,8 +4,8 @@ import { storeExternalCommentInTx } from "@/services/comment.service";
 import { storeNotificationInTx } from "@/services/notification.service";
 import { escapeMentions } from "@/lib/mention-format";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
-import { isDm, recordQuestion } from "./admin-thread";
-import { findNotice, recordNotice } from "./notice-thread";
+import { findNotice, isDm, recordQuestion } from "./admin-thread";
+import { recordNotice } from "./notice-thread";
 import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
 import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
 import { noticeReplyFeedback } from "./relay-message";
@@ -212,8 +212,9 @@ async function threadRoutes(
     });
     if (metadata && "noticeUuid" in metadata) {
       notice = await db.externalUserNotice.findFirst({ where: { uuid: metadata.noticeUuid, provider, companyUuid } });
-      // The reply proves that the message was sent. Record it now, and route the reply from that record.
-      if (notice && await recordNotice(db, notice, { channel, ts: thread })) return threadRoutes(db, event, quietWindowMs, adapter);
+      // The reply proves that the message was sent. Record it unless the sender just did, and route from that record.
+      if (notice) await recordNotice(db, notice, { channel, ts: thread });
+      if (await findNotice(db, where)) return threadRoutes(db, event, quietWindowMs, adapter);
     } else if (metadata) {
       routes.push({ ...metadata, companyUuid });
       rootEntity = JSON.stringify([companyUuid, metadata.entityType, metadata.entityUuid]);
@@ -281,7 +282,7 @@ export function ageLabel(ms: number) {
 }
 
 async function storeDelivery(db: Db, event: InboundDelivery, target: Target, agents: Agent[],
-  info: { text: string; permalink: string | null; displayName?: string; adminMapped: boolean; routedReply: boolean; note?: string; inNotice: boolean }) {
+  info: { text: string; permalink: string | null; displayName?: string; adminMapped: boolean; routedReply: boolean; note?: string; notice?: ExternalUserNotice | null }) {
   const { companyUuid, projectUuid, uuid: targetUuid, type: targetType, title, isDeploy } = target;
   if (!await resolveEntityProjectUuid(companyUuid, targetType, targetUuid, db)) return;
   const project = await db.project.findFirst({ where: { uuid: projectUuid, companyUuid }, select: { name: true } });
@@ -307,7 +308,7 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
   const mentions = agents.map(agent => '@[' + agent.name.replace(/[\]\r\n]/g, "") + '](agent:' + agent.uuid + ')').join(" ");
   const quote = externalText(info.text).split("\n").map(line => "> " + line).join("\n");
   const content = [
-    mentions, age, info.note, quote,
+    mentions, age, info.note, info.notice && noticeNote(info.notice), quote,
     info.permalink ? '[View original message](' + info.permalink + ')' : "",
     isDeploy ? DEPLOY_REMINDER : "",
     "~~~external-comms\n" + JSON.stringify(marker).replace(/~/g, "\\u007e") + "\n~~~",
@@ -322,7 +323,7 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
     })) });
   }
   // A notice thread must not become the agent's comment thread: an approval given there would not count.
-  if (info.adminMapped && isDm(event.message) && agents.length && !info.inNotice) {
+  if (info.adminMapped && isDm(event.message) && agents.length && !info.notice) {
     if (!event.message.thread) {
       // Replay unanswered threads on reconnect without creating an approval-bearing route.
       await new InboundQueue(event.provider).subscribe({
@@ -361,7 +362,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
     const windowMs = typeof quietWindow === "function" ? quietWindow() : quietWindow;
     const thread = message.thread ? await threadRoutes(db, event, windowMs, provider) : null;
     const notice = thread?.notice;
-    const pointer = notice ? noticeReplyFeedback() : "";
+    const pointer = notice && noticeReplyFeedback();
     const failure = { thread: message.thread, text: [":x: Couldn't send that to Chorus.", pointer].filter(Boolean).join(" ") };
     const direct = !thread?.matched && inDm ? await defaultRoute(db, event) : null;
     if (!thread?.groups.length && !direct) {
@@ -384,14 +385,15 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
         displayName: displayName || identity?.name || message.user,
         adminMapped: identity?.workspaceAdmin === true,
         routedReply: senderMayApprove,
-        note: [direct?.note, notice && noticeNote(notice)].filter(Boolean).join("\n\n"),
-        inNotice: Boolean(notice),
+        note: direct?.note,
+        notice,
       });
       if (!delivery) continue;
       deliveries.push(delivery);
       deploy ||= target.isDeploy;
     }
     if (!deliveries.length) return { countAsActivity: false, feedback: failure };
+    const feedback = [pointer, deploy && DEPLOY_REMINDER].filter(Boolean).join("\n");
     return {
       // A fallback DM does not renew expired subscriptions on its old thread.
       countAsActivity: !thread?.expired,
@@ -401,8 +403,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
         ? { channel: message.channel, thread: message.ts } : undefined,
       commentUuids: deliveries.map(delivery => delivery.uuid),
       publish: async () => { await Promise.all(deliveries.map(delivery => delivery.publish())); },
-      feedback: deploy || pointer
-        ? { thread: message.thread ?? message.ts, text: [pointer, deploy ? DEPLOY_REMINDER : ""].filter(Boolean).join("\n") } : undefined,
+      feedback: feedback ? { thread: message.thread ?? message.ts, text: feedback } : undefined,
     };
   };
 }

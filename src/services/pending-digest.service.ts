@@ -18,7 +18,7 @@
 // non-wake actions); the job additionally refuses any non-user recipient.
 
 import { prisma } from "@/lib/prisma";
-import { digestTime, pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
+import { pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
 import logger from "@/lib/logger";
 import type { AuthContext } from "@/types/auth";
 import * as notificationService from "@/services/notification.service";
@@ -30,9 +30,7 @@ import {
   type PendingItem,
   type PendingItemType,
 } from "@/services/pending-actions.service";
-import { enqueuePendingSummaries } from "@/services/external-comms/user-notices";
-
-export { DEFAULT_PENDING_DIGEST_HOUR, pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
+import { enqueuePendingSummaries } from "@/services/external-comms/user-notices-enqueue";
 
 const digestLogger = logger.child({ module: "pending-digest" });
 
@@ -150,7 +148,7 @@ export async function runPendingDigest(options: RunPendingDigestOptions = {}): P
     const lock = options.lock ?? withPendingDigestLock;
     const outcome = await lock(async () => {
       // The Slack summary is separate: neither it nor the in-app digest depends on the other.
-      await enqueuePendingSummaries(now, digestTime(now, hour)).catch((err) => {
+      await enqueuePendingSummaries(now).catch((err) => {
         digestLogger.error({ err }, "Could not queue Slack pending summaries");
       });
       return digestPass(now);

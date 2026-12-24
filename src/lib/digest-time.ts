@@ -1,6 +1,8 @@
 // When the daily pending digest is due, in server-local time.
 
-export const DEFAULT_PENDING_DIGEST_HOUR = 9;
+import { formatDateTime } from "./format-date";
+
+const DEFAULT_PENDING_DIGEST_HOUR = 9;
 
 export function pendingDigestHour(raw: string | undefined = process.env.PENDING_DIGEST_HOUR): number {
   if (raw === undefined || raw.trim() === "") return DEFAULT_PENDING_DIGEST_HOUR;
@@ -15,14 +17,13 @@ export function startOfLocalDay(now: Date): Date {
 }
 
 /** The digest hour on the day of `now`. */
-export function digestTime(now: Date, hour = pendingDigestHour()): Date {
+export function digestTime(now: Date): Date {
   const time = startOfLocalDay(now);
-  time.setHours(hour);
+  time.setHours(pendingDigestHour());
   return time;
 }
 
 /** YYYY-MM-DD in server-local time. */
 export function localDate(now: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return formatDateTime(now).slice(0, 10);
 }

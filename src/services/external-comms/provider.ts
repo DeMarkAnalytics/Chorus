@@ -43,6 +43,8 @@ export interface SendRequest {
   /** Slack emoji code such as ":owl:", used when there is no image URL. */
   iconEmoji?: string;
   metadata?: { type: string; payload: Record<string, string> };
+  /** Marks the message as this user notice, for `ownThreadRoute` and `findRelayedMessage`. Replaces `metadata`. */
+  noticeUuid?: string;
 }
 
 export interface SentMessage {

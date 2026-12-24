@@ -27,7 +27,7 @@ import {
   type ApprovalTargetRef,
 } from "./approval-request-target";
 import { isWorkspaceAdmin } from "./design-plugins/permissions";
-import { enqueueApprovalNotices } from "./external-comms/user-notices";
+import { enqueueApprovalNotices } from "./external-comms/user-notices-enqueue";
 import { createNotificationInCommit, type CommitNotification } from "./notification.service";
 import { canActorAccessProject, getProjectAccess } from "./project-access.service";
 
@@ -315,7 +315,7 @@ export async function createRequest(
         ...fields, companyUuid, targetType, targetUuid, createdByUuid: actor.uuid, addressees,
       },
     });
-    await enqueueApprovalNotices(tx, created, addressees.map((a) => a.uuid), projectUuid);
+    await enqueueApprovalNotices(tx, created, addressees.map((a) => a.uuid));
     const activity = await recordActivity(tx, created, projectUuid, "approval_requested", actor);
     return { request: created, publish: activity.publish };
   });

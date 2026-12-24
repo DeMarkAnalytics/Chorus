@@ -1,13 +1,29 @@
 import type { ExternalAdminThread } from "@/generated/prisma/client";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import type { InboundDelivery } from "./inbound";
-import { findNotice } from "./notice-thread";
 import type { ExternalMessage, SubscriptionRoute } from "./provider";
 
 const THREAD_WINDOW_MS = 24 * 60 * 60_000;
 
 export function isDm(message: Pick<ExternalMessage, "directMessage" | "channel">) {
   return message.directMessage ?? message.channel.startsWith("D");
+}
+
+/** The notice whose message started this thread. Replies there never approve, and comments never continue there. */
+export async function findNotice(
+  db: ExtendedTransactionClient, { provider, channel, thread }: { provider: string; channel: string; thread: string },
+) {
+  return db.externalUserNotice.findFirst({ where: { provider, channel, ts: thread } });
+}
+
+/** Ends an agent's comment thread. Later comments, and relays already queued for it, start a new one. */
+export async function retireThread(
+  tx: ExtendedTransactionClient, thread: { provider: string; companyUuid: string; channel: string; thread: string },
+) {
+  await tx.externalAdminThread.updateMany({ where: thread, data: { thread: "", lastSentAt: new Date(0) } });
+  await tx.externalAdminRelay.updateMany({
+    where: { ...thread, attemptedAt: null, nextAttemptAt: { not: null } }, data: { thread: null, questionTs: null },
+  });
 }
 
 // Slack timestamps have microsecond precision. Compare them to each other, never to the
@@ -32,7 +48,6 @@ export async function recordQuestion(db: ExtendedTransactionClient, event: Inbou
 export async function activeThread(db: ExtendedTransactionClient, existing: ExternalAdminThread | null) {
   if (!existing?.thread) return;
   const { provider, channel, thread, questionTs, lastSentAt } = existing;
-  if (await findNotice(db, existing)) return;
   const cutoff = Date.now() - THREAD_WINDOW_MS;
   if (+lastSentAt < cutoff) {
     const conversation = await db.externalConversation.findUnique({
@@ -41,6 +56,7 @@ export async function activeThread(db: ExtendedTransactionClient, existing: Exte
     });
     if (!conversation?.lastActivityAt || +conversation.lastActivityAt < cutoff) return;
   }
+  if (await findNotice(db, existing)) return;
   return { channel, thread, questionTs };
 }
 

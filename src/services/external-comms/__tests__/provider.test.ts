@@ -321,8 +321,10 @@ describe("Slack-specific behavior", () => {
   });
 
   it("recognizes its own user notice as a thread root and as a receipt", async () => {
-    const { provider, messages } = slackFixture();
-    const metadata = { event_type: "chorus_notice", event_payload: { relayUuid: "notice-1" } };
+    const { provider, messages, calls } = slackFixture();
+    await provider.send({ destination: { channel }, text: "notice", noticeUuid: "notice-1" });
+    const metadata = JSON.parse(Object.fromEntries(calls.at(-1)!.params).metadata);
+    expect(metadata).toEqual({ event_type: "chorus_notice", event_payload: { relayUuid: "notice-1" } });
     messages.push({ channel, ts: root, user: alice, text: "forged", metadata });
     expect(await provider.ownThreadRoute({ channel, thread: root })).toBeUndefined();
     messages[0] = { channel, ts: root, user: botUser, text: "notice", metadata };

@@ -1,12 +1,12 @@
-// Messages to one person with no comment behind them: one per approval request, and a daily summary.
+// Sends the messages that user-notices-enqueue.ts queued.
 
 import type { ApprovalRequest, ExternalUserNotice } from "@/generated/prisma/client";
-import { digestTime, localDate } from "@/lib/digest-time";
+import { localDate } from "@/lib/digest-time";
 import logger from "@/lib/logger";
-import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
+import { prisma } from "@/lib/prisma";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
-import { buildPendingItems, type BuildPendingOptions } from "@/services/pending-actions.service";
 import { canActorAccessProject } from "@/services/project-access.service";
+import { linkedAdmins } from "./admin-relay-enqueue";
 import { agentIcon } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
 import { recordNotice } from "./notice-thread";
@@ -14,93 +14,27 @@ import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ReplayRateLimited, type ExternalChannelProvider, type SendRequest, type SentMessage } from "./provider";
 import { approvalRequestMessage, pendingSummaryMessage } from "./relay-message";
 import { ageLabel, configuredSlackCompany } from "./routing";
-import { slackSettings } from "./slack-settings";
+import { waitingRequests, wantsDigest } from "./user-notices-enqueue";
 
 const log = logger.child({ module: "external-user-notices" });
-const PROVIDER = "slack";
 const LEASE_MS = 120_000;
 const SEND_BUDGET_MS = 15_000;
 const RETRY_DELAY_MS = 15_000;
 const BATCH = 10;
 
-/** The workspace that gets notices, if any. Embedded PGlite never runs the sender. */
-async function noticeCompany(db: ExtendedTransactionClient = prisma) {
-  if (!slackSettings().enabled || process.env.CHORUS_USE_PGLITE === "1") return;
-  return configuredSlackCompany(db);
-}
-
-/** Active workspace admins with a linked account, as for comment relays. */
-async function linkedAdmins(db: ExtendedTransactionClient, provider: string, companyUuid: string, userUuids?: string[]) {
-  const identities = await db.externalUserIdentity.findMany({
-    where: { provider, companyUuid, userUuid: userUuids && { in: userUuids } }, select: { userUuid: true, externalUser: true },
-  });
-  if (!identities.length) return [];
-  const admins = await db.user.findMany({
-    where: {
-      companyUuid, uuid: { in: identities.map(identity => identity.userUuid) },
-      workspaceAdmin: true, status: "active", deletedAt: null,
-    },
-    select: { uuid: true },
-  });
-  return identities.filter(({ userUuid }) => admins.some(admin => admin.uuid === userUuid));
-}
-
-/** Queues one message per addressee in the transaction that raises the request. */
-export async function enqueueApprovalNotices(
-  tx: ExtendedTransactionClient, request: Pick<ApprovalRequest, "uuid" | "companyUuid">, addressees: string[], projectUuid: string,
-) {
-  const { companyUuid, uuid: refKey } = request;
-  if (await noticeCompany(tx) !== companyUuid) return;
-  const data = [];
-  for (const { userUuid } of await linkedAdmins(tx, PROVIDER, companyUuid, addressees)) {
-    if (!await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, projectUuid, "viewer", tx)) continue;
-    data.push({ provider: PROVIDER, companyUuid, userUuid, kind: "approval_request", refKey, nextAttemptAt: new Date() });
-  }
-  if (data.length) await tx.externalUserNotice.createMany({ data, skipDuplicates: true });
-}
-
-const wantsDigest = async (companyUuid: string, userUuid: string) => !await prisma.notificationPreference.findFirst({
-  where: { companyUuid, ownerType: "user", ownerUuid: userUuid, pendingDigest: false }, select: { uuid: true },
-});
-
-/** The person's requests raised before `due`, oldest first, and all the items they were read from. */
-async function waitingRequests(companyUuid: string, userUuid: string, due: Date, options?: BuildPendingOptions) {
-  const items = await buildPendingItems({ type: "user", companyUuid, actorUuid: userUuid }, options);
-  return { items, requests: items.filter(item => item.type === "approval_requested" && Date.parse(item.waitingSince) < +due) };
-}
-
-/** Queues today's summary for everyone with a request raised before `due`. Safe to repeat. */
-export async function enqueuePendingSummaries(now: Date, due: Date) {
-  const companyUuid = await noticeCompany();
-  if (!companyUuid) return;
-  const key = { provider: PROVIDER, companyUuid, kind: "pending_summary", refKey: localDate(now) };
-  const queued = await prisma.externalUserNotice.findMany({ where: key, select: { userUuid: true } });
-  for (const { userUuid } of await linkedAdmins(prisma, PROVIDER, companyUuid)) {
-    if (queued.some(notice => notice.userUuid === userUuid)) continue;
-    try {
-      if (!await wantsDigest(companyUuid, userUuid)) continue;
-      const { requests } = await waitingRequests(companyUuid, userUuid, due, { types: ["approval_requested"] });
-      if (!requests.length) continue;
-      await prisma.externalUserNotice.createMany({ data: { ...key, userUuid, nextAttemptAt: new Date() }, skipDuplicates: true });
-    } catch (err) {
-      log.error({ err, userUuid }, "Could not queue a pending summary");
-    }
-  }
-}
-
 type NoticeMessage = { externalUser: string } & Pick<SendRequest, "text" | "displayName" | "iconUrl" | "iconEmoji">;
 
 /** The message as of now, or nothing if it is no longer due. */
 async function composeNotice(notice: ExternalUserNotice, request: ApprovalRequest | null): Promise<NoticeMessage | undefined> {
-  const { provider, companyUuid, userUuid } = notice;
-  const [admin] = await linkedAdmins(prisma, provider, companyUuid, [userUuid]);
+  const { companyUuid, userUuid } = notice;
+  const [admin] = await linkedAdmins(prisma, companyUuid, { userUuid });
   if (!admin) return;
   const { externalUser } = admin;
 
   if (notice.kind === "pending_summary") {
     const now = new Date();
     if (notice.refKey !== localDate(now) || !await wantsDigest(companyUuid, userUuid)) return;
-    const { items, requests } = await waitingRequests(companyUuid, userUuid, digestTime(now));
+    const { items, requests } = await waitingRequests(companyUuid, userUuid, now);
     if (!requests.length) return;
     return {
       externalUser,
@@ -163,7 +97,7 @@ async function deliverNotice(
       const prepared = await prisma.externalUserNotice.updateMany({ where: lease, data: { channel, attemptedAt: new Date() } });
       if (!prepared.count || !current()) return;
       sent = await provider.send({
-        destination: { channel }, ...content, metadata: { type: "chorus_notice", payload: { relayUuid: uuid } },
+        destination: { channel }, ...content, noticeUuid: uuid,
       }).catch(async error => {
         if (provider.isDefinitiveSendRejection?.(error)) {
           await prisma.externalUserNotice.updateMany({ where: lease, data: { attemptedAt: null } });

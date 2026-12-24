@@ -26,19 +26,18 @@ vi.mock("@/services/notification.service", () => ({
 }));
 
 const mockEnqueueSummaries = vi.hoisted(() => vi.fn());
-vi.mock("@/services/external-comms/user-notices", () => ({ enqueuePendingSummaries: mockEnqueueSummaries }));
+vi.mock("@/services/external-comms/user-notices-enqueue", () => ({ enqueuePendingSummaries: mockEnqueueSummaries }));
 
 import {
   runPendingDigest,
   withPendingDigestLock,
-  pendingDigestHour,
-  startOfLocalDay,
   buildDigestMessage,
   startPendingDigestScheduler,
   stopPendingDigestScheduler,
   PENDING_DIGEST_ACTION,
   type LockOutcome,
 } from "@/services/pending-digest.service";
+import { pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
 import { triggerForAction } from "@/services/notification-turn";
 import type { PendingItem, PendingItemType } from "@/services/pending-actions.service";
 
@@ -264,7 +263,7 @@ describe("runPendingDigest", () => {
   it("queues the Slack summaries on every pass, also when the in-app digests were already sent", async () => {
     for (let pass = 0; pass < 2; pass++) await runPendingDigest({ now: TEN_AM, hour: 9, lock: passLock });
     expect(mockCreateBatch).toHaveBeenCalledTimes(1);
-    expect(mockEnqueueSummaries.mock.calls).toEqual(Array(2).fill([TEN_AM, new Date(2026, 10, 28, 9)]));
+    expect(mockEnqueueSummaries.mock.calls).toEqual(Array(2).fill([TEN_AM]));
   });
 
   it("creates the in-app digests when queueing the Slack summaries fails", async () => {
