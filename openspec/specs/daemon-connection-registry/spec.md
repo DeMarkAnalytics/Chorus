@@ -53,6 +53,7 @@ exactly as before this change.
 
 #### Scenario: Self-reported metadata populates the registry row
 
+- **GIVEN** a caller authenticated as an agent
 - **WHEN** a client connects with `?clientType=claude_code&clientVersion=0.11.0&host=mac.local&startedAt=2026-06-15T03:00:00.000Z`
 - **THEN** the registered `DaemonConnection` row MUST record `clientType="claude_code"`,
   `clientVersion="0.11.0"`, `host="mac.local"`, and `startedAt` parsed from the
