@@ -109,15 +109,10 @@ async function designCanBeWaived(proposal: GateProposalInputs, db: GateDb): Prom
 }
 
 /**
- * Whether the proposal still needs a design: one can be waived and nobody chose "No design needed". Only a yes or
- * no, for the proposal page's Designs section; the design check's own messages can name an idea. It is "no" for a
- * viewer who cannot open every input idea that still exists, so the answer never tells whether a hidden idea includes UI.
+ * Whether a design can be waived, as far as this viewer may know. It is "no" for a viewer who cannot open every
+ * input idea that still exists, so the answer never tells whether a hidden idea includes UI. Anything else surfaces.
  */
-export async function proposalNeedsDesign(
-  auth: AuthContext,
-  proposal: Omit<GateProposalInputs, "companyUuid"> & { uuid: string; waived: boolean },
-): Promise<boolean> {
-  if (proposal.waived) return false;
+async function designCanBeWaivedFor(auth: AuthContext, proposal: Omit<GateProposalInputs, "companyUuid"> & { uuid: string }): Promise<boolean> {
   try {
     await requireProposalInputsAccess(auth, proposal.uuid);
   } catch (error) {
@@ -128,9 +123,22 @@ export async function proposalNeedsDesign(
 }
 
 /**
+ * Whether the proposal still needs a design, as far as this viewer may know: one can be waived and nobody chose
+ * "No design needed". Only a yes or no, for the proposal page's Designs section; the design check's own messages
+ * can name an idea.
+ */
+export async function proposalNeedsDesign(
+  auth: AuthContext,
+  proposal: Omit<GateProposalInputs, "companyUuid"> & { uuid: string; waived: boolean },
+): Promise<boolean> {
+  return !proposal.waived && designCanBeWaivedFor(auth, proposal);
+}
+
+/**
  * The waiver controls the proposal page gives a caller; the waiver routes enforce the same rules. Both need a
  * person who can approve (`canEdit`: project editor) and a draft. "No design needed" also needs access to every
- * input idea that still exists, as the checklist does, and a design that can be waived.
+ * input idea that still exists, as the checklist does, and a design that can be waived. The page itself still
+ * opens for a person who cannot see an input idea: they get no button.
  */
 export async function designWaiverControls(
   auth: AuthContext,
@@ -141,15 +149,7 @@ export async function designWaiverControls(
   const canChange = auth.type === "user" && canEdit && proposal.status === "draft";
   const waived = !!proposal.designWaiver;
   if (!canChange || waived || !project.requireDesign) return { canWaive: false, canUndo: canChange && waived };
-  try {
-    await requireProposalInputsAccess(auth, proposal.uuid);
-  } catch (error) {
-    // No button for a person who cannot see an input idea; the page itself still opens. Anything else surfaces.
-    if (error instanceof ProjectNotFoundError || error instanceof ProjectAccessDeniedError) return { canWaive: false, canUndo: false };
-    throw error;
-  }
-  const canWaive = await designCanBeWaived({ ...proposal, companyUuid: auth.companyUuid, projectUuid: project.uuid }, prisma);
-  return { canWaive, canUndo: false };
+  return { canWaive: await designCanBeWaivedFor(auth, { ...proposal, projectUuid: project.uuid }), canUndo: false };
 }
 
 /** Design issues for submission and approval. Reads the database only, never the design provider. */

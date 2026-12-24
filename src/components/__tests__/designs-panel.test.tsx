@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,7 +63,7 @@ function setup(world: World) {
 }
 
 const messages = { en, zh, ja, ko };
-function mount(props: { canWrite: boolean } = { canWrite: true }, locale: keyof typeof messages = "en") {
+function mount(props: { canWrite: boolean; onLinksLoaded?: (count: number) => void; onLinksChanged?: () => void } = { canWrite: true }, locale: keyof typeof messages = "en") {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
       <DesignsPanel proposalUuid={PROPOSAL} {...props} />
@@ -705,6 +705,58 @@ describe("DesignsPanel", () => {
       await user.click(await screen.findByRole("button", { name: "Link design" }));
       const dialog = within(await screen.findByRole("dialog"));
       expect(dialog.getByRole("note")).toHaveTextContent("You have not linked a token for Fake design provider yet");
+    });
+  });
+
+  describe("telling its caller", () => {
+    it("reports the number of links each time the list arrives, and a change before the list reloads", async () => {
+      const world: World = { links: [link()], providers: [provider()] };
+      world.onWrite = (_url, init) => { if (init.method === "DELETE") world.links = []; return undefined; };
+      const user = setup(world);
+      const onLinksLoaded = vi.fn();
+      const onLinksChanged = vi.fn();
+      mount({ canWrite: true, onLinksLoaded, onLinksChanged });
+      await screen.findByTestId("design-link");
+      expect(onLinksLoaded.mock.calls).toEqual([[1]]);
+      expect(onLinksChanged).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Unlink" }));
+      await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+      await waitFor(() => expect(onLinksLoaded.mock.calls).toEqual([[1], [0]]));
+      expect(onLinksChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports no list once it is gone: one on its way is dropped, and none is asked for after that", async () => {
+      const { promise: unlinkDone, resolve: finishUnlink } = Promise.withResolvers<void>();
+      const answers: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "DELETE") { await unlinkDone; return ok({}); }
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) return new Promise<Response>((resolve) => answers.push(() => resolve(ok({ links: [link()] }))));
+        return ok({ embedUrl: null });
+      });
+      const user = userEvent.setup();
+      const onLinksLoaded = vi.fn();
+      const onLinksChanged = vi.fn();
+      const view = mount({ canWrite: true, onLinksLoaded, onLinksChanged });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      await act(async () => answers[0]());
+      await screen.findByTestId("design-link");
+      expect(onLinksLoaded).toHaveBeenCalledTimes(1);
+
+      // A reload on its way when the panel goes.
+      fireEvent.focus(window);
+      await user.click(screen.getByRole("button", { name: "Unlink" }));
+      await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+      view.unmount();
+      // The unlink ends after the panel went: the caller still hears of the change, and no list is asked for.
+      const asked = answers.length;
+      await act(async () => { finishUnlink(); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksChanged).toHaveBeenCalledTimes(1);
+      expect(answers).toHaveLength(asked);
+      await act(async () => { answers.forEach((answer) => answer()); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded).toHaveBeenCalledTimes(1);
     });
   });
 

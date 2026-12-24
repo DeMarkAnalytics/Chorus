@@ -37,22 +37,27 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoad
   // Read through a ref, so a caller's new callbacks never reload the list.
   const callbacks = useRef({ onLinksLoaded, onLinksChanged });
   useEffect(() => { callbacks.current = { onLinksLoaded, onLinksChanged }; });
-  // A list still on its way when the panel goes is dropped, so it reports to nobody.
-  useEffect(() => () => { latestLoad.current++; }, []);
+  // Once the panel is gone it loads nothing and a list still on its way is dropped, so it reports to nobody.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; };
+  }, []);
 
   const target: DesignTargetRef = { proposalUuid, documentUuid };
 
   // Keeps the current list on screen while reloading, so a refresh does not flash the panel empty.
   const load = useCallback(async () => {
+    if (gone.current) return;
     const id = ++latestLoad.current;
     try {
       const nextLinks = await designApi.listLinks({ proposalUuid, documentUuid });
-      if (id !== latestLoad.current) return;
+      if (gone.current || id !== latestLoad.current) return;
       setLinks(nextLinks);
       setLoadError("");
       callbacks.current.onLinksLoaded?.(nextLinks.length);
     } catch (error) {
-      if (id === latestLoad.current) setLoadError(errorText(error));
+      if (!gone.current && id === latestLoad.current) setLoadError(errorText(error));
     }
   }, [proposalUuid, documentUuid, errorText]);
 

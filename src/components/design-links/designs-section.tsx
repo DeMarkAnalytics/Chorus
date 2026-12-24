@@ -38,6 +38,8 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
   const [opening, setOpening] = useState(0);
   // The list of this opening has arrived. From then on its number is the one shown.
   const [listLoaded, setListLoaded] = useState(false);
+  // A design was changed from the list and the new list is not back yet.
+  const [changePending, setChangePending] = useState(false);
   const [seenReadAt, setSeenReadAt] = useState(countReadAt);
 
   // A newer server reading replaces the number, except while the open list shows its own.
@@ -51,15 +53,23 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
     if (!open) return;
     setCount(linked);
     setListLoaded(true);
+    setChangePending(false);
+  }
+
+  // After a change the page reads its number and first state again: a closed header shows that number, and the browser's Back button brings both back.
+  function onLinksChanged() {
+    setChangePending(true);
+    router.refresh();
   }
 
   function toggle(next: boolean) {
     setOpen(next);
     setAnimated(true);
-    if (next) {
-      setOpening((n) => n + 1);
-      setListLoaded(false);
-    }
+    // Closed after a change, before its list came back: that list reports to nobody now, so the page's number is the newest there is.
+    if (!next && changePending) setCount(serverCount);
+    if (next) setOpening((n) => n + 1);
+    setListLoaded(false);
+    setChangePending(false);
   }
 
   const Arrow = open ? ChevronUp : ChevronDown;
@@ -91,8 +101,7 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
         <CollapsibleContent className={animated ? undefined : "data-[state=open]:animate-none"}>
           <div className="space-y-4 border-t border-secondary px-6 py-5">
             {waiver && <DesignWaiverNotice proposalUuid={proposalUuid} waiver={waiver} canUndo={canUndoWaiver} />}
-            {/* After a change the page reads its number and first state again: a closed header shows that number, and the browser's Back button brings both back. */}
-            <DesignsPanel key={opening} proposalUuid={proposalUuid} canWrite={canWrite} onLinksLoaded={onLinksLoaded} onLinksChanged={() => router.refresh()} />
+            <DesignsPanel key={opening} proposalUuid={proposalUuid} canWrite={canWrite} onLinksLoaded={onLinksLoaded} onLinksChanged={onLinksChanged} />
             {canWaive && <NoDesignNeeded proposalUuid={proposalUuid} />}
           </div>
         </CollapsibleContent>

@@ -331,6 +331,47 @@ describe("DesignsSection", () => {
       expect(isOpen()).toBe(false);
     });
 
+    it("takes the page's newer number on closing, when it had arrived before the list of the person's own change", async () => {
+      const answers: ((links: unknown[]) => void)[] = [];
+      const user = serve({ links: [link("a"), link("b")], answers });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      await act(async () => answers[0]([link("a"), link("b")]));
+      await waitFor(() => expect(rows()).toHaveLength(2));
+
+      await user.click(within(rows()[0]).getByRole("button", { name: "Unlink" }));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Confirm unlink" }));
+      await waitFor(() => expect(answers).toHaveLength(2));
+      // The page's reading comes back first. The open list still shows two rows, so the header keeps matching it.
+      refreshed({ count: 1, countReadAt: 2 });
+      expect(number()).toBe("2");
+      expect(rows()).toHaveLength(2);
+
+      await user.click(header());
+      expect(number()).toBe("1");
+      await act(async () => answers[1]([link("b")]));
+      expect(number()).toBe("1");
+    });
+
+    it("keeps matching the list when the list of the person's own change comes back, and then keeps that number on closing", async () => {
+      const answers: ((links: unknown[]) => void)[] = [];
+      const user = serve({ links: [link("a"), link("b")], answers });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      await act(async () => answers[0]([link("a"), link("b")]));
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Unlink" }));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Confirm unlink" }));
+      await waitFor(() => expect(answers).toHaveLength(2));
+      // Somebody else linked two more in the meantime: the list that comes back is the newest there is.
+      refreshed({ count: 1, countReadAt: 2 });
+      await act(async () => answers[1]([link("b"), link("c"), link("d")]));
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      expect(number()).toBe("3");
+      await user.click(header());
+      expect(number()).toBe("3");
+    });
+
     it("ignores a list that arrives after closing, also when a refresh brought a newer number first", async () => {
       const answers: ((links: unknown[]) => void)[] = [];
       const user = serve({ links: [], answers });
