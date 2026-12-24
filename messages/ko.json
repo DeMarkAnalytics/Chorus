@@ -401,6 +401,8 @@
     "actionDesignWaived": "디자인 불필요로 표시함",
     "actionDesignWaiverRemoved": "디자인 불필요 표시를 취소함",
     "designWaiverReason": "사유: {reason}",
+    "actionDesignSnapshotFailed": "디자인 스냅샷 생성에 실패함",
+    "designSnapshotFailures": "스냅샷 없음: {designs}",
     "title": "활동",
     "subtitle": "프로젝트 전반의 최근 활동",
     "noActivity": "아직 활동이 없습니다",
@@ -806,7 +808,6 @@
     "title": "고정 작업 디렉터리",
     "ideaTitle": "작업이 속한 아이디어의 작업 디렉터리",
     "ideaNote": "작업이 속한 아이디어는 이 에이전트에 대해 이미 이 디렉터리에 고정되어 있습니다. 작업은 프로젝트의 고정 디렉터리가 아니라 아이디어를 따릅니다.",
-    "ideaSessionNote": "작업이 속한 아이디어는 이 에이전트에 대해 이미 이 디렉터리에 고정되어 있습니다. 작업은 아이디어의 세션이 온라인인 위치에서 실행됩니다. 온라인 세션이 없으면 에이전트 소유자의 고정 디렉터리(저장된 경우)가 사용됩니다.",
     "host": "호스트",
     "cwd": "디렉터리",
     "status": "상태",
@@ -1657,9 +1658,12 @@
       "research_requested": "리서치",
       "elaboration_requested": "구체화가 요청됨",
       "elaboration_answered": "구체화에 답변함",
+      "questions_requested": "질문이 요청됨",
+      "questions_answered": "질문에 답변함",
       "mentioned": "회원님이 멘션되었습니다",
       "agent_checkin": "에이전트가 성공적으로 연결됨",
       "report_created": "새 리포트",
+      "approval_requested": "결정 요청",
       "pending_digest": "일일 대기 항목 요약"
     },
     "preferences": {
@@ -1686,6 +1690,8 @@
       "questionsAnswered": "질문 답변됨",
       "mentionEvents": "멘션 이벤트",
       "mentioned": "댓글이나 콘텐츠에서 멘션됨",
+      "approvalEvents": "승인 요청 이벤트",
+      "approvalRequested": "결정 요청됨",
       "digestEvents": "일일 요약",
       "pendingDigest": "나를 기다리는 항목의 일일 요약"
     }
@@ -1725,6 +1731,66 @@
       "technicalContext": "기술적 맥락",
       "userScenario": "사용자 시나리오",
       "scope": "범위"
+    }
+  },
+  "approvalRequests": {
+    "title": "승인 요청",
+    "openCount": "미답변 {count}건",
+    "status": {
+      "open": "미답변",
+      "answered": "답변됨",
+      "withdrawn": "철회됨",
+      "onHold": "보류됨"
+    },
+    "for": "받는 사람: {names}",
+    "nameSeparator": ", ",
+    "askedBy": "{name}님이 요청 · {time}",
+    "onItem": "{targetType, select, idea {아이디어:} proposal {제안:} task {작업:} other {문서:}}",
+    "unknownAgent": "알 수 없는 에이전트",
+    "unknownPerson": "알 수 없는 사용자",
+    "links": "링크",
+    "answers": "선택할 수 있는 답변",
+    "recommended": "추천",
+    "onlyThesePeople": "{names} 또는 워크스페이스 관리자만 답변할 수 있습니다.",
+    "onlyAdmin": "워크스페이스 관리자만 답변할 수 있습니다.",
+    "onHoldClosed": "이 {targetType, select, idea {아이디어} proposal {제안} other {작업}}이(가) 닫혀 있어 이 요청에 답변할 수 없습니다. 다시 열면 다시 답변할 수 있습니다.",
+    "onHoldDeploy": "이 작업은 배포 작업입니다. 배포에는 별도의 승인이 있으므로 이 요청에 답변할 수 없습니다.",
+    "answeredBy": "{name} · {time}",
+    "withdrawnBy": "{name}님이 이 요청을 철회했습니다 · {time}",
+    "note": "메모:",
+    "showEarlier": "이전 요청 {count}건 보기",
+    "showFewer": "간략히 보기",
+    "dialog": {
+      "title": "답변 확인",
+      "yourAnswer": "내 답변",
+      "noteLabel": "메모 (선택)",
+      "notePlaceholder": "이 답변과 관련해 에이전트가 알아야 할 내용",
+      "noteCount": "{count, number} / {max, number}",
+      "noteLimit": "메모는 최대 {max, number}자까지 입력할 수 있습니다.",
+      "finalHint": "답변은 변경할 수 없습니다. 확인하면 요청한 에이전트에게 바로 알립니다.",
+      "cancel": "취소",
+      "confirm": "답변 확정",
+      "sending": "보내는 중…",
+      "close": "닫기"
+    },
+    "toast": {
+      "answered": "{name}에게 답변을 보냈습니다"
+    },
+    "alreadyClosed": {
+      "title": "이미 닫힌 요청입니다",
+      "answered": "다른 사용자가 먼저 이 요청에 답변했습니다. 내 답변은 저장되지 않았습니다.",
+      "withdrawn": "답변하기 전에 이 요청이 철회되었습니다. 내 답변은 저장되지 않았습니다.",
+      "unknown": "답변하기 전에 이 요청이 답변되었거나 철회되었습니다. 내 답변은 저장되지 않았습니다."
+    },
+    "errors": {
+      "conflict": "답변하는 동안 이 항목이 다른 프로젝트로 이동되어 아무것도 저장되지 않았습니다. 다시 시도해 주세요.",
+      "notFound": "이 요청이 더 이상 없거나, 해당 항목을 열 수 없습니다.",
+      "notAllowed": "이 요청의 받는 사람 또는 워크스페이스 관리자만 답변할 수 있습니다.",
+      "targetClosed": "항목이 닫혀 지금은 이 요청에 답변할 수 없습니다. 항목을 다시 열면 다시 답변할 수 있습니다.",
+      "deployNotAllowed": "이 작업은 이제 배포 작업입니다. 배포에는 별도의 승인이 있으므로 이 요청에 답변할 수 없습니다.",
+      "unauthorized": "세션이 만료되었습니다. 다시 로그인한 후 답변해 주세요.",
+      "invalid": "답변을 저장하지 못했습니다. 메모가 {max, number}자 이하인지 확인한 후 다시 시도해 주세요.",
+      "failed": "답변을 저장하지 못했습니다. 다시 시도해 주세요."
     }
   },
   "questions": {
@@ -3325,6 +3391,15 @@
     "setNamed": "{label} 설정",
     "replacing": "{label} — 교체 중",
     "savedEncrypted": "CHORUS_SECRETS_KEY로 암호화되어 저장됩니다(AES-256-GCM).",
+    "remove": "제거",
+    "removeNamed": "{label} 제거",
+    "removing": "{label} — 제거 예정",
+    "tokenRemoveOnSave": "저장하면 제거됩니다",
+    "keepToken": "토큰 유지",
+    "keepNamed": "{label} 유지",
+    "removeHelp": "저장하면 저장된 토큰이 삭제됩니다. '토큰 유지' 또는 '취소'로 되돌릴 수 있습니다.",
+    "removeHelpNoKey": "저장하면 저장된 토큰이 삭제됩니다. CHORUS_SECRETS_KEY가 설정될 때까지 새 토큰을 저장할 수 없습니다.",
+    "tokenRemoveOnly": "CHORUS_SECRETS_KEY가 설정될 때까지 교체할 수 없습니다. 제거는 가능합니다.",
     "secretsDisabledTitle": "토큰 필드가 비활성화되었습니다",
     "secretsDisabled": "CHORUS_SECRETS_KEY가 설정되지 않았거나 유효한 키가 아니어서 Chorus가 토큰을 암호화할 수 없으며 평문으로 저장하지 않습니다. 서버에 CHORUS_SECRETS_KEY를 설정하고 재시작하세요. 환경 변수로 제공된 토큰은 계속 작동합니다.",
     "rowLabel": "{label}, {row}행",

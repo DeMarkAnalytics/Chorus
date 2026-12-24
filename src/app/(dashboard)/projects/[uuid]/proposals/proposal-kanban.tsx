@@ -99,8 +99,8 @@ function ProposalCard({
   const typeTagKey = getTypeTagKey(proposal);
 
   return (
-    <PresenceIndicator entityType="proposal" entityUuid={proposal.uuid}>
-      <Card className="relative cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm">
+    <PresenceIndicator entityType="proposal" entityUuid={proposal.uuid} badgeClassName="pointer-events-none">
+      <Card className="cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm">
         {/* Row 1: Status badge + Type tag */}
         <div className="mb-2 flex items-start justify-between">
           <Badge
@@ -121,8 +121,9 @@ function ProposalCard({
 
         {/* Title */}
         <h4 className="mb-1 font-medium text-foreground">
-          {/* Covers the card. The card cannot be a link itself: its description can hold links. */}
-          <Link href={`/projects/${projectUuid}/proposals/${proposal.uuid}`} className="after:absolute after:inset-0">
+          {/* Covers the card, and its agent badges, which let clicks through. The card cannot be a link itself:
+              its description can hold links. */}
+          <Link href={`/projects/${projectUuid}/proposals/${proposal.uuid}`} className="after:absolute after:inset-0 in-data-agent-present:after:-top-2.5">
             {proposal.title}
           </Link>
         </h4>
@@ -137,7 +138,7 @@ function ProposalCard({
         {/* Bottom row: Creator */}
         <div className="flex items-center justify-between text-xs text-[#9A9A9A]">
           {proposal.createdBy && (
-            <span className="flex items-center gap-1">
+            <span className="pointer-events-none flex items-center gap-1">
               {proposal.createdByType === "agent" ? (
                 <AgentAvatar name={proposal.createdBy.name} size={16} className="rounded-full" />
               ) : (

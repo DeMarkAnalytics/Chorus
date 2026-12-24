@@ -33,6 +33,7 @@ vi.mock("../panels/set-parent-dialog", () => ({ SetParentDialog: ({ open }: { op
 vi.mock("../new-idea-dialog", () => ({ NewIdeaDialog: ({ open }: { open: boolean }) => open ? <div role="dialog">Derive</div> : null }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({ AssignIdeaModal: () => null }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
+vi.mock("@/components/approval-requests-section", () => ({ ApprovalRequestsSection: () => null }));
 vi.mock("@/components/active-session-indicator", () => ({ ActiveSessionIndicator: () => null }));
 
 const idea = { uuid: "idea-1", title: "Test idea", content: "Body", status: "elaborating", derivedStatus: "researching", badgeHint: null, createdAt: "2026-09-01T00:00:00Z", assignee: { type: "agent", uuid: "agent-1", name: "Agent" }, elaborationStatus: "validating", isContainer: false };

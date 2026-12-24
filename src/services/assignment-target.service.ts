@@ -32,18 +32,17 @@ async function isPinnedToAgent(auth: AuthContext, work: Pick<AssignableWork, "as
     && (await resolveAssigneeAgentUuid(auth.companyUuid, work.assigneeType, work.assigneeUuid)) === agentUuid;
 }
 
-interface PinnedIdea {
-  idea: NonNullable<Awaited<ReturnType<typeof getIdeaByUuid>>>;
-  /** A task's wake takes the root idea's pin. It follows its own idea below the root only through an online session. */
-  isRoot: boolean;
-}
+type PinnedIdea = NonNullable<Awaited<ReturnType<typeof getIdeaByUuid>>>;
 
-/** The idea that the task follows for the agent: its root idea, else its own idea, if that is pinned to the agent. */
+/**
+ * The idea that the task follows for the agent: its root idea, else its own idea, if that is pinned to the agent.
+ * Keep the order of `resolvePinnedTarget` in notification-turn.ts, which starts the task there.
+ */
 async function findPinnedIdea(auth: AuthContext, taskUuid: string, agentUuid: string): Promise<PinnedIdea | null> {
   const { directIdeaUuid, rootIdeaUuid } = await resolveRootIdea(auth.companyUuid, "task", taskUuid);
   for (const ideaUuid of new Set([rootIdeaUuid, directIdeaUuid])) {
     const idea = ideaUuid ? await getIdeaByUuid(auth.companyUuid, ideaUuid) : null;
-    if (idea && (await isPinnedToAgent(auth, idea, agentUuid))) return { idea, isRoot: ideaUuid === rootIdeaUuid };
+    if (idea && (await isPinnedToAgent(auth, idea, agentUuid))) return idea;
   }
   return null;
 }

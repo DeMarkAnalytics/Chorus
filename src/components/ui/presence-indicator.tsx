@@ -3,6 +3,7 @@
 import { usePresence, type PresenceEntry } from "@/hooks/use-presence";
 import { getAgentColor } from "@/lib/agent-color";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
+import { cn } from "@/lib/utils";
 
 interface PresenceIndicatorProps {
   entityType: string;
@@ -13,9 +14,11 @@ interface PresenceIndicatorProps {
   children: React.ReactNode;
   /** Place badge inside the border (for containers with overflow-hidden) */
   badgeInside?: boolean;
+  /** Extra classes for the row of badges */
+  badgeClassName?: string;
 }
 
-export function PresenceIndicator({ entityType, entityUuid, subEntityType, subEntityUuid, children, badgeInside }: PresenceIndicatorProps) {
+export function PresenceIndicator({ entityType, entityUuid, subEntityType, subEntityUuid, children, badgeInside, badgeClassName }: PresenceIndicatorProps) {
   const { getPresence } = usePresence();
   const entries = getPresence(entityType, entityUuid, subEntityType, subEntityUuid);
 
@@ -34,6 +37,7 @@ export function PresenceIndicator({ entityType, entityUuid, subEntityType, subEn
   return (
     <div
       className="relative"
+      data-agent-present={hasPresence || undefined}
       style={hasPresence ? {
         outline: `2px ${borderStyle} ${borderColor}`,
         outlineOffset: "-2px",
@@ -42,7 +46,7 @@ export function PresenceIndicator({ entityType, entityUuid, subEntityType, subEn
     >
       {/* Agent badges */}
       {hasPresence && (
-        <div className={`absolute flex gap-1 z-10 justify-end ${badgeInside ? "top-0.5 right-1.5 max-w-[70%]" : "-top-2.5 right-2 max-w-[80%]"}`}>
+        <div className={cn("absolute flex gap-1 z-10 justify-end", badgeInside ? "top-0.5 right-1.5 max-w-[70%]" : "-top-2.5 right-2 max-w-[80%]", badgeClassName)}>
           {entries.slice(0, 3).map((entry) => (
             <AgentBadge key={entry.agentUuid} entry={entry} />
           ))}

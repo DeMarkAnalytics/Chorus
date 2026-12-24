@@ -2,6 +2,7 @@
 // User service for OIDC-authenticated users
 // UUID-Based Architecture: All operations use UUIDs
 
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
 
@@ -35,10 +36,11 @@ const oidcUserSelect = {
 
 async function syncOidcName(userId: number, companyUuid: string, name: string | undefined) {
   if (name !== undefined) {
-    await prisma.user.updateMany({
+    await didUpdate(prisma.user.update({
       where: { id: userId, companyUuid, nameCustomized: false },
       data: { name },
-    });
+      select: { uuid: true },
+    }));
   }
   return prisma.user.findUniqueOrThrow({ where: { id: userId }, select: oidcUserSelect });
 }

@@ -485,12 +485,21 @@ it("keeps the live editing and submission sequence on every published skill surf
       const content = await readFile(path, "utf8");
       let cursor = content.indexOf("#### Live editing in OpenPencil Cloud");
       expect(cursor, path).toBeGreaterThan(0);
-      for (const step of ["design:admin", "credentials/openpencil", "remove the grant", "/mcp",
+      for (const step of ["design:admin", "`expectedBaseUrl` (the token's server; must match `config.baseUrl` in `GET /api/design/providers`) to `PUT /api/design/credentials/openpencil`", "remove the grant", "/mcp",
         "design-tab start", "Edit", "design-tab save", "design_list_assets", "design_snapshot",
         "sourceSavedAt", "designer_agent", "proposal:write", "design-tab stop"]) {
         cursor = content.indexOf(step, cursor + 1);
         expect(cursor, path + " missing " + step).toBeGreaterThan(0);
       }
     }
+  }
+});
+
+it("names the first CLI version whose design-tab can verify a save in every CLI skill", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const skills of ["packages/chorus-dsh/skills", "packages/chorus-hermes/chorus/skills", "packages/chorus-pi/skills",
+    "packages/openclaw-plugin/skills", "plugins/chorus/skills", "public/agy-plugin/skills", "public/chorus-plugin/skills",
+    "public/kiro-plugin/.kiro/skills"]) {
+    expect(await readFile(skills + "/chorus-cli/SKILL.md", "utf8"), skills).toContain("`chorus design-tab` needs DeMark's 0.25.0-demark.4 or later");
   }
 });

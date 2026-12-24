@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { recordNotFound } from "../../../__tests__/record-not-found";
 import { createTranslator } from "next-intl";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,11 +45,11 @@ vi.mock("@/lib/prisma", () => {
       create: async ({ data }: { data: Record<string, unknown> }) => {
         mocks.rows.set(data.provider as string, { ...data, updatedAt: new Date() });
       },
-      updateMany: async ({ where, data }: { where: { provider: string; updatedAt: Date }; data: Record<string, unknown> }) => {
+      update: async ({ where, data }: { where: { provider: string; updatedAt: Date }; data: Record<string, unknown> }) => {
         const row = mocks.rows.get(where.provider);
-        if (!row || +(row.updatedAt as Date) !== +where.updatedAt) return { count: 0 };
+        if (!row || +(row.updatedAt as Date) !== +where.updatedAt) throw recordNotFound;
         mocks.rows.set(where.provider, { ...row, ...data, updatedAt: new Date(+(row.updatedAt as Date) + 1) });
-        return { count: 1 };
+        return { provider: where.provider };
       },
     },
     externalUserIdentity: {
@@ -266,6 +267,23 @@ describe("secrets", () => {
     expect(await field(await get(), "appToken")).toEqual(expect.objectContaining({ isSet: true, source: "env" }));
   });
 
+  it("refuses to clear a token that Slack still needs, with or without the key, and clears it once Slack is turned off in the same save", async () => {
+    await put({ enabled: true, adminUserId: "UADMIN1", botToken: BOT, appToken: APP });
+    const before = stored();
+    for (const key of [KEY, undefined]) {
+      vi.stubEnv("CHORUS_SECRETS_KEY", key);
+      const res = await put({ botToken: null });
+      expect(res.status).toBe(422);
+      expect((await res.json()).error.details.problems).toEqual({ botToken: { code: "slack.required" } });
+      expect(stored()).toBe(before);
+    }
+    expect(await field(await get(), "botToken")).toEqual(expect.objectContaining({ isSet: true, source: "stored" }));
+
+    expect((await put({ enabled: false, botToken: null })).status).toBe(200);
+    expect(Object.keys(mocks.rows.get("slack")!.secrets as object)).toEqual(["appToken"]);
+    expect(await field(await get(), "botToken")).toEqual(expect.objectContaining({ isSet: false, source: "default" }));
+  });
+
   it("rejects a secret with the wrong shape without echoing it", async () => {
     const res = await put({ botToken: "not-a-token" });
     expect(res.status).toBe(422);
@@ -369,13 +387,13 @@ describe("hot reload", () => {
     const row = mocks.rows.get("slack")!;
     // Another instance saved between our read and write.
     const { prisma } = await import("@/lib/prisma");
-    const original = prisma.externalProviderConfig.updateMany;
-    prisma.externalProviderConfig.updateMany = (async () => ({ count: 0 })) as never;
+    const original = prisma.externalProviderConfig.update;
+    prisma.externalProviderConfig.update = (async () => { throw recordNotFound; }) as never;
     try {
       const res = await put({ watchdogErrorStorm: 9 });
       expect(res.status).toBe(409);
     } finally {
-      prisma.externalProviderConfig.updateMany = original;
+      prisma.externalProviderConfig.update = original;
     }
     expect(mocks.rows.get("slack")).toEqual(row);
     expect(slackSettings().watchdog.errorStormCount).toBe(5);

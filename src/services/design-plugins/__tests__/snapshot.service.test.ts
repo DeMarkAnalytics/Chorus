@@ -39,6 +39,26 @@ describe("refreshLink (manual snapshot)", () => {
     expect(result.ok && result.snapshot).not.toHaveProperty("image");
   });
 
+  it("updates the link's title from the snapshot, and keeps it when the provider reports no name", async () => {
+    const link = seedLink({ title: "Checkout · 12:3" });
+    const titleAfter = async (title?: string) => {
+      customProvider({ snapshot: async () => ({ title, tokens: { a: 1 } }) });
+      expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: true });
+      return memoryPrisma.designLink.all()[0].title;
+    };
+    expect(await titleAfter("Card details")).toBe("Card details");
+    for (const missing of [undefined, "", "  \n"]) expect(await titleAfter(missing)).toBe("Card details");
+    // PostgreSQL would refuse a NUL and lose the snapshot with it.
+    expect(await titleAfter("Card\0 details\nv2")).toBe("Card  details v2");
+  });
+
+  it("keeps the title when the snapshot fails", async () => {
+    customProvider({ snapshot: async () => ({ title: "Renamed", image: { mime: "text/html" as never, bytes: PNG } }) });
+    const link = seedLink({ title: "Card details" });
+    expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: false });
+    expect(memoryPrisma.designLink.all()[0].title).toBe("Card details");
+  });
+
   it("accepts artifacts exactly at the caps", async () => {
     const tokens = { pad: "x".repeat(SNAPSHOT_LIMITS.tokens - 10) };
     expect(Buffer.byteLength(JSON.stringify(tokens))).toBeLessThanOrEqual(SNAPSHOT_LIMITS.tokens);

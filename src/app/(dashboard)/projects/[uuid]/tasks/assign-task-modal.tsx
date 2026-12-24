@@ -93,10 +93,10 @@ export function AssignTaskModal({
   const [error, setError] = useState<string | null>(null);
 
   // The selected agent's ONLINE (host, cwd) daemon instances for the optional
-  // override pin. Default = inherit the root idea (a plain agent assignment, no
+  // override pin. Default = inherit the idea's pin (a plain agent assignment, no
   // instance). Only online instances are pinnable — an offline instance is not a
   // wake target, so it is filtered out (a fully-offline agent shows no picker and
-  // just assigns plainly, inheriting the root idea's instance via wake lineage).
+  // just assigns plainly, inheriting the idea's instance via wake lineage).
   const [instances, setInstances] = useState<InstanceCandidate[]>([]);
   const [isLoadingInstances, setIsLoadingInstances] = useState(false);
   // False for an agent the user may not manage: no picker, a plain assignment.
@@ -193,7 +193,7 @@ export function AssignTaskModal({
     } else if (selectedOption === "agent" && selectedAgentUuid) {
       // Thread the DURABLE AgentInstance pin when the owner picked one — the
       // stable pointer that survives a daemon restart, NOT the ephemeral
-      // connectionUuid. No pin (default = inherit root idea) → undefined, which
+      // connectionUuid. No pin (default = inherit the idea's) → undefined, which
       // assigns the plain agent and lets wake lineage inherit the idea's instance.
       result = await claimTaskToAgentAction(
         task.uuid,

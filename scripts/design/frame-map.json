@@ -859,6 +859,41 @@
       "area": "notifications-questions",
       "action": "move"
     },
+    "aprnote01": {
+      "name": "NOTE Approval requests — answering on the Pending page and the item pages (task 24a2ac9d)",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apgL000": {
+      "name": "Pending — Approval requests — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apgD000": {
+      "name": "Pending — Approval requests — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apdL000": {
+      "name": "Dialog — Confirm an approval request answer (states) — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apdD000": {
+      "name": "Dialog — Confirm an approval request answer (states) — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apsL000": {
+      "name": "Item pages — Approval requests section (states) — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apsD000": {
+      "name": "Item pages — Approval requests section (states) — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
     "A47dCK": {
       "name": "Schedule builder",
       "area": "ui-kit",
@@ -932,6 +967,21 @@
     },
     "intgKD215": {
       "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Dark",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "rmtnote01": {
+      "name": "NOTE Settings → Integrations: remove a stored token (task 7311b783)",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "rmtL0000": {
+      "name": "Settings - Integrations: remove a stored token (states) — Light",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "rmtD0000": {
+      "name": "Settings - Integrations: remove a stored token (states) — Dark",
       "area": "settings-admin",
       "action": "move"
     },

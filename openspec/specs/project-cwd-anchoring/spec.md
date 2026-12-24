@@ -72,20 +72,20 @@ wins when both Ideas are anchored to the Agent. Without a saved fixed cwd the di
 
 #### Scenario: Proposal stage advance inherits the root anchor
 - **WHEN** an approval or elaboration transition wakes the same Agent under an anchored Idea
-- **THEN** the wake MUST target the root Idea's host and cwd
+- **THEN** the wake MUST target the root Idea's host and cwd or, when the root Idea is not anchored to the Agent, those of the Idea that the work belongs to
+- **AND** a wake for an Idea that has its own anchor to the Agent MUST target that Idea's host and cwd, also when the root Idea is anchored
 
 #### Scenario: A Task of an anchored Idea is assigned after the preference changed
 - **GIVEN** an Idea anchored to an Agent in one folder, and a fixed cwd for that Agent saved later for another folder
 - **WHEN** a Task of that Idea is assigned to that Agent through the task assign dialog, the REST claim route or `chorus_pm_assign_task` without an instance id
 - **THEN** the Task MUST be stored without a pin of its own
-- **AND** its wake MUST inherit the host and cwd of a root Idea, or follow the online session of an Idea below the root
-- **AND** without such a session, a wake that follows an Idea below the root MUST use the fixed cwd of the Agent's owner, if any
+- **AND** its wake MUST inherit the host and cwd of the root Idea or, when only the Task's own Idea is anchored to the Agent, of that Idea
+- **AND** neither an online session of the Idea elsewhere nor the fixed cwd of the Agent's owner may replace that folder
 
 #### Scenario: The task assign dialog shows the anchored Idea's folder
 - **GIVEN** a Task whose own Idea or root Idea is anchored to the selected Agent, and a saved fixed cwd for that Agent
 - **WHEN** a user who may manage the Agent selects it in the task assign dialog
 - **THEN** the dialog MUST show the Idea's host, cwd and state, and say that they come from the Idea
-- **AND** for an Idea below the root it MUST say that the fixed cwd of the Agent's owner, if any, is used when the Idea has no online session
 - **AND** it MUST name and link the Idea only when the user can open the Idea's project
 - **AND** a user who may not manage the Agent MUST see no folder
 

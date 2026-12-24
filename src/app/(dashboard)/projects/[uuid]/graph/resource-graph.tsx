@@ -206,18 +206,8 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState<VisibleTypes>(ALL_VISIBLE);
 
-  // URL-driven panels: Idea (single-uuid) and Proposal (uuid of the source
-  // idea + tab=proposal). Mirrors idea-tracker.tsx — the dashboard host that
-  // already drives the same two panels off ?panel= and ?tab=.
-  //
-  // Seed `initialSelectedId` with null on purpose: the graph route has no
-  // server-side selected entity to pre-pick, so there's no SSR seed to leak.
-  // `hasRenderedRef` inside usePanelUrl is what actually prevents the seed
-  // from re-sticking past first paint; passing null keeps the URL the sole
-  // source of truth from frame 0 onward, but the test pitfall
-  // (`null ?? initialSelectedId` re-opening after close) only matters when
-  // there IS an SSR seed. Passing `null` is the right choice here AND
-  // preserves the gate inside the hook untouched.
+  // The address picks the open panel (?panel=, ?tab=), as in idea-tracker.tsx. The graph has no first
+  // selection from the server, hence null.
   const basePath = `/projects/${projectUuid}/graph`;
   const {
     selectedId: urlPanelUuid,

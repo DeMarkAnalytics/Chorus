@@ -1,3 +1,4 @@
+import { recordNotFound } from "../../__tests__/record-not-found";
 // Minimal in-memory stand-in for the tables the design-plugin services touch.
 // `select` is honoured (a query without one returns the full row, image bytes included), so a leaked `image` shows up in tests.
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -67,6 +68,11 @@ function table(compound?: string[], relations: Relations = {}, onDelete?: (rows:
       const found = rows.find((r) => matches(r, keyOf(where)));
       if (found) return Object.assign(found, update, { updatedAt: new Date() });
       return api.seed({ ...create });
+    },
+    async update({ where, data, select }: { where: Row; data: Row; select?: Row }) {
+      const found = rows.find((r) => matches(r, where));
+      if (!found) throw recordNotFound;
+      return project(Object.assign(found, data), select);
     },
     async updateMany({ where, data }: { where: Row; data: Row }) {
       const found = rows.filter((r) => matches(r, where));

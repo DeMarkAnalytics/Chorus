@@ -253,7 +253,7 @@ export class SlackProvider implements ExternalChannelProvider {
     return this.saveSubscription(request);
   }
 
-  send({ destination, text, displayName, iconUrl, iconEmoji, metadata }: SendRequest): Promise<SentMessage> {
+  send({ destination, text, displayName, iconUrl, iconEmoji, metadata, noticeUuid }: SendRequest): Promise<SentMessage> {
     return this.recordOutbound(async () => {
       const conversation = "user" in destination
         ? { channel: await this.resolveDirectMessage(destination.user) }
@@ -264,7 +264,9 @@ export class SlackProvider implements ExternalChannelProvider {
         text,
         username: displayName,
         ...(iconUrl ? { icon_url: iconUrl } : { icon_emoji: iconEmoji }),
-        metadata: metadata && { event_type: metadata.type, event_payload: metadata.payload },
+        metadata: noticeUuid
+          ? { event_type: "chorus_notice", event_payload: { relayUuid: noticeUuid } }
+          : metadata && { event_type: metadata.type, event_payload: metadata.payload },
       })).catch(error => throwThreadError(conversation.channel, conversation.thread, error));
       if (!sent.channel || !sent.ts) throw new Error("Slack did not return a posted message ID");
       return { channel: sent.channel, ts: sent.ts };
@@ -287,10 +289,12 @@ export class SlackProvider implements ExternalChannelProvider {
       throw error;
     });
     const root = page?.messages?.[0];
-    if (root?.ts !== thread || !isBotAuthor(root, bot) || root.metadata?.event_type !== "chorus_post") return;
-    const payload: unknown = root.metadata.event_payload;
+    if (root?.ts !== thread || !isBotAuthor(root, bot)) return;
+    const payload: unknown = root.metadata?.event_payload;
     if (!isRecord(payload)) return;
-    const { agentUuid, entityType, entityUuid } = payload;
+    const { agentUuid, entityType, entityUuid, relayUuid } = payload;
+    if (root.metadata?.event_type === "chorus_notice" && typeof relayUuid === "string") return { noticeUuid: relayUuid };
+    if (root.metadata?.event_type !== "chorus_post") return;
     if (typeof agentUuid === "string" && typeof entityType === "string" && typeof entityUuid === "string") {
       return { agentUuid, entityType, entityUuid };
     }
@@ -306,7 +310,8 @@ export class SlackProvider implements ExternalChannelProvider {
         .catch(error => throwThreadError(channel, thread, error));
       const receipt = page.messages.find(message => {
         const metadata = message.raw.metadata;
-        return isBotAuthor(message.raw, bot) && isRecord(metadata) && metadata.event_type === "chorus_post" &&
+        return isBotAuthor(message.raw, bot) && isRecord(metadata) &&
+          (metadata.event_type === "chorus_post" || metadata.event_type === "chorus_notice") &&
           isRecord(metadata.event_payload) && metadata.event_payload.relayUuid === relayUuid;
       });
       if (receipt) return { channel: receipt.channel, ts: receipt.ts };

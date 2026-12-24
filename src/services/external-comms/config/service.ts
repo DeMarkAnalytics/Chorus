@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { CHORUS_SECRETS_KEY_ENV, decryptSecret, encryptSecret, getSecretBoxStatus, secretAad } from "@/lib/secret-box";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
@@ -246,8 +247,10 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
       const data = { companyUuid, values: storedValues as object, secrets: ciphertext as object, updatedByUuid: auth.actorUuid };
       if (row) {
         // A row from another workspace is replaced on purpose: the deployer rebound the integration, and nothing of the old row is carried over.
-        const result = await tx.externalProviderConfig.updateMany({ where: { provider, updatedAt: row.updatedAt }, data });
-        if (result.count !== 1) throw conflict();
+        const saved = await didUpdate(tx.externalProviderConfig.update({
+          where: { provider, updatedAt: row.updatedAt }, data, select: { provider: true },
+        }));
+        if (!saved) throw conflict();
       } else {
         await tx.externalProviderConfig.create({ data: { provider, ...data } });
       }

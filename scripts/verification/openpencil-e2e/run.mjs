@@ -301,6 +301,8 @@ async function runChecks(state) {
     check("one frame linked by the agent and one through the picker",
       linkFor(linked, card)?.createdByUuid === chorusUsers.designer.uuid &&
       ![undefined, chorusUsers.designer.uuid].includes(linkFor(linked, confirm)?.createdByUuid));
+    check("linked frames show their own names", linkFor(linked, card)?.title === "Checkout card" &&
+      linkFor(linked, confirm)?.title === "Confirmation", linked.map(link => link.title).join(" | "));
 
     // Live preview: share it once, then change the design and watch the frame.
     await fileCard.getByRole("button", { name: "Share a view-only link for 90 days" }).click();

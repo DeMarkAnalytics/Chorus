@@ -6,6 +6,8 @@
 // the viewer may perform (the service already filtered `actions` by the
 // project editor role, D5b). Mutating actions open a confirm dialog with the
 // approval / acceptance scope (D7) and submit the version the user saw (D6).
+// An approval request shows its question, background and links with one button
+// per answer (ApprovalRequestCard); pressing one opens ApprovalAnswerDialog.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -29,14 +31,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
+import { ApprovalAnswerDialog, ApprovalRequestCard, WRAP_ANYWHERE } from "@/components/approval-request-card";
 import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-list";
 import type { TaskBlocker } from "@/services/task.service";
 import type { ApprovalScopeData, AcceptanceScopeData } from "@/lib/approval-scope";
 import { elapsedBucket } from "@/lib/pending-time";
+import { withTaskTab } from "@/lib/task-panel-tab";
 import { authFetch } from "@/lib/auth-client";
 import { usePendingCount } from "@/contexts/pending-count-context";
 import { useAgentPresenceOptional } from "@/contexts/agent-presence-context";
 import type { PendingItem, PendingItemType, PendingActionKind } from "@/services/pending-actions.service";
+import type { ApprovalOption, ApprovalTargetType } from "@/types/approval-request";
 import {
   approveProposalFromPending,
   rejectProposalFromPending,
@@ -90,7 +95,10 @@ export function filterPendingItems(items: PendingItem[], projectUuid: string | n
 
 function entityHref(item: PendingItem): string {
   // Elaboration items deep-link into the idea panel's Elaboration tab.
-  return item.type === "elaboration_pending" ? `${item.entity.href}?tab=elaboration` : item.entity.href;
+  if (item.type === "elaboration_pending") return `${item.entity.href}?tab=elaboration`;
+  // A task panel opens on the last tab used, so the link names the tab the request is on.
+  if (item.type === "approval_requested" && item.entity.type === "task") return withTaskTab(item.entity.href, item.type);
+  return item.entity.href;
 }
 
 interface PendingListProps {
@@ -113,14 +121,24 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   }
   const [tab, setTab] = useState<PendingTab>("all");
   const [dialog, setDialog] = useState<{ item: PendingItem; kind: DialogKind } | null>(null);
+  // The approval request answer being confirmed. It holds its own copy of the row, so the
+  // confirmation stays open, and can say who closed the request, after a reload has dropped the row.
+  const [answering, setAnswering] = useState<{ item: PendingItem; option: ApprovalOption } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
+  // A reply replaces the list unless a newer one has done so already: an older reply can still
+  // hold a row acted on since. A newer reload that fails or is still running blocks nothing.
+  const started = useRef(0);
+  const used = useRef(0);
   const reload = useCallback(async () => {
+    const mine = ++started.current;
     try {
       const res = await authFetch("/api/pending");
       if (!res.ok) return;
       const data = await res.json();
+      if (mine < used.current) return;
       if (data?.success && Array.isArray(data.data?.items)) {
+        used.current = mine;
         setItems(data.data.items);
         setNow(Date.now());
       }
@@ -156,6 +174,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
 
   const onDone = useCallback(() => {
     setDialog(null);
+    setAnswering(null);
     void reload();
     refreshCount();
   }, [reload, refreshCount]);
@@ -203,14 +222,24 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
         </Card>
       ) : (
         <div className="flex flex-col gap-3">
-          {visible.map((item) => (
-            <PendingRow
-              key={item.key}
-              item={item}
-              now={now}
-              onAction={(kind) => setDialog({ item, kind })}
-            />
-          ))}
+          {visible.map((item) =>
+            item.type === "approval_requested" && item.request ? (
+              <ApprovalRequestRow
+                key={item.key}
+                item={item}
+                request={item.request}
+                now={now}
+                onChoose={(option) => setAnswering({ item, option })}
+              />
+            ) : (
+              <PendingRow
+                key={item.key}
+                item={item}
+                now={now}
+                onAction={(kind) => setDialog({ item, kind })}
+              />
+            ),
+          )}
         </div>
       )}
 
@@ -240,6 +269,24 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
           onStale={onDone}
         />
       )}
+      {answering?.item.request && (
+        <ApprovalAnswerDialog
+          request={answering.item.request}
+          option={answering.option}
+          targetType={answering.item.entity.type as ApprovalTargetType}
+          targetUuid={answering.item.entity.uuid}
+          askerName={answering.item.actor?.name || null}
+          onCancel={() => setAnswering(null)}
+          onAnswered={() => {
+            // The answered request leaves the list at once; the reload and the badge follow.
+            // A reload that started before the answer still holds the row, so it no longer counts.
+            used.current = ++started.current;
+            setItems((prev) => prev.filter((i) => i.key !== answering.item.key));
+            onDone();
+          }}
+          onStale={onDone}
+        />
+      )}
     </div>
   );
 }
@@ -249,7 +296,6 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
 function PendingRow({ item, now, onAction }: { item: PendingItem; now: number; onAction: (kind: DialogKind) => void }) {
   const t = useTranslations();
   const presence = useAgentPresenceOptional();
-  const waiting = elapsedBucket(item.waitingSince, now);
   const reasonParams = { ...(REASON_DEFAULTS[item.reason] ?? {}), ...(item.reasonParams ?? {}) };
   const ActorIcon = item.actor?.type === "agent" ? Bot : User;
   const chips = impactChips(item, t);
@@ -257,14 +303,7 @@ function PendingRow({ item, now, onAction }: { item: PendingItem; now: number; o
   return (
     <Card data-testid="pending-item" data-type={item.type} className="gap-0 py-0">
       <CardContent className="flex flex-col gap-2.5 p-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Badge className={TYPE_BADGE_CLASS[item.type]}>{t(`pending.type.${item.type}`)}</Badge>
-          <span className="truncate text-muted-foreground">{item.projectName}</span>
-          <span className="ml-auto flex items-center gap-1 text-muted-foreground" title={item.waitingSince}>
-            <Clock className="h-3.5 w-3.5" />
-            {t(`pending.waiting.${waiting.key}`, waiting.params)}
-          </span>
-        </div>
+        <PendingRowHeader item={item} now={now} />
 
         <Link href={entityHref(item)} className="text-sm font-medium text-foreground hover:text-primary hover:underline">
           {item.entity.title || t("pending.untitled")}
@@ -343,6 +382,70 @@ function PendingRow({ item, now, onAction }: { item: PendingItem; now: number; o
             return null;
           })}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The top line of every row: what it is, its project and how long it has waited. */
+function PendingRowHeader({ item, now }: { item: PendingItem; now: number }) {
+  const t = useTranslations();
+  const waiting = elapsedBucket(item.waitingSince, now);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <Badge className={TYPE_BADGE_CLASS[item.type]}>{t(`pending.type.${item.type}`)}</Badge>
+      <span className="truncate text-muted-foreground">{item.projectName}</span>
+      <span className="ml-auto flex items-center gap-1 text-muted-foreground" title={item.waitingSince}>
+        <Clock className="h-3.5 w-3.5" />
+        {t(`pending.waiting.${waiting.key}`, waiting.params)}
+      </span>
+    </div>
+  );
+}
+
+/** An approval request: the question leads, and each answer is a button. */
+function ApprovalRequestRow({
+  item,
+  request,
+  now,
+  onChoose,
+}: {
+  item: PendingItem;
+  request: NonNullable<PendingItem["request"]>;
+  now: number;
+  onChoose: (option: ApprovalOption) => void;
+}) {
+  const t = useTranslations();
+
+  return (
+    <Card data-testid="pending-item" data-type={item.type} className="gap-0 py-0">
+      <CardContent className="flex min-w-0 flex-col gap-2.5 p-4">
+        <PendingRowHeader item={item} now={now} />
+
+        <ApprovalRequestCard
+          request={request}
+          onChoose={item.actions.includes("answer_request") ? onChoose : undefined}
+          meta={
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span className={`flex min-w-0 items-center gap-1 ${WRAP_ANYWHERE}`}>
+                <Bot className="h-3.5 w-3.5 shrink-0" />
+                {t("pending.actor", { name: item.actor?.name || t("pending.unknownActor") })}
+              </span>
+              <span className={`min-w-0 ${WRAP_ANYWHERE}`}>
+                {t("approvalRequests.onItem", { targetType: item.entity.type })}{" "}
+                <Link href={entityHref(item)} className="font-medium text-foreground hover:text-primary hover:underline">
+                  {item.entity.title || t("pending.untitled")}
+                </Link>
+              </span>
+            </div>
+          }
+        >
+          <div className="flex">
+            <Button asChild size="sm" variant="ghost" className="gap-1.5 text-muted-foreground">
+              <Link href={entityHref(item)}>{t("pending.actions.open")}</Link>
+            </Button>
+          </div>
+        </ApprovalRequestCard>
       </CardContent>
     </Card>
   );

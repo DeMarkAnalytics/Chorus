@@ -146,7 +146,7 @@ for (const [label, route] of [["events", events], ["notifications", notification
         expect(stream.chunks).toEqual([]);
         expect(stream.ended()).toBe(true);
         expect(bus.eventNames()).toEqual([]);
-        expect(services.disconnected).toHaveBeenCalledExactlyOnceWith(companyUuid, connection);
+        expect(services.disconnected.mock.calls).toEqual(principal === "owned-agent" ? [[companyUuid, connection]] : []);
       });
     }
     it.each(["cookie", "owned-agent"] as const)("closes quiet revoked %s stream on heartbeat without refreshing liveness", async principal => {
@@ -171,7 +171,8 @@ for (const [label, route] of [["events", events], ["notifications", notification
       await flush();
       expect(stream.chunks.join("")).toContain(": heartbeat");
       expect(stream.ended()).toBe(false);
-      expect(services.touch).toHaveBeenCalled();
+      if (principal === "unowned-agent") expect(services.touch).toHaveBeenCalled();
+      else expect(services.touch).not.toHaveBeenCalled();
     });
     it("invalidates queued delivery when a committed generation change is broadcast", async () => {
       const stream = await connect(route, "cookie");
@@ -258,12 +259,12 @@ for (const [label, route] of [["events", events], ["notifications", notification
       expect(stream.chunks.join("")).toContain("confidential");
       expect(stream.ended()).toBe(false);
     });
-    it("reader cancellation removes listeners and disconnects exactly once", async () => {
-      const stream = await connect(route, "cookie");
+    it.each([["cookie", 0], ["owned-agent", 1]] as const)("reader cancellation removes %s listeners and disconnects %i registered connections", async (principal, disconnects) => {
+      const stream = await connect(route, principal);
       await stream.reader.cancel();
       stops[0]();
       expect(bus.eventNames()).toEqual([]);
-      expect(services.disconnected).toHaveBeenCalledTimes(1);
+      expect(services.disconnected).toHaveBeenCalledTimes(disconnects);
     });
   });
 }
