@@ -35,6 +35,9 @@ const actionConfig: Record<string, { i18nKey: string; color: string }> = {
   at_job_ran: { i18nKey: "activity.actionAtJobRan", color: "text-green-700 dark:text-green-400" },
   at_job_missed: { i18nKey: "activity.actionAtJobMissed", color: "text-amber-700 dark:text-amber-400" },
   completed: { i18nKey: "activity.actionCompleted", color: "text-[#00796B] dark:text-[#4FD1C0]" },
+  // "No design needed" on a proposal, and its Undo.
+  design_waived: { i18nKey: "activity.actionDesignWaived", color: "text-amber-700 dark:text-amber-400" },
+  design_waiver_removed: { i18nKey: "activity.actionDesignWaiverRemoved", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
 };
 
 const entityTypeConfig: Record<string, { i18nKey: string; color: string }> = {
@@ -57,6 +60,16 @@ function formatRelativeOrNull(date: Date, t: Awaited<ReturnType<typeof getTransl
   if (hours < 24) return t("time.hoursAgo", { hours });
   if (days < 7) return t("time.daysAgo", { days });
   return null;
+}
+
+// The line under the sentence: the reason of a design waiver, or the title the activity carries.
+function activityDetail(activity: ActivityWithActor, t: Awaited<ReturnType<typeof getTranslations>>): string | null {
+  if (!activity.value || typeof activity.value !== "object") return null;
+  const value = activity.value as { title?: unknown; reason?: unknown };
+  if (activity.action === "design_waived" && typeof value.reason === "string" && value.reason) {
+    return t("activity.designWaiverReason", { reason: value.reason });
+  }
+  return "title" in value ? String(value.title) : null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -184,6 +197,7 @@ export default async function ActivityPage({ params }: PageProps) {
                 {items.map((activity, index) => {
                   const actionConf = actionConfig[activity.action] || actionConfig.updated;
                   const entityConf = entityTypeConfig[activity.targetType] || entityTypeConfig.project;
+                  const detail = activityDetail(activity, t);
 
                   return (
                     <Card key={activity.uuid} className="flex items-start gap-4 border-border p-4" style={{ animation: `fade-in-up 0.2s ease-out ${index * 0.04}s both` }}>
@@ -205,9 +219,9 @@ export default async function ActivityPage({ params }: PageProps) {
                             {t(entityConf.i18nKey)}
                           </span>
                         </div>
-                        {activity.value && typeof activity.value === "object" && "title" in (activity.value as object) ? (
+                        {detail !== null ? (
                           <p className="mt-1 text-sm text-muted-foreground truncate">
-                            {String((activity.value as { title: string }).title)}
+                            {detail}
                           </p>
                         ) : null}
                       </div>

@@ -327,9 +327,13 @@ export default async function ProposalDetailPage({ params }: PageProps) {
                 status: idea!.status,
                 assignee: idea!.assignee,
                 createdAt: idea!.createdAt,
+                isContainer: idea!.isContainer,
+                includesUi: idea!.includesUi,
+                includesUiSetByType: idea!.includesUiSetByType,
               }))}
               projectUuid={projectUuid}
               currentUserUuid={auth.actorUuid}
+              requireDesign={project.requireDesign}
             />
           )}
 
