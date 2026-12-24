@@ -34,8 +34,8 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
   // Off until the person's first click. A section that starts open must not play the opening animation when the page loads.
   const [animated, setAnimated] = useState(false);
   const [count, setCount] = useState(serverCount);
-  // How often the person opened the section. Each opening draws a new panel, which loads its own list.
-  const [opening, setOpening] = useState(0);
+  // The panel on screen. `opening` counts the person's openings: each draws a new panel, which loads its own list. `reload` asks that panel for its list again.
+  const [panel, setPanel] = useState({ opening: 0, reload: 0 });
   // The list of this opening has arrived. From then on its number is the one shown.
   const [listLoaded, setListLoaded] = useState(false);
   // A design was changed from the list and the new list is not back yet.
@@ -57,10 +57,10 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
   }
 
   // After a change the page reads its number and first state again: a closed header shows that number, and the browser's Back button brings both back.
-  // `from` is the opening whose panel made the change. If a later opening is on screen when the change ends, its list may be from before the change, so that panel is drawn anew.
+  // `from` is the opening whose panel made the change. If a later opening is on screen when the change ends, its list may be from before the change, so that panel loads again.
   function onLinksChanged(from: number) {
     setChangePending(true);
-    setOpening((current) => (current === from ? current : current + 1));
+    setPanel((now) => (now.opening === from ? now : { ...now, reload: now.reload + 1 }));
     router.refresh();
   }
 
@@ -69,7 +69,7 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
     setAnimated(true);
     // Closed after a change, before its list came back: that list reports to nobody now, so the page's number is the newest there is.
     if (!next && changePending) setCount(serverCount);
-    if (next) setOpening((n) => n + 1);
+    if (next) setPanel((now) => ({ ...now, opening: now.opening + 1 }));
     setListLoaded(false);
     setChangePending(false);
   }
@@ -103,7 +103,14 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
         <CollapsibleContent className={animated ? undefined : "data-[state=open]:animate-none"}>
           <div className="space-y-4 border-t border-secondary px-6 py-5">
             {waiver && <DesignWaiverNotice proposalUuid={proposalUuid} waiver={waiver} canUndo={canUndoWaiver} />}
-            <DesignsPanel key={opening} proposalUuid={proposalUuid} canWrite={canWrite} onLinksLoaded={onLinksLoaded} onLinksChanged={() => onLinksChanged(opening)} />
+            <DesignsPanel
+              key={panel.opening}
+              proposalUuid={proposalUuid}
+              canWrite={canWrite}
+              reloadSignal={panel.reload}
+              onLinksLoaded={onLinksLoaded}
+              onLinksChanged={() => onLinksChanged(panel.opening)}
+            />
             {canWaive && <NoDesignNeeded proposalUuid={proposalUuid} />}
           </div>
         </CollapsibleContent>

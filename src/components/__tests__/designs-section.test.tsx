@@ -419,15 +419,44 @@ describe("DesignsSection", () => {
       await waitFor(() => expect(rows()).toHaveLength(2));
       expect(refresh).not.toHaveBeenCalled();
 
+      // The person has started something in the reopened panel.
+      await user.click(within(section()).getByRole("button", { name: "Link design" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await user.type(dialog.getByLabelText("Or create a new file"), "Checkout mockups");
+
       await act(async () => finishUnlink());
       await waitFor(() => expect(rows()).toHaveLength(1));
-      expect(number()).toBe("1");
       expect(listRequests()).toBe(3);
       expect(refresh).toHaveBeenCalledTimes(1);
+      // The same panel loaded again: what the person had open and typed is still there.
+      expect(dialog.getByLabelText("Or create a new file")).toHaveValue("Checkout mockups");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(number()).toBe("1");
       expect(isOpen()).toBe(true);
       refreshed({ initialOpen: true, count: 1, countReadAt: 2 });
       expect(number()).toBe("1");
       expect(rows()).toHaveLength(1);
+    });
+
+    it("asks no panel for its list when the unlink ends while the section is closed: the next opening loads it", async () => {
+      const { hold: holdUnlink, release: finishUnlink } = held();
+      const user = serve({ links: [link("a"), link("b")], holdUnlink });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Unlink" }));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Confirm unlink" }));
+      await user.click(header());
+      await act(async () => finishUnlink());
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(listRequests()).toBe(1);
+      refreshed({ initialOpen: true, count: 1, countReadAt: 2 });
+      expect(number()).toBe("1");
+
+      await user.click(header());
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(listRequests()).toBe(2);
+      expect(number()).toBe("1");
     });
 
     it("keeps the panel on screen when the change is its own: the list reloads once, in place", async () => {

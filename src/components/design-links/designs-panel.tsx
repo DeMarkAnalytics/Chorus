@@ -22,9 +22,11 @@ interface DesignsPanelProps extends DesignTargetRef {
   onLinksLoaded?: (count: number) => void;
   /** Called when a link or a snapshot was changed from this panel, before the list reloads. */
   onLinksChanged?: () => void;
+  /** A new value makes the panel load its list again. The first value loads nothing extra. */
+  reloadSignal?: number;
 }
 
-export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoaded, onLinksChanged }: DesignsPanelProps) {
+export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoaded, onLinksChanged, reloadSignal }: DesignsPanelProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [links, setLinks] = useState<DesignLinkDto[] | null>(null);
@@ -78,6 +80,13 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoad
     void load();
     void loadProviders();
   }, [load, loadProviders]);
+
+  const seenReloadSignal = useRef(reloadSignal);
+  useEffect(() => {
+    if (seenReloadSignal.current === reloadSignal) return;
+    seenReloadSignal.current = reloadSignal;
+    void load();
+  }, [reloadSignal, load]);
 
   const enabled = providers.filter((p) => p.enabled);
   const providerById = new Map(providers.map((p) => [p.id, p]));

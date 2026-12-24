@@ -64,7 +64,7 @@ function setup(world: World) {
 }
 
 const messages = { en, zh, ja, ko };
-function mount(props: { canWrite: boolean; onLinksLoaded?: (count: number) => void; onLinksChanged?: () => void } = { canWrite: true }, locale: keyof typeof messages = "en") {
+function mount(props: { canWrite: boolean; onLinksLoaded?: (count: number) => void; onLinksChanged?: () => void; reloadSignal?: number } = { canWrite: true }, locale: keyof typeof messages = "en") {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
       <DesignsPanel proposalUuid={PROPOSAL} {...props} />
@@ -736,6 +736,29 @@ describe("DesignsPanel", () => {
       await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
       await waitFor(() => expect(onLinksLoaded.mock.calls).toEqual([[1], [0]]));
       expect(onLinksChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads its list again when the caller's reload signal changes, and not for the first value or the same one", async () => {
+      const world: World = { links: [link()], providers: [provider()] };
+      setup(world);
+      const lists = () => authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?")).length;
+      const onLinksLoaded = vi.fn();
+      const panel = (reloadSignal: number) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite onLinksLoaded={onLinksLoaded} reloadSignal={reloadSignal} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(3));
+      await screen.findByTestId("design-link");
+      expect(lists()).toBe(1);
+      view.rerender(panel(3));
+      expect(lists()).toBe(1);
+
+      world.links = [];
+      view.rerender(panel(4));
+      await waitFor(() => expect(screen.queryByTestId("design-link")).not.toBeInTheDocument());
+      expect(lists()).toBe(2);
+      expect(onLinksLoaded.mock.calls).toEqual([[1], [0]]);
     });
 
     it("reports no list that was on its way when it went", async () => {
