@@ -1,5 +1,5 @@
-// Two callers at once on every status or lease write that must not overwrite the other one. PGlite has one connection, so there the callers take turns;
-// on PostgreSQL (RESEARCH_DATABASE_URL) a row lock makes them overlap between reading and writing.
+// Two callers at once on every status or lease write that must not overwrite the other one. On PostgreSQL
+// (RESEARCH_DATABASE_URL) a row lock makes them overlap; PGlite has one connection, so there they take turns.
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
@@ -52,20 +52,22 @@ type Table = "QuestionRound" | "Proposal" | "DesignLink" | "DaemonSession" | "Da
 const USAGE = { inputTokens: 10, outputTokens: 5, cacheCreationTokens: 0, cacheReadTokens: 0, model: null, source: "test" };
 const later = (ms: number) => new Date(Date.now() + ms);
 
-describe.each(backends)("conditional updates on $name", ({ start, overlaps }) => {
+describe.each(backends)("conditional updates on $name", { timeout: 20_000 }, ({ start, overlaps }) => {
   let db: PrismaClient;
-  let stop: () => Promise<void>;
+  let backend: ReturnType<typeof start> | undefined;
   let w: World;
   let rival: Promise<unknown> | undefined;
 
   beforeAll(async () => {
-    ({ db, stop } = await start());
+    backend = start();
+    ({ db } = await backend);
     state.db = db;
     vi.stubEnv("REDIS_URL", "");
     vi.stubEnv("REDIS_HOST", "");
     vi.stubEnv("DESIGN_CREDENTIALS_KEY", Buffer.alloc(32, 7).toString("base64"));
   }, 60_000);
-  afterAll(async () => { vi.unstubAllEnvs(); await stop?.(); });
+  // Waits for a start that ran past the limit of beforeAll, so its database is dropped too.
+  afterAll(async () => { vi.unstubAllEnvs(); await (await backend?.catch(() => undefined))?.stop(); }, 60_000);
   beforeEach(async () => { rival = undefined; w = await createWorld(db); });
   afterEach(async () => { vi.restoreAllMocks(); await rival; });
 
@@ -286,6 +288,32 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
       await syncIdeaAfterWithdraw(w.companyUuid, uuid);
       expect(await status(uuid)).toBe(overlaps ? "pending_answers" : null);
     });
+  });
+
+  it("keeps a round withdrawn that was withdrawn while its idea skips the questions", async () => {
+    const { skipElaboration } = await import("../elaboration.service");
+    const { companyUuid, person } = w;
+    const agent = await w.newAgent("Asker", ["developer_agent"]);
+    const ideaUuid = await w.newIdea();
+    await db.idea.update({ where: { uuid: ideaUuid }, data: {
+      status: "elaborating", elaborationStatus: "pending_answers", assigneeType: "agent", assigneeUuid: agent.actorUuid,
+    } });
+    const { uuid } = await db.questionRound.create({ data: {
+      companyUuid, targetType: "idea", targetUuid: ideaUuid, roundNumber: 1, status: "pending_answers", createdByType: "user", createdByUuid: person.actorUuid,
+    } });
+    await rivalWrites((tx) => tx.questionRound.update({ where: { uuid }, data: { status: "withdrawn" } }));
+    await skipElaboration({ companyUuid, ideaUuid, actorUuid: agent.actorUuid, actorType: "agent", reason: "Clear" });
+    expect(await db.questionRound.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "withdrawn", resolvedAt: null });
+  });
+
+  it("keeps a display name that was saved during a sign-in", async () => {
+    const { findOrCreateUserByOidc } = await import("../user.service");
+    const { companyUuid, person } = w;
+    const user = await db.user.findUniqueOrThrow({ where: { uuid: person.actorUuid } });
+    const chosen = { name: "Chosen", nameCustomized: true };
+    await rivalWrites((tx) => tx.user.update({ where: { id: user.id }, data: chosen }));
+    await findOrCreateUserByOidc({ companyUuid, oidcSub: user.oidcSub!, email: user.email!, name: "Provider" });
+    expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject(chosen);
   });
 
   describe("daemon sessions", () => {
@@ -526,6 +554,25 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
       send.mockImplementationOnce(async () => { await takeOver(); throw new ExternalThreadUnavailable("D1", "0.9"); });
       await drain();
       expect(await relay()).toMatchObject({ nextAttemptAt: other, thread: "0.9", attemptedAt: expect.any(Date) });
+    });
+
+    it.each(["is delivered", "finds its thread deleted"])("keeps the thread of a question asked while a relay %s", async (outcome) => {
+      const { ExternalThreadUnavailable } = await import("../external-comms/provider");
+      const { provider: id, companyUuid, agentUuid, entityType, entityUuid } = await relay();
+      const old = { questionTs: "0.5", lastSentAt: later(-172_800_000) };
+      const key = { provider: id, channel: "D1", companyUuid, agentUuid, entityType, entityUuid };
+      await db.externalAdminThread.create({ data: { ...key, thread: "0.9", externalUser: "UADMIN", ...old } });
+      const where = { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key };
+      const deleted = outcome !== "is delivered";
+      if (deleted) await db.externalAdminRelay.update({ where: { uuid }, data: { channel: "D1", thread: "0.9" } });
+      const question = { thread: "9.9", questionTs: "9.9" };
+      send.mockImplementationOnce(async () => {
+        await rivalWrites((tx) => tx.externalAdminThread.update({ where, data: question }));
+        if (deleted) throw new ExternalThreadUnavailable("D1", "0.9");
+        return { channel: "D1", ts: String(Date.now() / 1_000) };
+      });
+      await drain();
+      expect(await db.externalAdminThread.findUniqueOrThrow({ where })).toMatchObject(question);
     });
 
     it("leaves the retry to the worker that took the job during a failed send", async () => {

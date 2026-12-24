@@ -478,16 +478,21 @@ async function transitionRound(
 }
 
 /** Idea resolve/verify/skip: every round that is not already closed becomes `resolved`. */
-export function resolveTargetRounds(
+export async function resolveTargetRounds(
   companyUuid: string,
   targetType: QuestionTargetType,
   targetUuid: string,
   actorUuid: string
-) {
-  return prisma.questionRound.updateMany({
-    where: { companyUuid, targetType, targetUuid, status: { notIn: [...CLOSED_STATUSES] } },
-    data: { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actorUuid },
-  });
+): Promise<void> {
+  const open = { status: { notIn: [...CLOSED_STATUSES] } };
+  const rounds = await prisma.questionRound.findMany({ where: { companyUuid, targetType, targetUuid, ...open }, select: { uuid: true } });
+  for (const { uuid } of rounds) {
+    await didUpdate(prisma.questionRound.update({
+      where: { uuid, ...open },
+      data: { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actorUuid },
+      select: { uuid: true },
+    }));
+  }
 }
 
 // ===== Formatting =====

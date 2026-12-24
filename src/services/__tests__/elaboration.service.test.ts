@@ -8,7 +8,6 @@ const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
     idea: {
       findFirst: vi.fn(),
       update: vi.fn(),
-      updateMany: vi.fn(),
     },
     agentInstance: {
       findFirst: vi.fn(),
@@ -31,7 +30,6 @@ const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
       findUniqueOrThrow: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
-      updateMany: vi.fn(),
     },
     question: {
       update: vi.fn(),
@@ -161,7 +159,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockPrisma.projectAgentCwdPreference.findFirst.mockResolvedValue(null);
   mockPrisma.daemonConnection.findMany.mockResolvedValue([]);
-  mockPrisma.questionRound.updateMany.mockResolvedValue({ count: 1 });
 });
 
 describe("startElaboration", () => {
@@ -704,8 +701,6 @@ describe("resolveElaboration", () => {
       actorType: "agent",
     });
 
-    // Rounds close in bulk through resolveTargetRounds, never one by one.
-    expect(mockPrisma.questionRound.update).not.toHaveBeenCalled();
     expect(mockPrisma.idea.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { uuid: IDEA_UUID },
@@ -864,8 +859,7 @@ describe("verifyElaboration", () => {
       actorType: "user",
     });
 
-    // Same Idea-level state transition as resolveElaboration; rounds close in one updateMany.
-    expect(mockPrisma.questionRound.update).not.toHaveBeenCalled();
+    // Same Idea-level state transition as resolveElaboration.
     expect(mockPrisma.idea.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { uuid: IDEA_UUID },
@@ -1306,9 +1300,14 @@ describe("round closing and legacy statuses", () => {
     mockPrisma.questionRound.findMany.mockResolvedValue([makeRound({ status: "answered" })]);
     mockPrisma.idea.update.mockResolvedValue({});
     await run();
-    expect(mockPrisma.questionRound.updateMany).toHaveBeenCalledWith({
-      where: { companyUuid: COMPANY_UUID, targetType: "idea", targetUuid: IDEA_UUID, status: { notIn: ["resolved", "withdrawn"] } },
+    const status = { notIn: ["resolved", "withdrawn"] };
+    expect(mockPrisma.questionRound.findMany).toHaveBeenCalledWith({
+      where: { companyUuid: COMPANY_UUID, targetType: "idea", targetUuid: IDEA_UUID, status }, select: { uuid: true },
+    });
+    expect(mockPrisma.questionRound.update).toHaveBeenCalledWith({
+      where: { uuid: ROUND_UUID, status },
       data: { status: "resolved", resolvedAt: expect.any(Date), resolvedByUuid: expect.any(String) },
+      select: { uuid: true },
     });
   });
 

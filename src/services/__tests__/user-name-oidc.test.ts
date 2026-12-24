@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { recordNotFound } from "./record-not-found";
 
 const mockPrisma = vi.hoisted(() => ({
   company: { findFirst: vi.fn() },
-  user: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), updateMany: vi.fn(), updateManyAndReturn: vi.fn() },
+  user: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), updateManyAndReturn: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 import { findOrCreateUserByOidc } from "../user.service";
@@ -27,11 +28,9 @@ beforeEach(() => {
   mockPrisma.company.findFirst.mockResolvedValue({ localAuthEnabled: false });
   mockPrisma.user.findFirst.mockImplementation(async () => ({ ...stored }));
   mockPrisma.user.findUniqueOrThrow.mockImplementation(async () => ({ ...stored }));
-  mockPrisma.user.update.mockImplementation(async ({ data }) => Object.assign(stored, data));
-  mockPrisma.user.updateMany.mockImplementation(async ({ where, data }) => {
-    if (where.nameCustomized !== stored.nameCustomized) return { count: 0 };
-    Object.assign(stored, data);
-    return { count: 1 };
+  mockPrisma.user.update.mockImplementation(async ({ where, data }) => {
+    if ("nameCustomized" in where && where.nameCustomized !== stored.nameCustomized) throw recordNotFound;
+    return Object.assign(stored, data);
   });
   mockPrisma.user.updateManyAndReturn.mockImplementation(async ({ data }) => {
     Object.assign(stored, data);
@@ -48,8 +47,8 @@ describe.each(["subject", "email-link"])("OIDC %s display names", path => {
     const name = `  ${"😀".repeat(33)}  `;
     expect((await findOrCreateUserByOidc({ ...input, name })).name).toBe(name);
     expect(stored.nameCustomized).toBe(false);
-    expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
-      where: { id: 1, companyUuid: "tenant", nameCustomized: false }, data: { name },
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      where: { id: 1, companyUuid: "tenant", nameCustomized: false }, data: { name }, select: { uuid: true },
     });
     expect(mockPrisma.user.update).toHaveBeenCalledWith(expect.objectContaining({
       data: path === "subject" ? { email: input.email } : { oidcSub: input.oidcSub },
@@ -64,16 +63,18 @@ describe.each(["subject", "email-link"])("OIDC %s display names", path => {
 
   it("leaves the persisted name untouched when the provider omits it", async () => {
     expect((await findOrCreateUserByOidc({ ...input, name: undefined })).name).toBe("Old name");
-    expect(mockPrisma.user.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.user.update).not.toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ nameCustomized: false }) }));
   });
 
   it("does not overwrite a self-save after OIDC read but before its conditional write", async () => {
     const entered = deferred();
     const resume = deferred();
-    const write = mockPrisma.user.updateMany.getMockImplementation()!;
-    mockPrisma.user.updateMany.mockImplementationOnce(async args => {
-      entered.resolve();
-      await resume.promise;
+    const write = mockPrisma.user.update.getMockImplementation()!;
+    mockPrisma.user.update.mockImplementation(async args => {
+      if ("nameCustomized" in args.where) {
+        entered.resolve();
+        await resume.promise;
+      }
       return write(args);
     });
     const syncing = findOrCreateUserByOidc(input);

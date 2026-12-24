@@ -91,14 +91,15 @@ async function finishRelay(
       await tx.externalAdminThread.upsert({
         where, create: { ...key, thread: root, lastSentAt, externalUser, questionTs }, update: {},
       });
-      await tx.externalAdminThread.updateMany({
-        where: { ...key, questionTs, lastSentAt: { lt: lastSentAt } },
+      await didUpdate(tx.externalAdminThread.update({
+        where: { ...where, questionTs, lastSentAt: { lt: lastSentAt } },
         data: { thread: root, lastSentAt, externalUser },
-      });
+        select: { thread: true },
+      }));
     } else {
-      await tx.externalAdminThread.updateMany({
-        where: { ...key, thread, lastSentAt: { lt: lastSentAt } }, data: { lastSentAt },
-      });
+      await didUpdate(tx.externalAdminThread.update({
+        where: { ...where, thread, lastSentAt: { lt: lastSentAt } }, data: { lastSentAt }, select: { thread: true },
+      }));
     }
     const { companyUuid, agentUuid, entityType, entityUuid } = key;
     await new InboundQueue(key.provider).subscribe({
@@ -216,15 +217,17 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
             select: { uuid: true },
           }));
           if (pending) {
-            const destination = { provider, companyUuid, channel, agentUuid, entityType, entityUuid, thread };
+            const key = { provider, companyUuid, channel, agentUuid, entityType, entityUuid };
             // Slack confirmed the entire root is gone. Keep the latest question timestamp
             // so a delayed older DM cannot take over while we establish the replacement.
-            await tx.externalAdminThread.updateMany({
-              where: destination, data: { thread: "", lastSentAt: new Date(0) },
-            });
+            await didUpdate(tx.externalAdminThread.update({
+              where: { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key, thread },
+              data: { thread: "", lastSentAt: new Date(0) },
+              select: { thread: true },
+            }));
             // Other answers queued before the definitive error also point at the missing root.
             await tx.externalAdminRelay.updateMany({
-              where: { ...destination, attemptedAt: null, nextAttemptAt: { not: null } },
+              where: { ...key, thread, attemptedAt: null, nextAttemptAt: { not: null } },
               data: { thread: null, questionTs: null },
             });
           }
