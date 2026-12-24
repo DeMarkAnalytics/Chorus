@@ -1,0 +1,290 @@
+{
+ "results": {
+  "twoDesigns": {
+   "response": {
+    "initialOpen": "true",
+    "count": "2",
+    "waived": false,
+    "pageMarkupInHtml": false,
+    "sectionMarkupInHtml": false
+   },
+   "load": {
+    "states": [
+     {
+      "state": "true|Designs2|shown",
+      "at": 487
+     }
+    ],
+    "collapsibleAnimations": [],
+    "designRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers",
+     "GET /api/design/snapshots/:id/image"
+    ],
+    "rows": 2,
+    "images": 2
+   },
+   "afterTwoClicks": {
+    "animations": [
+     "collapsible-up",
+     "collapsible-down"
+    ],
+    "expanded": "true",
+    "newRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ]
+   }
+  },
+  "needsDesign": {
+   "response": {
+    "initialOpen": "true",
+    "count": "0",
+    "waived": false,
+    "pageMarkupInHtml": false,
+    "sectionMarkupInHtml": false
+   },
+   "load": {
+    "states": [
+     {
+      "state": "true|Designs0|shown",
+      "at": 431
+     }
+    ],
+    "collapsibleAnimations": [],
+    "designRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ],
+    "rows": 0,
+    "images": 0
+   },
+   "afterTwoClicks": {
+    "animations": [
+     "collapsible-up",
+     "collapsible-down"
+    ],
+    "expanded": "true",
+    "newRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ]
+   }
+  },
+  "pendingNeeds": {
+   "response": {
+    "initialOpen": "true",
+    "count": "0",
+    "waived": false,
+    "pageMarkupInHtml": false,
+    "sectionMarkupInHtml": false
+   },
+   "load": {
+    "states": [
+     {
+      "state": "true|Designs0|shown",
+      "at": 605
+     }
+    ],
+    "collapsibleAnimations": [],
+    "designRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ],
+    "rows": 0,
+    "images": 0
+   },
+   "afterTwoClicks": {
+    "animations": [
+     "collapsible-up",
+     "collapsible-down"
+    ],
+    "expanded": "true",
+    "newRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ]
+   }
+  },
+  "noDesignNeeded": {
+   "response": {
+    "initialOpen": "false",
+    "count": "0",
+    "waived": false,
+    "pageMarkupInHtml": false,
+    "sectionMarkupInHtml": false
+   },
+   "load": {
+    "states": [
+     {
+      "state": "false|Designs0|hidden",
+      "at": 1044
+     }
+    ],
+    "collapsibleAnimations": [],
+    "designRequests": [],
+    "rows": 0,
+    "images": 0
+   },
+   "afterTwoClicks": {
+    "animations": [
+     "collapsible-down",
+     "collapsible-up"
+    ],
+    "expanded": "false",
+    "newRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ]
+   }
+  },
+  "waived": {
+   "response": {
+    "initialOpen": "false",
+    "count": "0",
+    "waived": true,
+    "pageMarkupInHtml": false,
+    "sectionMarkupInHtml": false
+   },
+   "load": {
+    "states": [
+     {
+      "state": "false|Designs0No design needed|hidden",
+      "at": 359
+     }
+    ],
+    "collapsibleAnimations": [],
+    "designRequests": [],
+    "rows": 0,
+    "images": 0
+   },
+   "afterTwoClicks": {
+    "animations": [
+     "collapsible-down",
+     "collapsible-up"
+    ],
+    "expanded": "false",
+    "newRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ]
+   }
+  },
+  "waivedLinked": {
+   "response": {
+    "initialOpen": "true",
+    "count": "1",
+    "waived": true,
+    "pageMarkupInHtml": false,
+    "sectionMarkupInHtml": false
+   },
+   "load": {
+    "states": [
+     {
+      "state": "true|Designs1No design needed|shown",
+      "at": 862
+     }
+    ],
+    "collapsibleAnimations": [],
+    "designRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers",
+     "GET /api/design/snapshots/:id/image"
+    ],
+    "rows": 1,
+    "images": 1
+   },
+   "afterTwoClicks": {
+    "animations": [
+     "collapsible-up",
+     "collapsible-down"
+    ],
+    "expanded": "true",
+    "newRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ]
+   }
+  },
+  "approved": {
+   "response": {
+    "initialOpen": "true",
+    "count": "1",
+    "waived": false,
+    "pageMarkupInHtml": false,
+    "sectionMarkupInHtml": false
+   },
+   "load": {
+    "states": [
+     {
+      "state": "true|Designs1|shown",
+      "at": 442
+     }
+    ],
+    "collapsibleAnimations": [],
+    "designRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers",
+     "GET /api/design/snapshots/:id/image"
+    ],
+    "rows": 1,
+    "images": 1
+   },
+   "afterTwoClicks": {
+    "animations": [
+     "collapsible-up",
+     "collapsible-down"
+    ],
+    "expanded": "true",
+    "newRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ]
+   }
+  },
+  "approvedNone": {
+   "response": {
+    "initialOpen": "false",
+    "count": "0",
+    "waived": false,
+    "pageMarkupInHtml": false,
+    "sectionMarkupInHtml": false
+   },
+   "load": {
+    "states": [
+     {
+      "state": "false|Designs0|hidden",
+      "at": 526
+     }
+    ],
+    "collapsibleAnimations": [],
+    "designRequests": [],
+    "rows": 0,
+    "images": 0
+   },
+   "afterTwoClicks": {
+    "animations": [
+     "collapsible-down",
+     "collapsible-up"
+    ],
+    "expanded": "false",
+    "newRequests": [
+     "GET /api/design/links?proposalUuid=:id",
+     "GET /api/design/providers"
+    ]
+   }
+  },
+  "keyboard": {
+   "tabsToReach": 37,
+   "focusVisible": true,
+   "steps": [
+    "Enter:true",
+    "Enter:false",
+    "Space:true",
+    "Space:false"
+   ],
+   "role": "BUTTON type=button controls=true"
+  }
+ },
+ "problems": []
+}

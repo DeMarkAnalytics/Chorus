@@ -1,0 +1,1038 @@
+[
+ {
+  "name": "desktop-light-page-open",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "722x406",
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-open-two-designs",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "722x406",
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-closed-two-designs",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-page-closed",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-focus-closed",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-focus-open",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "722x406",
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-open-design-needed",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs0",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-open-waived-with-design",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs1No design needed",
+  "previews": [
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-open-approved",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs1",
+  "previews": [
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-closed-none",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-closed-waived",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-light-open-waived",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile390-light-page-open",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "308x173",
+   "308x173"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile390-light-open-two-designs",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "308x173",
+   "308x173"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile390-light-closed-two-designs",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile390-light-page-closed",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile390-light-closed-waived",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile390-light-open-waived",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile390-light-closed-none",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile320-light-page-open",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "238x134",
+   "238x134"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile320-light-open-two-designs",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "238x134",
+   "238x134"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile320-light-closed-two-designs",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile320-light-page-closed",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile320-light-closed-waived",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 79,
+  "expanded": "false",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile320-light-open-waived",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 79,
+  "expanded": "true",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "mobile320-light-closed-none",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": false
+ },
+ {
+  "name": "desktop-dark-page-open",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "722x406",
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-open-two-designs",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "722x406",
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-closed-two-designs",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-page-closed",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-focus-closed",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-focus-open",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "722x406",
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-open-design-needed",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs0",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-open-waived-with-design",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs1No design needed",
+  "previews": [
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-open-approved",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs1",
+  "previews": [
+   "722x406"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-closed-none",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-closed-waived",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "desktop-dark-open-waived",
+  "viewport": 1440,
+  "sidewaysScroll": false,
+  "scrollWidth": 1440,
+  "section": 772,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile390-dark-page-open",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "308x173",
+   "308x173"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile390-dark-open-two-designs",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "308x173",
+   "308x173"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile390-dark-closed-two-designs",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile390-dark-page-closed",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile390-dark-closed-waived",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile390-dark-open-waived",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile390-dark-closed-none",
+  "viewport": 390,
+  "sidewaysScroll": false,
+  "scrollWidth": 390,
+  "section": 358,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile320-dark-page-open",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "238x134",
+   "238x134"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile320-dark-open-two-designs",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "true",
+  "headerText": "Designs2",
+  "previews": [
+   "238x134",
+   "238x134"
+  ],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile320-dark-closed-two-designs",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile320-dark-page-closed",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs2",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile320-dark-closed-waived",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 79,
+  "expanded": "false",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile320-dark-open-waived",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 79,
+  "expanded": "true",
+  "headerText": "Designs0No design needed",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ },
+ {
+  "name": "mobile320-dark-closed-none",
+  "viewport": 320,
+  "sidewaysScroll": false,
+  "scrollWidth": 320,
+  "section": 288,
+  "header": 52.5,
+  "expanded": "false",
+  "headerText": "Designs0",
+  "previews": [],
+  "mainColumnCards": [
+   "Description",
+   "?",
+   "Document Drafts",
+   "Designs",
+   "Task Drafts"
+  ],
+  "dark": true
+ }
+]

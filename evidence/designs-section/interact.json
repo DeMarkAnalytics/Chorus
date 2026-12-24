@@ -1,0 +1,13 @@
+{
+ "log": [
+  "two designs, first load: true|Designs2|rows=2",
+  "after unlinking one: true|Designs1|rows=1",
+  "closed by the person: false|Designs1|rows=0",
+  "after leaving and coming back: true|Designs1|rows=1",
+  "design needed, first load: true|Designs0|rows=0",
+  "after choosing No design needed (the page refreshed): true|Designs0No design needed|rows=0",
+  "after Undo (the page refreshed): true|Designs0|rows=0",
+  "waived, fresh load: false|Designs0No design needed|rows=0"
+ ],
+ "problems": []
+}
