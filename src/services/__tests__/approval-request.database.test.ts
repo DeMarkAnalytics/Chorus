@@ -441,9 +441,11 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       await answer(request.uuid, owner, "combine", "go ahead");
       const live = wakes();
       expect(live).toHaveLength(1);
-      expect(live[0][1]).toMatchObject({ action: "mentioned", sessionId: `task:${targets.task}`, targetConnectionUuid: connection.uuid, suppressWake: false });
-      // The daemon tells an answer from an ordinary mention by this field, on both of its read paths.
-      expect(live[0][1]).toMatchObject({ wakeContext: { notification: { action: "mentioned", approvalRequestUuid: request.uuid } } });
+      expect(live[0][1]).toMatchObject({
+        action: "mentioned", sessionId: `task:${targets.task}`, targetConnectionUuid: connection.uuid, suppressWake: false,
+        // The daemon tells an answer from an ordinary mention by this field, on both of its read paths.
+        wakeContext: { notification: { action: "mentioned", approvalRequestUuid: request.uuid } },
+      });
       expect(state.emit.mock.calls.filter(([channel]) => channel === `control:${connection.uuid}`)).toHaveLength(1);
       expect((await deliverActivities()).map((e) => e.action)).toEqual(["approval_answered"]);
 

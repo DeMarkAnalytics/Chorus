@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { APPROVAL_LIMITS } from "@/types/approval-request";
+import { HEADLESS_PREAMBLE } from "../../cli/prompts.mjs";
 import { joinAgySkill } from "./helpers/agy-skill";
 
 // Agents raise an approval request only when the text they read tells them to. Every shipped
@@ -18,6 +19,8 @@ const RULE = [
   "- Do not also @mention the person about the same question. End the turn; the answer wakes you.",
   "- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.",
 ].join("\n");
+const TOOLS = ["chorus_request_approval", "chorus_get_approval_requests", "chorus_withdraw_approval_request"] as const;
+const number = (value: number) => value.toLocaleString("en-US");
 
 // Kiro keeps its overview in the steering file; every other tree has an overview skill.
 const trees = [
@@ -56,18 +59,9 @@ describe("approval request guidance in the shipped skills", () => {
     for (const tree of trees) expect(section(tree[kind], kind), `${tree.name} ${kind}`).toBe(reference);
   });
 
-  it("says what to do on a server without the tools", () => {
-    for (const kind of kinds) {
-      expect(section(trees[0][kind], kind)).toContain("post a comment that @mentions the person instead");
-    }
-  });
-
   it("names the three tools and the limits and refusals of the service in the overview", () => {
     const overview = section(trees[0].overview, "overview");
-    for (const tool of ["chorus_request_approval", "chorus_get_approval_requests", "chorus_withdraw_approval_request"]) {
-      expect(overview).toContain(`\`${tool}\``);
-    }
-    const number = (value: number) => value.toLocaleString("en-US");
+    for (const tool of TOOLS) expect(overview).toContain(`\`${tool}\``);
     expect(overview).toContain(`${APPROVAL_LIMITS.optionsMin}-${APPROVAL_LIMITS.optionsMax} \`options\``);
     expect(overview).toContain(`up to ${APPROVAL_LIMITS.addressees} \`{ type: "user", uuid }\``);
     expect(overview.replace(/\s+/g, " ")).toContain(
@@ -91,18 +85,15 @@ describe("approval request guidance in the shipped skills", () => {
 });
 
 describe("approval request guidance in the headless wake preamble", () => {
-  const preambleLines = (file: string, open: string, close: string) => {
-    const text = readFileSync(path.join(root, file), "utf8");
-    const from = text.indexOf(open);
-    const body = text.slice(from, text.indexOf(close, from));
-    return [...body.matchAll(/^\s*"((?:[^"\\]|\\.)*)",$/gm)].map((line) => line[1]);
-  };
-  const cli = preambleLines("cli/prompts.mjs", "export const HEADLESS_PREAMBLE = [", '].join("\\n");');
-  const hermes = preambleLines("packages/chorus-hermes/chorus/chorus_hermes/prompts.py", 'HEADLESS_PREAMBLE = "\\n".join([', "])");
+  const cli = HEADLESS_PREAMBLE.split("\n");
 
+  // The Hermes pytest suite compares every rendered prompt; this also catches drift where pytest is not installed.
   it("is the same text in the CLI and in the Hermes port", () => {
+    const port = readFileSync(path.join(root, "packages/chorus-hermes/chorus/chorus_hermes/prompts.py"), "utf8");
+    const from = port.indexOf('HEADLESS_PREAMBLE = "\\n".join([');
+    const lines = [...port.slice(from, port.indexOf("])", from)).matchAll(/^\s*"(.*)",$/gm)].map((line) => line[1]);
     expect(cli.length).toBeGreaterThan(10);
-    expect(hermes).toEqual(cli);
+    expect(lines).toEqual(cli);
   });
 
   it("gives the rule in one sentence group, with the comment as the fallback", () => {
@@ -124,9 +115,7 @@ describe("approval request tools in docs/MCP_TOOLS.md", () => {
   const reference = doc.slice(from, doc.indexOf("\n---\n", from));
 
   it("documents the three tools and the rule", () => {
-    for (const tool of ["chorus_request_approval", "chorus_get_approval_requests", "chorus_withdraw_approval_request"]) {
-      expect(reference).toContain(`### ${tool}\n`);
-    }
+    for (const tool of TOOLS) expect(reference).toContain(`### ${tool}\n`);
     expect(reference).toContain(RULE);
   });
 
@@ -139,7 +128,6 @@ describe("approval request tools in docs/MCP_TOOLS.md", () => {
   });
 
   it("gives the limits the service enforces", () => {
-    const number = (value: number) => value.toLocaleString("en-US");
     const rows: [string, string][] = [
       ["`question`", `at most ${APPROVAL_LIMITS.question} characters`],
       ["`options`", `${APPROVAL_LIMITS.optionsMin} to ${APPROVAL_LIMITS.optionsMax} answers`],
