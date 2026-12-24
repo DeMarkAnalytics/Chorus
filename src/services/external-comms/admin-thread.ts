@@ -19,12 +19,17 @@ export async function findNotice(
 
 /** Ends an agent's comment thread. Later comments, and relays already queued for it, start a new one. */
 export async function retireThread(
-  tx: ExtendedTransactionClient, thread: { provider: string; companyUuid: string; channel: string; thread: string },
+  tx: ExtendedTransactionClient,
+  { provider, companyUuid, channel, thread }: { provider: string; companyUuid: string; channel: string; thread: string },
 ) {
-  await tx.externalAdminThread.updateMany({ where: thread, data: { thread: "", lastSentAt: new Date(0) } });
-  await tx.externalAdminRelay.updateMany({
-    where: { ...thread, attemptedAt: null, nextAttemptAt: { not: null } }, data: { thread: null, questionTs: null },
-  });
+  // Single statements, unlike `updateMany`, so a relay that starts sending at the same time keeps its thread.
+  await tx.$executeRaw`
+    UPDATE "ExternalAdminThread" SET "thread" = '', "lastSentAt" = ${new Date(0)}
+    WHERE "provider" = ${provider} AND "companyUuid" = ${companyUuid} AND "channel" = ${channel} AND "thread" = ${thread}`;
+  await tx.$executeRaw`
+    UPDATE "ExternalAdminRelay" SET "thread" = NULL, "questionTs" = NULL
+    WHERE "provider" = ${provider} AND "companyUuid" = ${companyUuid} AND "channel" = ${channel} AND "thread" = ${thread}
+      AND "attemptedAt" IS NULL AND "nextAttemptAt" IS NOT NULL`;
 }
 
 // Slack timestamps have microsecond precision. Compare them to each other, never to the

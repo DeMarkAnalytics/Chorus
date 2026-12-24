@@ -58,6 +58,7 @@ describe("user notices", () => {
   it.each([
     ["https://evil.test/a.b?c=1", "https:\u200b//evil.\u200btest/a.\u200bb?c=1"],
     ["www.evil.test and a@evil.test", "www.\u200bevil.\u200btest and a@evil.\u200btest"],
+    ["evil\u3002test", "evil\u3002\u200btest"],
     ["http://evil", "http:\u200b//evil"],
     ["Merge? Yes. Now: go.", "Merge? Yes. Now: go."],
   ])("keeps Slack from linking %s", (text, shown) => {

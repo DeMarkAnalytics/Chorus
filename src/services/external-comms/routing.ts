@@ -154,7 +154,8 @@ interface ThreadRoutes {
   matched: boolean;
   expired: boolean;
   groups: { target: Target; agents: Agent[]; approvalTarget: boolean }[];
-  /** Set when a user notice started the thread. */
+  /** Set when a user notice started the thread. `notice` is null if this database has no record of it. */
+  inNotice: boolean;
   notice: ExternalUserNotice | null;
 }
 
@@ -166,17 +167,21 @@ async function threadRoutes(
   const thread = message.thread!;
   const { channel } = message;
   const where = { provider, channel, thread };
-  if (!companyUuid) return { matched: false, expired: false, groups: [], notice: null };
-  const [root, conversation, subscriptions] = await Promise.all([
-    db.externalPost.findUnique({
-      where: { provider_channel_ts: { provider, channel, ts: thread }, companyUuid },
-      select: { companyUuid: true, agentUuid: true, entityType: true, entityUuid: true, createdAt: true },
-    }),
+  if (!companyUuid) return { matched: false, expired: false, groups: [], inNotice: false, notice: null };
+  const findRoot = () => db.externalPost.findUnique({
+    where: { provider_channel_ts: { provider, channel, ts: thread }, companyUuid },
+    select: { companyUuid: true, agentUuid: true, entityType: true, entityUuid: true, createdAt: true },
+  });
+  const [foundRoot, conversation, subscriptions] = await Promise.all([
+    findRoot(),
     db.externalConversation.findUnique({ where: { provider_channel_thread: where } }),
     db.externalThreadSubscription.findMany({ where: { ...where, companyUuid } }),
   ]);
   // Read last: the sender commits the root post and the notice together, so a post seen above has its notice here.
   let notice = await findNotice(db, where);
+  let inNotice = Boolean(notice);
+  // Both may have been committed since the first read.
+  const root = foundRoot ?? (notice && await findRoot());
   const cutoff = +event.receivedAt - quietWindowMs;
   const active = (at: Date | null | undefined) => at != null && +at >= cutoff;
   const routes: SubscriptionRoute[] = [];
@@ -215,8 +220,7 @@ async function threadRoutes(
       // The reply proves that the message was sent. Record it unless the sender just did, and route from that record.
       if (notice) await recordNotice(db, notice, { channel, ts: thread });
       if (await findNotice(db, where)) return threadRoutes(db, event, quietWindowMs, adapter);
-      // Our own notice, but without a record here. A subscription must not make its thread approve.
-      routeLookupFailed = true;
+      inNotice = true;
     } else if (metadata) {
       routes.push({ ...metadata, companyUuid });
       rootEntity = JSON.stringify([companyUuid, metadata.entityType, metadata.entityUuid]);
@@ -264,7 +268,8 @@ async function threadRoutes(
     expired: !routes.length && Boolean((root?.entityType && root.entityUuid) || subscriptions.length || question),
     groups: [...grouped.entries()]
       .filter(([, group]) => group.agents.length > 0)
-      .map(([key, group]) => ({ ...group, approvalTarget: !notice && key === approvalEntity })),
+      .map(([key, group]) => ({ ...group, approvalTarget: !inNotice && key === approvalEntity })),
+    inNotice,
     notice,
   };
 }
@@ -284,7 +289,7 @@ export function ageLabel(ms: number) {
 }
 
 async function storeDelivery(db: Db, event: InboundDelivery, target: Target, agents: Agent[],
-  info: { text: string; permalink: string | null; displayName?: string; adminMapped: boolean; routedReply: boolean; note?: string; notice?: ExternalUserNotice | null }) {
+  info: { text: string; permalink: string | null; displayName?: string; adminMapped: boolean; routedReply: boolean; note?: string; inNotice?: boolean; notice?: ExternalUserNotice | null }) {
   const { companyUuid, projectUuid, uuid: targetUuid, type: targetType, title, isDeploy } = target;
   if (!await resolveEntityProjectUuid(companyUuid, targetType, targetUuid, db)) return;
   const project = await db.project.findFirst({ where: { uuid: projectUuid, companyUuid }, select: { name: true } });
@@ -325,7 +330,7 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
     })) });
   }
   // A notice thread must not become the agent's comment thread: an approval given there would not count.
-  if (info.adminMapped && isDm(event.message) && agents.length && !info.notice) {
+  if (info.adminMapped && isDm(event.message) && agents.length && !info.inNotice) {
     if (!event.message.thread) {
       // Replay unanswered threads on reconnect without creating an approval-bearing route.
       await new InboundQueue(event.provider).subscribe({
@@ -363,8 +368,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
     const inDm = isDm(message);
     const windowMs = typeof quietWindow === "function" ? quietWindow() : quietWindow;
     const thread = message.thread ? await threadRoutes(db, event, windowMs, provider) : null;
-    const notice = thread?.notice;
-    const pointer = notice && noticeReplyFeedback();
+    const pointer = thread?.inNotice && noticeReplyFeedback();
     const failure = { thread: message.thread, text: [":x: Couldn't send that to Chorus.", pointer].filter(Boolean).join(" ") };
     const direct = !thread?.matched && inDm ? await defaultRoute(db, event) : null;
     if (!thread?.groups.length && !direct) {
@@ -388,7 +392,8 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
         adminMapped: identity?.workspaceAdmin === true,
         routedReply: senderMayApprove,
         note: direct?.note,
-        notice,
+        inNotice: thread?.inNotice,
+        notice: thread?.notice,
       });
       if (!delivery) continue;
       deliveries.push(delivery);

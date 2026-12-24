@@ -1348,12 +1348,32 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
       });
     });
 
+    it("sends a reply to the asking agent when the notice is recorded between the router's reads", async () => {
+      await raise();
+      const [notice] = await notices();
+      const receipt = { channel, ts: timestamp() };
+      const locked = Promise.withResolvers<void>();
+      const recording = prisma.$transaction(async tx => {
+        // The router has found no root post by the time it waits for this lock.
+        await tx.$executeRaw`LOCK TABLE "ExternalUserNotice" IN ACCESS EXCLUSIVE MODE`;
+        locked.resolve();
+        await new Promise(resolve => setTimeout(resolve, 500));
+        await recordNotice(tx, notice, receipt);
+      });
+      await locked.promise;
+      await receive("Yes", { thread: receipt.ts });
+      await recording;
+      expect(mentions((await replyWith("Yes")).content, riker)).toBe(true);
+    });
+
     it("never approves under a notice without a record", async () => {
       const thread = timestamp();
       provider.ownThreadRoute = async () => ({ noticeUuid: randomUUID() });
       await provider.subscribe({ channel, thread, route: { companyUuid, agentUuid: bob.uuid, entityType: "task", entityUuid: taskUuid } });
       await receive("Approved", { thread });
       expect(marker((await replyWith("Approved")).content)).toMatchObject({ adminMapped: true, approvalEligible: false });
+      expect(texts()).toEqual([expect.stringContaining("A reply here doesn't answer a request.")]);
+      expect(await db.externalAdminThread.count({ where: { companyUuid } })).toBe(0);
     });
 
     describe.each<Kind>(["approval_request", "pending_summary"])("replies under a %s", kind => {

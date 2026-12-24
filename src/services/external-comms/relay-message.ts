@@ -26,7 +26,7 @@ const oneLine = (text: string) => escape(text.replace(/\s+/g, " ").trim());
 const link = (url: string | undefined, label: string) => url ? "<" + escape(url) + "|" + label + ">" : label;
 
 /** Agent text on one line. The zero-width spaces stop Slack from turning web addresses into links. */
-const withoutLinks = (text: string) => oneLine(text).replace(/\.(?=[\p{L}\p{N}])|:(?=\/\/)/gu, "$&\u200b");
+const withoutLinks = (text: string) => oneLine(text).replace(/[.\u3002\uff0e\uff61](?=[\p{L}\p{N}])|:(?=\/\/)/gu, "$&\u200b");
 
 interface MessageTarget { type: string; uuid: string; projectUuid: string; title: string }
 
