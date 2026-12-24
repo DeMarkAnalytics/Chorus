@@ -75,9 +75,32 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s Activity page: design waiv
   });
 });
 
+describe.each(Object.entries({ en, zh, ja, ko }))("%s Activity page: failed design snapshots", (locale, raw) => {
+  const messages = raw as typeof en;
+  const text = messages.activity;
+
+  it("says a snapshot failed and names the designs, not \"updated\"", async () => {
+    const failure = (title: string | null) => ({ linkUuid: "l", title, code: "timeout", message: "OpenPencil timed out" });
+    const { container, errors } = await renderPage(locale, messages, [
+      activity("failed", "design_snapshot_failed", { trigger: "proposal_submit", failures: [failure("Card details"), failure(null), failure("Confirmation")] }),
+      activity("untitled", "design_snapshot_failed", { trigger: "proposal_approve", failures: [failure(null)] }),
+      activity("malformed", "design_snapshot_failed", { failures: "x" }),
+    ]);
+    for (const index of [0, 1, 2]) {
+      expect(row(container, index).sentence).toEqual(["Bill W", text.actionDesignSnapshotFailed, text.entityProposal]);
+    }
+    expect(row(container, 0).detail).toBe(text.designSnapshotFailures.replace("{designs}", "Card details, Confirmation"));
+    expect(row(container, 1).detail).toBeNull();
+    expect(row(container, 2).detail).toBeNull();
+    expect(row(container, 0).action.className).toMatch(/^text-\S+ dark:text-\S+$/);
+    expect(screen.queryByText(text.actionUpdated)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("Activity page: design waivers", () => {
   it("has its own wording in each language", () => {
-    for (const key of ["actionDesignWaived", "actionDesignWaiverRemoved"] as const) {
+    for (const key of ["actionDesignWaived", "actionDesignWaiverRemoved", "actionDesignSnapshotFailed", "designSnapshotFailures"] as const) {
       expect(new Set([en, zh, ja, ko].map((messages) => messages.activity[key])).size).toBe(4);
     }
     // "Reason" is the same word in Chinese and Japanese; none of the three is left in English.

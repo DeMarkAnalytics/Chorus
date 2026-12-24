@@ -81,6 +81,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("DesignsPanel", () => {
+  it("shows long frame titles in full, so frames that share a beginning can be told apart", async () => {
+    const titles = ["Light", "Dark"].map((theme) => `Checkout redesign for returning customers · Payment · ${theme}`);
+    setup({ links: titles.map((title, i) => link({ uuid: `l${i}`, externalId: `f/${i}`, kind: "frame", title })), providers: [provider()] });
+    mount();
+    for (const title of titles) {
+      const shown = await screen.findByText(title);
+      expect(shown.className).toContain("wrap-anywhere");
+      expect(shown.className).not.toMatch(/truncate|line-clamp/);
+    }
+  });
+
   describe("empty state", () => {
     it("invites a writer to link a design", async () => {
       setup({ links: [], providers: [provider()] });

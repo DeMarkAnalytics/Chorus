@@ -43,7 +43,7 @@ const enable = () => updateProviderConfig(admin, "fake", { enabled: true });
 const dump = (v: unknown) => JSON.stringify(v);
 
 describe("config.service permissions", () => {
-  it.each([["legacy agent", { ...agent, permissions: [] }], ["project admin without workspaceAdmin", projectAdmin], ["regular user", regular]])(
+  it.each([["design admin agent", agent], ["project admin without workspaceAdmin", projectAdmin], ["regular user", regular]])(
     "refuses %s with 403 and stores nothing", async (_name, auth: AuthContext) => {
       await expect(updateProviderConfig(auth, "fake", { enabled: true })).rejects.toMatchObject(forbidden);
       await expect(updateProviderConfig(auth, "fake", { config: {} })).rejects.toMatchObject(forbidden);

@@ -119,7 +119,7 @@ describe("OpenPencil renderer process", () => {
     ["a kill Chorus did not send", `process.kill(process.pid, "SIGKILL"); ${stayAlive}`, { reason: "killed", signal: "SIGKILL" }],
     ["another fatal signal", `process.kill(process.pid, "SIGTERM"); ${stayAlive}`, { reason: "crashed", signal: "SIGTERM" }],
     ["output that is not JSON", "stdout.write(input.token);", { reason: "invalid_output" }],
-    ["a reply of the wrong shape", "stdout.write(JSON.stringify({ ok: true, assets: [{ nodeId: input.token, title: input.token }] }));", { reason: "invalid_output" }],
+    ["a reply of the wrong shape", "stdout.write(JSON.stringify({ ok: true, revisionId: '90b4cc19-099b-4cc9-881f-ff277f953426', assets: [{ nodeId: input.token, title: input.token }] }));", { reason: "invalid_output" }],
     ["a failure code outside the fixed set", "stdout.write(JSON.stringify({ ok: false, code: input.token }));", { reason: "invalid_output" }],
     ["more than 4 MiB of output", `stdout.write(input.token.repeat(300_000)); ${stayAlive}`, { reason: "output_limit" }],
   ])("logs %s as a fixed reason", async (_, source, detail) => {
@@ -167,8 +167,8 @@ describe("OpenPencil renderer process", () => {
     });
     expect(logged).toEqual([warned({ reason: "spawn_failed" })]);
     // The next render starts normally, so the failed one gave its place back.
-    await renderer('stdout.write(JSON.stringify({ ok: true, assets: [] }));');
-    await expect(renderAssets(doc, new AbortController().signal)).resolves.toEqual([]);
+    await renderer('stdout.write(JSON.stringify({ ok: true, revisionId: "90b4cc19-099b-4cc9-881f-ff277f953426", assets: [] }));');
+    await expect(renderAssets(doc, new AbortController().signal)).resolves.toEqual({ revisionId: "90b4cc19-099b-4cc9-881f-ff277f953426", assets: [] });
   });
 
   it.runIf(process.platform === "linux")("stops a renderer over the memory limit and logs that reason", async () => {

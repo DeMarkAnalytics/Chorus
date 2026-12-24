@@ -5,7 +5,7 @@ import { requireEntityAccess, requireProjectAccess } from "@/services/project-ac
 import type { AuthContext } from "@/types/auth";
 import { credentialActorOf } from "./credential.service";
 import { endPreview } from "./embed.service";
-import { LINK_SELECT, loadLink, type LinkRow } from "./link-row";
+import { cleanTitle, LINK_SELECT, loadLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { callDesignProvider, httpUrlOrNull } from "./provider-call";
 import { DESIGN_ASSET_KINDS, DesignProviderError, type DesignAssetKind, type DesignAssetRef, type DesignResult } from "./provider";
@@ -68,8 +68,7 @@ async function resolveTarget(auth: AuthContext, target: DesignTarget, level: "vi
 export function cleanRef(ref: DesignAssetRef): { externalId: string; kind: DesignAssetKind; url: string | null; title: string | null } | null {
   if (!ref || typeof ref.externalId !== "string" || !ref.externalId || ref.externalId.length > 512) return null;
   if (!DESIGN_ASSET_KINDS.includes(ref.kind)) return null;
-  const title = typeof ref.title === "string" && ref.title.trim() ? ref.title.trim().slice(0, 300) : null;
-  return { externalId: ref.externalId, kind: ref.kind, url: httpUrlOrNull(ref.url), title };
+  return { externalId: ref.externalId, kind: ref.kind, url: httpUrlOrNull(ref.url), title: cleanTitle(ref.title) };
 }
 
 /** Every link of one proposal or document. */
