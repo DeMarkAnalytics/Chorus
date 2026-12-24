@@ -350,6 +350,36 @@ if (phase === "login") {
     await q(`DELETE FROM "Project" WHERE uuid=$1`, [otherProject]);
     await q(`DELETE FROM "User" WHERE uuid=$1`, [other]);
   }
+} else if (phase === "theme") {
+  // An input idea that became a theme after its proposal was made, still unmarked.
+  await q('UPDATE "Idea" SET "isContainer"=true WHERE uuid=$1', [seed.ideaUuid]);
+  try {
+    for (const theme of ["light", "dark"]) {
+      await resetMark(seed.ideaUuid);
+      await resetMark(seed.otherIdeaUuid, false, "agent");
+      const { ctx, page, errors, documents } = await open(theme);
+      await openProposal(page);
+      await expandChecklist(page);
+      const unmarkedRow = page.getByText(`Idea "${seed.ideaTitle}" doesn't say whether it includes UI.`, { exact: false });
+      await unmarkedRow.waitFor();
+      await openIdea(page, seed.ideaTitle);
+      await card(page).waitFor();
+      log(`${theme}: theme idea radios:`, JSON.stringify(await card(page).getByRole("radio").evaluateAll((items) => items.map((i) => `${i.textContent}=${i.getAttribute("aria-checked")}`))));
+      await page.mouse.move(5, 5);
+      await page.screenshot({ path: `${out}/8-theme-unset-${theme}.png` });
+      const docsBefore = documents.length;
+      await card(page).getByRole("radio", { name: "No", exact: true }).click();
+      await unmarkedRow.waitFor({ state: "detached", timeout: 20000 });
+      await page.getByText("All checks passed").first().waitFor({ timeout: 20000 });
+      log("  after No -> checklist: All checks passed | document requests since:", documents.length - docsBefore, "| stored:", JSON.stringify(await mark(seed.ideaUuid)),
+        "| isContainer:", (await q('SELECT "isContainer" FROM "Idea" WHERE uuid=$1', [seed.ideaUuid]))[0].isContainer);
+      log("  console errors:", JSON.stringify(errors));
+      await ctx.close();
+    }
+  } finally {
+    await q('UPDATE "Idea" SET "isContainer"=false WHERE uuid=$1', [seed.ideaUuid]);
+    await resetMark(seed.ideaUuid);
+  }
 }
 await db.end();
 await browser.close();
