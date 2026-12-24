@@ -131,9 +131,9 @@ describe("the idea opened from a proposal: Includes UI", () => {
 
     fetchMock.mockResolvedValue(answer([]));
     fireEvent.click(card().getByRole("radio", { name: text.no }));
+    expect(selected()).toEqual([text.no]);
     await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: false }));
     await waitFor(() => expect(screen.queryByText(unmarked)).toBeNull());
-    expect(selected()).toEqual([text.no]);
   });
 
   it("is read-only on a theme without edit rights, as on any other idea", async () => {
@@ -154,7 +154,7 @@ describe("the idea opened from a proposal: Includes UI", () => {
   });
 
   it("lets a person with edit rights set an unmarked idea, and the checklist updates without a page reload", async () => {
-    await openIdea();
+    const view = await openIdea();
     await screen.findByText("1 error");
     fireEvent.click(screen.getByRole("button", { name: /Submission Checklist/ }));
     expect(screen.getByText(unmarked)).toBeTruthy();
@@ -163,11 +163,12 @@ describe("the idea opened from a proposal: Includes UI", () => {
 
     fetchMock.mockResolvedValue(answer([missing]));
     fireEvent.click(card().getByRole("radio", { name: text.yes }));
+    // The new answer shows at once, while the save is under way.
+    expect(selected()).toEqual([text.yes]);
+    expect(card().getByText(text.setBy.person)).toBeTruthy();
 
     // Only the mark is sent: a title or content with it would log an edit and could overwrite a newer one.
     await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: true }));
-    expect(selected()).toEqual([text.yes]);
-    expect(await card().findByText(text.setBy.person)).toBeTruthy();
 
     await waitFor(() => expect(checks()).toBe(2));
     await waitFor(() => expect(screen.queryByText(unmarked)).toBeNull());
@@ -175,14 +176,32 @@ describe("the idea opened from a proposal: Includes UI", () => {
     // The page reloads its data in place, for "No design needed" on the Designs card.
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
     expect(mocks.toast.error).not.toHaveBeenCalled();
+    view.rerender(page({ ideas: [idea({ includesUi: true, includesUiSetByType: "user" })] }));
+    expect(selected()).toEqual([text.yes]);
+    expect(card().getByText(text.setBy.person)).toBeTruthy();
+  });
+
+  // Once the save and the reload are over, the card shows the idea as the page has it.
+  it("shows the answer the reload brings, even when it is not the one that was saved", async () => {
+    let landed!: () => void;
+    mocks.refresh.mockReturnValueOnce(new Promise<void>((resolve) => { landed = resolve; }));
+    const view = await openIdea();
+    fireEvent.click(card().getByRole("radio", { name: text.yes }));
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    expect(selected()).toEqual([text.yes]);
+
+    view.rerender(page({ ideas: [idea({ includesUi: false, includesUiSetByType: "agent" })] }));
+    await act(async () => { landed(); });
+    await waitFor(() => expect(selected()).toEqual([text.no]));
+    expect(card().getByText(text.setBy.agent)).toBeTruthy();
   });
 
   it("sends Not set as null", async () => {
     await openIdea({ ideas: [idea({ includesUi: false, includesUiSetByType: "user" })] });
     fireEvent.click(card().getByRole("radio", { name: text.unset }));
-    await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: null }));
     expect(selected()).toEqual([text.unset]);
     expect(card().queryByText(text.setBy.person)).toBeNull();
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: null }));
   });
 
   it("follows the page when it reloads the idea, while the panel stays open", async () => {
@@ -219,7 +238,7 @@ describe("the idea opened from a proposal: Includes UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Audit log" }));
     await screen.findByRole("heading", { name: "Audit log" });
     expect(selected()).toEqual([shown]);
-    // The lock is the page's: it holds on the next idea until the first idea's save has ended.
+    // The lock is the Source Ideas card's: it holds on the next idea until the first idea's save has ended.
     const yes = () => card().getByRole("radio", { name: text.yes }) as HTMLButtonElement;
     expect(yes().disabled).toBe(true);
     fireEvent.click(yes());
@@ -257,14 +276,37 @@ describe("the idea opened from a proposal: Includes UI", () => {
     expect(selected()).toEqual([text.unset]);
   });
 
-  it("puts the answer back, says so and unlocks the card when the save gets no answer", async () => {
+  // The save may have landed though its answer was lost, so the page reloads and the card shows what is stored.
+  it("says so and reloads the page when the save gets no answer, then shows the answer the reload brings", async () => {
     mocks.updateIdea.mockRejectedValue(new Error("offline"));
-    await openIdea({ ideas: [idea({ includesUi: true, includesUiSetByType: "agent" })] });
+    const view = await openIdea({ ideas: [idea({ includesUi: true, includesUiSetByType: "agent" })] });
+    await screen.findByText("1 error");
     fireEvent.click(card().getByRole("radio", { name: text.no }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
     expect(selected()).toEqual([text.yes]);
-    expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false);
-    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(card().getByText(text.setBy.agent)).toBeTruthy();
+    await waitFor(() => expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false));
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(checks()).toBe(2));
+
+    view.rerender(page({ ideas: [idea({ includesUi: false, includesUiSetByType: "user" })] }));
+    expect(selected()).toEqual([text.no]);
+    expect(card().getByText(text.setBy.person)).toBeTruthy();
+  });
+
+  it("puts back the stored answer, not the one shown at the click, when the page reloaded during a refused save", async () => {
+    let release!: (value: unknown) => void;
+    mocks.updateIdea.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    const view = await openIdea();
+    fireEvent.click(card().getByRole("radio", { name: text.yes }));
+    await waitFor(() => expect(selected()).toEqual([text.yes]));
+    view.rerender(page({ ideas: [idea({ includesUi: false, includesUiSetByType: "agent" })] }));
+    expect(selected()).toEqual([text.yes]);
+
+    release({ success: false, error: "" });
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
+    await waitFor(() => expect(selected()).toEqual([text.no]));
+    expect(card().getByText(text.setBy.agent)).toBeTruthy();
   });
 
   it("locks the card while a save is under way", async () => {
@@ -278,6 +320,8 @@ describe("the idea opened from a proposal: Includes UI", () => {
   });
 
   // The reload brings the saved answer. A second answer chosen before it landed would be overwritten by it.
+  // Here `refresh` returns a promise to hold the reload open. In the app it returns nothing and the wait is Next's
+  // own; that the card unlocks with the reloaded page was measured in a browser (see the PR).
   it("stays locked after the save until the page's reload has landed", async () => {
     let landed!: () => void;
     mocks.refresh.mockReturnValueOnce(new Promise<void>((resolve) => { landed = resolve; }));
@@ -295,11 +339,11 @@ describe("the idea opened from a proposal: Includes UI", () => {
     expect(selected()).toEqual([text.yes]);
 
     fireEvent.click(no());
-    await waitFor(() => expect(mocks.updateIdea).toHaveBeenLastCalledWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: false }));
     expect(selected()).toEqual([text.no]);
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenLastCalledWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: false }));
   });
 
-  // The lock is the page's, not the panel's: a panel closed and opened again does not unlock the card.
+  // The lock is the Source Ideas card's, not the panel's: a panel closed and opened again does not unlock the card.
   it.each([
     ["the save is under way", "save"],
     ["the page's reload has not landed", "reload"],

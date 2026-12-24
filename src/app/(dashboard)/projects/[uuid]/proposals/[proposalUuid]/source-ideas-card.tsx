@@ -47,7 +47,7 @@ export function SourceIdeasCard({
   const router = useRouter();
   // "Includes UI" is locked from a save until the page's reload has landed: an answer chosen before the reload
   // would be overwritten by the reload's older one. Held here, not in the panel, so closing the panel and opening
-  // it again does not unlock the card.
+  // it again does not unlock the card. An idea opened meanwhile is locked too.
   const [isSavingUiMark, setIsSavingUiMark] = useState(false);
   const [isReloadingUiMark, startUiMarkReload] = useTransition();
 
@@ -55,9 +55,9 @@ export function SourceIdeasCard({
   // page reloads its data: "No design needed" depends on the mark.
   const saveUiMark = async (ideaUuid: string, includesUi: boolean | null) => {
     setIsSavingUiMark(true);
-    // A request that never got an answer is reported like a refusal.
     const result = await updateIdeaAction({ ideaUuid, projectUuid, includesUi }).catch(() => null);
-    if (result?.success) {
+    // A request that got no answer may have been saved all the same, so the page reloads for it too.
+    if (result === null || result.success) {
       notifyProposalDesignChanged();
       startUiMarkReload(() => router.refresh());
     }
