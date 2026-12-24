@@ -73,8 +73,10 @@ exactly as before this change.
 
 ### Requirement: Only recognized daemon client types SHALL be registered
 
-The server SHALL register a `DaemonConnection` row only when the self-reported
-`clientType` is a recognized daemon client type (`claude_code` or `openclaw`).
+The server SHALL register a `DaemonConnection` row only when the caller is
+authenticated as an agent and the self-reported `clientType` is a recognized
+daemon client type (`claude_code` or `openclaw`). Any other caller SHALL be
+served as a browser client.
 The `clientType` column SHALL nonetheless permit the values `browser` and `other`
 so that registering browser connections can be added later without a schema
 migration, but in this change a `clientType` of `browser`, `other`, an

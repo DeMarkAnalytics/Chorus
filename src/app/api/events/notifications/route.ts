@@ -7,7 +7,7 @@
 //    stream with fetch (cli/sse-listener.mjs), not EventSource, so it is not
 //    subject to that header limitation. This is its primary wake channel.
 
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, isAgent } from "@/lib/auth";
 import { createSseAuthGate } from "@/lib/sse-auth";
 import { eventBus, controlEventName, type ProjectAccessChangedEvent } from "@/lib/event-bus";
 import { canActorAccessProject, membershipPrincipal } from "@/services/project-access.service";
@@ -37,20 +37,19 @@ export async function GET(request: NextRequest) {
   const wakeRecoveryProtocol = request.nextUrl.searchParams.get("wakeRecoveryProtocol");
   if (wakeRecoveryProtocol !== null && wakeRecoveryProtocol !== "1") return new Response("Unsupported wake recovery protocol", { status: 400 });
 
-  // Self-report registry (auth is already settled above — these query params
-  // are read AFTER auth and never influence the authorization outcome).
-  // connUuid is null for non-daemon (browser/unknown/absent) clientType; when
-  // null, the lifecycle below is skipped and the route behaves exactly as before
-  // (no DaemonConnection row is written).
+  // Read after auth; these params never influence the authorization outcome.
   const report = parseSelfReport(request.nextUrl.searchParams);
   const acknowledgmentAware = report.livenessAck === "v1";
-  const registration = await registerConnection(auth.companyUuid, auth.actorUuid, report);
+  // Daemons sign in with an agent key. Everyone else is a browser client: no row, no lifecycle.
+  const registration = isAgent(auth)
+    ? await registerConnection(auth.companyUuid, auth.actorUuid, report)
+    : null;
   // Split the tri-state result into two narrow bindings:
   //  - `conflict`: a live different-process daemon already holds this (agent, host, cwd).
   //    NO row was written, so we wire up NO per-connection lifecycle; instead the stream
   //    emits a single `connection_conflict` event so the daemon can warn + skip that cwd.
   //  - `conn`: a real registered connection (handle) — the full lifecycle is wired as
-  //    before. `null` registration (non-daemon clientType / swallowed write failure)
+  //    before. `null` registration (non-agent / non-daemon clientType / swallowed write failure)
   //    leaves both null and the route behaves exactly as before this change.
   const conflict = isConnectionConflict(registration) ? registration : null;
   const conn = isConnectionConflict(registration) ? null : registration;

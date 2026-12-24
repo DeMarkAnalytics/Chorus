@@ -3,7 +3,7 @@
 // Auth via getAuthContext (Bearer API key or session cookie). The web UI uses the
 // cookie, since EventSource sends cookies automatically but cannot set headers.
 
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, isAgent } from "@/lib/auth";
 import { createSseAuthGate } from "@/lib/sse-auth";
 import {
   eventBus,
@@ -62,13 +62,12 @@ export async function GET(request: NextRequest) {
 
   const projectUuid = request.nextUrl.searchParams.get("projectUuid");
 
-  // Self-report registry (auth is already settled above — these query params
-  // are read AFTER auth and never influence the authorization outcome).
-  // connUuid is null for non-daemon (browser/unknown/absent) clientType; when
-  // null, the lifecycle below is skipped and the route behaves exactly as before
-  // (no DaemonConnection row is written).
+  // Read after auth; these params never influence the authorization outcome.
   const report = parseSelfReport(request.nextUrl.searchParams);
-  const registration = await registerConnection(auth.companyUuid, auth.actorUuid, report);
+  // Daemons sign in with an agent key. Everyone else is a browser client: no row, no lifecycle.
+  const registration = isAgent(auth)
+    ? await registerConnection(auth.companyUuid, auth.actorUuid, report)
+    : null;
   // Tri-state split (mirrors /api/events/notifications): a conflict wrote NO row, so
   // it gets a single `connection_conflict` event and NO per-connection lifecycle; a
   // handle gets the full lifecycle as before; a null registration leaves both null.
