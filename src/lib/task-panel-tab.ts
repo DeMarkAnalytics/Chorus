@@ -30,10 +30,20 @@ export function saveTaskPanelTab(tab: TaskPanelTab): void {
   }
 }
 
-const ACTIVITY_TAB_ACTIONS = new Set(["comment_added", "mentioned"]);
+// What the notification is about is on that tab. Without one, the panel opens on the last tab used.
+const NOTIFICATION_TAB = new Map<string, TaskPanelTab>([
+  ["comment_added", "activity"],
+  ["mentioned", "activity"],
+  // The request and its answer buttons are in the Overview tab.
+  ["approval_requested", "overview"],
+]);
 
-/** Task path for a notification; comment and mention notifications open the Activity tab. */
+/**
+ * Task path for a notification. Comment and mention notifications open the Activity tab,
+ * an approval request opens Overview; the rest keep the last tab used.
+ */
 export function taskNotificationPath(base: string, taskUuid: string, action: string | undefined): string {
   const path = `${base}/tasks/${taskUuid}`;
-  return action && ACTIVITY_TAB_ACTIONS.has(action) ? `${path}?tab=activity` : path;
+  const tab = action ? NOTIFICATION_TAB.get(action) : undefined;
+  return tab ? `${path}?tab=${tab}` : path;
 }

@@ -166,6 +166,6 @@ describe("NotificationProvider shared transport", () => {
     expect(icon.container.querySelector("svg")?.getAttribute("class")).toContain("text-primary");
     expect(icon.container.querySelector("svg")?.getAttribute("class")).not.toContain("lucide-send");
     options.action.onClick();
-    expect(stableMocks.router.push).toHaveBeenCalledWith("/projects/project-a/tasks/task-9");
+    expect(stableMocks.router.push).toHaveBeenCalledWith("/projects/project-a/tasks/task-9?tab=overview");
   });
 });

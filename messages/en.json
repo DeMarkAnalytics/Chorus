@@ -1740,6 +1740,7 @@
       "onHold": "On hold"
     },
     "for": "For {names}",
+    "nameSeparator": ", ",
     "askedBy": "Asked by {name} · {time}",
     "onItem": "{targetType, select, idea {Idea:} proposal {Proposal:} task {Task:} other {Document:}}",
     "unknownAgent": "Unknown agent",

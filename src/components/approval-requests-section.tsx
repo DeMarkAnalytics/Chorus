@@ -118,7 +118,7 @@ export function ApprovalRequestsSection({
     closeAndReload();
   };
 
-  // Outside the list, so it is there whatever the list shows.
+  // After the list in both returns below, so it keeps its note whatever the list shows.
   const dialog = answering?.target === target && (
     <ApprovalAnswerDialog
       request={answering.request}
@@ -132,7 +132,14 @@ export function ApprovalRequestsSection({
     />
   );
 
-  if (!requests || requests.length === 0) return dialog || null;
+  if (!requests || requests.length === 0) {
+    return (
+      <>
+        {null}
+        {dialog}
+      </>
+    );
+  }
 
   const open = requests.filter((r) => r.status === "open");
   const past = requests.filter((r) => r.status !== "open");
@@ -140,43 +147,45 @@ export function ApprovalRequestsSection({
   const answerable = open.filter((r) => !r.unavailable).length;
 
   return (
-    <section className={className} data-testid="approval-requests-section" aria-label={t("title")}>
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("title")}</h3>
-        {answerable > 0 && (
-          <span className="text-xs font-medium text-primary" data-testid="approval-open-count">
-            {t("openCount", { count: answerable })}
-          </span>
-        )}
-      </div>
+    <>
+      <section className={className} data-testid="approval-requests-section" aria-label={t("title")}>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("title")}</h3>
+          {answerable > 0 && (
+            <span className="text-xs font-medium text-primary" data-testid="approval-open-count">
+              {t("openCount", { count: answerable })}
+            </span>
+          )}
+        </div>
 
-      <div className="mt-3 flex flex-col gap-2.5">
-        {open.map((request) => (
-          <OpenRequest
-            key={request.uuid}
-            request={request}
-            targetType={targetType}
-            now={now}
-            onChoose={(option) => setAnswering({ target, request, option })}
-          />
-        ))}
-        {shownPast.map((request) => (
-          <PastRequest key={request.uuid} request={request} />
-        ))}
-        {past.length > pastShown && (
-          <Button
-            variant="link"
-            size="sm"
-            className="h-auto self-start p-0 text-xs"
-            onClick={() => setShowAllPast((value) => !value)}
-            data-testid="approval-past-toggle"
-          >
-            {showAllPast ? t("showFewer") : t("showEarlier", { count: past.length - pastShown })}
-          </Button>
-        )}
-      </div>
+        <div className="mt-3 flex flex-col gap-2.5">
+          {open.map((request) => (
+            <OpenRequest
+              key={request.uuid}
+              request={request}
+              targetType={targetType}
+              now={now}
+              onChoose={(option) => setAnswering({ target, request, option })}
+            />
+          ))}
+          {shownPast.map((request) => (
+            <PastRequest key={request.uuid} request={request} />
+          ))}
+          {past.length > pastShown && (
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto self-start p-0 text-xs"
+              onClick={() => setShowAllPast((value) => !value)}
+              data-testid="approval-past-toggle"
+            >
+              {showAllPast ? t("showFewer") : t("showEarlier", { count: past.length - pastShown })}
+            </Button>
+          )}
+        </div>
+      </section>
       {dialog}
-    </section>
+    </>
   );
 }
 
@@ -194,7 +203,7 @@ function OpenRequest({
   const t = useTranslations("approvalRequests");
   const tPending = useTranslations("pending");
   const waiting = elapsedBucket(request.createdAt, now);
-  const names = request.addresseeNames.join(", ");
+  const names = request.addresseeNames.join(t("nameSeparator"));
 
   return (
     <div

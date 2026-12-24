@@ -349,12 +349,16 @@ describe("ApprovalRequestsSection", () => {
   });
 
   it("is translated in Chinese", async () => {
-    mocks.getApprovalRequestsAction.mockResolvedValue(loaded(request({ canAnswer: false }), answered()));
+    mocks.getApprovalRequestsAction.mockResolvedValue(
+      loaded(request({ canAnswer: false, addresseeNames: ["Olive Owner", "Ada Admin"] }), answered()),
+    );
     render(<Section locale="zh" />);
     const host = await section();
     expect(within(host).getByText("审批请求")).toBeTruthy();
     expect(within(host).getByText("1 个待回复")).toBeTruthy();
-    expect(within(host).getByText("只有 Olive Owner 或工作区管理员可以回复。")).toBeTruthy();
+    // Names are joined with the locale's own separator.
+    expect(within(host).getByText("发给 Olive Owner、Ada Admin")).toBeTruthy();
+    expect(within(host).getByText("只有 Olive Owner、Ada Admin 或工作区管理员可以回复。")).toBeTruthy();
     expect(within(host).getByText("已回复")).toBeTruthy();
   });
   describe("when a live update closes a request whose confirmation is open", () => {
@@ -382,15 +386,17 @@ describe("ApprovalRequestsSection", () => {
       expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe("half-typed");
     });
 
-    it("keeps the confirmation open when the item has no requests left", async () => {
+    it("keeps the confirmation and its note when the item has no requests left", async () => {
       mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
       render(<Section />);
       await section();
       fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+      fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "half-typed" } });
       mocks.getApprovalRequestsAction.mockResolvedValue(loaded());
       await act(async () => mocks.onEntityEvent?.());
       expect(screen.queryByTestId("approval-requests-section")).toBeNull();
       expect(screen.getByTestId("approval-answer-dialog")).toBeTruthy();
+      expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe("half-typed");
       fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
       expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
     });

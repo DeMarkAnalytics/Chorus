@@ -94,7 +94,10 @@ export function filterPendingItems(items: PendingItem[], projectUuid: string | n
 
 function entityHref(item: PendingItem): string {
   // Elaboration items deep-link into the idea panel's Elaboration tab.
-  return item.type === "elaboration_pending" ? `${item.entity.href}?tab=elaboration` : item.entity.href;
+  if (item.type === "elaboration_pending") return `${item.entity.href}?tab=elaboration`;
+  // A task panel opens on the last tab used; the request and its answer buttons are in Overview.
+  if (item.type === "approval_requested" && item.entity.type === "task") return `${item.entity.href}?tab=overview`;
+  return item.entity.href;
 }
 
 interface PendingListProps {
@@ -122,11 +125,15 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const [answering, setAnswering] = useState<{ item: PendingItem; option: ApprovalOption } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
+  // Only the newest reload may replace the list: an older reply can still hold a row acted on since.
+  const reloads = useRef(0);
   const reload = useCallback(async () => {
+    const mine = ++reloads.current;
     try {
       const res = await authFetch("/api/pending");
       if (!res.ok) return;
       const data = await res.json();
+      if (mine !== reloads.current) return;
       if (data?.success && Array.isArray(data.data?.items)) {
         setItems(data.data.items);
         setNow(Date.now());
@@ -420,7 +427,7 @@ function ApprovalRequestRow({
               </span>
               <span className={`min-w-0 ${WRAP_ANYWHERE}`}>
                 {t("approvalRequests.onItem", { targetType: item.entity.type })}{" "}
-                <Link href={item.entity.href} className="font-medium text-foreground hover:text-primary hover:underline">
+                <Link href={entityHref(item)} className="font-medium text-foreground hover:text-primary hover:underline">
                   {item.entity.title || t("pending.untitled")}
                 </Link>
               </span>
@@ -429,7 +436,7 @@ function ApprovalRequestRow({
         >
           <div className="flex">
             <Button asChild size="sm" variant="ghost" className="gap-1.5 text-muted-foreground">
-              <Link href={item.entity.href}>{t("pending.actions.open")}</Link>
+              <Link href={entityHref(item)}>{t("pending.actions.open")}</Link>
             </Button>
           </div>
         </ApprovalRequestCard>

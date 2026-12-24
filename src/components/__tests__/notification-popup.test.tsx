@@ -345,7 +345,7 @@ describe("NotificationPopup — approval requests", () => {
 
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     await user.click(row);
-    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith(`/projects/${PROJECT_UUID}/tasks/task-9`));
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith(`/projects/${PROJECT_UUID}/tasks/task-9?tab=overview`));
   });
 
   it("marks a request that was answered or withdrawn as no longer pending", async () => {

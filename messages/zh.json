@@ -1740,6 +1740,7 @@
       "onHold": "已暂停"
     },
     "for": "发给 {names}",
+    "nameSeparator": "、",
     "askedBy": "由 {name} 提出 · {time}",
     "onItem": "{targetType, select, idea {想法：} proposal {提案：} task {任务：} other {文档：}}",
     "unknownAgent": "未知 Agent",

@@ -1740,6 +1740,7 @@
       "onHold": "保留中"
     },
     "for": "宛先：{names}",
+    "nameSeparator": "、",
     "askedBy": "{name} が依頼 · {time}",
     "onItem": "{targetType, select, idea {アイデア：} proposal {提案：} task {タスク：} other {ドキュメント：}}",
     "unknownAgent": "不明なエージェント",

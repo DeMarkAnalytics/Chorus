@@ -162944,7 +162944,7 @@
       "name": "NOTE Approval requests — answering on the Pending page and the item pages (task 24a2ac9d)",
       "width": 3000,
       "height": 0,
-      "content": "Answering approval requests on the Pending page and on the item pages (proposal ea13d170, PRD FR-7 to FR-11, FR-13 and NFR-3, task 24a2ac9d). Light and Dark. These frames were drawn from the built screens, in the same pull request. Frames: “Pending — Approval requests” (apgL000, apgD000), “Dialog — Confirm an approval request answer (states)” (apdL000, apdD000) and “Item pages — Approval requests section (states)” (apsL000, apsD000).\n• One card for both places. components/approval-request-card.tsx draws the question, the background, the links and the answers; the confirmation dialog is in the same file. The Pending page and the item pages both use the two, so a request looks and behaves the same in both.\n• Pending page. An approval request is a row under the Approvals tab and counts in the tab numbers and in the sidebar badge. Top line: the green “Approval request” badge, the project and “Waiting …”. Then the question (14px medium), “From <agent>” and the item with its type as a link, the background (Markdown, collapsed with “Show more” when long), the links (only http and https links are shown; a link to a Chorus page opens in the same tab with a link icon, any other address in a new tab with the external-link icon) and the answers. “Open” goes to the item.\n• Answers. One button per answer (Button sm). The recommended answer is the filled primary button with a small “RECOMMENDED” mark inside it; the others are outline buttons. When any answer has a description, the answers are listed one per line with the description beside the button, or under it when the card is narrower than 512px (a side panel or a phone). Without descriptions the buttons sit in one wrapping row. A long label wraps inside its button; nothing is cut off.\n• Confirmation. Pressing an answer opens the dialog (max 512px): the question, the chosen answer with its description, an optional note (at most 2,000 characters, with a count) and the line “An answer is final…”. Confirm sends it. After that the row leaves the Pending list and the numbers change without a page reload, a toast says “Answer sent to <agent>”, and on an item page the request moves to the past requests.\n• Already closed (dialog 4 to 6). If someone else answered, or the agent withdrew the request, before the person confirmed, the dialog changes to “This request is already closed” and shows what happened: the answer, who gave it, when and the note, or who withdrew it. It is a status box, not an error, and Close reloads the list. The dialog belongs to the page, not to the row, so it stays open when a live update takes the request off the page behind it, and the person always sees this message.\n• Errors (dialog 7 and 8). Red text above the buttons (text-destructive, #F28B8B in Dark). Errors the person can retry keep Cancel and Confirm: the item was moved to another project during the call, the session expired, the note is too long, or the call failed. Errors that end the request for this person offer only Close, which reloads the list: the request no longer exists or its item can't be opened, the person may not answer, the item was closed, or the task became a deployment.\n• Item pages. The section “Approval requests” appears on the task side panel, both idea panels, the proposal page and the document page, only when the item has at least one request. On the task and idea panels it sits in the panel's own flow; on the proposal and document pages it is a card of its own (second column of the frame). Header: the title and “N open” (open requests that are not on hold). Open requests come first, newest first, each with the Open badge, “From <agent>”, “For <people>” and “Waiting …”.\n• Who gets buttons. A person the request is addressed to, or a workspace admin, who can open the project. Everyone else, and every agent, sees the answers as plain text with a dot, the recommended one with a small “Recommended” badge, and the line “Only <people> or a workspace admin can answer.” (or “Only a workspace admin can answer.” when nobody is named).\n• On hold. When the item is closed, or the task is a deployment, the badge reads “On hold”, nobody gets buttons, a line gives the reason, and the request is not counted as open.\n• Past requests. The question, the Answered or Withdrawn badge, “Asked by <agent> · time”, then the answer with a green check, who gave it and when, and the note in a bordered box; or who withdrew it and when. Only the three newest show; “Show N earlier requests” shows the rest and “Show fewer” hides them again. The idea panel on the project overview shows open requests only, with the same link for all past ones, because it sits above the panel's tabs.\n• Changing item. Opening another task or idea in the same panel clears the section until the new item's requests have loaded; the previous item's requests never show under the new item.\n• Phone width (second row of the Pending frame). 390px: everything wraps, each answer takes a line, and the dialog's buttons stack with Confirm on top. Nothing scrolls sideways with the longest question (300 characters) and five answers of 40 characters.\n• Colours. $chorus-* variables for text, primary and destructive; surface and border hex mirror the globals.css tokens for each Mode. Status badges: Open #FFF3E0 / #B26A00 (dark #33240F / #F0B860), Answered and the “Approval request” type badge #E8F5E9 / #2E7D32 (dark #14281A / #6FD19A), Withdrawn and On hold #ECEFF1 / #546E7A (dark #22282B / #A7B6BE).\n• Not drawn, and why. (1) The notification popup entry and its toast: the existing notification row with the CircleHelp icon in primary and the type label “Decision requested”; clicking opens the item. (2) The settings toggle: one more row, “Approval Request Events” with “Decision requested”, in the existing notification preferences list, on by default. (3) Activity entries: the existing activity rows with the texts “asked for a decision”, “answered an approval request” and “withdrew an approval request”. (4) The dialog at phone width: the same content with the two buttons stacked. (5) The dialog while the note is empty: the placeholder “Anything the agent should know about this answer” and “0 / 2,000”. (6) The other error texts: same place and colour as dialog 7 and 8. (7) An answer without a description in the dialog: the box has one line fewer. (8) The section on the idea panels and the document page: the same section as the first and second columns. (9) An on-hold deployment task: the same card with the deployment reason. (10) A request whose agent or answerer was removed: “Unknown agent” or “Unknown person” in place of the name. (11) Hover and focus states: the standard button and link states. (12) zh, ja and ko text.\n• Text. All in messages under approvalRequests.*, plus notifications.types.approval_requested and notifications.preferences.approvalEvents and approvalRequested, in en, zh, ja and ko."
+      "content": "Answering approval requests on the Pending page and on the item pages (proposal ea13d170, PRD FR-7 to FR-11, FR-13 and NFR-3, task 24a2ac9d). Light and Dark. These frames were drawn from the built screens, in the same pull request. Frames: “Pending — Approval requests” (apgL000, apgD000), “Dialog — Confirm an approval request answer (states)” (apdL000, apdD000) and “Item pages — Approval requests section (states)” (apsL000, apsD000).\n• One card for both places. components/approval-request-card.tsx draws the question, the background, the links and the answers; the confirmation dialog is in the same file. The Pending page and the item pages both use the two, so a request looks and behaves the same in both.\n• Pending page. An approval request is a row under the Approvals tab and counts in the tab numbers and in the sidebar badge. Top line: the green “Approval request” badge, the project and “Waiting …”. Then the question (14px medium), “From <agent>”, the item's type and its title (the title links to the item), the background (Markdown, collapsed with “Show more” when long), the links (only http and https links are shown; a link to a Chorus page opens in the same tab with a link icon, any other address in a new tab with the external-link icon) and the answers. “Open” goes to the item; for a task, both links open the panel on its Overview tab, where the request is.\n• Answers. One button per answer (Button sm). The recommended answer is the filled primary button with a small “RECOMMENDED” mark inside it; the others are outline buttons. When any answer has a description, the answers are listed one per line with the description beside the button, or under it when the card is narrower than 512px (a side panel or a phone). Without descriptions the buttons sit in one wrapping row. A long label wraps inside its button; nothing is cut off.\n• Confirmation. Pressing an answer opens the dialog (max 512px): the question, the chosen answer with its description, an optional note (at most 2,000 characters, with a count) and the line “An answer is final…”. Confirm sends it. After that the row leaves the Pending list and the numbers change without a page reload, a toast says “Answer sent to <agent>”, and on an item page the request moves to the past requests.\n• Already closed (dialog 4 to 6). If someone else answered, or the agent withdrew the request, before the person confirmed, the dialog changes to “This request is already closed” and shows what happened: the answer, who gave it, when and the note, or who withdrew it. It is a status box, not an error, and Close reloads the list. The dialog belongs to the page, not to the row, so it stays open when a live update takes the request off the page behind it, and the person always sees this message.\n• Errors (dialog 7 and 8). Red text above the buttons (text-destructive, #F28B8B in Dark). Errors the person can retry keep Cancel and Confirm: the item was moved to another project during the call, the session expired, the note is too long, or the call failed. Errors that end the request for this person offer only Close, which reloads the list: the request no longer exists or its item can't be opened, the person may not answer, the item was closed, or the task became a deployment.\n• Item pages. The section “Approval requests” appears on the task side panel, both idea panels, the proposal page and the document page, only when the item has at least one request. On the task and idea panels it sits in the panel's own flow; on the proposal and document pages it is a card of its own (second column of the frame). Header: the title and “N open” (open requests that are not on hold). Open requests come first, newest first, each with the Open badge, “From <agent>”, “For <people>” and “Waiting …”.\n• Who gets buttons. A person the request is addressed to, or a workspace admin, who can open the project. Everyone else sees the answers as plain text with a dot, the recommended one with a small “Recommended” badge, and the line “Only <people> or a workspace admin can answer.” (or “Only a workspace admin can answer.” when nobody is named).\n• On hold. When the item is closed, or the task is a deployment, the badge reads “On hold”, nobody gets buttons, a line gives the reason, and the request is not counted as open.\n• Past requests. The question, the Answered or Withdrawn badge, “Asked by <agent> · time”, then the answer with a green check, who gave it and when, and the note in a bordered box; or who withdrew it and when. Only the three newest show; “Show N earlier requests” shows the rest and “Show fewer” hides them again. The idea panel on the project overview shows open requests only, with the same link for all past ones, because it sits above the panel's tabs.\n• Changing item. Opening another task or idea in the same panel clears the section until the new item's requests have loaded; the previous item's requests never show under the new item.\n• Phone width (second row of the Pending frame). 390px: the waiting time wraps under the badge, the question and the links wrap, a long background opens collapsed, answers with long labels take a line each (a label that still does not fit wraps inside its full-width button), and the dialog's buttons stack with Confirm on top. Nothing scrolls sideways with a question of 278 characters (the limit is 300) and five answers of 40 characters.\n• Colours. $chorus-* variables for text, primary and destructive; surface and border hex are the values noted beside the tokens in globals.css for each Mode, as in the other frames of this file. Status badges: Open #FFF3E0 / #B26A00 (dark #33240F / #F0B860), Answered and the “Approval request” type badge #E8F5E9 / #2E7D32 (dark #14281A / #6FD19A), Withdrawn and On hold #ECEFF1 / #546E7A (dark #22282B / #A7B6BE).\n• Not drawn, and why. (1) The notification popup entry and its toast: the existing notification row with the CircleHelp icon in primary and the type label “Decision requested”; clicking opens the item. (2) The settings toggle: one more row, “Approval Request Events” with “Decision requested”, in the existing notification preferences list, on by default. (3) Activity entries: the existing activity rows with the texts “asked for a decision”, “answered an approval request” and “withdrew an approval request”. (4) The dialog at phone width: the same content with the two buttons stacked. (5) The dialog while the note is empty: the placeholder “Anything the agent should know about this answer” and “0 / 2,000”. (6) The other error texts: same place and colour as dialog 7 and 8. (7) An answer without a description in the dialog: the box has one line fewer. (8) The section on the idea panels and the document page: the same section as the first and second columns. (9) An on-hold deployment task: the same card with the deployment reason. (10) A request whose agent or answerer was removed: “Unknown agent” or “Unknown person” in place of the name (“From Unknown” on a Pending row). (11) Hover and focus states: the standard button and link states. (12) zh, ja and ko text. (13) Markdown styling inside the background: bold text, and an address that the renderer turns into a link, are drawn as plain text at desktop width.\n• Text. In en, zh, ja and ko. New for these screens: approvalRequests.*. From the server change: pending.type.approval_requested, pending.reason.approvalRequested, the activity.* texts for raised, answered and withdrawn requests, notifications.types.approval_requested, and notifications.preferences.approvalEvents and approvalRequested. Reused: pending.actor, pending.waiting.*, pending.actions.open and common.showMore."
     },
     {
       "type": "frame",
@@ -162963,7 +162963,7 @@
       "children": [
         {
           "type": "text",
-          "id": "apgL203",
+          "id": "apgL206",
           "name": "Frame title",
           "content": "Pending page — approval requests, answered from the list",
           "fill": "$chorus-foreground",
@@ -163106,7 +163106,7 @@
                               "gap": 6,
                               "cornerRadius": 6,
                               "alignItems": "center",
-                              "fill": "#FFFFFF",
+                              "fill": "#FAF8F4",
                               "effect": {
                                 "type": "shadow",
                                 "shadowType": "outer",
@@ -163509,10 +163509,23 @@
                                     },
                                     {
                                       "type": "text",
+                                      "id": "apgL044",
+                                      "name": "Background paragraph (Markdown)",
+                                      "content": "•  The Slack messages link to the Pending page, so they are not needed first.",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "normal",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
                                       "id": "apgL045",
                                       "name": "Show more (CollapsibleMarkdown)",
                                       "content": "Show more",
-                                      "fill": "$chorus-primary",
+                                      "fill": "#E07A5F",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 12,
                                       "fontWeight": "500"
@@ -163522,7 +163535,7 @@
                                 {
                                   "type": "frame",
                                   "id": "apgL053",
-                                  "name": "Links (ul, aria-label Links; open in a new tab)",
+                                  "name": "Links (ul, aria-label Links)",
                                   "layout": "vertical",
                                   "gap": 4,
                                   "width": "fill_container",
@@ -163790,7 +163803,7 @@
                                     {
                                       "type": "frame",
                                       "id": "apgL039",
-                                      "name": "Button ghost sm — Open (link to the item)",
+                                      "name": "Button ghost sm — Open (link to the item, text-muted-foreground)",
                                       "height": 32,
                                       "cornerRadius": 6,
                                       "padding": [
@@ -163806,7 +163819,7 @@
                                           "id": "apgL038",
                                           "name": "Open",
                                           "content": "Open",
-                                          "fill": "$chorus-foreground",
+                                          "fill": "$chorus-muted-foreground",
                                           "fontFamily": "IBM Plex Sans",
                                           "fontSize": 14,
                                           "fontWeight": "500"
@@ -164110,7 +164123,7 @@
                                     {
                                       "type": "frame",
                                       "id": "apgL087",
-                                      "name": "Button ghost sm — Open (link to the item)",
+                                      "name": "Button ghost sm — Open (link to the item, text-muted-foreground)",
                                       "height": 32,
                                       "cornerRadius": 6,
                                       "padding": [
@@ -164126,7 +164139,7 @@
                                           "id": "apgL086",
                                           "name": "Open",
                                           "content": "Open",
-                                          "fill": "$chorus-foreground",
+                                          "fill": "$chorus-muted-foreground",
                                           "fontFamily": "IBM Plex Sans",
                                           "fontSize": 14,
                                           "fontWeight": "500"
@@ -164359,7 +164372,7 @@
                                 {
                                   "type": "frame",
                                   "id": "apgL123",
-                                  "name": "Links (ul, aria-label Links; open in a new tab)",
+                                  "name": "Links (ul, aria-label Links)",
                                   "layout": "vertical",
                                   "gap": 4,
                                   "width": "fill_container",
@@ -164601,7 +164614,7 @@
                                     {
                                       "type": "frame",
                                       "id": "apgL115",
-                                      "name": "Button ghost sm — Open (link to the item)",
+                                      "name": "Button ghost sm — Open (link to the item, text-muted-foreground)",
                                       "height": 32,
                                       "cornerRadius": 6,
                                       "padding": [
@@ -164617,7 +164630,7 @@
                                           "id": "apgL114",
                                           "name": "Open",
                                           "content": "Open",
-                                          "fill": "$chorus-foreground",
+                                          "fill": "$chorus-muted-foreground",
                                           "fontFamily": "IBM Plex Sans",
                                           "fontSize": 14,
                                           "fontWeight": "500"
@@ -164793,7 +164806,7 @@
         },
         {
           "type": "frame",
-          "id": "apgL202",
+          "id": "apgL205",
           "name": "Row — phone width",
           "gap": 40,
           "width": "fill_container",
@@ -164801,17 +164814,17 @@
           "children": [
             {
               "type": "frame",
-              "id": "apgL201",
-              "name": "State — Phone width: the question, the background and the links wrap, each answer takes its own line and a long label wraps inside its button. Nothing scrolls sideways.",
+              "id": "apgL204",
+              "name": "State — Phone width: the question and the links wrap, the long background opens collapsed, each of these long answers takes its own line and the longest labels wrap inside their buttons. Nothing scrolls sideways.",
               "layout": "vertical",
               "gap": 8,
               "width": 390,
               "children": [
                 {
                   "type": "text",
-                  "id": "apgL200",
+                  "id": "apgL203",
                   "name": "State caption",
-                  "content": "Phone width: the question, the background and the links wrap, each answer takes its own line and a long label wraps inside its button. Nothing scrolls sideways.",
+                  "content": "Phone width: the question and the links wrap, the long background opens collapsed, each of these long answers takes its own line and the longest labels wrap inside their buttons. Nothing scrolls sideways.",
                   "fill": "#6B6B6B",
                   "fontFamily": "IBM Plex Sans",
                   "fontSize": 11,
@@ -164822,7 +164835,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apgL199",
+                  "id": "apgL202",
                   "name": "Phone width (390px) — the long question and five 40-character answers",
                   "layout": "vertical",
                   "width": 390,
@@ -164835,7 +164848,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apgL198",
+                      "id": "apgL201",
                       "name": "Pending row — approval request (document)",
                       "layout": "vertical",
                       "width": "fill_container",
@@ -164859,11 +164872,11 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apgL166",
-                          "name": "Row header",
+                          "id": "apgL167",
+                          "name": "Row header (flex-wrap — wrapped)",
+                          "layout": "vertical",
+                          "gap": 8,
                           "width": "fill_container",
-                          "justifyContent": "space_between",
-                          "alignItems": "center",
                           "children": [
                             {
                               "type": "frame",
@@ -164911,30 +164924,39 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgL165",
-                              "name": "Waiting time",
-                              "gap": 4,
-                              "alignItems": "center",
+                              "id": "apgL166",
+                              "name": "Waiting time line (ml-auto)",
+                              "width": "fill_container",
+                              "justifyContent": "end",
                               "children": [
                                 {
-                                  "type": "icon",
-                                  "id": "apgL163",
-                                  "name": "icon-clock",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "clock",
-                                  "library": "lucide",
-                                  "fill": "$chorus-muted-foreground"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "apgL164",
-                                  "name": "Waiting 27 min",
-                                  "content": "Waiting 27 min",
-                                  "fill": "$chorus-muted-foreground",
-                                  "fontFamily": "IBM Plex Sans",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "type": "frame",
+                                  "id": "apgL165",
+                                  "name": "Waiting time",
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "apgL163",
+                                      "name": "icon-clock",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "clock",
+                                      "library": "lucide",
+                                      "fill": "$chorus-muted-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "apgL164",
+                                      "name": "Waiting 27 min",
+                                      "content": "Waiting 27 min",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
                                 }
                               ]
                             }
@@ -164942,7 +164964,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "apgL197",
+                          "id": "apgL200",
                           "name": "ApprovalRequestCard (flex-col gap-2.5)",
                           "layout": "vertical",
                           "gap": 10,
@@ -164950,7 +164972,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "apgL177",
+                              "id": "apgL178",
                               "name": "Question (text-sm font-medium, wraps anywhere)",
                               "content": "The PRD says “any admin” can answer. Should that mean every workspace admin who can open the project, only the admins the request names, or the project's own admins, and should the people who cannot answer still see the request and its answers on the item's page while it waits?",
                               "fill": "$chorus-foreground",
@@ -164963,7 +164985,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgL173",
+                              "id": "apgL174",
                               "name": "Meta (flex-wrap — wrapped)",
                               "layout": "vertical",
                               "gap": 4,
@@ -164971,14 +164993,14 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apgL172",
+                                  "id": "apgL173",
                                   "name": "Asker",
                                   "gap": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apgL170",
+                                      "id": "apgL171",
                                       "name": "icon-bot",
                                       "width": 14,
                                       "height": 14,
@@ -164988,7 +165010,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apgL171",
+                                      "id": "apgL172",
                                       "name": "From Marvin",
                                       "content": "From Marvin",
                                       "fill": "$chorus-muted-foreground",
@@ -165000,14 +165022,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgL169",
+                                  "id": "apgL170",
                                   "name": "Item (label and link to the item)",
                                   "gap": 4,
                                   "width": "fill_container",
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgL167",
+                                      "id": "apgL168",
                                       "name": "Item type label (approvalRequests.onItem)",
                                       "content": "Document:",
                                       "fill": "$chorus-muted-foreground",
@@ -165017,7 +165039,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apgL168",
+                                      "id": "apgL169",
                                       "name": "Item title (link)",
                                       "content": "PRD: Approval requests in the pending list",
                                       "fill": "$chorus-foreground",
@@ -165034,7 +165056,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgL179",
+                              "id": "apgL182",
                               "name": "Background (CollapsibleMarkdown, text-sm text-muted-foreground)",
                               "layout": "vertical",
                               "gap": 6,
@@ -165042,9 +165064,9 @@
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "apgL178",
+                                  "id": "apgL179",
                                   "name": "Background paragraph (Markdown)",
-                                  "content": "Background with a long unbroken value: https://example.com/segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-end.",
+                                  "content": "Background with a long unbroken value:",
                                   "fill": "$chorus-muted-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 14,
@@ -165052,20 +165074,43 @@
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
                                   "lineHeight": 1.5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "apgL180",
+                                  "name": "Auto-linked address (cut off by the collapsed box)",
+                                  "content": "https://example.com/segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-",
+                                  "fill": "$chorus-primary",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "apgL181",
+                                  "name": "Show more (CollapsibleMarkdown)",
+                                  "content": "Show more",
+                                  "fill": "#E07A5F",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "apgL183",
-                              "name": "Links (ul, aria-label Links; open in a new tab)",
+                              "id": "apgL186",
+                              "name": "Links (ul, aria-label Links)",
                               "layout": "vertical",
                               "gap": 4,
                               "width": "fill_container",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apgL182",
+                                  "id": "apgL185",
                                   "name": "Link — Access rules in the workspace admin guide: who may answer what (a long link label on purpose)",
                                   "gap": 4,
                                   "alignItems": "start",
@@ -165073,7 +165118,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apgL180",
+                                      "id": "apgL183",
                                       "name": "icon-external-link",
                                       "width": 12,
                                       "height": 12,
@@ -165083,7 +165128,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apgL181",
+                                      "id": "apgL184",
                                       "name": "Link label",
                                       "content": "Access rules in the workspace admin guide: who may answer what (a long link label on purpose)",
                                       "fill": "$chorus-primary",
@@ -165100,7 +165145,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgL196",
+                              "id": "apgL199",
                               "name": "Answers (ul, flex-wrap — each wrapped onto its own line)",
                               "layout": "vertical",
                               "gap": 8,
@@ -165108,7 +165153,7 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apgL187",
+                                  "id": "apgL190",
                                   "name": "Button default sm — Every workspace admin who has access 1/5 (recommended)",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -165122,7 +165167,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgL184",
+                                      "id": "apgL187",
                                       "name": "Answer label (wraps)",
                                       "content": "Every workspace admin who has access 1/5",
                                       "fill": "$chorus-primary-foreground",
@@ -165135,7 +165180,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apgL186",
+                                      "id": "apgL189",
                                       "name": "Recommended mark (rounded-sm bg-primary-foreground/20, 10px uppercase)",
                                       "padding": [
                                         2,
@@ -165146,7 +165191,7 @@
                                       "children": [
                                         {
                                           "type": "text",
-                                          "id": "apgL185",
+                                          "id": "apgL188",
                                           "name": "RECOMMENDED",
                                           "content": "RECOMMENDED",
                                           "fill": "$chorus-primary-foreground",
@@ -165161,7 +165206,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgL189",
+                                  "id": "apgL192",
                                   "name": "Button outline sm — Only the admins named on the request 2/5",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -165178,7 +165223,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgL188",
+                                      "id": "apgL191",
                                       "name": "Answer label (wraps)",
                                       "content": "Only the admins named on the request 2/5",
                                       "fill": "$chorus-foreground",
@@ -165193,7 +165238,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgL191",
+                                  "id": "apgL194",
                                   "name": "Button outline sm — The project's own admins and no others 3",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -165206,26 +165251,23 @@
                                   "stroke": "#E5E0D8",
                                   "strokeWidth": 1,
                                   "strokeAlignment": "inner",
-                                  "width": "fill_container",
+                                  "height": 32,
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgL190",
-                                      "name": "Answer label (wraps)",
+                                      "id": "apgL193",
+                                      "name": "Answer label",
                                       "content": "The project's own admins and no others 3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
-                                      "fontWeight": "500",
-                                      "textGrowth": "fixed-width",
-                                      "width": "fill_container",
-                                      "lineHeight": 1.43
+                                      "fontWeight": "500"
                                     }
                                   ]
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgL193",
+                                  "id": "apgL196",
                                   "name": "Button outline sm — Named people first, admins after a day 4",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -165238,26 +165280,23 @@
                                   "stroke": "#E5E0D8",
                                   "strokeWidth": 1,
                                   "strokeAlignment": "inner",
-                                  "width": "fill_container",
+                                  "height": 32,
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgL192",
-                                      "name": "Answer label (wraps)",
+                                      "id": "apgL195",
+                                      "name": "Answer label",
                                       "content": "Named people first, admins after a day 4",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
-                                      "fontWeight": "500",
-                                      "textGrowth": "fixed-width",
-                                      "width": "fill_container",
-                                      "lineHeight": 1.43
+                                      "fontWeight": "500"
                                     }
                                   ]
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgL195",
+                                  "id": "apgL198",
                                   "name": "Button outline sm — Decide per request when it is raised 5/5",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -165270,20 +165309,17 @@
                                   "stroke": "#E5E0D8",
                                   "strokeWidth": 1,
                                   "strokeAlignment": "inner",
-                                  "width": "fill_container",
+                                  "height": 32,
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgL194",
-                                      "name": "Answer label (wraps)",
+                                      "id": "apgL197",
+                                      "name": "Answer label",
                                       "content": "Decide per request when it is raised 5/5",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
-                                      "fontWeight": "500",
-                                      "textGrowth": "fixed-width",
-                                      "width": "fill_container",
-                                      "lineHeight": 1.43
+                                      "fontWeight": "500"
                                     }
                                   ]
                                 }
@@ -165291,13 +165327,13 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgL176",
+                              "id": "apgL177",
                               "name": "Row actions",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apgL175",
-                                  "name": "Button ghost sm — Open (link to the item)",
+                                  "id": "apgL176",
+                                  "name": "Button ghost sm — Open (link to the item, text-muted-foreground)",
                                   "height": 32,
                                   "cornerRadius": 6,
                                   "padding": [
@@ -165310,10 +165346,10 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgL174",
+                                      "id": "apgL175",
                                       "name": "Open",
                                       "content": "Open",
-                                      "fill": "$chorus-foreground",
+                                      "fill": "$chorus-muted-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
                                       "fontWeight": "500"
@@ -165351,7 +165387,7 @@
       "children": [
         {
           "type": "text",
-          "id": "apgD203",
+          "id": "apgD206",
           "name": "Frame title",
           "content": "Pending page — approval requests, answered from the list",
           "fill": "$chorus-foreground",
@@ -165494,7 +165530,7 @@
                               "gap": 6,
                               "cornerRadius": 6,
                               "alignItems": "center",
-                              "fill": "#29231F",
+                              "fill": "#211E1C",
                               "effect": {
                                 "type": "shadow",
                                 "shadowType": "outer",
@@ -165897,10 +165933,23 @@
                                     },
                                     {
                                       "type": "text",
+                                      "id": "apgD044",
+                                      "name": "Background paragraph (Markdown)",
+                                      "content": "•  The Slack messages link to the Pending page, so they are not needed first.",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "normal",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
                                       "id": "apgD045",
                                       "name": "Show more (CollapsibleMarkdown)",
                                       "content": "Show more",
-                                      "fill": "$chorus-primary",
+                                      "fill": "#F0A088",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 12,
                                       "fontWeight": "500"
@@ -165910,7 +165959,7 @@
                                 {
                                   "type": "frame",
                                   "id": "apgD053",
-                                  "name": "Links (ul, aria-label Links; open in a new tab)",
+                                  "name": "Links (ul, aria-label Links)",
                                   "layout": "vertical",
                                   "gap": 4,
                                   "width": "fill_container",
@@ -166178,7 +166227,7 @@
                                     {
                                       "type": "frame",
                                       "id": "apgD039",
-                                      "name": "Button ghost sm — Open (link to the item)",
+                                      "name": "Button ghost sm — Open (link to the item, text-muted-foreground)",
                                       "height": 32,
                                       "cornerRadius": 6,
                                       "padding": [
@@ -166194,7 +166243,7 @@
                                           "id": "apgD038",
                                           "name": "Open",
                                           "content": "Open",
-                                          "fill": "$chorus-foreground",
+                                          "fill": "$chorus-muted-foreground",
                                           "fontFamily": "IBM Plex Sans",
                                           "fontSize": 14,
                                           "fontWeight": "500"
@@ -166498,7 +166547,7 @@
                                     {
                                       "type": "frame",
                                       "id": "apgD087",
-                                      "name": "Button ghost sm — Open (link to the item)",
+                                      "name": "Button ghost sm — Open (link to the item, text-muted-foreground)",
                                       "height": 32,
                                       "cornerRadius": 6,
                                       "padding": [
@@ -166514,7 +166563,7 @@
                                           "id": "apgD086",
                                           "name": "Open",
                                           "content": "Open",
-                                          "fill": "$chorus-foreground",
+                                          "fill": "$chorus-muted-foreground",
                                           "fontFamily": "IBM Plex Sans",
                                           "fontSize": 14,
                                           "fontWeight": "500"
@@ -166747,7 +166796,7 @@
                                 {
                                   "type": "frame",
                                   "id": "apgD123",
-                                  "name": "Links (ul, aria-label Links; open in a new tab)",
+                                  "name": "Links (ul, aria-label Links)",
                                   "layout": "vertical",
                                   "gap": 4,
                                   "width": "fill_container",
@@ -166989,7 +167038,7 @@
                                     {
                                       "type": "frame",
                                       "id": "apgD115",
-                                      "name": "Button ghost sm — Open (link to the item)",
+                                      "name": "Button ghost sm — Open (link to the item, text-muted-foreground)",
                                       "height": 32,
                                       "cornerRadius": 6,
                                       "padding": [
@@ -167005,7 +167054,7 @@
                                           "id": "apgD114",
                                           "name": "Open",
                                           "content": "Open",
-                                          "fill": "$chorus-foreground",
+                                          "fill": "$chorus-muted-foreground",
                                           "fontFamily": "IBM Plex Sans",
                                           "fontSize": 14,
                                           "fontWeight": "500"
@@ -167181,7 +167230,7 @@
         },
         {
           "type": "frame",
-          "id": "apgD202",
+          "id": "apgD205",
           "name": "Row — phone width",
           "gap": 40,
           "width": "fill_container",
@@ -167189,17 +167238,17 @@
           "children": [
             {
               "type": "frame",
-              "id": "apgD201",
-              "name": "State — Phone width: the question, the background and the links wrap, each answer takes its own line and a long label wraps inside its button. Nothing scrolls sideways.",
+              "id": "apgD204",
+              "name": "State — Phone width: the question and the links wrap, the long background opens collapsed, each of these long answers takes its own line and the longest labels wrap inside their buttons. Nothing scrolls sideways.",
               "layout": "vertical",
               "gap": 8,
               "width": 390,
               "children": [
                 {
                   "type": "text",
-                  "id": "apgD200",
+                  "id": "apgD203",
                   "name": "State caption",
-                  "content": "Phone width: the question, the background and the links wrap, each answer takes its own line and a long label wraps inside its button. Nothing scrolls sideways.",
+                  "content": "Phone width: the question and the links wrap, the long background opens collapsed, each of these long answers takes its own line and the longest labels wrap inside their buttons. Nothing scrolls sideways.",
                   "fill": "#B7ADA3",
                   "fontFamily": "IBM Plex Sans",
                   "fontSize": 11,
@@ -167210,7 +167259,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apgD199",
+                  "id": "apgD202",
                   "name": "Phone width (390px) — the long question and five 40-character answers",
                   "layout": "vertical",
                   "width": 390,
@@ -167223,7 +167272,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apgD198",
+                      "id": "apgD201",
                       "name": "Pending row — approval request (document)",
                       "layout": "vertical",
                       "width": "fill_container",
@@ -167247,11 +167296,11 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apgD166",
-                          "name": "Row header",
+                          "id": "apgD167",
+                          "name": "Row header (flex-wrap — wrapped)",
+                          "layout": "vertical",
+                          "gap": 8,
                           "width": "fill_container",
-                          "justifyContent": "space_between",
-                          "alignItems": "center",
                           "children": [
                             {
                               "type": "frame",
@@ -167299,30 +167348,39 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgD165",
-                              "name": "Waiting time",
-                              "gap": 4,
-                              "alignItems": "center",
+                              "id": "apgD166",
+                              "name": "Waiting time line (ml-auto)",
+                              "width": "fill_container",
+                              "justifyContent": "end",
                               "children": [
                                 {
-                                  "type": "icon",
-                                  "id": "apgD163",
-                                  "name": "icon-clock",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "clock",
-                                  "library": "lucide",
-                                  "fill": "$chorus-muted-foreground"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "apgD164",
-                                  "name": "Waiting 27 min",
-                                  "content": "Waiting 27 min",
-                                  "fill": "$chorus-muted-foreground",
-                                  "fontFamily": "IBM Plex Sans",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "type": "frame",
+                                  "id": "apgD165",
+                                  "name": "Waiting time",
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "apgD163",
+                                      "name": "icon-clock",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "clock",
+                                      "library": "lucide",
+                                      "fill": "$chorus-muted-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "apgD164",
+                                      "name": "Waiting 27 min",
+                                      "content": "Waiting 27 min",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
                                 }
                               ]
                             }
@@ -167330,7 +167388,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "apgD197",
+                          "id": "apgD200",
                           "name": "ApprovalRequestCard (flex-col gap-2.5)",
                           "layout": "vertical",
                           "gap": 10,
@@ -167338,7 +167396,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "apgD177",
+                              "id": "apgD178",
                               "name": "Question (text-sm font-medium, wraps anywhere)",
                               "content": "The PRD says “any admin” can answer. Should that mean every workspace admin who can open the project, only the admins the request names, or the project's own admins, and should the people who cannot answer still see the request and its answers on the item's page while it waits?",
                               "fill": "$chorus-foreground",
@@ -167351,7 +167409,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgD173",
+                              "id": "apgD174",
                               "name": "Meta (flex-wrap — wrapped)",
                               "layout": "vertical",
                               "gap": 4,
@@ -167359,14 +167417,14 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apgD172",
+                                  "id": "apgD173",
                                   "name": "Asker",
                                   "gap": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apgD170",
+                                      "id": "apgD171",
                                       "name": "icon-bot",
                                       "width": 14,
                                       "height": 14,
@@ -167376,7 +167434,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apgD171",
+                                      "id": "apgD172",
                                       "name": "From Marvin",
                                       "content": "From Marvin",
                                       "fill": "$chorus-muted-foreground",
@@ -167388,14 +167446,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgD169",
+                                  "id": "apgD170",
                                   "name": "Item (label and link to the item)",
                                   "gap": 4,
                                   "width": "fill_container",
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgD167",
+                                      "id": "apgD168",
                                       "name": "Item type label (approvalRequests.onItem)",
                                       "content": "Document:",
                                       "fill": "$chorus-muted-foreground",
@@ -167405,7 +167463,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apgD168",
+                                      "id": "apgD169",
                                       "name": "Item title (link)",
                                       "content": "PRD: Approval requests in the pending list",
                                       "fill": "$chorus-foreground",
@@ -167422,7 +167480,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgD179",
+                              "id": "apgD182",
                               "name": "Background (CollapsibleMarkdown, text-sm text-muted-foreground)",
                               "layout": "vertical",
                               "gap": 6,
@@ -167430,9 +167488,9 @@
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "apgD178",
+                                  "id": "apgD179",
                                   "name": "Background paragraph (Markdown)",
-                                  "content": "Background with a long unbroken value: https://example.com/segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-end.",
+                                  "content": "Background with a long unbroken value:",
                                   "fill": "$chorus-muted-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 14,
@@ -167440,20 +167498,43 @@
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
                                   "lineHeight": 1.5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "apgD180",
+                                  "name": "Auto-linked address (cut off by the collapsed box)",
+                                  "content": "https://example.com/segment-segment-segment-segment-segment-segment-segment-segment-segment-segment-",
+                                  "fill": "$chorus-primary",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "apgD181",
+                                  "name": "Show more (CollapsibleMarkdown)",
+                                  "content": "Show more",
+                                  "fill": "#F0A088",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "apgD183",
-                              "name": "Links (ul, aria-label Links; open in a new tab)",
+                              "id": "apgD186",
+                              "name": "Links (ul, aria-label Links)",
                               "layout": "vertical",
                               "gap": 4,
                               "width": "fill_container",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apgD182",
+                                  "id": "apgD185",
                                   "name": "Link — Access rules in the workspace admin guide: who may answer what (a long link label on purpose)",
                                   "gap": 4,
                                   "alignItems": "start",
@@ -167461,7 +167542,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apgD180",
+                                      "id": "apgD183",
                                       "name": "icon-external-link",
                                       "width": 12,
                                       "height": 12,
@@ -167471,7 +167552,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apgD181",
+                                      "id": "apgD184",
                                       "name": "Link label",
                                       "content": "Access rules in the workspace admin guide: who may answer what (a long link label on purpose)",
                                       "fill": "$chorus-primary",
@@ -167488,7 +167569,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgD196",
+                              "id": "apgD199",
                               "name": "Answers (ul, flex-wrap — each wrapped onto its own line)",
                               "layout": "vertical",
                               "gap": 8,
@@ -167496,7 +167577,7 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apgD187",
+                                  "id": "apgD190",
                                   "name": "Button default sm — Every workspace admin who has access 1/5 (recommended)",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -167510,7 +167591,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgD184",
+                                      "id": "apgD187",
                                       "name": "Answer label (wraps)",
                                       "content": "Every workspace admin who has access 1/5",
                                       "fill": "$chorus-primary-foreground",
@@ -167523,7 +167604,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apgD186",
+                                      "id": "apgD189",
                                       "name": "Recommended mark (rounded-sm bg-primary-foreground/20, 10px uppercase)",
                                       "padding": [
                                         2,
@@ -167534,7 +167615,7 @@
                                       "children": [
                                         {
                                           "type": "text",
-                                          "id": "apgD185",
+                                          "id": "apgD188",
                                           "name": "RECOMMENDED",
                                           "content": "RECOMMENDED",
                                           "fill": "$chorus-primary-foreground",
@@ -167549,7 +167630,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgD189",
+                                  "id": "apgD192",
                                   "name": "Button outline sm — Only the admins named on the request 2/5",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -167566,7 +167647,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgD188",
+                                      "id": "apgD191",
                                       "name": "Answer label (wraps)",
                                       "content": "Only the admins named on the request 2/5",
                                       "fill": "$chorus-foreground",
@@ -167581,7 +167662,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgD191",
+                                  "id": "apgD194",
                                   "name": "Button outline sm — The project's own admins and no others 3",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -167594,26 +167675,23 @@
                                   "stroke": "#443D37",
                                   "strokeWidth": 1,
                                   "strokeAlignment": "inner",
-                                  "width": "fill_container",
+                                  "height": 32,
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgD190",
-                                      "name": "Answer label (wraps)",
+                                      "id": "apgD193",
+                                      "name": "Answer label",
                                       "content": "The project's own admins and no others 3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
-                                      "fontWeight": "500",
-                                      "textGrowth": "fixed-width",
-                                      "width": "fill_container",
-                                      "lineHeight": 1.43
+                                      "fontWeight": "500"
                                     }
                                   ]
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgD193",
+                                  "id": "apgD196",
                                   "name": "Button outline sm — Named people first, admins after a day 4",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -167626,26 +167704,23 @@
                                   "stroke": "#443D37",
                                   "strokeWidth": 1,
                                   "strokeAlignment": "inner",
-                                  "width": "fill_container",
+                                  "height": 32,
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgD192",
-                                      "name": "Answer label (wraps)",
+                                      "id": "apgD195",
+                                      "name": "Answer label",
                                       "content": "Named people first, admins after a day 4",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
-                                      "fontWeight": "500",
-                                      "textGrowth": "fixed-width",
-                                      "width": "fill_container",
-                                      "lineHeight": 1.43
+                                      "fontWeight": "500"
                                     }
                                   ]
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apgD195",
+                                  "id": "apgD198",
                                   "name": "Button outline sm — Decide per request when it is raised 5/5",
                                   "cornerRadius": 6,
                                   "padding": [
@@ -167658,20 +167733,17 @@
                                   "stroke": "#443D37",
                                   "strokeWidth": 1,
                                   "strokeAlignment": "inner",
-                                  "width": "fill_container",
+                                  "height": 32,
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgD194",
-                                      "name": "Answer label (wraps)",
+                                      "id": "apgD197",
+                                      "name": "Answer label",
                                       "content": "Decide per request when it is raised 5/5",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
-                                      "fontWeight": "500",
-                                      "textGrowth": "fixed-width",
-                                      "width": "fill_container",
-                                      "lineHeight": 1.43
+                                      "fontWeight": "500"
                                     }
                                   ]
                                 }
@@ -167679,13 +167751,13 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apgD176",
+                              "id": "apgD177",
                               "name": "Row actions",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apgD175",
-                                  "name": "Button ghost sm — Open (link to the item)",
+                                  "id": "apgD176",
+                                  "name": "Button ghost sm — Open (link to the item, text-muted-foreground)",
                                   "height": 32,
                                   "cornerRadius": 6,
                                   "padding": [
@@ -167698,10 +167770,10 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apgD174",
+                                      "id": "apgD175",
                                       "name": "Open",
                                       "content": "Open",
-                                      "fill": "$chorus-foreground",
+                                      "fill": "$chorus-muted-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
                                       "fontWeight": "500"
@@ -168034,7 +168106,7 @@
                               "id": "apdL018",
                               "name": "Cancel",
                               "content": "Cancel",
-                              "fill": "$chorus-foreground",
+                              "fill": "$chorus-muted-foreground",
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
@@ -168353,7 +168425,7 @@
                               "id": "apdL043",
                               "name": "Cancel",
                               "content": "Cancel",
-                              "fill": "$chorus-foreground",
+                              "fill": "$chorus-muted-foreground",
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
@@ -168672,7 +168744,7 @@
                               "id": "apdL068",
                               "name": "Cancel",
                               "content": "Cancel",
-                              "fill": "$chorus-foreground",
+                              "fill": "$chorus-muted-foreground",
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
@@ -169700,7 +169772,7 @@
                               "id": "apdL149",
                               "name": "Cancel",
                               "content": "Cancel",
-                              "fill": "$chorus-foreground",
+                              "fill": "$chorus-muted-foreground",
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
@@ -170358,7 +170430,7 @@
                               "id": "apdD018",
                               "name": "Cancel",
                               "content": "Cancel",
-                              "fill": "$chorus-foreground",
+                              "fill": "$chorus-muted-foreground",
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
@@ -170677,7 +170749,7 @@
                               "id": "apdD043",
                               "name": "Cancel",
                               "content": "Cancel",
-                              "fill": "$chorus-foreground",
+                              "fill": "$chorus-muted-foreground",
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
@@ -170996,7 +171068,7 @@
                               "id": "apdD068",
                               "name": "Cancel",
                               "content": "Cancel",
-                              "fill": "$chorus-foreground",
+                              "fill": "$chorus-muted-foreground",
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
@@ -172024,7 +172096,7 @@
                               "id": "apdD149",
                               "name": "Cancel",
                               "content": "Cancel",
-                              "fill": "$chorus-foreground",
+                              "fill": "$chorus-muted-foreground",
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
@@ -172662,10 +172734,23 @@
                                     },
                                     {
                                       "type": "text",
+                                      "id": "apsL042",
+                                      "name": "Background paragraph (Markdown)",
+                                      "content": "•  The Slack messages link to the Pending page, so they are not needed first.",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "normal",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
                                       "id": "apsL043",
                                       "name": "Show more (CollapsibleMarkdown)",
                                       "content": "Show more",
-                                      "fill": "$chorus-primary",
+                                      "fill": "#E07A5F",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 12,
                                       "fontWeight": "500"
@@ -172675,7 +172760,7 @@
                                 {
                                   "type": "frame",
                                   "id": "apsL051",
-                                  "name": "Links (ul, aria-label Links; open in a new tab)",
+                                  "name": "Links (ul, aria-label Links)",
                                   "layout": "vertical",
                                   "gap": 4,
                                   "width": "fill_container",
@@ -173887,8 +173972,8 @@
                                         {
                                           "type": "text",
                                           "id": "apsL122",
-                                          "name": "Waiting 2 hr",
-                                          "content": "Waiting 2 hr",
+                                          "name": "Waiting 2h",
+                                          "content": "Waiting 2h",
                                           "fill": "$chorus-muted-foreground",
                                           "fontFamily": "IBM Plex Sans",
                                           "fontSize": 12,
@@ -174833,10 +174918,23 @@
                                     },
                                     {
                                       "type": "text",
+                                      "id": "apsD042",
+                                      "name": "Background paragraph (Markdown)",
+                                      "content": "•  The Slack messages link to the Pending page, so they are not needed first.",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "normal",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
                                       "id": "apsD043",
                                       "name": "Show more (CollapsibleMarkdown)",
                                       "content": "Show more",
-                                      "fill": "$chorus-primary",
+                                      "fill": "#F0A088",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 12,
                                       "fontWeight": "500"
@@ -174846,7 +174944,7 @@
                                 {
                                   "type": "frame",
                                   "id": "apsD051",
-                                  "name": "Links (ul, aria-label Links; open in a new tab)",
+                                  "name": "Links (ul, aria-label Links)",
                                   "layout": "vertical",
                                   "gap": 4,
                                   "width": "fill_container",
@@ -176058,8 +176156,8 @@
                                         {
                                           "type": "text",
                                           "id": "apsD122",
-                                          "name": "Waiting 2 hr",
-                                          "content": "Waiting 2 hr",
+                                          "name": "Waiting 2h",
+                                          "content": "Waiting 2h",
                                           "fill": "$chorus-muted-foreground",
                                           "fontFamily": "IBM Plex Sans",
                                           "fontSize": 12,

@@ -4,7 +4,7 @@
 
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../messages/en.json";
 import zh from "../../../../../messages/zh.json";
@@ -395,13 +395,22 @@ describe("PendingList approval requests", () => {
     expect(r.getByText("Pull request").closest("a")?.getAttribute("href")).toBe("https://example.com/pr/190");
     expect(r.getByText("From Marvin")).toBeTruthy();
     expect(r.getByText("Task:")).toBeTruthy();
-    expect(r.getByText("Ship the screens").closest("a")?.getAttribute("href")).toBe("/projects/pa/tasks/t9");
+    // A task panel opens on the last tab used, so the links name the tab the request is on.
+    expect(r.getByText("Ship the screens").closest("a")?.getAttribute("href")).toBe("/projects/pa/tasks/t9?tab=overview");
 
     const buttons = r.getAllByTestId("approval-answer-button");
     expect(buttons.map((b) => b.textContent)).toEqual(["Merge nowRecommended", "Hold until Monday"]);
     expect(buttons[0].getAttribute("data-recommended")).toBe("true");
     expect(r.getByText("Squash and merge")).toBeTruthy();
-    expect(r.getByText("Open").closest("a")?.getAttribute("href")).toBe("/projects/pa/tasks/t9");
+    expect(r.getByText("Open").closest("a")?.getAttribute("href")).toBe("/projects/pa/tasks/t9?tab=overview");
+  });
+
+  it("links a request on an idea, proposal or document to the item as it is", () => {
+    renderList([{ ...requestItem, entity: { type: "idea", uuid: "i9", title: "Daily summary", href: "/projects/pa/dashboard/i9" } }]);
+    const r = within(screen.getByTestId("pending-item"));
+    expect(r.getByText("Idea:")).toBeTruthy();
+    expect(r.getByText("Daily summary").closest("a")?.getAttribute("href")).toBe("/projects/pa/dashboard/i9");
+    expect(r.getByText("Open").closest("a")?.getAttribute("href")).toBe("/projects/pa/dashboard/i9");
   });
 
   it.each([
@@ -581,6 +590,27 @@ describe("PendingList approval requests", () => {
       expect(mockAuthFetch).toHaveBeenCalledTimes(1);
       expect(pendingCount.refresh).not.toHaveBeenCalled();
       expect(requestActions.answerApprovalRequestAction).not.toHaveBeenCalled();
+    });
+
+    it("does not bring an answered row back when an older reload lands late", async () => {
+      // A live update starts a reload that still sees the request.
+      let finishOld: (value: unknown) => void = () => {};
+      mockAuthFetch.mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }));
+      const view = render(tree([requestItem, proposalItem]));
+      pendingCount.generation += 1;
+      view.rerender(tree([requestItem, proposalItem]));
+      await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+
+      // The person answers meanwhile; the reload after it no longer has the request.
+      requestActions.answerApprovalRequestAction.mockResolvedValue({ success: true, data: savedAnswer });
+      mockAuthFetch.mockResolvedValue(listReply([proposalItem]));
+      fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+      fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+      await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(types()).toEqual(["proposal_pending"]));
+
+      await act(async () => finishOld(listReply([requestItem, proposalItem])));
+      expect(types()).toEqual(["proposal_pending"]);
     });
 
     it("reloads nothing when a confirmation is cancelled, and drops the row on the next live update", async () => {
