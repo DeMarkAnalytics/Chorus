@@ -10,10 +10,15 @@ import {
 } from "@/lib/agent-activity";
 import { freshSessionWhereClause, getReportedActivitiesForAgents } from "@/services/session.service";
 import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
-import { ProjectNotFoundError, privateProjectMemberUuids } from "@/services/project-access.service";
+import { ProjectNotFoundError, privateProjectMemberUuids, privateProjectMembers } from "@/services/project-access.service";
 import { CLI_SESSION_TRIGGER, DAEMON_OWNED_TURN, cliLeasedWhere, isCliLeased } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
-import { resolveWorkspaceScopeProjects, type WorkspaceScope } from "@/services/workspace-scope.service";
+import {
+  listWorkspaceScopeProjects,
+  resolveWorkspaceScopeProjects,
+  type WorkspaceScope,
+  type WorkspaceScopeOptions,
+} from "@/services/workspace-scope.service";
 import type { AuthContext } from "@/types/auth";
 
 export interface WorkspaceAgent extends ResolvedActivity {
@@ -95,6 +100,61 @@ export async function getWorkspaceAgents(
   });
 }
 
+/**
+ * The projects in `projectUuids` where an online agent has a task in progress. The agent has the task when it or one
+ * of its instances is the assignee, or one of its live sessions is checked in to it. A private project counts only
+ * its members' agents. These are the rules of the project's own scene, so an active project never shows it empty.
+ */
+export async function getActiveProjectUuids(
+  companyUuid: string,
+  projectUuids: string[],
+  now: Date = new Date(),
+): Promise<Set<string>> {
+  if (projectUuids.length === 0) return new Set();
+  const online = await prisma.agent.findMany({
+    where: { companyUuid, ...onlineAgentWhere(companyUuid, now) },
+    select: { uuid: true, ownerUuid: true },
+  });
+  if (online.length === 0) return new Set();
+  const holders = await taskHolders(companyUuid, online.map((agent) => agent.uuid), now);
+  const tasks = await prisma.task.findMany({
+    where: { companyUuid, projectUuid: { in: projectUuids }, status: "in_progress", OR: holders.where },
+    select: { projectUuid: true, assigneeType: true, assigneeUuid: true, sessionCheckins: holders.checkins },
+  });
+  const workers = new Map<string, Set<string>>();
+  for (const task of tasks) {
+    const seen = workers.get(task.projectUuid) ?? new Set<string>();
+    for (const worker of holders.of(task)) seen.add(worker);
+    if (seen.size > 0) workers.set(task.projectUuid, seen);
+  }
+  // One batch for every project with a worker, so the query count does not grow with the projects.
+  const members = await privateProjectMembers(companyUuid, [...workers.keys()]);
+  const ownerOf = new Map(online.map((agent) => [agent.uuid, agent.ownerUuid]));
+  const ownedByOneOf = (users: string[]) => (agent: string) => {
+    const owner = ownerOf.get(agent);
+    return !!owner && users.includes(owner);
+  };
+  return new Set([...workers].flatMap(([projectUuid, agents]) => {
+    const allowed = members.get(projectUuid);
+    return !allowed || [...agents].some(ownedByOneOf(allowed)) ? [projectUuid] : [];
+  }));
+}
+
+/** The scope dropdown's data for `auth`: every project it can see, marked active or not. */
+export async function listWorkspaceScopeOptions(auth: AuthContext, now: Date = new Date()): Promise<WorkspaceScopeOptions> {
+  const { groups, ungrouped } = await listWorkspaceScopeProjects(auth);
+  const active = await getActiveProjectUuids(
+    auth.companyUuid,
+    [...groups.flatMap((group) => group.projects), ...ungrouped].map((project) => project.uuid),
+    now,
+  );
+  const mark = <P extends { uuid: string }>(project: P) => ({ ...project, active: active.has(project.uuid) });
+  return {
+    groups: groups.map((group) => ({ ...group, projects: group.projects.map(mark) })),
+    ungrouped: ungrouped.map(mark),
+  };
+}
+
 const RESEARCH_TRIGGER = "research_requested";
 // Claimed tasks count as work; in_progress first so it is the one shown.
 const WORK_STATUS_ORDER = ["in_progress", "assigned", "to_verify"];
@@ -139,6 +199,51 @@ export async function getAgentActivities(
   return new Map([...gathered].map(([agentUuid, { activity }]) => [agentUuid, activity]));
 }
 
+/**
+ * How `agentUuids` hold tasks: as the assignee, through an agent instance, or through a live session check-in.
+ * The scene and the active-project list both match tasks with this, so they cannot disagree on who is working.
+ */
+async function taskHolders(companyUuid: string, agentUuids: string[], now: Date) {
+  const instances = await prisma.agentInstance.findMany({
+    where: { companyUuid, agentUuid: { in: agentUuids } },
+    select: { uuid: true, agentUuid: true },
+  });
+  const instanceToAgent = new Map(instances.map((i) => [i.uuid, i.agentUuid]));
+  const assigned = [
+    { assigneeType: "agent", assigneeUuid: { in: agentUuids } },
+    ...(instances.length > 0
+      ? [{ assigneeType: "agent_instance", assigneeUuid: { in: [...instanceToAgent.keys()] } }]
+      : []),
+  ];
+  const agentOf = (a: Assignee): string | null =>
+    !a.assigneeUuid
+      ? null
+      : a.assigneeType === "agent_instance"
+        ? instanceToAgent.get(a.assigneeUuid) ?? null
+        : a.assigneeUuid;
+  const liveCheckin = {
+    checkoutAt: null,
+    session: { companyUuid, agentUuid: { in: agentUuids }, ...freshSessionWhereClause(now) },
+  };
+  const online = new Set(agentUuids);
+  return {
+    // Work assigned to the agents or their instances (also the match for ideas).
+    assigned,
+    agentOf,
+    // Task `where.OR`: assigned to them, or checked in to by one of their live sessions.
+    where: [...assigned, { sessionCheckins: { some: liveCheckin } }],
+    // Task `select.sessionCheckins`, read back by `of`.
+    checkins: { where: liveCheckin, select: { session: { select: { agentUuid: true } } } },
+    // The agents working a task: every live check-in, plus the assignee unless it is a person.
+    of(task: Assignee & { sessionCheckins: { session: { agentUuid: string } }[] }): Set<string> {
+      const workers = new Set(task.sessionCheckins.map((checkin) => checkin.session.agentUuid));
+      const assignee = agentOf(task);
+      if (assignee && online.has(assignee) && task.assigneeType !== "user") workers.add(assignee);
+      return workers;
+    },
+  };
+}
+
 async function gatherAgentActivities(
   companyUuid: string,
   agentUuids: string[],
@@ -147,52 +252,26 @@ async function gatherAgentActivities(
   const result = new Map<string, GatheredActivity>();
   if (agentUuids.length === 0) return result;
 
-  const instances = await prisma.agentInstance.findMany({
-    where: { companyUuid, agentUuid: { in: agentUuids } },
-    select: { uuid: true, agentUuid: true },
-  });
-  const instanceToAgent = new Map(instances.map((i) => [i.uuid, i.agentUuid]));
-  const assignedToAgents = {
-    OR: [
-      { assigneeType: "agent", assigneeUuid: { in: agentUuids } },
-      ...(instances.length > 0
-        ? [{ assigneeType: "agent_instance", assigneeUuid: { in: [...instanceToAgent.keys()] } }]
-        : []),
-    ],
-  };
-  const agentOf = (a: Assignee): string | null =>
-    !a.assigneeUuid
-      ? null
-      : a.assigneeType === "agent_instance"
-        ? instanceToAgent.get(a.assigneeUuid) ?? null
-        : a.assigneeUuid;
+  const holders = await taskHolders(companyUuid, agentUuids, now);
   const project = projectUuids ? { projectUuid: { in: projectUuids } } : {};
   const inScope = projectUuids && new Set(projectUuids);
 
-  const liveCheckin = {
-    checkoutAt: null,
-    session: { companyUuid, agentUuid: { in: agentUuids }, ...freshSessionWhereClause(now) },
-  };
-  const online = new Set(agentUuids);
   const [tasks, ideas, proposals, turns, reported] = await Promise.all([
     prisma.task.findMany({
       where: {
         companyUuid,
         ...project,
         status: { in: WORK_STATUS_ORDER },
-        OR: [...assignedToAgents.OR, { sessionCheckins: { some: liveCheckin } }],
+        OR: holders.where,
       },
       select: {
         uuid: true, projectUuid: true, title: true, status: true, assigneeType: true, assigneeUuid: true,
-        sessionCheckins: {
-          where: liveCheckin,
-          select: { session: { select: { agentUuid: true } } },
-        },
+        sessionCheckins: holders.checkins,
       },
       orderBy: { updatedAt: "desc" },
     }),
     prisma.idea.findMany({
-      where: { companyUuid, ...project, status: "elaborating", ...assignedToAgents },
+      where: { companyUuid, ...project, status: "elaborating", OR: holders.assigned },
       select: { uuid: true, projectUuid: true, title: true, assigneeType: true, assigneeUuid: true },
       orderBy: { updatedAt: "desc" },
     }),
@@ -238,9 +317,7 @@ async function gatherAgentActivities(
 
   const byStatus = (t: { status: string }) => WORK_STATUS_ORDER.indexOf(t.status);
   for (const t of [...tasks].sort((a, b) => byStatus(a) - byStatus(b))) {
-    const assignee = agentOf(t);
-    const workers = new Set(t.sessionCheckins.map((checkin) => checkin.session.agentUuid));
-    if (assignee && online.has(assignee) && t.assigneeType !== "user") workers.add(assignee);
+    const workers = holders.of(t);
     const ref: ActivityEntityRef = { type: "task", uuid: t.uuid, title: t.title, projectUuid: t.projectUuid };
     for (const worker of workers) {
       const signalsForWorker = signalsFor(signals, worker);
@@ -249,7 +326,7 @@ async function gatherAgentActivities(
     }
   }
   for (const i of ideas) {
-    const agentUuid = agentOf(i);
+    const agentUuid = holders.agentOf(i);
     if (agentUuid) push(signalsFor(signals, agentUuid), "planning", { type: "idea", uuid: i.uuid, title: i.title, projectUuid: i.projectUuid });
   }
   for (const p of proposals) {

@@ -17,7 +17,7 @@ vi.mock("@/services/project-group-access.service", async (importOriginal) => ({
 
 import { GroupNotFoundError } from "@/services/project-group-access.service";
 import {
-  listWorkspaceScopeOptions,
+  listWorkspaceScopeProjects,
   parseWorkspaceScope,
   resolveWorkspaceScopeProjects,
 } from "@/services/workspace-scope.service";
@@ -65,7 +65,7 @@ describe("resolveWorkspaceScopeProjects", () => {
   });
 });
 
-describe("listWorkspaceScopeOptions", () => {
+describe("listWorkspaceScopeProjects", () => {
   it("groups accessible projects, lists ungrouped ones and orders groups by name", async () => {
     const g1 = { uuid: "g1", name: "Zulu" };
     const g2 = { uuid: "g2", name: "Alpha" };
@@ -75,7 +75,7 @@ describe("listWorkspaceScopeOptions", () => {
       { uuid: "p3", name: "Gamma", group: g1 },
       { uuid: "p4", name: "Delta", group: g2 },
     ]);
-    await expect(listWorkspaceScopeOptions(auth)).resolves.toEqual({
+    await expect(listWorkspaceScopeProjects(auth)).resolves.toEqual({
       groups: [
         { uuid: "g2", name: "Alpha", projects: [{ uuid: "p4", name: "Delta" }] },
         { uuid: "g1", name: "Zulu", projects: [{ uuid: "p1", name: "Alpha" }, { uuid: "p3", name: "Gamma" }] },
@@ -87,7 +87,7 @@ describe("listWorkspaceScopeOptions", () => {
 
   it("returns no groups when no visible project belongs to one", async () => {
     mockPrisma.project.findMany.mockResolvedValue([{ uuid: "p2", name: "Beta", group: null }]);
-    await expect(listWorkspaceScopeOptions(auth)).resolves.toEqual({ groups: [], ungrouped: [{ uuid: "p2", name: "Beta" }] });
+    await expect(listWorkspaceScopeProjects(auth)).resolves.toEqual({ groups: [], ungrouped: [{ uuid: "p2", name: "Beta" }] });
   });
 });
 

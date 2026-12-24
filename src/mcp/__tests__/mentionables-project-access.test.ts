@@ -362,8 +362,8 @@ describe("chorus_search_mentionables central project gate", () => {
       select: { role: true },
     });
     expect(fixture.prisma.projectMember.findMany).toHaveBeenCalledWith({
-      where: { projectUuid: PRIVATE, companyUuid: COMPANY },
-      select: { userUuid: true },
+      where: { companyUuid: COMPANY, projectUuid: { in: [PRIVATE] } },
+      select: { projectUuid: true, userUuid: true, role: true },
     });
     expect(fixture.prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
@@ -401,8 +401,8 @@ describe("chorus_search_mentionables central project gate", () => {
     expect(results.every((result) => result.type === "agent")).toBe(true);
     expect(fixture.prisma.user.findMany).not.toHaveBeenCalled();
     expect(fixture.prisma.projectMember.findMany).toHaveBeenCalledWith({
-      where: { projectUuid: PRIVATE, companyUuid: COMPANY },
-      select: { userUuid: true },
+      where: { companyUuid: COMPANY, projectUuid: { in: [PRIVATE] } },
+      select: { projectUuid: true, userUuid: true, role: true },
     });
     expect(fixture.prisma.projectMember.findMany).toHaveBeenCalledWith({
       where: { companyUuid: COMPANY, projectUuid: PRIVATE, userUuid: { in: [VIEWER] } },
@@ -502,8 +502,8 @@ describe("real mention service recipient membership filtering", () => {
     })).toEqual([]);
     expect(fixture.prisma.agent.findMany).not.toHaveBeenCalled();
     expect(fixture.prisma.projectMember.findMany).toHaveBeenCalledWith({
-      where: { projectUuid: PRIVATE, companyUuid: COMPANY },
-      select: { userUuid: true },
+      where: { companyUuid: COMPANY, projectUuid: { in: [PRIVATE] } },
+      select: { projectUuid: true, userUuid: true, role: true },
     });
     expect(fixture.prisma.daemonConnection.findMany).not.toHaveBeenCalled();
   });
