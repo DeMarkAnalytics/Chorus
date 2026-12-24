@@ -651,12 +651,14 @@
     "sch00272": {
       "name": "Modal - Create Schedule — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch00441": {
       "name": "Modal - Edit Schedule — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch00580": {
       "name": "Drawer - Schedule Run History — Light",
@@ -676,12 +678,14 @@
     "sch00863": {
       "name": "Modal - Create Schedule — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch01032": {
       "name": "Modal - Edit Schedule — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch01171": {
       "name": "Drawer - Schedule Run History — Dark",
@@ -1069,7 +1073,8 @@
     "isowsLI00": {
       "name": "Dialog - Pixel Workspace Iso (shipped) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by pvfsLN00 and pvfsDN00, as the file's own note pvfsnote01 says: the fixed 896 px window no longer exists (Chorus#173)."
     },
     "isowsLF00": {
       "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Light",
@@ -1094,7 +1099,8 @@
     "isowsDI00": {
       "name": "Dialog - Pixel Workspace Iso (shipped) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by pvfsLN00 and pvfsDN00, as the file's own note pvfsnote01 says: the fixed 896 px window no longer exists (Chorus#173)."
     },
     "isowsDF00": {
       "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Dark",
