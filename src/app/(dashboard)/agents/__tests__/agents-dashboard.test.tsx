@@ -690,11 +690,11 @@ describe("Agents list cell overflow", () => {
     expect(cellText(row, LONG_NAME)).toHaveAttribute("title", LONG_NAME);
   });
 
-  it("applies one rule to the whole list, with column shares summing to 100%, and follows container resizes", async () => {
+  it("applies one rule to the whole list, with set column widths, and follows container resizes", async () => {
     const { table, row, wrapper, resize } = await renderList(1280);
-    const widths = [...table.querySelectorAll("th")].map((th) => th.className.match(/w-\[(\d+)%\]/)?.[1]);
-    expect(widths.every(Boolean)).toBe(true);
-    expect(widths.reduce((sum, width) => sum + Number(width), 0)).toBe(100);
+    // Status has a fixed width that fits its badge; plan limits takes what is left.
+    const widths = [...table.querySelectorAll("th")].map((th) => th.className.match(/(?:^|\s)w-\[([^\]]+)\]/)?.[1]);
+    expect(widths).toEqual(["17%", "11%", "5.75rem", "12%", "10%", "10%", undefined]);
 
     resize(800);
     expect(wrapper()).toHaveAttribute("data-overflow", "truncate");

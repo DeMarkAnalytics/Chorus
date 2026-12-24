@@ -26,13 +26,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useElementWidth } from "@/hooks/use-element-width";
+import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { cn } from "@/lib/utils";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import { AgentLimits } from "./agent-usage";
 import { useAgentDashboard } from "./use-agent-dashboard";
 
 const BUSY_WINDOWS = ["24h", "7d"] as const;
-type ViewMode = "list" | "grid";
+const VIEW_MODES = ["list", "grid"] as const;
 
 // List cells by table-container width: wrap >= 1024px, truncate 768-1023px (full text in
 // `title`), scroll < 768px (truncated, table keeps a 768px minimum width).
@@ -55,17 +56,16 @@ export function listOverflow(width: number | null, current: ListOverflow | null 
 // The first measurement starts from the mode already painted, not from scratch.
 const measureOverflow = (width: number, previous: ListOverflow | null) => listOverflow(width, previous ?? listOverflow(null));
 
-type ListColumn = "name" | "owner" | "status" | "heartbeat" | "24h" | "7d" | "planLimits";
+type SizedColumn = SortColumn | "owner";
 
-/** Shares of the table width; they sum to 100%. */
-const COLUMN_WIDTH: Record<ListColumn, string> = {
+/** `status` fits the longest badge (Japanese, Korean) at any table width; `planLimits` takes the rest. */
+const COLUMN_WIDTH: Record<SizedColumn, string> = {
   name: "w-[17%]",
   owner: "w-[11%]",
-  status: "w-[8%]",
+  status: "w-[5.75rem]",
   heartbeat: "w-[12%]",
   "24h": "w-[10%]",
   "7d": "w-[10%]",
-  planLimits: "w-[32%]",
 };
 
 /** Long text in a list cell: wraps in "wrap" mode, otherwise one line with the full text on hover. */
@@ -89,23 +89,6 @@ const SORT_LABEL_KEYS = {
   "7d": "busy7d",
 } as const satisfies Record<SortColumn, string>;
 const VIEW_MODE_KEY = "chorus_agents_view_mode";
-
-function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
-  try {
-    const value = localStorage.getItem(key);
-    return allowed.find((v) => v === value) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStored(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Storage can be unavailable (private mode, quota); the toggle still works for this visit.
-  }
-}
 
 function compareHeartbeat(a: DashboardAgent, b: DashboardAgent) {
   return (a.lastHeartbeatAt ?? "").localeCompare(b.lastHeartbeatAt ?? "");
@@ -211,14 +194,9 @@ export function AgentsDashboard({
   const agents = allAgents.filter(agent => (!needle && type === "all") ||
     Array.isArray(agent.capabilities) && agent.capabilities.some(item => (type === "all" || item.type === type) && item.name.toLowerCase().includes(needle))
   ).sort((a, b) => compareAgents(a, b, sort, locale));
-  // Seeded "list" so the server render and first client paint match; the stored choice applies after mount.
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [viewMode, setViewMode] = useStoredChoice(VIEW_MODE_KEY, VIEW_MODES, "list");
   const [tableRef, measuredOverflow] = useElementWidth<HTMLDivElement, ListOverflow>(measureOverflow);
   const overflow = measuredOverflow ?? listOverflow(null);
-
-  useEffect(() => {
-    setViewMode(readStored<ViewMode>(VIEW_MODE_KEY, ["list", "grid"], "list"));
-  }, []);
 
   useEffect(() => {
     let canWriteUrl = true;
@@ -290,11 +268,6 @@ export function AgentsDashboard({
     return getAgentDetailHref(uuid, { from: "agents", state: listState });
   }
 
-  function chooseViewMode(mode: ViewMode) {
-    setViewMode(mode);
-    writeStored(VIEW_MODE_KEY, mode);
-  }
-
   const sortLabel = (column: SortColumn) => t(SORT_LABEL_KEYS[column]);
 
   function sortHeader(column: SortColumn, label: string) {
@@ -306,7 +279,7 @@ export function AgentsDashboard({
           type="button"
           variant="ghost"
           size="sm"
-          className="-ml-2 h-auto min-h-8 max-w-[calc(100%+0.5rem)] whitespace-normal px-2 py-1 text-left"
+          className="-mx-2 h-auto min-h-8 max-w-[calc(100%+1rem)] gap-1 whitespace-normal px-2 py-1 text-left has-[>svg]:px-2"
           title={column === "heartbeat" ? t("heartbeatHint") : undefined}
           onClick={() => setSort((current) => ({
             column,
@@ -334,7 +307,7 @@ export function AgentsDashboard({
           )}
           {!checkingAccess && !forbidden && (
             <div role="group" aria-label={t("viewMode")} className="hidden self-center overflow-hidden rounded-lg border border-[#E5E2DC] dark:border-[#2a2a2e] md:flex">
-              {(["list", "grid"] as const).map((mode) => {
+              {VIEW_MODES.map((mode) => {
                 const Icon = mode === "list" ? List : Grid2X2;
                 return (
                   <Button
@@ -343,7 +316,7 @@ export function AgentsDashboard({
                     variant="ghost"
                     size="sm"
                     aria-pressed={viewMode === mode}
-                    onClick={() => chooseViewMode(mode)}
+                    onClick={() => setViewMode(mode)}
                     className={`flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium transition-colors ${
                       viewMode === mode ? "bg-secondary text-primary" : "text-[#9A9A9A] hover:text-muted-foreground"
                     }`}
@@ -439,7 +412,7 @@ export function AgentsDashboard({
                       {sortHeader("status", sortLabel("status"))}
                       {sortHeader("heartbeat", sortLabel("heartbeat"))}
                       {BUSY_WINDOWS.map((window) => sortHeader(window, sortLabel(window)))}
-                      <TableHead scope="col" className={COLUMN_WIDTH.planLimits}>{t("planLimits")}</TableHead>
+                      <TableHead scope="col">{t("planLimits")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

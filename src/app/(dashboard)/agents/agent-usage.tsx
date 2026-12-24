@@ -106,8 +106,6 @@ export function ModelBreakdown({ tokens }: { tokens: AgentTokens }) {
   );
 }
 
-// Progress's own dark track is hard to see on a card.
-const BAR_TRACK = "dark:bg-accent";
 const BAR_WARN = "[--progress-indicator:#D4A017] dark:[--progress-indicator:#E0B84A]";
 const BAR_DANGER = "[--progress-indicator:var(--color-destructive)]";
 const MARKER_WARN = "bg-[#D4A017] dark:bg-[#E0B84A]";
@@ -179,7 +177,7 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
   const barState: LimitState | "neutral" = neutral ? "neutral" : (limit?.state ?? "ok");
   return (
     <div className="min-w-0 space-y-0.5" title={asOf} data-testid="limit-bar">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-x-1 text-xs">
         <span className="text-muted-foreground">{label}</span>
         <span className="flex min-w-0 flex-wrap items-center gap-1 tabular-nums">
           {value?.stale && percent !== null && <Badge variant="warning" className="px-1 py-0 text-[10px]">{t("staleValue")}</Badge>}
@@ -192,7 +190,7 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
           <Progress
             value={neutral ? 0 : percent ?? 0}
             aria-label={label}
-            className={cn(BAR_TRACK, STATE_BAR[barState])}
+            className={STATE_BAR[barState]}
           />
           <ThresholdMarker kind="slow" percent={limit.slow} source={limit.source} />
           <ThresholdMarker kind="stop" percent={limit.stop} source={limit.source} />
@@ -201,7 +199,7 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
         <Progress
           value={percent}
           aria-label={label}
-          className={cn(BAR_TRACK, barColor(percent, value?.status ?? null), value?.stale && "opacity-50")}
+          className={cn(barColor(percent, value?.status ?? null), value?.stale && "opacity-50")}
         />
       )}
       {percent !== null && value?.resetsAt && (
@@ -318,7 +316,7 @@ export function AgentUsage({ tokens, planLimits, now }: {
             <PlanLimits planLimits={planLimits} now={now} />
           </div>
           {hasTokenData(tokens) && tokens.byModel.length > 0 && (
-            <div className="min-w-0" data-testid="model-breakdown"><ModelBreakdown tokens={tokens} /></div>
+            <div className="min-w-0"><ModelBreakdown tokens={tokens} /></div>
           )}
         </div>
         <p className="text-xs text-muted-foreground" data-testid="coverage-note">
