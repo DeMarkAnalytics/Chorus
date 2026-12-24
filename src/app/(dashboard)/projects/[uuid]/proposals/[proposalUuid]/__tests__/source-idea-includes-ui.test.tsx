@@ -286,7 +286,7 @@ describe("the idea opened from a proposal: Includes UI", () => {
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
     expect(selected()).toEqual([text.yes]);
     expect(card().getByText(text.setBy.agent)).toBeTruthy();
-    expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false));
     expect(mocks.refresh).not.toHaveBeenCalled();
     expect(checks()).toBe(1);
   });
