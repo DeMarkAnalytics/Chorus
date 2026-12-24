@@ -134,8 +134,8 @@ describe("NoDesignNeeded", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(toast.error.mock.calls).toEqual([[text.stale]]);
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
-    expect(changed).not.toHaveBeenCalled();
   });
 
   it("gives a general message when the request cannot be made", async () => {
@@ -199,7 +199,7 @@ describe("DesignWaiverNotice, undone elsewhere", () => {
     await user.click(screen.getByRole("button", { name: text.undo }));
     await waitFor(() => expect(toast.error.mock.calls).toEqual([[text.stale]]));
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(changed).not.toHaveBeenCalled();
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 });
 

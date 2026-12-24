@@ -540,8 +540,8 @@ export async function privateProjectMemberUuids(companyUuid: string, projectUuid
 // One exception: an input IDEA that no longer exists in the workspace is skipped.
 // It has no title or content left to hide, and refusing it would leave a person
 // with no way to submit the proposal. A hidden idea still refuses, also beside
-// a deleted one. Documents are unchanged, and so is an agent's validate and
-// submit: the MCP guard (src/mcp/tools/project-access.ts) refuses a deleted input.
+// a deleted one. Documents are unchanged, and so are the MCP validate and
+// submit tools: their guard (src/mcp/tools/project-access.ts) refuses a deleted input.
 export async function requireProposalInputsAccess(auth: AuthContext, proposalUuid: string): Promise<void> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, companyUuid: auth.companyUuid },

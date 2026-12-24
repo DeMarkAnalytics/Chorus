@@ -637,9 +637,8 @@ function IdeaDetailPanelContent({
     startVerifyPinThenWake({ ideaUuid: idea.uuid, wake: runVerifyWake });
   };
 
-  // Toggle the container flag. Freely reversible; passes the current
-  // title/content through unchanged (updateIdeaAction requires them) plus the
-  // new isContainer value. Optimistic-then-refetch so the UI flips instantly.
+  // Toggle the container flag. Freely reversible. Only the flag is sent, so the
+  // save logs no title or content edit. Optimistic-then-refetch so the UI flips instantly.
   const handleToggleContainer = async (next: boolean) => {
     if (!idea) return;
     setIsTogglingContainer(true);
@@ -647,8 +646,6 @@ function IdeaDetailPanelContent({
     const result = await updateIdeaAction({
       ideaUuid: idea.uuid,
       projectUuid,
-      title: idea.title,
-      content: idea.content ?? null,
       isContainer: next,
     });
     setIsTogglingContainer(false);
