@@ -9,6 +9,7 @@ import { ChevronDown, ChevronUp, CircleSlash, Palette } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useRouter } from "@/hooks/use-progress-router";
 import { DesignWaiverNotice, NoDesignNeeded, type DesignWaiverView } from "./design-waiver";
 import { DesignsPanel } from "./designs-panel";
 
@@ -28,11 +29,14 @@ interface DesignsSectionProps {
 
 export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, countReadAt, canWrite, waiver, canWaive, canUndoWaiver }: DesignsSectionProps) {
   const t = useTranslations("designLinks");
+  const router = useRouter();
   const [open, setOpen] = useState(initialOpen);
   // Off until the person's first click. A section that starts open must not play the opening animation when the page loads.
   const [animated, setAnimated] = useState(false);
   const [count, setCount] = useState(serverCount);
-  // The list below has arrived since the section was last opened. From then on its number is the one shown.
+  // How often the person opened the section. Each opening draws a new panel, which loads its own list.
+  const [opening, setOpening] = useState(0);
+  // The list of this opening has arrived. From then on its number is the one shown.
   const [listLoaded, setListLoaded] = useState(false);
   const [seenReadAt, setSeenReadAt] = useState(countReadAt);
 
@@ -43,6 +47,8 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
   }
 
   function onLinksLoaded(linked: number) {
+    // The panel stays on screen while the closing animation plays. A list that arrives then is too late: a closed header keeps its number.
+    if (!open) return;
     setCount(linked);
     setListLoaded(true);
   }
@@ -50,7 +56,10 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
   function toggle(next: boolean) {
     setOpen(next);
     setAnimated(true);
-    setListLoaded(false);
+    if (next) {
+      setOpening((n) => n + 1);
+      setListLoaded(false);
+    }
   }
 
   const Arrow = open ? ChevronUp : ChevronDown;
@@ -82,7 +91,8 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
         <CollapsibleContent className={animated ? undefined : "data-[state=open]:animate-none"}>
           <div className="space-y-4 border-t border-secondary px-6 py-5">
             {waiver && <DesignWaiverNotice proposalUuid={proposalUuid} waiver={waiver} canUndo={canUndoWaiver} />}
-            <DesignsPanel proposalUuid={proposalUuid} canWrite={canWrite} onLinksLoaded={onLinksLoaded} />
+            {/* After a change the page reads its number and first state again: a closed header shows that number, and the browser's Back button brings both back. */}
+            <DesignsPanel key={opening} proposalUuid={proposalUuid} canWrite={canWrite} onLinksLoaded={onLinksLoaded} onLinksChanged={() => router.refresh()} />
             {canWaive && <NoDesignNeeded proposalUuid={proposalUuid} />}
           </div>
         </CollapsibleContent>

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import en from "../../../messages/en.json";
 import ja from "../../../messages/ja.json";
 import ko from "../../../messages/ko.json";
@@ -37,8 +37,11 @@ const link = (uuid: string, over: Record<string, unknown> = {}) => ({
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, data }), { status: 200 });
 const fail = (code: string, status: number) => new Response(JSON.stringify({ success: false, error: { code, message: "boom" } }), { status });
 
-/** The server behind the panel. `links` is what the list returns; null refuses it. `hold` delays the list until it resolves. */
-interface World { links: unknown[] | null; listError?: [code: string, status: number]; hold?: Promise<void> }
+/**
+ * The server behind the panel. `links` is what the list returns; null refuses it. `hold` delays the list until it
+ * resolves. With `answers`, each list request waits there for its own answer instead.
+ */
+interface World { links: unknown[] | null; listError?: [code: string, status: number]; hold?: Promise<void>; answers?: ((links: unknown[]) => void)[] }
 let world: World;
 function serve(next: World) {
   world = next;
@@ -59,6 +62,8 @@ function serve(next: World) {
     if (path.endsWith("/preview")) return ok({ embedUrl: null });
     if (path.startsWith("/api/design/providers")) return ok({ canConfigure: false, credentialStorage: true, providers: [provider] });
     if (path.startsWith("/api/design/links?")) {
+      const { answers } = world;
+      if (answers) return new Promise<Response>((resolve) => answers.push((links) => resolve(ok({ links }))));
       await world.hold;
       return world.links ? ok({ links: world.links }) : fail(...(world.listError ?? ["FORBIDDEN", 403]));
     }
@@ -289,6 +294,8 @@ describe("DesignsSection", () => {
       await waitFor(() => expect(rows()).toHaveLength(2));
       expect(number()).toBe("2");
       expect(isOpen()).toBe(true);
+      // The page reads its own number again after each change, and not for a list that only loaded.
+      expect(refresh).toHaveBeenCalledTimes(1);
 
       for (const left of ["1", "0"]) {
         await user.click(within(rows()[0]).getByRole("button", { name: "Unlink" }));
@@ -298,6 +305,103 @@ describe("DesignsSection", () => {
         expect(isOpen()).toBe(true);
       }
       expect(within(section()).getByText(en.designLinks.empty)).toBeInTheDocument();
+      expect(refresh).toHaveBeenCalledTimes(3);
+    });
+
+    it("takes the page's newer number when the section is closed right after an unlink, before the list is back", async () => {
+      const answers: ((links: unknown[]) => void)[] = [];
+      const user = serve({ links: [link("a"), link("b")], answers });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      await act(async () => answers[0]([link("a"), link("b")]));
+      await waitFor(() => expect(rows()).toHaveLength(2));
+
+      await user.click(within(rows()[0]).getByRole("button", { name: "Unlink" }));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Confirm unlink" }));
+      await waitFor(() => expect(answers).toHaveLength(2));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      await user.click(header());
+      expect(number()).toBe("2");
+
+      refreshed({ count: 1, countReadAt: 2 });
+      expect(number()).toBe("1");
+      // The list the closed panel had asked for reports to nobody.
+      await act(async () => answers[1]([link("b"), link("c"), link("d")]));
+      expect(number()).toBe("1");
+      expect(isOpen()).toBe(false);
+    });
+
+    it("ignores a list that arrives after closing, also when a refresh brought a newer number first", async () => {
+      const answers: ((links: unknown[]) => void)[] = [];
+      const user = serve({ links: [], answers });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      await user.click(header());
+      expect(number()).toBe("2");
+
+      refreshed({ count: 3, countReadAt: 2 });
+      expect(number()).toBe("3");
+      await act(async () => answers[0]([link("a"), link("b")]));
+      expect(number()).toBe("3");
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("ignores the list of an earlier opening, once the section was closed and opened again", async () => {
+      const answers: ((links: unknown[]) => void)[] = [];
+      const user = serve({ links: [], answers });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      await user.click(header());
+      await user.click(header());
+      await waitFor(() => expect(answers).toHaveLength(2));
+
+      await act(async () => answers[1]([link("a"), link("b"), link("c")]));
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      expect(number()).toBe("3");
+      await act(async () => answers[0]([link("a"), link("b")]));
+      expect(rows()).toHaveLength(3);
+      expect(number()).toBe("3");
+
+      // The open list is this opening's, so it still wins over a refresh.
+      refreshed({ count: 9, countReadAt: 2 });
+      expect(number()).toBe("3");
+    });
+
+    it("ignores a list that arrives while the closing animation still shows the panel, and loads a new list when reopened then", async () => {
+      // A browser keeps the content on screen while it animates out. jsdom has no animations, so name them here.
+      const computed = window.getComputedStyle.bind(window);
+      const animating = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        const style = computed(element, pseudo);
+        if (element.getAttribute("data-slot") !== "collapsible-content") return style;
+        return new Proxy(style, {
+          get(target, key) {
+            if (key === "animationName") return element.getAttribute("data-state") === "open" ? "collapsible-down" : "collapsible-up";
+            const value = Reflect.get(target, key);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      });
+      onTestFinished(() => animating.mockRestore());
+      const answers: ((links: unknown[]) => void)[] = [];
+      const user = serve({ links: [], answers });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(answers).toHaveLength(1));
+
+      await user.click(header());
+      expect(isOpen()).toBe(false);
+      expect(within(section()).getByRole("status")).toHaveTextContent(en.designLinks.loading);
+      refreshed({ count: 3, countReadAt: 2 });
+      await act(async () => answers[0]([link("a"), link("b")]));
+      expect(number()).toBe("3");
+
+      // Reopened before the animation ended: the panel is drawn anew, so the list on screen is this opening's.
+      await user.click(header());
+      await waitFor(() => expect(answers).toHaveLength(2));
+      await act(async () => answers[1]([link("a")]));
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(number()).toBe("1");
+      refreshed({ count: 7, countReadAt: 3 });
+      expect(number()).toBe("1");
     });
 
     it("keeps the list's number after closing, until a refresh brings a newer one", async () => {

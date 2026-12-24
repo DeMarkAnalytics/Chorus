@@ -18,11 +18,13 @@ const canEmbed = (provider?: ProviderView) => !!provider?.enabled && !!provider.
 
 interface DesignsPanelProps extends DesignTargetRef {
   canWrite: boolean;
-  /** Called with the number of links each time the list arrives, in the same update that draws it. */
+  /** Called with the number of links each time the list arrives, in the same update that draws it. Never after the panel is gone. */
   onLinksLoaded?: (count: number) => void;
+  /** Called when a link or a snapshot was changed from this panel, before the list reloads. */
+  onLinksChanged?: () => void;
 }
 
-export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoaded }: DesignsPanelProps) {
+export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoaded, onLinksChanged }: DesignsPanelProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [links, setLinks] = useState<DesignLinkDto[] | null>(null);
@@ -32,9 +34,11 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoad
   const [loadError, setLoadError] = useState("");
   const [frameFile, setFrameFile] = useState<DesignLinkDto | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  // Read through a ref, so a caller's new callback never reloads the list.
-  const linksLoaded = useRef(onLinksLoaded);
-  useEffect(() => { linksLoaded.current = onLinksLoaded; });
+  // Read through a ref, so a caller's new callbacks never reload the list.
+  const callbacks = useRef({ onLinksLoaded, onLinksChanged });
+  useEffect(() => { callbacks.current = { onLinksLoaded, onLinksChanged }; });
+  // A list still on its way when the panel goes is dropped, so it reports to nobody.
+  useEffect(() => () => { latestLoad.current++; }, []);
 
   const target: DesignTargetRef = { proposalUuid, documentUuid };
 
@@ -46,7 +50,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoad
       if (id !== latestLoad.current) return;
       setLinks(nextLinks);
       setLoadError("");
-      linksLoaded.current?.(nextLinks.length);
+      callbacks.current.onLinksLoaded?.(nextLinks.length);
     } catch (error) {
       if (id === latestLoad.current) setLoadError(errorText(error));
     }
@@ -55,6 +59,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoad
   // A link or a snapshot changed: reload, and let the proposal's submission checklist check the design again.
   const reloadAfterChange = useCallback(async () => {
     if (proposalUuid) notifyProposalDesignChanged();
+    callbacks.current.onLinksChanged?.();
     await load();
   }, [load, proposalUuid]);
 

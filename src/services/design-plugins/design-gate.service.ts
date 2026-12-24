@@ -110,10 +110,21 @@ async function designCanBeWaived(proposal: GateProposalInputs, db: GateDb): Prom
 
 /**
  * Whether the proposal still needs a design: one can be waived and nobody chose "No design needed". Only a yes or
- * no, for the proposal page's Designs section; the design check's own messages can name an idea.
+ * no, for the proposal page's Designs section; the design check's own messages can name an idea. It is "no" for a
+ * viewer who cannot open every input idea that still exists, so the answer never tells whether a hidden idea includes UI.
  */
-export async function proposalNeedsDesign(proposal: GateProposalInputs & { waived: boolean }, db: GateDb = prisma): Promise<boolean> {
-  return !proposal.waived && designCanBeWaived(proposal, db);
+export async function proposalNeedsDesign(
+  auth: AuthContext,
+  proposal: Omit<GateProposalInputs, "companyUuid"> & { uuid: string; waived: boolean },
+): Promise<boolean> {
+  if (proposal.waived) return false;
+  try {
+    await requireProposalInputsAccess(auth, proposal.uuid);
+  } catch (error) {
+    if (error instanceof ProjectNotFoundError || error instanceof ProjectAccessDeniedError) return false;
+    throw error;
+  }
+  return designCanBeWaived({ ...proposal, companyUuid: auth.companyUuid }, prisma);
 }
 
 /**

@@ -5,6 +5,14 @@ import type { AuthContext } from "@/types/auth";
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+// Every module's warnings land in `warn`, so a test can tell an expected refusal from a failure worth a log line.
+const warn = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/logger", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/logger")>();
+  const child = actual.default.child.bind(actual.default);
+  actual.default.child = ((...args: Parameters<typeof child>) => Object.assign(child(...args), { warn })) as typeof child;
+  return actual;
+});
 
 import { ApiError } from "@/lib/api-handler";
 import { getProposal } from "@/services/proposal.service";
@@ -39,6 +47,7 @@ describe("Designs section of the proposal page: how it starts", () => {
   afterAll(() => stop?.());
   beforeEach(async () => {
     resetWorld();
+    warn.mockClear();
     fakeProvider();
     w = await createWorld(db);
     await db.project.update({ where: { uuid: w.projectUuid }, data: { requireDesign: true } });
@@ -150,6 +159,51 @@ describe("Designs section of the proposal page: how it starts", () => {
     needed.mockRestore();
   });
 
+  describe("for a viewer who can't open every input idea that still exists", () => {
+    /** A second member of the project, and a proposal with one idea that now sits in a project they are not in. */
+    const withHiddenIdea = async (includesUi: boolean, more: string[] = []) => {
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid, role: "viewer" } });
+      const hidden = await w.newIdea({ includesUi });
+      const proposal = await w.newProposal([hidden, ...more]);
+      await db.idea.update({ where: { uuid: hidden }, data: { projectUuid: await w.newProject("elsewhere") } });
+      return proposal;
+    };
+
+    it.each([true, false])("starts closed with 0 and nothing linked, whether or not the hidden idea includes UI (%s), without a log line", async (includesUi) => {
+      const proposal = await withHiddenIdea(includesUi, [await w.newIdea({ includesUi: false })]);
+      for (const status of UNDECIDED) {
+        await setStatus(proposal, status);
+        expect(await start(proposal, w.outsider)).toEqual({ open: false, count: 0 });
+      }
+      expect(warn).not.toHaveBeenCalled();
+      // The person who sees every idea gets the table as written.
+      expect(await start(proposal)).toEqual({ open: includesUi, count: 0 });
+    });
+
+    it("starts closed even when an idea they can see includes UI, as the waiver button is kept from them", async () => {
+      const proposal = await withHiddenIdea(false, [await w.newIdea({ includesUi: true })]);
+      expect(await start(proposal, w.outsider)).toEqual({ open: false, count: 0 });
+      expect(await start(proposal)).toEqual({ open: true, count: 0 });
+    });
+
+    it("starts open with a design linked, and with only a deleted idea, like everybody else", async () => {
+      const linked = await withHiddenIdea(true);
+      await link(linked, "abc");
+      expect(await start(linked, w.outsider)).toEqual({ open: true, count: 1 });
+
+      // A deleted idea is not a hidden one: nobody can open it, and it still counts as needing a design.
+      expect(await start(await withDeletedIdea(), w.outsider)).toEqual({ open: true, count: 0 });
+    });
+
+    it("gets the table as written once they can open every idea", async () => {
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid, role: "viewer" } });
+      const ui = await w.newProposal([await w.newIdea({ includesUi: true }), await w.newIdea({ includesUi: false })]);
+      const noUi = await w.newProposal([await w.newIdea({ includesUi: false })]);
+      expect(await start(ui, w.outsider)).toEqual({ open: true, count: 0 });
+      expect(await start(noUi, w.outsider)).toEqual({ open: false, count: 0 });
+    });
+  });
+
   describe("when the number can't be read", () => {
     it("gives a viewer without design read no number and starts closed, whatever is linked or needed", async () => {
       const linked = await w.newProposal([await w.newIdea({ includesUi: true })]);
@@ -174,6 +228,8 @@ describe("Designs section of the proposal page: how it starts", () => {
       await link(proposal, FRAME);
       await expect(links.listLinks({ ...w.outsider }, { proposalUuid: proposal })).rejects.toBeInstanceOf(ApiError);
       expect(await start(proposal, w.outsider)).toEqual({ open: false, count: null });
+      // A refusal is expected, so it leaves no log line.
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it("starts closed without a number when the count fails, and does not ask whether a design is needed", async () => {
@@ -183,6 +239,7 @@ describe("Designs section of the proposal page: how it starts", () => {
       const needed = vi.spyOn(designGate, "proposalNeedsDesign");
       expect(await start(proposal)).toEqual({ open: false, count: null });
       expect(needed).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
       count.mockRestore();
       needed.mockRestore();
       expect(await start(proposal)).toEqual({ open: true, count: 1 });
@@ -192,6 +249,7 @@ describe("Designs section of the proposal page: how it starts", () => {
       const proposal = await w.newProposal([await w.newIdea({ includesUi: true })]);
       const needed = vi.spyOn(designGate, "proposalNeedsDesign").mockRejectedValueOnce(new Error("database is down"));
       expect(await start(proposal)).toEqual({ open: false, count: 0 });
+      expect(warn).toHaveBeenCalledTimes(1);
       needed.mockRestore();
       expect(await start(proposal)).toEqual({ open: true, count: 0 });
     });

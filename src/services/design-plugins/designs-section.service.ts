@@ -42,8 +42,8 @@ export async function designsSectionStart(
   // Only asked when it decides the answer: nothing linked, on a draft or pending proposal, in a project that requires designs.
   if (count === 0 && awaitsDesign(proposal.status) && project.requireDesign) {
     try {
-      needsDesign = await proposalNeedsDesign({
-        companyUuid: auth.companyUuid, projectUuid: project.uuid, inputType: proposal.inputType, inputUuids: proposal.inputUuids, waived: !!proposal.designWaiver,
+      needsDesign = await proposalNeedsDesign(auth, {
+        uuid: proposal.uuid, projectUuid: project.uuid, inputType: proposal.inputType, inputUuids: proposal.inputUuids, waived: !!proposal.designWaiver,
       });
     } catch (error) {
       log.warn({ err: error, proposalUuid: proposal.uuid }, "Could not tell whether the proposal needs a design");
