@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { replyDestination } from "./admin-thread";
@@ -19,6 +20,24 @@ interface RelayComment {
   replyToCommentUuid?: string;
 }
 
+/** Active workspace admins with a linked Slack account. */
+export async function linkedAdmins(
+  db: ExtendedTransactionClient, companyUuid: string, where?: Prisma.ExternalUserIdentityWhereInput,
+) {
+  const identities = await db.externalUserIdentity.findMany({
+    where: { ...where, provider: "slack", companyUuid }, select: { userUuid: true, externalUser: true },
+  });
+  if (!identities.length) return [];
+  const admins = await db.user.findMany({
+    where: {
+      companyUuid, uuid: { in: identities.map(identity => identity.userUuid) },
+      workspaceAdmin: true, status: "active", deletedAt: null,
+    },
+    select: { uuid: true },
+  });
+  return identities.filter(({ userUuid }) => admins.some(admin => admin.uuid === userUuid));
+}
+
 export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment: RelayComment, mentions: SlackMention[]) {
   const { companyUuid, commentUuid, targetType, targetUuid, authorUuid } = comment;
   const candidateUsers = mentions.filter(mention => mention.type === "user").map(mention => mention.uuid);
@@ -32,36 +51,21 @@ export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment:
   const defaultAdmin = alias && slackSettings().adminUserId;
   if (!candidateUsers.length && !defaultAdmin) return;
 
-  const identities = await tx.externalUserIdentity.findMany({
-    where: {
-      provider: "slack", companyUuid,
-      OR: [
-        { userUuid: { in: candidateUsers } },
-        ...(defaultAdmin ? [{ externalUser: defaultAdmin }] : []),
-      ],
-    },
-    select: { userUuid: true, externalUser: true },
+  const admins = await linkedAdmins(tx, companyUuid, {
+    OR: [
+      { userUuid: { in: candidateUsers } },
+      ...(defaultAdmin ? [{ externalUser: defaultAdmin }] : []),
+    ],
   });
-  if (!identities.length || !await hasSlackWorkspace(companyUuid, tx)) return;
-
-  const admins = await tx.user.findMany({
-    where: {
-      companyUuid, uuid: { in: identities.map(identity => identity.userUuid) },
-      workspaceAdmin: true, status: "active", deletedAt: null,
-    },
-    select: { uuid: true },
-  });
-  if (!admins.length) return;
+  if (!admins.length || !await hasSlackWorkspace(companyUuid, tx)) return;
   const projectUuid = await resolveEntityProjectUuid(companyUuid, targetType, targetUuid, tx);
   if (!projectUuid || !await canActorAccessProject(companyUuid, { type: "agent", uuid: authorUuid }, projectUuid, "viewer", tx)) return;
 
-  const mappedAdmins = new Set(admins.map(admin => admin.uuid));
   const route = { companyUuid, agentUuid: authorUuid, entityType: targetType, entityUuid: targetUuid };
   const rows = [];
   let hintUsed = false;
-  for (const { userUuid, externalUser } of identities) {
-    if (!mappedAdmins.has(userUuid) ||
-        !await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, projectUuid, "viewer", tx)) continue;
+  for (const { userUuid, externalUser } of admins) {
+    if (!await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, projectUuid, "viewer", tx)) continue;
     const reply = await replyDestination(tx, route, externalUser, comment.replyToCommentUuid);
     hintUsed ||= reply.hintUsed;
     rows.push({
