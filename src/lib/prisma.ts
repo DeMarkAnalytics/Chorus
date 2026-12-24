@@ -1,6 +1,7 @@
 import { PrismaClient, Prisma } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
+import { insideConditionalUpdate } from "./conditional-update";
 import logger from "./logger";
 
 export type TransactionClient = Prisma.TransactionClient;
@@ -123,8 +124,8 @@ if (!globalForPrisma.prisma && typeof basePrisma.$on === "function") {
     dbLogger.warn(e.message);
   });
   basePrisma.$on("error" as never, (e: { message: string }) => {
-    // The caller also gets this one as P2025, and for didUpdate() it only means another caller won.
-    if (e.message.trimEnd().endsWith("No record was found for an update.")) dbLogger.debug(e.message);
+    const lostClaim = insideConditionalUpdate() && e.message.trimEnd().endsWith("No record was found for an update.");
+    if (lostClaim) dbLogger.debug(e.message);
     else dbLogger.error(e.message);
   });
 }
