@@ -1,6 +1,7 @@
 # Designs section on the proposal page: screenshots and page-load checks (not for merge)
 
-Taken from a production build (`next build` + `next start`) of `049bbf63`, against a throwaway local database.
+Taken from a production build (`next build` + `next start`) of `6b89f5cc`, against a throwaway local database.
+The first set came from `049bbf63` (commit `6af08c1f` of this branch); the measurements in `shots.json` are the same in both.
 No OpenPencil server runs here: the linked designs are frame links with a stored snapshot image, and the
 "You have not linked a design token yet" box shows because the local user has no token.
 
@@ -11,4 +12,6 @@ No OpenPencil server runs here: the linked designs are frame links with a stored
   response, every state the header showed from its first frame, every CSS animation that started, and every
   design request.
 - `interact.json`: real clicks: unlink, close, reload, "No design needed", Undo.
-- `scripts/`: the scripts that produced them.
+- `back.json`: the browser's Back button after an unlink, with the list request slowed: the header's first number
+  is the one the page brought, and it is the current one.
+- `scripts/`: the scripts that produced them. `reset.mjs` puts the seeded proposals back after `interact.mjs` or `back.mjs`.

@@ -1,0 +1,13 @@
+{
+ "log": [
+  "two designs, first load: true|Designs2|rows=2",
+  "after unlinking one (stays open): true|Designs1|rows=1",
+  "page data requests after the unlink: 1",
+  "back, before the list has arrived: the page's own number: true|Designs1|rows=0",
+  "back, list arrived: true|Designs1|rows=1",
+  "after unlinking the last (stays open): true|Designs0|rows=0",
+  "closed by the person: false|Designs0|rows=0",
+  "back again, before the list has arrived: true|Designs0|rows=0"
+ ],
+ "problems": []
+}
