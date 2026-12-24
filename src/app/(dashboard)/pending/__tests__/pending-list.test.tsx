@@ -632,6 +632,24 @@ describe("PendingList approval requests", () => {
       expect(types()).toEqual(["proposal_pending"]);
     });
 
+    it("drops an older reply that lands after a newer one was shown, with no answer between them", async () => {
+      // Two live updates overlap. The first reload is slow and still holds the request.
+      let finishFirst: (value: unknown) => void = () => {};
+      mockAuthFetch.mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }));
+      mockAuthFetch.mockResolvedValueOnce(listReply([proposalItem]));
+      const view = render(tree([requestItem, proposalItem]));
+      for (let i = 0; i < 2; i += 1) {
+        pendingCount.generation += 1;
+        view.rerender(tree([requestItem, proposalItem]));
+        await act(async () => {});
+      }
+      expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(types()).toEqual(["proposal_pending"]));
+
+      await act(async () => finishFirst(listReply([requestItem, proposalItem])));
+      expect(types()).toEqual(["proposal_pending"]);
+    });
+
     it("uses an older reply when a newer reload failed or is still running", async () => {
       // The first reload is slow; the second fails; the third never returns.
       let finishFirst: (value: unknown) => void = () => {};
