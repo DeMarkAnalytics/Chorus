@@ -209,6 +209,10 @@ Publish the GitHub release right after merging: the links 404 until it exists.
 
 ### Coordinated npm release identity
 
+This section is upstream's npm release process. The fork does not publish to npm, and the
+`publish-npm.yml` run that a fork release triggers is expected to fail. For a fork release, follow
+[DeMark fork: pinned install links](#demark-fork-pinned-install-links) above.
+
 When cutting an application release, the four public npm packages are one
 lockstep release unit. Set the same `X.Y.Z` in:
 
@@ -547,8 +551,9 @@ Hermes `--ref` accepts only a full 40-hex commit SHA, and a release commit canno
 **never commit a SHA** (`test_no_commit_sha_committed`). The release tag `vX.Y.Z` *is* the release:
 `chorus agents add --agents hermes` (`installHermes` in `cli/init/install-methods.mjs`) resolves
 `v<CLI version>` with `git ls-remote` — peeled `^{}` first, then the unpeeled ref (Chorus tags are
-lightweight) — and fails closed if the tag is missing. The tag must therefore be pushed to
-`github.com/Chorus-AIDLC/Chorus` before the matching CLI is published to npm, or new installs fail.
+lightweight) — and fails closed if the tag is missing. The tag is looked up in this fork (`HERMES_GIT_URL`), so
+`v<CLI version>` must exist in `github.com/DeMarkAnalytics/chorus` before anyone installs that CLI.
+Publishing the fork's GitHub release creates it; npm is not involved.
 Users update by re-running `chorus agents add --agents hermes`, which offers to reinstall with
 `--force` at the new tag's SHA (automatic under `--yes`), then `hermes gateway restart`.
 `chorus upgrade --plugins` does NOT cover Hermes: it only reinstalls daemon-backed agents.
