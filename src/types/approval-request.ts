@@ -69,6 +69,16 @@ export interface ApprovalRequestView {
   unavailable: boolean;
 }
 
+/** A request as one viewer sees it on the item's page. */
+export interface ApprovalRequestForViewer extends ApprovalRequestView {
+  /** The viewer may answer now: a named person or a workspace admin, while the request is open and its item available. */
+  canAnswer: boolean;
+  /** Names of the people it is addressed to. A removed person is left out. */
+  addresseeNames: string[];
+  /** Why the item puts it on hold; null when it does not. */
+  unavailableReason: "closed" | "deploy" | null;
+}
+
 export type ApprovalRequestErrorCode =
   | "INVALID_PARAM"
   | "NOT_FOUND"

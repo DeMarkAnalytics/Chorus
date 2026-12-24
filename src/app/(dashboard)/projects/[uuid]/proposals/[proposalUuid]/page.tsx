@@ -27,6 +27,7 @@ import { filterRowsByProjectAccess, getProjectAccess, levelAtLeast } from "@/ser
 import { requireProjectPageAccess, requireEntityInProject } from "../../access-guard";
 import { ProposalActions } from "./proposal-actions";
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
+import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { getQuestionState } from "@/services/question-round.service";
 import { openRoundNumber } from "@/types/question-round";
 import { toApprovalScope } from "@/lib/approval-scope";
@@ -251,6 +252,12 @@ export default async function ProposalDetailPage({ params }: PageProps) {
               </CardContent>
             </Card>
           )}
+
+          <ApprovalRequestsSection
+            targetType="proposal"
+            targetUuid={proposalUuid}
+            className="rounded-2xl border border-[#E5E2DC] dark:border-[#2a2a2e] bg-card px-5 py-4"
+          />
 
           <QuestionRoundsSection
             targetType="proposal"

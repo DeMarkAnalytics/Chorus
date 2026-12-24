@@ -48,6 +48,7 @@ vi.mock("../proposal-editor", () => ({ ProposalEditor: () => null }));
 vi.mock("../proposal-validation-checklist", () => ({ ProposalValidationChecklist: () => null }));
 vi.mock("../discussion-drawer", () => ({ DiscussionDrawer: () => null }));
 vi.mock("@/components/question-rounds-section", () => ({ QuestionRoundsSection: () => null }));
+vi.mock("@/components/approval-requests-section", () => ({ ApprovalRequestsSection: () => null }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
 vi.mock("@/components/design-links/designs-section", () => ({ DesignsSection: () => null }));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: () => null }));
