@@ -37,8 +37,9 @@ export function ChorusLink({ href, onClick, ...props }: ChorusLinkProps) {
     return (
       <a
         {...props}
-        {...progress}
         {...sameTab}
+        // The browser shows its own progress here. A download would leave the bar running.
+        data-prevent-progress="true"
         href={href}
         onClick={(event) => {
           onClick?.(event);

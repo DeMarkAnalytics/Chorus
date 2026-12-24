@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -44,8 +44,14 @@ export function ReferenceCitation({
   const reference = state.status === "ready" ? state.reference : undefined;
   const href = reference ? safeReferenceUrl(reference.url) : undefined;
   const chorusHref = useChorusHref(href);
+  const sameTab = chorusHref !== null;
+  const focused = useRef(false);
+  // The two kinds of link are different elements, so a change between them drops the focus.
+  useLayoutEffect(() => {
+    if (focused.current) anchor.current?.focus();
+  }, [sameTab]);
   const description = reference
-    ? `${reference.title} — ${t(chorusHref !== null ? "references.citationOpenHere" : href ? "references.citationOpen" : "references.citationUnsafe")}`
+    ? `${reference.title} — ${t(sameTab ? "references.citationOpenHere" : href ? "references.citationOpen" : "references.citationUnsafe")}`
     : t(`references.citation${state.status === "loading" ? "Loading" : state.status === "missing" ? "Missing" : "Error"}`);
 
   const link = {
@@ -56,7 +62,8 @@ export function ReferenceCitation({
     "aria-label": description,
     "data-citation-state": state.status,
     onMouseEnter: () => { setVisible(true); store.refresh(uuid); },
-    onFocus: () => { setVisible(true); store.refresh(uuid); },
+    onFocus: () => { focused.current = true; setVisible(true); store.refresh(uuid); },
+    onBlur: () => { focused.current = false; },
     className: cn(
       "inline rounded-sm px-0.5 text-xs font-medium align-super focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       // Keep unavailable citations muted inside prose wrappers that color all anchors.
@@ -68,7 +75,7 @@ export function ReferenceCitation({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {chorusHref !== null ? <ChorusLink {...link} href={chorusHref} /> : (
+        {sameTab ? <ChorusLink {...link} href={chorusHref} /> : (
           <a
             {...link}
             href={href}

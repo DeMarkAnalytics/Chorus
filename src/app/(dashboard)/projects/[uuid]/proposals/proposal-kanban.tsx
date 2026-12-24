@@ -129,7 +129,7 @@ function ProposalCard({
 
         {/* Description */}
         {proposal.description && (
-          <div className="prose prose-sm max-w-none mb-2 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-[1] [&_button]:relative [&_button]:z-[1]">
+          <div className="prose prose-sm max-w-none mb-2 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-[1] [&_[data-streamdown=link]]:relative [&_[data-streamdown=link]]:z-[1]">
             <MarkdownContent>{proposal.description}</MarkdownContent>
           </div>
         )}

@@ -77,6 +77,28 @@ describe("Project Settings Team integration", () => {
     await waitFor(() => expect(screen.queryAllByRole("dialog", { hidden: true })).toHaveLength(0));
   });
 
+  it("offers no link out of the hand-off dialog while a hand-off is running, so its error is seen", async () => {
+    const user = userEvent.setup();
+    const answer = authFetch.getMockImplementation()!;
+    let finish!: (response: Response) => void;
+    authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/handoff")) return answer(url, init);
+      if (!JSON.parse(String(init?.body)).preview) return new Promise<Response>((resolve) => { finish = resolve; });
+      return new Response(JSON.stringify({ success: true, data: { candidates: [{ uuid: "idea-one", title: "Open idea" }], count: 1, confirmationToken: "t", expiresAt: "2099-01-01T00:00:00Z" } }));
+    });
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Hand off…" }));
+    await user.click(screen.getByRole("combobox", { name: "Choose a lead explicitly…" }));
+    await user.click(await screen.findByRole("option", { name: /Alice/ }));
+    await user.click(screen.getByRole("button", { name: "Preview handoff" }));
+    await screen.findByRole("link", { name: "Open idea" });
+    await user.click(screen.getByRole("button", { name: "Confirm Idea handoff" }));
+    expect(screen.getByText("Open idea")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open idea" })).toBeNull();
+    finish(new Response(JSON.stringify({ success: false, error: { code: "CONFLICT", message: "stale" } }), { status: 409 }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
   it("opens the team deep link with three tabs and loads data only upon activation", async () => {
     query.value = "settings=agent-cwds";
     const user = userEvent.setup();

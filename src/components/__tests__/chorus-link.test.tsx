@@ -151,7 +151,7 @@ describe("unsent text", () => {
   });
 
   it("stops the loading bar for a link drawn before the user typed", () => {
-    app(<><Box /><Box label="other" /><ChorusLink href="/projects/p2">go</ChorusLink><ChorusLink href="/api/x">file</ChorusLink></>);
+    app(<><Box /><Box label="other" /><ChorusLink href="/projects/p2">go</ChorusLink></>);
     const links = screen.getAllByRole("link");
     links.forEach((link) => expect(link).not.toHaveAttribute("data-prevent-progress"));
     type("draft");
@@ -161,6 +161,11 @@ describe("unsent text", () => {
     links.forEach((link) => expect(link).toHaveAttribute("data-prevent-progress", "true"));
     type("", "other");
     links.forEach((link) => expect(link).not.toHaveAttribute("data-prevent-progress"));
+  });
+
+  it("never starts the loading bar for a file, which may download and leave the page open", () => {
+    app(<ChorusLink href="/install.sh">file</ChorusLink>);
+    expect(screen.getByRole("link")).toHaveAttribute("data-prevent-progress", "true");
   });
 });
 
@@ -235,14 +240,15 @@ describe("Chorus links in formatted text", () => {
     expect(screen.getByRole("link", { name: "raw" })).not.toHaveAttribute("target");
   });
 
-  it("keeps footnote links on the page, with their ids and labels", () => {
-    render(markdown("Claim[^1]\n\n[^1]: Proof"));
-    const [forward, back] = screen.getAllByRole("link");
-    for (const link of [forward, back]) {
-      expect(link.getAttribute("href")).toMatch(/^#user-content-fn/);
-      expect(link).not.toHaveAttribute("target");
-    }
-    expect(forward.id).not.toBe("");
+  it("points footnote links at their own note and back, also with two texts on the page", () => {
+    render(<>{markdown("Claim[^1]\n\n[^1]: Proof one")}{markdown("Claim[^1]\n\n[^1]: Proof two")}</>);
+    const target = (link: HTMLElement) => document.getElementById(link.getAttribute("href")!.slice(1));
+    const [forward, back, otherForward, otherBack] = screen.getAllByRole("link");
+    expect(target(forward)).toHaveTextContent("Proof one");
+    expect(target(back)).toBe(forward);
+    expect(target(otherForward)).toHaveTextContent("Proof two");
+    expect(target(otherBack)).toBe(otherForward);
+    expect(forward).not.toHaveAttribute("target");
     expect(back).toHaveAccessibleName("Back to reference 1");
   });
 
@@ -255,11 +261,26 @@ describe("Chorus links in formatted text", () => {
   it.each([
     ["an inline link", (id: string) => `See [task](/projects/${id}) now`],
     ["a bare address", (id: string) => `See ${window.location.origin}/projects/${id}`],
+    ["an address with brackets", (id: string) => `See [task](/projects/(a)${id})`],
+    ["an address in angle brackets", (id: string) => `See [task](</projects/a)${id}>)`],
+    ["a raw HTML link", (id: string) => `See <a href="/projects/${id}">task</a>`],
+    ["a link definition", (id: string) => `> [r]: /projects/${id}\n>\n> See [task][r]`],
   ])("updates %s when only its address changes and the length stays the same", async (_name, source) => {
     const view = render(markdown(source("aaaa")));
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/projects/aaaa");
+    expect(screen.getByRole("link").getAttribute("href")).toMatch(/aaaa$/);
     await act(async () => view.rerender(markdown(source("bbbb"))));
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/projects/bbbb");
+    expect(screen.getByRole("link").getAttribute("href")).toMatch(/bbbb$/);
+  });
+
+  it("keeps the focus on a citation that turns out to be a Chorus link", async () => {
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; })));
+    const uuid = "550e8400-e29b-41d4-a716-446655440000";
+    render(markdown(`[1](ref:${uuid})`));
+    act(() => screen.getByRole("link").focus());
+    await act(async () => finish(new Response(JSON.stringify({ success: true, data: { uuid, title: "Page", type: "docs", url: `${window.location.origin}/projects/a`, notes: null } }))));
+    await waitFor(() => expect(screen.getByRole("link")).toHaveAttribute("href", "/projects/a"));
+    expect(screen.getByRole("link")).toHaveFocus();
   });
 
   it("hydrates an absolute Chorus link without a mismatch", async () => {

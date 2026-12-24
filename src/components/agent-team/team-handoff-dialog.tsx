@@ -68,7 +68,8 @@ export function TeamHandoffDialog({ projectUuid, leads, onClose, onLeave, onSucc
         <p className="text-sm font-medium">{t("previewCount", { count: preview.count })}</p>
         <p className="text-xs text-muted-foreground">{t("expires", { time: new Date(preview.expiresAt).toLocaleTimeString() })}</p>
         <LinkWindowProvider onLeave={onLeave}><ul className="max-h-48 space-y-2 overflow-y-auto text-sm">{preview.candidates.map((idea) => <li key={idea.uuid}>
-          <ChorusLink className="underline" href={`/projects/${projectUuid}/dashboard/${idea.uuid}`}>{idea.title}</ChorusLink>
+          {/* Leaving during a request would hide its error. */}
+          {busy ? <span>{idea.title}</span> : <ChorusLink className="underline" href={`/projects/${projectUuid}/dashboard/${idea.uuid}`}>{idea.title}</ChorusLink>}
           <span className="block break-all font-mono text-xs text-muted-foreground">{idea.uuid}</span>
         </li>)}</ul></LinkWindowProvider>
       </div>}

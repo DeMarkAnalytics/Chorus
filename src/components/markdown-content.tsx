@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  createContext, useContext, useEffect, useMemo, useState,
+  createContext, useContext, useEffect, useId, useMemo, useState,
   type ComponentProps, type ElementType,
 } from "react";
 import {
@@ -34,12 +34,37 @@ const citationUrlTransform: UrlTransform = (url, key, node) => {
   return defaultUrlTransform(url, key, node);
 };
 
-// Inline links and bare addresses.
-const LINKS = /(?:\[[^[\]]*)?\]\([^)]*\)|https?:\/\/[^\s<>)\]]+/gi;
+// Inline links, link definitions, raw HTML links and bare addresses.
+const LINKS = /(?:\[[^[\]]*)?\]\((?:<[^>]*>|\S*)|\]:\s*\S+|\bhref\s*=\s*\S+|https?:\/\/[^\s<>)\]]+/gi;
+
+interface HtmlNode {
+  properties?: Record<string, unknown>;
+  children?: HtmlNode[];
+}
+
+/**
+ * Makes footnote links find their note. The sanitizer prefixes ids that already have the prefix,
+ * and `scope` keeps the notes of two texts on one page apart.
+ */
+function footnoteTargets({ scope }: { scope: string }) {
+  const visit = (node: HtmlNode) => {
+    const { id, href } = node.properties ?? {};
+    if (typeof id === "string" && id.startsWith("user-content-user-content-fn")) {
+      node.properties!.id = id.replace("user-content-user-content-", `user-content-${scope}-`);
+    }
+    if (typeof href === "string" && href.startsWith("#user-content-fn")) {
+      node.properties!.href = href.replace("#user-content-", `#user-content-${scope}-`);
+    }
+    node.children?.forEach(visit);
+  };
+  return visit;
+}
 
 function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
   const store = useContext(CitationContext)!;
   const customLink = useContext(CustomLinkContext);
+  const scope = useId().replace(/\W/g, "");
+  const hasFootnotes = props.content.includes("[^");
   // Block receives Streamdown's merged components, including its private default
   // anchor. Delegating preserves link safety, styles and caller overrides.
   const mergedComponents = useMemo(() => {
@@ -89,8 +114,10 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
       // eslint-disable-next-line no-console -- surface upstream contract drift during development
       console.warn("Streamdown sanitizer was not found; evidence links may be blocked.");
     }
-    return plugins;
-  }, [rehypePlugins]);
+    // Streamdown caches processors by plugin options, so the scope must be one. Only texts with
+    // footnotes get it, so that all others still share a processor.
+    return hasFootnotes && plugins ? [...plugins, [footnoteTargets, { scope }] as (typeof plugins)[number]] : plugins;
+  }, [hasFootnotes, rehypePlugins, scope]);
   // Streamdown's paragraphs compare source positions, not text, so a link changed to one of the
   // same length would stay stale. A new key redraws only the blocks whose links changed.
   const linkKey = /^\s*(?:```|~~~)/.test(props.content) ? undefined : props.content.match(LINKS)?.join("|");

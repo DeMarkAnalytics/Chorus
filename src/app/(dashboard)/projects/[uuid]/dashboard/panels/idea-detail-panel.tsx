@@ -175,6 +175,8 @@ function getDefaultTab(badgeHint: string | null): TabId {
 
 interface IdeaDetailPanelProps {
   ideaUuid: string;
+  /** The `?tab=` of the page, where the page address selects the idea. */
+  urlTab?: string | null;
   projectUuid: string;
   currentUserUuid: string;
   onClose: () => void;
@@ -185,9 +187,23 @@ interface IdeaDetailPanelProps {
   onNavigate?: (ideaUuid: string) => void;
 }
 
-export function IdeaDetailPanel(props: IdeaDetailPanelProps) {
+const tabInAddress = () => new URLSearchParams(window.location.search).get("tab");
+
+export function IdeaDetailPanel({ urlTab, ...props }: IdeaDetailPanelProps) {
+  const { ideaUuid } = props;
+  const known = useRef({ ideaUuid, tab: urlTab });
+  const [linkCount, setLinkCount] = useState(0);
+  useEffect(() => {
+    const sameIdea = known.current.ideaUuid === ideaUuid;
+    // The panel records its own tab changes, and its address can be a step ahead of `urlTab`.
+    if (sameIdea && (urlTab === known.current.tab || urlTab !== tabInAddress())) return;
+    known.current = { ideaUuid, tab: urlTab };
+    // A link to the idea that is already open: start fresh, as for any other idea.
+    if (sameIdea) setLinkCount((count) => count + 1);
+  }, [ideaUuid, urlTab]);
+  const onTabWritten = useCallback((tab: string) => { known.current.tab = tab; }, []);
   // A new URL-selected idea must not inherit another idea's gates or dialogs.
-  return <IdeaDetailPanelContent key={props.ideaUuid} {...props} />;
+  return <IdeaDetailPanelContent key={`${ideaUuid}:${linkCount}`} {...props} onTabWritten={onTabWritten} />;
 }
 
 function IdeaDetailPanelContent({
@@ -196,7 +212,8 @@ function IdeaDetailPanelContent({
   currentUserUuid,
   onClose,
   onNavigate,
-}: IdeaDetailPanelProps) {
+  onTabWritten,
+}: Omit<IdeaDetailPanelProps, "urlTab"> & { onTabWritten: (tab: string) => void }) {
   const t = useTranslations();
   // Project Viewers are read-only: no actions menu (edit / move / delete /
   // develop / verify …) and no reassign.
@@ -329,8 +346,9 @@ function IdeaDetailPanelContent({
   const switchTab = useCallback((tab: string) => {
     const params = new URLSearchParams(window.location.search);
     params.set("tab", tab);
+    onTabWritten(tab);
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
-  }, []);
+  }, [onTabWritten]);
 
   // Fetch single idea
   const fetchIdea = useCallback(async () => {
