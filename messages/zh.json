@@ -401,6 +401,8 @@
     "actionDesignWaived": "已标记为不需要设计",
     "actionDesignWaiverRemoved": "已撤销“不需要设计”",
     "designWaiverReason": "理由：{reason}",
+    "actionDesignSnapshotFailed": "设计快照失败",
+    "designSnapshotFailures": "未生成快照：{designs}",
     "title": "动态",
     "subtitle": "项目最近活动",
     "noActivity": "暂无动态",

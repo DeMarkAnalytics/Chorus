@@ -401,6 +401,8 @@
     "actionDesignWaived": "디자인 불필요로 표시함",
     "actionDesignWaiverRemoved": "디자인 불필요 표시를 취소함",
     "designWaiverReason": "사유: {reason}",
+    "actionDesignSnapshotFailed": "디자인 스냅샷 생성에 실패함",
+    "designSnapshotFailures": "스냅샷 없음: {designs}",
     "title": "활동",
     "subtitle": "프로젝트 전반의 최근 활동",
     "noActivity": "아직 활동이 없습니다",
