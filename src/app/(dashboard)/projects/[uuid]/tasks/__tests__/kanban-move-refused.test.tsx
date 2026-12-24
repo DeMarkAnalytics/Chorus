@@ -197,13 +197,19 @@ describe("KanbanBoard — scoped Done window", () => {
 
     // The event causing this read can concern another task if SSE coalesces
     // a deletion and an update.
-    lookup.mockResolvedValueOnce({ status: 404 });
+    const validation = Promise.withResolvers<{ status: number }>();
+    lookup.mockReturnValueOnce(validation.promise);
     mocks.fetchBoard.mockResolvedValueOnce({
       success: true, data: { tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 },
     });
     await act(async () => { await mocks.refetch?.(); });
     expect(lookup).toHaveBeenLastCalledWith("/api/tasks/old", expect.any(Object));
-    expect(props.onPanelClose).toHaveBeenCalledOnce();
+    expect(within(screen.getByRole("complementary")).getByText(oldTask.title)).toBeTruthy();
+
+    // Finishing validation must not call the URL writer while a route is pending.
+    await act(async () => { validation.resolve({ status: 404 }); });
+    expect(props.onPanelClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("complementary")).toBeNull();
   });
   it("refetches the current scope when a move started under the old scope finishes", async () => {
     const oldScope = { proposalUuids: ["old"], ideaUuid: null };

@@ -191,9 +191,10 @@ describe("a task outside the list's 1,000 rows", () => {
     mocks.isMobile = true;
     mocks.lookup.mockResolvedValue(refused(404));
     startAt("?panel=hidden");
-    render(view([]));
-    await waitFor(() => expect(window.location.search).toBe(""));
+    await act(async () => { render(view([])); });
+    expect(mocks.lookup).toHaveBeenCalledWith("/api/tasks/hidden", expect.any(Object));
     expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    expect(window.location.search).toBe("?panel=hidden");
   });
 
   it("gives way to a task selected while the New Task panel is open", async () => {
@@ -211,24 +212,34 @@ describe("a task outside the list's 1,000 rows", () => {
     ["the viewer may not access it", refused(403)],
     ["it is missing or in a project the viewer cannot see", refused(404)],
     ["it belongs to another project", found(hidden, "other")],
-  ])("does not open when %s, and drops it from the URL", async (_label, response) => {
+  ])("keeps the panel closed and preserves the URL when %s", async (_label, response) => {
     mocks.lookup.mockResolvedValue(response);
     startAt("?panel=hidden&tab=comments");
-    render(view(firstThousand));
-    await waitFor(() => expect(window.location.search).toBe(""));
+    await act(async () => { render(view(firstThousand)); });
+    expect(window.location.search).toBe("?panel=hidden&tab=comments");
     expect(mocks.lookup).toHaveBeenCalledExactlyOnceWith("/api/tasks/hidden", expect.any(Object));
     expect(screen.queryByText(hidden.title)).toBeNull();
     expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
   });
 
-  it("closes an open task that a later server render finds refused", async () => {
+  it("dismisses an open task after a delayed 404 without writing to history", async () => {
     const { rerender } = await renderList([]);
     await reopenButton();
 
-    mocks.lookup.mockResolvedValue(refused(404));
-    rerender(view([]));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull());
-    expect(window.location.search).toBe("");
+    const validation = Promise.withResolvers<ReturnType<typeof refused>>();
+    mocks.lookup.mockReturnValueOnce(validation.promise);
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    try {
+      rerender(view([]));
+      expect(screen.getByRole("button", { name: "Reopen" })).toBeTruthy();
+
+      // A pending App Router navigation still has the old URL until its response arrives.
+      await act(async () => { validation.resolve(refused(404)); });
+      expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+      expect(replaceState).not.toHaveBeenCalled();
+    } finally {
+      replaceState.mockRestore();
+    }
   });
 
   it("reads the task again after a server render", async () => {

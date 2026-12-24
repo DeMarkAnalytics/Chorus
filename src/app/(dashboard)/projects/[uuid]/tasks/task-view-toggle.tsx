@@ -96,7 +96,7 @@ const priorityColors: Record<string, string> = {
  * and again after each server render, as listed tasks are refreshed.
  * `listedTasks` must be the server's own array: a new one means a new render.
  */
-function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTasks: Task[], onRefused: () => void) {
+function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTasks: Task[]) {
   const [found, setFound] = useState<TaskResponse | null>(null);
   useEffect(() => {
     if (!taskUuid) {
@@ -108,17 +108,13 @@ function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTas
     readProjectTask(taskUuid, projectUuid, controller.signal).then((task) => {
       // A read that failed for another reason keeps the task already shown.
       if (controller.signal.aborted || task === "unknown") return;
-      if (task === "refused") {
-        setFound(null);
-        onRefused();
-      } else {
-        setFound(task);
-      }
+      // A history write here can cancel a pending App Router navigation.
+      setFound(task === "refused" ? null : task);
     }).catch((error) => {
       if (!controller.signal.aborted) clientLogger.error("Failed to load selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [projectUuid, taskUuid, listedTasks, onRefused]);
+  }, [projectUuid, taskUuid, listedTasks]);
   return found?.uuid === taskUuid && found.project?.uuid === projectUuid ? found : null;
 }
 
@@ -213,7 +209,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
     [selectedTaskUuid, initialTasks]
   );
   // The board reads a selected task it does not hold itself, so only the other views read here.
-  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks, closePanel);
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks);
   const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {

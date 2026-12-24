@@ -206,8 +206,12 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       : undefined,
     [loadedScopeKey, scopeKey, selectedTaskUuid, tasks, taskScope],
   );
-  const [taskDetail, setTaskDetail] = useState<{ projectUuid: string; task: Task } | null>(null);
-  const lastKnownTask = taskDetail?.projectUuid === projectUuid && taskDetail.task.uuid === selectedTaskUuid
+  const [taskDetail, setTaskDetail] = useState<{
+    projectUuid: string;
+    taskUuid: string;
+    task: Task | null;
+  } | null>(null);
+  const lastKnownTask = taskDetail?.projectUuid === projectUuid && taskDetail.taskUuid === selectedTaskUuid
     ? taskDetail.task : selectedListTask;
   const selectedTask = boardSelectedTask
     ?? (lastKnownTask && taskMatchesScope(lastKnownTask, taskScope) ? lastKnownTask : null);
@@ -217,30 +221,26 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   // tasks the list may not hold it either, so this read is then the only copy.
   useEffect(() => {
     if (boardSelectedTask) {
-      setTaskDetail({ projectUuid, task: boardSelectedTask });
+      setTaskDetail({ projectUuid, taskUuid: boardSelectedTask.uuid, task: boardSelectedTask });
       return;
     }
     if (!selectedTaskUuid) return;
     const controller = new AbortController();
 
-    function closeSelection() {
-      setTaskDetail(null);
-      onPanelClose();
-    }
-
     async function validateSelection(taskUuid: string) {
       const data = await readProjectTask(taskUuid, projectUuid, controller.signal);
       if (controller.signal.aborted || data === "unknown") return;
       if (data === "refused" || !taskMatchesScope(data, taskScope)) {
-        closeSelection();
+        // Suppress the list fallback without a history write that can cancel navigation.
+        setTaskDetail({ projectUuid, taskUuid, task: null });
       } else {
         // Revalidating an identical set of criteria should not reset edits.
         setTaskDetail((previous) => {
-          const oldTask = previous?.task.uuid === data.uuid ? previous.task : selectedListTask;
+          const oldTask = previous?.taskUuid === data.uuid ? previous.task : selectedListTask;
           const acceptanceCriteriaItems = oldTask
             && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
             ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
-          return { projectUuid, task: { ...data, acceptanceCriteriaItems } };
+          return { projectUuid, taskUuid, task: { ...data, acceptanceCriteriaItems } };
         });
       }
     }
@@ -249,7 +249,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       if (!controller.signal.aborted) clientLogger.error("Failed to validate selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [boardSelectedTask, selectedTaskUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onPanelClose]);
+  }, [boardSelectedTask, selectedTaskUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope]);
 
   const getTasksForColumn = (statuses: string[]) => {
     return tasks.filter((task) => statuses.includes(task.status));
