@@ -509,7 +509,7 @@ describe("PendingList approval requests", () => {
     expect(pendingCount.refresh).not.toHaveBeenCalled();
   });
 
-  it("does not overflow with a long question, five long answers and a long link", () => {
+  it("marks a long question, five long answers and a long link to wrap inside the row", () => {
     const long = "Q".repeat(300);
     renderList([{
       ...requestItem,

@@ -30,7 +30,7 @@ export function saveTaskPanelTab(tab: TaskPanelTab): void {
   }
 }
 
-// What the notification is about is on that tab. Without one, the panel opens on the last tab used.
+// What the event is about is on that tab. Without one, the panel opens on the last tab used.
 const NOTIFICATION_TAB = new Map<string, TaskPanelTab>([
   ["comment_added", "activity"],
   ["mentioned", "activity"],
@@ -39,11 +39,15 @@ const NOTIFICATION_TAB = new Map<string, TaskPanelTab>([
 ]);
 
 /**
- * Task path for a notification. Comment and mention notifications open the Activity tab,
- * an approval request opens Overview; the rest keep the last tab used.
+ * Adds the tab a link to a task should open for this kind of event. Comments and mentions are
+ * on Activity, an approval request is on Overview; for the rest the link keeps the last tab used.
  */
-export function taskNotificationPath(base: string, taskUuid: string, action: string | undefined): string {
-  const path = `${base}/tasks/${taskUuid}`;
+export function withTaskTab(path: string, action: string | undefined): string {
   const tab = action ? NOTIFICATION_TAB.get(action) : undefined;
   return tab ? `${path}?tab=${tab}` : path;
+}
+
+/** Task path for a notification, with the tab its event is on. */
+export function taskNotificationPath(base: string, taskUuid: string, action: string | undefined): string {
+  return withTaskTab(`${base}/tasks/${taskUuid}`, action);
 }

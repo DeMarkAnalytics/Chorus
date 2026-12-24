@@ -709,6 +709,9 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       await expect(list(viewer, "idea")).rejects.toMatchObject(notFound);
       await raise();
       expect(await list(viewer)).toHaveLength(1);
+      // Nor for a workspace admin outside the project, or a person of another company.
+      await expect(list(outsideAdmin)).rejects.toMatchObject(notFound);
+      await expect(list({ ...owner, companyUuid: randomUUID() })).rejects.toMatchObject(notFound);
       await db.task.update({ where: { uuid: targets.task }, data: { projectUuid: other } });
       await expect(list(viewer)).rejects.toMatchObject(notFound);
     });

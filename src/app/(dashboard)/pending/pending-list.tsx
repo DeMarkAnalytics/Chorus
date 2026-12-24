@@ -36,6 +36,7 @@ import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-lis
 import type { TaskBlocker } from "@/services/task.service";
 import type { ApprovalScopeData, AcceptanceScopeData } from "@/lib/approval-scope";
 import { elapsedBucket } from "@/lib/pending-time";
+import { withTaskTab } from "@/lib/task-panel-tab";
 import { authFetch } from "@/lib/auth-client";
 import { usePendingCount } from "@/contexts/pending-count-context";
 import { useAgentPresenceOptional } from "@/contexts/agent-presence-context";
@@ -95,8 +96,8 @@ export function filterPendingItems(items: PendingItem[], projectUuid: string | n
 function entityHref(item: PendingItem): string {
   // Elaboration items deep-link into the idea panel's Elaboration tab.
   if (item.type === "elaboration_pending") return `${item.entity.href}?tab=elaboration`;
-  // A task panel opens on the last tab used; the request and its answer buttons are in Overview.
-  if (item.type === "approval_requested" && item.entity.type === "task") return `${item.entity.href}?tab=overview`;
+  // A task panel opens on the last tab used, so the link names the tab the request is on.
+  if (item.type === "approval_requested" && item.entity.type === "task") return withTaskTab(item.entity.href, item.type);
   return item.entity.href;
 }
 

@@ -178,7 +178,7 @@ describe("ApprovalRequestCard", () => {
     expect(screen.getByText("One pull request")).toBeTruthy();
   });
 
-  it("keeps long text inside the card: every text part wraps and each answer button can grow", () => {
+  it("marks every text part to wrap and each answer button to grow, so long text stays inside the card", () => {
     const long = "W".repeat(300);
     renderCard({
       request: {
