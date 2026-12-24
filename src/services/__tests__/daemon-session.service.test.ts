@@ -1,4 +1,5 @@
 import { NON_OPERATION_TURN } from "@/services/daemon-operation";
+import { recordNotFound } from "./record-not-found";
 import { DAEMON_OWNED_TURN } from "@/services/daemon-cli-lease";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -218,8 +219,6 @@ beforeEach(() => {
   transcriptSeqCounter = 0;
   mockResolveDirectIdeaUuid.mockResolvedValue(null);
 });
-// What Prisma throws when no row matches the `where` of an update.
-const notFound = Object.assign(new Error("No record was found for an update."), { code: "P2025" });
 
 // ===== Constants =====
 describe("constants", () => {
@@ -2595,7 +2594,7 @@ describe("advanceTurnForWake", () => {
     mockPrisma.daemonSessionTurn.findUnique
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce({ status: "running" });
-    mockPrisma.daemonSessionTurn.update.mockRejectedValue(notFound);
+    mockPrisma.daemonSessionTurn.update.mockRejectedValue(recordNotFound);
     expect(await advanceTurnForWake({
       companyUuid, agentUuid, connectionUuid, sessionId, turnUuid,
       status: "interrupted", interruptedReason: "crash",
@@ -2633,7 +2632,7 @@ describe("advanceTurnForWake", () => {
     mockPrisma.daemonSessionTurn.update.mockImplementation(
       async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         if (where.status !== undefined && persistedTurn.status !== where.status) {
-          throw notFound;
+          throw recordNotFound;
         }
         persistedTurn = { ...persistedTurn, ...data };
         return persistedTurn;
@@ -2775,7 +2774,7 @@ describe("advanceTurnForWake", () => {
 
   it("rejects a conflicting backend ID without advancing the turn or overwriting it", async () => {
     ownedSessionWithLatestTurn("running");
-    mockPrisma.daemonSessionTurn.update.mockRejectedValue(notFound);
+    mockPrisma.daemonSessionTurn.update.mockRejectedValue(recordNotFound);
 
     const res = await advanceTurnForWake({
       companyUuid,
@@ -2968,18 +2967,18 @@ describe("advanceTurnForWake", () => {
             persistedBackendSessionId !== null &&
             persistedBackendSessionId !== data.backendSessionId
           ) {
-            throw notFound;
+            throw recordNotFound;
           }
           persistedBackendSessionId = data.backendSessionId;
           return where;
         }
         if (typeof data.status === "string") {
-          if (persistedStatus !== where.status) throw notFound;
+          if (persistedStatus !== where.status) throw recordNotFound;
           persistedStatus = data.status;
           persistedUsage = data.usage ?? persistedUsage;
           return where;
         }
-        throw notFound;
+        throw recordNotFound;
       },
     );
     mockPrisma.daemonSession.updateMany.mockResolvedValue({ count: 1 });

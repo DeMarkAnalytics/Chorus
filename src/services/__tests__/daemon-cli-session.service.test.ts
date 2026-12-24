@@ -1,5 +1,6 @@
 // cli-agent-session-sync — daemon-cli-session.service (register / heartbeat / release / bind).
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { recordNotFound } from "./record-not-found";
 
 const mockPrisma = vi.hoisted(() => {
   const client = {
@@ -38,8 +39,6 @@ import {
   releaseCliSession,
 } from "@/services/daemon-cli-session.service";
 
-// What Prisma throws when no row matches the `where` of an update.
-const notFound = Object.assign(new Error("No record was found for an update."), { code: "P2025" });
 const auth = { companyUuid: "company-1", actorUuid: "agent-1" };
 const fresh = () => new Date();
 
@@ -191,7 +190,7 @@ describe("heartbeatCliSession", () => {
   });
 
   it("writes no identity when the renewal matched nothing (released / stale holder)", async () => {
-    mockPrisma.daemonSession.update.mockRejectedValue(notFound);
+    mockPrisma.daemonSession.update.mockRejectedValue(recordNotFound);
     mockPrisma.daemonSession.findFirst.mockResolvedValueOnce({ uuid: "s" });
     await expect(heartbeatCliSession(auth, "s", { leaseHolder: "h", backendSessionId: "b-1" }))
       .rejects.toBeInstanceOf(CliLeaseConflictError);
@@ -202,7 +201,7 @@ describe("heartbeatCliSession", () => {
   });
 
   it("404 for an unknown/foreign session, 409 for a stale holder", async () => {
-    mockPrisma.daemonSession.update.mockRejectedValue(notFound);
+    mockPrisma.daemonSession.update.mockRejectedValue(recordNotFound);
     mockPrisma.daemonSession.findFirst.mockResolvedValueOnce(null);
     await expect(heartbeatCliSession(auth, "s", { leaseHolder: "h" })).rejects.toBeInstanceOf(CliSessionNotFoundError);
     mockPrisma.daemonSession.findFirst.mockResolvedValueOnce({ uuid: "s" });
@@ -251,7 +250,7 @@ describe("releaseCliSession", () => {
     expect(res).toMatchObject({ continuable: true, originBound: false, deliveredTurnUuids: [] });
     expect(mockPrisma.daemonSession.update.mock.calls[0][0].data).toEqual({ cliLeaseHolder: null, cliLeaseExpiresAt: null });
 
-    mockPrisma.daemonSession.update.mockRejectedValue(notFound);
+    mockPrisma.daemonSession.update.mockRejectedValue(recordNotFound);
     mockPrisma.daemonSession.findFirst.mockResolvedValueOnce(null);
     await expect(releaseCliSession(auth, "s", { leaseHolder: "h", continuable: true })).rejects.toBeInstanceOf(CliSessionNotFoundError);
     mockPrisma.daemonSession.findFirst.mockResolvedValueOnce({ uuid: "s" });
@@ -315,7 +314,7 @@ describe("releaseCliSession — authoritative final backendSessionId", () => {
   });
 
   it("a non-holder release cannot overwrite (409, no turn write)", async () => {
-    mockPrisma.daemonSession.update.mockRejectedValueOnce(notFound);
+    mockPrisma.daemonSession.update.mockRejectedValueOnce(recordNotFound);
     mockPrisma.daemonSession.findFirst.mockResolvedValueOnce({ uuid: "s" });
     await expect(releaseCliSession(auth, "s", { leaseHolder: "stale", continuable: true, backendSessionId: "conv-X" }))
       .rejects.toBeInstanceOf(CliLeaseConflictError);
@@ -341,7 +340,7 @@ describe("bindUnboundCliSessionsForConnection (D5)", () => {
       { uuid: "s1", cliCwd: "/repo" }, { uuid: "s2", cliCwd: "/unserved" }, { uuid: "s3", cliCwd: "/repo" },
     ]);
     mockPrisma.daemonConnection.findMany.mockResolvedValue([{ uuid: "conn-1", cwd: "/repo", lastSeenAt: fresh() }]);
-    mockPrisma.daemonSession.update.mockResolvedValueOnce({ uuid: "row" }).mockRejectedValueOnce(notFound);
+    mockPrisma.daemonSession.update.mockResolvedValueOnce({ uuid: "row" }).mockRejectedValueOnce(recordNotFound);
     expect(await bindUnboundCliSessionsForConnection("company-1", "conn-1")).toBe(1);
     expect(mockPrisma.daemonSession.findMany.mock.calls[0][0].where).toEqual({
       companyUuid: "company-1", agentUuid: "agent-1", originConnectionUuid: null, cliHost: "box", cliCwd: { not: null },

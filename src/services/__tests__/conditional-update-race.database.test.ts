@@ -91,7 +91,6 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
     await Promise.race([written.promise, rival]);
   }
 
-  const fulfilled = (results: PromiseSettledResult<unknown>[]) => results.filter((r) => r.status === "fulfilled");
   const errors = (results: PromiseSettledResult<unknown>[]) => results.flatMap((r) => r.status === "rejected" ? [r.reason] : []);
   const values = <T,>(results: PromiseSettledResult<T>[]) => results.map((r) => { if (r.status === "rejected") throw r.reason; return r.value; });
   const actions = async (targetUuid: string) =>
@@ -306,7 +305,7 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
     // One connection cannot make both read before either writes, so there the second save simply follows.
     const results = await together("ExternalProviderConfig", "slack", saves, "provider");
     if (overlaps) expect(errors(results)).toMatchObject([{ status: 409 }]);
-    expect(fulfilled(results).length).toBeGreaterThan(0);
+    expect(results).toContainEqual(expect.objectContaining({ status: "fulfilled" }));
     expect((await db.externalProviderConfig.findUniqueOrThrow({ where: { provider: "slack" } })).values).toMatchObject({ watchdogErrorStorm: 7 });
     await db.externalProviderConfig.delete({ where: { provider: "slack" } });
   });

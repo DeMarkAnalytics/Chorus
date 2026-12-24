@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { recordNotFound } from "./record-not-found";
 
 // ===== Mocks (hoisted so vi.mock factories can reference them) =====
 
@@ -1282,7 +1283,7 @@ describe("round closing and legacy statuses", () => {
     mockPrisma.question.findMany.mockResolvedValue(answered);
     mockPrisma.questionRound.update
       .mockResolvedValueOnce({}) // the answers lock the open round
-      .mockRejectedValueOnce(Object.assign(new Error("No record was found for an update."), { code: "P2025" }));
+      .mockRejectedValueOnce(recordNotFound);
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
     mockPrisma.questionRound.findUnique.mockResolvedValue(makeRound({ status: "resolved", questions: answered }));
     mockPrisma.idea.updateMany.mockClear();

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { recordNotFound } from "./record-not-found";
 
 const mockTx = vi.hoisted(() => ({
   agentInstance: { findMany: vi.fn() },
@@ -20,8 +21,6 @@ vi.mock("@/services/activity.service", () => ({
 
 import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
 
-// What Prisma throws when no row matches the `where` of an update.
-const notFound = Object.assign(new Error("No record was found for an update."), { code: "P2025" });
 const companyUuid = "company-1";
 const agentUuid = "agent-1";
 const actorUuid = "user-1";
@@ -326,11 +325,11 @@ describe("releaseAgentAssignments", () => {
       { uuid: "i-stolen", projectUuid: "p1", status: "elaborating" },
     ]);
     mockTx.task.update.mockImplementation(async (args: { where: { uuid: string } }) => {
-      if (args.where.uuid === "t-stolen") throw notFound;
+      if (args.where.uuid === "t-stolen") throw recordNotFound;
       return args.where;
     });
     mockTx.idea.update.mockImplementation(async (args: { where: { uuid: string } }) => {
-      if (args.where.uuid === "i-stolen") throw notFound;
+      if (args.where.uuid === "i-stolen") throw recordNotFound;
       return args.where;
     });
 

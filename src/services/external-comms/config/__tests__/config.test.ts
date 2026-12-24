@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { recordNotFound } from "../../../__tests__/record-not-found";
 import { createTranslator } from "next-intl";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +47,7 @@ vi.mock("@/lib/prisma", () => {
       },
       update: async ({ where, data }: { where: { provider: string; updatedAt: Date }; data: Record<string, unknown> }) => {
         const row = mocks.rows.get(where.provider);
-        if (!row || +(row.updatedAt as Date) !== +where.updatedAt) throw Object.assign(new Error("No record was found for an update."), { code: "P2025" });
+        if (!row || +(row.updatedAt as Date) !== +where.updatedAt) throw recordNotFound;
         mocks.rows.set(where.provider, { ...row, ...data, updatedAt: new Date(+(row.updatedAt as Date) + 1) });
         return { provider: where.provider };
       },
@@ -370,7 +371,7 @@ describe("hot reload", () => {
     // Another instance saved between our read and write.
     const { prisma } = await import("@/lib/prisma");
     const original = prisma.externalProviderConfig.update;
-    prisma.externalProviderConfig.update = (async () => { throw Object.assign(new Error("No record was found for an update."), { code: "P2025" }); }) as never;
+    prisma.externalProviderConfig.update = (async () => { throw recordNotFound; }) as never;
     try {
       const res = await put({ watchdogErrorStorm: 9 });
       expect(res.status).toBe(409);
