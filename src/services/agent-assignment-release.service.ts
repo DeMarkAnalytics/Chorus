@@ -6,7 +6,8 @@
 //
 // Runs inside the caller's transaction so the release and the agent delete
 // commit (or roll back) together. Finished work (to_verify/done/closed tasks,
-// ideas whose derived status is done) keeps its assignee for history.
+// ideas whose derived status was done when the release began) keeps its
+// assignee for history.
 
 import { didUpdate } from "@/lib/conditional-update";
 import type { prisma } from "@/lib/prisma";
