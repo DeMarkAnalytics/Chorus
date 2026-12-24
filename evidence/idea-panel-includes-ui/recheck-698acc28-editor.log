@@ -1,0 +1,37 @@
+
+== light: dark class = false
+checklist before: ["Idea \"Export wizard for monthly reports\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea."]
+"No design needed" button before: 0
+card radios: ["Not set=true","Yes=false","No=false"]
+card: {"backgroundColor":"rgb(250, 248, 245)","borderTopColor":"rgb(239, 235, 227)","borderRadius":"8px","paddingTop":"12px","paddingLeft":"14px","marginBottom":"20px"} {"x":985,"y":113,"width":431,"height":103.75}
+selected Not set: {"backgroundColor":"rgb(230, 228, 224)","color":"rgb(43, 43, 43)"}
+after Yes -> window marker: still here | document requests since: 0 | checklist requests since: 1
+checklist after: ["Idea \"Export wizard for monthly reports\" includes UI, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count."]
+"No design needed" button after: 1
+stored: {"includesUi":true,"includesUiSetByType":"user","title":"Export wizard for monthly reports"}
+idea activities before: 0 after: []
+selected Yes: {"backgroundColor":"rgb(196, 123, 84)","color":"rgb(255, 255, 255)"}
+other idea radios: ["Not set=false","Yes=false","No=true"] | [
+  "Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No.",
+  'Set by an agent. You can change it.'
+]
+waiver activities: [{"action":"design_waived","value":{"reason":"Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved."}},{"action":"design_waiver_removed","value":null},{"action":"design_waived","value":{"reason":"Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved."}},{"action":"design_waiver_removed","value":null}]
+console errors: []
+
+== dark: dark class = true
+checklist before: ["Idea \"Export wizard for monthly reports\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea."]
+"No design needed" button before: 0
+card radios: ["Not set=true","Yes=false","No=false"]
+card: {"backgroundColor":"rgb(33, 30, 28)","borderTopColor":"rgb(42, 42, 46)","borderRadius":"8px","paddingTop":"12px","paddingLeft":"14px","marginBottom":"20px"} {"x":985,"y":113,"width":431,"height":103.75}
+selected Not set: {"backgroundColor":"rgb(68, 63, 59)","color":"rgb(239, 235, 231)"}
+after Yes -> window marker: still here | document requests since: 0 | checklist requests since: 1
+checklist after: ["Idea \"Export wizard for monthly reports\" includes UI, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count."]
+"No design needed" button after: 1
+stored: {"includesUi":true,"includesUiSetByType":"user","title":"Export wizard for monthly reports"}
+idea activities before: 0 after: []
+selected Yes: {"backgroundColor":"rgb(191, 111, 64)","color":"rgb(255, 255, 255)"}
+other idea radios: ["Not set=false","Yes=false","No=true"] | [
+  "Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No.",
+  'Set by an agent. You can change it.'
+]
+console errors: []

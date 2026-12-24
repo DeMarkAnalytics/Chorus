@@ -8,7 +8,7 @@ const pg = (await import(`${WT}/node_modules/.pnpm/pg@8.18.0/node_modules/pg/lib
 const { chromium } = pw;
 const base = "http://localhost:8767";
 const dir = "/home/dev/design-gen/iui";
-const out = `${dir}/out`; mkdirSync(out, { recursive: true });
+const out = process.env.OUT_DIR ?? `${dir}/out`; mkdirSync(out, { recursive: true });
 const phase = process.argv[2];
 const db = new pg.Client({ connectionString: process.env.SHOTS_DB }); await db.connect();
 const q = async (text, params = []) => (await db.query(text, params)).rows;
@@ -274,6 +274,81 @@ if (phase === "login") {
     log("  sideways scroll:", await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), "| console errors:", JSON.stringify(errors));
     await page.screenshot({ path: `${out}/${name}.png` });
     await ctx.close();
+  }
+} else if (phase === "crossproject") {
+  // An input idea that lives in another project: the card follows the rights of the idea's own project.
+  const api = await pw.request.newContext({ baseURL: base, storageState: `${dir}/state.json`, extraHTTPHeaders: { Origin: base } });
+  const res = await api.post("/api/projects", { data: { name: "Finance", description: "Audit and retention" } });
+  const body = await res.json();
+  if (!res.ok()) throw new Error(`create project: ${res.status()} ${JSON.stringify(body)}`);
+  const otherProject = body.data.uuid ?? body.data.project?.uuid;
+  await api.dispose();
+  const other = randomUUID();
+  await q(`INSERT INTO "User" (uuid, "companyUuid", "oidcSub", email, name) VALUES ($1,$2,$3,'owner@example.test','Project owner')`, [other, seed.companyUuid, `local-check-${other}`]);
+  const role = async (project) => (await q(`SELECT role FROM "ProjectMember" WHERE "projectUuid"=$1 AND "userUuid"=$2`, [project, seed.userUuid]))[0]?.role;
+  const ownRole = await role(seed.projectUuid);
+  if (!ownRole || !(await role(otherProject))) throw new Error("expected the signed-in person to be a member of both projects");
+  // One of the two projects is private with the signed-in person as a viewer and another person as its admin.
+  const viewerOf = async (project) => {
+    await q(`UPDATE "Project" SET visibility='private' WHERE uuid=$1`, [project]);
+    await q(`UPDATE "ProjectMember" SET role='viewer' WHERE "projectUuid"=$1 AND "userUuid"=$2`, [project, seed.userUuid]);
+    await q(`INSERT INTO "ProjectMember" (uuid, "companyUuid", "projectUuid", "userUuid", role, "updatedAt") VALUES ($1,$2,$3,$4,'admin', now())`, [randomUUID(), seed.companyUuid, project, other]);
+  };
+  const adminOf = async (project) => {
+    await q(`DELETE FROM "ProjectMember" WHERE "projectUuid"=$1 AND "userUuid"=$2`, [project, other]);
+    await q(`UPDATE "ProjectMember" SET role='admin' WHERE "projectUuid"=$1 AND "userUuid"=$2`, [project, seed.userUuid]);
+    await q(`UPDATE "Project" SET visibility='public' WHERE uuid=$1`, [project]);
+  };
+  const radios = async (page, title) => {
+    await openIdea(page, title);
+    await card(page).waitFor();
+    const found = { radios: await card(page).getByRole("radio").count(), text: await card(page).locator("span, p").allTextContents() };
+    return found;
+  };
+  const close = async (page) => { await page.locator("div.fixed.inset-0.z-40").click({ position: { x: 20, y: 400 } }); await card(page).waitFor({ state: "detached" }); };
+  try {
+    await q('UPDATE "Idea" SET "projectUuid"=$2 WHERE uuid=$1', [seed.otherIdeaUuid, otherProject]);
+    await resetMark(seed.ideaUuid);
+    await resetMark(seed.otherIdeaUuid, false, "agent");
+
+    // 1. Editor of the proposal's project, viewer of the idea's project.
+    await viewerOf(otherProject);
+    {
+      const { ctx, page, errors } = await open("light");
+      await openProposal(page);
+      log("editor here, viewer there | idea in this project:", JSON.stringify(await radios(page, seed.ideaTitle)));
+      await close(page);
+      log("editor here, viewer there | idea in the other project:", JSON.stringify(await radios(page, seed.otherIdeaTitle)));
+      await page.mouse.move(5, 5);
+      await page.screenshot({ path: `${out}/7-other-project-readonly-light.png` });
+      log("console errors:", JSON.stringify(errors));
+      await ctx.close();
+    }
+    await adminOf(otherProject);
+
+    // 2. Viewer of the proposal's project, editor of the idea's project.
+    await viewerOf(seed.projectUuid);
+    {
+      const { ctx, page, errors } = await open("light");
+      await openProposal(page);
+      log("viewer here, editor there | idea in this project:", JSON.stringify(await radios(page, seed.ideaTitle)));
+      await close(page);
+      log("viewer here, editor there | idea in the other project:", JSON.stringify(await radios(page, seed.otherIdeaTitle)));
+      await card(page).getByRole("radio", { name: "Yes" }).click();
+      await card(page).getByText("Set by a person. Agents can't change it.").waitFor({ timeout: 20000 });
+      await page.waitForTimeout(1200);
+      log("stored for the idea in the other project:", JSON.stringify(await mark(seed.otherIdeaUuid)));
+      log("console errors:", JSON.stringify(errors));
+      await ctx.close();
+    }
+  } finally {
+    await adminOf(seed.projectUuid);
+    await q(`UPDATE "ProjectMember" SET role=$3 WHERE "projectUuid"=$1 AND "userUuid"=$2`, [seed.projectUuid, seed.userUuid, ownRole]);
+    await q('UPDATE "Idea" SET "projectUuid"=$2 WHERE uuid=$1', [seed.otherIdeaUuid, seed.projectUuid]);
+    await resetMark(seed.otherIdeaUuid, false, "agent");
+    await q(`DELETE FROM "ProjectMember" WHERE "projectUuid"=$1`, [otherProject]);
+    await q(`DELETE FROM "Project" WHERE uuid=$1`, [otherProject]);
+    await q(`DELETE FROM "User" WHERE uuid=$1`, [other]);
   }
 }
 await db.end();
