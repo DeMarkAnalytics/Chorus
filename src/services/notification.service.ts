@@ -795,7 +795,7 @@ const QUESTION_WAIT_ENTITY_TYPES = new Set(["task", "proposal", "document"]);
 
 /**
  * Batch-resolve `stillPending` for the wait-type notifications in `notifications`.
- * A fixed number of queries (one per source type), each scoped by companyUuid:
+ * A fixed number of queries, each scoped by companyUuid:
  *   proposal_submitted        → Proposal.status = pending
  *   task_submitted_for_verify → Task.status = to_verify
  *   elaboration_requested     → the Idea's latest QuestionRound is pending_answers

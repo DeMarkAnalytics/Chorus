@@ -404,7 +404,7 @@ function makePinnedTarget(
  *  1. mention pin (HARD, `soft:false`) — `trigger === "mentioned"`: a human typed an
  *     exact place in the mention markup, threaded onto the context
  *     (`ctx.pinnedHost`/`ctx.pinnedCwd`) by mention.service. No DB lookup: the registry
- *     match is on `(host, cwd)` directly.
+ *     match is on `(host, cwd)` directly. Skipped when `ctx.resumeOwnSession` is set.
  *  2. task override (HARD, `soft:false`) — the wake's TASK row is itself pinned
  *     (`assigneeType === "agent_instance"`) and that instance belongs to the wake's
  *     target agent (same-agent guard): resolve it to its place.
@@ -421,10 +421,11 @@ function makePinnedTarget(
  *     target agent (`ctx.recipientUuid`, the SAME-AGENT GUARD), inherit the idea's
  *     instance place. A child resource targeting a DIFFERENT agent than the idea's
  *     instance does NOT inherit — it resolves against its own agent (online-first).
+ *     With `ctx.resumeOwnSession` this reads the DIRECT idea instead of the root.
  *  4. else null → caller uses the unchanged online-first selection.
  *
- * Steps 2-3 apply to any non-mention wake whose entity is lineage-walkable (task /
- * document / proposal / idea). They are the mechanism behind both `task_assigned`
+ * Steps 2-3 apply to any non-mention wake, and to a mention with `ctx.resumeOwnSession`,
+ * whose entity is lineage-walkable (task / document / proposal / idea). They are the mechanism behind both `task_assigned`
  * inheritance and the `idea_claimed` / `elaboration_verified` idea-instance priority:
  * an idea-anchored wake reads the idea's own assignee (step 2.5), then falls back to
  * the lineage root (step 3).

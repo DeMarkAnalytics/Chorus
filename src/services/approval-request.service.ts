@@ -414,12 +414,14 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
       resumeOwnSession: true,
       // One line each, so no field can add its own "Answer:" line. The answerer's note comes last.
       message: [
+        // The Hermes reply filter recognises an answer by this line (_REQUEST_ANSWER in approval.py).
         `${actorName} answered your approval request on ${request.targetType} "${title}".`,
         `Question: ${oneLine(request.question)}`,
         `Answer: ${oneLine(option.label)} (answer ID: ${oneLine(option.id)})`,
         `Request UUID: ${request.uuid}`,
         ...(request.reference ? [`Reference: ${oneLine(request.reference)}`] : []),
-        "This answer does not approve a deploy.",
+        // A busy agent's daemon shows only the newest of several mentions on one item.
+        `This answer does not approve a deploy. For other answers on this ${request.targetType}, use chorus_get_approval_requests.`,
         ...(answerNote ? [`Note: ${answerNote}`] : []),
       ].join("\n"),
       actorType: "user", actorUuid: actor.uuid, actorName,

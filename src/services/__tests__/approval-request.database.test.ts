@@ -448,7 +448,7 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       const [notification, ...rest] = await db.notification.findMany({ where: { companyUuid, recipientUuid: asker.actorUuid } });
       expect(rest).toEqual([]);
       expect(notification).toMatchObject({ action: "mentioned", actorType: "user", actorUuid: owner.actorUuid, entityType: "task", entityUuid: targets.task });
-      for (const part of ["Combine the two PRs?", "Combine (answer ID: combine)", "Olive Owner", "Note: go ahead", request.uuid, "Reference: gate-7", "does not approve a deploy"]) {
+      for (const part of ["Combine the two PRs?", "Combine (answer ID: combine)", "Olive Owner", "Note: go ahead", request.uuid, "Reference: gate-7", "does not approve a deploy", "other answers on this task, use chorus_get_approval_requests"]) {
         expect(notification.message).toContain(part);
       }
       const turns = await db.daemonSessionTurn.findMany({ where: { session: { companyUuid } } });
@@ -662,7 +662,8 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       const { message } = await db.notification.findFirstOrThrow({ where: { companyUuid, action: "mentioned" } });
       expect(message.split(/[\n\v\f\r\u0085\u2028\u2029]/).map((line) => line.split(":")[0])).toEqual([
         'Olive Owner answered your approval request on task "The task".',
-        "Question", "Answer", "Request UUID", "Reference", "This answer does not approve a deploy.",
+        "Question", "Answer", "Request UUID", "Reference",
+        "This answer does not approve a deploy. For other answers on this task, use chorus_get_approval_requests.",
       ]);
       expect(message).toContain(`\nRequest UUID: ${request.uuid}\n`);
     });
