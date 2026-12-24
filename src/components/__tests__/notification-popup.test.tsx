@@ -161,6 +161,20 @@ describe("NotificationPopup — report_created deep link", () => {
     expect(screen.queryByText(/notifications.types/)).toBeNull();
   });
 
+  it("shows wording for approval and question round notifications", async () => {
+    const notifications = [
+      { ...reportNotification(), uuid: "approval", entityType: "task", action: "approval_requested" },
+      { ...reportNotification(), uuid: "asked", entityType: "task", action: "questions_requested" },
+      { ...reportNotification(), uuid: "answered", entityType: "task", action: "questions_answered" },
+    ];
+    fixtureQueue.push({ notifications, unreadCount: 3 }, { notifications, unreadCount: 3 });
+    render(<NotificationPopup onClose={vi.fn()} />);
+    expect(await screen.findByText("Decision requested")).toBeTruthy();
+    expect(await screen.findByText("Questions requested")).toBeTruthy();
+    expect(await screen.findByText("Questions answered")).toBeTruthy();
+    expect(screen.queryByText(/notifications\.types/)).toBeNull();
+  });
+
   it("renders the English report_created label and navigates to the dashboard URL with panel=<ideaUuid>&tab=overview", async () => {
     primeFixtures();
     render(<NotificationPopup onClose={vi.fn()} />);

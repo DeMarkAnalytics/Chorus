@@ -7,7 +7,7 @@ import { requireProjectAccess } from "@/services/project-access.service";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import { credentialActorOf } from "./credential.service";
 import type { CredentialActor } from "./credential-cleanup";
-import { LINK_SELECT, loadLink, refOfLink, type LinkRow } from "./link-row";
+import { cleanTitle, LINK_SELECT, loadLink, refOfLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { getDesignProvider } from "./registry";
 import { callDesignProvider, DESIGN_RENDER_INTERACTIVE_TIMEOUT_MS, DESIGN_RENDER_PIN_TIMEOUT_MS } from "./provider-call";
@@ -129,10 +129,12 @@ function prepareArtifacts(artifacts: SnapshotArtifacts): Prepared {
 const LINK_REMOVED = "The design link was removed";
 
 // Inserts under the link's row lock; null when an unlink won the race (the snapshot would be an orphan).
-async function insertSnapshot<S extends Prisma.DesignSnapshotSelect>(link: LinkRow, data: Omit<Prisma.DesignSnapshotUncheckedCreateInput, "linkUuid">, select: S) {
+// `title` is the design's current name when the provider reports one; the link follows it.
+async function insertSnapshot<S extends Prisma.DesignSnapshotSelect>(link: LinkRow, data: Omit<Prisma.DesignSnapshotUncheckedCreateInput, "linkUuid">, select: S, title?: string | null) {
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<unknown[]>`SELECT "uuid" FROM "DesignLink" WHERE "uuid" = ${link.uuid} FOR UPDATE`;
     if (!locked.length) return null;
+    if (title && title !== link.title) await tx.designLink.update({ where: { uuid: link.uuid }, data: { title }, select: { uuid: true } });
     return tx.designSnapshot.create({ data: { linkUuid: link.uuid, ...data }, select });
   });
 }
@@ -171,7 +173,7 @@ async function saveCapture(
     trigger, pinned, createdByUuid: createdBy.actorUuid, ...prepared.data,
     sourceRevision: source?.revision ?? null,
     sourceSavedAt: savedAt instanceof Date && Number.isFinite(savedAt.getTime()) ? savedAt : null,
-  }, META_SELECT);
+  }, META_SELECT, cleanTitle(fetched.artifacts?.title));
   if (!row) return { ok: false, code: "not_found", message: LINK_REMOVED };
   return { ok: true, snapshot: toSnapshotDto(row) };
 }

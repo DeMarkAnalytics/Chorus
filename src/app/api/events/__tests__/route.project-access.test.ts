@@ -32,6 +32,7 @@ vi.mock("@/services/project-group-access.service", () => ({
 
 vi.mock("@/lib/auth", () => ({
   getAuthContext: (...args: unknown[]) => mockGetAuthContext(...args),
+  isAgent: (ctx: { type: string }) => ctx.type === "agent",
 }));
 
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus }));

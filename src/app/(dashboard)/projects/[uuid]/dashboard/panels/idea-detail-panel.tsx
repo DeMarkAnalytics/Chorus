@@ -532,8 +532,8 @@ function IdeaDetailPanelContent({
     }
     setActiveTab(tab);
     setVisitedTabs((prev) => new Set([...prev, tab]));
-    switchTab(tab); // Sync URL with auto-selected tab
-    // Intentionally omitting userHasSwitchedTab and switchTab — checked/used inside but shouldn't trigger re-runs
+    // A history write here can interrupt a page navigation while the panel loads.
+    // The user-switch flag is read here without making a manual switch rerun this effect.
   }, [idea?.uuid, desiredTab, visibleTabs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset user switch flag only when switching to a different idea

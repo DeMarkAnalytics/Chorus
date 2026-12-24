@@ -112,7 +112,7 @@ chorus_claim_task({ taskUuid: "<task-uuid>" })
 
 ### Step 3: Edit Details (if needed)
 
-Use `chorus_update_task` to refine the task after creation. Tasks always have AC (creation requires them), but **update them when your understanding changes during development**. Passing `acceptanceCriteriaItems` **replaces** the task's criteria with the provided non-empty set; omit the field to leave them unchanged (it cannot be used to clear AC).
+Use `chorus_update_task` to refine the task after creation. Passing `acceptanceCriteriaItems` replaces the list with the provided non-empty set. Once work starts, including in a call that starts it, agents without `task:admin` must keep every existing required criterion with the same text and required flag. You can add criteria as your understanding changes. Ask a person or an agent with `task:admin` to change an existing required criterion. Omit the field to keep the current list.
 
 ```
 chorus_update_task({

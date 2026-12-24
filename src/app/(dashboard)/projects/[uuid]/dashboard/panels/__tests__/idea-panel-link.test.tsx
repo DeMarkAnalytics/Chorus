@@ -3,8 +3,9 @@
 // A same-tab link to the idea that is already open must open its panel fresh, as a link to any other idea does.
 
 import React from "react";
+import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({ getIdea: vi.fn(), updateIdea: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -28,9 +29,9 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions"
   verifyElaborationAction: vi.fn(),
 }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {}, useRealtimeEntityEvent: () => {} }));
-vi.mock("../elaboration-view", () => ({ ElaborationView: () => <input aria-label="state" /> }));
+vi.mock("../elaboration-view", () => ({ ElaborationView: () => <input aria-label="state" data-testid="elaboration" /> }));
 vi.mock("../proposal-view", () => ({ ProposalView: () => <div /> }));
-vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <input aria-label="state" /> }));
+vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <input aria-label="state" data-testid="overview" /> }));
 vi.mock("../reports-list", () => ({ ReportsList: () => <div /> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
 vi.mock("../task-list-view", () => ({ TaskListView: () => <div /> }));
@@ -104,7 +105,45 @@ const hold = async () => fireEvent.change((await screen.findAllByLabelText("stat
 const click = () => fireEvent.click(screen.getByText("go"));
 
 beforeEach(() => { vi.clearAllMocks(); mocks.getIdea.mockResolvedValue(ideaResponse()); go(address("&tab=overview")); });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("initial panel tab", () => {
+  it("opens the idea stage's default without replacing history during a page change", async () => {
+    go(address(""));
+    const destination = `/projects/${PROJECT}/tasks`;
+    let finishLoading!: (value: ReturnType<typeof ideaResponse>) => void;
+    mocks.getIdea.mockReturnValue(new Promise((resolve) => { finishLoading = resolve; }));
+    render(page(destination));
+    await waitFor(() => expect(mocks.getIdea).toHaveBeenCalledWith(IDEA));
+
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    click();
+    expect(linkPush).toHaveBeenCalledExactlyOnceWith(destination);
+    await act(async () => { finishLoading(ideaResponse({ badgeHint: "open" })); });
+
+    expect(screen.getByTestId("elaboration")).toBeVisible();
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  it("uses an explicit tab over the stage default and persists a manual selection", async () => {
+    mocks.getIdea.mockResolvedValue(ideaResponse({ badgeHint: "open" }));
+    const explicit = address("&tab=overview");
+    go(explicit);
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    render(page());
+
+    expect(await screen.findByTestId("overview")).toBeVisible();
+    expect(tab()).toBe("overview");
+    expect(replaceState).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Elaboration" }));
+    expect(screen.getByTestId("elaboration")).toBeVisible();
+    expect(tab()).toBe("elaboration");
+  });
+});
 
 describe("a link to the idea that is already open", () => {
   it.each([["without a tab", ""], ["with another tab", "&tab=elaboration"], ["with the same address", "&tab=overview"]])("starts the panel fresh %s", async (_name, query) => {
@@ -115,7 +154,8 @@ describe("a link to the idea that is already open", () => {
     go(address(query));
     view.rerender(page(address(query)));
     await waitFor(async () => expect(await state()).toBe(""));
-    await waitFor(() => expect(tab()).toBe(query === "&tab=elaboration" ? "elaboration" : "overview"));
+    expect(tab()).toBe(new URLSearchParams(query).get("tab"));
+    expect(screen.getByTestId(query === "&tab=elaboration" ? "elaboration" : "overview")).toBeVisible();
   });
 
   it("asks first when text would be lost, also for the same address, and Stay keeps the panel", async () => {

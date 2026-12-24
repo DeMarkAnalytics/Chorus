@@ -160,7 +160,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
     <li className="space-y-2" data-testid="design-link">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-foreground" title={title}>{title}</p>
+          <p className="text-sm font-medium wrap-anywhere text-foreground">{title}</p>
           <p className="text-xs text-muted-foreground">{providerName} · {link.kind}</p>
         </div>
         {pinned && (

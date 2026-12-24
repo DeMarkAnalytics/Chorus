@@ -59,7 +59,7 @@ export interface NotificationCreateParams {
   // are transport-only into the wake-turn chokepoint, which resolves them to a live
   // connection at wake time. A `task_assigned` / `idea_claimed` wake instead reads
   // its pin from the assignment itself: an `agent_instance` assignee resolves to its
-  // AgentInstance, with the root idea's instance inherited for same-agent lineage
+  // AgentInstance, with the instance of the root idea or its own idea inherited for the same agent
   // (notification-turn.ts resolvePinnedTarget), so it does not need these fields.
   // Both undefined/null → no pin (online-first, exactly as before).
   // `pinnedHost` "" = unknown-host instance; `pinnedCwd` null = unknown-path instance.
