@@ -29,9 +29,9 @@ export class DesignGateError extends ApiError {
   }
 }
 
-/** True when the design check is one of the reasons for a refusal. */
-export function hasDesignGateError(issues: ValidationIssue[]): boolean {
-  return issues.some(({ id, level }) => level === "error" && (id === "E-UI-MARK" || id.startsWith("E-DESIGN-")));
+/** The errors of a checklist that come from the design check. */
+export function designGateErrors(issues: ValidationIssue[]): ValidationIssue[] {
+  return issues.filter(({ id, level }) => level === "error" && (id === "E-UI-MARK" || id.startsWith("E-DESIGN-")));
 }
 
 export function validationFailureMessage(issues: ValidationIssue[]): string {

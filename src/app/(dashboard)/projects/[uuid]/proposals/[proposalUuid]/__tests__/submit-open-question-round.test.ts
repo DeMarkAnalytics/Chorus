@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
-const mockSubmit = vi.hoisted(() => vi.fn());
+const { mockSubmit, mockInputsAccess } = vi.hoisted(() => ({ mockSubmit: vi.fn(), mockInputsAccess: vi.fn() }));
 
 vi.mock("next-intl/server", async () => {
   const { createTranslator } = await import("next-intl");
@@ -15,7 +15,7 @@ vi.mock("@/lib/auth-server", () => ({
 }));
 vi.mock("@/lib/project-access-action", () => ({
   denyUnlessEntityAccess: vi.fn(async () => null),
-  denyUnlessProposalInputsAccess: vi.fn(async () => null),
+  denyUnlessProposalInputsAccess: mockInputsAccess,
 }));
 vi.mock("@/services/proposal.service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/proposal.service")>()),
@@ -27,7 +27,7 @@ import { ProposalValidationError } from "@/services/proposal.service";
 import { submitProposalAction } from "../actions";
 
 describe("submitProposalAction with an open question round", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.resetAllMocks(); mockInputsAccess.mockResolvedValue(null); });
 
   it("shows the OPEN_QUESTION_ROUND message", async () => {
     const blocked = new OpenQuestionRoundError("round-1", "proposal", "pr", 1);
@@ -42,10 +42,10 @@ describe("submitProposalAction with an open question round", () => {
 });
 
 describe("submitProposalAction refused by the checklist", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.resetAllMocks(); mockInputsAccess.mockResolvedValue(null); });
   const elaboration = { id: "E5", level: "error" as const, message: "open", field: "Exports" };
 
-  it("names every error when the design check is one of them, and leaves the warnings out", async () => {
+  it("names the design errors only; the checklist shows the rest", async () => {
     mockSubmit.mockRejectedValue(new ProposalValidationError([
       elaboration,
       { id: "E-UI-MARK", level: "error", message: "mark", field: "Exports" },
@@ -55,11 +55,19 @@ describe("submitProposalAction refused by the checklist", () => {
     expect(await submitProposalAction("pr")).toEqual({
       success: false,
       error: [
-        'Idea "Exports" has unresolved elaboration',
         'Idea "Exports" doesn\'t say whether it includes UI. Set "Includes UI" on the idea.',
         'Frame "Cart" has no captured image yet. Refresh it under Designs.',
       ].join(" · "),
     });
+  });
+
+  it("names no idea that was hidden from the person during the submit", async () => {
+    const hidden = { success: false, error: "Idea not found" };
+    mockInputsAccess.mockResolvedValueOnce(null).mockResolvedValueOnce(hidden);
+    mockSubmit.mockRejectedValue(new ProposalValidationError([{ id: "E-UI-MARK", level: "error", message: "mark", field: "Exports" }]));
+    expect(await submitProposalAction("pr")).toEqual(hidden);
+    // A second auth object: access is cached per object.
+    expect(mockInputsAccess.mock.calls[1][0]).not.toBe(mockInputsAccess.mock.calls[0][0]);
   });
 
   it("keeps the generic message when no design error is among them", async () => {

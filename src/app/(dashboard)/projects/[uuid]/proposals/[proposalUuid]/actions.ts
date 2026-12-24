@@ -26,11 +26,11 @@ import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProposalInputsAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
-import { DesignGateError, hasDesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { DesignGateError, designGateErrors, readableRefusal } from "@/services/design-plugins/design-gate.service";
 
 async function errorTexts(issues: ValidationIssue[]): Promise<string> {
   const t = await getTranslations("proposalValidation");
-  return issues.filter((issue) => issue.level === "error").map((issue) => t(issue.id, { title: issue.field ?? "", ...issue.params })).join(" · ");
+  return issues.map((issue) => t(issue.id, { title: issue.field ?? "", ...issue.params })).join(" · ");
 }
 
 export async function approveProposalAction(proposalUuid: string, reviewNote?: string) {
@@ -113,8 +113,10 @@ export async function submitProposalAction(proposalUuid: string) {
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
-    if (error instanceof ProposalValidationError && hasDesignGateError(error.issues)) {
-      return { success: false, error: await errorTexts(error.issues) };
+    const designErrors = error instanceof ProposalValidationError ? designGateErrors(error.issues) : [];
+    if (designErrors.length) {
+      // The texts name input ideas. Project access is cached per auth object, so the copy reads it again.
+      return (await denyUnlessProposalInputsAccess({ ...auth }, proposalUuid)) ?? { success: false, error: await errorTexts(designErrors) };
     }
     logger.error({ err: error }, "Failed to submit proposal");
     return { success: false, error: "Failed to submit proposal" };
