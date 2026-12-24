@@ -14,10 +14,11 @@ export const workspaceScopeSchema = z.discriminatedUnion("kind", [
 
 export type WorkspaceScope = z.infer<typeof workspaceScopeSchema>;
 
-type ScopeProject = { uuid: string; name: string };
+/** A group or project as the scope dropdown names it. */
+export type ScopeEntry = { uuid: string; name: string };
 
 /** The projects a viewer can see, by group. */
-export interface WorkspaceScopeProjects<P extends ScopeProject = ScopeProject> {
+export interface WorkspaceScopeProjects<P extends ScopeEntry = ScopeEntry> {
   groups: { uuid: string; name: string; projects: P[] }[];
   ungrouped: P[];
 }
@@ -26,7 +27,7 @@ export interface WorkspaceScopeProjects<P extends ScopeProject = ScopeProject> {
  * What the scope dropdown is built from: every visible project, marked `active` when an online agent has a task
  * in progress there. The dropdown lists the active ones; the rest name a viewed scope and route a group's events.
  */
-export type WorkspaceScopeOptions = WorkspaceScopeProjects<ScopeProject & { active: boolean }>;
+export type WorkspaceScopeOptions = WorkspaceScopeProjects<ScopeEntry & { active: boolean }>;
 
 /** The scope with unknown keys stripped, or null when `value` is not a scope. */
 export function parseWorkspaceScope(value: unknown): WorkspaceScope | null {

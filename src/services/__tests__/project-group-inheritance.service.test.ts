@@ -37,6 +37,7 @@ const mockPrisma = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
+import { implicitGroupAdmin, implicitProjectAdmin } from "@/services/project-group-implicit-admin.service";
 import {
   accessibleProjectUuids,
   accessibleProjectWhere,
@@ -645,7 +646,8 @@ describe("third-party inherited access", () => {
 
 describe("private members of many projects in one batch", () => {
   const FIRST = uuid(34);
-  const [GROUPED, NO_GROUP_ADMIN, UNGROUPED, UNGROUPED_ADMIN, ORPHANED, PUBLIC, FOREIGN] = [21, 22, 23, 24, 25, 26, 27].map(uuid);
+  const [GROUPED, NO_GROUP_ADMIN, UNGROUPED, UNGROUPED_ADMIN, ORPHANED, PUBLIC, FOREIGN, ORPHANED_ADMIN] =
+    [21, 22, 23, 24, 25, 26, 27, 28].map(uuid);
   const GONE_GROUP = uuid(12);
 
   beforeEach(() => {
@@ -659,11 +661,13 @@ describe("private members of many projects in one batch", () => {
       projectRow({ id: 6, uuid: ORPHANED, groupUuid: GONE_GROUP }),
       projectRow({ id: 7, uuid: PUBLIC, visibility: "public" }),
       projectRow({ id: 8, uuid: FOREIGN, companyUuid: OTHER_COMPANY }),
+      projectRow({ id: 9, uuid: ORPHANED_ADMIN, groupUuid: GONE_GROUP }),
     ];
     db.locals = [
       localRow("viewer", { projectUuid: GROUPED, userUuid: DIRECT_USER }),
       localRow("editor", { projectUuid: NO_GROUP_ADMIN, userUuid: DIRECT_USER }),
       localRow("admin", { projectUuid: UNGROUPED_ADMIN, userUuid: USER }),
+      localRow("admin", { projectUuid: ORPHANED_ADMIN, userUuid: USER }),
       // An admin of the project itself does not stand in for the admin its live group lacks.
       localRow("admin", { projectUuid: NO_GROUP_ADMIN, userUuid: OUTSIDER }),
     ];
@@ -676,7 +680,7 @@ describe("private members of many projects in one batch", () => {
     ];
   });
 
-  const all = [GROUPED, NO_GROUP_ADMIN, UNGROUPED, UNGROUPED_ADMIN, ORPHANED, PUBLIC, FOREIGN, uuid(99)];
+  const all = [GROUPED, NO_GROUP_ADMIN, UNGROUPED, UNGROUPED_ADMIN, ORPHANED, ORPHANED_ADMIN, PUBLIC, FOREIGN, uuid(99)];
   const queries = () => [
     mockPrisma.project.findMany, mockPrisma.projectMember.findMany, mockPrisma.projectGroupMember.findMany,
     mockPrisma.projectGroup.findMany, mockPrisma.user.findFirst, mockPrisma.project.findFirst,
@@ -695,6 +699,8 @@ describe("private members of many projects in one batch", () => {
       [UNGROUPED_ADMIN]: [USER],
       // A group that no longer exists still lends its member rows, and the project falls back like an ungrouped one.
       [ORPHANED]: [INHERITED_USER, FIRST],
+      // Its own admin is enough once the group is gone.
+      [ORPHANED_ADMIN]: [USER, INHERITED_USER],
     });
   });
 
@@ -705,10 +711,21 @@ describe("private members of many projects in one batch", () => {
     expect((await privateProjectMembers(COMPANY, [])).size).toBe(0);
   });
 
-  it("agrees with the single-project lookup for every project", async () => {
+  it("gives each project the same members in a batch as when it is asked for alone", async () => {
     const members = await privateProjectMembers(COMPANY, all);
     for (const projectUuid of all) {
       expect(await privateProjectMemberUuids(COMPANY, projectUuid)).toEqual(members.get(projectUuid) ?? null);
+    }
+  });
+
+  it("adds the automatic admin exactly where the single-project fallbacks name one", async () => {
+    const members = await privateProjectMembers(COMPANY, all);
+    expect(members.size).toBe(6);
+    for (const [projectUuid, users] of members) {
+      const { groupUuid } = db.projects.find((project) => project.uuid === projectUuid)!;
+      const fallback = await implicitProjectAdmin(COMPANY, projectUuid)
+        ?? (groupUuid ? await implicitGroupAdmin(COMPANY, groupUuid) : null);
+      expect([projectUuid, users.includes(FIRST)]).toEqual([projectUuid, fallback === FIRST]);
     }
   });
 

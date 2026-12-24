@@ -39,6 +39,12 @@ import {
 
 const now = new Date("2026-12-08T12:00:00Z");
 const company = "company-1";
+// What makes an agent online: a fresh session, an online daemon connection, or a CLI lease.
+const onlineAgents = [
+  { sessions: { some: { companyUuid: company, status: "active", lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } } } },
+  { daemonConnections: { some: { companyUuid: company, status: "online", lastSeenAt: { gte: new Date("2026-12-08T11:58:30Z") } } } },
+  { daemonSessions: { some: { companyUuid: company, cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } } },
+];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -239,11 +245,7 @@ describe("getWorkspaceAgents", () => {
       where: {
         companyUuid: company,
         ownerUuid: { in: ["owner-1"] },
-        OR: [
-          { sessions: { some: { companyUuid: company, status: "active", lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } } } },
-          { daemonConnections: { some: { companyUuid: company, status: "online", lastSeenAt: { gte: new Date("2026-12-08T11:58:30Z") } } } },
-          { daemonSessions: { some: { companyUuid: company, cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } } },
-        ],
+        OR: onlineAgents,
       },
     }));
     expect(mockPrisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({
@@ -384,11 +386,7 @@ describe("getActiveProjectUuids", () => {
     await active();
     expect(mockPrisma.agent.findMany.mock.calls[0][0].where).toEqual({
       companyUuid: company,
-      OR: [
-        { sessions: { some: { companyUuid: company, status: "active", lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } } } },
-        { daemonConnections: { some: { companyUuid: company, status: "online", lastSeenAt: { gte: new Date("2026-12-08T11:58:30Z") } } } },
-        { daemonSessions: { some: { companyUuid: company, cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } } },
-      ],
+      OR: onlineAgents,
     });
     const liveCheckin = {
       checkoutAt: null,

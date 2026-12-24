@@ -47,6 +47,7 @@ describe("workspace scope helpers", () => {
     expect(scopeName({ kind: "project", projectUuid: "zzz" }, options)).toBeUndefined();
     expect(scopeName({ kind: "project", projectUuid: "a" }, null)).toBeUndefined();
     expect(scopeName({ kind: "all" }, options)).toBeUndefined();
+    expect(scopeName(null, options)).toBeUndefined();
   });
 
   it("opens a project page's view on the project only while agents work there, and on it when there is no list", () => {
@@ -90,6 +91,8 @@ describe("workspace scope helpers", () => {
 
   it("derives the projects whose events matter, or null for every project", () => {
     expect(scopeProjects({ kind: "all" }, options)).toBeNull();
+    // No scope yet is not "every project": there is no roster for an event to refresh.
+    expect(scopeProjects(null, options)).toEqual(new Set());
     expect(scopeProjects({ kind: "project", projectUuid: "p" }, null)).toEqual(new Set(["p"]));
     // Idle projects count too: the first task started in one must refresh its group's scene.
     expect(scopeProjects({ kind: "group", groupUuid: "g1" }, options)).toEqual(new Set(["a", "b"]));

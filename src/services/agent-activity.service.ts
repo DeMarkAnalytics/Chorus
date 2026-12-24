@@ -110,13 +110,12 @@ export async function getActiveProjectUuids(
   projectUuids: string[],
   now: Date = new Date(),
 ): Promise<Set<string>> {
-  const active = new Set<string>();
-  if (projectUuids.length === 0) return active;
+  if (projectUuids.length === 0) return new Set();
   const online = await prisma.agent.findMany({
     where: { companyUuid, ...onlineAgentWhere(companyUuid, now) },
     select: { uuid: true, ownerUuid: true },
   });
-  if (online.length === 0) return active;
+  if (online.length === 0) return new Set();
   const holders = await taskHolders(companyUuid, online.map((agent) => agent.uuid), now);
   const tasks = await prisma.task.findMany({
     where: { companyUuid, projectUuid: { in: projectUuids }, status: "in_progress", OR: holders.where },
@@ -131,15 +130,14 @@ export async function getActiveProjectUuids(
   // One batch for every project with a worker, so the query count does not grow with the projects.
   const members = await privateProjectMembers(companyUuid, [...workers.keys()]);
   const ownerOf = new Map(online.map((agent) => [agent.uuid, agent.ownerUuid]));
-  for (const [projectUuid, agents] of workers) {
+  const ownedByOneOf = (users: string[]) => (agent: string) => {
+    const owner = ownerOf.get(agent);
+    return !!owner && users.includes(owner);
+  };
+  return new Set([...workers].flatMap(([projectUuid, agents]) => {
     const allowed = members.get(projectUuid);
-    const shown = (agent: string) => {
-      const owner = ownerOf.get(agent);
-      return !allowed || (!!owner && allowed.includes(owner));
-    };
-    if ([...agents].some(shown)) active.add(projectUuid);
-  }
-  return active;
+    return !allowed || [...agents].some(ownedByOneOf(allowed)) ? [projectUuid] : [];
+  }));
 }
 
 /** The scope dropdown's data for `auth`: every project it can see, marked active or not. */
@@ -255,8 +253,6 @@ async function gatherAgentActivities(
   if (agentUuids.length === 0) return result;
 
   const holders = await taskHolders(companyUuid, agentUuids, now);
-  const assignedToAgents = { OR: holders.assigned };
-  const agentOf = holders.agentOf;
   const project = projectUuids ? { projectUuid: { in: projectUuids } } : {};
   const inScope = projectUuids && new Set(projectUuids);
 
@@ -275,7 +271,7 @@ async function gatherAgentActivities(
       orderBy: { updatedAt: "desc" },
     }),
     prisma.idea.findMany({
-      where: { companyUuid, ...project, status: "elaborating", ...assignedToAgents },
+      where: { companyUuid, ...project, status: "elaborating", OR: holders.assigned },
       select: { uuid: true, projectUuid: true, title: true, assigneeType: true, assigneeUuid: true },
       orderBy: { updatedAt: "desc" },
     }),
@@ -330,7 +326,7 @@ async function gatherAgentActivities(
     }
   }
   for (const i of ideas) {
-    const agentUuid = agentOf(i);
+    const agentUuid = holders.agentOf(i);
     if (agentUuid) push(signalsFor(signals, agentUuid), "planning", { type: "idea", uuid: i.uuid, title: i.title, projectUuid: i.projectUuid });
   }
   for (const p of proposals) {

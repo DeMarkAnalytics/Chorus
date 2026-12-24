@@ -47,8 +47,23 @@ import { usePixelActivity } from "@/contexts/pixel-activity-context";
 
 const PIXEL_RECHECK_MS = 30_000;
 const EVENT_REFRESH_MS = 1_000;
-// An opening that has not settled on a scope yet has no roster for an event to refresh.
-const NO_PROJECTS: ReadonlySet<string> = new Set();
+// What the view shows: a scope, or the project that an opening still has to decide on.
+type Viewing = { scope: WorkspaceScope } | { deciding: string };
+
+// One kind of request (the roster, the list). Only its newest response counts, and `inFlight` lets a burst of events
+// wait for a running request instead of discarding its response.
+type Requests = { seq: number; inFlight: number };
+const STALE = Symbol("stale");
+
+/** The call's result, null when it failed, or STALE when a newer request of the same kind has started since. */
+async function newest<T>(requests: Requests, call: () => Promise<T>): Promise<T | null | typeof STALE> {
+  const seq = ++requests.seq;
+  requests.inFlight++;
+  const result = await call().catch(() => null).finally(() => {
+    requests.inFlight--;
+  });
+  return seq === requests.seq ? result : STALE;
+}
 
 // True while the browser is phone-size: the view then always fills it, whatever size is remembered.
 function usePhoneWindow(): boolean {
@@ -130,25 +145,23 @@ interface PixelCanvasWidgetProps {
 export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const t = useTranslations("pixelCanvas");
   const { open, setOpen } = usePixelActivity();
-  // The scope being viewed. Null while an opening from a project page waits for the list that decides it. Once set,
-  // only the person changes it: never a list refresh, and never the page changing behind the view.
-  const [viewed, setViewed] = useState<WorkspaceScope | null>(null);
-  // The project this opening started from, viewed only if the opening's own list marks it active.
-  const [openingProject, setOpeningProject] = useState<string | null>(null);
+  // An opening from a project page waits for the list that decides its scope; the project is viewed only if that
+  // list marks it active. Once a scope is set, only the person changes it: never a list refresh, and never the page
+  // changing behind the view.
+  const [viewing, setViewing] = useState<Viewing | null>(null);
   const [options, setOptions] = useState<WorkspaceScopeOptions | null>(null);
   // Every opening starts over, in the render that opens it so no earlier scope or list is ever shown.
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
-    const project = open && defaultScope.kind === "project" ? defaultScope.projectUuid : null;
     setWasOpen(open);
-    setOpeningProject(project);
-    setViewed(open && !project ? defaultScope : null);
+    setViewing(!open
+      ? null
+      : defaultScope.kind === "project" ? { deciding: defaultScope.projectUuid } : { scope: defaultScope });
     setOptions(null);
   }
+  // The scope being viewed, or null while closed or undecided.
+  const viewed = viewing && "scope" in viewing ? viewing.scope : null;
   const key = viewed && scopeKey(viewed);
-  // Stable per key, so a fresh object for the same scope does not resubscribe.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const scope = useMemo(() => viewed, [key]);
   const [placed, setPlaced] = useState<Selected[]>([]);
   // Every agent the last click landed on, or the one picked in the list.
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
@@ -158,12 +171,11 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // Home slots persist across fetches so agents do not hop between seats.
   const homesRef = useRef<Map<string, number>>(new Map());
   // Only the newest fetch may update homes, so a late response cannot reseat agents.
-  const fetchSeqRef = useRef(0);
+  const [rosterRequests] = useState<Requests>(() => ({ seq: 0, inFlight: 0 }));
   const shownScopeRef = useRef(key);
-  const scopeRef = useRef(scope);
-  scopeRef.current = scope;
+  const scopeRef = useRef(viewed);
+  scopeRef.current = viewed;
   const openRef = useRef(open);
-  const inFlightRef = useRef(0);
   const labels = useMemo(
     () => ({
       desks: t("zoneDesks"),
@@ -228,15 +240,10 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
       : t("agentCount", { count: total });
 
   const fetchAgents = useCallback(async () => {
-    const viewing = scopeRef.current;
-    if (!openRef.current || !viewing) return;
-    const seq = fetchSeqRef.current + 1;
-    fetchSeqRef.current = seq;
-    inFlightRef.current++;
-    const result = await getWorkspaceAgentsAction(viewing).catch(() => null).finally(() => {
-      inFlightRef.current--;
-    });
-    if (seq !== fetchSeqRef.current) return;
+    const scope = scopeRef.current;
+    if (!openRef.current || !scope) return;
+    const result = await newest(rosterRequests, () => getWorkspaceAgentsAction(scope));
+    if (result === STALE) return;
     if (!result?.success || !result.data) {
       if (result?.accessDenied) {
         setPlaced([]);
@@ -257,71 +264,56 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setPlaced(placeAgents(agents, homes));
     setSelectedKeys((prev) => prev.filter((key) => homes.has(key)));
     setOverflowCount(agents.length - homes.size);
-  }, []);
+  }, [rosterRequests]);
 
-  const resetView = useCallback(() => {
-    setRefreshFailed(false);
-    setPlaced([]);
-    setSelectedKeys([]);
-    setOverflowCount(0);
-  }, []);
-
-  // A scope switch discards the previous scope's seats and details.
+  // A scope switch discards the previous scope's seats and details. So does closing, which leaves no scope.
   useEffect(() => {
     if (shownScopeRef.current === key) return;
     shownScopeRef.current = key;
     homesRef.current = new Map();
-    resetView();
-  }, [key, resetView]);
+    setRefreshFailed(false);
+    setPlaced([]);
+    setSelectedKeys([]);
+    setOverflowCount(0);
+  }, [key]);
 
   // Fetch as soon as the scope is known. Heartbeat reports and expired sessions may
   // not emit project events, so keep a periodic refresh while visible.
   useEffect(() => {
     openRef.current = open;
-    if (!open) {
-      resetView();
-      return;
-    }
-    // Still deciding: nothing is fetched for the project unless the view opens on it.
-    if (key === null) return;
+    // Closed, or still deciding: nothing is fetched for the project unless the view opens on it.
+    if (!open || key === null) return;
     void fetchAgents();
     const id = setInterval(fetchAgents, PIXEL_RECHECK_MS);
     return () => {
       clearInterval(id);
-      fetchSeqRef.current++;
+      rosterRequests.seq++;
     };
-  }, [open, fetchAgents, key, resetView]);
+  }, [open, fetchAgents, key, rosterRequests]);
 
-  const openingProjectRef = useRef(openingProject);
-  openingProjectRef.current = openingProject;
   // A list, or null for a failed load. The first one of an opening from a project page also decides its scope, once:
   // the project if it is active or the list could not be loaded, otherwise all projects. A scope already picked wins.
   const applyList = useCallback((data: WorkspaceScopeOptions | null) => {
     // A failed refresh keeps the last list.
     if (data) setOptions(data);
-    const project = openingProjectRef.current;
-    if (project) setViewed((current) => current ?? openingScope(project, data));
+    setViewing((current) => (
+      current && "deciding" in current ? { scope: openingScope(current.deciding, data) } : current
+    ));
   }, []);
 
   // Only the newest list request counts, like the roster's.
-  const listSeqRef = useRef(0);
-  const listInFlightRef = useRef(0);
+  const [listRequests] = useState<Requests>(() => ({ seq: 0, inFlight: 0 }));
   // Entries must not move under the pointer: a list that arrives while the dropdown is open waits for it to close.
   const pickerOpenRef = useRef(false);
   const heldListRef = useRef<{ data: WorkspaceScopeOptions | null } | null>(null);
   const fetchList = useCallback(async () => {
     if (!openRef.current) return;
-    const seq = listSeqRef.current + 1;
-    listSeqRef.current = seq;
-    listInFlightRef.current++;
-    const result = await getWorkspaceScopeOptionsAction().catch(() => null).finally(() => {
-      listInFlightRef.current--;
-    });
-    if (seq !== listSeqRef.current) return;
+    const result = await newest(listRequests, getWorkspaceScopeOptionsAction);
+    if (result === STALE) return;
     const data = result?.success && result.data ? result.data : null;
     if (pickerOpenRef.current) heldListRef.current = { data: data ?? heldListRef.current?.data ?? null };
     else applyList(data);
-  }, [applyList]);
+  }, [applyList, listRequests]);
   const onPickerOpenChange = useCallback((pickerOpen: boolean) => {
     pickerOpenRef.current = pickerOpen;
     const held = heldListRef.current;
@@ -338,11 +330,11 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     const id = setInterval(fetchList, PIXEL_RECHECK_MS);
     return () => {
       clearInterval(id);
-      listSeqRef.current++;
+      listRequests.seq++;
       pickerOpenRef.current = false;
       heldListRef.current = null;
     };
-  }, [open, fetchList]);
+  }, [open, fetchList, listRequests]);
 
   // Live refresh rides the shell's company-wide stream (no EventSource of its own). The roster keeps only change
   // events from the scope's projects; the list follows every project, since work starting or stopping anywhere
@@ -353,24 +345,24 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // Read through a ref so an options reload does not resubscribe and drop a pending refresh. The full list is
   // used, not only the active projects: the first task started in a quiet project of a group must refresh the group.
   const projectsRef = useRef<ReadonlySet<string> | null>(null);
-  projectsRef.current = scope ? scopeProjects(scope, options) : NO_PROJECTS;
+  projectsRef.current = scopeProjects(viewed, options);
   useEffect(() => {
     if (!open || !subscribeEvents) return;
     // A fetch started while another is in flight would discard that one's response, so
     // under steady traffic wait for the running fetch instead of starving the view.
-    const coalesced = (fetch: () => unknown, inFlight: { current: number }) => {
+    const coalesced = (fetch: () => unknown, requests: Requests) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const schedule = () => {
         timer = setTimeout(() => {
-          if (inFlight.current > 0) return schedule();
+          if (requests.inFlight > 0) return schedule();
           timer = undefined;
           void fetch();
         }, EVENT_REFRESH_MS);
       };
       return { request: () => { if (!timer) schedule(); }, cancel: () => clearTimeout(timer) };
     };
-    const roster = coalesced(fetchAgents, inFlightRef);
-    const list = coalesced(fetchList, listInFlightRef);
+    const roster = coalesced(fetchAgents, rosterRequests);
+    const list = coalesced(fetchList, listRequests);
     const unsubscribe = subscribeEvents((event) => {
       if (!isEntityChangeEvent(event)) return;
       const projects = projectsRef.current;
@@ -383,7 +375,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
       roster.cancel();
       list.cancel();
     };
-  }, [open, subscribeEvents, fetchAgents, fetchList]);
+  }, [open, subscribeEvents, fetchAgents, fetchList, rosterRequests, listRequests]);
 
   // A reconnect may have dropped events, so read the roster and the list again.
   const seenGenerationRef = useRef(openGeneration);
@@ -396,14 +388,14 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
 
   // Missing while the list is loading, and when a reloaded list no longer holds the viewed scope (deleted, or access
   // lost): the dropdown then shows a plain entry for it instead of going blank.
-  const name = scope ? scopeName(scope, options) : undefined;
+  const name = scopeName(viewed, options);
   // Null while the opening is undecided: the window then shows no scope's name, rather than one it may not open on.
-  const title = !scope
+  const title = !viewed
     ? null
-    : scope.kind === "all"
+    : viewed.kind === "all"
       ? t("scopeAll")
-      : name ?? t(scope.kind === "group" ? "scopeGroupFallback" : "scopeProjectFallback");
-  const entries = useMemo(() => pickerEntries(options, scope), [options, scope]);
+      : name ?? t(viewed.kind === "group" ? "scopeGroupFallback" : "scopeProjectFallback");
+  const entries = useMemo(() => pickerEntries(options, viewed), [options, viewed]);
 
   // The shared dialog has no trigger of its own here, so on close it would leave focus on the page body.
   const returnFocusRef = useRef<HTMLElement[]>([]);
@@ -458,7 +450,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
             <div className="flex max-w-full flex-wrap items-center gap-2">
               <Select
                 value={key ?? ""}
-                onValueChange={(next) => setViewed(scopeFromKey(next))}
+                onValueChange={(next) => setViewing({ scope: scopeFromKey(next) })}
                 onOpenChange={onPickerOpenChange}
               >
                 <SelectTrigger aria-label={t("scope")} className="max-w-full" size="sm">

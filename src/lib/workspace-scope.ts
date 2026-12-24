@@ -1,9 +1,8 @@
 // Client-safe helpers for the workspace scope (the service itself is server-only).
 
-import type { WorkspaceScope, WorkspaceScopeOptions } from "@/services/workspace-scope.service";
+import type { ScopeEntry, WorkspaceScope, WorkspaceScopeOptions } from "@/services/workspace-scope.service";
 
 type ScopeProject = WorkspaceScopeOptions["ungrouped"][number];
-type ScopeEntry = { uuid: string; name: string };
 
 const ALL_SCOPE: WorkspaceScope = { kind: "all" };
 
@@ -65,15 +64,19 @@ export function pickerEntries(
   };
 }
 
-/** The group or project name, or undefined for `all` and while the option list is missing it. */
-export function scopeName(scope: WorkspaceScope, options: WorkspaceScopeOptions | null): string | undefined {
-  if (!options || scope.kind === "all") return undefined;
+/** The group or project name, or undefined for `all`, for no scope, and while the option list is missing it. */
+export function scopeName(scope: WorkspaceScope | null, options: WorkspaceScopeOptions | null): string | undefined {
+  if (!options || !scope || scope.kind === "all") return undefined;
   if (scope.kind === "group") return options.groups.find((g) => g.uuid === scope.groupUuid)?.name;
   return allProjects(options).find((p) => p.uuid === scope.projectUuid)?.name;
 }
 
-/** Project UUIDs whose events can change the scope's roster; null means every project. */
-export function scopeProjects(scope: WorkspaceScope, options: WorkspaceScopeOptions | null): Set<string> | null {
+/**
+ * Project UUIDs whose events can change the scope's roster; null means every project. No scope (`null`, a view that
+ * has not settled on one yet) has no roster, so no project.
+ */
+export function scopeProjects(scope: WorkspaceScope | null, options: WorkspaceScopeOptions | null): Set<string> | null {
+  if (!scope) return new Set();
   if (scope.kind === "all") return null;
   if (scope.kind === "project") return new Set([scope.projectUuid]);
   const group = options?.groups.find((g) => g.uuid === scope.groupUuid);

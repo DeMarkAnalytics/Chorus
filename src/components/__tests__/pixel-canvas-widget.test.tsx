@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 
 const fetchAction = vi.hoisted(() => vi.fn());
 const optionsAction = vi.hoisted(() => vi.fn());
@@ -290,6 +291,21 @@ const loaded = (...active: string[]) => ({ success: true, data: list(...active) 
 // Agents work in the page's project and in a loose one; "Alpha one" and the whole Quiet group are idle.
 const options = list("p", "pu");
 const ALL = { kind: "all" } as const;
+// The two ways a list request comes back without a list.
+const LIST_FAILURES = [
+  ["is refused", () => optionsAction.mockResolvedValue({ success: false })],
+  ["fails", () => optionsAction.mockRejectedValue(new Error("network"))],
+] as const;
+// Close the view and open it again from the page's project; `whileClosed` runs in between.
+const reopen = async (rerender: (ui: ReactElement) => void, whileClosed: () => void = () => {}) => {
+  ctx.open = false;
+  rerender(<PixelCanvasWidget defaultScope={P} />);
+  await flush();
+  whileClosed();
+  ctx.open = true;
+  rerender(<PixelCanvasWidget defaultScope={P} />);
+  await flush();
+};
 const emit = (event: Record<string, unknown>) => act(() => { stream.listeners.forEach((cb) => cb(event)); });
 const change = (projectUuid: string, extra: Record<string, unknown> = {}) =>
   ({ entityType: "task", entityUuid: "t", action: "updated", projectUuid, ...extra });
@@ -411,10 +427,7 @@ describe("PixelCanvasWidget opening", () => {
     expect(scopesFetched()).toEqual([ALL, ALL]);
   });
 
-  it.each([
-    ["is refused", () => optionsAction.mockResolvedValue({ success: false })],
-    ["fails", () => optionsAction.mockRejectedValue(new Error("network"))],
-  ])("opens on the page's project when the list for this opening %s", async (_how, fail) => {
+  it.each(LIST_FAILURES)("opens on the page's project when the list for this opening %s", async (_how, fail) => {
     fail();
     render(<PixelCanvasWidget defaultScope={P} />);
     await flush();
@@ -436,21 +449,13 @@ describe("PixelCanvasWidget opening", () => {
   it("decides again on a second opening, after the project stopped and after it started being active", async () => {
     optionsAction.mockResolvedValue(loaded("p", "pu"));
     const { rerender } = render(<PixelCanvasWidget defaultScope={P} />);
-    const reopen = async () => {
-      ctx.open = false;
-      rerender(<PixelCanvasWidget defaultScope={P} />);
-      await flush();
-      fetchAction.mockClear();
-      ctx.open = true;
-      rerender(<PixelCanvasWidget defaultScope={P} />);
-      await flush();
-    };
+    const again = () => reopen(rerender, () => fetchAction.mockClear());
     await flush();
     expect(scopesFetched()).toEqual([P]);
 
     // Work stopped while the view was closed. The earlier list said active; it must not be used.
     let answer = pending(optionsAction);
-    await reopen();
+    await again();
     expect(heading()).toBe("title");
     expect(entries()).toEqual(["scopeAll"]);
     expect(fetchAction).not.toHaveBeenCalled();
@@ -460,7 +465,7 @@ describe("PixelCanvasWidget opening", () => {
 
     // And started again before the third opening.
     answer = pending(optionsAction);
-    await reopen();
+    await again();
     expect(fetchAction).not.toHaveBeenCalled();
     await answer(loaded("p"));
     expect(scopesFetched()).toEqual([P]);
@@ -475,12 +480,7 @@ describe("PixelCanvasWidget opening", () => {
     await flush();
     expect(fetchAction).toHaveBeenLastCalledWith(scopeOf("pu"));
 
-    ctx.open = false;
-    rerender(<PixelCanvasWidget defaultScope={P} />);
-    await flush();
-    ctx.open = true;
-    rerender(<PixelCanvasWidget defaultScope={P} />);
-    await flush();
+    await reopen(rerender);
     expect(fetchAction).toHaveBeenLastCalledWith(P);
   });
 
@@ -596,10 +596,7 @@ describe("PixelCanvasWidget viewed scope", () => {
     expect(entries()).toEqual(["scopeAll", "Loose"]);
   });
 
-  it.each([
-    ["is refused", () => optionsAction.mockResolvedValue({ success: false })],
-    ["fails", () => optionsAction.mockRejectedValue(new Error("network"))],
-  ])("keeps the last list and the viewed scope when a refresh %s", async (_how, fail) => {
+  it.each(LIST_FAILURES)("keeps the last list and the viewed scope when a refresh %s", async (_how, fail) => {
     render(<PixelCanvasWidget defaultScope={P} />);
     await flush();
     fail();
@@ -855,14 +852,10 @@ describe("PixelCanvasWidget open dropdown", () => {
     expect(scopesFetched()).toEqual([P]);
     expect(heading()).toBe("Current — title");
 
-    ctx.open = false;
-    rerender(<PixelCanvasWidget defaultScope={P} />);
-    await flush();
-    fetchAction.mockClear();
-    answer = pending(optionsAction);
-    ctx.open = true;
-    rerender(<PixelCanvasWidget defaultScope={P} />);
-    await flush();
+    await reopen(rerender, () => {
+      fetchAction.mockClear();
+      answer = pending(optionsAction);
+    });
     act(() => picker.setOpen(true));
     await answer(loaded("p"));
     fireEvent.click(screen.getByRole("button", { name: "scopeAll" }));
@@ -878,13 +871,7 @@ describe("PixelCanvasWidget open dropdown", () => {
     act(() => picker.setOpen(true));
     optionsAction.mockResolvedValue(loaded("pa"));
     await recheck();
-    ctx.open = false;
-    rerender(<PixelCanvasWidget defaultScope={P} />);
-    await flush();
-    optionsAction.mockResolvedValue(loaded("p", "pq"));
-    ctx.open = true;
-    rerender(<PixelCanvasWidget defaultScope={P} />);
-    await flush();
+    await reopen(rerender, () => optionsAction.mockResolvedValue(loaded("p", "pq")));
     expect(entries()).toEqual(["scopeAll", "Alpha group", "Quiet group", "Current", "Quiet one"]);
   });
 });

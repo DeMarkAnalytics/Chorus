@@ -529,16 +529,15 @@ export async function privateProjectMembers(companyUuid: string, projectUuids: s
   const projectsWithAdmin = new Set(direct.filter((row) => row.role === "admin").map((row) => row.projectUuid));
   // The same fallbacks as implicitGroupAdmin and implicitProjectAdmin: a live group with no admin, and a project
   // with no admin of its own and no live group, are administered by the company's first user.
-  const needsFirstUser = (project: { uuid: string; groupUuid: string | null }) => {
-    const liveGroup = project.groupUuid !== null && liveGroups.has(project.groupUuid);
-    return liveGroup ? !groupsWithAdmin.has(project.groupUuid!) : !projectsWithAdmin.has(project.uuid);
-  };
-  const firstUser = projects.some(needsFirstUser) ? await firstCompanyUser(companyUuid) : null;
+  const needsFirstUser = new Set(projects.filter(({ uuid, groupUuid }) => (
+    groupUuid && liveGroups.has(groupUuid) ? !groupsWithAdmin.has(groupUuid) : !projectsWithAdmin.has(uuid)
+  )).map((project) => project.uuid));
+  const firstUser = needsFirstUser.size > 0 ? await firstCompanyUser(companyUuid) : null;
   for (const project of projects) {
     members.set(project.uuid, [...new Set([
       ...direct.filter((row) => row.projectUuid === project.uuid).map((row) => row.userUuid),
       ...inherited.filter((row) => row.groupUuid === project.groupUuid).map((row) => row.userUuid),
-      ...(firstUser && needsFirstUser(project) ? [firstUser] : []),
+      ...(firstUser && needsFirstUser.has(project.uuid) ? [firstUser] : []),
     ])]);
   }
   return members;
