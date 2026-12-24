@@ -95,9 +95,11 @@ describe("approval request guidance in the shipped skills", () => {
     ]) {
       const text = readFileSync(path.join(root, file), "utf8");
       expect(text, file).not.toContain("elaboration round and/or");
-      expect(text.replace(/\s+/g, " "), file).toMatch(
+      const oneLine = text.replace(/\s+/g, " ");
+      expect(oneLine, file).toMatch(
         /an approval request \(`?chorus_request_approval`?\) for one decision with fixed answers, a question or elaboration round for several questions or a free-text answer/,
       );
+      expect(oneLine, file).toMatch(/when the server has no `?chorus_request_approval`?\. A skill step that names its own way of asking keeps it\./);
     }
   });
 
@@ -111,7 +113,6 @@ describe("approval request guidance in the shipped skills", () => {
     expect(hermes).not.toContain("an @mention comment is how you reach the human");
     expect(hermes).toContain("a skill step that names its own way of asking keeps it");
     expect(hermes).toContain("Any other single decision goes in an approval request on the entity (`chorus_request_approval`, see Approval requests)");
-    expect(text("packages/chorus-dsh/skills/chorus/SKILL.md")).toContain("A skill step that names its own way of asking keeps it.");
     const persona = text("packages/chorus-dsh/cordis.patch.yml");
     expect(persona).not.toContain("mention the requester");
     expect(persona).toContain("the headless rule in the `chorus` overview skill");

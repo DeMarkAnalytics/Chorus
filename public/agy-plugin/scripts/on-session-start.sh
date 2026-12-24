@@ -203,7 +203,7 @@ if [ "${CHORUS_DAEMON_HEADLESS:-}" = "1" ]; then
 
 ## Headless (Chorus daemon wake)
 
-CHORUS_DAEMON_HEADLESS=1 — no human is at this terminal. Never call ask_question or wait for terminal input. Ask a human through Chorus instead: an approval request (chorus_request_approval) for one decision with fixed answers, a question or elaboration round for several questions or a free-text answer, or a chorus_add_comment that @mentions the responsible human when the server has no chorus_request_approval. Then end the turn without polling."
+CHORUS_DAEMON_HEADLESS=1 — no human is at this terminal. Never call ask_question or wait for terminal input. Ask a human through Chorus instead: an approval request (chorus_request_approval) for one decision with fixed answers, a question or elaboration round for several questions or a free-text answer, or a chorus_add_comment that @mentions the responsible human when the server has no chorus_request_approval. A skill step that names its own way of asking keeps it. Then end the turn without polling."
 fi
 
 MAIN_SESSION=$("$API" state-get main_session_uuid 2>/dev/null) || MAIN_SESSION=""

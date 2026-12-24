@@ -29,4 +29,5 @@ is the **Reversed Conversation**: AI proposes, humans verify.
   never call `ask_question` or wait on terminal input. Ask through Chorus instead: an approval request
   (`chorus_request_approval`) for one decision with fixed answers, a question or elaboration round for
   several questions or a free-text answer, or a `chorus_add_comment` that @mentions the responsible
-  human when the server has no `chorus_request_approval`. Then end the turn without polling.
+  human when the server has no `chorus_request_approval`. A skill step that names its own way of asking
+  keeps it. Then end the turn without polling.
