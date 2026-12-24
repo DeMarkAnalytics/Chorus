@@ -5,7 +5,7 @@
 
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../../messages/en.json";
 
@@ -270,6 +270,28 @@ describe("the idea opened from a proposal: Includes UI", () => {
     await waitFor(() => expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(true));
     release({ success: true });
     await waitFor(() => expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  // The reload brings the saved answer. A second answer chosen before it landed would be overwritten by it.
+  it("stays locked after the save until the page's reload has landed", async () => {
+    let landed!: () => void;
+    mocks.refresh.mockReturnValueOnce(new Promise<void>((resolve) => { landed = resolve; }));
+    const view = await openIdea();
+    fireEvent.click(card().getByRole("radio", { name: text.yes }));
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    const no = () => card().getByRole("radio", { name: text.no }) as HTMLButtonElement;
+    expect(no().disabled).toBe(true);
+    fireEvent.click(no());
+    expect(mocks.updateIdea).toHaveBeenCalledTimes(1);
+
+    view.rerender(page({ ideas: [idea({ includesUi: true, includesUiSetByType: "user" })] }));
+    await act(async () => { landed(); });
+    await waitFor(() => expect(no().disabled).toBe(false));
+    expect(selected()).toEqual([text.yes]);
+
+    fireEvent.click(no());
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenLastCalledWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: false }));
+    expect(selected()).toEqual([text.no]);
   });
 
   it.each([

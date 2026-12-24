@@ -1,6 +1,7 @@
 "use client";
 
-// "Includes UI" on the idea panel's Overview tab. Rendered only in projects that require a design, and not on themes.
+// "Includes UI" on the tracker's idea panel (Overview tab) and on the idea panel a proposal opens from its source ideas.
+// Rendered only in projects that require a design. The tracker's panel leaves it off themes; the proposal's shows it.
 
 import { useTranslations } from "next-intl";
 import { AppWindow } from "lucide-react";

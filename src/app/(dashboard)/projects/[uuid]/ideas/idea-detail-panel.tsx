@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useId, useRef } from "react";
+import { useState, useEffect, useCallback, useId, useRef, useTransition } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -306,6 +306,9 @@ export function IdeaDetailPanel({
   const ideaIncludesUiSetByType = idea.includesUiSetByType ?? null;
   const [uiMark, setUiMark] = useState({ includesUi: ideaIncludesUi, setByType: ideaIncludesUiSetByType });
   const [isSavingUiMark, setIsSavingUiMark] = useState(false);
+  // Pending from a save until the page's reload has landed. The card stays locked for it: an answer chosen
+  // before the reload would be overwritten by the reload's older one.
+  const [isReloadingUiMark, startUiMarkReload] = useTransition();
   useEffect(() => {
     // The same answer keeps the same object, so the panel does not render again for it.
     setUiMark((current) =>
@@ -408,14 +411,14 @@ export function IdeaDetailPanel({
     setUiMark({ includesUi: next, setByType: next === null ? null : "user" });
     // A request that never got an answer reverts like a refusal.
     const result = await updateIdeaAction({ ideaUuid: idea.uuid, projectUuid, includesUi: next }).catch(() => null);
-    setIsSavingUiMark(false);
     if (result?.success) {
       notifyProposalDesignChanged();
-      router.refresh();
+      startUiMarkReload(() => router.refresh());
     } else {
       setUiMark(previous);
       toast.error(result?.error || t("ideas.updateFailed"));
     }
+    setIsSavingUiMark(false);
   };
 
   const handleDelete = async () => {
@@ -601,7 +604,7 @@ export function IdeaDetailPanel({
                     includesUi={uiMark.includesUi}
                     setByType={uiMark.setByType}
                     canEdit={idea.canSetUiMark ?? false}
-                    saving={isSavingUiMark}
+                    saving={isSavingUiMark || isReloadingUiMark}
                     onChange={handleUiMarkChange}
                   />
                 )}
