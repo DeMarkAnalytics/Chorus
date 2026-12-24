@@ -2,6 +2,7 @@
 // Elaboration Service Layer — AI-DLC Stage 3 (Requirements Clarification)
 
 import { openStatusesFor } from "@/types/question-round";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { eventBus } from "@/lib/event-bus";
@@ -183,10 +184,11 @@ export async function answerIdeaRound({
   if (becameAnswered) {
     // R2: a resolved Idea (appended round) never returns to `validating`, even if resolved after the snapshot.
     if (idea?.elaborationStatus !== "resolved") {
-      await prisma.idea.updateMany({
+      await didUpdate(prisma.idea.update({
         where: { uuid: ideaUuid, companyUuid, ...NOT_RESOLVED },
         data: { elaborationStatus: "validating" },
-      });
+        select: { uuid: true },
+      }));
     }
   }
 
@@ -487,10 +489,11 @@ export async function syncIdeaAfterWithdraw(companyUuid: string, ideaUuid: strin
   const rounds = await liveIdeaRounds(companyUuid, ideaUuid);
   if (rounds.some((r) => r.status === "pending_answers")) return;
   // Compare-and-set on updatedAt: a round opened since the read keeps its pending_answers.
-  await prisma.idea.updateMany({
+  await didUpdate(prisma.idea.update({
     where: { uuid: ideaUuid, companyUuid, updatedAt: idea.updatedAt, ...NOT_RESOLVED },
     data: { elaborationStatus: rounds.length > 0 ? "validating" : null },
-  });
+    select: { uuid: true },
+  }));
 }
 
 // NULL-safe "elaborationStatus is not resolved" (SQL `<>` drops NULL rows).

@@ -125,7 +125,7 @@ describe("file preview grants", () => {
     if (mode !== "missing") await token(mode === "read" ? "read" : "write");
     if (mode === "missing_key") vi.stubEnv("DESIGN_CREDENTIALS_KEY", "");
     const row = seedLink({ kind: mode === "frame" ? "frame" : "file" });
-    const update = vi.spyOn(memoryPrisma.designLink, "updateMany");
+    const update = vi.spyOn(memoryPrisma.designLink, "update");
     expect(await openSession(user, row.uuid)).toMatchObject({
       ok: true, embedUrl: null, embedAvailable: false, embedPending: false,
       embedReason: mode === "frame" ? "unsupported" : mode === "missing_key" ? "failed" : "no_credential",
@@ -306,10 +306,10 @@ describe("file preview grants", () => {
     row.embedGrantExpiresAt = nearExpiry();
     const check = vi.fn().mockResolvedValue(true);
     fake.canReuseEmbed = check;
-    const update = memoryPrisma.designLink.updateMany;
+    const update = memoryPrisma.designLink.update;
     let finish!: () => void;
     const delayed = new Promise<void>(resolve => { finish = resolve; });
-    vi.spyOn(memoryPrisma.designLink, "updateMany").mockImplementation(async args => {
+    vi.spyOn(memoryPrisma.designLink, "update").mockImplementation(async args => {
       if (phase === "claim" ? args.data.embedGrantClaimedAt instanceof Date : !!args.data.embedGrant) await delayed;
       return update(args);
     });

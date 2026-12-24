@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { recordNotFound } from "./record-not-found";
 
 // ===== Prisma mock =====
 const mockPrisma = vi.hoisted(() => ({
@@ -128,6 +129,11 @@ describe("constants", () => {
   });
 });
 
+// The one-row update that ends a row, unless it is no longer active.
+const endCall = (id: number) => ({
+  where: { id, status: { in: ["running", "queued"] } }, data: { status: "ended" }, select: { id: true },
+});
+
 // ===== reconcileSnapshot =====
 describe("reconcileSnapshot", () => {
   it("ends active rows absent from the snapshot, then upserts the reported resource", async () => {
@@ -136,17 +142,14 @@ describe("reconcileSnapshot", () => {
       activeRow(11, "task", t1),
       activeRow(12, "task", t2),
     ]);
-    mockPrisma.daemonExecution.updateMany.mockResolvedValue({ count: 1 });
     const executions: SnapshotExecution[] = [
       { entityType: "task", entityUuid: t2, rootIdeaUuid: null, status: "running", startedAt: new Date() },
     ];
 
     const reconciled = await reconcileSnapshot(companyUuid, agentUuid, connectionUuid, executions);
 
-    // The "end absent" updateMany targets exactly the ids NOT kept (t1's row).
-    const endArg = mockPrisma.daemonExecution.updateMany.mock.calls[0][0];
-    expect(endArg.where).toEqual({ id: { in: [11] } });
-    expect(endArg.data).toEqual({ status: "ended" });
+    // Exactly the row that is NOT kept (t1's) ends.
+    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(11)]]);
 
     // Then the reported resource is upserted on the (connection, type, uuid) key.
     expect(mockPrisma.daemonExecution.upsert).toHaveBeenCalledTimes(1);
@@ -192,12 +195,10 @@ describe("reconcileSnapshot", () => {
     // type. The task row must END (not be spared) and a new idea row upserted.
     const sharedUuid = "shared-uuid-0000-0000-0000-00000000aaaa";
     mockPrisma.daemonExecution.findMany.mockResolvedValue([activeRow(20, "task", sharedUuid)]);
-    mockPrisma.daemonExecution.updateMany.mockResolvedValue({ count: 1 });
     await reconcileSnapshot(companyUuid, agentUuid, connectionUuid, [
       { entityType: "idea", entityUuid: sharedUuid, status: "running" },
     ]);
-    const endArg = mockPrisma.daemonExecution.updateMany.mock.calls[0][0];
-    expect(endArg.where).toEqual({ id: { in: [20] } }); // the (task, X) row ends
+    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(20)]]); // the (task, X) row ends
   });
 
   it("upserts every reported resource on its unique key (at most one row per resource)", async () => {
@@ -261,10 +262,8 @@ describe("reconcileSnapshot", () => {
       activeRow(2, "idea", idea1),
       activeRow(3, "task", t2),
     ]);
-    mockPrisma.daemonExecution.updateMany.mockResolvedValue({ count: 3 });
     const reconciled = await reconcileSnapshot(companyUuid, agentUuid, connectionUuid, []);
-    const endArg = mockPrisma.daemonExecution.updateMany.mock.calls[0][0];
-    expect(endArg.where).toEqual({ id: { in: [1, 2, 3] } });
+    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(1)], [endCall(2)], [endCall(3)]]);
     expect(mockPrisma.daemonExecution.upsert).not.toHaveBeenCalled();
     expect(reconciled).toBe(3);
   });
@@ -275,7 +274,7 @@ describe("reconcileSnapshot", () => {
     await reconcileSnapshot(companyUuid, agentUuid, connectionUuid, [
       { entityType: "task", entityUuid: t1, status: "running" },
     ]);
-    expect(mockPrisma.daemonExecution.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.daemonExecution.update).not.toHaveBeenCalled();
     expect(mockPrisma.daemonExecution.upsert).toHaveBeenCalledTimes(1);
   });
 
@@ -290,7 +289,6 @@ describe("reconcileSnapshot", () => {
     const firstUpserts = mockPrisma.daemonExecution.upsert.mock.calls.map((c) => c[0]);
 
     vi.clearAllMocks();
-    mockPrisma.daemonExecution.updateMany.mockResolvedValue({ count: 0 });
     mockPrisma.daemonExecution.upsert.mockResolvedValue({});
     mockPrisma.daemonExecution.findMany.mockResolvedValue([]);
 
@@ -314,24 +312,24 @@ describe("reconcileSnapshot", () => {
 // ===== reconcileOffline =====
 describe("reconcileOffline", () => {
   it("transitions the connection's running/queued rows to ended (retained, not deleted), companyUuid-scoped", async () => {
-    mockPrisma.daemonExecution.updateMany.mockResolvedValue({ count: 2 });
+    mockPrisma.daemonExecution.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    mockPrisma.daemonExecution.update
+      .mockResolvedValueOnce({ id: 1 })
+      .mockRejectedValueOnce(recordNotFound) // interrupted since the read
+      .mockResolvedValueOnce({ id: 3 });
 
     const count = await reconcileOffline(companyUuid, connectionUuid);
 
-    expect(mockPrisma.daemonExecution.updateMany).toHaveBeenCalledTimes(1);
-    const arg = mockPrisma.daemonExecution.updateMany.mock.calls[0][0];
-    expect(arg.where).toEqual({
-      companyUuid,
-      connectionUuid,
-      status: { in: ["running", "queued"] },
+    expect(mockPrisma.daemonExecution.findMany).toHaveBeenCalledWith({
+      where: { companyUuid, connectionUuid, status: { in: ["running", "queued"] } },
+      select: { id: true },
     });
-    // updateMany (not deleteMany) — rows are retained as history.
-    expect(arg.data).toEqual({ status: "ended" });
+    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(1)], [endCall(2)], [endCall(3)]]);
     expect(count).toBe(2);
   });
 
   it("swallows + logs a persistence error and returns 0 (never throws into stream teardown)", async () => {
-    mockPrisma.daemonExecution.updateMany.mockRejectedValue(new Error("db down"));
+    mockPrisma.daemonExecution.findMany.mockRejectedValue(new Error("db down"));
     const count = await reconcileOffline(companyUuid, connectionUuid);
     expect(count).toBe(0);
     expect(mockLogger.error).toHaveBeenCalledTimes(1);
@@ -1161,14 +1159,14 @@ describe("per-session execution identity", () => {
       { entityType: "task", entityUuid: t1, sessionId: taskSession, status: "running" },
       { entityType: "task", entityUuid: t1, sessionId: reviewSession, status: "running" },
     ]);
-    expect(mockPrisma.daemonExecution.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.daemonExecution.update).not.toHaveBeenCalled();
     expect(mockPrisma.daemonExecution.upsert.mock.calls.map(([arg]) => arg.where.connectionUuid_entityType_entityUuid_sessionId.sessionId))
       .toEqual([taskSession, reviewSession]);
     expect(mockPrisma.daemonExecution.upsert.mock.calls.map(([arg]) => arg.create.sessionId)).toEqual([taskSession, reviewSession]);
     await reconcileSnapshot(companyUuid, agentUuid, connectionUuid, [
       { entityType: "task", entityUuid: t1, sessionId: taskSession, status: "running" },
     ]);
-    expect(mockPrisma.daemonExecution.updateMany).toHaveBeenCalledWith({ where: { id: { in: [2] } }, data: { status: "ended" } });
+    expect(mockPrisma.daemonExecution.update).toHaveBeenCalledWith(endCall(2));
   });
 
   it("defaults old snapshots to the legacy execution discriminator", async () => {

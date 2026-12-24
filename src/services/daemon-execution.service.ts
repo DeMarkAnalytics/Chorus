@@ -20,6 +20,7 @@
 // connection effectively offline (disconnect/stale path) — transitions to the
 // `ended` terminal state. Rows are never deleted: `ended` is history.
 
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
@@ -427,14 +428,7 @@ export async function reconcileSnapshot(
   const endIds = activeRows
     .filter((r) => !keptKeys.has(executionKey(r)))
     .map((r) => r.id);
-  let endedCount = 0;
-  if (endIds.length > 0) {
-    const ended = await prisma.daemonExecution.updateMany({
-      where: { id: { in: endIds } },
-      data: { status: ENDED_EXECUTION_STATUS },
-    });
-    endedCount = ended.count;
-  }
+  const endedCount = await endActiveExecutions(endIds);
 
   // 2. Upsert each reported resource to its reported status. The unique
   //    (connectionUuid, entityType, entityUuid) guarantees a resource appears at
@@ -483,6 +477,19 @@ export async function reconcileSnapshot(
   return endedCount + executions.length;
 }
 
+/** Ends the rows that are still active and returns how many. A row interrupted since the read stays resumable. */
+async function endActiveExecutions(ids: number[]): Promise<number> {
+  let ended = 0;
+  for (const id of ids) {
+    if (await didUpdate(prisma.daemonExecution.update({
+      where: { id, status: { in: [...ACTIVE_EXECUTION_STATUSES] } },
+      data: { status: ENDED_EXECUTION_STATUS },
+      select: { id: true },
+    }))) ended += 1;
+  }
+  return ended;
+}
+
 // ===== Offline reconcile (disconnect / stale path) =====
 
 /**
@@ -504,15 +511,15 @@ export async function reconcileOffline(
   connectionUuid: string,
 ): Promise<number> {
   try {
-    const result = await prisma.daemonExecution.updateMany({
+    const active = await prisma.daemonExecution.findMany({
       where: {
         companyUuid,
         connectionUuid,
         status: { in: [...ACTIVE_EXECUTION_STATUSES] },
       },
-      data: { status: ENDED_EXECUTION_STATUS },
+      select: { id: true },
     });
-    return result.count;
+    return await endActiveExecutions(active.map((row) => row.id));
   } catch (err) {
     // Lazy import to avoid a hard dep at module load; mirrors the registry's
     // swallow-and-log regime for write functions on the disconnect path.
