@@ -21,8 +21,6 @@ interface GateProposal {
   designWaivedByUuid?: string | null;
 }
 
-const HIDDEN_IDEA_PARAMS = { ideas: "hidden", more: "0" };
-
 /** An approval refused by the design check. `issues` holds only the errors. */
 export class DesignGateError extends ApiError {
   constructor(public readonly issues: ValidationIssue[]) {
@@ -51,17 +49,25 @@ export async function readableRefusal(auth: AuthContext, proposalUuid: string, r
     return refusal;
   } catch (denied) {
     const issues = refusal.issues.filter((issue) => issue.id !== "E-UI-MARK").map((issue) => (
-      issue.id === "E-DESIGN-MISSING" ? { ...missingDesignIssue(), params: HIDDEN_IDEA_PARAMS } : issue
+      issue.id === "E-DESIGN-MISSING" ? missingDesignIssue() : issue
     ));
     return issues.length ? new DesignGateError(issues) : denied;
   }
 }
 
-const MISSING_DESIGN_MESSAGE = "This proposal includes UI but has no linked design frame. Link and capture its frames, or ask a person to waive the design";
-
-function missingDesignIssue(): ValidationIssue {
-  return { id: "E-DESIGN-MISSING", level: "error", message: MISSING_DESIGN_MESSAGE };
+/** Names the first UI idea and counts the rest. Without ideas, for a reader who may not see them, it names none. */
+function missingDesignIssue(uiIdeas: { title: string }[] = []): ValidationIssue {
+  return {
+    id: "E-DESIGN-MISSING",
+    level: "error",
+    message: "This proposal includes UI but has no linked design frame. Link and capture its frames, or ask a person to waive the design",
+    ...(uiIdeas.length
+      ? { field: uiIdeas[0].title, params: { ideas: uiIdeas.length > 1 ? "many" : "one", more: String(uiIdeas.length - 1) } }
+      : { params: { ideas: "hidden", more: "0" } }),
+  };
 }
+
+type GateProposalInputs = Pick<GateProposal, "companyUuid" | "projectUuid" | "inputType" | "inputUuids">;
 
 interface GateInputs {
   /** Input ideas that still exist. */
@@ -71,7 +77,7 @@ interface GateInputs {
 }
 
 /** Null when the check does not apply: the proposal is not made from ideas, or the project does not require a design. */
-async function loadGateInputs(proposal: GateProposal, db: GateDb): Promise<GateInputs | null> {
+async function loadGateInputs(proposal: GateProposalInputs, db: GateDb): Promise<GateInputs | null> {
   if (proposal.inputType !== "idea") return null;
   const { companyUuid } = proposal;
   const project = await db.project.findFirst({
@@ -94,8 +100,8 @@ async function loadGateInputs(proposal: GateProposal, db: GateDb): Promise<GateI
  * Whether a person can say "No design needed" on this proposal: the project requires a design and an input idea
  * includes UI or was deleted. The proposal's status and the caller's rights are the caller's to check.
  */
-export async function designCanBeWaived(proposal: GateProposal, db: GateDb = prisma): Promise<boolean> {
-  const inputs = await loadGateInputs(proposal, db);
+export async function designCanBeWaived(proposal: GateProposalInputs): Promise<boolean> {
+  const inputs = await loadGateInputs(proposal, prisma);
   return !!inputs && (inputs.ideaDeleted || inputs.ideas.some((idea) => idea.includesUi));
 }
 
@@ -139,13 +145,7 @@ export async function designGateIssues(proposal: GateProposal, db: GateDb = pris
     },
   });
   if (!frames.length) {
-    if (uiIdeas.length) {
-      issues.push({
-        ...missingDesignIssue(),
-        field: uiIdeas[0].title,
-        params: { ideas: uiIdeas.length > 1 ? "many" : "one", more: String(uiIdeas.length - 1) },
-      });
-    }
+    if (uiIdeas.length) issues.push(missingDesignIssue(uiIdeas));
     if (ideaDeleted) {
       issues.push({
         id: "E-DESIGN-IDEA-DELETED",

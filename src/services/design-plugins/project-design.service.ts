@@ -40,12 +40,6 @@ export async function listDesignerCandidates(companyUuid: string): Promise<Desig
     .map(({ uuid, name }) => ({ uuid, name }));
 }
 
-/** True when the project exists and requires a design for UI ideas. */
-export async function projectRequiresDesign(companyUuid: string, projectUuid: string): Promise<boolean> {
-  const project = await prisma.project.findFirst({ where: { uuid: projectUuid, companyUuid }, select: { requireDesign: true } });
-  return project?.requireDesign === true;
-}
-
 export interface ProjectDesignOptions extends ProjectDesignSettings {
   designerCandidates: DesignerAgent[];
   designPluginEnabled: boolean;
@@ -53,18 +47,18 @@ export interface ProjectDesignOptions extends ProjectDesignSettings {
 
 /** What the project settings form needs to offer the design fields. Null when the project does not exist. */
 export async function getProjectDesignOptions(companyUuid: string, projectUuid: string): Promise<ProjectDesignOptions | null> {
-  const settings = await getProjectDesignSettings(companyUuid, projectUuid);
-  if (!settings) return null;
-  const [designerCandidates, designPluginEnabled] = await Promise.all([
+  const [settings, designerCandidates, designPluginEnabled] = await Promise.all([
+    getProjectDesignSettings(companyUuid, projectUuid),
     listDesignerCandidates(companyUuid),
     hasEnabledDesignProvider(companyUuid),
   ]);
-  return { ...settings, designerCandidates, designPluginEnabled };
+  return settings && { ...settings, designerCandidates, designPluginEnabled };
 }
 
 // `details.reason` of the two refusals a settings form tells apart.
 export const DESIGN_PLUGIN_DISABLED = "design_plugin_disabled";
 export const DESIGNER_NOT_ELIGIBLE = "designer_not_eligible";
+export type ProjectDesignRefusal = typeof DESIGN_PLUGIN_DISABLED | typeof DESIGNER_NOT_ELIGIBLE;
 
 export async function hasEnabledDesignProvider(companyUuid: string): Promise<boolean> {
   const configs = await listProviderConfigs(companyUuid);

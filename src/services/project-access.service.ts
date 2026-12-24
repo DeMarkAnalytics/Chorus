@@ -260,6 +260,16 @@ export async function requireEntityAccess(
   min: ProjectMemberRole,
 ): Promise<{ projectUuid: string; accessLevel: ProjectMemberRole }> {
   const projectUuid = await resolveEntityProjectUuid(auth.companyUuid, entityType, entityUuid);
+  return requireResolvedEntityAccess(auth, entityType, projectUuid, min);
+}
+
+// requireEntityAccess for a caller that already looked up the entity's project (null: the entity does not exist).
+async function requireResolvedEntityAccess(
+  auth: AuthContext,
+  entityType: AccessEntityType,
+  projectUuid: string | null,
+  min: ProjectMemberRole,
+): Promise<{ projectUuid: string; accessLevel: ProjectMemberRole }> {
   if (!projectUuid) throw new ProjectNotFoundError(entityType);
   const { project, level } = await getProjectAccess(auth, projectUuid);
   if (!project || level === "none") throw new ProjectNotFoundError(entityType);
@@ -542,8 +552,9 @@ export async function requireProposalInputsAccess(auth: AuthContext, proposalUui
     ? proposal.inputUuids.filter((u): u is string => typeof u === "string")
     : [];
   for (const uuid of inputUuids) {
-    if (inputType === "idea" && !(await resolveEntityProjectUuid(auth.companyUuid, "idea", uuid))) continue;
-    await requireEntityAccess(auth, inputType, uuid, "viewer");
+    const projectUuid = await resolveEntityProjectUuid(auth.companyUuid, inputType, uuid);
+    if (!projectUuid && inputType === "idea") continue;
+    await requireResolvedEntityAccess(auth, inputType, projectUuid, "viewer");
   }
 }
 

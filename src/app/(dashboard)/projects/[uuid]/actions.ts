@@ -111,9 +111,11 @@ export async function updateProjectAction(
         },
       };
     }
-    const reason = error instanceof ApiError ? (error.details as { reason?: unknown } | undefined)?.reason : undefined;
-    if (reason === DESIGN_PLUGIN_DISABLED || reason === DESIGNER_NOT_ELIGIBLE) {
-      return { success: false, error: { code: reason, message: (error as ApiError).message } };
+    if (error instanceof ApiError) {
+      const reason = (error.details as { reason?: unknown } | undefined)?.reason;
+      if (reason === DESIGN_PLUGIN_DISABLED || reason === DESIGNER_NOT_ELIGIBLE) {
+        return { success: false, error: { code: reason, message: error.message } };
+      }
     }
     logger.error({ err: error }, "Failed to update project");
     return {

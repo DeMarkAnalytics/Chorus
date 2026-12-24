@@ -9,9 +9,9 @@ import { AlertTriangle, Info } from "lucide-react";
 import { AgentSelect } from "@/components/agent-select";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import type { ProjectDesignOptions } from "@/services/design-plugins/project-design.service";
+import type { ProjectDesignOptions, ProjectDesignRefusal } from "@/services/design-plugins/project-design.service";
 
-export type ProjectDesignSaveError = "design_plugin_disabled" | "designer_not_eligible";
+export type ProjectDesignSaveError = ProjectDesignRefusal;
 
 interface ProjectDesignSettingsProps {
   /** Null while the options are loading or could not be read; the controls are disabled then. */

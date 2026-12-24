@@ -665,7 +665,6 @@ function IdeaDetailPanelContent({
   // Set or clear the UI mark. Optimistic like the theme toggle; "Not set" (null) also clears who set it.
   const handleUiMarkChange = async (next: boolean | null) => {
     if (!idea) return;
-    const previous = { includesUi: idea.includesUi, includesUiSetByType: idea.includesUiSetByType };
     setIsSavingUiMark(true);
     setIdea({ ...idea, includesUi: next, includesUiSetByType: next === null ? null : "user" });
     const result = await updateIdeaAction({
@@ -679,7 +678,7 @@ function IdeaDetailPanelContent({
     if (result.success) {
       await fetchIdea();
     } else {
-      setIdea({ ...idea, ...previous });
+      setIdea(idea);
       toast.error(result.error || t("ideas.updateFailed"));
     }
   };

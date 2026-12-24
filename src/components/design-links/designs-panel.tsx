@@ -48,8 +48,8 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
 
   // A link or a snapshot changed: reload, and let the proposal's submission checklist check the design again.
   const reloadAfterChange = useCallback(async () => {
-    await load();
     if (proposalUuid) notifyProposalDesignChanged();
+    await load();
   }, [load, proposalUuid]);
 
   // Provider names and credential status are secondary: a failure leaves raw provider ids and no token prompt, and the dialog says why it is empty.

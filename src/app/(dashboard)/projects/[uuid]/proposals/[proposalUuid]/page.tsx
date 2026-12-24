@@ -86,7 +86,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
   const t = await getTranslations();
 
   // Access gate: unauthenticated → /login, no project access → 404
-  const { auth, accessLevel } = await requireProjectPageAccess(projectUuid);
+  const { auth, project, accessLevel } = await requireProjectPageAccess(projectUuid);
   const canEdit = accessLevel !== "viewer";
   // The proposal must belong to this project and be visible to the caller
   await requireEntityInProject(auth, "proposal", proposalUuid, projectUuid);
@@ -123,13 +123,11 @@ export default async function ProposalDetailPage({ params }: PageProps) {
   // "No design needed": a person who can approve, on a draft whose input ideas include UI (or were deleted)
   // in a project that requires a design. Agents never see it. Undo follows the same rule.
   const canChangeWaiver = auth.type === "user" && canEdit && proposal.status === "draft";
-  const canWaiveDesign = canChangeWaiver && !proposal.designWaiver && await designCanBeWaived({
-    uuid: proposal.uuid,
+  const canWaiveDesign = canChangeWaiver && !proposal.designWaiver && project.requireDesign && await designCanBeWaived({
     companyUuid: auth.companyUuid,
     projectUuid,
     inputType: proposal.inputType,
     inputUuids: proposal.inputUuids,
-    designWaivedAt: null,
   });
 
   // Fetch materialized entities for revoke dialog (approved only)
