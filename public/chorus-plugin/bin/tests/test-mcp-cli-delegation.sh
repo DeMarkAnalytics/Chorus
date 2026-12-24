@@ -172,9 +172,7 @@ while read -r NAME MODE REL; do
   [ -n "${NAME:-}" ] || continue
   case "$NAME" in \#*) continue ;; esac
   WRAPPER="$ROOT/$REL"
-  # The Pi package is upstream's npm build; the others ship with the fork's CLI tarball.
   UPGRADE="npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/"
-  [ "$NAME" = "PI" ] && UPGRADE="npm install -g @chorus-aidlc/chorus"
   if [ ! -f "$WRAPPER" ]; then bad "$NAME: wrapper not found: $REL"; continue; fi
   printf '  %s (%s)\n' "$NAME" "$REL"
 

@@ -12,7 +12,7 @@ const { version } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"))
 const files = (path: string): string[] =>
   statSync(join(ROOT, path)).isDirectory()
     ? readdirSync(join(ROOT, path))
-        .filter((name) => !["node_modules", "__tests__", "tests", ".venv"].includes(name))
+        .filter((name) => !["node_modules", "dist", "__tests__", "tests", ".venv"].includes(name))
         .flatMap((name) => files(join(path, name)))
     : /\.(md|sh|json|mjs|tsx?)$/.test(path) ? [path] : [];
 
@@ -20,7 +20,7 @@ const surfaces = [
   ...readdirSync(ROOT).filter((name) => /^README.*\.md$/.test(name)),
   ...readdirSync(join(ROOT, "docs")).filter((name) => name.endsWith(".md") && name !== "codex-plugin-plan.md") // a historical plan
     .map((name) => join("docs", name)),
-  ...["public", "plugins/chorus", "packages/chorus-hermes", "src/components"].flatMap(files),
+  ...["public", "plugins/chorus", "packages/chorus-hermes", "packages/chorus-pi", "packages/chorus-dsh", "packages/openclaw-plugin", "src/components"].flatMap(files),
 ].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
 
 describe("fork install sources", () => {
@@ -36,7 +36,7 @@ describe("fork install sources", () => {
     let links = 0;
     const stale: string[] = [];
     for (const { path, text } of surfaces) {
-      for (const [url] of text.matchAll(/https:\/\/github\.com\/[\w-]+\/[\w-]+\/releases\/download\/[^\s"'`)]+/g)) {
+      for (const [url] of text.matchAll(/https:\/\/github\.com\/[\w-]+\/[\w-]+\/releases\/download\/[^\s"'`)\\]+/g)) {
         links += 1;
         if (!FORK_CLI_INSTALL_COMMAND.endsWith(` ${url}`)) stale.push(`${path}: ${url}`);
       }

@@ -199,11 +199,12 @@ version changes, replace the old version in every link and in the Hermes `VERSIO
 
 ```bash
 OLD=0.25.0-demark.4 NEW=0.25.0-demark.5
-git grep -lF "$OLD" -- 'README*.md' docs plugins public packages/chorus-hermes src/lib/fork-release.ts \
+git grep -lF "$OLD" -- 'README*.md' docs plugins public packages src/lib/fork-release.ts \
   | xargs sed -i "s/${OLD//./\\.}/$NEW/g"
 ```
 
 This edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
+The OpenClaw, Pi and dsh packages keep upstream's version: the fork does not publish them.
 `src/__tests__/fork-install-sources.test.ts` fails on a stale link or an upstream install command.
 Publish the GitHub release right after merging: the links 404 until it exists.
 
