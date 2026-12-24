@@ -62,8 +62,8 @@ const task = {
   proposalUuid: null as string | null,
   ideaUuid: null as string | null,
   acceptanceCriteriaItems: [
-    criterion("c-1", "builds", { status: "passed", markedAt: "2026-12-01T10:00:00.000Z" }),
-    criterion("c-2", "works", { devStatus: "failed", devMarkedAt: "2026-12-01T09:00:00.000Z" }),
+    criterion("c-1", " builds ", { status: "passed", markedAt: "2026-12-01T10:00:00.000Z" }),
+    criterion("c-2", "works", { required: false, devStatus: "failed", devMarkedAt: "2026-12-01T09:00:00.000Z" }),
   ],
   assignee: null,
 };
@@ -72,8 +72,8 @@ const loaded = {
   title: "Fix login",
   description: "Loaded text\n",
   criteria: [
-    { uuid: "c-1", status: "passed", devStatus: "pending", markedAt: "2026-12-01T10:00:00.000Z", devMarkedAt: null },
-    { uuid: "c-2", status: "pending", devStatus: "failed", markedAt: null, devMarkedAt: "2026-12-01T09:00:00.000Z" },
+    { uuid: "c-1", description: " builds ", required: true, status: "passed", devStatus: "pending", markedAt: "2026-12-01T10:00:00.000Z", devMarkedAt: null },
+    { uuid: "c-2", description: "works", required: false, status: "pending", devStatus: "failed", markedAt: null, devMarkedAt: "2026-12-01T09:00:00.000Z" },
   ],
 };
 
@@ -123,7 +123,7 @@ describe("TaskDetailPanel — saving the edit form", { timeout: 20_000 }, () => 
     await waitFor(() => expect(mocks.updateFields).toHaveBeenCalledTimes(1));
     expect(mocks.updateFields).toHaveBeenCalledWith({
       taskUuid: "task-1", projectUuid: "project-1", description: "Loaded text\nMore",
-      acceptanceCriteriaItems: [{ description: "builds", required: true }, { description: "works on a phone", required: true }],
+      acceptanceCriteriaItems: [{ description: "builds", required: true }, { description: "works on a phone", required: false }],
       loaded: { description: loaded.description, criteria: loaded.criteria },
     });
   });

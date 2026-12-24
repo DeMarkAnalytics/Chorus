@@ -188,7 +188,7 @@ describe.skipIf(!url)("saving an edit form — real PostgreSQL", () => {
       where: { uuid },
       select: {
         title: true, description: true, status: true, priority: true,
-        acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" }, select: { description: true, status: true, devStatus: true, evidence: true } },
+        acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" }, select: { description: true, required: true, status: true, devStatus: true, evidence: true } },
         dependsOn: { select: { dependsOnUuid: true } },
       },
     });
@@ -198,7 +198,8 @@ describe.skipIf(!url)("saving an edit form — real PostgreSQL", () => {
       return {
         title: task.title,
         description: task.description,
-        criteria: task.acceptanceCriteriaItems.map(({ uuid, status, devStatus, markedAt, devMarkedAt }) => ({ uuid, status, devStatus, markedAt, devMarkedAt })),
+        criteria: task.acceptanceCriteriaItems.map(({ uuid, description, required, status, devStatus, markedAt, devMarkedAt }) => (
+          { uuid, description, required, status, devStatus, markedAt, devMarkedAt })),
       };
     };
     const save = (taskUuid: string, input: object) =>
@@ -253,6 +254,12 @@ describe.skipIf(!url)("saving an edit form — real PostgreSQL", () => {
       ["the criteria were replaced", async (task: string) => {
         await updateTask(task, {}, undefined, undefined, { criteria: [{ description: "theirs" }] });
       }, [{ description: "theirs" }]],
+      ["a criterion's description was changed in place", async (_task: string, [{ uuid }]: { uuid: string }[]) => {
+        await db.acceptanceCriterion.update({ where: { uuid }, data: { description: "theirs" } });
+      }, [{ description: "theirs" }, { description: "works" }]],
+      ["a criterion's required flag was changed in place", async (_task: string, [{ uuid }]: { uuid: string }[]) => {
+        await db.acceptanceCriterion.update({ where: { uuid }, data: { required: false } });
+      }, [{ description: "builds", required: false }, { description: "works", required: true }]],
     ])("does not replace its criteria when %s after the form loaded them", async (_name, change, kept) => {
       const task = await newTask();
       const loaded = await load(task);

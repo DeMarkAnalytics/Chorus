@@ -99,9 +99,11 @@ export interface TaskUpdateParams {
   ideaUuid?: string | null;  // Set / change / clear the direct Idea link (Quick Tasks only)
 }
 
-/** The marks of one criterion as an edit form loaded them. A new mark sets a new time, and new criteria get new UUIDs. */
+/** One criterion as an edit form loaded it. A new mark sets a new time, and new criteria get new UUIDs. */
 export interface LoadedCriterion {
   uuid: string;
+  description: string;
+  required: boolean;
   status: string;
   devStatus: string;
   markedAt: string | null;
@@ -1484,11 +1486,11 @@ function assertReplacementLimits(items: AcceptanceCriteriaItemInput[]): Normaliz
   return normalized;
 }
 
-/** Whether the task still stores the criteria, with these marks, that an edit form loaded. Call it under the task lock. */
+/** Whether the task still stores the criteria, with this text, required flag and marks, that an edit form loaded. Call it under the task lock. */
 async function areLoadedCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, taskUuid: string, loaded: unknown): Promise<boolean> {
   const stored = await db.acceptanceCriterion.findMany({
     where: { taskUuid },
-    select: { uuid: true, status: true, devStatus: true, markedAt: true, devMarkedAt: true },
+    select: { uuid: true, description: true, required: true, status: true, devStatus: true, markedAt: true, devMarkedAt: true },
   });
   // The form is a client, so its copy can have any shape.
   if (!Array.isArray(loaded) || loaded.length !== stored.length) return false;
@@ -1497,7 +1499,8 @@ async function areLoadedCriteria(db: Pick<typeof prisma, "acceptanceCriterion">,
   for (const seen of loaded) if (seen != null && typeof seen === "object") seenByUuid.set(seen.uuid, seen);
   return stored.every((row) => {
     const seen = seenByUuid.get(row.uuid);
-    return seen !== undefined && seen.status === row.status && seen.devStatus === row.devStatus
+    return seen !== undefined && seen.description === row.description && seen.required === row.required
+      && seen.status === row.status && seen.devStatus === row.devStatus
       && (seen.markedAt ?? null) === (row.markedAt?.toISOString() ?? null)
       && (seen.devMarkedAt ?? null) === (row.devMarkedAt?.toISOString() ?? null);
   });

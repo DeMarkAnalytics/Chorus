@@ -2162,12 +2162,12 @@ describe("createTask — direct Idea link", () => {
 describe("updateTask — an edit form's save", () => {
   const marked = new Date("2026-12-01T10:00:00.000Z");
   const storedCriteria = [
-    { uuid: "c-1", status: "passed", devStatus: "pending", markedAt: marked, devMarkedAt: null },
-    { uuid: "c-2", status: "pending", devStatus: "pending", markedAt: null, devMarkedAt: null },
+    { uuid: "c-1", description: " builds ", required: true, status: "passed", devStatus: "pending", markedAt: marked, devMarkedAt: null },
+    { uuid: "c-2", description: "works", required: false, status: "pending", devStatus: "pending", markedAt: null, devMarkedAt: null },
   ];
   const loadedCriteria = [
-    { uuid: "c-1", status: "passed", devStatus: "pending", markedAt: marked.toISOString(), devMarkedAt: null },
-    { uuid: "c-2", status: "pending", devStatus: "pending", markedAt: null, devMarkedAt: null },
+    { uuid: "c-1", description: " builds ", required: true, status: "passed", devStatus: "pending", markedAt: marked.toISOString(), devMarkedAt: null },
+    { uuid: "c-2", description: "works", required: false, status: "pending", devStatus: "pending", markedAt: null, devMarkedAt: null },
   ];
   const criteria = [{ description: " works " }];
 
@@ -2240,6 +2240,8 @@ describe("updateTask — an edit form's save", () => {
 
   it.each([
     ["another criterion", [{ ...loadedCriteria[0], uuid: "c-0" }, loadedCriteria[1]]],
+    ["a new description", [{ ...loadedCriteria[0], description: "compiles" }, loadedCriteria[1]]],
+    ["a new required flag", [loadedCriteria[0], { ...loadedCriteria[1], required: true }]],
     ["a new verification", [{ ...loadedCriteria[0], markedAt: "2026-12-01T09:00:00.000Z" }, loadedCriteria[1]]],
     ["a removed verification", [loadedCriteria[0], { ...loadedCriteria[1], status: "passed" }]],
     ["a new self-check", [loadedCriteria[0], { ...loadedCriteria[1], devStatus: "failed" }]],

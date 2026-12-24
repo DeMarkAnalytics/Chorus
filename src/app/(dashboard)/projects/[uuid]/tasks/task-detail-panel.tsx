@@ -673,6 +673,8 @@ export function TaskDetailPanel({
                   ? {
                       criteria: loadedCriteria.map((item) => ({
                         uuid: item.uuid,
+                        description: item.description,
+                        required: item.required,
                         status: item.status,
                         devStatus: item.devStatus,
                         markedAt: item.markedAt ?? null,
