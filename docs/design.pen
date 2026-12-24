@@ -162944,7 +162944,7 @@
       "name": "NOTE Approval requests — answering on the Pending page and the item pages (task 24a2ac9d)",
       "width": 3000,
       "height": 0,
-      "content": "Answering approval requests on the Pending page and on the item pages (proposal ea13d170, PRD FR-7 to FR-11, FR-13 and NFR-3, task 24a2ac9d). Light and Dark. These frames were drawn from the built screens, in the same pull request. Frames: “Pending — Approval requests” (apgL000, apgD000), “Dialog — Confirm an approval request answer (states)” (apdL000, apdD000) and “Item pages — Approval requests section (states)” (apsL000, apsD000).\n• One card for both places. components/approval-request-card.tsx draws the question, the background, the links and the answers; the confirmation dialog is in the same file. The Pending page and the item pages both use the two, so a request looks and behaves the same in both.\n• Pending page. An approval request is a row under the Approvals tab and counts in the tab numbers and in the sidebar badge. Top line: the green “Approval request” badge, the project and “Waiting …”. Then the question (14px medium), “From <agent>”, the item's type and its title (the title links to the item), the background (Markdown, collapsed with “Show more” when long), the links (only http and https links are shown; a link to a Chorus page opens in the same tab with a link icon, any other address in a new tab with the external-link icon) and the answers. “Open” goes to the item; for a task, both links open the panel on its Overview tab, where the request is.\n• Answers. One button per answer (Button sm). The recommended answer is the filled primary button with a small “RECOMMENDED” mark inside it; the others are outline buttons. When any answer has a description, the answers are listed one per line with the description beside the button, or under it when the card is narrower than 512px (a side panel or a phone). Without descriptions the buttons sit in one wrapping row. A long label wraps inside its button; nothing is cut off.\n• Confirmation. Pressing an answer opens the dialog (max 512px): the question, the chosen answer with its description, an optional note (at most 2,000 characters, with a count) and the line “An answer is final…”. Confirm sends it. After that the row leaves the Pending list and the numbers change without a page reload, a toast says “Answer sent to <agent>”, and on an item page the request moves to the past requests.\n• Already closed (dialog 4 to 6). If someone else answered, or the agent withdrew the request, before the person confirmed, the dialog changes to “This request is already closed” and shows what happened: the answer, who gave it, when and the note, or who withdrew it. It is a status box, not an error, and Close reloads the list. The dialog belongs to the page, not to the row, so it stays open when a live update takes the request off the page behind it, and the person always sees this message.\n• Errors (dialog 7 and 8). Red text above the buttons (text-destructive, #F28B8B in Dark). Errors the person can retry keep Cancel and Confirm: the item was moved to another project during the call, the session expired, the note is too long, or the call failed. Errors that end the request for this person offer only Close, which reloads the list: the request no longer exists or its item can't be opened, the person may not answer, the item was closed, or the task became a deployment.\n• Item pages. The section “Approval requests” appears on the task side panel, both idea panels, the proposal page and the document page, only when the item has at least one request. On the task and idea panels it sits in the panel's own flow; on the proposal and document pages it is a card of its own (second column of the frame). Header: the title and “N open” (open requests that are not on hold). Open requests come first, newest first, each with the Open badge, “From <agent>”, “For <people>” and “Waiting …”.\n• Who gets buttons. A person the request is addressed to, or a workspace admin, who can open the project. Everyone else sees the answers as plain text with a dot, the recommended one with a small “Recommended” badge, and the line “Only <people> or a workspace admin can answer.” (or “Only a workspace admin can answer.” when nobody is named).\n• On hold. When the item is closed, or the task is a deployment, the badge reads “On hold”, nobody gets buttons, a line gives the reason, and the request is not counted as open.\n• Past requests. The question, the Answered or Withdrawn badge, “Asked by <agent> · time”, then the answer with a green check, who gave it and when, and the note in a bordered box; or who withdrew it and when. Only the three newest show; “Show N earlier requests” shows the rest and “Show fewer” hides them again. The idea panel on the project overview shows open requests only, with the same link for all past ones, because it sits above the panel's tabs.\n• Changing item. Opening another task or idea in the same panel clears the section until the new item's requests have loaded; the previous item's requests never show under the new item.\n• Phone width (second row of the Pending frame). 390px: the waiting time wraps under the badge, the question and the links wrap, a long background opens collapsed, answers with long labels take a line each (a label that still does not fit wraps inside its full-width button), and the dialog's buttons stack with Confirm on top. Nothing scrolls sideways with a question of 278 characters (the limit is 300) and five answers of 40 characters.\n• Colours. $chorus-* variables for text, primary and destructive; surface and border hex are the values noted beside the tokens in globals.css for each Mode, as in the other frames of this file. Status badges: Open #FFF3E0 / #B26A00 (dark #33240F / #F0B860), Answered and the “Approval request” type badge #E8F5E9 / #2E7D32 (dark #14281A / #6FD19A), Withdrawn and On hold #ECEFF1 / #546E7A (dark #22282B / #A7B6BE).\n• Not drawn, and why. (1) The notification popup entry and its toast: the existing notification row with the CircleHelp icon in primary and the type label “Decision requested”; clicking opens the item. (2) The settings toggle: one more row, “Approval Request Events” with “Decision requested”, in the existing notification preferences list, on by default. (3) Activity entries: the existing activity rows with the texts “asked for a decision”, “answered an approval request” and “withdrew an approval request”. (4) The dialog at phone width: the same content with the two buttons stacked. (5) The dialog while the note is empty: the placeholder “Anything the agent should know about this answer” and “0 / 2,000”. (6) The other error texts: same place and colour as dialog 7 and 8. (7) An answer without a description in the dialog: the box has one line fewer. (8) The section on the idea panels and the document page: the same section as the first and second columns. (9) An on-hold deployment task: the same card with the deployment reason. (10) A request whose agent or answerer was removed: “Unknown agent” or “Unknown person” in place of the name (“From Unknown” on a Pending row). (11) Hover and focus states: the standard button and link states. (12) zh, ja and ko text. (13) Markdown styling inside the background: bold text, and an address that the renderer turns into a link, are drawn as plain text at desktop width.\n• Text. In en, zh, ja and ko. New for these screens: approvalRequests.*. From the server change: pending.type.approval_requested, pending.reason.approvalRequested, the activity.* texts for raised, answered and withdrawn requests, notifications.types.approval_requested, and notifications.preferences.approvalEvents and approvalRequested. Reused: pending.actor, pending.waiting.*, pending.actions.open and common.showMore."
+      "content": "Answering approval requests on the Pending page and on the item pages (proposal ea13d170, PRD FR-7 to FR-11, FR-13 and NFR-3, task 24a2ac9d). Light and Dark. These frames were drawn from the built screens, in the same pull request. Frames: “Pending — Approval requests” (apgL000, apgD000), “Dialog — Confirm an approval request answer (states)” (apdL000, apdD000) and “Item pages — Approval requests section (states)” (apsL000, apsD000).\n• One card for both places. components/approval-request-card.tsx draws the question, the background, the links and the answers; the confirmation dialog is in the same file. The Pending page and the item pages both use the two, so a request looks and behaves the same in both.\n• Pending page. An approval request is a row under the Approvals tab and counts in the tab numbers and in the sidebar badge. Top line: the green “Approval request” badge, the project and “Waiting …”. Then the question (14px medium), “From <agent>”, the item's type and its title (the title links to the item), the background (Markdown, collapsed with “Show more” when long), the links (only http and https links are shown; a link to a Chorus page opens in the same tab with a link icon, any other address in a new tab with the external-link icon) and the answers. “Open” goes to the item; for a task, both links open the panel on its Overview tab, where the request is.\n• Answers. One button per answer (Button sm). The recommended answer is the filled primary button with a small “RECOMMENDED” mark inside it; the others are outline buttons. When any answer has a description, the answers are listed one per line with the description beside the button, or under it when the card is narrower than 512px (a side panel or a phone). Without descriptions the buttons sit in one wrapping row. A long label wraps inside its button; nothing is cut off.\n• Confirmation. Pressing an answer opens the dialog (max 512px): the question, the chosen answer with its description, an optional note (at most 2,000 characters, with a count) and the line “An answer is final…”. Confirm sends it. After that the row leaves the Pending list and the numbers change without a page reload, a toast says “Answer sent to <agent>”, and on an item page the request moves to the past requests.\n• Already closed (dialog 4 to 6). If someone else answered, or the agent withdrew the request, before the person confirmed, the dialog changes to “This request is already closed” and shows what happened: the answer, who gave it, when and the note, or who withdrew it. It is a status box, not an error, and Close reloads the list. The dialog belongs to the page, not to the row, so it stays open, with the note typed so far, when a live update takes the request off the page behind it; the message then shows when the person confirms.\n• Errors (dialog 7 and 8). Red text above the buttons (text-destructive, #F28B8B in Dark). Errors the person can retry keep Cancel and Confirm: the item was moved to another project during the call, the session expired, the note is too long, or the call failed. Errors that end the request for this person offer only Close, which reloads the list: the request no longer exists or its item can't be opened, the person may not answer, the item was closed, or the task became a deployment.\n• Item pages. The section “Approval requests” appears on the task side panel, both idea panels, the proposal page and the document page, only when the item has at least one request. On the task and idea panels it sits in the panel's own flow; on the proposal and document pages it is a card of its own (second column of the frame). Header: the title and “N open” (open requests that are not on hold). Open requests come first, newest first, each with the Open badge, “From <agent>”, “For <people>” and “Waiting …”.\n• Who gets buttons. A person the request is addressed to, or a workspace admin, who can open the project. Everyone else sees the answers as plain text with a dot, the recommended one with a small “Recommended” badge, and the line “Only <people> or a workspace admin can answer.” (or “Only a workspace admin can answer.” when nobody is named).\n• On hold. When the item is closed, or the task is a deployment, the badge reads “On hold”, nobody gets buttons, a line gives the reason, and the request is not counted as open.\n• Past requests. The question, the Answered or Withdrawn badge, “Asked by <agent> · time”, then the answer with a green check, who gave it and when, and the note in a bordered box; or who withdrew it and when. Only the three newest show; “Show N earlier requests” shows the rest and “Show fewer” hides them again. The idea panel on the project overview shows open requests only, with the same link for all past ones, because it sits above the panel's tabs.\n• Changing item. Opening another task or idea in the same panel clears the section until the new item's requests have loaded; the previous item's requests never show under the new item.\n• Phone width (second row of the Pending frame). 390px: the waiting time wraps under the badge, the question and the links wrap, a long background opens collapsed, answers with long labels take a line each (a label that still does not fit wraps inside its full-width button), and the dialog's buttons stack with Confirm on top. Nothing scrolls sideways with a question of 278 characters (the limit is 300) and five answers of 40 characters.\n• Colours. $chorus-* variables for text, primary and destructive; surface and border hex follow the other frames of this file for each Mode (dark card #29231F, dark border #443D37). Status badges: Open #FFF3E0 / #B26A00 (dark #33240F / #F0B860), Answered and the “Approval request” type badge #E8F5E9 / #2E7D32 (dark #14281A / #6FD19A), Withdrawn and On hold #ECEFF1 / #546E7A (dark #22282B / #A7B6BE).\n• Not drawn, and why. (1) The notification popup entry and its toast: the existing notification row with the CircleHelp icon in primary and the type label “Decision requested”; clicking opens the item. (2) The settings toggle: one more row, “Approval Request Events” with “Decision requested”, in the existing notification preferences list, on by default. (3) Activity entries: the existing activity rows with the texts “asked for a decision”, “answered an approval request” and “withdrew an approval request”. (4) The dialog at phone width: the same content with the two buttons stacked. (5) The dialog while the note is empty: the placeholder “Anything the agent should know about this answer” and “0 / 2,000”. (6) The other error texts: same place and colour as dialog 7 and 8. (7) An answer without a description in the dialog: the box has one line fewer. (8) The section on the idea panels and the document page: the same section as the first and second columns. (9) An on-hold deployment task: the same card with the deployment reason. (10) A request whose agent or answerer was removed: “Unknown agent” or “Unknown person” in place of the name (“From Unknown” on a Pending row). (11) Hover and focus states: the standard button and link states. (12) zh, ja and ko text. (13) Markdown styling inside the background: bold text is drawn plain, and an address that the renderer turns into a link is drawn as a link only in the phone-width row. (14) The first word of a note box, “Note:”, is foreground medium in the build and drawn in the same muted run as the note.\n• Text. In en, zh, ja and ko. New for these screens: approvalRequests.*, notifications.types.approval_requested, and notifications.preferences.approvalEvents and approvalRequested. From the server change: pending.type.approval_requested, pending.reason.approvalRequested and the activity.* texts for raised, answered and withdrawn requests. Reused: pending.actor, pending.unknownActor, pending.untitled, pending.waiting.*, pending.actions.open, common.showMore and common.showLess."
     },
     {
       "type": "frame",
@@ -169285,7 +169285,7 @@
             {
               "type": "frame",
               "id": "apdL130",
-              "name": "State — 6. The request was closed but its result can't be read (for example the item is no longer visible to this person).",
+              "name": "State — 6. The request was closed but its result can't be read (the read after the refusal failed, or did not return the closed request).",
               "layout": "vertical",
               "gap": 8,
               "width": 512,
@@ -169294,7 +169294,7 @@
                   "type": "text",
                   "id": "apdL129",
                   "name": "State caption",
-                  "content": "6. The request was closed but its result can't be read (for example the item is no longer visible to this person).",
+                  "content": "6. The request was closed but its result can't be read (the read after the refusal failed, or did not return the closed request).",
                   "fill": "#6B6B6B",
                   "fontFamily": "IBM Plex Sans",
                   "fontSize": 11,
@@ -171609,7 +171609,7 @@
             {
               "type": "frame",
               "id": "apdD130",
-              "name": "State — 6. The request was closed but its result can't be read (for example the item is no longer visible to this person).",
+              "name": "State — 6. The request was closed but its result can't be read (the read after the refusal failed, or did not return the closed request).",
               "layout": "vertical",
               "gap": 8,
               "width": 512,
@@ -171618,7 +171618,7 @@
                   "type": "text",
                   "id": "apdD129",
                   "name": "State caption",
-                  "content": "6. The request was closed but its result can't be read (for example the item is no longer visible to this person).",
+                  "content": "6. The request was closed but its result can't be read (the read after the refusal failed, or did not return the closed request).",
                   "fill": "#B7ADA3",
                   "fontFamily": "IBM Plex Sans",
                   "fontSize": 11,
@@ -172459,7 +172459,7 @@
       "children": [
         {
           "type": "text",
-          "id": "apsL198",
+          "id": "apsL199",
           "name": "Frame title",
           "content": "Item pages — the Approval requests section on a task, idea, proposal or document",
           "fill": "$chorus-foreground",
@@ -172469,7 +172469,7 @@
         },
         {
           "type": "frame",
-          "id": "apsL192",
+          "id": "apsL193",
           "name": "Row — open requests",
           "gap": 40,
           "width": "fill_container",
@@ -172477,7 +172477,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "apsL189",
+              "id": "apsL190",
               "name": "State — Task side panel, a person who may answer: the open request with one button per answer (description under it in a narrow panel), then past requests with the answer, who gave it, when and the note.",
               "layout": "vertical",
               "gap": 8,
@@ -172485,7 +172485,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "apsL188",
+                  "id": "apsL189",
                   "name": "State caption",
                   "content": "Task side panel, a person who may answer: the open request with one button per answer (description under it in a narrow panel), then past requests with the answer, who gave it, when and the note.",
                   "fill": "#6B6B6B",
@@ -172498,7 +172498,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apsL076",
+                  "id": "apsL077",
                   "name": "ApprovalRequestsSection",
                   "layout": "vertical",
                   "width": 480,
@@ -172506,7 +172506,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apsL074",
+                      "id": "apsL075",
                       "name": "Section header",
                       "width": "fill_container",
                       "justifyContent": "space_between",
@@ -172514,7 +172514,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "apsL072",
+                          "id": "apsL073",
                           "name": "h3 (uppercase)",
                           "content": "APPROVAL REQUESTS",
                           "fill": "$chorus-muted-foreground",
@@ -172525,7 +172525,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "apsL073",
+                          "id": "apsL074",
                           "name": "Open count",
                           "content": "1 open",
                           "fill": "$chorus-primary",
@@ -172537,7 +172537,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "apsL075",
+                      "id": "apsL076",
                       "name": "Requests (flex-col gap-2.5)",
                       "layout": "vertical",
                       "gap": 10,
@@ -172545,7 +172545,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apsL071",
+                          "id": "apsL072",
                           "name": "Open request (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -172558,7 +172558,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "apsL070",
+                              "id": "apsL071",
                               "name": "ApprovalRequestCard (flex-col gap-2.5)",
                               "layout": "vertical",
                               "gap": 10,
@@ -172700,7 +172700,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL044",
+                                  "id": "apsL045",
                                   "name": "Background (CollapsibleMarkdown, text-sm text-muted-foreground)",
                                   "layout": "vertical",
                                   "gap": 6,
@@ -172734,9 +172734,9 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL042",
-                                      "name": "Background paragraph (Markdown)",
-                                      "content": "•  The Slack messages link to the Pending page, so they are not needed first.",
+                                      "id": "apsL043",
+                                      "name": "Background paragraph (cut off by the collapsed box)",
+                                      "content": "•  The Slack messages link to the Pending page, so they",
                                       "fill": "$chorus-muted-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
@@ -172747,7 +172747,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL043",
+                                      "id": "apsL044",
                                       "name": "Show more (CollapsibleMarkdown)",
                                       "content": "Show more",
                                       "fill": "#E07A5F",
@@ -172759,7 +172759,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL051",
+                                  "id": "apsL052",
                                   "name": "Links (ul, aria-label Links)",
                                   "layout": "vertical",
                                   "gap": 4,
@@ -172767,7 +172767,7 @@
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsL047",
+                                      "id": "apsL048",
                                       "name": "Link — Screens pull request",
                                       "gap": 4,
                                       "alignItems": "start",
@@ -172775,7 +172775,7 @@
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsL045",
+                                          "id": "apsL046",
                                           "name": "icon-external-link",
                                           "width": 12,
                                           "height": 12,
@@ -172785,7 +172785,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL046",
+                                          "id": "apsL047",
                                           "name": "Link label",
                                           "content": "Screens pull request",
                                           "fill": "$chorus-primary",
@@ -172800,7 +172800,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL050",
+                                      "id": "apsL051",
                                       "name": "Link — Review summary",
                                       "gap": 4,
                                       "alignItems": "start",
@@ -172808,7 +172808,7 @@
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsL048",
+                                          "id": "apsL049",
                                           "name": "icon-external-link",
                                           "width": 12,
                                           "height": 12,
@@ -172818,7 +172818,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL049",
+                                          "id": "apsL050",
                                           "name": "Link label",
                                           "content": "Review summary",
                                           "fill": "$chorus-primary",
@@ -172835,7 +172835,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL069",
+                                  "id": "apsL070",
                                   "name": "Answers (ul, aria-label Answers; one per line because answers have descriptions)",
                                   "layout": "vertical",
                                   "gap": 8,
@@ -172843,7 +172843,7 @@
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsL058",
+                                      "id": "apsL059",
                                       "name": "Answer — Merge now",
                                       "layout": "vertical",
                                       "gap": 4,
@@ -172851,12 +172851,12 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsL057",
+                                          "id": "apsL058",
                                           "name": "Button row",
                                           "children": [
                                             {
                                               "type": "frame",
-                                              "id": "apsL056",
+                                              "id": "apsL057",
                                               "name": "Button default sm — Merge now (recommended)",
                                               "cornerRadius": 6,
                                               "padding": [
@@ -172870,7 +172870,7 @@
                                               "children": [
                                                 {
                                                   "type": "text",
-                                                  "id": "apsL053",
+                                                  "id": "apsL054",
                                                   "name": "Answer label",
                                                   "content": "Merge now",
                                                   "fill": "$chorus-primary-foreground",
@@ -172880,7 +172880,7 @@
                                                 },
                                                 {
                                                   "type": "frame",
-                                                  "id": "apsL055",
+                                                  "id": "apsL056",
                                                   "name": "Recommended mark (rounded-sm bg-primary-foreground/20, 10px uppercase)",
                                                   "padding": [
                                                     2,
@@ -172891,7 +172891,7 @@
                                                   "children": [
                                                     {
                                                       "type": "text",
-                                                      "id": "apsL054",
+                                                      "id": "apsL055",
                                                       "name": "RECOMMENDED",
                                                       "content": "RECOMMENDED",
                                                       "fill": "$chorus-primary-foreground",
@@ -172908,7 +172908,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL052",
+                                          "id": "apsL053",
                                           "name": "Answer description (text-xs)",
                                           "content": "Squash and merge the screens today",
                                           "fill": "$chorus-muted-foreground",
@@ -172923,7 +172923,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL063",
+                                      "id": "apsL064",
                                       "name": "Answer — Wait for Slack",
                                       "layout": "vertical",
                                       "gap": 4,
@@ -172931,12 +172931,12 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsL062",
+                                          "id": "apsL063",
                                           "name": "Button row",
                                           "children": [
                                             {
                                               "type": "frame",
-                                              "id": "apsL061",
+                                              "id": "apsL062",
                                               "name": "Button outline sm — Wait for Slack",
                                               "cornerRadius": 6,
                                               "padding": [
@@ -172953,7 +172953,7 @@
                                               "children": [
                                                 {
                                                   "type": "text",
-                                                  "id": "apsL060",
+                                                  "id": "apsL061",
                                                   "name": "Answer label",
                                                   "content": "Wait for Slack",
                                                   "fill": "$chorus-foreground",
@@ -172967,7 +172967,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL059",
+                                          "id": "apsL060",
                                           "name": "Answer description (text-xs)",
                                           "content": "Merge both together once the Slack change is approved",
                                           "fill": "$chorus-muted-foreground",
@@ -172982,7 +172982,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL068",
+                                      "id": "apsL069",
                                       "name": "Answer — Hold until Monday",
                                       "layout": "vertical",
                                       "gap": 4,
@@ -172990,12 +172990,12 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsL067",
+                                          "id": "apsL068",
                                           "name": "Button row",
                                           "children": [
                                             {
                                               "type": "frame",
-                                              "id": "apsL066",
+                                              "id": "apsL067",
                                               "name": "Button outline sm — Hold until Monday",
                                               "cornerRadius": 6,
                                               "padding": [
@@ -173012,7 +173012,7 @@
                                               "children": [
                                                 {
                                                   "type": "text",
-                                                  "id": "apsL065",
+                                                  "id": "apsL066",
                                                   "name": "Answer label",
                                                   "content": "Hold until Monday",
                                                   "fill": "$chorus-foreground",
@@ -173026,7 +173026,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL064",
+                                          "id": "apsL065",
                                           "name": "Answer description (text-xs)",
                                           "content": "Nothing merges before the next working day",
                                           "fill": "$chorus-muted-foreground",
@@ -173349,7 +173349,7 @@
             },
             {
               "type": "frame",
-              "id": "apsL191",
+              "id": "apsL192",
               "name": "State — Proposal or document page, a person who may not answer: the answers are plain text and a line says who can answer. On these pages the section sits in its own card.",
               "layout": "vertical",
               "gap": 8,
@@ -173357,7 +173357,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "apsL190",
+                  "id": "apsL191",
                   "name": "State caption",
                   "content": "Proposal or document page, a person who may not answer: the answers are plain text and a line says who can answer. On these pages the section sits in its own card.",
                   "fill": "#6B6B6B",
@@ -173370,7 +173370,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apsL112",
+                  "id": "apsL113",
                   "name": "ApprovalRequestsSection",
                   "layout": "vertical",
                   "width": 760,
@@ -173387,7 +173387,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apsL110",
+                      "id": "apsL111",
                       "name": "Section header",
                       "width": "fill_container",
                       "justifyContent": "space_between",
@@ -173395,7 +173395,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "apsL108",
+                          "id": "apsL109",
                           "name": "h3 (uppercase)",
                           "content": "APPROVAL REQUESTS",
                           "fill": "$chorus-muted-foreground",
@@ -173406,7 +173406,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "apsL109",
+                          "id": "apsL110",
                           "name": "Open count",
                           "content": "1 open",
                           "fill": "$chorus-primary",
@@ -173418,7 +173418,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "apsL111",
+                      "id": "apsL112",
                       "name": "Requests (flex-col gap-2.5)",
                       "layout": "vertical",
                       "gap": 10,
@@ -173426,7 +173426,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apsL107",
+                          "id": "apsL108",
                           "name": "Open request (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -173439,7 +173439,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "apsL106",
+                              "id": "apsL107",
                               "name": "ApprovalRequestCard (flex-col gap-2.5)",
                               "layout": "vertical",
                               "gap": 10,
@@ -173447,7 +173447,7 @@
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "apsL090",
+                                  "id": "apsL091",
                                   "name": "Question (text-sm font-medium, wraps anywhere)",
                                   "content": "Should a new request also send one short Slack message?",
                                   "fill": "$chorus-foreground",
@@ -173460,14 +173460,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL089",
+                                  "id": "apsL090",
                                   "name": "Meta (flex-wrap gap-x-3)",
                                   "gap": 12,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsL078",
+                                      "id": "apsL079",
                                       "name": "Badge — Open",
                                       "cornerRadius": 999,
                                       "padding": [
@@ -173480,7 +173480,7 @@
                                       "children": [
                                         {
                                           "type": "text",
-                                          "id": "apsL077",
+                                          "id": "apsL078",
                                           "name": "Open",
                                           "content": "Open",
                                           "fill": "#B26A00",
@@ -173492,14 +173492,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL081",
+                                      "id": "apsL082",
                                       "name": "Asker",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsL079",
+                                          "id": "apsL080",
                                           "name": "icon-bot",
                                           "width": 14,
                                           "height": 14,
@@ -173509,7 +173509,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL080",
+                                          "id": "apsL081",
                                           "name": "From Marvin",
                                           "content": "From Marvin",
                                           "fill": "$chorus-muted-foreground",
@@ -173521,14 +173521,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL084",
+                                      "id": "apsL085",
                                       "name": "Addressees",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsL082",
+                                          "id": "apsL083",
                                           "name": "icon-users",
                                           "width": 14,
                                           "height": 14,
@@ -173538,7 +173538,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL083",
+                                          "id": "apsL084",
                                           "name": "For Ada Admin",
                                           "content": "For Ada Admin",
                                           "fill": "$chorus-muted-foreground",
@@ -173550,14 +173550,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL087",
+                                      "id": "apsL088",
                                       "name": "Waiting time",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsL085",
+                                          "id": "apsL086",
                                           "name": "icon-clock",
                                           "width": 14,
                                           "height": 14,
@@ -173567,7 +173567,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL086",
+                                          "id": "apsL087",
                                           "name": "Waiting 16 min",
                                           "content": "Waiting 16 min",
                                           "fill": "$chorus-muted-foreground",
@@ -173581,7 +173581,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL092",
+                                  "id": "apsL093",
                                   "name": "Background (CollapsibleMarkdown, text-sm text-muted-foreground)",
                                   "layout": "vertical",
                                   "gap": 6,
@@ -173589,7 +173589,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsL091",
+                                      "id": "apsL092",
                                       "name": "Background paragraph (Markdown)",
                                       "content": "You chose “only links to the pending list”. Without a message, a new request is silent in Slack until the next morning's summary.",
                                       "fill": "$chorus-muted-foreground",
@@ -173604,7 +173604,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL105",
+                                  "id": "apsL106",
                                   "name": "Answers (ul, aria-label Answers; one per line because answers have descriptions)",
                                   "layout": "vertical",
                                   "gap": 8,
@@ -173612,7 +173612,7 @@
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsL099",
+                                      "id": "apsL100",
                                       "name": "Answer — Send one message",
                                       "gap": 12,
                                       "alignItems": "center",
@@ -173620,14 +173620,14 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsL098",
+                                          "id": "apsL099",
                                           "name": "Answer as text — Send one message",
                                           "gap": 6,
                                           "alignItems": "center",
                                           "children": [
                                             {
                                               "type": "ellipse",
-                                              "id": "apsL094",
+                                              "id": "apsL095",
                                               "name": "Dot (h-1.5 w-1.5 bg-muted-foreground/60)",
                                               "width": 6,
                                               "height": 6,
@@ -173635,7 +173635,7 @@
                                             },
                                             {
                                               "type": "text",
-                                              "id": "apsL095",
+                                              "id": "apsL096",
                                               "name": "Answer label",
                                               "content": "Send one message",
                                               "fill": "$chorus-foreground",
@@ -173645,7 +173645,7 @@
                                             },
                                             {
                                               "type": "frame",
-                                              "id": "apsL097",
+                                              "id": "apsL098",
                                               "name": "Badge secondary — Recommended",
                                               "cornerRadius": 999,
                                               "padding": [
@@ -173658,7 +173658,7 @@
                                               "children": [
                                                 {
                                                   "type": "text",
-                                                  "id": "apsL096",
+                                                  "id": "apsL097",
                                                   "name": "Recommended",
                                                   "content": "Recommended",
                                                   "fill": "$chorus-foreground",
@@ -173672,7 +173672,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL093",
+                                          "id": "apsL094",
                                           "name": "Answer description (text-xs)",
                                           "content": "Who asked, the question and a link",
                                           "fill": "$chorus-muted-foreground",
@@ -173687,7 +173687,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL104",
+                                      "id": "apsL105",
                                       "name": "Answer — No message",
                                       "gap": 12,
                                       "alignItems": "center",
@@ -173695,14 +173695,14 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsL103",
+                                          "id": "apsL104",
                                           "name": "Answer as text — No message",
                                           "gap": 6,
                                           "alignItems": "center",
                                           "children": [
                                             {
                                               "type": "ellipse",
-                                              "id": "apsL101",
+                                              "id": "apsL102",
                                               "name": "Dot (h-1.5 w-1.5 bg-muted-foreground/60)",
                                               "width": 6,
                                               "height": 6,
@@ -173710,7 +173710,7 @@
                                             },
                                             {
                                               "type": "text",
-                                              "id": "apsL102",
+                                              "id": "apsL103",
                                               "name": "Answer label",
                                               "content": "No message",
                                               "fill": "$chorus-foreground",
@@ -173722,7 +173722,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL100",
+                                          "id": "apsL101",
                                           "name": "Answer description (text-xs)",
                                           "content": "Only the daily summary",
                                           "fill": "$chorus-muted-foreground",
@@ -173739,7 +173739,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "apsL088",
+                                  "id": "apsL089",
                                   "name": "Who can answer",
                                   "content": "Only Ada Admin or a workspace admin can answer.",
                                   "fill": "$chorus-muted-foreground",
@@ -173764,7 +173764,7 @@
         },
         {
           "type": "frame",
-          "id": "apsL197",
+          "id": "apsL198",
           "name": "Row — on hold and history",
           "gap": 40,
           "width": "fill_container",
@@ -173772,7 +173772,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "apsL194",
+              "id": "apsL195",
               "name": "State — On hold: the item is closed (or the task is a deployment). Nobody gets buttons and the request is not counted as open.",
               "layout": "vertical",
               "gap": 8,
@@ -173780,7 +173780,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "apsL193",
+                  "id": "apsL194",
                   "name": "State caption",
                   "content": "On hold: the item is closed (or the task is a deployment). Nobody gets buttons and the request is not counted as open.",
                   "fill": "#6B6B6B",
@@ -173793,7 +173793,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apsL141",
+                  "id": "apsL142",
                   "name": "ApprovalRequestsSection",
                   "layout": "vertical",
                   "width": 480,
@@ -173801,7 +173801,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apsL139",
+                      "id": "apsL140",
                       "name": "Section header",
                       "width": "fill_container",
                       "justifyContent": "space_between",
@@ -173809,7 +173809,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "apsL138",
+                          "id": "apsL139",
                           "name": "h3 (uppercase)",
                           "content": "APPROVAL REQUESTS",
                           "fill": "$chorus-muted-foreground",
@@ -173822,7 +173822,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "apsL140",
+                      "id": "apsL141",
                       "name": "Requests (flex-col gap-2.5)",
                       "layout": "vertical",
                       "gap": 10,
@@ -173830,7 +173830,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apsL137",
+                          "id": "apsL138",
                           "name": "Request on hold (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -173843,7 +173843,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "apsL136",
+                              "id": "apsL137",
                               "name": "ApprovalRequestCard (flex-col gap-2.5)",
                               "layout": "vertical",
                               "gap": 10,
@@ -173851,7 +173851,7 @@
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "apsL126",
+                                  "id": "apsL127",
                                   "name": "Question (text-sm font-medium, wraps anywhere)",
                                   "content": "Does this idea include screens that need a drawing first?",
                                   "fill": "$chorus-foreground",
@@ -173864,14 +173864,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL125",
+                                  "id": "apsL126",
                                   "name": "Meta (flex-wrap gap-x-3)",
                                   "gap": 12,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsL114",
+                                      "id": "apsL115",
                                       "name": "Badge — On hold",
                                       "cornerRadius": 999,
                                       "padding": [
@@ -173884,7 +173884,7 @@
                                       "children": [
                                         {
                                           "type": "text",
-                                          "id": "apsL113",
+                                          "id": "apsL114",
                                           "name": "On hold",
                                           "content": "On hold",
                                           "fill": "#546E7A",
@@ -173896,14 +173896,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL117",
+                                      "id": "apsL118",
                                       "name": "Asker",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsL115",
+                                          "id": "apsL116",
                                           "name": "icon-bot",
                                           "width": 14,
                                           "height": 14,
@@ -173913,7 +173913,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL116",
+                                          "id": "apsL117",
                                           "name": "From Marvin",
                                           "content": "From Marvin",
                                           "fill": "$chorus-muted-foreground",
@@ -173925,14 +173925,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL120",
+                                      "id": "apsL121",
                                       "name": "Addressees",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsL118",
+                                          "id": "apsL119",
                                           "name": "icon-users",
                                           "width": 14,
                                           "height": 14,
@@ -173942,7 +173942,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL119",
+                                          "id": "apsL120",
                                           "name": "For Dana Reyes",
                                           "content": "For Dana Reyes",
                                           "fill": "$chorus-muted-foreground",
@@ -173954,14 +173954,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL123",
+                                      "id": "apsL124",
                                       "name": "Waiting time",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsL121",
+                                          "id": "apsL122",
                                           "name": "icon-clock",
                                           "width": 14,
                                           "height": 14,
@@ -173971,7 +173971,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL122",
+                                          "id": "apsL123",
                                           "name": "Waiting 2h",
                                           "content": "Waiting 2h",
                                           "fill": "$chorus-muted-foreground",
@@ -173985,7 +173985,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL135",
+                                  "id": "apsL136",
                                   "name": "Answers (ul, aria-label Answers; flex-wrap gap-2)",
                                   "gap": 8,
                                   "alignItems": "center",
@@ -173993,14 +173993,14 @@
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsL129",
+                                      "id": "apsL130",
                                       "name": "Answer as text — Yes, draw first",
                                       "gap": 6,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "ellipse",
-                                          "id": "apsL127",
+                                          "id": "apsL128",
                                           "name": "Dot (h-1.5 w-1.5 bg-muted-foreground/60)",
                                           "width": 6,
                                           "height": 6,
@@ -174008,7 +174008,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL128",
+                                          "id": "apsL129",
                                           "name": "Answer label",
                                           "content": "Yes, draw first",
                                           "fill": "$chorus-foreground",
@@ -174020,14 +174020,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsL134",
+                                      "id": "apsL135",
                                       "name": "Answer as text — No, screenshots on the PR",
                                       "gap": 6,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "ellipse",
-                                          "id": "apsL130",
+                                          "id": "apsL131",
                                           "name": "Dot (h-1.5 w-1.5 bg-muted-foreground/60)",
                                           "width": 6,
                                           "height": 6,
@@ -174035,7 +174035,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsL131",
+                                          "id": "apsL132",
                                           "name": "Answer label",
                                           "content": "No, screenshots on the PR",
                                           "fill": "$chorus-foreground",
@@ -174045,7 +174045,7 @@
                                         },
                                         {
                                           "type": "frame",
-                                          "id": "apsL133",
+                                          "id": "apsL134",
                                           "name": "Badge secondary — Recommended",
                                           "cornerRadius": 999,
                                           "padding": [
@@ -174058,7 +174058,7 @@
                                           "children": [
                                             {
                                               "type": "text",
-                                              "id": "apsL132",
+                                              "id": "apsL133",
                                               "name": "Recommended",
                                               "content": "Recommended",
                                               "fill": "$chorus-foreground",
@@ -174074,7 +174074,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "apsL124",
+                                  "id": "apsL125",
                                   "name": "On hold reason",
                                   "content": "This idea is closed, so the request can't be answered. It can be answered again if the idea is reopened.",
                                   "fill": "$chorus-muted-foreground",
@@ -174097,7 +174097,7 @@
             },
             {
               "type": "frame",
-              "id": "apsL196",
+              "id": "apsL197",
               "name": "State — Only the three newest past requests show; a link shows the rest. With no requests at all the section draws nothing.",
               "layout": "vertical",
               "gap": 8,
@@ -174105,7 +174105,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "apsL195",
+                  "id": "apsL196",
                   "name": "State caption",
                   "content": "Only the three newest past requests show; a link shows the rest. With no requests at all the section draws nothing.",
                   "fill": "#6B6B6B",
@@ -174118,7 +174118,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apsL187",
+                  "id": "apsL188",
                   "name": "ApprovalRequestsSection",
                   "layout": "vertical",
                   "width": 480,
@@ -174126,7 +174126,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apsL184",
+                      "id": "apsL185",
                       "name": "Section header",
                       "width": "fill_container",
                       "justifyContent": "space_between",
@@ -174134,7 +174134,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "apsL183",
+                          "id": "apsL184",
                           "name": "h3 (uppercase)",
                           "content": "APPROVAL REQUESTS",
                           "fill": "$chorus-muted-foreground",
@@ -174147,7 +174147,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "apsL185",
+                      "id": "apsL186",
                       "name": "Requests (flex-col gap-2.5)",
                       "layout": "vertical",
                       "gap": 10,
@@ -174155,7 +174155,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apsL154",
+                          "id": "apsL155",
                           "name": "Past request — answered (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -174169,7 +174169,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "apsL142",
+                              "id": "apsL143",
                               "name": "Question",
                               "content": "Post the daily summary in a thread?",
                               "fill": "$chorus-foreground",
@@ -174182,14 +174182,14 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsL148",
+                              "id": "apsL149",
                               "name": "Meta",
                               "gap": 12,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsL144",
+                                  "id": "apsL145",
                                   "name": "Badge — Answered",
                                   "cornerRadius": 999,
                                   "padding": [
@@ -174202,7 +174202,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsL143",
+                                      "id": "apsL144",
                                       "name": "Answered",
                                       "content": "Answered",
                                       "fill": "#2E7D32",
@@ -174214,14 +174214,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL147",
+                                  "id": "apsL148",
                                   "name": "Asker and time",
                                   "gap": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsL145",
+                                      "id": "apsL146",
                                       "name": "icon-bot",
                                       "width": 14,
                                       "height": 14,
@@ -174231,7 +174231,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL146",
+                                      "id": "apsL147",
                                       "name": "Asked by Marvin · 2026-12-24 17:30",
                                       "content": "Asked by Marvin · 2026-12-24 17:30",
                                       "fill": "$chorus-muted-foreground",
@@ -174245,7 +174245,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsL153",
+                              "id": "apsL154",
                               "name": "ApprovalRequestOutcome — answered",
                               "layout": "vertical",
                               "gap": 6,
@@ -174253,14 +174253,14 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsL152",
+                                  "id": "apsL153",
                                   "name": "Answer line",
                                   "gap": 6,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsL149",
+                                      "id": "apsL150",
                                       "name": "icon-circle-check",
                                       "width": 16,
                                       "height": 16,
@@ -174270,7 +174270,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL150",
+                                      "id": "apsL151",
                                       "name": "Chosen answer",
                                       "content": "In a thread",
                                       "fill": "$chorus-foreground",
@@ -174280,7 +174280,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL151",
+                                      "id": "apsL152",
                                       "name": "Who answered and when",
                                       "content": "· Dana Reyes · 2026-12-24 17:52",
                                       "fill": "$chorus-muted-foreground",
@@ -174296,7 +174296,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "apsL167",
+                          "id": "apsL168",
                           "name": "Past request — answered (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -174310,7 +174310,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "apsL155",
+                              "id": "apsL156",
                               "name": "Question",
                               "content": "Send the first daily summary tomorrow morning?",
                               "fill": "$chorus-foreground",
@@ -174323,14 +174323,14 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsL161",
+                              "id": "apsL162",
                               "name": "Meta",
                               "gap": 12,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsL157",
+                                  "id": "apsL158",
                                   "name": "Badge — Answered",
                                   "cornerRadius": 999,
                                   "padding": [
@@ -174343,7 +174343,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsL156",
+                                      "id": "apsL157",
                                       "name": "Answered",
                                       "content": "Answered",
                                       "fill": "#2E7D32",
@@ -174355,14 +174355,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL160",
+                                  "id": "apsL161",
                                   "name": "Asker and time",
                                   "gap": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsL158",
+                                      "id": "apsL159",
                                       "name": "icon-bot",
                                       "width": 14,
                                       "height": 14,
@@ -174372,7 +174372,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL159",
+                                      "id": "apsL160",
                                       "name": "Asked by Marvin · 2026-12-24 17:30",
                                       "content": "Asked by Marvin · 2026-12-24 17:30",
                                       "fill": "$chorus-muted-foreground",
@@ -174386,7 +174386,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsL166",
+                              "id": "apsL167",
                               "name": "ApprovalRequestOutcome — answered",
                               "layout": "vertical",
                               "gap": 6,
@@ -174394,14 +174394,14 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsL165",
+                                  "id": "apsL166",
                                   "name": "Answer line",
                                   "gap": 6,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsL162",
+                                      "id": "apsL163",
                                       "name": "icon-circle-check",
                                       "width": 16,
                                       "height": 16,
@@ -174411,7 +174411,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL163",
+                                      "id": "apsL164",
                                       "name": "Chosen answer",
                                       "content": "Tomorrow",
                                       "fill": "$chorus-foreground",
@@ -174421,7 +174421,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL164",
+                                      "id": "apsL165",
                                       "name": "Who answered and when",
                                       "content": "· Ada Admin · 2026-12-24 17:44",
                                       "fill": "$chorus-muted-foreground",
@@ -174437,7 +174437,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "apsL182",
+                          "id": "apsL183",
                           "name": "Past request — answered (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -174451,7 +174451,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "apsL168",
+                              "id": "apsL169",
                               "name": "Question",
                               "content": "Send the daily summary at 09:00 server time?",
                               "fill": "$chorus-foreground",
@@ -174464,14 +174464,14 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsL174",
+                              "id": "apsL175",
                               "name": "Meta",
                               "gap": 12,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsL170",
+                                  "id": "apsL171",
                                   "name": "Badge — Answered",
                                   "cornerRadius": 999,
                                   "padding": [
@@ -174484,7 +174484,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsL169",
+                                      "id": "apsL170",
                                       "name": "Answered",
                                       "content": "Answered",
                                       "fill": "#2E7D32",
@@ -174496,14 +174496,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL173",
+                                  "id": "apsL174",
                                   "name": "Asker and time",
                                   "gap": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsL171",
+                                      "id": "apsL172",
                                       "name": "icon-bot",
                                       "width": 14,
                                       "height": 14,
@@ -174513,7 +174513,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL172",
+                                      "id": "apsL173",
                                       "name": "Asked by Marvin · 2026-12-24 17:30",
                                       "content": "Asked by Marvin · 2026-12-24 17:30",
                                       "fill": "$chorus-muted-foreground",
@@ -174527,7 +174527,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsL181",
+                              "id": "apsL182",
                               "name": "ApprovalRequestOutcome — answered",
                               "layout": "vertical",
                               "gap": 6,
@@ -174535,14 +174535,14 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsL178",
+                                  "id": "apsL179",
                                   "name": "Answer line",
                                   "gap": 6,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsL175",
+                                      "id": "apsL176",
                                       "name": "icon-circle-check",
                                       "width": 16,
                                       "height": 16,
@@ -174552,7 +174552,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL176",
+                                      "id": "apsL177",
                                       "name": "Chosen answer",
                                       "content": "At 08:00",
                                       "fill": "$chorus-foreground",
@@ -174562,7 +174562,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsL177",
+                                      "id": "apsL178",
                                       "name": "Who answered and when",
                                       "content": "· Ada Admin · 2026-12-24 17:40",
                                       "fill": "$chorus-muted-foreground",
@@ -174574,7 +174574,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsL180",
+                                  "id": "apsL181",
                                   "name": "Note (rounded-md border bg-background px-3 py-2 text-xs)",
                                   "width": "fill_container",
                                   "padding": [
@@ -174589,7 +174589,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsL179",
+                                      "id": "apsL180",
                                       "name": "Note text (label in text-foreground font-medium)",
                                       "content": "Note: People start at 08:30 here.",
                                       "fill": "$chorus-muted-foreground",
@@ -174608,7 +174608,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "apsL186",
+                          "id": "apsL187",
                           "name": "Button link — Show 2 earlier requests",
                           "content": "Show 2 earlier requests",
                           "fill": "$chorus-primary",
@@ -174643,7 +174643,7 @@
       "children": [
         {
           "type": "text",
-          "id": "apsD198",
+          "id": "apsD199",
           "name": "Frame title",
           "content": "Item pages — the Approval requests section on a task, idea, proposal or document",
           "fill": "$chorus-foreground",
@@ -174653,7 +174653,7 @@
         },
         {
           "type": "frame",
-          "id": "apsD192",
+          "id": "apsD193",
           "name": "Row — open requests",
           "gap": 40,
           "width": "fill_container",
@@ -174661,7 +174661,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "apsD189",
+              "id": "apsD190",
               "name": "State — Task side panel, a person who may answer: the open request with one button per answer (description under it in a narrow panel), then past requests with the answer, who gave it, when and the note.",
               "layout": "vertical",
               "gap": 8,
@@ -174669,7 +174669,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "apsD188",
+                  "id": "apsD189",
                   "name": "State caption",
                   "content": "Task side panel, a person who may answer: the open request with one button per answer (description under it in a narrow panel), then past requests with the answer, who gave it, when and the note.",
                   "fill": "#B7ADA3",
@@ -174682,7 +174682,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apsD076",
+                  "id": "apsD077",
                   "name": "ApprovalRequestsSection",
                   "layout": "vertical",
                   "width": 480,
@@ -174690,7 +174690,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apsD074",
+                      "id": "apsD075",
                       "name": "Section header",
                       "width": "fill_container",
                       "justifyContent": "space_between",
@@ -174698,7 +174698,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "apsD072",
+                          "id": "apsD073",
                           "name": "h3 (uppercase)",
                           "content": "APPROVAL REQUESTS",
                           "fill": "$chorus-muted-foreground",
@@ -174709,7 +174709,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "apsD073",
+                          "id": "apsD074",
                           "name": "Open count",
                           "content": "1 open",
                           "fill": "$chorus-primary",
@@ -174721,7 +174721,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "apsD075",
+                      "id": "apsD076",
                       "name": "Requests (flex-col gap-2.5)",
                       "layout": "vertical",
                       "gap": 10,
@@ -174729,7 +174729,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apsD071",
+                          "id": "apsD072",
                           "name": "Open request (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -174742,7 +174742,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "apsD070",
+                              "id": "apsD071",
                               "name": "ApprovalRequestCard (flex-col gap-2.5)",
                               "layout": "vertical",
                               "gap": 10,
@@ -174884,7 +174884,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD044",
+                                  "id": "apsD045",
                                   "name": "Background (CollapsibleMarkdown, text-sm text-muted-foreground)",
                                   "layout": "vertical",
                                   "gap": 6,
@@ -174918,9 +174918,9 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD042",
-                                      "name": "Background paragraph (Markdown)",
-                                      "content": "•  The Slack messages link to the Pending page, so they are not needed first.",
+                                      "id": "apsD043",
+                                      "name": "Background paragraph (cut off by the collapsed box)",
+                                      "content": "•  The Slack messages link to the Pending page, so they",
                                       "fill": "$chorus-muted-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
@@ -174931,7 +174931,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD043",
+                                      "id": "apsD044",
                                       "name": "Show more (CollapsibleMarkdown)",
                                       "content": "Show more",
                                       "fill": "#F0A088",
@@ -174943,7 +174943,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD051",
+                                  "id": "apsD052",
                                   "name": "Links (ul, aria-label Links)",
                                   "layout": "vertical",
                                   "gap": 4,
@@ -174951,7 +174951,7 @@
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsD047",
+                                      "id": "apsD048",
                                       "name": "Link — Screens pull request",
                                       "gap": 4,
                                       "alignItems": "start",
@@ -174959,7 +174959,7 @@
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsD045",
+                                          "id": "apsD046",
                                           "name": "icon-external-link",
                                           "width": 12,
                                           "height": 12,
@@ -174969,7 +174969,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD046",
+                                          "id": "apsD047",
                                           "name": "Link label",
                                           "content": "Screens pull request",
                                           "fill": "$chorus-primary",
@@ -174984,7 +174984,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD050",
+                                      "id": "apsD051",
                                       "name": "Link — Review summary",
                                       "gap": 4,
                                       "alignItems": "start",
@@ -174992,7 +174992,7 @@
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsD048",
+                                          "id": "apsD049",
                                           "name": "icon-external-link",
                                           "width": 12,
                                           "height": 12,
@@ -175002,7 +175002,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD049",
+                                          "id": "apsD050",
                                           "name": "Link label",
                                           "content": "Review summary",
                                           "fill": "$chorus-primary",
@@ -175019,7 +175019,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD069",
+                                  "id": "apsD070",
                                   "name": "Answers (ul, aria-label Answers; one per line because answers have descriptions)",
                                   "layout": "vertical",
                                   "gap": 8,
@@ -175027,7 +175027,7 @@
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsD058",
+                                      "id": "apsD059",
                                       "name": "Answer — Merge now",
                                       "layout": "vertical",
                                       "gap": 4,
@@ -175035,12 +175035,12 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsD057",
+                                          "id": "apsD058",
                                           "name": "Button row",
                                           "children": [
                                             {
                                               "type": "frame",
-                                              "id": "apsD056",
+                                              "id": "apsD057",
                                               "name": "Button default sm — Merge now (recommended)",
                                               "cornerRadius": 6,
                                               "padding": [
@@ -175054,7 +175054,7 @@
                                               "children": [
                                                 {
                                                   "type": "text",
-                                                  "id": "apsD053",
+                                                  "id": "apsD054",
                                                   "name": "Answer label",
                                                   "content": "Merge now",
                                                   "fill": "$chorus-primary-foreground",
@@ -175064,7 +175064,7 @@
                                                 },
                                                 {
                                                   "type": "frame",
-                                                  "id": "apsD055",
+                                                  "id": "apsD056",
                                                   "name": "Recommended mark (rounded-sm bg-primary-foreground/20, 10px uppercase)",
                                                   "padding": [
                                                     2,
@@ -175075,7 +175075,7 @@
                                                   "children": [
                                                     {
                                                       "type": "text",
-                                                      "id": "apsD054",
+                                                      "id": "apsD055",
                                                       "name": "RECOMMENDED",
                                                       "content": "RECOMMENDED",
                                                       "fill": "$chorus-primary-foreground",
@@ -175092,7 +175092,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD052",
+                                          "id": "apsD053",
                                           "name": "Answer description (text-xs)",
                                           "content": "Squash and merge the screens today",
                                           "fill": "$chorus-muted-foreground",
@@ -175107,7 +175107,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD063",
+                                      "id": "apsD064",
                                       "name": "Answer — Wait for Slack",
                                       "layout": "vertical",
                                       "gap": 4,
@@ -175115,12 +175115,12 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsD062",
+                                          "id": "apsD063",
                                           "name": "Button row",
                                           "children": [
                                             {
                                               "type": "frame",
-                                              "id": "apsD061",
+                                              "id": "apsD062",
                                               "name": "Button outline sm — Wait for Slack",
                                               "cornerRadius": 6,
                                               "padding": [
@@ -175137,7 +175137,7 @@
                                               "children": [
                                                 {
                                                   "type": "text",
-                                                  "id": "apsD060",
+                                                  "id": "apsD061",
                                                   "name": "Answer label",
                                                   "content": "Wait for Slack",
                                                   "fill": "$chorus-foreground",
@@ -175151,7 +175151,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD059",
+                                          "id": "apsD060",
                                           "name": "Answer description (text-xs)",
                                           "content": "Merge both together once the Slack change is approved",
                                           "fill": "$chorus-muted-foreground",
@@ -175166,7 +175166,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD068",
+                                      "id": "apsD069",
                                       "name": "Answer — Hold until Monday",
                                       "layout": "vertical",
                                       "gap": 4,
@@ -175174,12 +175174,12 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsD067",
+                                          "id": "apsD068",
                                           "name": "Button row",
                                           "children": [
                                             {
                                               "type": "frame",
-                                              "id": "apsD066",
+                                              "id": "apsD067",
                                               "name": "Button outline sm — Hold until Monday",
                                               "cornerRadius": 6,
                                               "padding": [
@@ -175196,7 +175196,7 @@
                                               "children": [
                                                 {
                                                   "type": "text",
-                                                  "id": "apsD065",
+                                                  "id": "apsD066",
                                                   "name": "Answer label",
                                                   "content": "Hold until Monday",
                                                   "fill": "$chorus-foreground",
@@ -175210,7 +175210,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD064",
+                                          "id": "apsD065",
                                           "name": "Answer description (text-xs)",
                                           "content": "Nothing merges before the next working day",
                                           "fill": "$chorus-muted-foreground",
@@ -175533,7 +175533,7 @@
             },
             {
               "type": "frame",
-              "id": "apsD191",
+              "id": "apsD192",
               "name": "State — Proposal or document page, a person who may not answer: the answers are plain text and a line says who can answer. On these pages the section sits in its own card.",
               "layout": "vertical",
               "gap": 8,
@@ -175541,7 +175541,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "apsD190",
+                  "id": "apsD191",
                   "name": "State caption",
                   "content": "Proposal or document page, a person who may not answer: the answers are plain text and a line says who can answer. On these pages the section sits in its own card.",
                   "fill": "#B7ADA3",
@@ -175554,7 +175554,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apsD112",
+                  "id": "apsD113",
                   "name": "ApprovalRequestsSection",
                   "layout": "vertical",
                   "width": 760,
@@ -175571,7 +175571,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apsD110",
+                      "id": "apsD111",
                       "name": "Section header",
                       "width": "fill_container",
                       "justifyContent": "space_between",
@@ -175579,7 +175579,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "apsD108",
+                          "id": "apsD109",
                           "name": "h3 (uppercase)",
                           "content": "APPROVAL REQUESTS",
                           "fill": "$chorus-muted-foreground",
@@ -175590,7 +175590,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "apsD109",
+                          "id": "apsD110",
                           "name": "Open count",
                           "content": "1 open",
                           "fill": "$chorus-primary",
@@ -175602,7 +175602,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "apsD111",
+                      "id": "apsD112",
                       "name": "Requests (flex-col gap-2.5)",
                       "layout": "vertical",
                       "gap": 10,
@@ -175610,7 +175610,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apsD107",
+                          "id": "apsD108",
                           "name": "Open request (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -175623,7 +175623,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "apsD106",
+                              "id": "apsD107",
                               "name": "ApprovalRequestCard (flex-col gap-2.5)",
                               "layout": "vertical",
                               "gap": 10,
@@ -175631,7 +175631,7 @@
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "apsD090",
+                                  "id": "apsD091",
                                   "name": "Question (text-sm font-medium, wraps anywhere)",
                                   "content": "Should a new request also send one short Slack message?",
                                   "fill": "$chorus-foreground",
@@ -175644,14 +175644,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD089",
+                                  "id": "apsD090",
                                   "name": "Meta (flex-wrap gap-x-3)",
                                   "gap": 12,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsD078",
+                                      "id": "apsD079",
                                       "name": "Badge — Open",
                                       "cornerRadius": 999,
                                       "padding": [
@@ -175664,7 +175664,7 @@
                                       "children": [
                                         {
                                           "type": "text",
-                                          "id": "apsD077",
+                                          "id": "apsD078",
                                           "name": "Open",
                                           "content": "Open",
                                           "fill": "#F0B860",
@@ -175676,14 +175676,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD081",
+                                      "id": "apsD082",
                                       "name": "Asker",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsD079",
+                                          "id": "apsD080",
                                           "name": "icon-bot",
                                           "width": 14,
                                           "height": 14,
@@ -175693,7 +175693,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD080",
+                                          "id": "apsD081",
                                           "name": "From Marvin",
                                           "content": "From Marvin",
                                           "fill": "$chorus-muted-foreground",
@@ -175705,14 +175705,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD084",
+                                      "id": "apsD085",
                                       "name": "Addressees",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsD082",
+                                          "id": "apsD083",
                                           "name": "icon-users",
                                           "width": 14,
                                           "height": 14,
@@ -175722,7 +175722,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD083",
+                                          "id": "apsD084",
                                           "name": "For Ada Admin",
                                           "content": "For Ada Admin",
                                           "fill": "$chorus-muted-foreground",
@@ -175734,14 +175734,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD087",
+                                      "id": "apsD088",
                                       "name": "Waiting time",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsD085",
+                                          "id": "apsD086",
                                           "name": "icon-clock",
                                           "width": 14,
                                           "height": 14,
@@ -175751,7 +175751,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD086",
+                                          "id": "apsD087",
                                           "name": "Waiting 16 min",
                                           "content": "Waiting 16 min",
                                           "fill": "$chorus-muted-foreground",
@@ -175765,7 +175765,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD092",
+                                  "id": "apsD093",
                                   "name": "Background (CollapsibleMarkdown, text-sm text-muted-foreground)",
                                   "layout": "vertical",
                                   "gap": 6,
@@ -175773,7 +175773,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsD091",
+                                      "id": "apsD092",
                                       "name": "Background paragraph (Markdown)",
                                       "content": "You chose “only links to the pending list”. Without a message, a new request is silent in Slack until the next morning's summary.",
                                       "fill": "$chorus-muted-foreground",
@@ -175788,7 +175788,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD105",
+                                  "id": "apsD106",
                                   "name": "Answers (ul, aria-label Answers; one per line because answers have descriptions)",
                                   "layout": "vertical",
                                   "gap": 8,
@@ -175796,7 +175796,7 @@
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsD099",
+                                      "id": "apsD100",
                                       "name": "Answer — Send one message",
                                       "gap": 12,
                                       "alignItems": "center",
@@ -175804,14 +175804,14 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsD098",
+                                          "id": "apsD099",
                                           "name": "Answer as text — Send one message",
                                           "gap": 6,
                                           "alignItems": "center",
                                           "children": [
                                             {
                                               "type": "ellipse",
-                                              "id": "apsD094",
+                                              "id": "apsD095",
                                               "name": "Dot (h-1.5 w-1.5 bg-muted-foreground/60)",
                                               "width": 6,
                                               "height": 6,
@@ -175819,7 +175819,7 @@
                                             },
                                             {
                                               "type": "text",
-                                              "id": "apsD095",
+                                              "id": "apsD096",
                                               "name": "Answer label",
                                               "content": "Send one message",
                                               "fill": "$chorus-foreground",
@@ -175829,7 +175829,7 @@
                                             },
                                             {
                                               "type": "frame",
-                                              "id": "apsD097",
+                                              "id": "apsD098",
                                               "name": "Badge secondary — Recommended",
                                               "cornerRadius": 999,
                                               "padding": [
@@ -175842,7 +175842,7 @@
                                               "children": [
                                                 {
                                                   "type": "text",
-                                                  "id": "apsD096",
+                                                  "id": "apsD097",
                                                   "name": "Recommended",
                                                   "content": "Recommended",
                                                   "fill": "$chorus-foreground",
@@ -175856,7 +175856,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD093",
+                                          "id": "apsD094",
                                           "name": "Answer description (text-xs)",
                                           "content": "Who asked, the question and a link",
                                           "fill": "$chorus-muted-foreground",
@@ -175871,7 +175871,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD104",
+                                      "id": "apsD105",
                                       "name": "Answer — No message",
                                       "gap": 12,
                                       "alignItems": "center",
@@ -175879,14 +175879,14 @@
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "apsD103",
+                                          "id": "apsD104",
                                           "name": "Answer as text — No message",
                                           "gap": 6,
                                           "alignItems": "center",
                                           "children": [
                                             {
                                               "type": "ellipse",
-                                              "id": "apsD101",
+                                              "id": "apsD102",
                                               "name": "Dot (h-1.5 w-1.5 bg-muted-foreground/60)",
                                               "width": 6,
                                               "height": 6,
@@ -175894,7 +175894,7 @@
                                             },
                                             {
                                               "type": "text",
-                                              "id": "apsD102",
+                                              "id": "apsD103",
                                               "name": "Answer label",
                                               "content": "No message",
                                               "fill": "$chorus-foreground",
@@ -175906,7 +175906,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD100",
+                                          "id": "apsD101",
                                           "name": "Answer description (text-xs)",
                                           "content": "Only the daily summary",
                                           "fill": "$chorus-muted-foreground",
@@ -175923,7 +175923,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "apsD088",
+                                  "id": "apsD089",
                                   "name": "Who can answer",
                                   "content": "Only Ada Admin or a workspace admin can answer.",
                                   "fill": "$chorus-muted-foreground",
@@ -175948,7 +175948,7 @@
         },
         {
           "type": "frame",
-          "id": "apsD197",
+          "id": "apsD198",
           "name": "Row — on hold and history",
           "gap": 40,
           "width": "fill_container",
@@ -175956,7 +175956,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "apsD194",
+              "id": "apsD195",
               "name": "State — On hold: the item is closed (or the task is a deployment). Nobody gets buttons and the request is not counted as open.",
               "layout": "vertical",
               "gap": 8,
@@ -175964,7 +175964,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "apsD193",
+                  "id": "apsD194",
                   "name": "State caption",
                   "content": "On hold: the item is closed (or the task is a deployment). Nobody gets buttons and the request is not counted as open.",
                   "fill": "#B7ADA3",
@@ -175977,7 +175977,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apsD141",
+                  "id": "apsD142",
                   "name": "ApprovalRequestsSection",
                   "layout": "vertical",
                   "width": 480,
@@ -175985,7 +175985,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apsD139",
+                      "id": "apsD140",
                       "name": "Section header",
                       "width": "fill_container",
                       "justifyContent": "space_between",
@@ -175993,7 +175993,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "apsD138",
+                          "id": "apsD139",
                           "name": "h3 (uppercase)",
                           "content": "APPROVAL REQUESTS",
                           "fill": "$chorus-muted-foreground",
@@ -176006,7 +176006,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "apsD140",
+                      "id": "apsD141",
                       "name": "Requests (flex-col gap-2.5)",
                       "layout": "vertical",
                       "gap": 10,
@@ -176014,7 +176014,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apsD137",
+                          "id": "apsD138",
                           "name": "Request on hold (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -176027,7 +176027,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "apsD136",
+                              "id": "apsD137",
                               "name": "ApprovalRequestCard (flex-col gap-2.5)",
                               "layout": "vertical",
                               "gap": 10,
@@ -176035,7 +176035,7 @@
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "apsD126",
+                                  "id": "apsD127",
                                   "name": "Question (text-sm font-medium, wraps anywhere)",
                                   "content": "Does this idea include screens that need a drawing first?",
                                   "fill": "$chorus-foreground",
@@ -176048,14 +176048,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD125",
+                                  "id": "apsD126",
                                   "name": "Meta (flex-wrap gap-x-3)",
                                   "gap": 12,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsD114",
+                                      "id": "apsD115",
                                       "name": "Badge — On hold",
                                       "cornerRadius": 999,
                                       "padding": [
@@ -176068,7 +176068,7 @@
                                       "children": [
                                         {
                                           "type": "text",
-                                          "id": "apsD113",
+                                          "id": "apsD114",
                                           "name": "On hold",
                                           "content": "On hold",
                                           "fill": "#A7B6BE",
@@ -176080,14 +176080,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD117",
+                                      "id": "apsD118",
                                       "name": "Asker",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsD115",
+                                          "id": "apsD116",
                                           "name": "icon-bot",
                                           "width": 14,
                                           "height": 14,
@@ -176097,7 +176097,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD116",
+                                          "id": "apsD117",
                                           "name": "From Marvin",
                                           "content": "From Marvin",
                                           "fill": "$chorus-muted-foreground",
@@ -176109,14 +176109,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD120",
+                                      "id": "apsD121",
                                       "name": "Addressees",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsD118",
+                                          "id": "apsD119",
                                           "name": "icon-users",
                                           "width": 14,
                                           "height": 14,
@@ -176126,7 +176126,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD119",
+                                          "id": "apsD120",
                                           "name": "For Dana Reyes",
                                           "content": "For Dana Reyes",
                                           "fill": "$chorus-muted-foreground",
@@ -176138,14 +176138,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD123",
+                                      "id": "apsD124",
                                       "name": "Waiting time",
                                       "gap": 4,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "icon",
-                                          "id": "apsD121",
+                                          "id": "apsD122",
                                           "name": "icon-clock",
                                           "width": 14,
                                           "height": 14,
@@ -176155,7 +176155,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD122",
+                                          "id": "apsD123",
                                           "name": "Waiting 2h",
                                           "content": "Waiting 2h",
                                           "fill": "$chorus-muted-foreground",
@@ -176169,7 +176169,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD135",
+                                  "id": "apsD136",
                                   "name": "Answers (ul, aria-label Answers; flex-wrap gap-2)",
                                   "gap": 8,
                                   "alignItems": "center",
@@ -176177,14 +176177,14 @@
                                   "children": [
                                     {
                                       "type": "frame",
-                                      "id": "apsD129",
+                                      "id": "apsD130",
                                       "name": "Answer as text — Yes, draw first",
                                       "gap": 6,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "ellipse",
-                                          "id": "apsD127",
+                                          "id": "apsD128",
                                           "name": "Dot (h-1.5 w-1.5 bg-muted-foreground/60)",
                                           "width": 6,
                                           "height": 6,
@@ -176192,7 +176192,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD128",
+                                          "id": "apsD129",
                                           "name": "Answer label",
                                           "content": "Yes, draw first",
                                           "fill": "$chorus-foreground",
@@ -176204,14 +176204,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "apsD134",
+                                      "id": "apsD135",
                                       "name": "Answer as text — No, screenshots on the PR",
                                       "gap": 6,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "ellipse",
-                                          "id": "apsD130",
+                                          "id": "apsD131",
                                           "name": "Dot (h-1.5 w-1.5 bg-muted-foreground/60)",
                                           "width": 6,
                                           "height": 6,
@@ -176219,7 +176219,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "apsD131",
+                                          "id": "apsD132",
                                           "name": "Answer label",
                                           "content": "No, screenshots on the PR",
                                           "fill": "$chorus-foreground",
@@ -176229,7 +176229,7 @@
                                         },
                                         {
                                           "type": "frame",
-                                          "id": "apsD133",
+                                          "id": "apsD134",
                                           "name": "Badge secondary — Recommended",
                                           "cornerRadius": 999,
                                           "padding": [
@@ -176242,7 +176242,7 @@
                                           "children": [
                                             {
                                               "type": "text",
-                                              "id": "apsD132",
+                                              "id": "apsD133",
                                               "name": "Recommended",
                                               "content": "Recommended",
                                               "fill": "$chorus-foreground",
@@ -176258,7 +176258,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "apsD124",
+                                  "id": "apsD125",
                                   "name": "On hold reason",
                                   "content": "This idea is closed, so the request can't be answered. It can be answered again if the idea is reopened.",
                                   "fill": "$chorus-muted-foreground",
@@ -176281,7 +176281,7 @@
             },
             {
               "type": "frame",
-              "id": "apsD196",
+              "id": "apsD197",
               "name": "State — Only the three newest past requests show; a link shows the rest. With no requests at all the section draws nothing.",
               "layout": "vertical",
               "gap": 8,
@@ -176289,7 +176289,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "apsD195",
+                  "id": "apsD196",
                   "name": "State caption",
                   "content": "Only the three newest past requests show; a link shows the rest. With no requests at all the section draws nothing.",
                   "fill": "#B7ADA3",
@@ -176302,7 +176302,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "apsD187",
+                  "id": "apsD188",
                   "name": "ApprovalRequestsSection",
                   "layout": "vertical",
                   "width": 480,
@@ -176310,7 +176310,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "apsD184",
+                      "id": "apsD185",
                       "name": "Section header",
                       "width": "fill_container",
                       "justifyContent": "space_between",
@@ -176318,7 +176318,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "apsD183",
+                          "id": "apsD184",
                           "name": "h3 (uppercase)",
                           "content": "APPROVAL REQUESTS",
                           "fill": "$chorus-muted-foreground",
@@ -176331,7 +176331,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "apsD185",
+                      "id": "apsD186",
                       "name": "Requests (flex-col gap-2.5)",
                       "layout": "vertical",
                       "gap": 10,
@@ -176339,7 +176339,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "apsD154",
+                          "id": "apsD155",
                           "name": "Past request — answered (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -176353,7 +176353,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "apsD142",
+                              "id": "apsD143",
                               "name": "Question",
                               "content": "Post the daily summary in a thread?",
                               "fill": "$chorus-foreground",
@@ -176366,14 +176366,14 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsD148",
+                              "id": "apsD149",
                               "name": "Meta",
                               "gap": 12,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsD144",
+                                  "id": "apsD145",
                                   "name": "Badge — Answered",
                                   "cornerRadius": 999,
                                   "padding": [
@@ -176386,7 +176386,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsD143",
+                                      "id": "apsD144",
                                       "name": "Answered",
                                       "content": "Answered",
                                       "fill": "#6FD19A",
@@ -176398,14 +176398,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD147",
+                                  "id": "apsD148",
                                   "name": "Asker and time",
                                   "gap": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsD145",
+                                      "id": "apsD146",
                                       "name": "icon-bot",
                                       "width": 14,
                                       "height": 14,
@@ -176415,7 +176415,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD146",
+                                      "id": "apsD147",
                                       "name": "Asked by Marvin · 2026-12-24 17:30",
                                       "content": "Asked by Marvin · 2026-12-24 17:30",
                                       "fill": "$chorus-muted-foreground",
@@ -176429,7 +176429,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsD153",
+                              "id": "apsD154",
                               "name": "ApprovalRequestOutcome — answered",
                               "layout": "vertical",
                               "gap": 6,
@@ -176437,14 +176437,14 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsD152",
+                                  "id": "apsD153",
                                   "name": "Answer line",
                                   "gap": 6,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsD149",
+                                      "id": "apsD150",
                                       "name": "icon-circle-check",
                                       "width": 16,
                                       "height": 16,
@@ -176454,7 +176454,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD150",
+                                      "id": "apsD151",
                                       "name": "Chosen answer",
                                       "content": "In a thread",
                                       "fill": "$chorus-foreground",
@@ -176464,7 +176464,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD151",
+                                      "id": "apsD152",
                                       "name": "Who answered and when",
                                       "content": "· Dana Reyes · 2026-12-24 17:52",
                                       "fill": "$chorus-muted-foreground",
@@ -176480,7 +176480,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "apsD167",
+                          "id": "apsD168",
                           "name": "Past request — answered (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -176494,7 +176494,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "apsD155",
+                              "id": "apsD156",
                               "name": "Question",
                               "content": "Send the first daily summary tomorrow morning?",
                               "fill": "$chorus-foreground",
@@ -176507,14 +176507,14 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsD161",
+                              "id": "apsD162",
                               "name": "Meta",
                               "gap": 12,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsD157",
+                                  "id": "apsD158",
                                   "name": "Badge — Answered",
                                   "cornerRadius": 999,
                                   "padding": [
@@ -176527,7 +176527,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsD156",
+                                      "id": "apsD157",
                                       "name": "Answered",
                                       "content": "Answered",
                                       "fill": "#6FD19A",
@@ -176539,14 +176539,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD160",
+                                  "id": "apsD161",
                                   "name": "Asker and time",
                                   "gap": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsD158",
+                                      "id": "apsD159",
                                       "name": "icon-bot",
                                       "width": 14,
                                       "height": 14,
@@ -176556,7 +176556,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD159",
+                                      "id": "apsD160",
                                       "name": "Asked by Marvin · 2026-12-24 17:30",
                                       "content": "Asked by Marvin · 2026-12-24 17:30",
                                       "fill": "$chorus-muted-foreground",
@@ -176570,7 +176570,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsD166",
+                              "id": "apsD167",
                               "name": "ApprovalRequestOutcome — answered",
                               "layout": "vertical",
                               "gap": 6,
@@ -176578,14 +176578,14 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsD165",
+                                  "id": "apsD166",
                                   "name": "Answer line",
                                   "gap": 6,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsD162",
+                                      "id": "apsD163",
                                       "name": "icon-circle-check",
                                       "width": 16,
                                       "height": 16,
@@ -176595,7 +176595,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD163",
+                                      "id": "apsD164",
                                       "name": "Chosen answer",
                                       "content": "Tomorrow",
                                       "fill": "$chorus-foreground",
@@ -176605,7 +176605,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD164",
+                                      "id": "apsD165",
                                       "name": "Who answered and when",
                                       "content": "· Ada Admin · 2026-12-24 17:44",
                                       "fill": "$chorus-muted-foreground",
@@ -176621,7 +176621,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "apsD182",
+                          "id": "apsD183",
                           "name": "Past request — answered (rounded-xl border bg-card p-4)",
                           "layout": "vertical",
                           "width": "fill_container",
@@ -176635,7 +176635,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "apsD168",
+                              "id": "apsD169",
                               "name": "Question",
                               "content": "Send the daily summary at 09:00 server time?",
                               "fill": "$chorus-foreground",
@@ -176648,14 +176648,14 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsD174",
+                              "id": "apsD175",
                               "name": "Meta",
                               "gap": 12,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsD170",
+                                  "id": "apsD171",
                                   "name": "Badge — Answered",
                                   "cornerRadius": 999,
                                   "padding": [
@@ -176668,7 +176668,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsD169",
+                                      "id": "apsD170",
                                       "name": "Answered",
                                       "content": "Answered",
                                       "fill": "#6FD19A",
@@ -176680,14 +176680,14 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD173",
+                                  "id": "apsD174",
                                   "name": "Asker and time",
                                   "gap": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsD171",
+                                      "id": "apsD172",
                                       "name": "icon-bot",
                                       "width": 14,
                                       "height": 14,
@@ -176697,7 +176697,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD172",
+                                      "id": "apsD173",
                                       "name": "Asked by Marvin · 2026-12-24 17:30",
                                       "content": "Asked by Marvin · 2026-12-24 17:30",
                                       "fill": "$chorus-muted-foreground",
@@ -176711,7 +176711,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "apsD181",
+                              "id": "apsD182",
                               "name": "ApprovalRequestOutcome — answered",
                               "layout": "vertical",
                               "gap": 6,
@@ -176719,14 +176719,14 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "apsD178",
+                                  "id": "apsD179",
                                   "name": "Answer line",
                                   "gap": 6,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "apsD175",
+                                      "id": "apsD176",
                                       "name": "icon-circle-check",
                                       "width": 16,
                                       "height": 16,
@@ -176736,7 +176736,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD176",
+                                      "id": "apsD177",
                                       "name": "Chosen answer",
                                       "content": "At 08:00",
                                       "fill": "$chorus-foreground",
@@ -176746,7 +176746,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "apsD177",
+                                      "id": "apsD178",
                                       "name": "Who answered and when",
                                       "content": "· Ada Admin · 2026-12-24 17:40",
                                       "fill": "$chorus-muted-foreground",
@@ -176758,7 +176758,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "apsD180",
+                                  "id": "apsD181",
                                   "name": "Note (rounded-md border bg-background px-3 py-2 text-xs)",
                                   "width": "fill_container",
                                   "padding": [
@@ -176773,7 +176773,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "apsD179",
+                                      "id": "apsD180",
                                       "name": "Note text (label in text-foreground font-medium)",
                                       "content": "Note: People start at 08:30 here.",
                                       "fill": "$chorus-muted-foreground",
@@ -176792,7 +176792,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "apsD186",
+                          "id": "apsD187",
                           "name": "Button link — Show 2 earlier requests",
                           "content": "Show 2 earlier requests",
                           "fill": "$chorus-primary",

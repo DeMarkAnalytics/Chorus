@@ -405,7 +405,7 @@ describe("PendingList approval requests", () => {
     expect(r.getByText("Open").closest("a")?.getAttribute("href")).toBe("/projects/pa/tasks/t9?tab=overview");
   });
 
-  it("links a request on an idea, proposal or document to the item as it is", () => {
+  it("links a request on an idea to the item as it is, with no tab", () => {
     renderList([{ ...requestItem, entity: { type: "idea", uuid: "i9", title: "Daily summary", href: "/projects/pa/dashboard/i9" } }]);
     const r = within(screen.getByTestId("pending-item"));
     expect(r.getByText("Idea:")).toBeTruthy();
