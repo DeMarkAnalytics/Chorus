@@ -1,0 +1,16 @@
+design task {"status":"to_verify"}
+[pending: design task submitted, proposal draft] All projects / Nothing is waiting on you / Approvals, verifications, elaboration questions and agent exceptions will show up here.
+  [idea @ design submitted] in_progress planning
+{ "uuid": "b7e1ad13-f7f9-48a5-83d1-fe26474d6037", "status": "pending" }
+[pending: proposal pending] All projects / Proposal approval / Storefront / Waiting < 1 min / Loyalty points / Proposal submitted and waiting for your approval / From Pam (pm_agent) / 1 task / 2 documents / Evidence: / Drafts / Source idea / Approve / Reject / Open
+  [idea @ pending] human_conduct_required review_proposal
+designer unlinks the only frame while pending: {
+  "ok": true,
+  "uuid": "d7e27044-a379-425d-ba2f-f2842a3a724a"
+}
+dialog: Approve proposal /  / Approve "Loyalty points"? Its drafts will become real documents and tasks. /  / 2 document drafts / prd / PRD / tech_design / Tech Design / 1 task draft / Build Loyalty points / 
+refused on Pending: Idea "Loyalty points" includes UI, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count. {"status":"pending","designWaiverReason":null}
+relink true false
+approved on Pending: {"status":"approved","designWaiverReason":null}
+[pending: proposal approved] All projects / Task verification / Storefront / Waiting < 1 min / Design: Loyalty points / Submitted for verification · 0/1 criteria passed / From Dee (designer_agent) / Evidence: / Acceptance criteria / Proposal / Verify / Reopen / Open
+  [idea @ approved] human_conduct_required verify_work

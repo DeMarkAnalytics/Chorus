@@ -1,0 +1,31 @@
+== skip the mark
+Failed to submit Proposal: Proposal validation failed: [error] Input idea "Export wizard" is not marked as including UI or not. Set includesUi on the idea [warning] Proposal description should not be empty [info] No task draft declares a kind; implementation coverage cannot be checked. Set kind to one of implementation, verification, docs, other on each task draft.
+== mark Yes, no design
+Failed to submit Proposal: Proposal validation failed: [error] This proposal includes UI but has no linked design frame. Link and capture its frames, or ask a person to waive the design [warning] Proposal description should not be empty [info] No task draft declares a kind; implementation coverage cannot be checked. Set kind to one of implementation, verification, docs, other on each task draft. in_progress/planning
+== file link only
+Failed to submit Proposal: Proposal validation failed: [error] This proposal includes UI but has no linked design frame. Link and capture its frames, or ask a person to waive the design [warning] Proposal description should not be empty [info] No task draft declares a kind; implementation coverage cannot be checked. Set kind to one of implementation, verification, docs, other on each task draft.
+== frame not captured
+Failed to submit Proposal: Proposal validation failed: [error] Design frame "Fake frame fake-file-2/frame-1" has no captured image. Take a snapshot of it [warning] Proposal description should not be empty [info] No task draft declares a kind; implementation coverage cannot be checked. Set kind to one of implementation, verification, docs, other on each task draft.
+submit in browser: {"toast":"Frame \"Fake frame fake-file-2/frame-1\" has no captured image yet. Refresh it under Designs.","dialogOpen":1}
+== waive as agents
+pm 403 Only people can waive a design
+designer 403 Only people can waive a design
+developer 403 Only people can waive a design
+admin 403 Only people can waive a design
+== person sets the mark, agent changes it
+person 200
+Failed to edit Idea: A person set whether this idea includes UI. Ask a person to change it
+== design task with ideaUuid / on no proposal
+A design task belongs to a proposal (proposalUuid) and cannot link to an idea directly
+== finish a design task before approval
+browser:  {"status":"to_verify","linked":true}
+admin agent: This is a design task, so it can be verified only once its proposal is approved
+== delete a draft while its design task is open
+{"toast":"","dialogOpen":0} task {"status":"closed","linked":false} links left 0
+designer reopens: Invalid status transition: closed -> in_progress
+idea in_progress/planning
+== close a pending one while its design task is open
+{ "uuid": "8094f20b-6990-433b-9017-ec012cd06158", "status": "pending" } human_conduct_required/review_proposal
+{"toast":"","dialogOpen":0} task {"status":"closed","linked":true} in_progress/planning
+designer reopens: Invalid status transition: closed -> in_progress
+person reopens: Invalid status transition from closed to in_progress

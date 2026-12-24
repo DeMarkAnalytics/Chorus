@@ -1,0 +1,29 @@
+member erin 200
+member vic 200
+member erin 200
+member vic 200
+designer options ["Dee (designer_agent)"]
+project true {"uuid":"65f2465b-c6b3-40cf-8f93-ecbbccb5e8cf","name":"Dee (designer_agent)"}
+agent changes setting: {"success":false,"error":{"code":"FORBIDDEN","message":"Only people can change a project's design settings"}}
+1 create idea false {"uuid":"608195d5-8bff-4bcf-8b95-2a95b4ded1de","title":"Checkout redesign","parentUuid":null}
+  [idea @ created] open undefined todo open includesUi=null
+claim {
+  "uuid": "608195d5-8bff-4bcf-8b95-2a95b4ded1de",
+  "status": "elaborating"
+}
+1 mark false {"uuid":"608195d5-8bff-4bcf-8b95-2a95b4ded1de","title":"Checkout redesign","parentUuid":null}
+  [idea @ marked] elaborating undefined in_progress researching includesUi=true
+2 round false {
+  "uuid": "e9d87142-b440-455f-aa65-578504e735d0",
+  "roundNumber": 1,
+  "status": "pending_answers",
+  "isAppended": false,
+  "createdBy": {
+    "type": "agent",
+    "uuid": "6aba948b-1411-4f7c-af4b-83bd45f7b99d"
+  },
+  "validatedAt": null,
+  "createdAt": "2026-12-24T14:26:05.898Z",
+  "questions":
+  [idea @ round 1 open] elaborating pending_answers human_conduct_required answer_questions includesUi=true
+b:0/agents online | b:Open menu | b:Search tasks, ideas, proposals, document | b:Search tasks, ideas, proposals, document | b:Projects | b:Pending | b:STOREFRONT | b:Overview | b:Documents | b:Proposals | b:Tasks | b:Graph | b:Activity | b:RECENT PROJECTS | b:Settings | b:System | b:English | b:Settings | b:Ideas | b:Lineage | b:Stats | b:New Idea | b:Human Conduct Required/1 | b:Actions | b:Close | b:Overview | b:Elaboration | b:Activity | switch:Make this a theme | radio:Not set | radio:Yes | radio:No | b:Idea CreatedPam (pm_agent) | b:Elaboration | b:ProposalNot created yet | b:TasksNo tasks yet | b:Add reference | b:Pam (pm_agent)/Agent | b:1/Round 1/Pending answers | b:1/One page | b:2/Three steps | b:Something else | b:Submit answers

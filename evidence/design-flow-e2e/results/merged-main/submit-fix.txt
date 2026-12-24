@@ -1,0 +1,11 @@
+unmarked: {"toast":"Idea \"Export wizard 2\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea.","dialogOpen":1}
+no design: {"toast":"Design it\nDee (designer_agent) · Task submitted for verification\nView || Idea \"Export wizard 2\" includes UI, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count.","dialogOpen":1}
+not captured: {"toast":"Frame \"Fake frame exports\" has no captured image yet. Refresh it under Designs.","dialogOpen":1}
+captured: {"toast":"","dialogOpen":0} {"status":"pending","designWaiverReason":null}
+deleted idea: {"toast":"An input idea was deleted, so nobody can tell whether it included UI. Link a frame, page or component under Designs, or choose \"No design needed\" while the proposal is a draft.","dialogOpen":1}
+MCP text unchanged: Failed to submit Proposal: Proposal validation failed: [error] An input idea of this proposal was deleted, so nobody can tell whether it included UI. Link and capture a design frame, or ask a person to waive the design
+setting off, empty proposal: {"toast":"Failed to submit proposal","dialogOpen":1}
+setting on, empty proposal with an unmarked idea: {"toast":"Idea \"Empty and unmarked\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea.","dialogOpen":1}
+MCP, same proposal: Failed to submit Proposal: Proposal validation failed: [error] Proposal must contain at least one document draft [error] Proposal must contain at least one task draft [error] Input idea "Empty and unmarked" is not marked as including UI or not. Set includesUi on the idea [warning] Proposal should contain at least one tech design document draft [warning] Proposal description should not be empty
+before: to_verify Mark as Verified: 1 enabled: true
+a person verifies before approval:  alert: This is a design task, so it can be verified only once its proposal is approved task: to_verify
