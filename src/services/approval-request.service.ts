@@ -412,9 +412,8 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
       // Every installed daemon already wakes on `mentioned` and shows its message.
       action: "mentioned",
       resumeOwnSession: true,
-      // One line each, so no field can add its own "Answer:" line. The answerer's note comes last.
+      // One line each, so no field can add its own "Answer:" line. The answerer's note may span lines.
       message: [
-        // The Hermes reply filter recognises an answer by this line (_REQUEST_ANSWER in approval.py).
         `${actorName} answered your approval request on ${request.targetType} "${title}".`,
         `Question: ${oneLine(request.question)}`,
         `Answer: ${oneLine(option.label)} (answer ID: ${oneLine(option.id)})`,
@@ -423,6 +422,8 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
         // A busy agent's daemon shows only the newest of several mentions on one item.
         `This answer does not approve a deploy. For other answers on this ${request.targetType}, use chorus_get_approval_requests.`,
         ...(answerNote ? [`Note: ${answerNote}`] : []),
+        // Installed Hermes plugins would otherwise take a recent comment by this person for the cause and drop the wake.
+        `${actorName} mentioned you: "answer to approval request ${request.uuid}"`,
       ].join("\n"),
       actorType: "user", actorUuid: actor.uuid, actorName,
     }, commit);

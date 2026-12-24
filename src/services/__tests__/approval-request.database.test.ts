@@ -647,7 +647,7 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       const { message, entityTitle } = await db.notification.findFirstOrThrow({ where: { companyUuid, action: "mentioned" } });
       expect(entityTitle).not.toContain("\n");
       expect(message.split("\n").filter((line) => line.startsWith("Answer:"))).toEqual(["Answer: Keep separate (answer ID: separate)"]);
-      expect(message.endsWith("Note: line one\nline two")).toBe(true);
+      expect(message).toMatch(/\nNote: line one\nline two\nOlive Owner mentioned you: "answer to approval request [0-9a-f-]{36}"$/);
     });
 
     it("keeps the request's own text from adding lines to the wake message", async () => {
@@ -664,6 +664,7 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
         'Olive Owner answered your approval request on task "The task".',
         "Question", "Answer", "Request UUID", "Reference",
         "This answer does not approve a deploy. For other answers on this task, use chorus_get_approval_requests.",
+        "Olive Owner mentioned you",
       ]);
       expect(message).toContain(`\nRequest UUID: ${request.uuid}\n`);
     });

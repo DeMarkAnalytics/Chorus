@@ -373,9 +373,6 @@ COMMENT_AFTER_S = 1.0
 COMMENT_MARGIN_S = 1.0
 _MENTION_MARKUP = re.compile(r"@\[([^\]]+)\]\((?:user|agent):[0-9a-fA-F-]{36}(?:\?[^)]*)?\)")
 _MENTION_MESSAGE = re.compile(r'mentioned you: "(.*)"\s*$', re.DOTALL)
-# First line of the wake that ``answerRequest`` (approval-request.service.ts) sends as ``mentioned``.
-# A comment that quotes it follows ``mentioned you: "`` and is not an answer.
-_REQUEST_ANSWER = re.compile(r'^(?:(?! mentioned you: ")[^\n])* answered your approval request on (?:idea|proposal|task|document) "')
 
 
 def context_snippet(content: str) -> str:
@@ -408,10 +405,7 @@ def triggering_comment(comments: List[Mapping[str, Any]], notification: Mapping[
         return None
     snippet = None
     if notification.get("action") == "mentioned":
-        message = notification.get("message") or ""
-        if _REQUEST_ANSWER.match(message):
-            return None  # no comment is behind it, so a recent reply must not consume this wake
-        m = _MENTION_MESSAGE.search(message)
+        m = _MENTION_MESSAGE.search(notification.get("message") or "")
         snippet = m.group(1) if m else None
     cands = []
     for c in comments:

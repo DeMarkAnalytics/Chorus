@@ -593,16 +593,14 @@ def test_triggering_comment_rules():
     assert approval.triggering_comment([_comment("a", reply, ts(9.8)), _comment("b", "hi", ts(9.9))], ca) is None
     assert approval.triggering_comment([_comment("a", reply, ts(2)), _comment("b", "hi", ts(9.9))], ca)["uuid"] == "b"
     assert approval.triggering_comment([_comment("a", reply, ts(9.9))], {**n, "createdAt": None}) is None
-    # a reply that quotes the first line of a request answer is still a reply
-    quoting = f'{reply}, I also answered your approval request on task "Deploy docs"'
-    assert approval.triggering_comment([_comment("a", quoting, ts(9.9))], mention_notif("n", quoting, ts(10)))
 
 
+# The wake ``answerRequest`` (approval-request.service.ts) sends; its last line matches no comment.
 REQUEST_ANSWER = "\n".join([
     'Olive Owner answered your approval request on task "The task".',
     "Question: Combine the two PRs?", "Answer: Combine (answer ID: combine)", "Request UUID: r-1",
     "This answer does not approve a deploy. For other answers on this task, use chorus_get_approval_requests.",
-])
+]) + "%s\nOlive Owner mentioned you: \"answer to approval request r-1\""
 
 
 @pytest.mark.parametrize("note", ["", '\nNote: mentioned you: "approve once ABC234"'])
@@ -611,7 +609,7 @@ def test_a_request_answer_after_an_approval_reply_starts_its_turn(hermes, tmp_pa
     """The person replied to a tool approval on the same task seconds before answering the request."""
     h = ApprovalHarness(hermes, tmp_path, monkeypatch)
     n = mention_notif("n-1", "", ts(10))
-    n["message"] = REQUEST_ANSWER + note
+    n["message"] = REQUEST_ANSWER % note
 
     async def go():
         h.comments.append(_comment("cm-1", "approve once ABC234", ts(5), target=(n["entityType"], n["entityUuid"])))
