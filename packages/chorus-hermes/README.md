@@ -35,7 +35,7 @@ and the `hermes` CLI on `PATH`
 ```bash
 export CHORUS_URL=https://chorus.example.com
 export CHORUS_API_KEY=cho_your_agent_key
-npm install -g @chorus-aidlc/chorus
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 cd /path/to/your/repo            # the repository this gateway will serve
 chorus agents add --agents hermes
 hermes gateway install && hermes gateway start
@@ -74,14 +74,14 @@ SHA is rejected, so resolve the release tag first. Chorus release tags are
 unpeeled ref is the one that answers. Keep both lines.
 
 ```bash
-VERSION=0.21.1   # the Chorus release you want
-REPO=https://github.com/Chorus-AIDLC/Chorus.git
+VERSION=0.25.0-demark.4   # the Chorus release you want
+REPO=https://github.com/DeMarkAnalytics/chorus.git
 SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION^{}" | cut -f1)
 [ -n "$SHA" ] || SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION" | cut -f1)
 [ -n "$SHA" ] || { echo "error: tag v$VERSION not found on $REPO" >&2; exit 1; }
 
-hermes plugins install Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus     --ref "$SHA" --enable
-hermes plugins install Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus-mcp --ref "$SHA" --enable
+hermes plugins install DeMarkAnalytics/chorus/packages/chorus-hermes/chorus     --ref "$SHA" --enable
+hermes plugins install DeMarkAnalytics/chorus/packages/chorus-hermes/chorus-mcp --ref "$SHA" --enable
 hermes plugins list --plain --no-bundled   # both: enabled  git pinned@<sha8>
 ```
 

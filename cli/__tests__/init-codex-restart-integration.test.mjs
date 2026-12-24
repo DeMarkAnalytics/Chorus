@@ -89,7 +89,7 @@ describe("real init orchestration with Codex restart and hermetic collaborators"
     expect(test.snapshots[0].outcomes).toEqual([]);
     expect(test.events).toEqual([
       "credential-seed:once", "plugin-install:codex",
-      "plugin marketplace add Chorus-AIDLC/Chorus", "plugin add chorus@chorus-plugins --json",
+      "plugin marketplace add DeMarkAnalytics/chorus", "plugin add chorus@chorus-plugins --json",
       "codex-restart:codex", "app-server daemon restart --help", "app-server daemon version",
       "app-server daemon restart", "daemon-setup:once",
     ]);

@@ -19,7 +19,7 @@ Chorus AI-DLC collaboration platform plugin for OpenAI Codex CLI, ported from th
 ### One-command setup (recommended)
 
 ```bash
-npm install -g @chorus-aidlc/chorus@0.21.0
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 chorus agents add --agents codex
 ```
 
@@ -62,7 +62,7 @@ Inside Codex, type `$chorus` (or any of `$idea` / `$proposal` / `$develop` / `$r
 ### Non-interactive install (CI / scripted)
 
 ```bash
-npm install -g @chorus-aidlc/chorus@0.21.0
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 chorus agents add --agents codex \
   --url "https://chorus.example.com" \
   --api-key "cho_..." \
@@ -90,7 +90,7 @@ CHORUS_AGENT_PROFILE=<your-agent-uuid>
 Then register the marketplace and install:
 
 ```bash
-codex plugin marketplace add https://github.com/Chorus-AIDLC/Chorus
+codex plugin marketplace add https://github.com/DeMarkAnalytics/chorus
 codex   # plugin auto-installs on first launch; use /plugins to confirm
 ```
 
@@ -142,7 +142,7 @@ Both are invoked by the main agent via `spawn_agent({items:[{type:"skill", ...},
 |---|---|
 | `chorus` not in `codex mcp list` | Did you run `chorus agents add --agents codex`? It writes `[mcp_servers.chorus]` into `~/.codex/config.toml`. |
 | `chorus` is listed but tools don't work | URL or token wrong. Re-run `chorus agents add --agents codex` to update; it overwrites idempotently. |
-| Plugin (`/plugins` menu) is empty | The `marketplace add` step didn't run. Re-run `chorus agents add --agents codex`, or manually `codex plugin marketplace add https://github.com/Chorus-AIDLC/Chorus`. |
+| Plugin (`/plugins` menu) is empty | The `marketplace add` step didn't run. Re-run `chorus agents add --agents codex`, or manually `codex plugin marketplace add https://github.com/DeMarkAnalytics/chorus`. |
 | Skills don't show in `$<name>` autocomplete | Restart the Codex session. Skills are loaded at session start from `~/.codex/plugins/cache/chorus-plugins/chorus/*/skills/`. |
 | Hooks don't fire | Check `grep '^hooks = true' ~/.codex/config.toml`, confirm the plugin is installed/enabled in `/plugins`, then open `/hooks` to review/trust Chorus plugin hooks. Re-run `chorus agents add --agents codex` to refresh MCP/plugin config. |
 | Need to rotate API key | Just re-run `chorus agents add --agents codex` and enter the new key when prompted. |

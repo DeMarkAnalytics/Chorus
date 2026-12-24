@@ -8,7 +8,7 @@ This guide connects [Google Antigravity CLI](https://antigravity.google/) (`agy`
 
 - A Chorus instance that is running and reachable, for example `http://localhost:8637` or a deployed URL.
 - A Chorus **API key** that starts with `cho_`. Create one in the web UI under **Settings → Agents → Create API Key**.
-- Node.js and the `chorus` CLI: `npm install -g @chorus-aidlc/chorus`.
+- Node.js and the `chorus` CLI: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz`.
 
 ## Step 1: Install agy
 

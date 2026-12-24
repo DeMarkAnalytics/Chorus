@@ -5,7 +5,6 @@ import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { X, User, CheckCircle2, Loader2, Pencil, Check, Trash2, ArrowRightLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,7 +43,6 @@ import { ContentWithMentions } from "@/components/mention-renderer";
 import { AssignIdeaModal } from "./assign-idea-modal";
 import { MoveIdeaDialog } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/move-idea-dialog";
 import { IncludesUiCard } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/includes-ui-card";
-import { notifyProposalDesignChanged } from "@/components/design-links/api";
 import { ElaborationPanel } from "@/components/elaboration-panel";
 import { getElaborationAction, skipElaborationAction, verifyElaborationAction } from "./[ideaUuid]/elaboration-actions";
 import { getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAction } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/actions";
@@ -89,13 +87,24 @@ interface Idea {
   canSetUiMark?: boolean;
 }
 
+interface UiMarkControl {
+  /** A save is under way, or the page has not yet reloaded after one. */
+  locked: boolean;
+  /** The answer being saved for this idea. It shows in place of the stored one. */
+  beingSaved: { includesUi: boolean | null; setByType: string | null } | null;
+  save: (next: boolean | null) => void;
+}
+
 interface IdeaDetailPanelProps {
   idea: Idea;
   projectUuid: string;
   currentUserUuid: string;
   isUsedInProposal: boolean;
-  /** The project of the proposal this idea was opened from requires a design for UI ideas: show "Includes UI". */
-  requireDesign?: boolean;
+  /**
+   * "Includes UI", for an idea opened from a proposal whose project requires a design for UI ideas. Absent: no card.
+   * The opener saves the answer and holds the lock, so both outlive this panel.
+   */
+  uiMarkControl?: UiMarkControl;
   onClose: () => void;
   onDeleted?: () => void;
 }
@@ -182,7 +191,7 @@ export function IdeaDetailPanel({
   projectUuid,
   currentUserUuid,
   isUsedInProposal,
-  requireDesign = false,
+  uiMarkControl,
   onClose,
   onDeleted,
 }: IdeaDetailPanelProps) {
@@ -301,19 +310,9 @@ export function IdeaDetailPanel({
   const loadedIdea = useRef(idea);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // "Includes UI". Held here so a new answer shows at once; it follows the idea when the page reloads it.
-  const ideaIncludesUi = idea.includesUi ?? null;
-  const ideaIncludesUiSetByType = idea.includesUiSetByType ?? null;
-  const [uiMark, setUiMark] = useState({ includesUi: ideaIncludesUi, setByType: ideaIncludesUiSetByType });
-  const [isSavingUiMark, setIsSavingUiMark] = useState(false);
-  useEffect(() => {
-    // The same answer keeps the same object, so the panel does not render again for it.
-    setUiMark((current) =>
-      current.includesUi === ideaIncludesUi && current.setByType === ideaIncludesUiSetByType
-        ? current
-        : { includesUi: ideaIncludesUi, setByType: ideaIncludesUiSetByType },
-    );
-  }, [ideaIncludesUi, ideaIncludesUiSetByType]);
+  // "Includes UI": the answer being saved, else the idea's stored one, so the card follows the idea when the page
+  // reloads it.
+  const uiMark = uiMarkControl?.beingSaved ?? { includesUi: idea.includesUi ?? null, setByType: idea.includesUiSetByType ?? null };
 
   // Move-to-project dialog open state. The dialog itself owns project list +
   // preview + execute logic — see MoveIdeaDialog under dashboard/panels/.
@@ -397,24 +396,6 @@ export function IdeaDetailPanel({
       router.refresh();
     } else {
       setEditError(isChangedSinceLoaded(result) ? t("ideas.changedSinceLoaded") : result.error || t("ideas.updateFailed"));
-    }
-  };
-
-  // Only the mark is sent, so the save logs no title or content edit. Then the proposal page checks its
-  // checklist again and reloads its data: "No design needed" depends on the mark.
-  const handleUiMarkChange = async (next: boolean | null) => {
-    const previous = uiMark;
-    setIsSavingUiMark(true);
-    setUiMark({ includesUi: next, setByType: next === null ? null : "user" });
-    // A request that never got an answer reverts like a refusal.
-    const result = await updateIdeaAction({ ideaUuid: idea.uuid, projectUuid, includesUi: next }).catch(() => null);
-    setIsSavingUiMark(false);
-    if (result?.success) {
-      notifyProposalDesignChanged();
-      router.refresh();
-    } else {
-      setUiMark(previous);
-      toast.error(result?.error || t("ideas.updateFailed"));
     }
   };
 
@@ -596,13 +577,13 @@ export function IdeaDetailPanel({
               <motion.div variants={fadeIn} initial="initial" animate="animate">
                 {/* First, because the proposal's checklist sends people here to set it. */}
                 {/* On a theme too: an idea can become one after its proposal was made, and the checklist still asks it for a mark. */}
-                {requireDesign && (
+                {uiMarkControl && (
                   <IncludesUiCard
                     includesUi={uiMark.includesUi}
                     setByType={uiMark.setByType}
                     canEdit={idea.canSetUiMark ?? false}
-                    saving={isSavingUiMark}
-                    onChange={handleUiMarkChange}
+                    saving={uiMarkControl.locked}
+                    onChange={uiMarkControl.save}
                   />
                 )}
 

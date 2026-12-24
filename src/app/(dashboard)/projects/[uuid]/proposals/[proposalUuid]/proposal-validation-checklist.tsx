@@ -34,7 +34,7 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  // Bumped when a design link, snapshot or waiver changes; the rows stay on screen while they are checked again.
+  // Bumped when a design link, snapshot, waiver or an input idea's "Includes UI" mark changes; the rows stay on screen while they are checked again.
   const [designVersion, setDesignVersion] = useState(0);
 
   useEffect(() => {

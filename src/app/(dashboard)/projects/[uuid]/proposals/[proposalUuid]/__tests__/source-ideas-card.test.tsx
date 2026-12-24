@@ -7,6 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
+// The card saves "Includes UI" and reloads the page for the panel; neither is used here.
+vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("../../../ideas/actions", () => ({ updateIdeaAction: vi.fn() }));
 vi.mock("../../../ideas/idea-detail-panel", () => ({
   IdeaDetailPanel: ({ idea, onClose }: { idea: { content: string | null }; onClose: () => void }) => (
     <button type="button" data-testid="panel" onClick={onClose}>{idea.content}</button>

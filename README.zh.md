@@ -60,7 +60,7 @@ Idea ──> Proposal ──> [Document + Task DAG] ──> Execute ──> Veri
 两条命令即可，无需数据库、无需 Docker、无需配置文件。
 
 ```bash
-npm install -g @chorus-aidlc/chorus@0.21.0
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 chorus
 ```
 
@@ -78,6 +78,8 @@ Chorus 会自动启动内嵌 PostgreSQL (PGlite)、执行数据库迁移，然�
 chorus upgrade             # 仅升级 CLI；chorus update 为同义命令
 chorus upgrade --plugins   # 同时刷新已配置 Agent 的 Chorus 插件
 ```
+
+> **DeMark fork 版本**（`x.y.z-demark.N`）不在 npm 上发布，`chorus upgrade` 会直接停止且不做任何更改。请改为从 [fork 的 releases 页面](https://github.com/DeMarkAnalytics/chorus/releases) 安装最新的 `.tgz`。本节其余内容适用于上游版本。
 
 自升级支持 Linux、macOS 和 Windows 上当前使用的 **npm 全局安装**：检查 npm prefix、查询最新稳定版本、避免降级，并在安装后验证版本。源码目录、链接、npx 和其他包管理器安装请使用各自的更新方式。CLI 检查、安装或版本验证失败后，不会继续更新插件。
 
