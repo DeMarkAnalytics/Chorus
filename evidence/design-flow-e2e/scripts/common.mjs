@@ -1,0 +1,11 @@
+import { S, mcp, q, rest, ok, base, D, log } from "./lib.mjs";
+export const pm = await mcp(S.agents.pm.key), de = await mcp(S.agents.designer.key);
+const long = "The page keeps cart, shipping and payment on one screen. ".repeat(4);
+export const idea = async (title, ui_, project = S.on) => { const i = (await pm.call("chorus_pm_create_idea", { projectUuid: project, title, content: "x", ...(ui_ === undefined ? {} : { includesUi: ui_ }) })).json.uuid; await pm.call("chorus_claim_idea", { ideaUuid: i }); await pm.call("chorus_pm_skip_elaboration", { ideaUuid: i, reason: "e2e" }); return i; };
+export const prop = async (title, ideas, project = S.on) => { const r = await pm.call("chorus_pm_create_proposal", { projectUuid: project, title, description: "d", inputType: "idea", inputUuids: ideas }); const p = r.json?.uuid ?? r.text.match(/"uuid": "([^"]+)/)?.[1]; if (!p) throw new Error(r.text);
+  for (const type of ["prd", "tech_design"]) await pm.call("chorus_pm_add_document_draft", { proposalUuid: p, type, title: type, content: long });
+  await pm.call("chorus_pm_add_task_draft", { proposalUuid: p, title: "Build " + title, kind: "implementation", description: "Build", priority: "medium", storyPoints: 1, acceptanceCriteriaItems: [{ description: "works" }] }); return p; };
+export const submit = async (p) => (await pm.call("chorus_pm_submit_proposal", { proposalUuid: p })).text.replace(/\s+/g, " ").slice(0, 420);
+export const pstat = async (p) => (await q('SELECT status, "designWaiverReason" FROM "Proposal" WHERE uuid=$1', [p]))[0];
+export const waive = async (who, p, m = "POST") => { const r = await rest(who, m, `/api/proposals/${p}/design-waiver`, m === "POST" ? { reason: "Copy change only" } : undefined); return `${r.status} ${r.body.error?.message ?? "ok"}`; };
+export const waiveBtn = async (page, project, p) => { await page.goto(`${base}/projects/${project}/proposals/${p}`); await page.getByText("Designs", { exact: true }).first().waitFor(); await page.waitForTimeout(1200); return { noDesignNeeded: await page.getByRole("button", { name: "No design needed" }).count(), undo: await page.getByRole("button", { name: "Undo" }).count() }; };

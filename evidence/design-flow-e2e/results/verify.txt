@@ -1,0 +1,9 @@
+toast: 
+Design: done
+  [idea @ Design: verified] human_conduct_required verify_work
+toast: 
+Copy done
+  [idea @ Copy verified] human_conduct_required verify_work
+toast: 
+Build done
+  [idea @ Build verified] done done

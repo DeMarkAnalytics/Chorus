@@ -1,0 +1,863 @@
+### create chorus_pm_create_idea
+{"uuid":"<id0>","title":"Search","parentUuid":null}
+### claim chorus_claim_idea
+{
+  "uuid": "<id0>",
+  "status": "elaborating"
+}
+### skip chorus_pm_skip_elaboration
+{
+  "ideaUuid": "<id0>",
+  "action": "elaboration_skipped",
+  "reason": "r"
+}
+### idea at claimed chorus_get_idea
+{
+  "uuid": "<id0>",
+  "title": "Search",
+  "content": "x",
+  "attachments": null,
+  "status": "elaborated",
+  "isContainer": false,
+  "includesUi": null,
+  "includesUiSetByType": null,
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "elaborationStatus": "resolved",
+  "elaborationDepth": "minimal",
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "parentUuid": null,
+  "parent": null,
+  "children": [],
+  "descendantUuids": [],
+  "reports": [],
+  "derivedStatus": "in_progress",
+  "badgeHint": "planning",
+  "references": []
+}
+### page idea panel
+0
+agents online
+Chorus
+6
+Search tasks, ideas, proposals, documents...
+K
+Projects
+Pending
+SETTING OFF
+Overview
+Documents
+Proposals
+Tasks
+Graph
+Activity
+RECENT PROJECTS
+Settings
+Workspace users
+Integrations
+System
+English
+Source code
+(AGPL-3.0)
+Bill (admin)
+bill@e2e.local
+
+OVERVIEW
+
+Setting off
+
+x
+
+Settings
+Ideas
+Lineage
+Stats
+New Idea
+In Progress
+1
+IDEA
+Search
+Planning
+Dec 24
+IDEA
+Search
+Planning
+<t>
+Actions
+Overview
+Elaboration
+Activity
+Theme
+
+A theme groups related child ideas and sets shared direction. It can elaborate, but the real work happens in the ideas you derive from it — a theme doesn't write its own proposal.
+
+Idea Created
+Pam (pm_agent)
+Elaboration
+
+Resolved (0 questions)
+
+Proposal
+Not created yet
+Tasks
+No tasks yet
+Lineage
+
+No parent
+
+References
+
+Link official docs, a reference implementation, or an issue thread to ground this in evidence.
+
+Add reference
+### idea at draft chorus_get_idea
+{
+  "uuid": "<id0>",
+  "title": "Search",
+  "content": "x",
+  "attachments": null,
+  "status": "elaborated",
+  "isContainer": false,
+  "includesUi": null,
+  "includesUiSetByType": null,
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "elaborationStatus": "resolved",
+  "elaborationDepth": "minimal",
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "parentUuid": null,
+  "parent": null,
+  "children": [],
+  "descendantUuids": [],
+  "reports": [],
+  "derivedStatus": "in_progress",
+  "badgeHint": "planning",
+  "references": []
+}
+### checklist
+Submission Checklist | All checks passed | All checks passed
+### page draft proposal
+0
+agents online
+Chorus
+6
+Search tasks, ideas, proposals, documents...
+K
+Projects
+Pending
+SETTING OFF
+Overview
+Documents
+Proposals
+Tasks
+Graph
+Activity
+RECENT PROJECTS
+Settings
+Workspace users
+Integrations
+System
+English
+Source code
+(AGPL-3.0)
+Bill (admin)
+bill@e2e.local
+Proposals
+Search
+Draft
+Based on
+Search
+Search
+Created <t>
+·
+Pam (pm_agent)
+Discussion
+Actions
+Description
+
+d
+
+Submission Checklist
+All checks passed
+Document Drafts
+2
+Add Document
+prd
+Product Requirements Document
+Edit
+Delete
+tech_design
+Technical Design Document
+Edit
+Delete
+Task Drafts
+1
+Cards
+DAG
+Add Task
+Medium
+1 SP
+Build Search
+
+b
+
+1 AC
+Details
+Status
+Draft
+Input Type
+Ideas
+Creator Type
+Agent
+Created
+<t>
+Updated
+<t>
+Source Ideas
+Search
+References
+
+Link official docs, a reference implementation, or an issue thread to ground this in evidence.
+
+Add reference
+Designs
+
+You have not linked a design token yet, so previews and refreshes may fail. Add your token under My design tokens.
+
+No designs linked yet. Link a design file so reviewers can preview it here.
+
+Link design
+Draft
+
+This proposal is in draft. Add content and submit for review when ready.
+###  chorus_pm_validate_proposal
+{
+  "valid": true,
+  "issues": []
+}
+###  chorus_pm_submit_proposal
+{
+  "uuid": "<id3>",
+  "status": "pending"
+}
+### idea at pending chorus_get_idea
+{
+  "uuid": "<id0>",
+  "title": "Search",
+  "content": "x",
+  "attachments": null,
+  "status": "elaborated",
+  "isContainer": false,
+  "includesUi": null,
+  "includesUiSetByType": null,
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "elaborationStatus": "resolved",
+  "elaborationDepth": "minimal",
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "parentUuid": null,
+  "parent": null,
+  "children": [],
+  "descendantUuids": [],
+  "reports": [],
+  "derivedStatus": "human_conduct_required",
+  "badgeHint": "review_proposal",
+  "references": []
+}
+### approve
+{
+ "toast": "",
+ "dialogOpen": 0
+}
+### idea at approved chorus_get_idea
+{
+  "uuid": "<id0>",
+  "title": "Search",
+  "content": "x",
+  "attachments": null,
+  "status": "elaborated",
+  "isContainer": false,
+  "includesUi": null,
+  "includesUiSetByType": null,
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "elaborationStatus": "resolved",
+  "elaborationDepth": "minimal",
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "parentUuid": null,
+  "parent": null,
+  "children": [],
+  "descendantUuids": [],
+  "reports": [],
+  "derivedStatus": "in_progress",
+  "badgeHint": "building",
+  "references": []
+}
+###  chorus_claim_task
+{
+  "uuid": "<id4>",
+  "title": "Build Search",
+  "description": "b",
+  "status": "assigned",
+  "acceptanceCriteriaItems": [
+    {
+      "uuid": "<id5>",
+      "description": "works",
+      "required": true,
+      "devStatus": "pending",
+      "devEvidence": null,
+      "devMarkedByType": null,
+      "devMarkedBy": null,
+      "devMarkedAt": null,
+      "status": "pending",
+      "evidence": null,
+      "markedByType": null,
+      "markedBy": null,
+      "markedAt": null,
+      "sortOrder": 0
+    }
+  ]
+}
+### start chorus_update_task
+{
+  "uuid": "<id4>",
+  "status": "in_progress"
+}
+### idea at building chorus_get_idea
+{
+  "uuid": "<id0>",
+  "title": "Search",
+  "content": "x",
+  "attachments": null,
+  "status": "elaborated",
+  "isContainer": false,
+  "includesUi": null,
+  "includesUiSetByType": null,
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "elaborationStatus": "resolved",
+  "elaborationDepth": "minimal",
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "parentUuid": null,
+  "parent": null,
+  "children": [],
+  "descendantUuids": [],
+  "reports": [],
+  "derivedStatus": "in_progress",
+  "badgeHint": "building",
+  "references": []
+}
+###  chorus_get_task
+{
+  "uuid": "<id4>",
+  "title": "Build Search",
+  "description": "b",
+  "status": "in_progress",
+  "priority": "medium",
+  "storyPoints": 1,
+  "isDeploy": false,
+  "isDesign": false,
+  "acceptanceCriteria": null,
+  "acceptanceCriteriaItems": [
+    {
+      "uuid": "<id5>",
+      "description": "works",
+      "required": true,
+      "devStatus": "pending",
+      "devEvidence": null,
+      "devMarkedByType": null,
+      "devMarkedBy": null,
+      "devMarkedAt": null,
+      "status": "pending",
+      "evidence": null,
+      "markedByType": null,
+      "markedBy": null,
+      "markedAt": null,
+      "sortOrder": 0
+    }
+  ],
+  "acceptanceStatus": "not_started",
+  "acceptanceSummary": {
+    "total": 1,
+    "required": 1,
+    "passed": 0,
+    "failed": 0,
+    "pending": 1,
+    "requiredPassed": 0,
+    "requiredFailed": 0,
+    "requiredPending": 1
+  },
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id6>",
+    "name": "Devon (developer_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "proposalUuid": "<id3>",
+  "ideaUuid": null,
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "dependsOn": [],
+  "dependedBy": [],
+  "commentCount": 0,
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "references": [],
+  "questionRounds": {
+    "open": false,
+    "pendingRoundUuid": null
+  }
+}
+###  chorus_report_criteria_self_check
+{
+  "items": [
+    {
+      "uuid": "<id5>",
+      "description": "works",
+      "required": true,
+      "devStatus": "passed",
+      "devEvidence": null,
+      "devMarkedByType": "agent",
+      "devMarkedBy": "<id6>",
+      "devMarkedAt": "<t>",
+      "status": "pending",
+      "evidence": null,
+      "markedByType": null,
+      "markedBy": null,
+      "markedAt": null,
+      "sortOrder": 0
+    }
+  ],
+  "status": "not_started",
+  "summary": {
+    "total": 1,
+    "required": 1,
+    "passed": 0,
+    "failed": 0,
+    "pending": 1,
+    "requiredPassed": 0,
+    "requiredFailed": 0,
+    "requiredPending": 1
+  }
+}
+###  chorus_submit_for_verify
+{
+  "uuid": "<id4>",
+  "status": "to_verify"
+}
+### idea at to verify chorus_get_idea
+{
+  "uuid": "<id0>",
+  "title": "Search",
+  "content": "x",
+  "attachments": null,
+  "status": "elaborated",
+  "isContainer": false,
+  "includesUi": null,
+  "includesUiSetByType": null,
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "elaborationStatus": "resolved",
+  "elaborationDepth": "minimal",
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "parentUuid": null,
+  "parent": null,
+  "children": [],
+  "descendantUuids": [],
+  "reports": [],
+  "derivedStatus": "human_conduct_required",
+  "badgeHint": "verify_work",
+  "references": []
+}
+### page pending page
+0
+agents online
+Chorus
+7
+Search tasks, ideas, proposals, documents...
+K
+Projects
+Pending
+RECENT PROJECTS
+SO
+Setting off
+LS
+Late setting
+ST
+Storefront
+DS
+Docs site
+Settings
+Workspace users
+Integrations
+System
+English
+Source code
+(AGPL-3.0)
+Bill (admin)
+bill@e2e.local
+Pending
+
+Everything currently waiting on you, across projects. Items disappear as soon as they are handled.
+
+All
+0
+Approvals
+0
+Questions
+0
+Execution
+0
+All projects
+
+Nothing is waiting on you
+
+Approvals, verifications, elaboration questions and agent exceptions will show up here.
+### idea at verified chorus_get_idea
+{
+  "uuid": "<id0>",
+  "title": "Search",
+  "content": "x",
+  "attachments": null,
+  "status": "elaborated",
+  "isContainer": false,
+  "includesUi": null,
+  "includesUiSetByType": null,
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "elaborationStatus": "resolved",
+  "elaborationDepth": "minimal",
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "parentUuid": null,
+  "parent": null,
+  "children": [],
+  "descendantUuids": [],
+  "reports": [],
+  "derivedStatus": "done",
+  "badgeHint": "done",
+  "references": []
+}
+### task after its draft was deleted chorus_get_task
+{
+  "uuid": "<id7>",
+  "title": "Early task",
+  "description": null,
+  "status": "open",
+  "priority": "medium",
+  "storyPoints": null,
+  "isDeploy": false,
+  "isDesign": false,
+  "acceptanceCriteria": null,
+  "acceptanceCriteriaItems": [
+    {
+      "uuid": "<id8>",
+      "description": "a",
+      "required": true,
+      "devStatus": "pending",
+      "devEvidence": null,
+      "devMarkedByType": null,
+      "devMarkedBy": null,
+      "devMarkedAt": null,
+      "status": "pending",
+      "evidence": null,
+      "markedByType": null,
+      "markedBy": null,
+      "markedAt": null,
+      "sortOrder": 0
+    }
+  ],
+  "acceptanceStatus": "not_started",
+  "acceptanceSummary": {
+    "total": 1,
+    "required": 1,
+    "passed": 0,
+    "failed": 0,
+    "pending": 1,
+    "requiredPassed": 0,
+    "requiredFailed": 0,
+    "requiredPending": 1
+  },
+  "assignee": null,
+  "proposalUuid": "<id9>",
+  "ideaUuid": null,
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "dependsOn": [],
+  "dependedBy": [],
+  "commentCount": 0,
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "references": [],
+  "questionRounds": {
+    "open": false,
+    "pendingRoundUuid": null
+  }
+}
+### task after its proposal was closed chorus_get_task
+{
+  "uuid": "<id10>",
+  "title": "Early task 2",
+  "description": null,
+  "status": "open",
+  "priority": "medium",
+  "storyPoints": null,
+  "isDeploy": false,
+  "isDesign": false,
+  "acceptanceCriteria": null,
+  "acceptanceCriteriaItems": [
+    {
+      "uuid": "<id11>",
+      "description": "a",
+      "required": true,
+      "devStatus": "pending",
+      "devEvidence": null,
+      "devMarkedByType": null,
+      "devMarkedBy": null,
+      "devMarkedAt": null,
+      "status": "pending",
+      "evidence": null,
+      "markedByType": null,
+      "markedBy": null,
+      "markedAt": null,
+      "sortOrder": 0
+    }
+  ],
+  "acceptanceStatus": "not_started",
+  "acceptanceSummary": {
+    "total": 1,
+    "required": 1,
+    "passed": 0,
+    "failed": 0,
+    "pending": 1,
+    "requiredPassed": 0,
+    "requiredFailed": 0,
+    "requiredPending": 1
+  },
+  "assignee": null,
+  "proposalUuid": "<id12>",
+  "ideaUuid": null,
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "dependsOn": [],
+  "dependedBy": [],
+  "commentCount": 0,
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "references": [],
+  "questionRounds": {
+    "open": false,
+    "pendingRoundUuid": null
+  }
+}
+### idea at after close chorus_get_idea
+{
+  "uuid": "<id0>",
+  "title": "Search",
+  "content": "x",
+  "attachments": null,
+  "status": "elaborated",
+  "isContainer": false,
+  "includesUi": null,
+  "includesUiSetByType": null,
+  "assignee": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)",
+    "assignedAt": "<t>",
+    "assignedBy": null
+  },
+  "project": {
+    "uuid": "<id2>",
+    "name": "Setting off"
+  },
+  "elaborationStatus": "resolved",
+  "elaborationDepth": "minimal",
+  "createdBy": {
+    "type": "agent",
+    "uuid": "<id1>",
+    "name": "Pam (pm_agent)"
+  },
+  "createdAt": "<t>",
+  "updatedAt": "<t>",
+  "parentUuid": null,
+  "parent": null,
+  "children": [],
+  "descendantUuids": [],
+  "reports": [],
+  "derivedStatus": "done",
+  "badgeHint": "done",
+  "references": []
+}
+### create chorus_pm_create_idea
+{"uuid":"<id13>","title":"Deleted","parentUuid":null}
+### claim chorus_claim_idea
+{
+  "uuid": "<id13>",
+  "status": "elaborating"
+}
+### skip chorus_pm_skip_elaboration
+{
+  "ideaUuid": "<id13>",
+  "action": "elaboration_skipped",
+  "reason": "r"
+}
+### delete idea
+200
+### deleted input chorus_pm_validate_proposal
+{
+  "valid": true,
+  "issues": []
+}
+### deleted input chorus_pm_submit_proposal
+{
+  "uuid": "<id14>",
+  "status": "pending"
+}
+### create chorus_pm_create_idea
+{"uuid":"<id15>","title":"Deleted too","parentUuid":null}
+### claim chorus_claim_idea
+{
+  "uuid": "<id15>",
+  "status": "elaborating"
+}
+### skip chorus_pm_skip_elaboration
+{
+  "ideaUuid": "<id15>",
+  "action": "elaboration_skipped",
+  "reason": "r"
+}
+### deleted input checklist
+Submission Checklist
+All checks passed
+### person submits
+{
+ "toast": "",
+ "dialogOpen": 0
+}

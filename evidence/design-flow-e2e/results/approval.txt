@@ -1,0 +1,18 @@
+submit, setting off, unmarked: { "uuid": "92781790-2bf4-4941-a3b0-a29ab9306a5f", "status": "pending" }
+setting now {"requireDesign":true}
+approve, unmarked: {"toast":"Idea \"Wish list\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea.","dialogOpen":1} {"status":"pending","designWaiverReason":null}
+approve, marked Yes, no design: {"toast":"Idea \"Wish list\" includes UI, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count.","dialogOpen":1} {"status":"pending","designWaiverReason":null}
+approve, corrected to No: {"toast":"","dialogOpen":0} {"status":"approved","designWaiverReason":null}
+submit: { "uuid": "05bd9952-e587-48e8-8609-e6cc8644d953", "status": "pending" }
+idea rows left 0
+approve, idea deleted: {"toast":"An input idea was deleted, so nobody can tell whether it included UI. Link a frame, page or component under Designs, or choose \"No design needed\" while the proposal is a draft.","dialogOpen":1} {"status":"pending","designWaiverReason":null}
+back to draft: {"toast":"","dialogOpen":0} {"status":"draft","designWaiverReason":null}
+checklist: Submission Checklist | 1 error | An input idea was deleted, so nobody can tell whether it included UI. Link a frame, page or component under Designs, or choose "No design needed" while the proposal is a draft. | Error
+submit without waiver (browser): {"toast":"Failed to submit proposal","dialogOpen":1}
+confirm disabled without a reason: true
+waived: {"status":"draft","designWaiverReason":"Only wording"}
+undo in browser:
+{"status":"draft","designWaiverReason":null}
+waive again 200 ok
+submit again: {"toast":"","dialogOpen":0} {"status":"pending","designWaiverReason":"Copy change only"}
+approve: {"toast":"","dialogOpen":0} {"status":"approved","designWaiverReason":"Copy change only"}

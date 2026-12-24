@@ -1,0 +1,19 @@
+UI idea, setting on: {"noDesignNeeded":1,"undo":0}
+viewer: {"noDesignNeeded":1,"undo":0} 200 ok
+idea No: {"noDesignNeeded":0,"undo":0} 400 This proposal needs no design, so there is nothing to waive
+idea unmarked: {"noDesignNeeded":0,"undo":0} 400 This proposal needs no design, so there is nothing to waive
+setting off, idea Yes: {"noDesignNeeded":0,"undo":0} 400 This proposal needs no design, so there is nothing to waive
+delete idea 200
+idea deleted: {"noDesignNeeded":1,"undo":0} 200 ok submit by agent: { "uuid": "90178391-1ff0-451d-b1d4-3b9ea1408d70", "status": "pending" }
+no reason: A reason is required to waive the design
+private {"code":"CONFLICT","message":"Access changed or confirmation is missing; review a fresh access preview"}
+erin sees the idea: 200
+erin, hidden idea: {"noDesignNeeded":1,"undo":0} 200 ok
+bill, same proposal: {"noDesignNeeded":0,"undo":1} 200 ok
+erin, after waiver: {"noDesignNeeded":0,"undo":1}
+erin undid: {"status":"draft","designWaiverReason":null}
+idea turned No after a waiver:
+200 ok
+{"noDesignNeeded":0,"undo":1} undo: 200 ok
+waiver on pending:
+{ "uuid": "01893984-db11-4a25-9fd5-78fc912b8ca3", "status": "pending" } 400 The design waiver can only change on draft proposals

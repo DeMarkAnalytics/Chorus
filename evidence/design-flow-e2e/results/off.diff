@@ -1,0 +1,148 @@
+--- /tmp/homer-e2e-ff018722/off-base.txt	2026-12-24 06:16:57.258630767 -0700
++++ /tmp/homer-e2e-ff018722/off-new.txt	2026-12-24 06:16:56.883630653 -0700
+@@ -20,4 +20,6 @@
+   "status": "elaborated",
+   "isContainer": false,
++  "includesUi": null,
++  "includesUiSetByType": null,
+   "assignee": {
+     "type": "agent",
+@@ -53,4 +55,5 @@
+ agents online
+ Chorus
++6
+ Search tasks, ideas, proposals, documents...
+ K
+@@ -131,4 +134,6 @@
+   "status": "elaborated",
+   "isContainer": false,
++  "includesUi": null,
++  "includesUiSetByType": null,
+   "assignee": {
+     "type": "agent",
+@@ -166,4 +171,5 @@
+ agents online
+ Chorus
++6
+ Search tasks, ideas, proposals, documents...
+ K
+@@ -273,4 +279,6 @@
+   "status": "elaborated",
+   "isContainer": false,
++  "includesUi": null,
++  "includesUiSetByType": null,
+   "assignee": {
+     "type": "agent",
+@@ -315,4 +323,6 @@
+   "status": "elaborated",
+   "isContainer": false,
++  "includesUi": null,
++  "includesUiSetByType": null,
+   "assignee": {
+     "type": "agent",
+@@ -382,4 +392,6 @@
+   "status": "elaborated",
+   "isContainer": false,
++  "includesUi": null,
++  "includesUiSetByType": null,
+   "assignee": {
+     "type": "agent",
+@@ -420,4 +432,5 @@
+   "storyPoints": 1,
+   "isDeploy": false,
++  "isDesign": false,
+   "acceptanceCriteria": null,
+   "acceptanceCriteriaItems": [
+@@ -524,4 +537,6 @@
+   "status": "elaborated",
+   "isContainer": false,
++  "includesUi": null,
++  "includesUiSetByType": null,
+   "assignee": {
+     "type": "agent",
+@@ -557,5 +572,5 @@
+ agents online
+ Chorus
+-1
++7
+ Search tasks, ideas, proposals, documents...
+ K
+@@ -565,4 +580,10 @@
+ SO
+ Setting off
++LS
++Late setting
++ST
++Storefront
++DS
++Docs site
+ Settings
+ Workspace users
+@@ -599,4 +620,6 @@
+   "status": "elaborated",
+   "isContainer": false,
++  "includesUi": null,
++  "includesUiSetByType": null,
+   "assignee": {
+     "type": "agent",
+@@ -637,4 +660,5 @@
+   "storyPoints": null,
+   "isDeploy": false,
++  "isDesign": false,
+   "acceptanceCriteria": null,
+   "acceptanceCriteriaItems": [
+@@ -699,4 +723,5 @@
+   "storyPoints": null,
+   "isDeploy": false,
++  "isDesign": false,
+   "acceptanceCriteria": null,
+   "acceptanceCriteriaItems": [
+@@ -760,4 +785,6 @@
+   "status": "elaborated",
+   "isContainer": false,
++  "includesUi": null,
++  "includesUiSetByType": null,
+   "assignee": {
+     "type": "agent",
+@@ -805,17 +832,23 @@
+ 200
+ ### deleted input chorus_pm_validate_proposal
+-Idea not found
++{
++  "valid": true,
++  "issues": []
++}
+ ### deleted input chorus_pm_submit_proposal
+-Idea not found
++{
++  "uuid": "<id14>",
++  "status": "pending"
++}
+ ### create chorus_pm_create_idea
+-{"uuid":"<id14>","title":"Deleted too","parentUuid":null}
++{"uuid":"<id15>","title":"Deleted too","parentUuid":null}
+ ### claim chorus_claim_idea
+ {
+-  "uuid": "<id14>",
++  "uuid": "<id15>",
+   "status": "elaborating"
+ }
+ ### skip chorus_pm_skip_elaboration
+ {
+-  "ideaUuid": "<id14>",
++  "ideaUuid": "<id15>",
+   "action": "elaboration_skipped",
+   "reason": "r"
+@@ -823,8 +856,8 @@
+ ### deleted input checklist
+ Submission Checklist
+-HTTP 404
++All checks passed
+ ### person submits
+ {
+- "toast": "Idea not found",
+- "dialogOpen": 1
++ "toast": "",
++ "dialogOpen": 0
+ }
+\ No newline at end of file
