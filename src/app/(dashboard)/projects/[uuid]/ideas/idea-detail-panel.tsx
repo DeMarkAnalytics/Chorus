@@ -311,8 +311,8 @@ export function IdeaDetailPanel({
   const [isDeleting, setIsDeleting] = useState(false);
 
   // "Includes UI". The answer just chosen shows while its save keeps the card locked; otherwise the card shows the
-  // idea's stored answer, so it follows the idea when the page reloads it. A lock this panel sees after a click
-  // is always that click's own: any other save was started from another mount of the panel.
+  // idea's stored answer, so it follows the idea when the page reloads it. While this panel is open a lock can
+  // only start from a click on it, which sets the answer first, so an answer from an earlier save never shows.
   const [uiMarkBeingSaved, setUiMarkBeingSaved] = useState<{ includesUi: boolean | null; setByType: string | null } | null>(null);
   const uiMark = (uiMarkControl?.locked && uiMarkBeingSaved) || {
     includesUi: idea.includesUi ?? null,

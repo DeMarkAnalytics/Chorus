@@ -263,7 +263,7 @@ describe("the idea opened from a proposal: Includes UI", () => {
     await screen.findByText("1 error");
     fireEvent.click(card().getByRole("radio", { name: text.no }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
-    expect(selected()).toEqual([text.yes]);
+    await waitFor(() => expect(selected()).toEqual([text.yes]));
     expect(card().getByText(text.setBy.agent)).toBeTruthy();
     expect(checks()).toBe(1);
     expect(mocks.refresh).not.toHaveBeenCalled();
@@ -274,7 +274,7 @@ describe("the idea opened from a proposal: Includes UI", () => {
     await openIdea();
     fireEvent.click(card().getByRole("radio", { name: text.yes }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("Permission denied"));
-    expect(selected()).toEqual([text.unset]);
+    await waitFor(() => expect(selected()).toEqual([text.unset]));
   });
 
   // No reload here: with the network down it would fail too, and Next would then leave the page.
@@ -284,9 +284,9 @@ describe("the idea opened from a proposal: Includes UI", () => {
     await screen.findByText("1 error");
     fireEvent.click(card().getByRole("radio", { name: text.no }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
-    expect(selected()).toEqual([text.yes]);
+    await waitFor(() => expect(selected()).toEqual([text.yes]));
     expect(card().getByText(text.setBy.agent)).toBeTruthy();
-    await waitFor(() => expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false));
+    expect((card().getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false);
     expect(mocks.refresh).not.toHaveBeenCalled();
     expect(checks()).toBe(1);
   });
