@@ -99,19 +99,19 @@ describe("approval request guidance in the shipped skills", () => {
       expect(oneLine, file).toMatch(
         /an approval request \(`?chorus_request_approval`?\) for one decision with fixed answers, a question or elaboration round for several questions or a free-text answer/,
       );
-      expect(oneLine, file).toMatch(/when the server has no `?chorus_request_approval`?\. A skill step that names its own way of asking keeps it\./);
+      expect(oneLine, file).toMatch(/when the server has no `?chorus_request_approval`?\. A skill step that names a Chorus channel for its question \(an @mention comment, a round\) keeps it\./);
     }
   });
 
-  it("keeps a step's own way of asking, and sends every other headless yes/no decision to a request", () => {
+  it("keeps a step's own Chorus channel, and sends every other headless yes/no decision to a request", () => {
     // The Hermes and dsh trees write their own headless routing into single steps (the idea
     // skill's confirmations, for example). Their general rules must name both cases.
     const text = (file: string) => readFileSync(path.join(root, file), "utf8");
     expect(section(trees[0].overview, "overview").replace(/\s+/g, " "))
-      .toContain("Where a skill step names how to ask or confirm, follow that step. The rule above is for every other question.");
+      .toContain("Where a skill step names a Chorus channel for its question or confirmation (an @mention comment, a round), follow that step.");
     const hermes = text("packages/chorus-hermes/chorus/skills/chorus/SKILL.md");
     expect(hermes).not.toContain("an @mention comment is how you reach the human");
-    expect(hermes).toContain("a skill step that names its own way of asking keeps it");
+    expect(hermes).toContain("a skill step that names a Chorus channel for its question keeps it");
     expect(hermes).toContain("Any other single decision goes in an approval request on the entity (`chorus_request_approval`, see Approval requests)");
     const persona = text("packages/chorus-dsh/cordis.patch.yml");
     expect(persona).not.toContain("mention the requester");
