@@ -24,8 +24,8 @@ export interface DesignWaiverView {
 
 /**
  * The text for a failed waiver change. The API answers 400 when the proposal changed under the page (it is no
- * longer a draft, or the waiver is already gone); trying again cannot work, so that case says so in a toast,
- * reloads the page and its checklist, and returns null.
+ * longer a draft, the waiver is already gone, or it no longer needs a design); trying again cannot work, so
+ * that case says so in a toast, reloads the page and its checklist, and returns null.
  */
 function useWaiverFailure() {
   const t = useTranslations("designLinks.waiver");

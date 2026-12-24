@@ -49,7 +49,7 @@ The authoritative mapping lives in `src/lib/authz/presets.ts`.
 No agent permission, including `*:admin`, allows these:
 
 - Changing a project's design settings (`requireDesign`, `designerAgentUuid`). A person needs the right to manage the project. The designer must be an agent with `design:write`, `task:write` and `document:write`.
-- Waiving a proposal's design, or undoing the waiver. A person needs editor access to the project, the same right as approving.
+- Waiving a proposal's design, or undoing the waiver. A person needs editor access to the project, the same right as approving. Waiving also needs read access to every input idea that still exists, and is possible only on a draft whose project requires a design and whose input ideas include UI or were deleted. Undoing needs editor access only.
 - Changing an idea's "includes UI" mark after a person has set it.
 
 ### The `Custom` option

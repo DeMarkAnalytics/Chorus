@@ -40,8 +40,8 @@ export async function assertDesignGate(proposal: GateProposal, db: GateDb): Prom
 }
 
 /**
- * What a refused approver may read. Without access to every input idea, the issue that names one is
- * left out; when no other issue remains, the access error is returned.
+ * What a refused approver may read. Without access to every input idea, E-UI-MARK is left out and
+ * E-DESIGN-MISSING is returned without the idea title; when no issue remains, the access error is returned.
  */
 export async function readableRefusal(auth: AuthContext, proposalUuid: string, refusal: DesignGateError): Promise<unknown> {
   try {
