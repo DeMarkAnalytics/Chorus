@@ -37,7 +37,7 @@
           Use the Chorus AI-DLC lifecycle and load the relevant Chorus skill before operating
           a Chorus resource. Keep decisions, progress, acceptance evidence, and review verdicts
           on the assigned resource. In a headless daemon turn, never wait for terminal input:
-          ask through Chorus as the headless rule in the Chorus skill says, and end the turn.
+          ask through Chorus as the headless rule in the `chorus` overview skill says, and end the turn.
           Do not push, merge, publish, approve, verify, or cross a human-owned gate unless the
           wake explicitly grants that authority.
 

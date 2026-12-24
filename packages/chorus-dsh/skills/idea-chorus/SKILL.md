@@ -270,7 +270,7 @@ List every new or changed screen, each with Light, Dark and the mobile, empty an
 
 #### Simple Ideas (skip elaboration)
 
-You may skip elaboration, but **you MUST obtain human permission first** before calling `chorus_pm_skip_elaboration`. Use `ask_user_question` interactively. In daemon-headless mode, raise an approval request on the Idea (`chorus_request_approval`) and end the turn. Never skip on your own judgment alone.
+You may skip elaboration, but **you MUST obtain human permission first** before calling `chorus_pm_skip_elaboration`. Use `ask_user_question` interactively. In daemon-headless mode, add an `@mention` comment requesting the decision and end the turn. Never skip on your own judgment alone.
 
 ```
 chorus_pm_skip_elaboration({
@@ -381,7 +381,7 @@ chorus_pm_skip_elaboration({
 
    > **Precondition:** resolve requires the Idea to have at least one round and **every** round to be fully answered (none left in `pending_answers`). If a round still has open questions, answer it (or it'll be rejected).
 
-   > **⚠️ Human confirmation required.** Outside YOLO automation you MUST obtain explicit human confirmation before resolving. Use `ask_user_question` interactively; in daemon-headless mode request confirmation with an approval request on the Idea (`chorus_request_approval`) and end the turn. Never resolve on your own judgment alone.
+   > **⚠️ Human confirmation required.** Outside YOLO automation you MUST obtain explicit human confirmation before resolving. Use `ask_user_question` interactively; in daemon-headless mode request confirmation via an `@mention` comment and end the turn. Never resolve on your own judgment alone.
 
    > **Permission (N1): `chorus_pm_validate_elaboration` requires `idea:admin`.** The `pm_agent` preset only grants `idea:write`, so a PM-preset agent **cannot** resolve — it must hand off to an `admin_agent`-preset agent (or an admin-preset API key) to perform the resolve. If your key lacks `idea:admin`, surface this to the human and request the handoff instead of failing silently.
 
