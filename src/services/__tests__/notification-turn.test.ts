@@ -1655,11 +1655,11 @@ describe("maybeCreateTurnForWakeNotification — failure isolation", () => {
 // offline policy (offline_pin / suppressWake — never a degrade to online-first):
 //   1. mention pin (HARD, soft:false)             — covered above (offline_pin / suppressWake)
 //   2. task override (HARD, soft:false)           — Task's own agent_instance assignee
-//   3. root-idea inheritance (HARD, soft:false)   — root Idea's instance, SAME-AGENT only
+//   3. idea pins (HARD, soft:false)               — root Idea's instance, then the direct Idea's, SAME-AGENT only
 //   4. else null → online-first
 // This block exercises the lineage priority order, the same-agent guard, the idea-instance
 // priority over the elaboration_verified session-origin heuristic, and idea_claimed (which
-// now gains pin-reading via the root-idea step).
+// now gains pin-reading via the idea-pin step).
 describe("createTurnAndResolveTarget — instance-based pin lineage (T11)", () => {
   const ideaHost = "idea-host";
   const ideaCwd = "/home/u/dev/idea-pin";

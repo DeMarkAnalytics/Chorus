@@ -32,8 +32,7 @@
 // is HARD. Whether the pin came from a human-typed mention `(host, cwd)` OR from an
 // assignment (the Task's own `agent_instance` override, or the inherited instance of its
 // root Idea or own Idea), an offline pin is NOTIFY-ONLY, NO WAKE — no turn, no ping, no target; the
-// already-created Notification stands as the plain record (recovered on reconnect by the
-// pending-turn backfill for recoverable triggers). This is a deliberate REVERSAL of #354's
+// already-created Notification stands as the plain record. This is a deliberate REVERSAL of #354's
 // "offline pin → online-first": silently re-routing a pinned wake to a cwd the owner did
 // NOT choose is the user-visible defect this preserves the fix for. There is NO SOFT
 // assignment pin any more — an assignment pin NEVER degrades to the agent's online-first
@@ -413,13 +412,10 @@ function makePinnedTarget(
  *     target agent (same-agent guard): resolve it to its place.
  *     The explicit per-task override beats the inherited idea instance. HARD since the
  *     owner-choice-B unification: an offline task pin is notify-only, never re-routed.
- *  3. idea pins (HARD, `soft:false`) — the `agent_instance` assignee of an idea in the wake's
- *     lineage, when that instance's `agentUuid` EQUALS the wake's target agent
- *     (`ctx.recipientUuid`, the SAME-AGENT GUARD). A wake for a DIFFERENT agent than the
- *     idea's instance does NOT inherit — it resolves against its own agent. The order:
- *       - task / proposal / document: the ROOT idea, then the DIRECT idea it belongs to;
- *       - idea: its OWN pin, then its root's ("the idea I'm acting on" wins);
- *       - `ctx.resumeOwnSession`: the DIRECT idea only.
+ *  3. idea pins (HARD, `soft:false`, only an instance of the wake's target agent):
+ *       - task / proposal / document: the root idea, then the idea it belongs to;
+ *       - idea: its own pin, then its root's;
+ *       - `ctx.resumeOwnSession`: the direct idea only, which owns the resumed session.
  *  4. else null → caller uses the unchanged online-first selection.
  *
  * Steps 2-3 apply to any non-mention wake, and to a mention with `ctx.resumeOwnSession`,
@@ -499,9 +495,7 @@ async function resolvePinnedTarget(
     }
   }
 
-  // (3) Idea pins — HARD, each under the SAME-AGENT GUARD. An idea's own pin beats its root's; other
-  // work takes the root's first, the order that the assign dialog shows (findPinnedIdea).
-  // A resumed session belongs to the direct idea, as for a comment mention, so an ancestor's pin does not apply.
+  // (3) Idea pins. For a task, keep the order the assign dialog shows (findPinnedIdea).
   const { rootIdeaUuid, directIdeaUuid } = await resolveRootIdea(
     ctx.companyUuid,
     ctx.entityType as LineageEntityType,
