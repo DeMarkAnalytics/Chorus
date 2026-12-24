@@ -133,7 +133,8 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative min-w-0 grow basis-48">
+      {/* The wider basis fits the set-token text and the badge in every locale, so the buttons wrap below before that text is cut. */}
+      <div className={cn("relative min-w-0 grow basis-48", field.isSet && "sm:basis-[37rem] md:basis-[32rem]")}>
         <Input id={id} readOnly disabled={!writable} aria-invalid={invalid} aria-describedby={describedBy}
           className={cn(INPUT, "text-muted-foreground", field.isSet && "sm:pr-40", !writable && `${LOCKED} disabled:opacity-60`)}
           value={field.isSet ? `••••••••••••  ${t("integrations.tokenSet")}` : t("integrations.tokenNotSet")} />
