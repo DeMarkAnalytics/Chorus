@@ -40,6 +40,8 @@ it("opens the proposal from its title and the linked page from its description",
   const title = screen.getByRole("link", { name: "A proposal" });
   expect(present).toContainElement(title);
   expect(screen.getByText("Riker").closest(".pointer-events-none")).not.toBeNull();
+  // The avatar would paint above the link too.
+  expect(screen.getByText("U").closest(".pointer-events-none")).not.toBeNull();
   expect(title).toHaveClass("after:inset-0", "in-data-agent-present:after:-top-2.5");
   expect(title.closest(".relative")).toBe(present);
 });

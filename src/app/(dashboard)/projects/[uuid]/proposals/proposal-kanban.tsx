@@ -138,7 +138,7 @@ function ProposalCard({
         {/* Bottom row: Creator */}
         <div className="flex items-center justify-between text-xs text-[#9A9A9A]">
           {proposal.createdBy && (
-            <span className="flex items-center gap-1">
+            <span className="pointer-events-none flex items-center gap-1">
               {proposal.createdByType === "agent" ? (
                 <AgentAvatar name={proposal.createdBy.name} size={16} className="rounded-full" />
               ) : (
