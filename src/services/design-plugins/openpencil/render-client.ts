@@ -66,6 +66,7 @@ const warningMessages = {
 const reducedWarnings: ReadonlySet<keyof typeof warningMessages> = new Set(["image_reduced_pixel_limit", "image_reduced_byte_limit"] as const);
 const snapshotSchema = z.object({
   ok: z.literal(true),
+  title: z.string().max(240).optional(),
   files: fileSchema,
   warnings: z.array(z.enum(Object.keys(warningMessages) as (keyof typeof warningMessages)[])).optional(),
 });
@@ -75,7 +76,7 @@ const singleSchema = z.union([snapshotSchema.extend(sourceSchema.shape), failure
 const batchSchema = z.union([
   sourceSchema.extend({ ok: z.literal(true), results: z.array(z.union([snapshotSchema, failureSchema])) }), failureSchema,
 ]);
-const assetsSchema = z.union([z.object({ ok: z.literal(true), assets: z.array(assetSchema) }), failureSchema]);
+const assetsSchema = z.union([z.object({ ok: z.literal(true), revisionId: z.uuid(), assets: z.array(assetSchema) }), failureSchema]);
 
 interface RenderDocument {
   baseUrl: string;
@@ -85,7 +86,7 @@ interface RenderDocument {
 
 type Artifact = "image" | "tokens" | "code";
 interface Target { nodeId?: string; want: Artifact[] }
-type Request = RenderDocument & (Target | { targets: Target[]; want: Artifact[] } | { want: "assets" });
+type Request = RenderDocument & (Target | { targets: Target[]; want: Artifact[] } | { want: "assets"; nodeId?: string });
 
 type Slot = () => void;
 interface Pool { active: number; queue: Slot[] }
@@ -280,11 +281,12 @@ async function readSnapshot(
   reply: z.infer<typeof snapshotSchema>, dir: string, index: number, source: z.infer<typeof sourceSchema>,
   loadTokens: () => Promise<unknown>,
 ): Promise<SnapshotArtifacts> {
-  const { files, warnings } = reply;
+  const { files, title, warnings } = reply;
   if (files.image && files.image !== `${index}.png` || files.code && files.code !== `${index}.jsx`) throw processFailure("invalid_artifacts");
   const artifacts: SnapshotArtifacts = {
     source: { revision: source.revisionId, savedAt: source.savedAt === null ? null : new Date(source.savedAt) },
   };
+  if (title) artifacts.title = title;
   if (files.image) {
     artifacts.image = { mime: "image/png", bytes: await readArtifact(dir, files.image, 5 * MiB) };
     if (warnings?.some(warning => reducedWarnings.has(warning))) artifacts.image.reduced = true;
@@ -332,6 +334,10 @@ export async function renderSnapshotBatch(doc: RenderDocument, targets: Target[]
   }
 }
 
-export function renderAssets(doc: RenderDocument, signal: AbortSignal) {
-  return withRender({ ...doc, want: "assets" }, signal, data => requireSuccess(parseReply(assetsSchema, data)).assets);
+// `nodeId` also names one layer that the list leaves out, such as a nested frame or a component.
+export function renderAssets(doc: RenderDocument, signal: AbortSignal, nodeId?: string) {
+  return withRender({ ...doc, want: "assets", ...(nodeId && { nodeId }) }, signal, data => {
+    const { revisionId, assets } = requireSuccess(parseReply(assetsSchema, data));
+    return { revisionId, assets };
+  });
 }

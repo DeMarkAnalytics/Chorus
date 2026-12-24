@@ -192008,7 +192008,7 @@
       "name": "NOTE Designs panel + Link design and Add frames dialogs (tasks a4931029, 1e74c3b1)",
       "width": 3000,
       "height": 0,
-      "content": "Designs panel (design-plugin proposal: task 4 a4931029, PR #83; updated for task 1e74c3b1 — Add frames, saved time, reader preview). Sidebar card on proposal detail (lg:w-80, Palette icon header, rounded-2xl) and document detail (lg:w-64, Card p-4, muted h3 'Designs').\n• OpenPencil (d25fb7aa) — A new file shows the save-once note. Returning from the editor or choosing Refresh retries the preview. Readers see the live preview after a writer opens it. OpenPencil takes snapshots (image, tokens, code) and lists a file's top-level frames, so Refresh takes a new snapshot and Add frames shows on every OpenPencil file link. The not-saved card was drawn before that and has no Add frames.\n• Preview (aspect-video, rounded-lg border bg-secondary): sandboxed iframe ONLY when there is an embed address; otherwise the latest snapshot <img> (pinned image if the latest failed); otherwise ImageOff placeholder 'No preview yet'. The mock content inside the preview stands in for the provider's render.\n• Who gets the live preview: a writer's session creates or extends the preview grant for a FILE link. People with only design:read get the same live preview through GET /api/design/links/{uuid}/preview once a writer has opened it, and the snapshot image until then. Frame links never get a live preview. Agents never receive the embed address.\n• Under the preview (text-xs muted): 'Design saved {time}' or 'Save time unknown' for the latest snapshot (localized date and time); a separate 'Pinned · Design saved {time}' line when a snapshot is pinned ('Pinned · Save time unknown' for an undated pin; when the latest snapshot IS the pin, only the pinned line shows); then 'Frame links show snapshots only.' on every frame card; then, on file links of a provider that can embed (the card asks for a preview only there) and gets no embed address, one reason line (role=status) chosen from embedReason — not_saved 'Open it in the editor and save once to see a preview.' · no_credential 'A token with write access is needed to start a live preview.' · pending 'Preparing live preview…' (the card retries for about a minute, then shows failed) · failed 'Live preview is unavailable. Try again later.' · unsupported 'This design tool does not support live previews.' · readers, not_opened 'A designer needs to open this file before a live preview is available.' A snapshot-only provider shows no reason line.\n• Actions (Button xs): Open in editor (outline, ExternalLink, new tab), Refresh (outline, RefreshCw → Loader2 while busy, toast 'Snapshot refreshed'), Add frames (outline, Frame icon — only on FILE links whose provider can list frames; opens the Add frames dialog), Unlink (ghost) → inline 'Confirm unlink' (destructive) + Cancel. All hidden unless canWriteDesign (project editor + design:write, or agent with DESIGN_PERMISSIONS.write). The row is flex-wrap; the pen schema has no wrap, so wrapped rows are drawn as explicit rows.\n• Pin badge: Badge outline with Pin icon, 'Pinned · manual | on submit | on approval'.\n• Errors: 'The last snapshot failed: {code: message}' text-xs text-destructive (raw string, untranslated; a failed latest snapshot has no saved line); 'Live preview unavailable: {error}' text-xs muted when the session request itself fails. Panel load failure: destructive text + Retry.\n• Token prompt (writers only): bg-secondary border rounded-lg, KeyRound icon, link 'Add your token under My design tokens.' → /settings/design-plugins; named variant inside the Link design dialog.\n• Link design dialog (Dialog sm:max-w-lg): Provider Select (enabled providers), URL/ID Input + Link (primary), and — only when capabilities.create — a border-t section 'Or create a new file' + 'Create new file' (outline). Buttons disabled until their input is non-empty.\n• Add frames dialog (Dialog sm:max-w-lg): 'Choose frames from {title}. Each frame gets its own link.' Checkbox rows, one per frame of the file, showing the frame name (its ID if untitled); frames that already have a link are checked, disabled and marked 'Linked' (small muted text, right-aligned). Footer: Cancel + Link selected (primary, disabled until a new frame is selected). While linking: rows and both buttons disabled, close X hidden, spinner before 'Link selected'. On a partial failure the finished rows become 'Linked', unfinished selections stay checked and the error shows below the list. Under the description instead of the list: 'Loading frames…' (plain muted text), 'This file has no frames.', or a red inline error ('The request failed. Try again.' / 'The design tool returned an error. Try again later.').\n• Colors: $chorus-* variables for text/primary/destructive; card/background/secondary/border hex mirror the globals.css tokens (bg-card, bg-background, bg-secondary, border-border) for each Mode. Strings from messages/*.json 'designLinks' (en/zh/ja/ko).\n• Reduced image (task 9ba189dd): a design over the renderer's pixel or byte limit is stored as a smaller image of the whole design, and the snapshot carries imageReduced. When that snapshot's image is the one on screen, one line sits directly under the preview, above the saved lines (text-xs muted, no icon, no badge, no action): 'Image reduced to fit the size limit. Fine detail may be hard to read.' The line follows the image: it shows for the pinned image when the latest snapshot failed, and it is hidden while a live preview is shown, when a newer full-size snapshot is on screen, and when there is no image. Not drawn: the latest-failed case (the line under the pinned image, with the red 'The last snapshot failed' line below the saved lines), the document sidebar (the same line, wrapping at 224px), and the zh / ja / ko text.\n• Add frames on an OpenPencil file with nothing to list: OpenPencil lists only the frames placed on a page or in a section, so the muted text reads 'No frames sit directly on a page or in a section of this file. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34.' Other providers keep 'This file has no frames.' A list that has frames shows no such hint."
+      "content": "Designs panel (design-plugin proposal: task 4 a4931029, PR #83; updated for task 1e74c3b1 — Add frames, saved time, reader preview). Sidebar card on proposal detail (lg:w-80, Palette icon header, rounded-2xl) and document detail (lg:w-64, Card p-4, muted h3 'Designs').\n• Title (task 87574705): an OpenPencil frame shows its own name, or 'document · layer ID' when the name can't be read. A long title wraps and is never cut off, so two frames of one document can be told apart. A new snapshot updates the name.\n• OpenPencil (d25fb7aa) — A new file shows the save-once note. Returning from the editor or choosing Refresh retries the preview. Readers see the live preview after a writer opens it. OpenPencil takes snapshots (image, tokens, code) and lists a file's top-level frames, so Refresh takes a new snapshot and Add frames shows on every OpenPencil file link. The not-saved card was drawn before that and has no Add frames.\n• Preview (aspect-video, rounded-lg border bg-secondary): sandboxed iframe ONLY when there is an embed address; otherwise the latest snapshot <img> (pinned image if the latest failed); otherwise ImageOff placeholder 'No preview yet'. The mock content inside the preview stands in for the provider's render.\n• Who gets the live preview: a writer's session creates or extends the preview grant for a FILE link. People with only design:read get the same live preview through GET /api/design/links/{uuid}/preview once a writer has opened it, and the snapshot image until then. Frame links never get a live preview. Agents never receive the embed address.\n• Under the preview (text-xs muted): 'Design saved {time}' or 'Save time unknown' for the latest snapshot (localized date and time); a separate 'Pinned · Design saved {time}' line when a snapshot is pinned ('Pinned · Save time unknown' for an undated pin; when the latest snapshot IS the pin, only the pinned line shows); then 'Frame links show snapshots only.' on every frame card; then, on file links of a provider that can embed (the card asks for a preview only there) and gets no embed address, one reason line (role=status) chosen from embedReason — not_saved 'Open it in the editor and save once to see a preview.' · no_credential 'A token with write access is needed to start a live preview.' · pending 'Preparing live preview…' (the card retries for about a minute, then shows failed) · failed 'Live preview is unavailable. Try again later.' · unsupported 'This design tool does not support live previews.' · readers, not_opened 'A designer needs to open this file before a live preview is available.' A snapshot-only provider shows no reason line.\n• Actions (Button xs): Open in editor (outline, ExternalLink, new tab), Refresh (outline, RefreshCw → Loader2 while busy, toast 'Snapshot refreshed'), Add frames (outline, Frame icon — only on FILE links whose provider can list frames; opens the Add frames dialog), Unlink (ghost) → inline 'Confirm unlink' (destructive) + Cancel. All hidden unless canWriteDesign (project editor + design:write, or agent with DESIGN_PERMISSIONS.write). The row is flex-wrap; the pen schema has no wrap, so wrapped rows are drawn as explicit rows.\n• Pin badge: Badge outline with Pin icon, 'Pinned · manual | on submit | on approval'.\n• Errors: 'The last snapshot failed: {code: message}' text-xs text-destructive (raw string, untranslated; a failed latest snapshot has no saved line); 'Live preview unavailable: {error}' text-xs muted when the session request itself fails. Panel load failure: destructive text + Retry.\n• Token prompt (writers only): bg-secondary border rounded-lg, KeyRound icon, link 'Add your token under My design tokens.' → /settings/design-plugins; named variant inside the Link design dialog.\n• Link design dialog (Dialog sm:max-w-lg): Provider Select (enabled providers), URL/ID Input + Link (primary), and — only when capabilities.create — a border-t section 'Or create a new file' + 'Create new file' (outline). Buttons disabled until their input is non-empty.\n• Add frames dialog (Dialog sm:max-w-lg): 'Choose frames from {title}. Each frame gets its own link.' Checkbox rows, one per frame of the file, showing the frame name (its ID if untitled); frames that already have a link are checked, disabled and marked 'Linked' (small muted text, right-aligned). Footer: Cancel + Link selected (primary, disabled until a new frame is selected). While linking: rows and both buttons disabled, close X hidden, spinner before 'Link selected'. On a partial failure the finished rows become 'Linked', unfinished selections stay checked and the error shows below the list. Under the description instead of the list: 'Loading frames…' (plain muted text), 'This file has no frames.', or a red inline error ('The request failed. Try again.' / 'The design tool returned an error. Try again later.').\n• Colors: $chorus-* variables for text/primary/destructive; card/background/secondary/border hex mirror the globals.css tokens (bg-card, bg-background, bg-secondary, border-border) for each Mode. Strings from messages/*.json 'designLinks' (en/zh/ja/ko).\n• Reduced image (task 9ba189dd): a design over the renderer's pixel or byte limit is stored as a smaller image of the whole design, and the snapshot carries imageReduced. When that snapshot's image is the one on screen, one line sits directly under the preview, above the saved lines (text-xs muted, no icon, no badge, no action): 'Image reduced to fit the size limit. Fine detail may be hard to read.' The line follows the image: it shows for the pinned image when the latest snapshot failed, and it is hidden while a live preview is shown, when a newer full-size snapshot is on screen, and when there is no image. Not drawn: the latest-failed case (the line under the pinned image, with the red 'The last snapshot failed' line below the saved lines), the document sidebar (the same line, wrapping at 224px), and the zh / ja / ko text.\n• Add frames on an OpenPencil file with nothing to list: OpenPencil lists only the frames placed on a page or in a section, so the muted text reads 'No frames sit directly on a page or in a section of this file. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34.' Other providers keep 'This file has no frames.' A list that has frames shows no such hint."
     },
     {
       "type": "frame",
@@ -192306,7 +192306,7 @@
                                         {
                                           "type": "text",
                                           "id": "dsgnL012",
-                                          "name": "Link title (truncate)",
+                                          "name": "Link title (wraps)",
                                           "content": "Checkout flow — v3",
                                           "fill": "$chorus-foreground",
                                           "fontFamily": "IBM Plex Sans",
@@ -192716,7 +192716,7 @@
                                         {
                                           "type": "text",
                                           "id": "dsgnL043",
-                                          "name": "Link title (truncate)",
+                                          "name": "Link title (wraps)",
                                           "content": "Payment sheet",
                                           "fill": "$chorus-foreground",
                                           "fontFamily": "IBM Plex Sans",
@@ -193267,7 +193267,7 @@
                                         {
                                           "type": "text",
                                           "id": "dsgnL089",
-                                          "name": "Link title (truncate)",
+                                          "name": "Link title (wraps)",
                                           "content": "Checkout flow — v3",
                                           "fill": "$chorus-foreground",
                                           "fontFamily": "IBM Plex Sans",
@@ -193669,7 +193669,7 @@
                                         {
                                           "type": "text",
                                           "id": "dsgnL123",
-                                          "name": "Link title (truncate)",
+                                          "name": "Link title (wraps)",
                                           "content": "Payment sheet",
                                           "fill": "$chorus-foreground",
                                           "fontFamily": "IBM Plex Sans",
@@ -194204,7 +194204,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL168",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -194647,7 +194647,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL198",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -195014,7 +195014,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL395",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -195747,7 +195747,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL436",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -196189,7 +196189,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL242",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -196743,7 +196743,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL470",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -197297,7 +197297,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL518",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -197860,8 +197860,8 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL606",
-                                      "name": "Link title (truncate)",
-                                      "content": "Checkout flow — v3 · 12:34",
+                                      "name": "Link title (wraps)",
+                                      "content": "Checkout — Card details",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
@@ -198369,7 +198369,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL650",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -198726,7 +198726,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL302",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -199285,7 +199285,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL346",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -199583,7 +199583,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnL575",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -200101,7 +200101,7 @@
                                         {
                                           "type": "text",
                                           "id": "dsgnD012",
-                                          "name": "Link title (truncate)",
+                                          "name": "Link title (wraps)",
                                           "content": "Checkout flow — v3",
                                           "fill": "$chorus-foreground",
                                           "fontFamily": "IBM Plex Sans",
@@ -200511,7 +200511,7 @@
                                         {
                                           "type": "text",
                                           "id": "dsgnD043",
-                                          "name": "Link title (truncate)",
+                                          "name": "Link title (wraps)",
                                           "content": "Payment sheet",
                                           "fill": "$chorus-foreground",
                                           "fontFamily": "IBM Plex Sans",
@@ -201062,7 +201062,7 @@
                                         {
                                           "type": "text",
                                           "id": "dsgnD089",
-                                          "name": "Link title (truncate)",
+                                          "name": "Link title (wraps)",
                                           "content": "Checkout flow — v3",
                                           "fill": "$chorus-foreground",
                                           "fontFamily": "IBM Plex Sans",
@@ -201464,7 +201464,7 @@
                                         {
                                           "type": "text",
                                           "id": "dsgnD123",
-                                          "name": "Link title (truncate)",
+                                          "name": "Link title (wraps)",
                                           "content": "Payment sheet",
                                           "fill": "$chorus-foreground",
                                           "fontFamily": "IBM Plex Sans",
@@ -201999,7 +201999,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD168",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -202442,7 +202442,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD198",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -202809,7 +202809,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD395",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -203542,7 +203542,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD436",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -203984,7 +203984,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD242",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -204538,7 +204538,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD470",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -205092,7 +205092,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD518",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -205655,8 +205655,8 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD606",
-                                      "name": "Link title (truncate)",
-                                      "content": "Checkout flow — v3 · 12:34",
+                                      "name": "Link title (wraps)",
+                                      "content": "Checkout — Card details",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
                                       "fontSize": 14,
@@ -206164,7 +206164,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD650",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -206521,7 +206521,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD302",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -207080,7 +207080,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD346",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -207378,7 +207378,7 @@
                                     {
                                       "type": "text",
                                       "id": "dsgnD575",
-                                      "name": "Link title (truncate)",
+                                      "name": "Link title (wraps)",
                                       "content": "Checkout flow — v3",
                                       "fill": "$chorus-foreground",
                                       "fontFamily": "IBM Plex Sans",
@@ -234864,7 +234864,7 @@
                                 {
                                   "type": "text",
                                   "id": "pdwL287",
-                                  "name": "Link title (truncate)",
+                                  "name": "Link title (wraps)",
                                   "content": "Export progress",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
@@ -236006,7 +236006,7 @@
                                 {
                                   "type": "text",
                                   "id": "pdwL379",
-                                  "name": "Link title (truncate)",
+                                  "name": "Link title (wraps)",
                                   "content": "Export dialog",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
@@ -237858,7 +237858,7 @@
                                 {
                                   "type": "text",
                                   "id": "pdwL528",
-                                  "name": "Link title (truncate)",
+                                  "name": "Link title (wraps)",
                                   "content": "Export progress",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
@@ -242320,7 +242320,7 @@
                                 {
                                   "type": "text",
                                   "id": "pdwD287",
-                                  "name": "Link title (truncate)",
+                                  "name": "Link title (wraps)",
                                   "content": "Export progress",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
@@ -243462,7 +243462,7 @@
                                 {
                                   "type": "text",
                                   "id": "pdwD379",
-                                  "name": "Link title (truncate)",
+                                  "name": "Link title (wraps)",
                                   "content": "Export dialog",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
@@ -245314,7 +245314,7 @@
                                 {
                                   "type": "text",
                                   "id": "pdwD528",
-                                  "name": "Link title (truncate)",
+                                  "name": "Link title (wraps)",
                                   "content": "Export progress",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",

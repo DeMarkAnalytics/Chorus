@@ -121,6 +121,7 @@ test("batches a saved frame and a deleted frame and leaves a missing Last-Modifi
   const assets = await render({ ...input, want: "assets" });
   assert.equal(assets.ok, true);
   assert.deepEqual(assets.assets.map(frame => frame.title), ["First frame", "Second frame"]);
+  assert.equal(assets.revisionId, revisionId);
   requests.length = 0;
   const targets = [
     { nodeId: assets.assets[0].nodeId, want: ["image", "tokens", "code"] },
@@ -133,6 +134,7 @@ test("batches a saved frame and a deleted frame and leaves a missing Last-Modifi
   assert.deepEqual(reply.results.map(item => item.ok), [true, false]);
   assert.equal(reply.results[1].code, "frame_not_found");
   const [first] = reply.results;
+  assert.equal(first.title, "First frame");
   const png = await readFile(join(input.outDir, first.files.image));
   assert.equal(png.readUInt32BE(16), 80);
   assert.equal(png.readUInt32BE(20), 60);
@@ -254,7 +256,7 @@ test("stores a whole-file snapshot of a page over the pixel limit with its token
 });
 
 test("lists only frames placed on a page or in a section", async t => {
-  const { input } = await fixture(t, {
+  const { input, ids } = await fixture(t, {
     children: [
       { type: "frame", id: "screen", name: "Screen", width: 40, height: 30, children: [
         { type: "frame", id: "row", name: "Nested row", width: 20, height: 10, children: [
@@ -278,6 +280,11 @@ test("lists only frames placed on a page or in a section", async t => {
   const assets = await render({ ...input, want: "assets" });
   assert.equal(assets.ok, true);
   assert.deepEqual(assets.assets.map(frame => frame.title), ["Screen", "Screen in a section"]);
+  // A layer asked for by ID is added when it can be linked, and never twice.
+  const namesWith = async nodeId => (await render({ ...input, want: "assets", nodeId })).assets.map(frame => frame.title);
+  assert.deepEqual(await namesWith(ids["Nested cell"]), ["Screen", "Screen in a section", "Nested cell"]);
+  assert.deepEqual(await namesWith(ids["Button component"]), ["Screen", "Screen in a section", "Button component"]);
+  for (const other of [ids.Screen, ids.Shape, "99:99"]) assert.deepEqual(await namesWith(other), ["Screen", "Screen in a section"]);
 });
 
 test("snapshots a component the way it snapshots a frame", async t => {
@@ -423,7 +430,7 @@ test("names a frame that could not be stored, and still stores the others", asyn
   ] });
   assert.equal(reply.ok, true);
   assert.deepEqual(reply.results[0], stepFailed("render_failed"));
-  assert.deepEqual(reply.results[1], { ok: true, files: { image: "1.png" }, warnings: [] });
+  assert.deepEqual(reply.results[1], { ok: true, files: { image: "1.png" }, warnings: [], title: "Second frame" });
   assert.deepEqual((await readImage({ outDir }, reply.results[1])).size, [60, 50]);
   // A snapshot of one design returns the failure itself.
   const single = await render({ ...input, outDir, nodeId: ids["First frame"], want: ["image"] });

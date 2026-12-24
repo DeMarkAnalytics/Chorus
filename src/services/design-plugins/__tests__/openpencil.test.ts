@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
+  (globalThis as { chorusOpenPencilNames?: Map<string, unknown> }).chorusOpenPencilNames?.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -228,10 +229,13 @@ describe("OpenPencil snapshots and frame lists", () => {
         if (want.includes("image")) await writeFile(join(outDir, files.image = index + ".png"), "image of " + (nodeId ?? "page"));
         if (want.includes("code")) await writeFile(join(outDir, files.code = index + ".jsx"), "<div data-name=\\"" + nodeId + "\\" />");
         if (want.includes("tokens")) await writeFile(join(outDir, files.tokens = "tokens.json"), ${JSON.stringify(JSON.stringify(tokens))});
-        return { ok: true, files, warnings: [] };
+        return { ok: true, files, warnings: [], ...(nodeId && { title: "Name of " + nodeId }) };
       }
       if (input.want === "assets") {
-        stdout.write(JSON.stringify({ ok: true, assets: [{ nodeId: "12:3", title: "Home" }, { nodeId: "12:9", title: "" }] }));
+        const assets = [{ nodeId: "12:3", title: "Home" }, { nodeId: "12:9", title: "12:9" }];
+        if (input.nodeId === "40:1") assets.push({ nodeId: "40:1", title: "Nested row" });
+        if (input.nodeId === "66:6") process.exit(1);
+        stdout.write(JSON.stringify({ ok: true, revisionId: source.revisionId, assets }));
       } else if (input.targets) {
         stdout.write(JSON.stringify({ ok: true, ...source, results: await Promise.all(input.targets.map(draw)) }));
       } else {
@@ -254,11 +258,53 @@ describe("OpenPencil snapshots and frame lists", () => {
   it("links a frame or component address and snapshots it with image, tokens and code", async () => {
     answer(records.saved);
     const linked = await provider.resolve(ctx, editor + "#node=12:3");
+    expect(linked.title).toBe("Home");
     expect(await provider.snapshot(ctx, linked)).toEqual({
-      source, image: { mime: "image/png", bytes: Buffer.from("image of 12:3") }, tokens,
+      source, title: "Name of 12:3", image: { mime: "image/png", bytes: Buffer.from("image of 12:3") }, tokens,
       code: { lang: "jsx", text: '<div data-name="12:3" />' },
     });
-    expect(await requests()).toEqual([{ ...document, nodeId: "12:3", want: ["image", "tokens", "code"] }]);
+    expect(await requests()).toEqual([
+      { ...document, nodeId: "12:3", want: "assets" },
+      { ...document, nodeId: "12:3", want: ["image", "tokens", "code"] },
+    ]);
+  });
+
+  // The summary's revision has to match the one the renderer read for a stored name to be used.
+  const savedSummary = { ...records.saved, body: { document: { ...records.saved.body.document, currentRevisionId: revisionId } } };
+  const titleOf = async (node: string) => {
+    answer(savedSummary);
+    return (await provider.resolve(ctx, id + "/" + node)).title;
+  };
+
+  it("names frames from the frame list without reading the document again", async () => {
+    await provider.listAssets!(ctx, file);
+    expect(await titleOf("12:3")).toBe("Home");
+    expect(await requests()).toEqual([{ ...document, want: "assets" }]);
+  });
+
+  it("asks for a nested frame or component by its layer ID, once per revision", async () => {
+    await provider.listAssets!(ctx, file);
+    expect(await titleOf("40:1")).toBe("Nested row");
+    expect(await titleOf("40:1")).toBe("Nested row");
+    expect(await titleOf("12:3")).toBe("Home");
+    expect(await requests()).toEqual([{ ...document, want: "assets" }, { ...document, nodeId: "40:1", want: "assets" }]);
+
+    // A later revision can have renamed it.
+    answer({ ...savedSummary, body: { document: { ...savedSummary.body.document, currentRevisionId: workspaceId } } });
+    await provider.resolve(ctx, id + "/40:1");
+    expect(await requests()).toHaveLength(3);
+  });
+
+  it("falls back to the document and layer ID when the frame has no name, is missing or can't be read", async () => {
+    for (const node of ["12:9", "77:7", "66:6"]) expect(await titleOf(node)).toBe(name + " · " + node);
+    vi.stubEnv("OPENPENCIL_RENDER_PATH", undefined);
+    expect(await titleOf("88:8")).toBe(name + " · 88:8");
+  });
+
+  it("does not use a stored name for a caller who can't read the document", async () => {
+    await provider.listAssets!(ctx, file);
+    answer({ status: 403, body: {} });
+    await expect(provider.resolve(ctx, frame.externalId)).rejects.toMatchObject({ code: "auth" });
   });
 
   it("refuses to snapshot without a token or from another server, before starting the renderer", async () => {
@@ -284,7 +330,7 @@ describe("OpenPencil snapshots and frame lists", () => {
       });
       expect(await capture.read(1)).toEqual({
         ok: true, artifacts: {
-          source, image: { mime: "image/png", bytes: Buffer.from("image of 12:3") }, tokens,
+          source, title: "Name of 12:3", image: { mime: "image/png", bytes: Buffer.from("image of 12:3") }, tokens,
           code: { lang: "jsx", text: '<div data-name="12:3" />' },
         },
       });
@@ -307,7 +353,7 @@ describe("OpenPencil snapshots and frame lists", () => {
   it("lists a file's frames as linkable frame addresses", async () => {
     expect(await provider.listAssets!(ctx, file)).toEqual([
       { providerId: "openpencil", kind: "frame", externalId: id + "/12:3", url: editor + "#node=12:3", title: "Home" },
-      { providerId: "openpencil", kind: "frame", externalId: id + "/12:9", url: editor + "#node=12:9", title: "" },
+      { providerId: "openpencil", kind: "frame", externalId: id + "/12:9", url: editor + "#node=12:9", title: "12:9" },
     ]);
     expect(await requests()).toEqual([{ ...document, want: "assets" }]);
     await expect(provider.listAssets!(ctx, frame)).rejects.toMatchObject({ code: "not_found" });

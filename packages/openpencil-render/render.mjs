@@ -23,6 +23,7 @@ const transparentPixel = Buffer.from(
 // leaves memory for a document that is itself large.
 const reducedPixels = [MAX_RASTER_PIXELS / 4 + 1, 2048 * 2048, 1024 * 1024];
 const frameId = /^\d+:\d+$/;
+const layerName = node => node.name.trim().slice(0, 240);
 // A component is drawn and exported the way a frame is.
 const snapshotTypes = new Set(["FRAME", "COMPONENT", "COMPONENT_SET"]);
 const failure = (code, message) => ({ ok: false, code, message });
@@ -273,23 +274,27 @@ async function renderOne(graph, selection, { nodeId, want }, index, outDir, toke
       await writeFile(join(outDir, files.code), code);
     }
   }
-  return { ok: true, files, warnings };
+  return { ok: true, files, warnings, ...(nodeId && { title: layerName(graph.getNode(nodeId)) }) };
 }
 
 // Lists the frames placed on a page or in a section. A frame inside another frame is part of that design.
-function listFrames(graph, pages) {
+// `nodeId` adds one other layer that can be linked: a nested frame or a component.
+function listFrames(graph, pages, nodeId) {
   const assets = [];
   const pending = pages.toReversed();
   while (pending.length) {
     const node = pending.pop();
     if (node.type === "FRAME") {
-      if (frameId.test(node.id)) assets.push({ nodeId: node.id, title: node.name.slice(0, 240) || node.id });
+      if (frameId.test(node.id)) assets.push({ nodeId: node.id, title: layerName(node) || node.id });
       continue;
     }
     for (const childId of node.childIds.toReversed()) {
       const child = graph.getNode(childId);
       if (child?.type === "FRAME" || child?.type === "SECTION") pending.push(child);
     }
+  }
+  if (nodeId && !assets.some(asset => asset.nodeId === nodeId) && renderTarget(graph, pages, nodeId)) {
+    assets.push({ nodeId, title: layerName(graph.getNode(nodeId)) || nodeId });
   }
   return { ok: true, assets };
 }
@@ -300,7 +305,7 @@ export async function render(input) {
 
   const graph = await stage("unreadable_document", () => parseFigFile(bytes.buffer));
   const pages = graph.getPages();
-  if (input.want === "assets") return listFrames(graph, pages);
+  if (input.want === "assets") return { ...listFrames(graph, pages, input.nodeId), revisionId };
 
   installFonts();
   const requests = input.targets ?? [{ nodeId: input.nodeId, want: input.want }];
