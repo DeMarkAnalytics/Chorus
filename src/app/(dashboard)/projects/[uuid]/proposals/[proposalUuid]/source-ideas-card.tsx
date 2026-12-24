@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { Lightbulb, ArrowUpRight } from "lucide-react";
+import { useRouter } from "@/hooks/use-progress-router";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { notifyProposalDesignChanged } from "@/components/design-links/api";
+import { updateIdeaAction } from "../../ideas/actions";
 import { IdeaDetailPanel } from "../../ideas/idea-detail-panel";
 
 interface SourceIdea {
@@ -41,6 +44,26 @@ export function SourceIdeasCard({
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
   // Read from the list, so the panel shows an idea as it is after a save refreshed the page.
   const selectedIdea = ideas.find((idea) => idea.uuid === selectedUuid);
+  const router = useRouter();
+  // "Includes UI" is locked from a save until the page's reload has landed: an answer chosen before the reload
+  // would be overwritten by the reload's older one. Held here, not in the panel, so closing the panel and opening
+  // it again does not unlock the card.
+  const [isSavingUiMark, setIsSavingUiMark] = useState(false);
+  const [isReloadingUiMark, startUiMarkReload] = useTransition();
+
+  // Only the mark is sent, so the save logs no title or content edit. Then the checklist checks again and the
+  // page reloads its data: "No design needed" depends on the mark.
+  const saveUiMark = async (ideaUuid: string, includesUi: boolean | null) => {
+    setIsSavingUiMark(true);
+    // A request that never got an answer is reported like a refusal.
+    const result = await updateIdeaAction({ ideaUuid, projectUuid, includesUi }).catch(() => null);
+    if (result?.success) {
+      notifyProposalDesignChanged();
+      startUiMarkReload(() => router.refresh());
+    }
+    setIsSavingUiMark(false);
+    return result;
+  };
 
   if (ideas.length === 0) {
     return null;
@@ -82,7 +105,11 @@ export function SourceIdeasCard({
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           isUsedInProposal={true}
-          requireDesign={requireDesign}
+          uiMarkControl={
+            requireDesign
+              ? { locked: isSavingUiMark || isReloadingUiMark, save: (next) => saveUiMark(selectedIdea.uuid, next) }
+              : undefined
+          }
           onClose={() => setSelectedUuid(null)}
         />
       )}
