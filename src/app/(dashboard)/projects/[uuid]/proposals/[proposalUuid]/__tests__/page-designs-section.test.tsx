@@ -141,7 +141,7 @@ describe("proposal page: the Designs section", () => {
       expect(screen.getAllByText(en.designLinks.title)).toHaveLength(1);
     });
 
-    it("has the first state and the number in the server's HTML", async () => {
+    it("has the first state and the number in the HTML of a server render", async () => {
       for (const [start, expanded, text] of [
         [{ open: true, count: 2 }, "true", "Designs2"],
         [{ open: false, count: 0 }, "false", "Designs0"],

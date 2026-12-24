@@ -29,7 +29,7 @@ interface DesignsSectionProps {
 export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, countReadAt, canWrite, waiver, canWaive, canUndoWaiver }: DesignsSectionProps) {
   const t = useTranslations("designLinks");
   const [open, setOpen] = useState(initialOpen);
-  // Off until the person's first click. A section that is open in the server's HTML must not play the opening animation.
+  // Off until the person's first click. A section that starts open must not play the opening animation when the page loads.
   const [animated, setAnimated] = useState(false);
   const [count, setCount] = useState(serverCount);
   // The list below has arrived since the section was last opened. From then on its number is the one shown.

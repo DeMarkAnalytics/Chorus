@@ -6,7 +6,7 @@ import { countLinks } from "./link.service";
 
 const log = logger.child({ module: "design-plugins" });
 
-/** How the proposal page first draws its Designs section. The page renders both into its HTML. */
+/** How the proposal page first draws its Designs section. The page passes both to the section as props, so nothing is fetched to decide them. */
 export interface DesignsSectionStart {
   open: boolean;
   /** Linked designs of any kind. Null when the viewer may not read designs or the read failed: the header then shows no number. */

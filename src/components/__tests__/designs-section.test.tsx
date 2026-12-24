@@ -186,7 +186,7 @@ describe("DesignsSection", () => {
   });
 
   describe("first render", () => {
-    it("is in the server's HTML: open with its number, and without the opening animation", () => {
+    it("renders on the server open with its number, and without the opening animation", () => {
       const html = renderToString(page({ initialOpen: true, count: 2 }));
       const server = document.createElement("div");
       server.innerHTML = html;
@@ -201,7 +201,7 @@ describe("DesignsSection", () => {
       expect(body).toHaveTextContent(en.designLinks.loading);
     });
 
-    it("is in the server's HTML: closed with its number, or with none, and with nothing below the header", () => {
+    it("renders on the server closed with its number, or with none, and with nothing below the header", () => {
       for (const [count, text] of [[0, "Designs0"], [4, "Designs4"], [null, "Designs"]] as const) {
         const server = document.createElement("div");
         server.innerHTML = renderToString(page({ initialOpen: false, count }));
