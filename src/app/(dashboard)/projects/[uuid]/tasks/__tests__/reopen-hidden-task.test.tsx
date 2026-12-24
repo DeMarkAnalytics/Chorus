@@ -207,6 +207,34 @@ describe("a task outside the list's 1,000 rows", () => {
     expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
   });
 
+  it("keeps a refused board task closed when switching to DAG with a stale list copy", async () => {
+    const validation = Promise.withResolvers<ReturnType<typeof refused>>();
+    mocks.lookup.mockReturnValueOnce(validation.promise);
+    startAt("?panel=hidden");
+    render(view([hidden]));
+    await reopenButton();
+
+    await act(async () => { validation.resolve(refused(404)); });
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "DAG" }));
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    expect(window.location.search).toBe("?panel=hidden");
+  });
+
+  it("restores the create panel when a selected task link is refused", async () => {
+    const validation = Promise.withResolvers<ReturnType<typeof refused>>();
+    mocks.lookup.mockReturnValueOnce(validation.promise);
+    render(view([]));
+    await userEvent.click(screen.getByRole("button", { name: "New Task" }));
+    expect(screen.getByRole("button", { name: "Create" })).toBeTruthy();
+
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=hidden"); });
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    await act(async () => { validation.resolve(refused(404)); });
+    expect(screen.getByRole("button", { name: "Create" })).toBeTruthy();
+    expect(window.location.search).toBe("?panel=hidden");
+  });
+
   it.each([
     ["the viewer is signed out", refused(401)],
     ["the viewer may not access it", refused(403)],

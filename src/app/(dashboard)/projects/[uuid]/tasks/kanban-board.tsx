@@ -79,6 +79,7 @@ interface KanbanBoardProps {
   selectedTaskUuid?: string | null;
   onTaskSelect: (taskUuid: string) => void;
   onPanelClose: () => void;
+  onTaskUnavailable: (taskUuid: string) => void;
   selectedTab?: string | null;
   onTabChange?: (tab: string) => void;
   scope?: BoardScope;
@@ -108,7 +109,7 @@ function getUnresolvedDeps(task: Task): TaskDependencyInfo[] {
   return visibleUnresolvedLinks(task.dependsOn ?? []);
 }
 
-export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
+export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, onTaskUnavailable, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
   const t = useTranslations();
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
@@ -206,12 +207,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       : undefined,
     [loadedScopeKey, scopeKey, selectedTaskUuid, tasks, taskScope],
   );
-  const [taskDetail, setTaskDetail] = useState<{
-    projectUuid: string;
-    taskUuid: string;
-    task: Task | null;
-  } | null>(null);
-  const lastKnownTask = taskDetail?.projectUuid === projectUuid && taskDetail.taskUuid === selectedTaskUuid
+  const [taskDetail, setTaskDetail] = useState<{ projectUuid: string; task: Task } | null>(null);
+  const lastKnownTask = taskDetail?.projectUuid === projectUuid && taskDetail.task.uuid === selectedTaskUuid
     ? taskDetail.task : selectedListTask;
   const selectedTask = boardSelectedTask
     ?? (lastKnownTask && taskMatchesScope(lastKnownTask, taskScope) ? lastKnownTask : null);
@@ -221,7 +218,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   // tasks the list may not hold it either, so this read is then the only copy.
   useEffect(() => {
     if (boardSelectedTask) {
-      setTaskDetail({ projectUuid, taskUuid: boardSelectedTask.uuid, task: boardSelectedTask });
+      setTaskDetail({ projectUuid, task: boardSelectedTask });
       return;
     }
     if (!selectedTaskUuid) return;
@@ -231,16 +228,16 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       const data = await readProjectTask(taskUuid, projectUuid, controller.signal);
       if (controller.signal.aborted || data === "unknown") return;
       if (data === "refused" || !taskMatchesScope(data, taskScope)) {
-        // Suppress the list fallback without a history write that can cancel navigation.
-        setTaskDetail({ projectUuid, taskUuid, task: null });
+        setTaskDetail(null);
+        onTaskUnavailable(taskUuid);
       } else {
         // Revalidating an identical set of criteria should not reset edits.
         setTaskDetail((previous) => {
-          const oldTask = previous?.taskUuid === data.uuid ? previous.task : selectedListTask;
+          const oldTask = previous?.task.uuid === data.uuid ? previous.task : selectedListTask;
           const acceptanceCriteriaItems = oldTask
             && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
             ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
-          return { projectUuid, taskUuid, task: { ...data, acceptanceCriteriaItems } };
+          return { projectUuid, task: { ...data, acceptanceCriteriaItems } };
         });
       }
     }
@@ -249,7 +246,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       if (!controller.signal.aborted) clientLogger.error("Failed to validate selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [boardSelectedTask, selectedTaskUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope]);
+  }, [boardSelectedTask, selectedTaskUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onTaskUnavailable]);
 
   const getTasksForColumn = (statuses: string[]) => {
     return tasks.filter((task) => statuses.includes(task.status));

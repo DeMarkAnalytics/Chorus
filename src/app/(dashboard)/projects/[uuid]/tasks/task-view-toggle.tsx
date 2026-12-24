@@ -96,7 +96,9 @@ const priorityColors: Record<string, string> = {
  * and again after each server render, as listed tasks are refreshed.
  * `listedTasks` must be the server's own array: a new one means a new render.
  */
-function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTasks: Task[]) {
+function useUnlistedTask(
+  projectUuid: string, taskUuid: string | null, listedTasks: Task[], onTaskUnavailable: (taskUuid: string) => void,
+) {
   const [found, setFound] = useState<TaskResponse | null>(null);
   useEffect(() => {
     if (!taskUuid) {
@@ -108,13 +110,17 @@ function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTas
     readProjectTask(taskUuid, projectUuid, controller.signal).then((task) => {
       // A read that failed for another reason keeps the task already shown.
       if (controller.signal.aborted || task === "unknown") return;
-      // A history write here can cancel a pending App Router navigation.
-      setFound(task === "refused" ? null : task);
+      if (task === "refused") {
+        setFound(null);
+        onTaskUnavailable(taskUuid);
+      } else {
+        setFound(task);
+      }
     }).catch((error) => {
       if (!controller.signal.aborted) clientLogger.error("Failed to load selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [projectUuid, taskUuid, listedTasks]);
+  }, [projectUuid, taskUuid, listedTasks, onTaskUnavailable]);
   return found?.uuid === taskUuid && found.project?.uuid === projectUuid ? found : null;
 }
 
@@ -132,7 +138,21 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
 
   const basePath = `/projects/${projectUuid}/tasks`;
-  const { selectedId: selectedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath);
+  const { selectedId: linkedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath);
+  const [unavailableTask, setUnavailableTask] = useState<{ projectUuid: string; taskUuid: string } | null>(null);
+  const linkWasRefused = unavailableTask?.projectUuid === projectUuid && unavailableTask.taskUuid === linkedTaskUuid;
+  if (unavailableTask && !linkWasRefused) setUnavailableTask(null);
+  const selectedTaskUuid = linkWasRefused ? null : linkedTaskUuid;
+
+  // Share the dismissal across views. Writing history here could cancel a pending navigation.
+  const dismissUnavailableTask = useCallback((taskUuid: string) => {
+    setUnavailableTask({ projectUuid, taskUuid });
+  }, [projectUuid]);
+
+  const openTaskPanel = useCallback((taskUuid: string) => {
+    setUnavailableTask(null);
+    openPanel(taskUuid);
+  }, [openPanel]);
 
   const router = useRouter();
   const pathname = usePathname();
@@ -209,7 +229,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
     [selectedTaskUuid, initialTasks]
   );
   // The board reads a selected task it does not hold itself, so only the other views read here.
-  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks);
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks, dismissUnavailableTask);
   const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {
@@ -368,7 +388,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
                 <Card
                   key={task.uuid}
                   className="cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm"
-                  onClick={() => openPanel(task.uuid)}
+                  onClick={() => openTaskPanel(task.uuid)}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -435,8 +455,9 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
           currentUserUuid={currentUserUuid}
           selectedTaskUuid={selectedTaskUuid}
           openQuestionTasks={openQuestionTasks}
-          onTaskSelect={openPanel}
+          onTaskSelect={openTaskPanel}
           onPanelClose={closePanel}
+          onTaskUnavailable={dismissUnavailableTask}
           selectedTab={selectedTab}
           onTabChange={switchTab}
           scope={boardScope}
@@ -445,7 +466,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
         <div className="flex flex-1 flex-col">
           <DagView
             projectUuid={projectUuid}
-            onTaskSelect={(taskUuid) => openPanel(taskUuid)}
+            onTaskSelect={openTaskPanel}
             refreshKey={dagRefreshKey}
           />
           {selectedTask && (
