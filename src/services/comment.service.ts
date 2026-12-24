@@ -257,8 +257,19 @@ export async function createGeneratedTaskCommentInTx(
   projectUuid: string,
 ) {
   const taskComment = { ...params, targetType: "task" } as const;
-  await insertComment(db, taskComment);
-  return { publish: () => publishCommentChange(taskComment, projectUuid) };
+  const { uuid } = await insertComment(db, taskComment);
+  return { uuid, publish: () => publishCommentChange(taskComment, projectUuid) };
+}
+
+/**
+ * Notifies the people and agents that a stored comment mentions, as `createComment` does for its own comment.
+ * For a comment written inside a transaction: call it after the commit, with the stored text.
+ */
+export async function dispatchCommentMentions(
+  comment: Pick<CommentCreateParams, "companyUuid" | "targetType" | "targetUuid" | "content" | "authorType" | "authorUuid" | "auth"> & { uuid: string },
+): Promise<mentionService.MentionDelivery[]> {
+  const { companyUuid, targetType, targetUuid, uuid, content, authorType, authorUuid, auth } = comment;
+  return processCommentMentions(companyUuid, targetType, targetUuid, uuid, content, authorType, authorUuid, auth);
 }
 
 export async function storeExternalCommentInTx(

@@ -26,6 +26,10 @@ function resolveNotificationType(action: string, targetType: string): string | n
     "task:submitted": "task_submitted_for_verify",
     "task:verified": "task_verified",
     "task:reopened": "task_reopened",
+    // An in-progress task changed hands or went back to open: tells the previous owner. Neither is a wake,
+    // and neither is in PREF_FIELD_MAP, because the recipient has just lost work it was doing.
+    "task:handed_off": "task_handed_off",
+    "task:released": "task_released",
     "idea:assigned": "idea_claimed",
     // Proposal entered review (draft → pending). Recipients are the Proposal's
     // USER handlers only (same audience as its Pending item); never agents.
@@ -326,6 +330,16 @@ async function resolveRecipients(
       return recipient ? [recipient] : [];
     }
 
+    case "task_handed_off":
+    case "task_released": {
+      // The previous owner, as the activity stored it: the task no longer names it. A release of an
+      // assigned task stores no previous owner, so it notifies nobody, as before.
+      const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+      if (typeof v.previousAssigneeType !== "string" || typeof v.previousAssigneeUuid !== "string") return [];
+      const recipient = await resolveAssigneeRecipient(companyUuid, v.previousAssigneeType, v.previousAssigneeUuid);
+      return recipient ? [recipient] : [];
+    }
+
     case "task_reopened": {
       const task = await prisma.task.findUnique({
         where: { uuid: targetUuid },
@@ -586,6 +600,8 @@ function approvalRequestUuidOf(value: unknown): string | undefined {
   return typeof uuid === "string" ? uuid : undefined;
 }
 
+const reasonSuffix = (reason: unknown) => (typeof reason === "string" && reason.trim() ? ` Reason: ${reason.trim()}` : "");
+
 // Build a human-readable message for the notification
 function buildMessage(
   notificationType: string,
@@ -606,6 +622,12 @@ function buildMessage(
       return `Task "${entityTitle}" has been verified`;
     case "task_reopened":
       return `Task "${entityTitle}" has been reopened`;
+    case "task_handed_off": {
+      const to = typeof v.assigneeName === "string" && v.assigneeName ? ` to ${v.assigneeName}` : "";
+      return `${actorName} handed task "${entityTitle}" over${to}. It is no longer yours.${reasonSuffix(v.reason)}`;
+    }
+    case "task_released":
+      return `${actorName} released task "${entityTitle}". It is open again and no longer yours.${reasonSuffix(v.reason)}`;
     case "proposal_submitted":
       return `${actorName} submitted proposal "${entityTitle}" for review`;
     case "proposal_approved": {

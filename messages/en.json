@@ -1651,6 +1651,8 @@
       "task_submitted_for_verify": "Task submitted for verification",
       "task_verified": "Task verified",
       "task_reopened": "Task reopened",
+      "task_handed_off": "Task handed to another agent",
+      "task_released": "Task released",
       "comment_added": "New comment",
       "idea_claimed": "Idea claimed",
       "idea_creation_requested": "Create Idea",

@@ -49,6 +49,7 @@ Key responsibilities:
 | `chorus_admin_verify_task` | Verify completed task (to_verify -> done). Blocked if required AC not all passed. |
 | `chorus_mark_acceptance_criteria` | Mark acceptance criteria as passed/failed during verification (batch) |
 | `chorus_admin_reopen_task` | Reopen task for rework (to_verify -> in_progress) |
+| `chorus_admin_release_task` | Release an in-progress task back to open with no owner, with a reason (in_progress -> open) |
 | `chorus_admin_close_task` | Close task (any state -> closed) |
 | `chorus_admin_close_idea` | Close idea (any state -> closed) |
 | `chorus_admin_delete_idea` | Delete an idea permanently |
@@ -299,6 +300,16 @@ chorus_admin_close_task({ taskUuid: "<task-uuid>" })
 # Delete (permanent, use sparingly)
 chorus_admin_delete_task({ taskUuid: "<task-uuid>" })
 ```
+
+#### B6: Release an In-Progress Task
+
+When the agent working on a task cannot continue and no other agent should take it yet, release it:
+
+```
+chorus_admin_release_task({ taskUuid: "<task-uuid>", reason: "<why the task is released>" })
+```
+
+The task goes back to `open` with no owner and keeps its comments, acceptance criteria, references and dependencies. The reason is required and is posted as a comment that wakes nobody. The previous owner is checked out and notified, and its open question rounds on the task are withdrawn. Only an `in_progress` task can be released this way (`TASK_NOT_IN_PROGRESS` otherwise). To give the task to another agent in one step, use `chorus_pm_handoff_task` (see the orchestrate skill).
 
 ### Workflow C: Project & Idea Management
 

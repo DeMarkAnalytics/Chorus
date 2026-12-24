@@ -369,6 +369,52 @@ describe("notification-listener", () => {
       expect(call[0].action).toBe("task_reopened");
     });
 
+    it.each([
+      ["handed_off", "task_handed_off", 'Bot Agent handed task "My Task" over to Riker. It is no longer yours. Reason: Plan limit'],
+      ["released", "task_released", 'Bot Agent released task "My Task". It is open again and no longer yours. Reason: Plan limit'],
+    ])("tells the previous owner that its in-progress task was %s", async (action, type, message) => {
+      const event = makeEvent({
+        action,
+        value: { previousAssigneeType: "user", previousAssigneeUuid: "user-1", assigneeName: "Riker", reason: " Plan limit " },
+      });
+      await handleActivity(event);
+      const call = mockNotificationService.createBatch.mock.calls[0][0];
+      expect(call).toHaveLength(1);
+      expect(call[0]).toMatchObject({ action: type, recipientType: "user", recipientUuid: "user-1", message });
+      // The task names its new owner by now, so the listener must not read the recipient from it.
+      expect(call[0].recipientUuid).not.toBe("assignee-uuid");
+    });
+
+    it("words the two notices without a reason or a new owner's name", async () => {
+      const value = { previousAssigneeType: "agent", previousAssigneeUuid: "agent-1", reason: "  " };
+      await handleActivity(makeEvent({ action: "handed_off", value }));
+      await handleActivity(makeEvent({ action: "released", value: { ...value, reason: 7 } }));
+      const messages = mockNotificationService.createBatch.mock.calls.map((call) => call[0][0].message);
+      expect(messages).toEqual([
+        'Bot Agent handed task "My Task" over. It is no longer yours.',
+        'Bot Agent released task "My Task". It is open again and no longer yours.',
+      ]);
+    });
+
+    it.each([
+      ["no value", undefined],
+      ["a value that is not an object", "open"],
+      ["no previous owner", { from: "assigned", to: "open" }],
+      ["a previous owner without a UUID", { previousAssigneeType: "agent" }],
+      ["a previous owner without a type", { previousAssigneeUuid: "agent-1" }],
+    ])("notifies nobody of a release or hand-off with %s", async (_name, value) => {
+      await handleActivity(makeEvent({ action: "released", value }));
+      await handleActivity(makeEvent({ action: "handed_off", value }));
+      expect(mockNotificationService.createBatch).not.toHaveBeenCalled();
+    });
+
+    it("does not tell the previous owner about its own hand-off or release", async () => {
+      const value = { previousAssigneeType: "agent", previousAssigneeUuid: "actor-uuid" };
+      await handleActivity(makeEvent({ action: "handed_off", actorUuid: "actor-uuid", value }));
+      await handleActivity(makeEvent({ action: "released", actorUuid: "actor-uuid", value }));
+      expect(mockNotificationService.createBatch).not.toHaveBeenCalled();
+    });
+
     it("should map proposal:approved", async () => {
       mockPrisma.proposal.findUnique.mockResolvedValue({
         createdByType: "agent",

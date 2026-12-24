@@ -1,0 +1,352 @@
+// src/services/task-handoff.service.ts
+// Moves an in-progress task to another agent, or puts it back to open, without making a second task.
+//
+// TASK_STATUS_TRANSITIONS does not allow either move, on purpose: adding them there would open them to the
+// board, the REST route and chorus_update_task. These two functions are the only way in, and callers check
+// the caller's permission and project access before they call.
+
+import { ApiError } from "@/lib/api-handler";
+import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import logger from "@/lib/logger";
+import { buildMentionMarker, neutralizeMentions } from "@/lib/mention-format";
+import { prisma } from "@/lib/prisma";
+import { getActorName } from "@/lib/uuid-resolver";
+import * as activityService from "@/services/activity.service";
+import { getAgentByUuid } from "@/services/agent.service";
+import { createGeneratedTaskCommentInTx, dispatchCommentMentions } from "@/services/comment.service";
+import { agentLimitStates } from "@/services/plan-limit.service";
+import { lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
+import {
+  assertAssigneeProjectAccess,
+  formatTaskResponse,
+  recordTaskExecution,
+  resolveAssigneeFields,
+  resolveLiveAssignee,
+  type LiveAssignee,
+  type TaskResponse,
+} from "@/services/task.service";
+import { eventBus } from "@/lib/event-bus";
+import { openStatusesFor } from "@/types/question-round";
+import type { AuthContext } from "@/types/auth";
+
+export const MAX_HANDOFF_REASON_LENGTH = 1000;
+/** How much of the previous owner's last comment the hand-off comment quotes. */
+export const MAX_QUOTED_COMMENT_LENGTH = 1500;
+
+export interface TaskHandoffActor {
+  type: "user" | "agent";
+  uuid: string;
+}
+
+interface HandoffBase {
+  companyUuid: string;
+  taskUuid: string;
+  /** Why the task changes hands. 1 to 1,000 characters after trimming. */
+  reason: string;
+  actor: TaskHandoffActor;
+  /** Who gets the returned task, and whose right to choose a folder the mention is checked against. */
+  auth?: AuthContext;
+}
+
+export interface HandoffTaskParams extends HandoffBase {
+  agentUuid: string;
+  // The same meaning as in `claimTask`.
+  instanceUuid?: string | null;
+  cwdSource?: string | null;
+  cwdHost?: string | null;
+  runtimeCwd?: string | null;
+}
+
+export type ReleaseInProgressTaskParams = HandoffBase;
+
+type LockedTask = NonNullable<Awaited<ReturnType<typeof prisma.task.findUnique>>>;
+
+function requireReason(reason: unknown): string {
+  const trimmed = typeof reason === "string" ? reason.trim() : "";
+  if (!trimmed) throw new ApiError("VALIDATION_ERROR", "A reason is required", 422);
+  if (trimmed.length > MAX_HANDOFF_REASON_LENGTH) {
+    throw new ApiError("VALIDATION_ERROR", `The reason can be at most ${MAX_HANDOFF_REASON_LENGTH} characters`, 422);
+  }
+  return trimmed;
+}
+
+/**
+ * Takes the project lock, then the task row, in the order `updateTask` uses, and returns the task as it is now.
+ * Everything a caller read before this may be out of date.
+ */
+async function lockInProgressTask(tx: ResearchDb, companyUuid: string, taskUuid: string, verb: string): Promise<LockedTask> {
+  const anchor = await tx.task.findFirst({ where: { uuid: taskUuid, companyUuid }, select: { projectUuid: true } });
+  if (!anchor) throw new ApiError("NOT_FOUND", "Task not found", 404);
+  await lockResearchProject(tx, companyUuid, anchor.projectUuid);
+  await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+  const task = await tx.task.findUnique({ where: { uuid: taskUuid } });
+  if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
+  // A move to another project puts the task under a lock this transaction does not hold.
+  if (task.projectUuid !== anchor.projectUuid) {
+    throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+  }
+  if (task.status !== "in_progress") {
+    throw new ApiError(
+      "TASK_NOT_IN_PROGRESS",
+      `Only an in-progress task can be ${verb}; this task is ${task.status.replaceAll("_", " ")}`,
+      409,
+    );
+  }
+  return task;
+}
+
+/** The person or agent behind the stored assignee; null when the task has none or it no longer exists. */
+async function previousOwnerOf(tx: ResearchDb, task: LockedTask): Promise<LiveAssignee | null> {
+  if (!task.assigneeType || !task.assigneeUuid) return null;
+  return resolveLiveAssignee(task.companyUuid, { type: task.assigneeType, uuid: task.assigneeUuid }, tx);
+}
+
+/** Checks the previous owner's sessions out of this task. The sessions stay active: they may be on other tasks. */
+async function checkOutPreviousOwner(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null) {
+  if (previous?.type !== "agent") return;
+  const sessions = await tx.agentSession.findMany({
+    where: { companyUuid: task.companyUuid, agentUuid: previous.uuid, taskCheckins: { some: { taskUuid: task.uuid, checkoutAt: null } } },
+    select: { uuid: true },
+  });
+  if (sessions.length === 0) return;
+  await tx.sessionTaskCheckin.updateMany({
+    where: { taskUuid: task.uuid, checkoutAt: null, sessionUuid: { in: sessions.map((session) => session.uuid) } },
+    data: { checkoutAt: new Date() },
+  });
+}
+
+/** The open question rounds on the task that the previous owner asked. Rounds asked by anyone else stay as they are. */
+function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
+  return previous && {
+    companyUuid: task.companyUuid,
+    targetType: "task",
+    targetUuid: task.uuid,
+    status: { in: openStatusesFor("task") },
+    createdByType: previous.type,
+    createdByUuid: previous.uuid,
+  };
+}
+
+const quote = (text: string) => text.split(/\r?\n/).map((line) => `> ${line}`.trimEnd()).join("\n");
+
+/** The previous owner's newest comment on the task as a quoted block, or null when it wrote none. */
+async function lastCommentBlock(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<string | null> {
+  if (!previous) return null;
+  const comment = await tx.comment.findFirst({
+    where: { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, authorType: previous.type, authorUuid: previous.uuid },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { content: true, createdAt: true },
+  });
+  if (!comment) return null;
+  const text = neutralizeMentions(comment.content).trim();
+  const shown = text.length > MAX_QUOTED_COMMENT_LENGTH ? `${text.slice(0, MAX_QUOTED_COMMENT_LENGTH).trimEnd()}…` : text;
+  return `**Last comment from ${ownerName(previous)}** (${comment.createdAt.toISOString()}):\n${quote(shown)}`;
+}
+
+// Names and the reason are free text, and the hand-off comment is parsed for mentions.
+const plain = (text: string) => neutralizeMentions(text);
+const ownerName = (owner: LiveAssignee | null) => plain(owner?.name?.trim() || (owner ? `an unnamed ${owner.type}` : "nobody"));
+
+/** The previous owner as an activity stores it: the agent, never one of its instances, which not every reader may see. */
+const previousOwnerValue = (previous: LiveAssignee | null) => ({
+  previousAssigneeType: previous?.type ?? null,
+  previousAssigneeUuid: previous?.uuid ?? null,
+  previousAssigneeName: previous?.name ?? null,
+});
+
+/** Tells the pages that show the task, its comments and its activity. Call only after the commit. */
+function publishTaskChange(task: { companyUuid: string; projectUuid: string; uuid: string }, publishers: Array<() => void>) {
+  eventBus.emitChange({
+    companyUuid: task.companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: task.uuid, action: "updated",
+  });
+  for (const publish of publishers) publish();
+}
+
+/**
+ * Hands an in-progress task to another agent. The task stays one record and becomes `assigned`; its comments,
+ * criteria, references, dependencies and links are not touched. The hand-off comment mentions the new owner, and
+ * that mention is its only wake: there is no `assigned` activity and no assignment delivery, which would each
+ * wake it again.
+ */
+export async function handoffTask(params: HandoffTaskParams): Promise<TaskResponse> {
+  const { companyUuid, taskUuid, agentUuid, instanceUuid, cwdSource, cwdHost, runtimeCwd, actor, auth } = params;
+  const reason = requireReason(params.reason);
+
+  const agent = await getAgentByUuid(companyUuid, agentUuid);
+  if (!agent) throw new ApiError("NOT_FOUND", "Agent not found", 404);
+  if (!computeEffectivePermissions(agent.roles, agent.permissions).has("task:write")) {
+    throw new ApiError("FORBIDDEN", `Agent "${agent.name}" does not have task:write permission`, 403);
+  }
+  const instance = instanceUuid
+    ? await prisma.agentInstance.findFirst({ where: { uuid: instanceUuid, companyUuid, agentUuid }, select: { host: true, cwd: true } })
+    : null;
+  if (instanceUuid && !instance) throw new ApiError("NOT_FOUND", "Agent instance not found", 404);
+  // A stale or missing reading is `ok`, as everywhere else. The reading can lag: an agent that reaches its
+  // stop just after this check still gets the task, which can then be reassigned the ordinary way.
+  if ((await agentLimitStates(companyUuid, [agentUuid])).get(agentUuid) === "stop") {
+    throw new ApiError(
+      "AGENT_AT_PLAN_LIMIT",
+      `${agent.name} has reached its plan limit and can't take the task now. Choose another agent, or try again after the limit resets.`,
+      409,
+    );
+  }
+  const actorName = plain((await getActorName(actor.type, actor.uuid)) ?? "Someone");
+  // In a fixed project folder the wake goes to the host and starts there, even when no daemon is connected in
+  // that folder. A chosen instance is an exact place. Otherwise the mention finds the place as any mention does.
+  const fixedFolder = Boolean(runtimeCwd && cwdSource?.trim());
+  const marker = fixedFolder
+    ? buildMentionMarker(agent.name, "agent", agentUuid, cwdHost ?? "", runtimeCwd, true)
+    : buildMentionMarker(agent.name, "agent", agentUuid, instance?.host, instance?.cwd);
+
+  const { task, comment, publishers } = await prisma.$transaction(async (tx) => {
+    const current = await lockInProgressTask(tx, companyUuid, taskUuid, "handed off");
+    const previous = await previousOwnerOf(tx, current);
+    if (previous?.type === "agent" && previous.uuid === agentUuid) {
+      throw new ApiError("SAME_ASSIGNEE", `${agent.name} already owns this task`, 409);
+    }
+    await assertAssigneeProjectAccess(companyUuid, { type: "agent", uuid: agentUuid }, current.projectUuid, tx);
+    await recordTaskExecution(tx, current, "assigned", { actorType: actor.type, actorUuid: actor.uuid });
+
+    const assignee = await resolveAssigneeFields(companyUuid, "agent", agentUuid, instanceUuid, tx);
+    // The same assignment fields as `claimTaskInTx`. Clearing `assignmentActivityUuid` stops a delivery of the
+    // old assignment that is still pending.
+    const task = await tx.task.update({
+      where: { uuid: taskUuid, status: "in_progress" },
+      data: {
+        status: "assigned",
+        assigneeType: assignee.assigneeType,
+        assigneeUuid: assignee.assigneeUuid,
+        cwdSource: fixedFolder ? cwdSource : null,
+        cwdHost: runtimeCwd ? cwdHost : null,
+        runtimeCwd: runtimeCwd ?? null,
+        assignmentActivityUuid: null,
+        assignedAt: new Date(),
+        assignedByType: actor.type,
+        assignedByUuid: actor.uuid,
+      },
+      include: { project: { select: { uuid: true, name: true } } },
+    });
+    await checkOutPreviousOwner(tx, current, previous);
+
+    // The answer to a round wakes its opener, and an open round blocks to_verify, so the rounds go with the task.
+    const rounds = openRoundsOf(current, previous);
+    const moved = rounds
+      ? (await tx.questionRound.updateMany({ where: rounds, data: { createdByType: "agent", createdByUuid: agentUuid } })).count
+      : 0;
+
+    const content = [
+      `${marker} ${actorName} handed this task over to you${previous ? ` from ${ownerName(previous)}` : ""}.`,
+      `**Reason:** ${plain(reason)}`,
+      await lastCommentBlock(tx, current, previous),
+      moved === 1
+        ? "1 open question round on this task is now yours. Read it, and resolve or withdraw it."
+        : moved > 1
+          ? `${moved} open question rounds on this task are now yours. Read them, and resolve or withdraw each one.`
+          : null,
+      "Look for an existing branch or PR before you start, then set the task to in_progress.",
+    ].filter((part) => part !== null).join("\n\n");
+    const comment = {
+      companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,
+    };
+    const stored = await createGeneratedTaskCommentInTx(tx, comment, current.projectUuid);
+    const activity = await activityService.createActivityInTx(tx, {
+      companyUuid,
+      projectUuid: current.projectUuid,
+      targetType: "task",
+      targetUuid: taskUuid,
+      actorType: actor.type,
+      actorUuid: actor.uuid,
+      action: "handed_off",
+      value: {
+        from: "in_progress",
+        to: "assigned",
+        ...previousOwnerValue(previous),
+        assigneeType: assignee.assigneeType,
+        assigneeUuid: assignee.assigneeUuid,
+        // Lets a reader who may not see the instance be shown the agent instead.
+        agentUuid,
+        assigneeName: agent.name,
+        reason,
+        commentUuid: stored.uuid,
+        ...(moved > 0 ? { questionRoundsMoved: moved } : {}),
+      },
+    });
+    return { task, comment: { ...comment, uuid: stored.uuid }, publishers: [stored.publish, activity.publish] };
+  });
+
+  publishTaskChange(task, publishers);
+  // The hand-off is committed. A failure here loses the wake, as for any mention, but not the hand-off.
+  await dispatchCommentMentions({ ...comment, targetType: "task", auth })
+    .catch((err) => logger.error({ err, taskUuid }, "Failed to notify the new owner of a handed-off task"));
+  return formatTaskResponse(task, 0, auth ?? null);
+}
+
+/**
+ * Puts an in-progress task back to `open` with no owner. The reason is posted as a comment that mentions, and
+ * so wakes, nobody. The previous owner's open question rounds are withdrawn: nobody is left to use the answers,
+ * and an open round would block the next owner's submit.
+ */
+export async function releaseInProgressTask(params: ReleaseInProgressTaskParams): Promise<TaskResponse> {
+  const { companyUuid, taskUuid, actor, auth } = params;
+  const reason = requireReason(params.reason);
+  const actorName = plain((await getActorName(actor.type, actor.uuid)) ?? "Someone");
+
+  const { task, publishers } = await prisma.$transaction(async (tx) => {
+    const current = await lockInProgressTask(tx, companyUuid, taskUuid, "released with a reason");
+    const previous = await previousOwnerOf(tx, current);
+    await recordTaskExecution(tx, current, "open", { actorType: actor.type, actorUuid: actor.uuid });
+
+    // The same fields as `releaseTask` clears.
+    const task = await tx.task.update({
+      where: { uuid: taskUuid, status: "in_progress" },
+      data: {
+        status: "open",
+        assigneeType: null,
+        assigneeUuid: null,
+        cwdSource: null,
+        cwdHost: null,
+        runtimeCwd: null,
+        assignmentActivityUuid: null,
+        assignedAt: null,
+        assignedByType: null,
+        assignedByUuid: null,
+      },
+      include: { project: { select: { uuid: true, name: true } } },
+    });
+    await checkOutPreviousOwner(tx, current, previous);
+
+    const rounds = openRoundsOf(current, previous);
+    const withdrawn = rounds
+      ? (await tx.questionRound.updateMany({ where: rounds, data: { status: "withdrawn", withdrawnAt: new Date() } })).count
+      : 0;
+
+    const content = [
+      `${actorName} released this task${previous ? ` from ${ownerName(previous)}` : ""}. It is open again.`,
+      `**Reason:** ${plain(reason)}`,
+      withdrawn === 1 ? "1 open question round was withdrawn." : withdrawn > 1 ? `${withdrawn} open question rounds were withdrawn.` : null,
+    ].filter((part) => part !== null).join("\n\n");
+    const stored = await createGeneratedTaskCommentInTx(tx, {
+      companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,
+    }, current.projectUuid);
+    const activity = await activityService.createActivityInTx(tx, {
+      companyUuid,
+      projectUuid: current.projectUuid,
+      targetType: "task",
+      targetUuid: taskUuid,
+      actorType: actor.type,
+      actorUuid: actor.uuid,
+      action: "released",
+      value: {
+        from: "in_progress",
+        to: "open",
+        ...previousOwnerValue(previous),
+        reason,
+        ...(withdrawn > 0 ? { questionRoundsWithdrawn: withdrawn } : {}),
+      },
+    });
+    return { task, publishers: [stored.publish, activity.publish] };
+  });
+
+  publishTaskChange(task, publishers);
+  return formatTaskResponse(task, 0, auth ?? null);
+}

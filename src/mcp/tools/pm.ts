@@ -38,6 +38,8 @@ import { hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { enforceToolClassification } from "./collection-contract";
 import { pinActivityValue, resolveAssignmentTarget } from "@/services/assignment-target.service";
+import { handoffTask, MAX_HANDOFF_REASON_LENGTH } from "@/services/task-handoff.service";
+import { ApiError } from "@/lib/api-handler";
 
 // chorus_move_idea error text. A move blocked by assignees names every blocked
 // assignee (and what each holds) from the structured details, not just the
@@ -796,7 +798,11 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       // Validate task status
       if (task.status !== "open" && task.status !== "assigned") {
         return {
-          content: [{ type: "text", text: `Can only assign tasks with open or assigned status, current status: ${task.status}` }],
+          content: [{
+            type: "text",
+            text: `Can only assign tasks with open or assigned status, current status: ${task.status}`
+              + (task.status === "in_progress" ? ". Use chorus_pm_handoff_task to move an in-progress task to another agent." : ""),
+          }],
           isError: true,
         };
       }
@@ -864,6 +870,60 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
             content: [{ type: "text", text: "Agent instance not found" }],
             isError: true,
           };
+        }
+        throw e;
+      }
+    }
+  );
+
+  // chorus_pm_handoff_task - Move an in-progress task to another agent. The service checks the
+  // task, the target and its plan limits, so this tool and the task panel refuse the same things.
+  registerPermissionedTool(
+    server,
+    auth,
+    "proposal:write",
+    "chorus_pm_handoff_task",
+    {
+      description: "Hand an in-progress task over to another agent that has task:write. The task stays the same record, with its comments, acceptance criteria, references and dependencies, and becomes assigned. A hand-off comment with your reason and the previous owner's last comment mentions the new owner, which is its only wake. The previous owner is checked out and notified, and its open question rounds on the task move to the new owner. Refused when the target agent has reached its plan-limit stop (AGENT_AT_PLAN_LIMIT), already owns the task (SAME_ASSIGNEE), or the task is not in progress (TASK_NOT_IN_PROGRESS). Use chorus_pm_assign_task for an open or assigned task.",
+      inputSchema: z.object({
+        taskUuid: z.string().describe("Task UUID (the task must be in_progress)"),
+        agentUuid: z.string().describe("Agent UUID of the new owner (must have task:write permission and access to the project)"),
+        instanceUuid: z
+          .string()
+          .nullish()
+          .describe("Optional AgentInstance UUID to pin the task to, with the same rules as in chorus_pm_assign_task: it must belong to the target agent, and that agent must be you or have the same owner as you. A fixed folder your owner saved for the agent in this project takes precedence."),
+        reason: z.string().describe(`Why the task changes hands (1 to ${MAX_HANDOFF_REASON_LENGTH} characters). It is shown to the new owner and in the task's activity.`),
+      }),
+    },
+    async ({ taskUuid, agentUuid, instanceUuid, reason }) => {
+      const task = await taskService.getTaskByUuid(auth.companyUuid, taskUuid);
+      if (!task) {
+        return { content: [{ type: "text", text: "NOT_FOUND: Task not found" }], isError: true };
+      }
+      try {
+        // An unknown agent has no folder to resolve; the service reports it.
+        const pin = (await getAgentByUuid(auth.companyUuid, agentUuid))
+          ? await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, task.uuid)
+          : {};
+        const updated = await handoffTask({
+          companyUuid: auth.companyUuid,
+          taskUuid: task.uuid,
+          agentUuid,
+          reason,
+          actor: { type: "agent", uuid: auth.actorUuid },
+          auth,
+          ...pin,
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status, assignee: updated.assignee }, null, 2) }],
+        };
+      } catch (e) {
+        if (e instanceof ApiError) {
+          return { content: [{ type: "text", text: `${e.code}: ${e.message}` }], isError: true };
+        }
+        // The check of who may pin to an instance throws a plain Error.
+        if (e instanceof Error && e.message === "Agent instance not found") {
+          return { content: [{ type: "text", text: "NOT_FOUND: Agent instance not found" }], isError: true };
         }
         throw e;
       }

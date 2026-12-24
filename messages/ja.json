@@ -1651,6 +1651,8 @@
       "task_submitted_for_verify": "課題が検証に提出されました",
       "task_verified": "課題が検証されました",
       "task_reopened": "課題が再オープンされました",
+      "task_handed_off": "課題が別のエージェントに引き継がれました",
+      "task_released": "課題の担当が解除されました",
       "comment_added": "新しいコメント",
       "idea_claimed": "着想が担当されました",
       "idea_creation_requested": "Idea を作成",

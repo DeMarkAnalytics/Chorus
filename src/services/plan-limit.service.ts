@@ -9,7 +9,7 @@ import {
   CREDENTIAL_KINDS, PLAN_LIMIT_EXPIRY_MS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow,
 } from "@/lib/plan-limit-constants";
 import { getEffectiveLimits } from "./session-limit.service";
-import { agentLimitState, type AgentLimitState, isOlderThanStale, staleReasonFor, type StaleReason, type WindowLimitState } from "@/lib/plan-limit-state";
+import { agentLimitState, type AgentLimitState, isOlderThanStale, type LimitState, staleReasonFor, type StaleReason, type WindowLimitState } from "@/lib/plan-limit-state";
 
 export const PLAN_LIMIT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 // Tolerated reporter clock skew; a far-future observedAt would never turn stale.
@@ -316,6 +316,33 @@ interface AgentPlanLimitsResult {
   }>;
 }
 
+/** Each agent's newest readings and the state they give. A reading without a value never counts. */
+async function limitStatesOf(companyUuid: string, agents: { uuid: string; name: string }[], now: Date) {
+  const agentUuids = agents.map((a) => a.uuid);
+  const [samples, limits] = await Promise.all([
+    latestPlanLimitSamples(companyUuid, agentUuids, now),
+    getEffectiveLimits(companyUuid, agentUuids),
+  ]);
+  const byAgent = Map.groupBy(samples, (sample) => sample.agentUuid);
+  return new Map(agents.map(({ uuid, name }) => {
+    const entries = buildPlanLimits({ agentName: name, samples: byAgent.get(uuid) ?? [], clientTypes: undefined, now });
+    return [uuid, { entries, state: agentLimitState(entries, limits.get(uuid)!, now) }];
+  }));
+}
+
+/**
+ * The plan-limit state of each agent, without its readings: the worst window decides, and a stale or
+ * missing reading is `ok`. It doesn't check who asks, so callers may show the state but nothing else.
+ */
+export async function agentLimitStates(
+  companyUuid: string, agentUuids: string[], now: Date = new Date(),
+): Promise<Map<string, LimitState>> {
+  if (agentUuids.length === 0) return new Map();
+  const unique = [...new Set(agentUuids)];
+  const states = await limitStatesOf(companyUuid, unique.map((uuid) => ({ uuid, name: "" })), now);
+  return new Map(unique.map((uuid) => [uuid, states.get(uuid)!.state.effectiveState]));
+}
+
 export async function getAgentPlanLimitsForCaller({
   companyUuid, ownerUuid, agentUuid, now = new Date(),
 }: {
@@ -334,19 +361,12 @@ export async function getAgentPlanLimitsForCaller({
   });
   if (!agents.length) return agentUuid ? { notFound: true } : { generatedAt, agents: [] };
 
-  const agentUuids = agents.map((a) => a.uuid);
-  const [samples, limits] = await Promise.all([
-    latestPlanLimitSamples(companyUuid, agentUuids, now),
-    getEffectiveLimits(companyUuid, agentUuids),
-  ]);
-  const byAgent = Map.groupBy(samples, (sample) => sample.agentUuid);
+  const states = await limitStatesOf(companyUuid, agents, now);
   const aliases = parseAccountAliases(process.env[ACCOUNT_ALIASES_ENV]);
   return {
     generatedAt,
     agents: agents.map(({ uuid, name }) => {
-      const entries = buildPlanLimits({
-        agentName: name, samples: byAgent.get(uuid) ?? [], clientTypes: undefined, now,
-      });
+      const { entries, state: { effectiveState, windows } } = states.get(uuid)!;
       const readings: PlanLimitReading[] = [];
       for (const entry of entries) {
         if (entry.observedAt === null || entry.usedPercent === null) continue;
@@ -366,7 +386,6 @@ export async function getAgentPlanLimitsForCaller({
           staleReason,
         });
       }
-      const { effectiveState, windows } = agentLimitState(readings, limits.get(uuid)!, now);
       return {
         uuid, name, readings, effectiveState,
         // Agents read resetsAt from `readings`; the window fields are a documented MCP contract.

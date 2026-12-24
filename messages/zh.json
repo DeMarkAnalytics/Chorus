@@ -1651,6 +1651,8 @@
       "task_submitted_for_verify": "任务已提交验证",
       "task_verified": "任务已验证",
       "task_reopened": "任务已重新打开",
+      "task_handed_off": "任务已移交给其他 Agent",
+      "task_released": "任务已被释放",
       "comment_added": "新评论",
       "idea_claimed": "想法已认领",
       "idea_creation_requested": "创建 Idea",

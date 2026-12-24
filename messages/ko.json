@@ -1651,6 +1651,8 @@
       "task_submitted_for_verify": "작업이 검증 요청됨",
       "task_verified": "작업이 검증됨",
       "task_reopened": "작업이 다시 열림",
+      "task_handed_off": "작업이 다른 에이전트에게 인계됨",
+      "task_released": "작업이 해제됨",
       "comment_added": "새 댓글",
       "idea_claimed": "아이디어를 가져감",
       "idea_creation_requested": "Idea 생성",
