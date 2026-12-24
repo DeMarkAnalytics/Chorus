@@ -13,6 +13,7 @@ const actions = vi.hoisted(() => ({ answerApprovalRequestAction: vi.fn(), getApp
 vi.mock("@/app/(dashboard)/pending/approval-request-actions", () => actions);
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 // The Markdown renderer has its own tests; here the background only needs to be there.
 vi.mock("@/components/collapsible-markdown", () => ({
   CollapsibleMarkdown: ({ content }: { content: string }) => <div data-testid="background">{content}</div>,
@@ -103,6 +104,26 @@ describe("ApprovalRequestCard", () => {
     expect(buttons[1].getAttribute("data-variant")).toBe("outline");
     expect(screen.getByText("One pull request")).toBeTruthy();
     expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
+  });
+
+  it("opens a link to this Chorus server in the same tab and any other address in a new one", () => {
+    renderCard({
+      request: {
+        ...REQUEST,
+        links: [
+          { label: "The task", url: `${window.location.origin}/projects/p1/tasks/t1?tab=activity` },
+          { label: "Elsewhere", url: "https://example.com/x" },
+        ],
+      },
+    });
+    const [own, other] = screen.getAllByRole("link");
+    expect(own.textContent).toBe("The task");
+    expect(own.getAttribute("href")).toBe("/projects/p1/tasks/t1?tab=activity");
+    expect(own.getAttribute("target")).toBeNull();
+    expect(own.getAttribute("rel")).toBeNull();
+    expect(other.getAttribute("href")).toBe("https://example.com/x");
+    expect(other.getAttribute("target")).toBe("_blank");
+    expect(other.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
   it("leaves out the background and the links when the request has none, and marks nothing without a recommendation", () => {

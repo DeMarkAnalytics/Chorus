@@ -6,7 +6,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { CheckCircle2, ExternalLink, Info, Undo2 } from "lucide-react";
+import { CheckCircle2, ExternalLink, Info, Link2, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { CollapsibleMarkdown } from "@/components/collapsible-markdown";
 import { formatDateTime } from "@/lib/format-date";
 import {
@@ -127,15 +128,7 @@ export function ApprovalRequestCard({
         <ul className="flex flex-col gap-1 text-xs" aria-label={t("links")}>
           {links.map((link, index) => (
             <li key={`${link.url}-${index}`} className="min-w-0">
-              <a
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`inline-flex max-w-full items-start gap-1 text-primary hover:underline ${WRAP}`}
-              >
-                <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                <span className="min-w-0">{link.label || link.url}</span>
-              </a>
+              <RequestLink url={link.url} label={link.label || link.url} />
             </li>
           ))}
         </ul>
@@ -218,6 +211,27 @@ export function ApprovalRequestCard({
         />
       )}
     </div>
+  );
+}
+
+/** A link on a request: a Chorus page opens in the same tab, any other address in a new one. */
+function RequestLink({ url, label }: { url: string; label: string }) {
+  const chorusHref = useChorusHref(url);
+  const className = `inline-flex max-w-full items-start gap-1 text-primary hover:underline ${WRAP}`;
+  const text = <span className="min-w-0">{label}</span>;
+  if (chorusHref !== null) {
+    return (
+      <ChorusLink href={chorusHref} className={className}>
+        <Link2 className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
+        {text}
+      </ChorusLink>
+    );
+  }
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
+      <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
+      {text}
+    </a>
   );
 }
 
