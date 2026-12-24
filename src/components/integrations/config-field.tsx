@@ -1,8 +1,8 @@
 "use client";
 
-import { memo, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowRight, CircleAlert, KeyRound, Lock, Plus, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, CircleAlert, KeyRound, Lock, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,9 @@ interface FieldProps {
 
 const INPUT = "bg-card text-[13px] md:text-[13px] dark:bg-background";
 const LOCKED = "border-border bg-secondary text-muted-foreground dark:bg-secondary";
+const WARN = "text-amber-700 dark:text-[#F2C26B]";
+// The dark destructive token is about 3.3:1 on the card, so dark uses the error text of the notices.
+const REMOVE = "text-[13px] text-destructive hover:bg-destructive/10 hover:text-destructive dark:text-[#F28B8B] dark:hover:bg-destructive/20 dark:hover:text-[#F28B8B]";
 
 // i18n keys next to the field's own label, e.g. integrations.slack.identityMap.keyLabel.
 const sibling = (field: FieldView, name: string) => field.labelKey.replace(/\.label$/, `.${name}`);
@@ -91,10 +94,42 @@ function MapEditor({ field, rows, users, disabled, invalid, describedBy, onChang
   );
 }
 
+// A read-only field cannot size itself to its text. This hidden copy, at the largest size the input uses, gives the field
+// that width as its basis, so the buttons wrap below before the text is cut; the field can still shrink on a narrow row.
+// The input fills the cell without adding its own default width of about 20 characters.
+const SIZED = "relative grid min-w-0 grow grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1 [&>input]:w-0 [&>input]:min-w-full";
+function Sizer({ text, className }: { text: string; className?: string }) {
+  return <span aria-hidden="true" className={cn("invisible h-0 overflow-hidden whitespace-pre border border-transparent px-3 text-[length:max(16px,1rem)]", className)}>{text}</span>;
+}
+
 function SecretEditor({ field, id, draft, writable, disabled, invalid, describedBy, onChange }: {
-  field: FieldView; id: string; draft: string | undefined; writable: boolean; disabled: boolean; invalid: boolean; describedBy: string; onChange: (draft: string | undefined) => void;
+  field: FieldView; id: string; draft: string | null | undefined; writable: boolean; disabled: boolean; invalid: boolean; describedBy: string; onChange: (draft: string | null | undefined) => void;
 }) {
   const t = useTranslations();
+  const label = t(field.labelKey);
+  // Remove and Keep token replace each other, so focus follows: Keep token takes it when it appears and hands it back once.
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const handBack = useRef(false);
+  useEffect(() => {
+    if (!handBack.current || draft === null) return;
+    handBack.current = false;
+    removeButton.current?.focus();
+  }, [draft]);
+  if (draft === null) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <div className={SIZED}>
+          <Sizer text={t("integrations.tokenRemoveOnSave")} className="pl-8 font-medium" />
+          <Trash2 className={cn("absolute left-3 top-1/2 size-[13px] -translate-y-1/2", WARN)} aria-hidden="true" />
+          <Input id={id} readOnly aria-invalid={invalid} aria-describedby={describedBy} value={t("integrations.tokenRemoveOnSave")}
+            className={cn(INPUT, WARN, "border-amber-200 bg-amber-50 pl-8 font-medium dark:border-[#5A4216] dark:bg-[#2E2310] dark:aria-invalid:border-destructive")} />
+        </div>
+        {/* Keyed so it mounts fresh instead of reusing the Replace button, which would skip autoFocus. */}
+        <Button key="keep" type="button" variant="ghost" autoFocus className="text-[13px] text-muted-foreground" disabled={disabled}
+          aria-label={t("integrations.keepNamed", { label })} onClick={() => { handBack.current = true; onChange(undefined); }}>{t("integrations.keepToken")}</Button>
+      </div>
+    );
+  }
   if (draft !== undefined) {
     return (
       <div className="flex items-center gap-2">
@@ -104,12 +139,13 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
       </div>
     );
   }
+  const value = field.isSet ? `••••••••••••  ${t("integrations.tokenSet")}` : t("integrations.tokenNotSet");
   return (
-    <div className="flex items-center gap-2">
-      <div className="relative min-w-0 flex-1">
-        <Input id={id} readOnly disabled={!writable} aria-invalid={invalid} aria-describedby={describedBy}
-          className={cn(INPUT, "text-muted-foreground", field.isSet && "sm:pr-40", !writable && `${LOCKED} disabled:opacity-60`)}
-          value={field.isSet ? `••••••••••••  ${t("integrations.tokenSet")}` : t("integrations.tokenNotSet")} />
+    <div className="flex flex-wrap items-center gap-2">
+      <div className={SIZED}>
+        <Sizer text={value} className={cn(field.isSet && "sm:pr-40")} />
+        <Input id={id} readOnly disabled={!writable} aria-invalid={invalid} aria-describedby={describedBy} value={value}
+          className={cn(INPUT, "text-muted-foreground", field.isSet && "sm:pr-40", !writable && `${LOCKED} disabled:opacity-60`)} />
         {field.isSet && (
           <Badge className="absolute right-3 top-1/2 hidden -translate-y-1/2 bg-green-50 text-[11px] text-green-700 sm:inline-flex dark:bg-[#14281A] dark:text-[#6FD19A]">
             <ShieldCheck aria-hidden="true" />{t("integrations.storedEncrypted")}
@@ -117,9 +153,16 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
         )}
       </div>
       <Button type="button" variant="outline" className="bg-card text-[13px]" disabled={disabled || !writable}
-        aria-label={t(field.isSet ? "integrations.replaceNamed" : "integrations.setNamed", { label: t(field.labelKey) })} onClick={() => onChange("")}>
+        aria-label={t(field.isSet ? "integrations.replaceNamed" : "integrations.setNamed", { label })} onClick={() => onChange("")}>
         <KeyRound className="size-3.5" aria-hidden="true" />{t(field.isSet ? "integrations.replace" : "integrations.setToken")}
       </Button>
+      {/* Clearing needs no CHORUS_SECRETS_KEY, so this stays enabled when Replace is not. */}
+      {field.source === "stored" && (
+        <Button ref={removeButton} type="button" variant="ghost" className={REMOVE} disabled={disabled}
+          aria-label={t("integrations.removeNamed", { label })} onClick={() => onChange(null)}>
+          <Trash2 className="size-3.5" aria-hidden="true" />{t("integrations.remove")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -132,11 +175,13 @@ export const ConfigField = memo(function ConfigField({ field, draft, error, secr
   const describedBy = error ? `${id}-help ${id}-error` : `${id}-help`;
   const invalid = !!error;
   const wide = field.type === "bool" || field.type === "map" || field.type === "secret";
-  const replacing = field.type === "secret" && draft !== undefined;
+  const removing = field.type === "secret" && draft === null;
+  const replacing = field.type === "secret" && typeof draft === "string";
   let help = t(field.helpKey);
   if (field.type === "secret") {
     if (field.readOnly) help = secretsWritable ? t("integrations.unsetEnv", { name: field.envVar! }) : t("integrations.envTokenUnaffected");
-    else if (!secretsWritable) help = t("integrations.tokenDisabled");
+    else if (removing) help = t(secretsWritable ? "integrations.removeHelp" : "integrations.removeHelpNoKey");
+    else if (!secretsWritable) help = t(field.source === "stored" ? "integrations.tokenRemoveOnly" : "integrations.tokenDisabled");
     else if (replacing) help = t("integrations.savedEncrypted");
   }
 
@@ -162,7 +207,7 @@ export const ConfigField = memo(function ConfigField({ field, draft, error, secr
       </div>
     );
   } else if (field.type === "secret") {
-    control = <SecretEditor field={field} id={id} draft={draft as string | undefined} writable={secretsWritable} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={setDraft} />;
+    control = <SecretEditor field={field} id={id} draft={draft as string | null | undefined} writable={secretsWritable} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={setDraft} />;
   } else {
     const numeric = field.type !== "string";
     const placeholder = sibling(field, "placeholder");
@@ -179,7 +224,7 @@ export const ConfigField = memo(function ConfigField({ field, draft, error, secr
     <div className={cn("min-w-0 space-y-1.5", wide && "md:col-span-2")} data-field={field.key}>
       <div className="flex flex-wrap items-center gap-2">
         <Label htmlFor={field.type === "map" && !field.readOnly ? undefined : id} className="text-[13px]">
-          {replacing ? t("integrations.replacing", { label: t(field.labelKey) }) : t(field.labelKey)}
+          {removing || replacing ? t(removing ? "integrations.removing" : "integrations.replacing", { label: t(field.labelKey) }) : t(field.labelKey)}
         </Label>
         <span aria-hidden="true" className="font-mono text-[11px] text-muted-foreground">{field.key}</span>
         {field.readOnly ? <EnvBadge name={field.envVar!} />

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   onInbound: vi.fn(),
   persist: vi.fn(),
   workerTick: vi.fn(),
+  drainUserNotices: vi.fn(async () => {}),
 }));
 
 vi.mock("node:timers/promises", () => ({
@@ -30,6 +31,7 @@ vi.mock("../health", () => ({
 vi.mock("../inbound", () => ({ InboundQueue: class { persist = mocks.persist; } }));
 vi.mock("../routing", () => ({ configuredSlackCompany: vi.fn(), createInboundRouter: vi.fn() }));
 vi.mock("../outbound-receipts", () => ({ reconcileOutboundReceipts: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../user-notices", () => ({ drainUserNotices: mocks.drainUserNotices }));
 vi.mock("../worker", () => ({
   InboundWorker: class {
     setConnected() {}
@@ -91,6 +93,7 @@ it("keeps one connection across startup calls and a module reload", async () => 
   expect(mocks.acquire).toHaveBeenCalledOnce();
   expect(mocks.construct).toHaveBeenCalledOnce();
   await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(mocks.drainUserNotices).toHaveBeenCalledWith(first.externalProviders.get("slack"), expect.any(Function)));
   expect(mocks.log).toHaveBeenCalledWith({ provider: "slack", pid: process.pid }, "External socket connected");
 });
 

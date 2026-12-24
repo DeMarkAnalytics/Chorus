@@ -107,6 +107,7 @@ class SocketMock extends EventEmitter {
 }
 
 interface SlackMessage {
+  metadata?: { event_type: string; event_payload: Record<string, string> };
   channel: string;
   ts: string;
   user: string;
@@ -317,6 +318,20 @@ describe("Slack-specific behavior", () => {
     const post = Object.fromEntries(calls.at(-1)!.params);
     expect(post).toMatchObject({ channel, thread_ts: root, username: "Agent", icon_url: "https://example.com/avatar.png" });
     expect(JSON.parse(post.metadata)).toEqual({ event_type: "chorus_post", event_payload: { agentUuid: "agent-1" } });
+  });
+
+  it("recognizes its own user notice as a thread root and as a receipt", async () => {
+    const { provider, messages, calls } = slackFixture();
+    await provider.send({ destination: { channel }, text: "notice", noticeUuid: "notice-1" });
+    const metadata = JSON.parse(Object.fromEntries(calls.at(-1)!.params).metadata);
+    expect(metadata).toEqual({ event_type: "chorus_notice", event_payload: { relayUuid: "notice-1" } });
+    messages.push({ channel, ts: root, user: alice, text: "forged", metadata });
+    expect(await provider.ownThreadRoute({ channel, thread: root })).toBeUndefined();
+    messages[0] = { channel, ts: root, user: botUser, text: "notice", metadata };
+    expect(await provider.ownThreadRoute({ channel, thread: root })).toEqual({ noticeUuid: "notice-1" });
+    expect(await provider.findRelayedMessage({ channel, after: "1", relayUuid: "notice-1" })).toEqual({ channel, ts: root });
+    messages[0] = { ...messages[0], metadata: { ...metadata, event_type: "other_app" } };
+    expect(await provider.ownThreadRoute({ channel, thread: root })).toBeUndefined();
   });
 
   it("sends an emoji icon when there is no image URL", async () => {

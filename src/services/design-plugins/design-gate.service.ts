@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { createActivityInTx } from "@/services/activity.service";
 import { ProjectAccessDeniedError, ProjectNotFoundError, requireProposalInputsAccess } from "@/services/project-access.service";
@@ -214,17 +215,18 @@ async function updateWaiver(
   const { companyUuid } = auth;
   const { projectUuid, publish } = await prisma.$transaction(async (tx) => {
     const where = { uuid: proposalUuid, companyUuid };
-    const { count } = await tx.proposal.updateMany({
+    const changed = await didUpdate(tx.proposal.update({
       where: { ...where, status: "draft", ...(change ? {} : { designWaivedAt: { not: null } }) },
       data: {
         designWaivedByUuid: change ? auth.actorUuid : null,
         designWaivedAt: change ? new Date() : null,
         designWaiverReason: change?.reason ?? null,
       },
-    });
+      select: { uuid: true },
+    }));
     const proposal = await tx.proposal.findFirst({ where, select: { projectUuid: true, status: true, inputType: true, inputUuids: true } });
     if (!proposal) throw new ApiError("NOT_FOUND", "Proposal not found", 404);
-    if (!count) {
+    if (!changed) {
       throw new ApiError("BAD_REQUEST", proposal.status === "draft"
         ? "This proposal's design is not waived"
         : "The design waiver can only change on draft proposals", 400);

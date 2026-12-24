@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api-handler";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret, getSecretBoxStatus, secretAad } from "@/lib/secret-box";
 import { requireProjectAccess } from "@/services/project-access.service";
@@ -87,14 +88,15 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   // Compare the observed grant as well as the lease. Another session may have already
   // finished and released its claim between our read and this update.
   const claim = new Date();
-  const claimed = await prisma.designLink.updateMany({
+  const claimed = await didUpdate(prisma.designLink.update({
     where: {
       ...where, embedGrant: row.embedGrant ?? null, embedGrantExpiresAt: row.embedGrantExpiresAt ?? null,
       OR: [{ embedGrantClaimedAt: null }, { embedGrantClaimedAt: { lt: new Date(claim.getTime() - CLAIM_TTL) } }],
     },
     data: { embedGrantClaimedAt: claim },
-  });
-  if (!claimed.count) return unavailable("pending");
+    select: { uuid: true },
+  }));
+  if (!claimed) return unavailable("pending");
 
   const owner = { ...where, embedGrantClaimedAt: claim };
   let clear = false;
@@ -124,11 +126,11 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
       return unavailable("not_saved");
     }
     if (!next.grant || !(next.expiresAt.getTime() > Date.now())) return unavailable("failed");
-    const saved = await prisma.designLink.updateMany({
+    stored = await didUpdate(prisma.designLink.update({
       where: owner,
       data: { embedGrant: encryptSecret(next.grant, binding), embedGrantExpiresAt: next.expiresAt, embedGrantClaimedAt: null },
-    });
-    stored = saved.count === 1;
+      select: { uuid: true },
+    }));
     return stored ? urlFor(next.grant) : unavailable("pending");
   } finally {
     if (!stored) {
@@ -137,10 +139,11 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
       if (next?.grant && (next.grant !== live || !(await prisma.designLink.count({ where })))) {
         await closeGrant(provider, ctx, link, next.grant);
       }
-      await prisma.designLink.updateMany({
+      await didUpdate(prisma.designLink.update({
         where: owner,
         data: { embedGrantClaimedAt: null, ...(clear ? { embedGrant: null, embedGrantExpiresAt: null } : {}) },
-      });
+        select: { uuid: true },
+      }));
     }
   }
 }
