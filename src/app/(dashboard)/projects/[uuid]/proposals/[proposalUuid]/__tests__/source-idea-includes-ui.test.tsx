@@ -244,6 +244,12 @@ describe("the idea opened from a proposal: Includes UI", () => {
     expect(card().getByText(text.unset)).toBeTruthy();
   });
 
+  it("is read-only when the page gives no edit right for the idea", async () => {
+    await openIdea({ accessLevel: "admin", ideas: [idea({ canSetUiMark: undefined as unknown as boolean })] });
+    expect(card().queryByRole("radio")).toBeNull();
+    expect(card().getByText(text.unset)).toBeTruthy();
+  });
+
   it("can be set by a viewer of the proposal's project who can edit the idea's own project", async () => {
     await openIdea({ accessLevel: "viewer", ideas: [idea({ canSetUiMark: true })] });
     fireEvent.click(card().getByRole("radio", { name: text.yes }));

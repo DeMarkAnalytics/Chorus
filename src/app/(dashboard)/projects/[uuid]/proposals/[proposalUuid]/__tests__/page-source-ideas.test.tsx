@@ -78,7 +78,7 @@ async function sourceIdeasProps({ here, elsewhere, requireDesign = true, elsewhe
     [IDEA_HERE]: { uuid: IDEA_HERE, title: "Export wizard", content: "a", status: "elaborated", assignee: null, createdAt: "2026-06-20T00:00:00.000Z",
       isContainer: false, includesUi: null, includesUiSetByType: null, project: { uuid: PROJECT, name: "Storefront" } },
     [IDEA_ELSEWHERE]: { uuid: IDEA_ELSEWHERE, title: "Audit log", content: "b", status: "elaborated", assignee: null, createdAt: "2026-06-20T00:00:00.000Z",
-      isContainer: false, includesUi: false, includesUiSetByType: "agent", project: elsewhereProject },
+      isContainer: true, includesUi: false, includesUiSetByType: "agent", project: elsewhereProject },
   };
   mocks.getIdea.mockImplementation(async (_company: string, uuid: string) => ideas[uuid]);
   render(await ProposalDetailPage({ params: Promise.resolve({ uuid: PROJECT, proposalUuid: PROPOSAL }) }));
@@ -110,7 +110,8 @@ describe("proposal page: what the Source Ideas card gets for Includes UI", () =>
     expect(rights(props)).toEqual({ [IDEA_HERE]: false, [IDEA_ELSEWHERE]: true });
   });
 
-  it("gives no right for an idea whose project is unknown", async () => {
+  // A guard only: the page's own filter (stubbed here to keep every row) drops an idea that has no project.
+  it("would give no right for an idea without a project, if one got past the page's filter", async () => {
     const props = await sourceIdeasProps({ here: "admin", elsewhere: "admin", elsewhereProject: null });
     expect(rights(props)).toEqual({ [IDEA_HERE]: true, [IDEA_ELSEWHERE]: false });
   });
@@ -120,7 +121,7 @@ describe("proposal page: what the Source Ideas card gets for Includes UI", () =>
     expect(props.requireDesign).toBe(requireDesign);
     expect(props.ideas.map(({ uuid, includesUi, includesUiSetByType, isContainer }) => ({ uuid, includesUi, includesUiSetByType, isContainer }))).toEqual([
       { uuid: IDEA_HERE, includesUi: null, includesUiSetByType: null, isContainer: false },
-      { uuid: IDEA_ELSEWHERE, includesUi: false, includesUiSetByType: "agent", isContainer: false },
+      { uuid: IDEA_ELSEWHERE, includesUi: false, includesUiSetByType: "agent", isContainer: true },
     ]);
   });
 });
