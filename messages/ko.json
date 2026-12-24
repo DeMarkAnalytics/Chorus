@@ -767,6 +767,21 @@
     "dangerZone": "위험 구역",
     "deleteTitle": "이 프로젝트 삭제",
     "deleteDescription": "이 프로젝트와 모든 데이터를 영구적으로 제거합니다. 이 작업은 되돌릴 수 없습니다.",
+    "design": {
+      "title": "디자인",
+      "description": "화면을 추가하거나 변경하는 아이디어에 적용됩니다.",
+      "requireLabel": "UI 아이디어에 디자인 필수",
+      "requireDescription": "UI가 포함된 아이디어의 제안은 디자인 프레임을 캡처하거나 사람이 디자인이 필요 없다고 확인하기 전까지 제출할 수 없습니다.",
+      "designer": "디자이너",
+      "designerPlaceholder": "디자이너 선택",
+      "designerHint": "이 프로젝트의 UI 아이디어에 대한 디자인 작업은 이 Agent에게 배정됩니다.",
+      "noCandidates": "아직 디자이너가 될 수 있는 Agent가 없습니다. 디자이너에게는 디자인, 작업, 문서에 대한 쓰기 권한이 필요합니다.",
+      "noDesigner": "디자이너가 선택되지 않아 디자인 작업을 배정할 수 없습니다.",
+      "noPlugin": "이 워크스페이스에 사용 설정된 디자인 플러그인이 없습니다. 워크스페이스 관리자가 먼저 사용 설정해야 합니다.",
+      "pluginLink": "설정 → 디자인 플러그인",
+      "pluginDisabledOnSave": "저장되지 않았습니다. 이 워크스페이스에서 디자인 플러그인이 더 이상 사용 설정되어 있지 않습니다.",
+      "designerNotEligible": "저장되지 않았습니다. 선택한 Agent는 더 이상 디자이너가 될 수 없습니다. 다른 Agent를 선택하세요."
+    },
     "agentCwds": {
       "title": "Agent 작업 디렉터리",
       "description": "이 프로젝트의 Agent마다 호스트와 디렉터리를 고정합니다.",
@@ -1172,10 +1187,11 @@
     "E-DEP-CYCLE": "작업 초안에 순환 의존성이 있습니다: {cycle}",
     "W-IMPL": "구현 작업으로 표시된 작업이 없습니다. 제출 전에 기존 작업이 구현을 포함하는지 확인하세요.",
     "I-KIND": "종류(kind)가 지정된 작업이 없어 구현 작업의 포함 여부를 확인할 수 없습니다. 각 작업의 kind를 implementation, verification, docs 또는 other로 설정하세요.",
-    "E-UI-MARK": "아이디어 \"{title}\"에 UI 포함 여부가 표시되지 않았습니다",
-    "E-DESIGN-MISSING": "이 제안에는 UI가 포함되지만 연결된 디자인 프레임이 없습니다",
-    "E-DESIGN-CAPTURE": "디자인 프레임 \"{title}\"에 캡처된 이미지가 없습니다",
-    "I-DESIGN-WAIVED": "이 제안에는 디자인이 필요하지 않다고 결정되었습니다"
+    "E-UI-MARK": "아이디어 \"{title}\"에 UI 포함 여부가 설정되지 않았습니다. 아이디어에서 \"UI 포함\"을 설정하세요.",
+    "E-DESIGN-MISSING": "{ideas, select, one {아이디어 \"{title}\"에 UI가 포함되지만} many {아이디어 \"{title}\" 외 {more}개에 UI가 포함되지만} other {이 제안에 UI가 포함되지만}} 연결된 디자인 프레임이 없습니다. \"디자인\"에서 프레임, 페이지 또는 컴포넌트를 연결하세요. 파일 전체 링크는 인정되지 않습니다.",
+    "E-DESIGN-CAPTURE": "프레임 \"{title}\"에 아직 캡처된 이미지가 없습니다. \"디자인\"에서 새로 고침하세요.",
+    "E-DESIGN-IDEA-DELETED": "입력 아이디어가 삭제되어 UI 포함 여부를 알 수 없습니다. \"디자인\"에서 프레임, 페이지 또는 컴포넌트를 연결하거나, 제안이 초안 상태일 때 \"디자인 불필요\"를 선택하세요.",
+    "I-DESIGN-WAIVED": "{named, select, yes {{name}님이} other {사람이}} 이 제안에는 디자인이 필요 없다고 확인했습니다."
   },
   "documents": {
     "title": "문서",
@@ -2117,6 +2133,21 @@
       "inProgress": "진행 중",
       "humanConductRequired": "사람의 처리 필요",
       "done": "완료"
+    },
+    "includesUi": {
+      "label": "UI 포함",
+      "unset": "미설정",
+      "yes": "예",
+      "no": "아니요",
+      "description": "이 아이디어가 화면을 추가하거나 변경하나요? 예 또는 아니요로 설정해야 제안을 제출할 수 있습니다.",
+      "setBy": {
+        "agent": "Agent가 설정했습니다. 변경할 수 있습니다.",
+        "person": "사람이 설정했습니다. Agent는 변경할 수 없습니다."
+      },
+      "setByReadOnly": {
+        "agent": "Agent가 설정했습니다.",
+        "person": "사람이 설정했습니다."
+      }
     },
     "lineage": {
       "derivedCount": "파생 {count}개",
@@ -3207,6 +3238,19 @@
     "createFile": "새 파일 만들기",
     "noProviders": "사용 설정된 디자인 제공자가 아직 없습니다. 워크스페이스 관리자가 “설정 → 디자인 플러그인”에서 사용 설정할 수 있습니다.",
     "providersFailed": "디자인 제공자를 불러오지 못했습니다. 이 대화상자를 닫고 다시 시도하세요.",
+    "waiver": {
+      "title": "디자인 불필요",
+      "dialogDescription": "그러면 이 제안은 캡처된 디자인 없이 제출할 수 있습니다. 내 이름, 시간, 사유가 제안에 표시됩니다.",
+      "reason": "사유",
+      "reasonPlaceholder": "이 제안에 디자인이 필요 없는 이유는 무엇인가요?",
+      "required": "필수 항목입니다.",
+      "confirm": "확인",
+      "undo": "실행 취소",
+      "waived": "디자인 불필요로 표시했습니다",
+      "undone": "디자인 불필요 표시를 취소했습니다",
+      "stale": "이 제안은 연 뒤에 변경되었습니다. 페이지에 현재 상태가 표시됩니다.",
+      "unknownPerson": "알 수 없는 사용자"
+    },
     "errors": {
       "generic": "요청에 실패했습니다. 다시 시도하세요.",
       "forbidden": "이 작업을 수행할 권한이 없습니다.",

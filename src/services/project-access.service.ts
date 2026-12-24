@@ -260,6 +260,16 @@ export async function requireEntityAccess(
   min: ProjectMemberRole,
 ): Promise<{ projectUuid: string; accessLevel: ProjectMemberRole }> {
   const projectUuid = await resolveEntityProjectUuid(auth.companyUuid, entityType, entityUuid);
+  return requireResolvedEntityAccess(auth, entityType, projectUuid, min);
+}
+
+// requireEntityAccess for a caller that already looked up the entity's project (null: the entity does not exist).
+async function requireResolvedEntityAccess(
+  auth: AuthContext,
+  entityType: AccessEntityType,
+  projectUuid: string | null,
+  min: ProjectMemberRole,
+): Promise<{ projectUuid: string; accessLevel: ProjectMemberRole }> {
   if (!projectUuid) throw new ProjectNotFoundError(entityType);
   const { project, level } = await getProjectAccess(auth, projectUuid);
   if (!project || level === "none") throw new ProjectNotFoundError(entityType);
@@ -526,6 +536,12 @@ export async function privateProjectMemberUuids(companyUuid: string, projectUuid
 // membership removal). Any consumer that reads them on the caller's behalf —
 // validate, submit — must re-check viewer access to EVERY input first; a hidden
 // input 404s exactly like a missing one. Missing proposal → 404 "Proposal".
+//
+// One exception: an input IDEA that no longer exists in the workspace is skipped.
+// It has no title or content left to hide, and refusing it would leave a person
+// with no way to submit the proposal. A hidden idea still refuses, also beside
+// a deleted one. Documents are unchanged. The MCP validate and submit tools
+// follow the same rule in their own guard (src/mcp/tools/project-access.ts).
 export async function requireProposalInputsAccess(auth: AuthContext, proposalUuid: string): Promise<void> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, companyUuid: auth.companyUuid },
@@ -537,7 +553,9 @@ export async function requireProposalInputsAccess(auth: AuthContext, proposalUui
     ? proposal.inputUuids.filter((u): u is string => typeof u === "string")
     : [];
   for (const uuid of inputUuids) {
-    await requireEntityAccess(auth, inputType, uuid, "viewer");
+    const projectUuid = await resolveEntityProjectUuid(auth.companyUuid, inputType, uuid);
+    if (!projectUuid && proposal.inputType === "idea") continue;
+    await requireResolvedEntityAccess(auth, inputType, projectUuid, "viewer");
   }
 }
 

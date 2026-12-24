@@ -30,6 +30,8 @@ interface ResourceInput {
   // Existing entities supplied alongside a project must actually belong to it.
   matchDeclaredProject?: boolean;
   requiredLevel?: "viewer" | "editor";
+  // An entity that no longer exists in the workspace is left out instead of refused.
+  skipIfMissing?: boolean;
   subEntityType?: string;
   subEntityUuid?: string;
 }
@@ -144,7 +146,8 @@ export async function authorizeToolProjectAccess(
     entityUuid: string,
     matchDeclaredProject = false,
     requiredLevel?: "viewer" | "editor",
-  ) => inputs.push({ entityType, entityUuid, matchDeclaredProject, requiredLevel });
+    skipIfMissing = false,
+  ) => inputs.push({ entityType, entityUuid, matchDeclaredProject, requiredLevel, skipIfMissing });
 
   // Mention search remains company-wide without a complete entity context.
   // With one, authorize the actual entity before the service can inspect its
@@ -242,7 +245,11 @@ export async function authorizeToolProjectAccess(
       for (const uuid of strings(proposal.inputUuids)) {
         // Sources are inspected, not changed. The destination proposal still
         // requires editor access, while a source in another project needs viewer.
-        add(proposal.inputType, uuid, false, "viewer");
+        // A deleted input idea is skipped, the same rule as requireProposalInputsAccess:
+        // it has nothing left to hide, and refusing it would leave nobody able to submit
+        // the proposal. A hidden idea still refuses, also beside a deleted one, and so
+        // does every document.
+        add(proposal.inputType, uuid, false, "viewer", proposal.inputType === "idea");
       }
     }
   }
@@ -271,6 +278,7 @@ export async function authorizeToolProjectAccess(
     let projectUuid = resolved.get(key);
     if (!projectUuid) {
       projectUuid = (await resolveEntityProjectUuid(auth.companyUuid, input.entityType, input.entityUuid)) ?? undefined;
+      if (!projectUuid && input.skipIfMissing) continue;
       if (!projectUuid) notFound(toolName, input.entityType, referenceUuid ?? input.entityUuid);
       resolved.set(key, projectUuid);
     }

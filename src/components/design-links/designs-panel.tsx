@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { designApi, type DesignLinkDto, type DesignTargetRef, type ProviderView } from "./api";
+import { designApi, notifyProposalDesignChanged, type DesignLinkDto, type DesignTargetRef, type ProviderView } from "./api";
 import { DesignLinkCard } from "./design-link-card";
 import { FramePicker } from "./frame-picker";
 import { LinkDesignDialog } from "./link-design-dialog";
@@ -45,6 +45,12 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
       if (id === latestLoad.current) setLoadError(errorText(error));
     }
   }, [proposalUuid, documentUuid, errorText]);
+
+  // A link or a snapshot changed: reload, and let the proposal's submission checklist check the design again.
+  const reloadAfterChange = useCallback(async () => {
+    if (proposalUuid) notifyProposalDesignChanged();
+    await load();
+  }, [load, proposalUuid]);
 
   // Provider names and credential status are secondary: a failure leaves raw provider ids and no token prompt, and the dialog says why it is empty.
   const loadProviders = useCallback(() => designApi.listProviders().then(
@@ -101,7 +107,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
                 canWrite={canWrite}
                 canSnapshot={!!provider?.enabled && !!provider.capabilities.snapshot?.length}
                 embeddable={link.kind !== "frame" && canEmbed(provider)}
-                onChanged={load}
+                onChanged={reloadAfterChange}
                 onAddFrames={canList ? () => setFrameFile(link) : undefined}
               />
             );
@@ -121,10 +127,10 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
               target={target}
               links={links}
               onClose={() => setFrameFile(null)}
-              onLinked={load}
+              onLinked={reloadAfterChange}
             />
           )}
-          <LinkDesignDialog open={dialogOpen} onOpenChange={setDialogOpen} target={target} providers={enabled} providersFailed={providersFailed} onLinked={load} />
+          <LinkDesignDialog open={dialogOpen} onOpenChange={setDialogOpen} target={target} providers={enabled} providersFailed={providersFailed} onLinked={reloadAfterChange} />
         </>
       )}
     </div>
