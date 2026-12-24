@@ -54,6 +54,7 @@ import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { hasPlanLimitAccess } from "@/lib/agent-dashboard-access";
 import { getAgentPlanLimitsForCaller } from "@/services/plan-limit.service";
 import { ApiError } from "@/lib/api-handler";
+import logger from "@/lib/logger";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
   MAX_CRITERIA_PER_CREATE,
@@ -1766,17 +1767,21 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         }
       }
 
-      // Resolve session info
-      let sessionName: string | undefined;
+      const warnings: string[] = [];
+      // A task save may have committed. Session metadata must not stop the rest of the update.
+      let activitySession: { sessionUuid: string; sessionName: string } | undefined;
       if (sessionUuid) {
-        const session = await sessionService.getSession(auth.companyUuid, sessionUuid);
-        if (session && session.agentUuid === auth.actorUuid) {
-          sessionName = session.name;
-          await sessionService.heartbeatSession(auth.companyUuid, sessionUuid);
+        try {
+          const session = await sessionService.getSession(auth.companyUuid, sessionUuid, { uuid: auth.actorUuid });
+          if (session && session.agentUuid === auth.actorUuid) {
+            activitySession = { sessionUuid, sessionName: session.name };
+            await sessionService.heartbeatSession(auth.companyUuid, sessionUuid);
+          }
+        } catch (error) {
+          logger.warn({ err: error, taskUuid: task.uuid }, "Failed to refresh task update session");
+          warnings.push("Could not refresh task update session.");
         }
       }
-
-      const warnings: string[] = [];
 
       // Add dependencies
       if (addDependsOn) {
@@ -1824,8 +1829,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           actorUuid: auth.actorUuid,
           action: status ? "status_changed" : "updated",
           value: activityValue,
-          sessionUuid,
-          sessionName,
+          ...activitySession,
         });
       }
 

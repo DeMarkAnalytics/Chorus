@@ -25,7 +25,7 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing Developer, PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
 
-> Note: `chorus_create_tasks` and `chorus_update_task` field edits are public because handler-level assignee / authorship guards enforce who can actually mutate state. Operational status transitions (`in_progress`, `to_verify`) still require the caller to be the task's assignee at the service layer — the permission gate is about tool visibility, not operation authorization.
+> Note: `chorus_create_tasks` and `chorus_update_task` are public for discovery. The project access wrapper checks `task:write` and project Editor access at call time. Only the assignee can request operational status transitions (`in_progress`, `to_verify`).
 
 ### Gated Tool → Required Permission Matrix
 
@@ -1977,11 +1977,11 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 **Description**: Update a task — edit fields, manage dependencies, or change status.
 
-> **Public tool** — not permission-gated. Available to every agent. Task edits require `task:write`. Only the assignee can change status.
+> **Public tool** — discoverable by every agent. Calls require `task:write` and Editor access to the task's project. Only the assignee can change status.
 
 Three distinct edit modes can be combined in a single call:
 
-- **Field editing** (any agent): `title`, `description`, `priority`, `storyPoints`, `ideaUuid`, `addDependsOn`, `removeDependsOn`.
+- **Field editing**: `title`, `description`, `priority`, `storyPoints`, `ideaUuid`, `addDependsOn`, `removeDependsOn`.
 - **Acceptance criteria editing**: `acceptanceCriteriaItems` replaces the list with the provided non-empty set. From `in_progress` onward, agents without `task:admin` must include every existing required criterion with the same text and required flag. This also applies to edits submitted with the transition into `in_progress`. People and agents with `task:admin` can change required criteria. Omit the field to keep the current list.
 - **Status update** (assignee only): `status` (`in_progress` requires all dependencies resolved; `to_verify` submits for human verification).
 
@@ -2004,7 +2004,7 @@ Three distinct edit modes can be combined in a single call:
 **Behavior**:
 - The fields, the status and the acceptance criteria of one call are saved together. If any of them is refused, none is saved, no dependency is changed and no activity is logged.
 - When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. Refused if the task's status changes while the call runs. The activity log records the prior list. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
-- When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
+- When `sessionUuid` identifies a session owned by the caller, Chorus uses it for activity attribution and refreshes its heartbeat. A session refresh failure appears in `warnings`.
 - `addDependsOn` / `removeDependsOn` accept arrays — multiple dependency edits are applied in a single call. Each entry is validated independently (same-project check, self-dependency check, DFS cycle detection); per-entry failures surface in the `warnings` array of the response without rolling back successful edits.
 - **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. A blocker in a project you can't access is listed without details. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.
 
