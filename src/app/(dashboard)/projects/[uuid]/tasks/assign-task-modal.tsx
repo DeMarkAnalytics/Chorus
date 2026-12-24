@@ -168,6 +168,15 @@ export function AssignTaskModal({
       }))
     : agents;
   const selectedHandoffAgent = handoffAgents.find((agent) => agent.uuid === selectedAgentUuid);
+  // A refusal is about the choice that was sent, so another choice clears it.
+  const chooseOption = (option: AssignOption) => {
+    setSelectedOption(option);
+    if (isHandoff) setError(null);
+  };
+  const chooseAgent = (agentUuid: string) => {
+    setSelectedAgentUuid(agentUuid);
+    if (isHandoff) setError(null);
+  };
 
   // All developer agents in the company are available for assignment
 
@@ -381,7 +390,7 @@ export function AssignTaskModal({
           ) : (
             <RadioGroup
               value={selectedOption}
-              onValueChange={(value) => setSelectedOption(value as AssignOption)}
+              onValueChange={(value) => chooseOption(value as AssignOption)}
               className="space-y-3"
             >
               {/* Option 1: Assign to myself */}
@@ -392,7 +401,7 @@ export function AssignTaskModal({
                     ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
                     : "bg-card border border-border hover:border-primary/50"
                 }`}
-                onClick={() => setSelectedOption("self")}
+                onClick={() => chooseOption("self")}
               >
                 <div className="flex items-center gap-2.5">
                   <RadioGroupItem value="self" id="self" className="border-primary text-primary" />
@@ -416,7 +425,7 @@ export function AssignTaskModal({
               >
                 <div
                   className="flex items-center gap-2.5 cursor-pointer"
-                  onClick={() => setSelectedOption("agent")}
+                  onClick={() => chooseOption("agent")}
                 >
                   <RadioGroupItem value="agent" id="agent" className="border-primary text-primary" />
                   <Label htmlFor="agent" className="text-sm font-medium text-foreground cursor-pointer">
@@ -432,9 +441,10 @@ export function AssignTaskModal({
                     <AgentSelect
                       agents={agentOptions}
                       value={selectedAgentUuid}
-                      onValueChange={setSelectedAgentUuid}
+                      onValueChange={chooseAgent}
                       placeholder={t("tasks.selectAgent")}
                       emptyLabel={isHandoff ? t("handoff.noAgents") : t("tasks.noAgentsAvailable")}
+                      nameOnlyWhenSelected={isHandoff}
                     />
                     {selectedHandoffAgent?.limitState === "slow" && (
                       <div className="flex items-start gap-1.5 rounded-lg bg-[#FFF3E0] dark:bg-[#33230f] p-2.5 text-[11px] leading-relaxed text-[#B45309] dark:text-[#F0B36A]">
@@ -497,7 +507,7 @@ export function AssignTaskModal({
               >
                 <div
                   className="flex items-center gap-2.5 cursor-pointer"
-                  onClick={() => setSelectedOption("user")}
+                  onClick={() => chooseOption("user")}
                 >
                   <RadioGroupItem value="user" id="user" className="border-primary text-primary" />
                   <Label htmlFor="user" className="text-sm font-medium text-foreground cursor-pointer">
@@ -544,7 +554,7 @@ export function AssignTaskModal({
                       ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
                       : "bg-card border border-border hover:border-primary/50"
                   }`}
-                  onClick={() => setSelectedOption("release")}
+                  onClick={() => chooseOption("release")}
                 >
                   <div className="flex items-center gap-2.5">
                     <RadioGroupItem value="release" id="release" className="border-primary text-primary" />
@@ -560,8 +570,9 @@ export function AssignTaskModal({
             </RadioGroup>
           )}
 
-          {/* One reason serves both options of an in-progress task. */}
-          {isHandoff && (
+          {/* One reason serves both options of an in-progress task. It appears with them, so the dialog opens
+              with its focus where the assign dialog has it. */}
+          {isHandoff && !isLoadingData && (
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2">
                 <Label htmlFor="handoff-reason" className="text-[13px] font-medium text-foreground">

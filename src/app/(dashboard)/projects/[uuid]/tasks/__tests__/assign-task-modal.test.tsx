@@ -229,6 +229,39 @@ describe("an in-progress task", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(texts.releaseFailed);
     expect(reasonField()).toHaveValue("Nobody is free");
     expect(submit(en.common.release)).toBeEnabled();
+
+    // The refusal was about the release, so it goes when the user turns to a hand-off.
+    await user.click(screen.getByRole("radio", { name: texts.toAgent }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(reasonField()).toHaveValue("Nobody is free");
+  });
+
+  it("drops a refusal when the user picks another agent, and shows the chosen agent by name only", async () => {
+    const user = userEvent.setup();
+    handoff.mockResolvedValue({ success: false, error: "server text", code: "SAME_ASSIGNEE" });
+    render(dialog());
+
+    await pick(user, "Riker");
+    await user.type(reasonField(), "Homer is out of budget");
+    await user.click(submit());
+    expect(await screen.findByRole("alert")).toHaveTextContent(texts.errorSameAssignee.replace("{agent}", "Riker"));
+
+    await pick(user, "Slowpoke");
+    expect(screen.queryByRole("alert")).toBeNull();
+    const trigger = screen.getByRole("combobox", { name: en.tasks.selectAgent });
+    expect(trigger.className).toContain("[&_[data-slot=agent-select-description]]:hidden");
+    expect(trigger.querySelector("[data-slot=agent-select-description]")).toHaveTextContent(texts.agentAtSlow);
+  });
+
+  it("shows the reason field with the options, not before the agents are read", async () => {
+    let answer: (value: { agents: typeof handoffAgents }) => void = () => {};
+    loadHandoffAgents.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    render(dialog());
+
+    expect(await screen.findByRole("heading", { name: texts.title })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    answer({ agents: handoffAgents });
+    expect(await screen.findByRole("textbox", { name: texts.reason })).toBeInTheDocument();
   });
 
   it("reads the agents again after a plan-limit refusal, and drops the agent that is now at its stop", async () => {
