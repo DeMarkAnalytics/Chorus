@@ -613,6 +613,43 @@ describe("PendingList approval requests", () => {
       expect(types()).toEqual(["proposal_pending"]);
     });
 
+    it("does not bring an answered row back when the reload after the answer fails", async () => {
+      let finishOld: (value: unknown) => void = () => {};
+      mockAuthFetch.mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }));
+      const view = render(tree([requestItem, proposalItem]));
+      pendingCount.generation += 1;
+      view.rerender(tree([requestItem, proposalItem]));
+      await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+
+      requestActions.answerApprovalRequestAction.mockResolvedValue({ success: true, data: savedAnswer });
+      mockAuthFetch.mockResolvedValue({ ok: false });
+      fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+      fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+      await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(types()).toEqual(["proposal_pending"]));
+
+      await act(async () => finishOld(listReply([requestItem, proposalItem])));
+      expect(types()).toEqual(["proposal_pending"]);
+    });
+
+    it("uses an older reply when a newer reload failed or is still running", async () => {
+      // The first reload is slow; the second fails; the third never returns.
+      let finishFirst: (value: unknown) => void = () => {};
+      mockAuthFetch.mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }));
+      mockAuthFetch.mockResolvedValueOnce({ ok: false });
+      mockAuthFetch.mockReturnValueOnce(new Promise(() => {}));
+      const view = render(tree([requestItem, proposalItem]));
+      for (let i = 0; i < 3; i += 1) {
+        pendingCount.generation += 1;
+        view.rerender(tree([requestItem, proposalItem]));
+        await act(async () => {});
+      }
+      expect(mockAuthFetch).toHaveBeenCalledTimes(3);
+
+      await act(async () => finishFirst(listReply([proposalItem])));
+      expect(types()).toEqual(["proposal_pending"]);
+    });
+
     it("reloads nothing when a confirmation is cancelled, and drops the row on the next live update", async () => {
       const view = render(tree([requestItem, proposalItem]));
       fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);

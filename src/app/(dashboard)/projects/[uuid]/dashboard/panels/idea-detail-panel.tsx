@@ -952,7 +952,7 @@ function IdeaDetailPanelContent({
                   {verified && <p role="status" className="mb-4 text-xs text-muted-foreground">{t("elaboration.verifiedQueuedHint")}</p>}
                   {verifyError && <p role="alert" className="mb-4 text-xs text-destructive">{verifyError}</p>}
                   {isContainer && <p className="mb-4 text-xs text-muted-foreground">{tLineage("containerHint")}</p>}
-                  {/* Above the tabs, so an open request shows whichever tab the panel opens on. */}
+                  {/* Above the tab content, so an open request shows whichever tab the panel opens on. */}
                   <ApprovalRequestsSection targetType="idea" targetUuid={idea.uuid} className="mb-5" pastShown={0} />
                   {/* Overview Tab */}
                   {visitedTabs.has("overview") && (

@@ -150,12 +150,11 @@ describe("ApprovalRequestsSection", () => {
     mocks.getApprovalRequestsAction.mockResolvedValue(loaded(
       request({ unavailable: true, canAnswer: false, unavailableReason: "closed" }),
       request({ uuid: "req-2", unavailable: true, canAnswer: false, unavailableReason: "deploy" }),
-      request({ uuid: "req-3", unavailable: true, canAnswer: false, unavailableReason: null }),
     ));
     render(<Section targetType="idea" targetUuid="idea-1" />);
     await section();
-    const [closed, deploy, gone] = rows();
-    for (const row of [closed, deploy, gone]) {
+    const [closed, deploy] = rows();
+    for (const row of [closed, deploy]) {
       expect(row.getAttribute("data-status")).toBe("on-hold");
       expect(within(row).getByText("On hold")).toBeTruthy();
       expect(within(row).queryByTestId("approval-answer-button")).toBeNull();
@@ -167,7 +166,6 @@ describe("ApprovalRequestsSection", () => {
     expect(within(deploy).getByTestId("approval-on-hold").textContent).toBe(
       "This task is a deployment, and deployments have their own approval. The request can't be answered.",
     );
-    expect(within(gone).getByTestId("approval-on-hold").textContent).toContain("is closed");
     // Requests on hold are not counted as open.
     expect(screen.queryByTestId("approval-open-count")).toBeNull();
   });

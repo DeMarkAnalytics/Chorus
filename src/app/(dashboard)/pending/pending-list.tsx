@@ -126,16 +126,19 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const [answering, setAnswering] = useState<{ item: PendingItem; option: ApprovalOption } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  // Only the newest reload may replace the list: an older reply can still hold a row acted on since.
-  const reloads = useRef(0);
+  // A reply replaces the list unless a newer one has done so already: an older reply can still
+  // hold a row acted on since. A newer reload that fails or is still running blocks nothing.
+  const started = useRef(0);
+  const used = useRef(0);
   const reload = useCallback(async () => {
-    const mine = ++reloads.current;
+    const mine = ++started.current;
     try {
       const res = await authFetch("/api/pending");
       if (!res.ok) return;
       const data = await res.json();
-      if (mine !== reloads.current) return;
+      if (mine < used.current) return;
       if (data?.success && Array.isArray(data.data?.items)) {
+        used.current = mine;
         setItems(data.data.items);
         setNow(Date.now());
       }
@@ -276,6 +279,8 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
           onCancel={() => setAnswering(null)}
           onAnswered={() => {
             // The answered request leaves the list at once; the reload and the badge follow.
+            // A reload that started before the answer still holds the row, so it no longer counts.
+            used.current = ++started.current;
             setItems((prev) => prev.filter((i) => i.key !== answering.item.key));
             onDone();
           }}
