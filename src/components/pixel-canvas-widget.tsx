@@ -145,21 +145,21 @@ interface PixelCanvasWidgetProps {
 export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const t = useTranslations("pixelCanvas");
   const { open, setOpen } = usePixelActivity();
-  // An opening from a project page waits for the list that decides its scope; the project is viewed only if that
-  // list marks it active. Once a scope is set, only the person changes it: never a list refresh, and never the page
-  // changing behind the view.
+  // An opening from a project page waits for the list that decides its scope. Once a scope is set, only the person
+  // changes it: never a list refresh, and never the page changing behind the view.
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [options, setOptions] = useState<WorkspaceScopeOptions | null>(null);
-  // Every opening starts over, in the render that opens it so no earlier scope or list is ever shown.
+  // Every opening starts over, in the render that opens it so no earlier scope or list is ever shown. Closing
+  // changes neither, so the title and the dropdown keep their text while the window closes.
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
-    setViewing(!open
-      ? null
-      : defaultScope.kind === "project" ? { deciding: defaultScope.projectUuid } : { scope: defaultScope });
-    setOptions(null);
+    if (open) {
+      setViewing(defaultScope.kind === "project" ? { deciding: defaultScope.projectUuid } : { scope: defaultScope });
+      setOptions(null);
+    }
   }
-  // The scope being viewed, or null while closed or undecided.
+  // The scope being viewed, or null before the first opening and while an opening is undecided.
   const viewed = viewing && "scope" in viewing ? viewing.scope : null;
   const key = viewed && scopeKey(viewed);
   const [placed, setPlaced] = useState<Selected[]>([]);
@@ -268,8 +268,14 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setOverflowCount(agents.length - homes.size);
   }, [rosterRequests]);
 
-  // A scope switch discards the previous scope's seats and details. Closing leaves no scope: it discards the details
-  // too, but keeps the seats until the view shows a different scope.
+  const resetView = useCallback(() => {
+    setRefreshFailed(false);
+    setPlaced([]);
+    setSelectedKeys([]);
+    setOverflowCount(0);
+  }, []);
+
+  // A scope switch discards the previous scope's details, and its seats once the view shows a different scope.
   useEffect(() => {
     if (shownScopeRef.current === key) return;
     shownScopeRef.current = key;
@@ -277,25 +283,26 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
       seatedScopeRef.current = key;
       homesRef.current = new Map();
     }
-    setRefreshFailed(false);
-    setPlaced([]);
-    setSelectedKeys([]);
-    setOverflowCount(0);
-  }, [key]);
+    resetView();
+  }, [key, resetView]);
 
   // Fetch as soon as the scope is known. Heartbeat reports and expired sessions may
   // not emit project events, so keep a periodic refresh while visible.
   useEffect(() => {
     openRef.current = open;
-    // Closed, or still deciding: nothing is fetched for the project unless the view opens on it.
-    if (!open || key === null) return;
+    if (!open) {
+      resetView();
+      return;
+    }
+    // Still deciding: nothing is fetched for the project unless the view opens on it.
+    if (key === null) return;
     void fetchAgents();
     const id = setInterval(fetchAgents, PIXEL_RECHECK_MS);
     return () => {
       clearInterval(id);
       rosterRequests.seq++;
     };
-  }, [open, fetchAgents, key, rosterRequests]);
+  }, [open, fetchAgents, key, rosterRequests, resetView]);
 
   // A list, or null for a failed load. The first one of an opening from a project page also decides its scope, once:
   // the project if it is active or the list could not be loaded, otherwise all projects. A scope already picked wins.

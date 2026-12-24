@@ -218,6 +218,45 @@ describe("PixelCanvasWidget scene agents", () => {
     expect(homes()).not.toEqual(before);
   });
 
+  it("drops the seats when the view is closed and opened again on another scope", async () => {
+    ctx.open = true;
+    const roster = (n: number) => Array.from({ length: n }, (_, i) => worker(`agent-${i}`));
+    const homes = () => new Map(canvasProps.last!.agents.map((a) => [a.key, a.home]));
+    fetchAction.mockResolvedValueOnce({ success: true, data: roster(60) });
+    const { rerender } = render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    fetchAction.mockResolvedValue({ success: true, data: roster(5) });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    const before = homes();
+
+    ctx.open = false;
+    rerender(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    ctx.open = true;
+    rerender(<PixelCanvasWidget defaultScope={scopeOf("pu")} />);
+    await flush();
+    expect(fetchAction).toHaveBeenLastCalledWith(scopeOf("pu"));
+    expect(homes().size).toBe(5);
+    expect(homes()).not.toEqual(before);
+  });
+
+  it("keeps the scope's name while the view closes, and empties the scene", async () => {
+    ctx.open = true;
+    optionsAction.mockResolvedValue(loaded("p", "pu"));
+    fetchAction.mockResolvedValue({ success: true, data: [worker("a")] });
+    const { rerender } = render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(heading()).toBe("Current — title");
+    expect(canvasProps.last!.agents).toHaveLength(1);
+
+    ctx.open = false;
+    rerender(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(heading()).toBe("Current — title");
+    expect(canvasProps.last!.agents).toEqual([]);
+    expect(entries()).toEqual(["scopeAll", "Alpha group", "Current", "Loose"]);
+  });
+
   it("shows a summary for every agent under one click", async () => {
     ctx.open = true;
     fetchAction.mockResolvedValueOnce({ success: true, data: [worker("a"), { ...worker("b"), activity: "idle" }] });
