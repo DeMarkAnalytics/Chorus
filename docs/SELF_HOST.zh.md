@@ -183,7 +183,7 @@ unset POSTGRES_PASSWORD DEFAULT_PASSWORD
 | `CHORUS_PUBLIC_URL` | 仅 Tunnel 模式必填，实际外部 `https://` origin，不带末尾斜杠/路径；用于设置 `NEXTAUTH_URL`。 |
 | `CLOUDFLARED_IMAGE` | 仅 Tunnel 模式必填，支持 token-file 的固定版本/digest，版本须为 **2025.4.0 或更新**。 |
 | `CLOUDFLARED_TOKEN_FILE` | 仅 Tunnel 模式必填，主机私有文件的绝对路径，不是 token 内容。 |
-| `DESIGN_CREDENTIALS_KEY`、`DESIGN_PLUGIN_OPENPENCIL_ENABLED`、`DESIGN_PLUGIN_OPENPENCIL_BASE_URL`、`OPENPENCIL_RENDER_CONCURRENCY`、`OPENPENCIL_RENDER_STORAGE_ORIGINS`、`NODE_EXTRA_CA_CERTS` | 可选的 OpenPencil 设计插件，各项说明见根目录 `.env.example`。不用的项请不要写入：空的 `DESIGN_PLUGIN_OPENPENCIL_BASE_URL` 会拒绝所有服务器，空的 `OPENPENCIL_RENDER_STORAGE_ORIGINS` 只允许 OpenPencil 自身的 origin。请将 `DESIGN_CREDENTIALS_KEY` 与备份一起保存，缺少它就无法读取已存的设计 token。`NODE_EXTRA_CA_CERTS` 是 `app` 容器内的路径，还需用私有 override 文件把证书挂载进去。 |
+| `DESIGN_CREDENTIALS_KEY`、`DESIGN_PLUGIN_OPENPENCIL_ENABLED`、`DESIGN_PLUGIN_OPENPENCIL_BASE_URL`、`OPENPENCIL_RENDER_CONCURRENCY`、`OPENPENCIL_RENDER_STORAGE_ORIGINS`、`NODE_EXTRA_CA_CERTS` | 可选的 OpenPencil 设计插件，各项说明见根目录 `.env.example`。不用的项请不要写入：空的 `DESIGN_PLUGIN_OPENPENCIL_BASE_URL` 会拒绝所有服务器，空的 `OPENPENCIL_RENDER_STORAGE_ORIGINS` 只允许 OpenPencil 自身的 origin。请将 `DESIGN_CREDENTIALS_KEY` 与备份一起保存，缺少它就无法读取已存的设计 token。`NODE_EXTRA_CA_CERTS` 是 `app` 容器内的路径，还需用私有 override 文件把证书挂载进去；已保存的 wrapper 不会自动加载该文件，每次重新部署都要自行传入。 |
 
 服务名为 `app`、`db`，以及可选的 `cloudflared`；卷名为 `app-data`、`db-data`，由项目名隔离。所有服务使用 `restart: unless-stopped`。`REDIS_URL` 特意留空，内存实时事件分发仅支持单实例。
 

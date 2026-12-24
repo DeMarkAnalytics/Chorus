@@ -485,7 +485,7 @@ it("keeps the live editing and submission sequence on every published skill surf
       const content = await readFile(path, "utf8");
       let cursor = content.indexOf("#### Live editing in OpenPencil Cloud");
       expect(cursor, path).toBeGreaterThan(0);
-      for (const step of ["design:admin", "`expectedBaseUrl` (confirm `config.baseUrl` in `GET /api/design/providers`) to `PUT /api/design/credentials/openpencil`", "remove the grant", "/mcp",
+      for (const step of ["design:admin", "`expectedBaseUrl` (your server; must match `config.baseUrl` in `GET /api/design/providers`) to `PUT /api/design/credentials/openpencil`", "remove the grant", "/mcp",
         "design-tab start", "Edit", "design-tab save", "design_list_assets", "design_snapshot",
         "sourceSavedAt", "designer_agent", "proposal:write", "design-tab stop"]) {
         cursor = content.indexOf(step, cursor + 1);
