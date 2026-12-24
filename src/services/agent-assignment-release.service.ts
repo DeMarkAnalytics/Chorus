@@ -8,6 +8,7 @@
 // commit (or roll back) together. Finished work (to_verify/done/closed tasks,
 // ideas whose derived status is done) keeps its assignee for history.
 
+import { didUpdate } from "@/lib/conditional-update";
 import type { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import * as activityService from "@/services/activity.service";
@@ -104,24 +105,26 @@ export async function releaseAgentAssignments(
   // reset. Only rows actually updated count as released (activity + SSE).
   const tasks: { uuid: string; projectUuid: string }[] = [];
   for (const task of taskCandidates) {
-    const { count } = await tx.task.updateMany({
+    const cleared = await didUpdate(tx.task.update({
       where: { companyUuid, uuid: task.uuid, status: { in: [...RELEASABLE_TASK_STATUSES] }, OR: assigneeMatch },
       data: TASK_RELEASE_DATA,
-    });
-    if (count > 0) tasks.push({ uuid: task.uuid, projectUuid: task.projectUuid });
+      select: { uuid: true },
+    }));
+    if (cleared) tasks.push({ uuid: task.uuid, projectUuid: task.projectUuid });
   }
 
   // releaseIdea semantics: an elaborated Idea keeps its status; anything else
   // returns to open with elaboration state cleared.
   const ideasToRelease: { uuid: string; projectUuid: string }[] = [];
   for (const idea of ideaCandidates) {
-    const { count } = await tx.idea.updateMany({
+    const cleared = await didUpdate(tx.idea.update({
       where: { companyUuid, uuid: idea.uuid, status: idea.status, OR: assigneeMatch },
       data: normalizeIdeaStatus(idea.status) === "elaborated"
         ? IDEA_ASSIGNEE_CLEAR_DATA
         : { ...IDEA_ASSIGNEE_CLEAR_DATA, status: "open", elaborationDepth: null, elaborationStatus: null },
-    });
-    if (count > 0) ideasToRelease.push({ uuid: idea.uuid, projectUuid: idea.projectUuid });
+      select: { uuid: true },
+    }));
+    if (cleared) ideasToRelease.push({ uuid: idea.uuid, projectUuid: idea.projectUuid });
   }
 
   const publishers: Array<() => void> = [];

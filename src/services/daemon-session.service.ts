@@ -27,6 +27,7 @@
 // a resume against a different working directory would `No conversation found`.
 
 import { Prisma } from "@/generated/prisma/client";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { projectSessionActivity } from "@/lib/session-activity";
 import { emitTurnProjectChange } from "@/services/turn-project.service";
@@ -904,15 +905,16 @@ export async function advanceTurn(
   // session anchor in the SAME transaction. A stale admission writes neither ID.
   // A later binding/rollup failure rolls back the status claim and both identities.
   async function claimAndBind(tx: SessionTransactionClient, expectedStatus: TurnStatus) {
-    const claimed = await tx.daemonSessionTurn.updateMany({
+    const claimed = await didUpdate(tx.daemonSessionTurn.update({
       where: {
         uuid: turnUuid, status: expectedStatus,
         ...(opts.originFence ? { session: opts.originFence } : {}),
         ...(backendToBind ? { OR: [{ backendSessionId: null }, { backendSessionId: backendToBind }] } : {}),
       },
       data,
-    });
-    if (claimed.count === 0) return null;
+      select: { uuid: true },
+    }));
+    if (!claimed) return null;
     if (backendToBind) {
       await tx.daemonSession.updateMany({
         where: { uuid: turnSessionUuid, backendSessionId: null },
@@ -1883,19 +1885,20 @@ export async function endCliTurn(
   let pendingUsage = usage;
   for (const { uuid } of running) {
     const where = { uuid, trigger: CLI_SESSION_TRIGGER, status: "running" };
-    const plainClaim = async () =>
-      (await prisma.daemonSessionTurn.updateMany({ where, data: { status: "ended", endedAt: now } })).count > 0;
+    const plainClaim = () =>
+      didUpdate(prisma.daemonSessionTurn.update({ where, data: { status: "ended", endedAt: now }, select: { uuid: true } }));
     let claimed: boolean;
     if (pendingUsage) {
       const turnUsage = pendingUsage;
       try {
         // Claim and roll up together so a lost claim (a repeat release) adds nothing.
         claimed = await prisma.$transaction(async (tx) => {
-          const result = await tx.daemonSessionTurn.updateMany({
+          const didEnd = await didUpdate(tx.daemonSessionTurn.update({
             where,
             data: { status: "ended", endedAt: now, usage: turnUsage as unknown as Prisma.InputJsonValue },
-          });
-          if (result.count === 0) return false;
+            select: { uuid: true },
+          }));
+          if (!didEnd) return false;
           await tx.daemonSession.update({ where: { uuid: sessionUuid }, data: sessionTokenIncrement(turnUsage) });
           return true;
         });
@@ -1959,11 +1962,12 @@ export async function retireNotContinuableQueuedTurns(
   });
   const retired: string[] = [];
   for (const row of pending) {
-    const claimed = await prisma.daemonSessionTurn.updateMany({
+    const claimed = await didUpdate(prisma.daemonSessionTurn.update({
       where: { uuid: row.uuid, status: "pending" },
       data: { status: "interrupted", interruptedReason: NOT_CONTINUABLE_INTERRUPT_REASON, endedAt: now },
-    });
-    if (claimed.count === 0) continue;
+      select: { uuid: true },
+    }));
+    if (!claimed) continue;
     retired.push(row.uuid);
     publishTranscriptEvent({
       companyUuid, sessionUuid, trigger: "turn_status_changed", messages: [],
@@ -2018,11 +2022,12 @@ export async function drainQueuedTurns(
   const delivered: string[] = [];
   for (const turn of pending) {
     // Per-turn claim: a racing drain (e.g. a lazy bind against a release) loses here.
-    const claimed = await prisma.daemonSessionTurn.updateMany({
+    const claimed = await didUpdate(prisma.daemonSessionTurn.update({
       where: { uuid: turn.uuid, status: "pending", drainedAt: null },
       data: { drainedAt: now },
-    });
-    if (claimed.count === 0) continue;
+      select: { uuid: true },
+    }));
+    if (!claimed) continue;
     const target = turn.wakeTargetConnectionUuid ?? session.originConnectionUuid;
     const runtimeCwd = turn.wakeTargetConnectionUuid ? turn.wakeRuntimeCwd : session.runtimeCwd;
     try {
@@ -2050,11 +2055,12 @@ export async function expireCliLeaseAndDrain(
   leaseHolder: string,
   now: Date = new Date(),
 ): Promise<boolean> {
-  const claimed = await prisma.daemonSession.updateMany({
+  const claimed = await didUpdate(prisma.daemonSession.update({
     where: { uuid: sessionUuid, companyUuid, cliLeaseHolder: leaseHolder, cliLeaseExpiresAt: { lte: now } },
     data: { cliLeaseHolder: null, cliLeaseExpiresAt: null },
-  });
-  if (claimed.count === 0) return false;
+    select: { uuid: true },
+  }));
+  if (!claimed) return false;
   await endCliTurn(sessionUuid, now);
   await drainQueuedTurns(companyUuid, sessionUuid, now);
   return true;
@@ -2776,7 +2782,7 @@ export async function advanceTurnForWake(params: {
     // identities inside advanceTurn's status-claim transaction below.
     // The turn is the conflict authority. First assignment and an identical repeat
     // succeed atomically; a different ID on this exact turn cannot overwrite it.
-    const bound = await prisma.daemonSessionTurn.updateMany({
+    const bound = await didUpdate(prisma.daemonSessionTurn.update({
       where: {
         uuid: turn.uuid,
         OR: [
@@ -2785,8 +2791,9 @@ export async function advanceTurnForWake(params: {
         ],
       },
       data: { backendSessionId: params.backendSessionId },
-    });
-    if (bound.count === 0) {
+      select: { uuid: true },
+    }));
+    if (!bound) {
       return { ok: false, reason: "backend_session_conflict" };
     }
 

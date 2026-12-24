@@ -2,6 +2,7 @@
 // Generic question rounds keyed by (targetType, targetUuid): the single owner of
 // QuestionRound/Question rows. Idea rounds keep their elaboration semantics.
 
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
@@ -473,8 +474,7 @@ async function transitionRound(
   from: string[],
   data: { status: QuestionRoundStatus; resolvedAt?: Date; resolvedByUuid?: string; withdrawnAt?: Date }
 ): Promise<boolean> {
-  const { count } = await prisma.questionRound.updateMany({ where: { uuid: roundUuid, status: { in: from } }, data });
-  return count === 1;
+  return didUpdate(prisma.questionRound.update({ where: { uuid: roundUuid, status: { in: from } }, data, select: { uuid: true } }));
 }
 
 /** Idea resolve/verify/skip: every round that is not already closed becomes `resolved`. */

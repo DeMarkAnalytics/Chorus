@@ -1,5 +1,6 @@
 import type { ExternalAdminRelay } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { activeThread } from "./admin-thread";
@@ -76,8 +77,10 @@ async function finishRelay(
   externalUser: string,
 ) {
   await prisma.$transaction(async tx => {
-    const completed = await tx.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
-    if (!completed.count) return;
+    const completed = await didUpdate(tx.externalAdminRelay.update({
+      where: lease, data: { nextAttemptAt: null }, select: { uuid: true },
+    }));
+    if (!completed) return;
 
     await tx.externalPost.createMany({ data: { ...key, ...sent, thread }, skipDuplicates: true });
     const root = thread ?? sent.ts;
@@ -142,10 +145,11 @@ async function deliverAdminRelay(
       const text = target && !thread ? relayMessage(agent.name, target, body) : body;
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       if (!job.attemptedAt) {
-        const prepared = await prisma.externalAdminRelay.updateMany({
+        const prepared = await didUpdate(prisma.externalAdminRelay.update({
           where: lease, data: { channel, thread: thread ?? null, questionTs, attemptedAt: new Date(Date.now()) },
-        });
-        if (!prepared.count || !current()) return;
+          select: { uuid: true },
+        }));
+        if (!prepared || !current()) return;
       }
       sent = await provider.send({
         destination: { channel, thread },
@@ -194,10 +198,11 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
   for (const job of due) {
     if (!current()) return;
     const lease = { uuid: job.uuid, nextAttemptAt: new Date(Date.now() + LEASE_MS) };
-    const claimed = await prisma.externalAdminRelay.updateMany({
+    const claimed = await didUpdate(prisma.externalAdminRelay.update({
       where: { uuid: job.uuid, nextAttemptAt: job.nextAttemptAt }, data: { nextAttemptAt: lease.nextAttemptAt },
-    });
-    if (!claimed.count) continue;
+      select: { uuid: true },
+    }));
+    if (!claimed) continue;
     try {
       await deliverAdminRelay(provider, companyUuid, job, lease, current);
     } catch (error) {
@@ -205,11 +210,12 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
         const { channel, thread } = error;
         const { provider, companyUuid, agentUuid, entityType, entityUuid } = job;
         const reset = await prisma.$transaction(async tx => {
-          const pending = await tx.externalAdminRelay.updateMany({
+          const pending = await didUpdate(tx.externalAdminRelay.update({
             where: { ...lease, channel, thread },
             data: { attemptedAt: null, thread: null, nextAttemptAt: new Date() },
-          });
-          if (pending.count) {
+            select: { uuid: true },
+          }));
+          if (pending) {
             const destination = { provider, companyUuid, channel, agentUuid, entityType, entityUuid, thread };
             // Slack confirmed the entire root is gone. Keep the latest question timestamp
             // so a delayed older DM cannot take over while we establish the replacement.
@@ -222,7 +228,7 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
               data: { thread: null, questionTs: null },
             });
           }
-          return pending.count > 0;
+          return pending;
         });
         if (reset) continue;
       }

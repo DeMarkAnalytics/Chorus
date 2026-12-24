@@ -1,0 +1,384 @@
+// Two callers at once on every status or lease claim. PGlite has one connection, so there the callers take turns;
+// on PostgreSQL (RESEARCH_DATABASE_URL) a row lock makes them overlap between reading and writing.
+import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ExternalChannelProvider } from "@/services/external-comms/provider";
+import { PrismaClient, type Prisma } from "../../generated/prisma/client";
+import { countLockWaits, createWorld, migrationSql, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+
+vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
+const state = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+
+const databaseUrl = process.env.RESEARCH_DATABASE_URL;
+const APP = `conditional-update-race-${process.pid}`;
+
+/** A database of its own: the Slack settings and the relay queue are shared by every workspace in a database. */
+async function startPostgres() {
+  const name = `conditional_update_${randomUUID().replaceAll("-", "")}`;
+  const admin = new pg.Client({ connectionString: databaseUrl });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${name}`);
+  const url = new URL(databaseUrl!);
+  url.pathname = `/${name}`;
+  const pool = new pg.Pool({ connectionString: url.href, max: 6, application_name: APP });
+  for (const { sql } of await migrationSql()) await pool.query(sql);
+  const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+  return { db, stop: async () => {
+    await db.$disconnect();
+    await pool.end();
+    await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
+    await admin.end();
+  } };
+}
+
+const backends = [
+  { name: "PGlite", start: startDatabase, overlaps: false },
+  ...(databaseUrl ? [{ name: "PostgreSQL", start: startPostgres, overlaps: true }] : []),
+];
+
+type Table = "QuestionRound" | "Proposal" | "DesignLink" | "DaemonSession" | "DaemonSessionTurn" | "ExternalAdminRelay" | "ExternalProviderConfig" | "Idea";
+const USAGE = { inputTokens: 10, outputTokens: 5, cacheCreationTokens: 0, cacheReadTokens: 0, model: null, source: "test" };
+const later = (ms: number) => new Date(Date.now() + ms);
+
+describe.each(backends)("conditional updates on $name", ({ start, overlaps }) => {
+  let db: PrismaClient;
+  let stop: () => Promise<void>;
+  let w: World;
+  let rival: Promise<unknown> | undefined;
+
+  beforeAll(async () => {
+    ({ db, stop } = await start());
+    state.db = db;
+    vi.stubEnv("REDIS_URL", "");
+    vi.stubEnv("REDIS_HOST", "");
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", Buffer.alloc(32, 7).toString("base64"));
+  }, 60_000);
+  afterAll(async () => { vi.unstubAllEnvs(); await stop?.(); });
+  beforeEach(async () => { rival = undefined; w = await createWorld(db); });
+  afterEach(async () => { vi.restoreAllMocks(); await rival; });
+
+  const waiters = (count: number) => vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(count), { timeout: 4_000, interval: 10 });
+
+  /** Runs the calls so that each has read the row before the first one writes it. They write in the given order. */
+  async function together<T>(table: Table, key: string, calls: (() => Promise<T>)[], column = "uuid"): Promise<PromiseSettledResult<T>[]> {
+    if (!overlaps) return Promise.allSettled(calls.map((call) => call()));
+    const started: Promise<T>[] = [];
+    let settled: Promise<PromiseSettledResult<T>[]> | undefined;
+    await db.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(`SELECT 1 AS locked FROM "${table}" WHERE "${column}" = $1 FOR UPDATE`, key);
+      for (const call of calls) {
+        started.push(call());
+        settled = Promise.allSettled(started);
+        await waiters(started.length);
+      }
+    }, { timeout: 15_000 });
+    return settled!;
+  }
+
+  /** Another caller's write. It commits only once the code under test waits for the same row. */
+  async function rivalWrites(write: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+    if (!overlaps) return void await write(db);
+    const written = Promise.withResolvers<void>();
+    rival = db.$transaction(async (tx) => {
+      await write(tx);
+      written.resolve();
+      await waiters(1);
+    }, { timeout: 15_000 });
+    await Promise.race([written.promise, rival]);
+  }
+
+  const fulfilled = (results: PromiseSettledResult<unknown>[]) => results.filter((r) => r.status === "fulfilled");
+  const errors = (results: PromiseSettledResult<unknown>[]) => results.flatMap((r) => r.status === "rejected" ? [r.reason] : []);
+  const values = <T,>(results: PromiseSettledResult<T>[]) => results.map((r) => { if (r.status === "rejected") throw r.reason; return r.value; });
+  const actions = async (targetUuid: string) =>
+    (await db.activity.findMany({ where: { targetUuid }, select: { action: true } })).map((a) => a.action);
+
+  it("closes a question round once", async () => {
+    const { resolveRound, withdrawRound } = await import("../question-round.service");
+    const { companyUuid, projectUuid, person } = w;
+    const task = await db.task.create({ data: { companyUuid, projectUuid, title: "Asks", createdByUuid: person.actorUuid } });
+    const actor = { type: "user", uuid: person.actorUuid };
+    const round = await db.questionRound.create({ data: {
+      companyUuid, targetType: "task", targetUuid: task.uuid, roundNumber: 1, status: "answered", createdByType: "user", createdByUuid: actor.uuid,
+    } });
+    const call = { companyUuid, roundUuid: round.uuid, actor };
+
+    const results = await together("QuestionRound", round.uuid, [() => resolveRound(call), () => withdrawRound(call)]);
+
+    expect(errors(results)).toMatchObject([{ code: "ROUND_CLOSED" }]);
+    expect((await db.questionRound.findUniqueOrThrow({ where: { uuid: round.uuid } })).status).toBe("resolved");
+    expect(await actions(task.uuid)).toEqual(["questions_resolved"]);
+  });
+
+  it("removes a design waiver once, and not after the proposal is submitted", async () => {
+    const { removeDesignWaiver } = await import("../design-plugins/design-gate.service");
+    const waived = async () => {
+      const uuid = await w.newProposal([], { status: "draft" });
+      await db.proposal.update({ where: { uuid }, data: { designWaivedAt: new Date(), designWaivedByUuid: w.person.actorUuid, designWaiverReason: "No UI" } });
+      return uuid;
+    };
+    const twice = await waived();
+    const undo = () => removeDesignWaiver(w.person, twice);
+    expect(errors(await together("Proposal", twice, [undo, undo]))).toMatchObject([{ status: 400 }]);
+    expect(await actions(twice)).toEqual(["design_waiver_removed"]);
+
+    const submitted = await waived();
+    await rivalWrites((tx) => tx.proposal.update({ where: { uuid: submitted }, data: { status: "pending" } }));
+    await expect(removeDesignWaiver(w.person, submitted)).rejects.toMatchObject({ status: 400 });
+    expect((await db.proposal.findUniqueOrThrow({ where: { uuid: submitted } })).designWaivedAt).not.toBeNull();
+  });
+
+  describe("design preview", () => {
+    const setup = async () => {
+      const { setOwnCredential } = await import("../design-plugins/credential.service");
+      const { openSession } = await import("../design-plugins/session.service");
+      const { getDesignProvider } = await import("../design-plugins/registry");
+      await setOwnCredential({ ...w.person, workspaceAdmin: true }, "fake", { token: "design-token", scope: "write" });
+      const { uuid } = await db.designLink.create({ data: {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, providerId: "fake", externalId: "abc", kind: "file", createdByUuid: w.person.actorUuid,
+      } });
+      return { uuid, provider: getDesignProvider("fake")!, open: () => openSession(w.person, uuid) };
+    };
+
+    it("creates one share", async () => {
+      const { uuid, provider, open } = await setup();
+      const openEmbed = vi.spyOn(provider, "openEmbed");
+      const results = values(await together("DesignLink", uuid, [open, open]));
+      expect(openEmbed).toHaveBeenCalledTimes(1);
+      expect(results).toContainEqual(expect.objectContaining({ embedAvailable: true }));
+    });
+
+    it("does not store a late share over a newer claim", async () => {
+      const { uuid, provider, open } = await setup();
+      const newer = { embedGrant: "newer", embedGrantClaimedAt: later(60_000) };
+      vi.spyOn(provider, "openEmbed").mockImplementationOnce(async () => {
+        await rivalWrites((tx) => tx.designLink.update({ where: { uuid }, data: newer }));
+        return { grant: "late", expiresAt: later(86_400_000) };
+      });
+      const closeEmbed = vi.spyOn(provider, "closeEmbed");
+      expect(await open()).toMatchObject({ embedPending: true });
+      expect(await db.designLink.findUniqueOrThrow({ where: { uuid } })).toMatchObject(newer);
+      expect(closeEmbed).toHaveBeenCalledWith(expect.anything(), expect.anything(), "late");
+    });
+  });
+
+  it.each(["task", "idea"] as const)("keeps the %s that moved to another agent while its old agent is deleted", async (kind) => {
+    const { deleteAgent } = await import("../agent.service");
+    const [old, next] = [await w.newAgent("Old", ["developer_agent"]), await w.newAgent("Next", ["developer_agent"])];
+    const base = {
+      companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Work", createdByUuid: w.person.actorUuid,
+      assigneeType: "agent", assigneeUuid: old.actorUuid,
+    };
+    const { uuid } = kind === "task"
+      ? await db.task.create({ data: { ...base, status: "assigned" } })
+      : await db.idea.create({ data: { ...base, status: "elaborating" } });
+    const change = { where: { uuid }, data: { assigneeUuid: next.actorUuid } };
+    await rivalWrites((tx) => kind === "task" ? tx.task.update(change) : tx.idea.update(change));
+
+    expect(await deleteAgent(w.person, old.actorUuid)).not.toBeNull();
+
+    const row = kind === "task" ? await db.task.findUniqueOrThrow({ where: { uuid } }) : await db.idea.findUniqueOrThrow({ where: { uuid } });
+    expect(row).toMatchObject({ assigneeUuid: next.actorUuid, status: kind === "task" ? "assigned" : "elaborating" });
+    expect(await actions(uuid)).toEqual([]);
+  });
+
+  describe("daemon sessions", () => {
+    let agentUuid: string;
+    let connectionUuid: string;
+    let auth: { type: "agent"; companyUuid: string; actorUuid: string };
+    beforeEach(async () => {
+      const agent = await w.newAgent("Worker", ["developer_agent"]);
+      agentUuid = agent.actorUuid;
+      auth = { type: "agent", companyUuid: w.companyUuid, actorUuid: agentUuid };
+      connectionUuid = await connect();
+    });
+    const connect = async () => (await db.daemonConnection.create({ data: {
+      companyUuid: w.companyUuid, agentUuid, clientType: "claude_code", status: "online", host: "box", cwd: "/repo", lastSeenAt: new Date(),
+    } })).uuid;
+    const newSession = async (over: Partial<Prisma.DaemonSessionUncheckedCreateInput> = {}) => (await db.daemonSession.create({ data: {
+      companyUuid: w.companyUuid, agentUuid, sessionId: randomUUID(), originConnectionUuid: connectionUuid, ...over,
+    } }));
+    const newTurn = async (sessionUuid: string, over: Partial<Prisma.DaemonSessionTurnUncheckedCreateInput> = {}) => (await db.daemonSessionTurn.create({ data: {
+      sessionUuid, seq: 1, trigger: "human_instruction", status: "pending", ...over,
+    } })).uuid;
+    const leased = () => newSession({ cliLeaseHolder: "cli", cliLeaseExpiresAt: later(60_000), originConnectionUuid: null });
+    const sessionRow = (uuid: string) => db.daemonSession.findUniqueOrThrow({ where: { uuid } });
+    const turnRow = (uuid: string) => db.daemonSessionTurn.findUniqueOrThrow({ where: { uuid } });
+
+    it("releases a CLI lease once, and a heartbeat behind the release is refused", async () => {
+      const { heartbeatCliSession, releaseCliSession, CliLeaseConflictError } = await import("../daemon-cli-session.service");
+      const release = (uuid: string) => () => releaseCliSession(auth, uuid, { leaseHolder: "cli", continuable: true });
+      const first = await leased();
+      expect(errors(await together<unknown>("DaemonSession", first.uuid, [release(first.uuid), release(first.uuid)]))).toEqual([expect.any(CliLeaseConflictError)]);
+
+      const second = await leased();
+      const heartbeat = () => heartbeatCliSession(auth, second.uuid, { leaseHolder: "cli" });
+      expect(errors(await together<unknown>("DaemonSession", second.uuid, [release(second.uuid), heartbeat]))).toEqual([expect.any(CliLeaseConflictError)]);
+      expect(await sessionRow(second.uuid)).toMatchObject({ cliLeaseHolder: null, cliLeaseExpiresAt: null });
+    });
+
+    it("binds a CLI session to one connection", async () => {
+      const { bindUnboundCliSessionsForConnection } = await import("../daemon-cli-session.service");
+      const session = await newSession({ originConnectionUuid: null, cliHost: "box", cliCwd: "/repo" });
+      const bind = () => bindUnboundCliSessionsForConnection(w.companyUuid, connectionUuid);
+      const bound = values(await together("DaemonSession", session.uuid, [bind, bind]));
+      expect(bound.toSorted()).toEqual([0, 1]);
+    });
+
+    it("clears an expired lease only if the CLI did not renew it", async () => {
+      const { expireCliLeaseAndDrain } = await import("../daemon-session.service");
+      const session = await newSession({ cliLeaseHolder: "cli", cliLeaseExpiresAt: later(-1_000) });
+      const renewed = later(60_000);
+      await rivalWrites((tx) => tx.daemonSession.update({ where: { uuid: session.uuid }, data: { cliLeaseExpiresAt: renewed } }));
+      expect(await expireCliLeaseAndDrain(w.companyUuid, session.uuid, "cli")).toBe(false);
+      expect(await sessionRow(session.uuid)).toMatchObject({ cliLeaseHolder: "cli", cliLeaseExpiresAt: renewed });
+    });
+
+    it("ends a turn once and adds its tokens once", async () => {
+      const { advanceTurn } = await import("../daemon-session.service");
+      const session = await newSession();
+      const turn = await newTurn(session.uuid, { status: "running" });
+      const end = () => advanceTurn(turn, "ended", { expectedStatus: "running", usage: USAGE });
+      const results = values(await together("DaemonSessionTurn", turn, [end, end]));
+      expect(results.map((r) => r.ok).toSorted()).toEqual([false, true]);
+      expect((await sessionRow(session.uuid)).totalInputTokens).toBe(10);
+    });
+
+    it.each([["with", USAGE], ["without", null]])("ends a CLI turn once %s token usage", async (_label, usage) => {
+      const { CLI_SESSION_TRIGGER, endCliTurn } = await import("../daemon-session.service");
+      const session = await newSession();
+      const turn = await newTurn(session.uuid, { status: "running", trigger: CLI_SESSION_TRIGGER });
+      const end = () => endCliTurn(session.uuid, new Date(), usage);
+      expect(values(await together("DaemonSessionTurn", turn, [end, end])).flat()).toHaveLength(1);
+      expect((await sessionRow(session.uuid)).totalInputTokens).toBe(usage ? 10 : 0);
+    });
+
+    it("does not retire a queued turn that has just started", async () => {
+      const { retireNotContinuableQueuedTurns } = await import("../daemon-session.service");
+      const session = await newSession({ continuable: false });
+      const turn = await newTurn(session.uuid);
+      await rivalWrites((tx) => tx.daemonSessionTurn.update({ where: { uuid: turn }, data: { status: "running" } }));
+      expect(await retireNotContinuableQueuedTurns(w.companyUuid, session.uuid)).toEqual([]);
+      expect(await turnRow(turn)).toMatchObject({ status: "running", interruptedReason: null });
+    });
+
+    it("delivers a queued turn once", async () => {
+      const { drainQueuedTurns } = await import("../daemon-session.service");
+      const { controlEventName, eventBus } = await import("@/lib/event-bus");
+      const delivered = vi.fn();
+      eventBus.on(controlEventName(connectionUuid), delivered);
+      const session = await newSession();
+      const turn = await newTurn(session.uuid);
+      const drain = () => drainQueuedTurns(w.companyUuid, session.uuid);
+      expect(values(await together("DaemonSessionTurn", turn, [drain, drain])).flat()).toEqual([turn]);
+      expect(delivered).toHaveBeenCalledTimes(1);
+      eventBus.off(controlEventName(connectionUuid), delivered);
+    });
+
+    it("keeps the first backend conversation reported for a turn", async () => {
+      const { advanceTurnForWake } = await import("../daemon-session.service");
+      const session = await newSession();
+      const turnUuid = await newTurn(session.uuid, { status: "running" });
+      const report = (backendSessionId: string) => () => advanceTurnForWake({
+        companyUuid: w.companyUuid, agentUuid, connectionUuid, sessionId: session.sessionId, turnUuid, status: "ended", backendSessionId,
+      });
+      const results = values(await together("DaemonSessionTurn", turnUuid, [report("first"), report("second")]));
+      expect(results).toMatchObject([{ ok: true }, { ok: false, reason: "backend_session_conflict" }]);
+      expect((await turnRow(turnUuid)).backendSessionId).toBe("first");
+    });
+  });
+
+  it("refuses the second of two saves of the same provider settings", async () => {
+    const { companyUuid, person } = w;
+    await db.externalProviderConfig.create({ data: { provider: "slack", companyUuid, values: {}, secrets: {}, updatedByUuid: person.actorUuid } });
+    const auth = { ...person, workspaceAdmin: true };
+    // Saves in one process already take turns, so each call gets its own copy of the module, like two servers.
+    const save = async (fields: Record<string, unknown>) => {
+      vi.resetModules();
+      const { updateProviderConfig } = await import("../external-comms/config/service");
+      return () => updateProviderConfig(auth, "slack", { fields });
+    };
+    const saves = [await save({ watchdogErrorStorm: 7 }), await save({ watchdogShortSessionLimit: 8 })];
+    // One connection cannot make both read before either writes, so there the second save simply follows.
+    const results = await together("ExternalProviderConfig", "slack", saves, "provider");
+    if (overlaps) expect(errors(results)).toMatchObject([{ status: 409 }]);
+    expect(fulfilled(results).length).toBeGreaterThan(0);
+    expect((await db.externalProviderConfig.findUniqueOrThrow({ where: { provider: "slack" } })).values).toMatchObject({ watchdogErrorStorm: 7 });
+    await db.externalProviderConfig.delete({ where: { provider: "slack" } });
+  });
+
+  describe("Slack relay to an admin", () => {
+    let uuid: string;
+    let provider: ExternalChannelProvider;
+    const send = vi.fn();
+    const other = later(600_000);
+    const takeOver = () => rivalWrites((tx) => tx.externalAdminRelay.update({ where: { uuid }, data: { nextAttemptAt: other } }));
+    const drain = async () => (await import("../external-comms/admin-relay")).drainAdminRelays(provider, () => true);
+    const relay = () => db.externalAdminRelay.findUniqueOrThrow({ where: { uuid } });
+
+    beforeEach(async () => {
+      const { companyUuid, projectUuid, person } = w;
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", companyUuid);
+      vi.stubEnv("NEXTAUTH_URL", "https://chorus.example.test");
+      await db.user.update({ where: { uuid: person.actorUuid }, data: { workspaceAdmin: true } });
+      await db.externalUserIdentity.create({ data: { provider: "slack", companyUuid, userUuid: person.actorUuid, externalUser: "UADMIN" } });
+      const agent = await w.newAgent("Bob", ["developer_agent"]);
+      const task = await db.task.create({ data: { companyUuid, projectUuid, title: "Relay", createdByUuid: person.actorUuid } });
+      const comment = await db.comment.create({ data: {
+        companyUuid, targetType: "task", targetUuid: task.uuid, content: "Please look", authorType: "agent", authorUuid: agent.actorUuid,
+      } });
+      ({ uuid } = await db.externalAdminRelay.create({ data: {
+        provider: "slack", companyUuid, commentUuid: comment.uuid, agentUuid: agent.actorUuid, entityType: "task", entityUuid: task.uuid,
+        userUuid: person.actorUuid, externalUser: "UADMIN", legacyAlias: false,
+      } }));
+      send.mockReset().mockResolvedValue({ channel: "D1", ts: "1.1" });
+      provider = {
+        id: "slack", send, read: async () => ({ messages: [] }), openDirectMessage: async () => "D1",
+        permalink: async () => "https://slack.example.test/p1", userDisplayName: async () => "Admin", subscribe: async () => {},
+        onInbound: () => () => {}, health: () => ({ connected: true }),
+      } as unknown as ExternalChannelProvider;
+    });
+    afterEach(async () => { await db.externalAdminRelay.deleteMany(); });
+
+    it("sends a message once", async () => {
+      values(await together("ExternalAdminRelay", uuid, [drain, drain]));
+      expect(send).toHaveBeenCalledTimes(1);
+      expect((await relay()).nextAttemptAt).toBeNull();
+    });
+
+    it("does not send after another worker took the job", async () => {
+      provider.openDirectMessage = async () => { await takeOver(); return "D1"; };
+      await drain();
+      expect(send).not.toHaveBeenCalled();
+      expect(await relay()).toMatchObject({ nextAttemptAt: other, attemptedAt: null });
+    });
+
+    it("leaves the job to the worker that took it during the send", async () => {
+      send.mockImplementationOnce(async () => { await takeOver(); return { channel: "D1", ts: "1.1" }; });
+      await drain();
+      expect((await relay()).nextAttemptAt).toEqual(other);
+      expect(await db.externalPost.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
+    });
+
+    it("does not reset a job for a deleted thread after another worker took it", async () => {
+      const { ExternalThreadUnavailable } = await import("../external-comms/provider");
+      await db.externalAdminRelay.update({ where: { uuid }, data: { channel: "D1", thread: "0.9" } });
+      send.mockImplementationOnce(async () => { await takeOver(); throw new ExternalThreadUnavailable("D1", "0.9"); });
+      await drain();
+      expect(await relay()).toMatchObject({ nextAttemptAt: other, thread: "0.9", attemptedAt: expect.any(Date) });
+    });
+  });
+
+  it("moves an idea to one project", async () => {
+    const { moveIdea } = await import("../idea.service");
+    const ideaUuid = await w.newIdea();
+    const [a, b] = [await w.newProject("A"), await w.newProject("B")];
+    const move = (to: string) => () => moveIdea(w.companyUuid, ideaUuid, to, w.person.actorUuid);
+    const results = await together("Idea", ideaUuid, [move(a), move(b)]);
+    expect(errors(results)).toMatchObject([{ status: 409 }]);
+    expect((await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).projectUuid).toBe(a);
+  });
+});
