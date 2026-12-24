@@ -63,21 +63,6 @@ const dashboard = {
       ],
     },
   ],
-  accounts: [
-    {
-      account: "Bob:daemon",
-      aliased: false,
-      credentialKeys: ["Bob:daemon"],
-      agents: [{ uuid: "agent-1", name: "Bob" }],
-      windows: [
-        {
-          window: "five_hour", credentialKey: "Bob:daemon", usedPercent: 18, resetsAt: "2026-12-03T15:00:00.000Z",
-          status: "allowed", observedAt: "2026-12-03T11:50:00.000Z", stale: false,
-        },
-        { window: "seven_day", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
-      ],
-    },
-  ],
 };
 
 const get = () => GET(new NextRequest(new URL("/api/agents/dashboard", "http://localhost:3000")), emptyCtx);

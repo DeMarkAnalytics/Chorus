@@ -12,13 +12,9 @@ import { agentLimitState, type AgentLimitState } from "@/lib/plan-limit-state";
 import type { AuthContext } from "@/types/auth";
 import { emptyAgentTokens, getAgentTokenUsage, type AgentTokens } from "@/services/agent-token-usage.service";
 import {
-  ACCOUNT_ALIASES_ENV,
-  buildAccounts,
   buildPlanLimits,
   latestPlanLimitSamples,
-  parseAccountAliases,
   recentClientTypes,
-  type PlanLimitAccount,
   type PlanLimitEntry,
   type PlanLimitSampleRow,
 } from "@/services/plan-limit.service";
@@ -68,7 +64,6 @@ export interface DashboardAgent {
 export interface AgentDashboard {
   generatedAt: string;
   agents: DashboardAgent[];
-  accounts: PlanLimitAccount[];
 }
 
 const HISTORY_MIGRATION_PATTERN = "%_add_agent_session_interval";
@@ -111,7 +106,7 @@ export async function getAgentDashboard(
     select: { uuid: true, name: true, builtInKind: true, capabilitySnapshot: true, owner: { select: { uuid: true, name: true } } },
     orderBy: { name: "asc" },
   });
-  if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [], accounts: [] };
+  if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [] };
   const agentUuids = agents.map((a) => a.uuid);
   const windowStart = new Date(now.getTime() - BUSY_WINDOWS_MS["7d"]);
 
@@ -271,7 +266,6 @@ export async function getAgentDashboard(
   return {
     generatedAt: now.toISOString(),
     agents: dashboardAgents,
-    accounts: buildAccounts(dashboardAgents, parseAccountAliases(process.env[ACCOUNT_ALIASES_ENV])),
   };
 }
 

@@ -106,7 +106,7 @@ export function IdeaTracker({ projectUuid, projectName, currentUserUuid, initial
   );
 
   const basePath = `/projects/${projectUuid}/dashboard`;
-  const { selectedId: selectedIdeaUuid, openPanel, closePanel } = usePanelUrl(basePath, initialSelectedIdeaUuid);
+  const { selectedId: selectedIdeaUuid, selectedTab, openPanel, closePanel } = usePanelUrl(basePath, initialSelectedIdeaUuid);
 
   // One segmented control, three peer options. Beige-fill style, unified across
   // all three (no second control, no layout jump when switching to Stats).
@@ -181,6 +181,7 @@ export function IdeaTracker({ projectUuid, projectName, currentUserUuid, initial
       {selectedIdeaUuid && (
         <IdeaDetailPanel
           ideaUuid={selectedIdeaUuid}
+          urlTab={selectedTab}
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           onClose={closePanel}

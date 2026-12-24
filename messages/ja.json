@@ -491,6 +491,7 @@
     "backToSettings": "設定に戻る",
     "tabsLabel": "エージェントページのセクション",
     "capabilities": "機能",
+    "sessions": "セッション",
     "limits": "セッション制限",
     "asOf": "{time} 時点"
   },
@@ -500,7 +501,6 @@
     "owner": "所有者",
     "status": "ステータス",
     "activeSessions": "アクティブセッション",
-    "checkins": "セッションのチェックイン",
     "heartbeat": "最終ハートビート",
     "heartbeatHint": "デーモン接続またはセッションの最新ハートビート",
     "busy24h": "稼働率（24時間）",
@@ -524,9 +524,6 @@
     "sortBy": "並べ替え",
     "sortAscending": "昇順に並べ替え",
     "sortDescending": "降順に並べ替え",
-    "tabsLabel": "エージェントダッシュボードのセクション",
-    "presenceTab": "在席状況",
-    "usageTab": "使用量",
     "usageTitle": "トークン使用量とプラン上限",
     "tokens24h": "トークン（24時間）",
     "tokens7d": "トークン（7日間）",
@@ -540,8 +537,6 @@
     "noTokenData": "過去 7 日間に報告されたトークン使用量はありません",
     "model": "モデル",
     "unknownModel": "不明なモデル",
-    "showModels": "{name} のモデルを表示",
-    "hideModels": "{name} のモデルを隠す",
     "planLimits": "プラン上限",
     "window5h": "5時間",
     "windowWeekly": "週間",
@@ -567,13 +562,9 @@
     "uncounted": {
       "unreportedSessions": "Chorus に報告しないセッション",
       "handStartedCodex": "手動で開始した Codex セッション",
-      "handStartedClaude": "手動で開始した Claude セッション（まだどのエージェントも報告していません）"
+      "handStartedClaude": "手動で開始した Claude セッション（まだ報告なし）"
     },
-    "listSeparator": "、",
-    "accountsTitle": "アカウント",
-    "account": "アカウント",
-    "accountAgents": "エージェント",
-    "noAccounts": "報告されたプラン上限アカウントはありません。"
+    "listSeparator": "、"
   },
   "nav": {
     "agents": "エージェント",
@@ -1249,12 +1240,19 @@
     "deleteFailed": "文書の削除に失敗しました。",
     "deleteFailedNotFound": "この文書はすでに存在しません。"
   },
+  "unsentText": {
+    "title": "送信せずに移動しますか？",
+    "description": "未送信のテキストがあります。このリンクを開くと、テキストは失われます。",
+    "stay": "このページに残る",
+    "openLink": "リンクを開く"
+  },
   "references": {
     "citationLoading": "エビデンスを読み込み中…",
     "citationMissing": "エビデンスが見つかりません",
     "citationError": "エビデンスを読み込めませんでした。ホバーまたはフォーカスで再試行します。",
     "citationRefreshError": "エビデンスを更新できませんでした。前回読み込んだ詳細を表示しています。",
     "citationOpen": "新しいタブでエビデンスを開く",
+    "citationOpenHere": "エビデンスを開く",
     "citationUnsafe": "このエビデンスのURLは開けません。",
     "title": "参考資料",
     "empty": "公式ドキュメント・参考実装・課題スレッドをリンクして、根拠を示しましょう。",

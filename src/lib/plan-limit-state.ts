@@ -48,6 +48,8 @@ export function limitSourceFor(stored: "builtin" | "default" | "override"): Limi
 export interface WindowLimitState {
   window: PlanLimitWindow;
   usedPercent: number | null;
+  /** From the reading behind usedPercent; null without one. */
+  resetsAt: string | null;
   slow: number;
   stop: number;
   state: LimitState;
@@ -101,11 +103,12 @@ export function windowLimitState(
   }
   const pick = worstFresh ?? newestStale;
   if (!pick) {
-    return { ...base, usedPercent: null, state: "ok", observedAt: null, stale: true, staleReason: "no_reading" };
+    return { ...base, usedPercent: null, resetsAt: null, state: "ok", observedAt: null, stale: true, staleReason: "no_reading" };
   }
   return {
     ...base,
     usedPercent: pick.usedPercent,
+    resetsAt: pick.resetsAt,
     state: worstFresh ? limitStateFor(pick.usedPercent, slow, stop) : "ok",
     observedAt: pick.observedAt,
     stale: !worstFresh,

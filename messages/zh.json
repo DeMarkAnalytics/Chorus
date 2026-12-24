@@ -491,6 +491,7 @@
     "backToSettings": "返回设置",
     "tabsLabel": "智能体页面分区",
     "capabilities": "能力",
+    "sessions": "会话",
     "limits": "会话限制",
     "asOf": "截至 {time}"
   },
@@ -500,7 +501,6 @@
     "owner": "所有者",
     "status": "状态",
     "activeSessions": "活跃会话",
-    "checkins": "会话签到",
     "heartbeat": "最近心跳",
     "heartbeatHint": "守护进程连接或会话的最近一次心跳",
     "busy24h": "忙碌占比（24 小时）",
@@ -524,9 +524,6 @@
     "sortBy": "排序方式",
     "sortAscending": "升序排列",
     "sortDescending": "降序排列",
-    "tabsLabel": "智能体仪表板分区",
-    "presenceTab": "在线状态",
-    "usageTab": "用量",
     "usageTitle": "令牌用量与套餐限额",
     "tokens24h": "令牌（24 小时）",
     "tokens7d": "令牌（7 天）",
@@ -540,8 +537,6 @@
     "noTokenData": "过去 7 天未上报令牌用量",
     "model": "模型",
     "unknownModel": "未知模型",
-    "showModels": "显示 {name} 的模型",
-    "hideModels": "隐藏 {name} 的模型",
     "planLimits": "套餐限额",
     "window5h": "5 小时",
     "windowWeekly": "每周",
@@ -567,13 +562,9 @@
     "uncounted": {
       "unreportedSessions": "从不向 Chorus 上报的会话",
       "handStartedCodex": "手动启动的 Codex 会话",
-      "handStartedClaude": "手动启动的 Claude 会话（尚无智能体上报）"
+      "handStartedClaude": "手动启动的 Claude 会话（尚无上报）"
     },
-    "listSeparator": "、",
-    "accountsTitle": "账户",
-    "account": "账户",
-    "accountAgents": "智能体",
-    "noAccounts": "尚未上报任何套餐限额账户。"
+    "listSeparator": "、"
   },
   "nav": {
     "agents": "智能体",
@@ -1249,12 +1240,19 @@
     "deleteFailed": "删除文档失败。",
     "deleteFailedNotFound": "该文档已不存在。"
   },
+  "unsentText": {
+    "title": "不发送就离开？",
+    "description": "您有尚未发送的文字。如果打开此链接，这些文字将会丢失。",
+    "stay": "留在此页",
+    "openLink": "打开链接"
+  },
   "references": {
     "citationLoading": "正在加载证据…",
     "citationMissing": "证据不存在",
     "citationError": "无法加载证据。悬停或聚焦以重试。",
     "citationRefreshError": "无法刷新证据，当前显示上次加载的详情。",
     "citationOpen": "在新标签页打开证据",
+    "citationOpenHere": "打开证据",
     "citationUnsafe": "无法打开此证据链接。",
     "title": "参考资料",
     "empty": "链接官方文档、参考实现或 issue 讨论，为它提供佐证。",

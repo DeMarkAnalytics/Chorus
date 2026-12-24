@@ -44,6 +44,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useUnsentText } from "@/contexts/unsent-text-context";
 import {
   Select,
   SelectContent,
@@ -186,6 +187,7 @@ function ComposeField({
   // `controllableExecution` is absent — a real row always wins.
   stuckTurnTarget?: InterruptTarget | null;
 }) {
+  useUnsentText(value);
   const empty = value.trim().length === 0;
   // The Send control is inert only when hard-disabled, mid-flight, or empty. There is
   // no client-side char cap UI — the server cap stays authoritative and a rejected
