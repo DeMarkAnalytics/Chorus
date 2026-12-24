@@ -203,22 +203,30 @@ describe("the idea opened from a proposal: Includes UI", () => {
   });
 
   // The Source Ideas buttons stay reachable by keyboard while the panel is open.
-  it("keeps an answer that is still being saved off the next idea that is opened", async () => {
+  // The next idea is tried unmarked (the same props as the first one had) and with an answer of its own.
+  it.each([
+    ["refused", "unmarked", { success: false, error: "" }, { includesUi: null, includesUiSetByType: null }, text.unset],
+    ["refused", "marked No", { success: false, error: "" }, { includesUi: false, includesUiSetByType: "agent" }, text.no],
+    ["saved", "unmarked", { success: true }, { includesUi: null, includesUiSetByType: null }, text.unset],
+    ["saved", "marked No", { success: true }, { includesUi: false, includesUiSetByType: "agent" }, text.no],
+  ] as const)("keeps an answer that is still being saved off the next idea that is opened (%s, next idea %s)", async (outcome, _next, result, nextMark, shown) => {
     let release!: (value: unknown) => void;
     mocks.updateIdea.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
-    await openIdea({ ideas: [idea(), idea({ uuid: OTHER_IDEA, title: "Audit log" })] });
+    await openIdea({ ideas: [idea(), idea({ uuid: OTHER_IDEA, title: "Audit log", ...nextMark })] });
     fireEvent.click(card().getByRole("radio", { name: text.yes }));
     await waitFor(() => expect(selected()).toEqual([text.yes]));
 
     fireEvent.click(screen.getByRole("button", { name: "Audit log" }));
     await screen.findByRole("heading", { name: "Audit log" });
-    expect(selected()).toEqual([text.unset]);
+    expect(selected()).toEqual([shown]);
     expect((card().getByRole("radio", { name: text.yes }) as HTMLButtonElement).disabled).toBe(false);
 
-    // The first idea's save is refused after the switch: the other idea keeps its own answer.
-    release({ success: false, error: "" });
-    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
-    expect(selected()).toEqual([text.unset]);
+    // The first idea's save ends after the switch. The open idea keeps its own answer, and the page still hears of it.
+    release(result);
+    if (outcome === "refused") await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
+    else await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    expect(selected()).toEqual([shown]);
+    expect(card().queryByText(text.setBy.person)).toBeNull();
 
     fireEvent.click(card().getByRole("radio", { name: text.yes }));
     await waitFor(() => expect(mocks.updateIdea).toHaveBeenLastCalledWith({ ideaUuid: OTHER_IDEA, projectUuid: PROJECT, includesUi: true }));

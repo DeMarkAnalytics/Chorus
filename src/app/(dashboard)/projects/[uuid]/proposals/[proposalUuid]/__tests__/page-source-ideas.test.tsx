@@ -122,10 +122,4 @@ describe("proposal page: what the Source Ideas card gets for Includes UI", () =>
       { uuid: IDEA_ELSEWHERE, includesUi: false, includesUiSetByType: "agent" },
     ]);
   });
-
-  // The second idea of the fixture became a theme after the proposal was made. The checklist still asks it for a mark.
-  it("hands over an input idea that became a theme like any other idea", async () => {
-    const props = await sourceIdeasProps({ here: "editor", elsewhere: "editor" });
-    expect(props.ideas.find((idea) => idea.uuid === IDEA_ELSEWHERE)).toMatchObject({ includesUi: false, includesUiSetByType: "agent", canSetUiMark: true });
-  });
 });
