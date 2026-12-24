@@ -1658,9 +1658,12 @@
       "research_requested": "리서치",
       "elaboration_requested": "구체화가 요청됨",
       "elaboration_answered": "구체화에 답변함",
+      "questions_requested": "질문이 요청됨",
+      "questions_answered": "질문에 답변함",
       "mentioned": "회원님이 멘션되었습니다",
       "agent_checkin": "에이전트가 성공적으로 연결됨",
       "report_created": "새 리포트",
+      "approval_requested": "결정 요청",
       "pending_digest": "일일 대기 항목 요약"
     },
     "preferences": {

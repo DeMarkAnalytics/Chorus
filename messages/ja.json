@@ -1658,9 +1658,12 @@
       "research_requested": "リサーチ",
       "elaboration_requested": "要件詳細化が依頼されました",
       "elaboration_answered": "要件詳細化に回答がありました",
+      "questions_requested": "質問が届きました",
+      "questions_answered": "質問に回答がありました",
       "mentioned": "あなたがメンションされました",
       "agent_checkin": "エージェントが正常に接続しました",
       "report_created": "新しいレポート",
+      "approval_requested": "判断の依頼",
       "pending_digest": "毎日の保留中ダイジェスト"
     },
     "preferences": {

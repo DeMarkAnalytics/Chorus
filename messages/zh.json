@@ -1658,9 +1658,12 @@
       "research_requested": "调研",
       "elaboration_requested": "需求澄清已请求",
       "elaboration_answered": "需求澄清已回答",
+      "questions_requested": "收到提问",
+      "questions_answered": "问题已回答",
       "mentioned": "你被提及了",
       "agent_checkin": "Agent 已成功连接",
       "report_created": "新报告",
+      "approval_requested": "请求你做出决定",
       "pending_digest": "每日待处理摘要"
     },
     "preferences": {

@@ -13,6 +13,7 @@
 // resolution, the notification-turn chokepoint with session-origin pinning,
 // daemon prompt rendering) is the existing wake pipeline, deliberately NOT
 // abstracted here. Registration surfaces stay explicit per stage:
+// notification-types.ts (the type table and AGENT_ONLY_NOTIFICATION_TYPES),
 // notification-listener.ts, notification-turn.ts, daemon-session.service.ts
 // TURN_TRIGGERS, cli/event-router.mjs and cli/prompts.mjs each declare the new
 // literal — the spec's parity scenarios are the drift guard, not a magic
