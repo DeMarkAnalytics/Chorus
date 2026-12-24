@@ -380,6 +380,76 @@ if (phase === "login") {
     await q('UPDATE "Idea" SET "isContainer"=false WHERE uuid=$1', [seed.ideaUuid]);
     await resetMark(seed.ideaUuid);
   }
+} else if (phase === "lock") {
+  // After a save the card must stay locked until the page's reload has landed ("No design needed" appears with it).
+  for (const run of [1, 2, 3]) {
+    await resetMark(seed.ideaUuid);
+    await q('UPDATE "Proposal" SET "designWaivedAt"=NULL, "designWaivedByUuid"=NULL, "designWaiverReason"=NULL WHERE uuid=$1', [seed.proposalUuid]);
+    const { ctx, page, errors } = await open("light");
+    await openProposal(page);
+    await openIdea(page, seed.ideaTitle);
+    await card(page).waitFor();
+    await page.evaluate(() => {
+      window.__samples = [];
+      const t0 = performance.now();
+      const sample = () => {
+        const el = document.querySelector('[data-testid="includes-ui-card"]');
+        const radio = (name) => el && [...el.querySelectorAll('[role=radio]')].find((b) => b.textContent.trim() === name);
+        const reloaded = [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "No design needed");
+        window.__samples.push({ t: Math.round(performance.now() - t0), locked: radio("No")?.disabled ?? null, yes: radio("Yes")?.getAttribute("aria-checked"), reloaded });
+        if (performance.now() - t0 < 8000) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await card(page).getByRole("radio", { name: "Yes" }).click();
+    await page.getByRole("button", { name: "No design needed" }).waitFor({ state: "attached", timeout: 20000 });
+    await page.waitForTimeout(600);
+    const samples = await page.evaluate(() => window.__samples);
+    const changes = samples.filter((s, i) => i === 0 || ["locked", "yes", "reloaded"].some((k) => s[k] !== samples[i - 1][k]));
+    const firstLocked = samples.findIndex((s) => s.locked === true);
+    const unlocked = samples.find((s, i) => firstLocked >= 0 && i > firstLocked && s.locked === false);
+    log(`run ${run}: changes ${JSON.stringify(changes)}`);
+    log(`  locked at all: ${firstLocked >= 0} | reload had landed when the card unlocked: ${unlocked ? unlocked.reloaded : "never unlocked"} | frames unlocked before the reload: ${samples.filter((s, i) => firstLocked >= 0 && i > firstLocked && s.locked === false && !s.reloaded).length} | console errors: ${JSON.stringify(errors)}`);
+    await ctx.close();
+  }
+} else if (phase === "reopen") {
+  // The lock is the page's: a panel closed and opened again while the save or the page's reload is under way stays locked.
+  for (const stage of ["save", "reload"]) {
+    await resetMark(seed.ideaUuid);
+    await q('UPDATE "Proposal" SET "designWaivedAt"=NULL, "designWaivedByUuid"=NULL, "designWaiverReason"=NULL WHERE uuid=$1', [seed.proposalUuid]);
+    const { ctx, page, errors } = await open("light");
+    await openProposal(page);
+    await openIdea(page, seed.ideaTitle);
+    await card(page).waitFor();
+    const isSave = (request) => request.method() === "POST" && (request.postData() ?? "").includes('"includesUi"');
+    let saves = 0, held = 0, armed = false;
+    page.on("request", (request) => { if (isSave(request)) saves += 1; });
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      const slow = armed && (stage === "save" ? isSave(request) : request.method() === "GET" && request.headers()["rsc"] === "1");
+      if (slow) { held += 1; await new Promise((resolve) => setTimeout(resolve, 2500)); }
+      await route.continue();
+    });
+    armed = true;
+    const saved = page.waitForResponse((response) => isSave(response.request()));
+    await card(page).getByRole("radio", { name: "Yes" }).click();
+    if (stage === "reload") await saved;
+    await page.mouse.click(40, 500); // the backdrop, left of the panel
+    await card(page).waitFor({ state: "detached" });
+    await openIdea(page, seed.ideaTitle);
+    await card(page).waitFor();
+    const no = card(page).getByRole("radio", { name: "No", exact: true });
+    const reopened = { locked: await no.isDisabled(), shown: await card(page).locator('[role=radio][aria-checked=true]').textContent(), reloaded: await page.getByRole("button", { name: "No design needed" }).count() };
+    await no.click({ force: true }).catch(() => {});
+    await page.getByRole("button", { name: "No design needed" }).waitFor({ state: "attached", timeout: 20000 });
+    await page.waitForFunction(() => { const el = document.querySelector('[data-testid="includes-ui-card"]'); return el && [...el.querySelectorAll("[role=radio]")].every((b) => !b.disabled); });
+    await page.waitForTimeout(800);
+    const settled = { locked: await no.isDisabled(), shown: await card(page).locator('[role=radio][aria-checked=true]').textContent() };
+    const stored = await mark(seed.ideaUuid);
+    log(`${stage}: requests held back ${held} | on reopening ${JSON.stringify(reopened)} | settled ${JSON.stringify(settled)} | saves sent ${saves} | stored ${stored.includesUi}/${stored.includesUiSetByType} | console errors: ${JSON.stringify(errors)}`);
+    if (!reopened.locked || settled.locked || settled.shown.trim() !== "Yes" || saves !== 1 || stored.includesUi !== true) { log("  FAILED"); process.exitCode = 1; }
+    await ctx.close();
+  }
 }
 await db.end();
 await browser.close();

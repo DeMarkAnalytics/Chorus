@@ -1,0 +1,6 @@
+run 1: changes [{"t":1,"locked":false,"yes":"false","reloaded":false},{"t":55,"locked":true,"yes":"true","reloaded":false},{"t":124,"locked":false,"yes":"true","reloaded":true}]
+  locked at all: true | reload had landed when the card unlocked: true | frames unlocked before the reload: 0 | console errors: []
+run 2: changes [{"t":1,"locked":false,"yes":"false","reloaded":false},{"t":41,"locked":true,"yes":"true","reloaded":false},{"t":93,"locked":false,"yes":"true","reloaded":true}]
+  locked at all: true | reload had landed when the card unlocked: true | frames unlocked before the reload: 0 | console errors: []
+run 3: changes [{"t":1,"locked":false,"yes":"false","reloaded":false},{"t":45,"locked":true,"yes":"true","reloaded":false},{"t":158,"locked":false,"yes":"true","reloaded":true}]
+  locked at all: true | reload had landed when the card unlocked: true | frames unlocked before the reload: 0 | console errors: []

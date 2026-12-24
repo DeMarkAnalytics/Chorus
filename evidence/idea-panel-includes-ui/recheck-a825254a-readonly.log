@@ -1,0 +1,14 @@
+light yes-person: radios=0 text=["Includes UI","Yes","Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No.","Set by a person."]
+  edit/move/delete buttons in panel footer: 1
+  console errors: []
+light unset: radios=0 text=["Includes UI","Not set","Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No."]
+  edit/move/delete buttons in panel footer: 1
+  badge: {"backgroundColor":"rgb(255, 251, 235)","color":"rgb(180, 83, 9)","borderTopColor":"rgb(253, 230, 138)"}
+  console errors: []
+dark yes-person: radios=0 text=["Includes UI","Yes","Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No.","Set by a person."]
+  edit/move/delete buttons in panel footer: 1
+  console errors: []
+dark unset: radios=0 text=["Includes UI","Not set","Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No."]
+  edit/move/delete buttons in panel footer: 1
+  badge: {"backgroundColor":"rgb(46, 35, 16)","color":"rgb(242, 194, 107)","borderTopColor":"rgb(74, 58, 20)"}
+  console errors: []
