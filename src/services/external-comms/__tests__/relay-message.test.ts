@@ -55,6 +55,17 @@ describe("user notices", () => {
     expect(noticeReplyFeedback()).toBe("A reply here doesn't answer a request. Answer on the Pending page in Chorus.");
   });
 
+  it.each([
+    ["https://evil.test/a.b?c=1", "https:\u200b//evil.\u200btest/a.\u200bb?c=1"],
+    ["www.evil.test and a@evil.test", "www.\u200bevil.\u200btest and a@evil.\u200btest"],
+    ["http://evil", "http:\u200b//evil"],
+    ["Merge? Yes. Now: go.", "Merge? Yes. Now: go."],
+  ])("keeps Slack from linking %s", (text, shown) => {
+    expect(approvalRequestMessage(text, target, text)).toContain("*" + shown + "* needs");
+    expect(approvalRequestMessage("Bob", target, text)).toContain("> " + shown + "\n");
+    expect(pendingSummaryMessage([{ question: text, agentName: text, age: "now" }], 0)).toContain("• " + shown + " (" + shown + ", now)");
+  });
+
   it("writes a summary of one request, without a name or other items", () => {
     vi.stubEnv("NEXTAUTH_URL", "https://chorus.test");
     expect(pendingSummaryMessage([{ question: "<!here>?", age: "1 day ago" }], 0)).toBe(

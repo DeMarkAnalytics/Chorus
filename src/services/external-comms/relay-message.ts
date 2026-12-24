@@ -25,6 +25,9 @@ function chorusUrl(path: string | undefined): string | undefined {
 const oneLine = (text: string) => escape(text.replace(/\s+/g, " ").trim());
 const link = (url: string | undefined, label: string) => url ? "<" + escape(url) + "|" + label + ">" : label;
 
+/** Agent text on one line. The zero-width spaces stop Slack from turning web addresses into links. */
+const withoutLinks = (text: string) => oneLine(text).replace(/\.(?=[\p{L}\p{N}])|:(?=\/\/)/gu, "$&\u200b");
+
 interface MessageTarget { type: string; uuid: string; projectUuid: string; title: string }
 
 function entityLink({ type, uuid, projectUuid, title }: MessageTarget): string {
@@ -45,10 +48,9 @@ export function relayMessage(
     + body + "\n\n_Reply in this thread to answer " + name + "._";
 }
 
-/** Agents write the question, so it is only escaped: converting its Markdown could hide a link behind a label. */
 export function approvalRequestMessage(agentName: string, target: MessageTarget, question: string): string {
-  return "*" + oneLine(agentName) + "* needs a decision on " + target.type + " " + entityLink(target) + ":\n\n> "
-    + oneLine(question) + "\n\n" + pendingLink("Answer on the Pending page");
+  return "*" + withoutLinks(agentName) + "* needs a decision on " + target.type + " " + entityLink(target) + ":\n\n> "
+    + withoutLinks(question) + "\n\n" + pendingLink("Answer on the Pending page");
 }
 
 const SUMMARY_LIMIT = 10;
@@ -62,7 +64,7 @@ export function pendingSummaryMessage(
   return [
     "*" + count + (count === 1 ? " approval request is" : " approval requests are") + " waiting for your answer*",
     ...requests.slice(0, SUMMARY_LIMIT).map(({ question, agentName, age }) =>
-      "• " + oneLine(question) + " (" + (agentName ? oneLine(agentName) + ", " : "") + age + ")"),
+      "• " + withoutLinks(question) + " (" + (agentName ? withoutLinks(agentName) + ", " : "") + age + ")"),
     ...(more > 0 ? ["and " + more + " more"] : []),
     ...(otherItems > 0 ? ["Also waiting: " + otherItems + " other " + (otherItems === 1 ? "item" : "items")] : []),
     "",

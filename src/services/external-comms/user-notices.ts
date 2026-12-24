@@ -1,6 +1,6 @@
 // Sends the messages that user-notices-enqueue.ts queued.
 
-import type { ApprovalRequest, ExternalUserNotice } from "@/generated/prisma/client";
+import { Prisma, type ApprovalRequest, type ExternalUserNotice } from "@/generated/prisma/client";
 import { localDate } from "@/lib/digest-time";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -20,7 +20,16 @@ const log = logger.child({ module: "external-user-notices" });
 const LEASE_MS = 120_000;
 const SEND_BUDGET_MS = 15_000;
 const RETRY_DELAY_MS = 15_000;
+const MAX_RETRY_DELAY_MS = 5 * 60_000;
 const BATCH = 10;
+
+type Lease = { uuid: string; nextAttemptAt: Date };
+
+/** A single statement, unlike `updateMany`, so it cannot requeue a notice that a reply records at the same time. */
+function updateLeased({ uuid, nextAttemptAt }: Lease, set: Prisma.Sql) {
+  return prisma.$executeRaw`UPDATE "ExternalUserNotice" SET ${set} WHERE "uuid" = ${uuid} AND "nextAttemptAt" = ${nextAttemptAt}`;
+}
+const finish = (lease: Lease) => updateLeased(lease, Prisma.sql`"nextAttemptAt" = NULL`);
 
 type NoticeMessage = { externalUser: string } & Pick<SendRequest, "text" | "displayName" | "iconUrl" | "iconEmoji">;
 
@@ -63,7 +72,7 @@ async function composeNotice(notice: ExternalUserNotice, request: ApprovalReques
 }
 
 async function deliverNotice(
-  provider: ExternalChannelProvider, notice: ExternalUserNotice, lease: { uuid: string; nextAttemptAt: Date }, current: () => boolean,
+  provider: ExternalChannelProvider, notice: ExternalUserNotice, lease: Lease, current: () => boolean,
 ) {
   const { uuid, companyUuid, attemptedAt } = notice;
   const request = notice.kind === "approval_request"
@@ -78,7 +87,7 @@ async function deliverNotice(
   }
   const message = sent ? undefined : await composeNotice(notice, request);
   if (!sent && !message) {
-    await prisma.externalUserNotice.updateMany({ where: lease, data: { nextAttemptAt: null } });
+    await finish(lease);
     return;
   }
 
@@ -94,13 +103,13 @@ async function deliverNotice(
       const channel = await provider.openDirectMessage(externalUser);
       audit.channel = channel;
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
-      const prepared = await prisma.externalUserNotice.updateMany({ where: lease, data: { channel, attemptedAt: new Date() } });
-      if (!prepared.count || !current()) return;
+      const prepared = await updateLeased(lease, Prisma.sql`"channel" = ${channel}, "attemptedAt" = ${new Date()}`);
+      if (!prepared || !current()) return;
       sent = await provider.send({
         destination: { channel }, ...content, noticeUuid: uuid,
       }).catch(async error => {
         if (provider.isDefinitiveSendRejection?.(error)) {
-          await prisma.externalUserNotice.updateMany({ where: lease, data: { attemptedAt: null } });
+          await updateLeased(lease, Prisma.sql`"attemptedAt" = NULL`);
         }
         throw error;
       });
@@ -131,14 +140,16 @@ export async function drainUserNotices(provider: ExternalChannelProvider, curren
     if (!notice) return;
     const lease = { uuid: notice.uuid, nextAttemptAt };
     if (notice.companyUuid !== companyUuid) {
-      await prisma.externalUserNotice.updateMany({ where: lease, data: { nextAttemptAt: null } });
+      await finish(lease);
       continue;
     }
     try {
       await deliverNotice(provider, notice, lease, current);
     } catch (error) {
-      const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
-      await prisma.externalUserNotice.updateMany({ where: lease, data: { nextAttemptAt: new Date(retryAt) } });
+      const now = Date.now();
+      const delay = Math.max(RETRY_DELAY_MS, Math.min(MAX_RETRY_DELAY_MS, now - +notice.createdAt));
+      const retryAt = new Date(error instanceof ReplayRateLimited ? error.retryAt : now + delay);
+      await updateLeased(lease, Prisma.sql`"nextAttemptAt" = ${retryAt}`);
       log.warn({ noticeUuid: notice.uuid }, "Could not send a user notice and will retry");
     }
   }

@@ -17,6 +17,11 @@ import { enqueuePendingSummaries } from "../user-notices-enqueue";
 import { InboundWorker } from "../worker";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
+const log = vi.hoisted(() => {
+  const methods = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+  return { ...methods, child: () => methods };
+});
+vi.mock("@/lib/logger", () => ({ default: log }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 
@@ -1169,21 +1174,22 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         await raise("<!channel> <@U1> <https://evil.test|ok> [ok](https://evil.test) & go?");
         await drain();
         expect(texts()[0]).toContain(
-          "> &lt;!channel&gt; &lt;@U1&gt; &lt;https://evil.test|ok&gt; [ok](https://evil.test) &amp; go?\n",
+          "> &lt;!channel&gt; &lt;@U1&gt; &lt;https:\u200b//evil.\u200btest|ok&gt; [ok](https:\u200b//evil.\u200btest) &amp; go?\n",
         );
       });
 
       it.each([["Slack off", "EXTERNAL_COMMS_SLACK_ENABLED", "false"], ["PGlite", "CHORUS_USE_PGLITE", "1"]])(
         "raises and answers without a message or an error with %s", async (_case, name, value) => {
           vi.stubEnv(name, value);
-          const error = vi.spyOn(process.stderr, "write");
+          log.error.mockClear();
+          log.warn.mockClear();
           const { uuid } = await raise();
           expect(await answerRequest({ auth: asAdmin(), requestUuid: uuid, optionId: "yes" })).toMatchObject({ status: "answered" });
           await raiseEarlier("Another?");
           await enqueueSummaries();
           expect(await notices()).toEqual([]);
-          expect(error).not.toHaveBeenCalled();
-          error.mockRestore();
+          expect(log.error).not.toHaveBeenCalled();
+          expect(log.warn).not.toHaveBeenCalled();
         },
       );
     });
@@ -1222,14 +1228,39 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         await drain(using);
         expect(await notices()).toMatchObject([{ attemptedAt: null, nextAttemptAt: new Date(retryAt) }]);
         await retryNow();
+        await db.externalUserNotice.updateMany({ where: { companyUuid }, data: { createdAt: new Date(Date.now() - 3_600_000) } });
         await drain(using);
         expect(findRelayedMessage).not.toHaveBeenCalled();
+        // It backs off as the notice gets older, up to 5 minutes.
+        const wait = +(await notices())[0].nextAttemptAt! - Date.now();
+        expect(wait).toBeGreaterThan(280_000);
+        expect(wait).toBeLessThanOrEqual(300_000);
         await retryNow();
         await drain(using);
         await drain(using);
         expect(findRelayedMessage).toHaveBeenCalledTimes(1);
         expect(send).toHaveBeenCalledTimes(3);
         expect(await notices()).toMatchObject([{ ts: expect.any(String), nextAttemptAt: null }]);
+      });
+
+      it("stays finished when a reply records it while the send fails", async () => {
+        await queueNotice(kind);
+        const receipt = { channel, ts: timestamp() };
+        let recording: Promise<void> | undefined;
+        send.mockImplementationOnce(async () => {
+          const [notice] = await notices();
+          const recorded = Promise.withResolvers<void>();
+          recording = prisma.$transaction(async tx => {
+            await recordNotice(tx, notice, receipt);
+            recorded.resolve();
+            await new Promise(resolve => setTimeout(resolve, 300));
+          });
+          await recorded.promise;
+          throw new Error("Response lost");
+        });
+        await drain();
+        await recording;
+        expect(await notices()).toMatchObject([{ ts: receipt.ts, nextAttemptAt: null }]);
       });
 
       it("drops it when Slack is bound to another workspace", async () => {
@@ -1315,6 +1346,14 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         await enqueueSummaries();
         expect(await notices()).toHaveLength(2);
       });
+    });
+
+    it("never approves under a notice without a record", async () => {
+      const thread = timestamp();
+      provider.ownThreadRoute = async () => ({ noticeUuid: randomUUID() });
+      await provider.subscribe({ channel, thread, route: { companyUuid, agentUuid: bob.uuid, entityType: "task", entityUuid: taskUuid } });
+      await receive("Approved", { thread });
+      expect(marker((await replyWith("Approved")).content)).toMatchObject({ adminMapped: true, approvalEligible: false });
     });
 
     describe.each<Kind>(["approval_request", "pending_summary"])("replies under a %s", kind => {

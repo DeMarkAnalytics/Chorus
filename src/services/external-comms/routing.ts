@@ -167,16 +167,16 @@ async function threadRoutes(
   const { channel } = message;
   const where = { provider, channel, thread };
   if (!companyUuid) return { matched: false, expired: false, groups: [], notice: null };
-  const [root, conversation, subscriptions, sentNotice] = await Promise.all([
+  const [root, conversation, subscriptions] = await Promise.all([
     db.externalPost.findUnique({
       where: { provider_channel_ts: { provider, channel, ts: thread }, companyUuid },
       select: { companyUuid: true, agentUuid: true, entityType: true, entityUuid: true, createdAt: true },
     }),
     db.externalConversation.findUnique({ where: { provider_channel_thread: where } }),
     db.externalThreadSubscription.findMany({ where: { ...where, companyUuid } }),
-    findNotice(db, where),
   ]);
-  let notice = sentNotice;
+  // Read last: the sender commits the root post and the notice together, so a post seen above has its notice here.
+  let notice = await findNotice(db, where);
   const cutoff = +event.receivedAt - quietWindowMs;
   const active = (at: Date | null | undefined) => at != null && +at >= cutoff;
   const routes: SubscriptionRoute[] = [];
@@ -215,6 +215,8 @@ async function threadRoutes(
       // The reply proves that the message was sent. Record it unless the sender just did, and route from that record.
       if (notice) await recordNotice(db, notice, { channel, ts: thread });
       if (await findNotice(db, where)) return threadRoutes(db, event, quietWindowMs, adapter);
+      // Our own notice, but without a record here. A subscription must not make its thread approve.
+      routeLookupFailed = true;
     } else if (metadata) {
       routes.push({ ...metadata, companyUuid });
       rootEntity = JSON.stringify([companyUuid, metadata.entityType, metadata.entityUuid]);

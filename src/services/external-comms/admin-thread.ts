@@ -9,7 +9,8 @@ export function isDm(message: Pick<ExternalMessage, "directMessage" | "channel">
   return message.directMessage ?? message.channel.startsWith("D");
 }
 
-/** The notice whose message started this thread. Replies there never approve, and comments never continue there. */
+/** The notice whose message started this thread. Replies there never approve, and comments never
+ * continue there. Not limited to one company, so this also holds after Slack moves to another workspace. */
 export async function findNotice(
   db: ExtendedTransactionClient, { provider, channel, thread }: { provider: string; channel: string; thread: string },
 ) {
