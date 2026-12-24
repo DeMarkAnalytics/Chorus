@@ -1725,6 +1725,8 @@
       "questionsAnswered": "質問への回答",
       "mentionEvents": "メンションイベント",
       "mentioned": "コメントや内容でのメンション",
+      "approvalEvents": "承認リクエストイベント",
+      "approvalRequested": "判断の依頼",
       "digestEvents": "デイリーダイジェスト",
       "pendingDigest": "あなたを待っている項目の毎日のダイジェスト"
     }
@@ -1764,6 +1766,66 @@
       "technicalContext": "技術的背景",
       "userScenario": "ユーザーシナリオ",
       "scope": "スコープ"
+    }
+  },
+  "approvalRequests": {
+    "title": "承認リクエスト",
+    "openCount": "未回答 {count} 件",
+    "status": {
+      "open": "未回答",
+      "answered": "回答済み",
+      "withdrawn": "取り下げ済み",
+      "onHold": "保留中"
+    },
+    "for": "宛先：{names}",
+    "nameSeparator": "、",
+    "askedBy": "{name} が依頼 · {time}",
+    "onItem": "{targetType, select, idea {アイデア：} proposal {提案：} task {タスク：} other {ドキュメント：}}",
+    "unknownAgent": "不明なエージェント",
+    "unknownPerson": "不明なユーザー",
+    "links": "リンク",
+    "answers": "回答の選択肢",
+    "recommended": "推奨",
+    "onlyThesePeople": "回答できるのは {names} またはワークスペース管理者のみです。",
+    "onlyAdmin": "回答できるのはワークスペース管理者のみです。",
+    "onHoldClosed": "この{targetType, select, idea {アイデア} proposal {提案} other {タスク}}はクローズされているため、このリクエストには回答できません。再オープンすると、再び回答できます。",
+    "onHoldDeploy": "このタスクはデプロイです。デプロイには専用の承認があるため、このリクエストには回答できません。",
+    "answeredBy": "{name} · {time}",
+    "withdrawnBy": "{name} がこのリクエストを取り下げました · {time}",
+    "note": "メモ：",
+    "showEarlier": "以前のリクエストを {count} 件表示",
+    "showFewer": "折りたたむ",
+    "dialog": {
+      "title": "回答を確認",
+      "yourAnswer": "あなたの回答",
+      "noteLabel": "メモ（任意）",
+      "notePlaceholder": "この回答についてエージェントに伝えたいこと",
+      "noteCount": "{count, number} / {max, number}",
+      "noteLimit": "メモは {max, number} 文字までです。",
+      "finalHint": "回答は変更できません。確認すると、依頼したエージェントにすぐ通知されます。",
+      "cancel": "キャンセル",
+      "confirm": "回答を確定",
+      "sending": "送信中…",
+      "close": "閉じる"
+    },
+    "toast": {
+      "answered": "{name} に回答を送信しました"
+    },
+    "alreadyClosed": {
+      "title": "このリクエストはすでにクローズされています",
+      "answered": "あなたより先に他のユーザーがこのリクエストに回答しました。あなたの回答は保存されていません。",
+      "withdrawn": "あなたが回答する前に、このリクエストは取り下げられました。あなたの回答は保存されていません。",
+      "unknown": "あなたが回答する前に、このリクエストは回答済みまたは取り下げ済みになりました。あなたの回答は保存されていません。"
+    },
+    "errors": {
+      "conflict": "回答中にこの項目が別のプロジェクトへ移動されたため、何も保存されていません。もう一度お試しください。",
+      "notFound": "このリクエストは存在しないか、対象の項目を開けなくなっています。",
+      "notAllowed": "回答できるのは、このリクエストの宛先のユーザーまたはワークスペース管理者のみです。",
+      "targetClosed": "項目がクローズされたため、現在このリクエストには回答できません。項目を再オープンすると、再び回答できます。",
+      "deployNotAllowed": "このタスクはデプロイになりました。デプロイには専用の承認があるため、このリクエストには回答できません。",
+      "unauthorized": "セッションの有効期限が切れました。もう一度サインインしてから回答してください。",
+      "invalid": "回答を保存できませんでした。メモが {max, number} 文字以内であることを確認して、もう一度お試しください。",
+      "failed": "回答を保存できませんでした。もう一度お試しください。"
     }
   },
   "questions": {

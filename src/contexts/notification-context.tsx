@@ -23,6 +23,7 @@ import {
   AtSign,
   ArrowRightLeft,
   Undo2,
+  CircleHelp,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
@@ -55,6 +56,8 @@ function getToastIcon(action: string) {
       return <ArrowRightLeft className="h-4 w-4 text-primary" />;
     case "task_released":
       return <Undo2 className="h-4 w-4 text-muted-foreground" />;
+    case "approval_requested":
+      return <CircleHelp className="h-4 w-4 text-primary" />;
     default:
       return <Send className="h-4 w-4 text-muted-foreground" />;
   }

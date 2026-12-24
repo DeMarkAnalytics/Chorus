@@ -139,4 +139,33 @@ describe("NotificationProvider shared transport", () => {
       ),
     ).toHaveLength(notificationFetchesBeforeVisible + 1);
   });
+
+  it("shows a new approval request with its own icon and opens the item it is on", async () => {
+    const { container } = render(
+      <DashboardEventProvider>
+        <NotificationProvider>
+          <Count />
+        </NotificationProvider>
+      </DashboardEventProvider>,
+    );
+    await act(async () => Promise.resolve());
+    act(() => {
+      MockEventSource.instances[0].onmessage?.({
+        data: JSON.stringify({
+          type: "new_notification", unreadCount: 2, action: "approval_requested", actorName: "Marvin",
+          entityTitle: "Ship the screens", entityType: "task", entityUuid: "task-9", projectUuid: "project-a",
+        }),
+      } as MessageEvent);
+    });
+    expect(toast).toHaveBeenCalledTimes(1);
+    const [title, options] = toast.mock.calls[0] as [string, { description: string; icon: React.ReactElement; action: { onClick: () => void } }];
+    expect(title).toBe("Ship the screens");
+    expect(options.description).toBe("Marvin · types.approval_requested");
+    // Its own icon in the brand colour, not the grey fallback of an unknown action.
+    const icon = render(options.icon, { container: container.appendChild(document.createElement("div")) });
+    expect(icon.container.querySelector("svg")?.getAttribute("class")).toContain("text-primary");
+    expect(icon.container.querySelector("svg")?.getAttribute("class")).not.toContain("lucide-send");
+    options.action.onClick();
+    expect(stableMocks.router.push).toHaveBeenCalledWith("/projects/project-a/tasks/task-9?tab=overview");
+  });
 });
