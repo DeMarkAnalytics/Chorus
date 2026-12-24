@@ -1,0 +1,12 @@
+private 200
+erin GET idea 404
+-- hidden only: erin {"noDesignNeeded":0,"undo":0} 404 Idea not found {"status":"draft","designWaiverReason":null}
+   bill {"noDesignNeeded":1,"undo":0} 200 ok
+   erin after bill waived {"noDesignNeeded":0,"undo":1}
+   erin undid {"status":"draft","designWaiverReason":null}
+   erin submit: {"toast":"Idea not found","dialogOpen":1}
+   erin approve: {"toast":"This proposal includes UI, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count.","dialogOpen":1} {"status":"pending","designWaiverReason":null}
+-- hidden + deleted: erin {"noDesignNeeded":0,"undo":0} 404 Idea not found {"status":"draft","designWaiverReason":null}
+   bill {"noDesignNeeded":1,"undo":0} 200 ok
+   erin after bill waived {"noDesignNeeded":0,"undo":1}
+   erin undid {"status":"draft","designWaiverReason":null}
