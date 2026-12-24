@@ -52,4 +52,11 @@ describe("agent navigation", () => {
       expect(getAgentBackLink({ from, q: "tools" }, true)).toEqual({ href: "/agents?q=tools", destination: "agents" });
     },
   );
+
+  it.each([
+    ["sessions", "sessions"], ["limits", "limits"], [["sessions", "limits"], "sessions"],
+    ["capabilities", "capabilities"], ["usage", "capabilities"], [undefined, "capabilities"],
+  ])("reads tab %s as %s", (tab, expected) => {
+    expect(getAgentTab({ tab })).toBe(expected);
+  });
 });

@@ -51,9 +51,22 @@ describe("windowLimitState", () => {
     ], limit, now);
     expect(w).toMatchObject({ usedPercent: 95, state: "ok", stale: true, staleReason: "older_than_6h" });
   });
+  it("takes the reset time from the reading that gives the percentage", () => {
+    const resets = (hours: number) => new Date(now.getTime() + hours * H).toISOString();
+    const fresh = windowLimitState("five_hour", [
+      reading({ usedPercent: 40, resetsAt: resets(1) }), reading({ usedPercent: 75, resetsAt: resets(2) }),
+      reading({ usedPercent: 99, observedAt: iso(9 * H), resetsAt: resets(3) }),
+    ], limit, now);
+    expect(fresh).toMatchObject({ usedPercent: 75, resetsAt: resets(2) });
+    const stale = windowLimitState("five_hour", [
+      reading({ usedPercent: 99, observedAt: iso(9 * H), resetsAt: resets(1) }),
+      reading({ usedPercent: 95, observedAt: iso(7 * H), resetsAt: resets(2) }),
+    ], limit, now);
+    expect(stale).toMatchObject({ usedPercent: 95, stale: true, resetsAt: resets(2) });
+  });
   it("returns ok/no_reading when the window has no reading", () => {
     expect(windowLimitState("five_hour", [], limit, now)).toEqual({
-      window: "five_hour", usedPercent: null, slow: 70, stop: 90, state: "ok", source: "agent",
+      window: "five_hour", usedPercent: null, resetsAt: null, slow: 70, stop: 90, state: "ok", source: "agent",
       observedAt: null, stale: true, staleReason: "no_reading",
     });
     expect(windowLimitState("five_hour", [reading({ usedPercent: null, observedAt: null })], limit, now).staleReason).toBe("no_reading");
