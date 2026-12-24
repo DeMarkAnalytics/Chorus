@@ -94,6 +94,13 @@ function MapEditor({ field, rows, users, disabled, invalid, describedBy, onChang
   );
 }
 
+// A read-only field cannot size itself to its text. This hidden copy, at the largest size the input uses, gives the field
+// that width as its basis, so the buttons wrap below before the text is cut; the field can still shrink on a narrow row.
+const SIZED = "relative grid min-w-0 grow grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1";
+function Sizer({ text, className }: { text: string; className?: string }) {
+  return <span aria-hidden="true" className={cn("invisible h-0 overflow-hidden whitespace-pre border border-transparent px-3 text-base", className)}>{text}</span>;
+}
+
 function SecretEditor({ field, id, draft, writable, disabled, invalid, describedBy, onChange }: {
   field: FieldView; id: string; draft: string | null | undefined; writable: boolean; disabled: boolean; invalid: boolean; describedBy: string; onChange: (draft: string | null | undefined) => void;
 }) {
@@ -110,8 +117,8 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
   if (draft === null) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        {/* The basis makes Keep token wrap below on a phone instead of squeezing the sentence; the input can still shrink. */}
-        <div className="relative min-w-0 grow basis-64">
+        <div className={SIZED}>
+          <Sizer text={t("integrations.tokenRemoveOnSave")} className="pl-8 font-medium" />
           <Trash2 className={cn("absolute left-3 top-1/2 size-[13px] -translate-y-1/2", WARN)} aria-hidden="true" />
           <Input id={id} readOnly aria-invalid={invalid} aria-describedby={describedBy} value={t("integrations.tokenRemoveOnSave")}
             className={cn(INPUT, WARN, "border-amber-200 bg-amber-50 pl-8 font-medium dark:border-[#5A4216] dark:bg-[#2E2310] dark:aria-invalid:border-destructive")} />
@@ -131,13 +138,13 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
       </div>
     );
   }
+  const value = field.isSet ? `••••••••••••  ${t("integrations.tokenSet")}` : t("integrations.tokenNotSet");
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {/* The wider basis fits the set-token text and the badge in every locale, so the buttons wrap below before that text is cut. */}
-      <div className={cn("relative min-w-0 grow basis-48", field.isSet && "sm:basis-[37rem] md:basis-[32rem]")}>
-        <Input id={id} readOnly disabled={!writable} aria-invalid={invalid} aria-describedby={describedBy}
-          className={cn(INPUT, "text-muted-foreground", field.isSet && "sm:pr-40", !writable && `${LOCKED} disabled:opacity-60`)}
-          value={field.isSet ? `••••••••••••  ${t("integrations.tokenSet")}` : t("integrations.tokenNotSet")} />
+      <div className={SIZED}>
+        <Sizer text={value} className={cn(field.isSet && "sm:pr-40")} />
+        <Input id={id} readOnly disabled={!writable} aria-invalid={invalid} aria-describedby={describedBy} value={value}
+          className={cn(INPUT, "text-muted-foreground", field.isSet && "sm:pr-40", !writable && `${LOCKED} disabled:opacity-60`)} />
         {field.isSet && (
           <Badge className="absolute right-3 top-1/2 hidden -translate-y-1/2 bg-green-50 text-[11px] text-green-700 sm:inline-flex dark:bg-[#14281A] dark:text-[#6FD19A]">
             <ShieldCheck aria-hidden="true" />{t("integrations.storedEncrypted")}
