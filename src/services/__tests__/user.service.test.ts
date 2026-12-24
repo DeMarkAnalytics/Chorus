@@ -8,7 +8,6 @@ const mockPrisma = vi.hoisted(() => ({
     findUniqueOrThrow: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
-    updateMany: vi.fn(),
     upsert: vi.fn(),
   },
   company: {
@@ -149,9 +148,10 @@ describe("findOrCreateUserByOidc", () => {
         data: { email: "new@test.com" },
       })
     );
-    expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({
       where: { id: 1, companyUuid, nameCustomized: false },
       data: { name: "New Name" },
+      select: { uuid: true },
     });
   });
 
@@ -166,7 +166,8 @@ describe("findOrCreateUserByOidc", () => {
       companyUuid,
     });
 
-    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    // Only the guarded name write runs; it is a no-op here.
+    expect(mockPrisma.user.update.mock.calls.map(([arg]) => arg.data)).toEqual([{ name: user.name }]);
   });
 
   it("should link oidcSub to existing user by email", async () => {

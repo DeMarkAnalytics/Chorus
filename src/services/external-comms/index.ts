@@ -12,6 +12,7 @@ import { InboundWorker } from "./worker";
 import { configuredSlackCompany, createInboundRouter } from "./routing";
 import { drainAdminRelays } from "./admin-relay";
 import { reconcileOutboundReceipts } from "./outbound-receipts";
+import { drainUserNotices } from "./user-notices";
 
 const log = logger.child({ module: "external-comms" });
 const SLACK = "slack";
@@ -161,6 +162,7 @@ async function runOwnedSocket(
   const notices: HealthNotice[] = [];
   let publishingNotices: Promise<void> | undefined;
   let publishingAdminRelays: Promise<void> | undefined;
+  let publishingUserNotices: Promise<void> | undefined;
   let processingInbound: Promise<void> | undefined;
   const watchdog = new SocketWatchdog(provider, connected => {
     socketGeneration++;
@@ -212,6 +214,11 @@ async function runOwnedSocket(
           log.warn("Could not drain Slack admin relays and will retry");
         }).finally(() => { publishingAdminRelays = undefined; });
       }
+      if (!lock.signal.aborted && !publishingUserNotices) {
+        publishingUserNotices = drainUserNotices(provider, () => !lock.signal.aborted).catch(() => {
+          log.warn("Could not drain Slack user notices and will retry");
+        }).finally(() => { publishingUserNotices = undefined; });
+      }
       if (!lock.signal.aborted && !publishingNotices) {
         publishingNotices = flushSlackHealthNotice(() => !lock.signal.aborted).catch(() => {
           log.warn("Could not send Slack health notifications and will retry");
@@ -222,6 +229,6 @@ async function runOwnedSocket(
   } finally {
     unsubscribe();
     await watchdog.stop();
-    await Promise.all([publishingNotices, publishingAdminRelays, processingInbound]);
+    await Promise.all([publishingNotices, publishingAdminRelays, publishingUserNotices, processingInbound]);
   }
 }

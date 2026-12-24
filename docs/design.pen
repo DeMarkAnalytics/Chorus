@@ -201402,6 +201402,4480 @@
     },
     {
       "type": "note",
+      "id": "rmtnote01",
+      "x": 0,
+      "y": 96000,
+      "name": "NOTE Settings → Integrations: remove a stored token (task 7311b783)",
+      "width": 2060,
+      "height": 0,
+      "content": "Settings → Integrations: remove a stored token (task 7311b783, follow-up to Chorus#112). Adds to the write-only token row of the frames above (intgL232, intgD232, intgKL215, intgKD215).\n• Where: a Remove button after Replace, only on a token field whose source is 'stored'. No Remove on a field set by an environment variable, on a field with no stored token, or while the Replace input is open. While a removal is staged, Replace is hidden; Keep token brings both buttons back.\n• Staged, no confirm dialog: Remove deletes nothing. The field changes to 'will be removed', Save changes becomes enabled, and Keep token or Discard cancels. Save sends null for the field. A dialog would be a second confirmation of a change that Save already confirms. Focus moves to Keep token after Remove, and back to Remove after Keep token. Both buttons are disabled while saving.\n• Refused save: tokens are required while Slack is enabled, so the API answers 422 with 'Required while Slack is enabled' for the field. The message shows under the field, the stored token is kept, and the field stays in 'will be removed' so the admin can turn Enabled off and save again, or press Keep token. Turning Enabled off and removing the token in one save is accepted. The notice and the message stay until the next save, Keep token or Discard, as for any field. Removing both tokens gives one message per field and the existing '2 fields are invalid' notice.\n• Enabled set by the environment: the save is refused the same way, and Slack has to be turned off in the environment first. Remove is not hidden in that case, because the form is drawn from the schema and does not know which fields a provider requires.\n• After a successful save: the field is Not set with Set token only, and its source badge is 'default'.\n• CHORUS_SECRETS_KEY missing: the API deletes a stored token without the key, so Remove stays enabled while Replace and Set token stay disabled. After removal a new token cannot be stored until the key is configured, and the staged help line says so (state 6). For a field with a stored token the help 'Cannot be replaced until …' replaces 'Disabled until CHORUS_SECRETS_KEY is configured.'; a field with no stored token keeps the old help. The warning above the fields, titled 'Token fields are disabled', is unchanged.\n• Strings (integrations.* in messages/en, zh, ja and ko): 'Remove', 'Remove {label}' (accessible name), '{label} — will be removed', 'Will be removed when you save', 'Keep token', 'Keep {label}' (accessible name), 'The stored token is deleted when you save. Keep token or Discard cancels.', 'The stored token is deleted when you save. A new token cannot be stored until CHORUS_SECRETS_KEY is configured.', 'Cannot be replaced until CHORUS_SECRETS_KEY is configured. It can still be removed.'\n• Not drawn: the App-level token with a stored value (same as Bot token); narrow widths (the existing Integrations frames have no narrow variant): the row wraps, so the buttons go below the input; focus and hover (shadcn Button defaults).\n• Colors: Remove is text-destructive in Light and #F28B8B in Dark (text-destructive dark:text-[#F28B8B], the dark error text of the notices), because the dark destructive token is about 3.3:1 on the card. 'Will be removed' uses the amber warning pair of the missing-key Alert (amber-50 / amber-200 / amber-700, dark #2E2310 / #5A4216 / #F2C26B), so it reads differently from a validation error. In state 5 the disabled input is drawn as its 60% blend on the card; the 'stored · encrypted' badge is not faded."
+    },
+    {
+      "type": "frame",
+      "id": "rmtL0000",
+      "x": 0,
+      "y": 96600,
+      "name": "Settings - Integrations: remove a stored token (states) — Light",
+      "width": 980,
+      "fill": "$chorus-surface",
+      "cornerRadius": 12,
+      "stroke": "$chorus-border",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "clip": true,
+      "theme": {
+        "Mode": "Light"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "gap": 28,
+      "children": [
+        {
+          "type": "frame",
+          "id": "rmtL0003",
+          "name": "Title",
+          "layout": "vertical",
+          "gap": 4,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "text",
+              "id": "rmtL0001",
+              "name": "Tokens: remove a stored token",
+              "content": "Tokens: remove a stored token",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 18,
+              "fontWeight": "600"
+            },
+            {
+              "type": "text",
+              "id": "rmtL0002",
+              "name": "States of a stored token field in the Slack config form. Removal is staged and applies on Save.",
+              "content": "States of a stored token field in the Slack config form. Removal is staged and applies on Save.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtL0044",
+          "name": "State 1 — Stored token",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtL0042",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0039",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0038",
+                      "name": "1",
+                      "content": "1",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtL0041",
+                  "name": "Stored token",
+                  "content": "Stored token",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtL0043",
+              "name": "description",
+              "content": "Remove sits after Replace. A token set by an environment variable has no Remove.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtL0040",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#FFFFFF",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0006",
+                  "name": "Section header",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "width": "fill_container",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0004",
+                      "name": "Tokens",
+                      "content": "Tokens",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtL0005",
+                      "name": "Secret fields: write-only, encrypted at rest",
+                      "content": "Secret fields: write-only, encrypted at rest",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtL0026",
+                  "name": "Field botToken (stored)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtL0024",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0022",
+                          "name": "label",
+                          "content": "Bot token",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0023",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0021",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0020",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0019",
+                      "name": "Write-only token",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtL0012",
+                          "name": "Input",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#FFFFFF",
+                          "cornerRadius": 6,
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0007",
+                              "name": "value",
+                              "content": "••••••••••••  Token is set — never shown",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rmtL0008",
+                              "name": "spacer",
+                              "width": "fill_container",
+                              "height": 1,
+                              "children": []
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rmtL0011",
+                              "name": "Badge stored · encrypted",
+                              "fill": "#F0FDF4",
+                              "cornerRadius": 999,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "gap": 4,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "rmtL0009",
+                                  "name": "icon-shield-check",
+                                  "width": 11,
+                                  "height": 11,
+                                  "icon": "shield-check",
+                                  "library": "lucide",
+                                  "fill": "#15803D"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "rmtL0010",
+                                  "name": "stored · encrypted",
+                                  "content": "stored · encrypted",
+                                  "fill": "#15803D",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 11,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0015",
+                          "name": "Button Replace",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "#FFFFFF",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0013",
+                              "name": "icon-key-round",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "key-round",
+                              "library": "lucide",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0014",
+                              "name": "Replace",
+                              "content": "Replace",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0018",
+                          "name": "Button Remove",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0016",
+                              "name": "icon-trash-2",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "$chorus-destructive"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0017",
+                              "name": "Remove",
+                              "content": "Remove",
+                              "fill": "$chorus-destructive",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtL0025",
+                      "name": "help",
+                      "content": "Write-only. Paste a new token to replace it; the stored value is never returned.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtL0037",
+                  "name": "Field appToken (env)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtL0035",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0033",
+                          "name": "label",
+                          "content": "App-level token",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0034",
+                          "name": "schema key",
+                          "content": "appToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0032",
+                          "name": "Badge env override · SLACK_APP_TOKEN",
+                          "fill": "#EFF6FF",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "#BFDBFE",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0030",
+                              "name": "icon-lock",
+                              "width": 11,
+                              "height": 11,
+                              "icon": "lock",
+                              "library": "lucide",
+                              "fill": "#1D4ED8"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0031",
+                              "name": "env override · SLACK_APP_TOKEN",
+                              "content": "env override · SLACK_APP_TOKEN",
+                              "fill": "#1D4ED8",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0029",
+                      "name": "Input (read-only)",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "#F5F2EC",
+                      "cornerRadius": 6,
+                      "stroke": "$chorus-border",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "gap": 8,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rmtL0027",
+                          "name": "icon-lock",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "lock",
+                          "library": "lucide",
+                          "fill": "$chorus-muted-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0028",
+                          "name": "value",
+                          "content": "Set by environment",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtL0036",
+                      "name": "help",
+                      "content": "Read-only here. Unset SLACK_APP_TOKEN to manage it in Chorus.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtL0071",
+          "name": "State 2 — After Remove, before Save",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtL0069",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0066",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0065",
+                      "name": "2",
+                      "content": "2",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtL0068",
+                  "name": "After Remove, before Save",
+                  "content": "After Remove, before Save",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtL0070",
+              "name": "description",
+              "content": "Nothing is deleted yet. The field says the token will be removed, and Save changes is enabled. Keep token or Discard cancels.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtL0067",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#FFFFFF",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0057",
+                  "name": "Field botToken (will be removed)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtL0055",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0053",
+                          "name": "label",
+                          "content": "Bot token — will be removed",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0054",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0052",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0051",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0050",
+                      "name": "Pending removal row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtL0047",
+                          "name": "Input (will be removed)",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#FFFBEB",
+                          "cornerRadius": 6,
+                          "stroke": "#FDE68A",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0045",
+                              "name": "icon-trash-2",
+                              "width": 13,
+                              "height": 13,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "#B45309"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0046",
+                              "name": "value",
+                              "content": "Will be removed when you save",
+                              "fill": "#B45309",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0049",
+                          "name": "Button Keep token",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0048",
+                              "name": "Keep token",
+                              "content": "Keep token",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtL0056",
+                      "name": "help",
+                      "content": "The stored token is deleted when you save. Keep token or Discard cancels.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtL0064",
+                  "name": "Form footer",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "padding": [
+                    16,
+                    0,
+                    0,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0058",
+                      "name": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "content": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0059",
+                      "name": "spacer",
+                      "width": "fill_container",
+                      "height": 1,
+                      "children": []
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0061",
+                      "name": "Button Discard",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0060",
+                          "name": "Discard",
+                          "content": "Discard",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0063",
+                      "name": "Button Save changes",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "fill": "$chorus-primary",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0062",
+                          "name": "Save changes",
+                          "content": "Save changes",
+                          "fill": "$chorus-primary-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ],
+                  "stroke": "$chorus-border",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtL0106",
+          "name": "State 3 — Save refused while Slack is enabled",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtL0104",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0101",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0100",
+                      "name": "3",
+                      "content": "3",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtL0103",
+                  "name": "Save refused while Slack is enabled",
+                  "content": "Save refused while Slack is enabled",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtL0105",
+              "name": "description",
+              "content": "The API's message shows under the field and the stored token is kept. The admin turns Enabled off and saves again, or presses Keep token.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtL0102",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#FFFFFF",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0076",
+                  "name": "Alert err",
+                  "width": "fill_container",
+                  "fill": "#FEF2F2",
+                  "stroke": "#FECACA",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 8,
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "gap": 10,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "rmtL0072",
+                      "name": "icon-circle-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-x",
+                      "library": "lucide",
+                      "fill": "#B91C1C"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0075",
+                      "name": "Alert body",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0073",
+                          "name": "Not saved — 1 field is invalid",
+                          "content": "Not saved — 1 field is invalid",
+                          "fill": "#B91C1C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0074",
+                          "name": "Slack is still running with its previous config. Fix the highlighted field and save again.",
+                          "content": "Slack is still running with its previous config. Fix the highlighted field and save again.",
+                          "fill": "#B91C1C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "textGrowth": "fixed-width",
+                          "width": 620
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtL0092",
+                  "name": "Field botToken (will be removed)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtL0087",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0085",
+                          "name": "label",
+                          "content": "Bot token — will be removed",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0086",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0084",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0083",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0082",
+                      "name": "Pending removal row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtL0079",
+                          "name": "Input (will be removed, error)",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#FFFBEB",
+                          "cornerRadius": 6,
+                          "stroke": "$chorus-destructive",
+                          "strokeWidth": 2,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0077",
+                              "name": "icon-trash-2",
+                              "width": 13,
+                              "height": 13,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "#B45309"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0078",
+                              "name": "value",
+                              "content": "Will be removed when you save",
+                              "fill": "#B45309",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0081",
+                          "name": "Button Keep token",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0080",
+                              "name": "Keep token",
+                              "content": "Keep token",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtL0088",
+                      "name": "help",
+                      "content": "The stored token is deleted when you save. Keep token or Discard cancels.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0091",
+                      "name": "Field error",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rmtL0089",
+                          "name": "icon-circle-alert",
+                          "width": 12,
+                          "height": 12,
+                          "icon": "circle-alert",
+                          "library": "lucide",
+                          "fill": "$chorus-destructive"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0090",
+                          "name": "error",
+                          "content": "Required while Slack is enabled",
+                          "fill": "$chorus-destructive",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtL0099",
+                  "name": "Form footer",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "padding": [
+                    16,
+                    0,
+                    0,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0093",
+                      "name": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "content": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0094",
+                      "name": "spacer",
+                      "width": "fill_container",
+                      "height": 1,
+                      "children": []
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0096",
+                      "name": "Button Discard",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0095",
+                          "name": "Discard",
+                          "content": "Discard",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0098",
+                      "name": "Button Save changes",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "fill": "$chorus-primary",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0097",
+                          "name": "Save changes",
+                          "content": "Save changes",
+                          "fill": "$chorus-primary-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ],
+                  "stroke": "$chorus-border",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtL0126",
+          "name": "State 4 — After a successful save",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtL0124",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0121",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0120",
+                      "name": "4",
+                      "content": "4",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtL0123",
+                  "name": "After a successful save",
+                  "content": "After a successful save",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtL0125",
+              "name": "description",
+              "content": "The field has no stored token, so it shows Set token and no Remove.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtL0122",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#FFFFFF",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0119",
+                  "name": "Field botToken (not set)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtL0117",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0115",
+                          "name": "label",
+                          "content": "Bot token",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0116",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0114",
+                          "name": "Badge default",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0113",
+                              "name": "default",
+                              "content": "default",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0112",
+                      "name": "Write-only token",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtL0108",
+                          "name": "Input",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#FFFFFF",
+                          "cornerRadius": 6,
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0107",
+                              "name": "value",
+                              "content": "Not set",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0111",
+                          "name": "Button Set token",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "#FFFFFF",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0109",
+                              "name": "icon-key-round",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "key-round",
+                              "library": "lucide",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0110",
+                              "name": "Set token",
+                              "content": "Set token",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtL0118",
+                      "name": "help",
+                      "content": "Write-only. Paste a new token to replace it; the stored value is never returned.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtL0158",
+          "name": "State 5 — CHORUS_SECRETS_KEY missing",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtL0156",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0153",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0152",
+                      "name": "5",
+                      "content": "5",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtL0155",
+                  "name": "CHORUS_SECRETS_KEY missing",
+                  "content": "CHORUS_SECRETS_KEY missing",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtL0157",
+              "name": "description",
+              "content": "A stored token cannot be replaced without the key, but it can still be removed: the API needs no key to delete one.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtL0154",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#FFFFFF",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0131",
+                  "name": "Alert warn",
+                  "width": "fill_container",
+                  "fill": "#FFFBEB",
+                  "stroke": "#FDE68A",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 8,
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "gap": 10,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "rmtL0127",
+                      "name": "icon-triangle-alert",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "triangle-alert",
+                      "library": "lucide",
+                      "fill": "#B45309"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0130",
+                      "name": "Alert body",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0128",
+                          "name": "Token fields are disabled",
+                          "content": "Token fields are disabled",
+                          "fill": "#B45309",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0129",
+                          "name": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus cannot encrypt tokens and will not store them in plaintext. Set CHORUS_SECRETS_KEY on the server and restart. Tokens supplied by environment variables keep working.",
+                          "content": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus cannot encrypt tokens and will not store them in plaintext. Set CHORUS_SECRETS_KEY on the server and restart. Tokens supplied by environment variables keep working.",
+                          "fill": "#B45309",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "textGrowth": "fixed-width",
+                          "width": 620
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtL0151",
+                  "name": "Field botToken (stored)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtL0149",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0147",
+                          "name": "label",
+                          "content": "Bot token",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0148",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0146",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0145",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0144",
+                      "name": "Write-only token",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtL0137",
+                          "name": "Input (disabled, 60%)",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#F9F7F4",
+                          "cornerRadius": 6,
+                          "stroke": "#EFEEEA",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0132",
+                              "name": "value",
+                              "content": "••••••••••••  Token is set — never shown",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "opacity": 0.6
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rmtL0133",
+                              "name": "spacer",
+                              "width": "fill_container",
+                              "height": 1,
+                              "children": []
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rmtL0136",
+                              "name": "Badge stored · encrypted",
+                              "fill": "#F0FDF4",
+                              "cornerRadius": 999,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "gap": 4,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "rmtL0134",
+                                  "name": "icon-shield-check",
+                                  "width": 11,
+                                  "height": 11,
+                                  "icon": "shield-check",
+                                  "library": "lucide",
+                                  "fill": "#15803D"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "rmtL0135",
+                                  "name": "stored · encrypted",
+                                  "content": "stored · encrypted",
+                                  "fill": "#15803D",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 11,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0140",
+                          "name": "Button Replace (disabled)",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 0.5,
+                          "fill": "#FFFFFF",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0138",
+                              "name": "icon-key-round",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "key-round",
+                              "library": "lucide",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0139",
+                              "name": "Replace",
+                              "content": "Replace",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0143",
+                          "name": "Button Remove",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0141",
+                              "name": "icon-trash-2",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "$chorus-destructive"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0142",
+                              "name": "Remove",
+                              "content": "Remove",
+                              "fill": "$chorus-destructive",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtL0150",
+                      "name": "help",
+                      "content": "Cannot be replaced until CHORUS_SECRETS_KEY is configured. It can still be removed.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtL0185",
+          "name": "State 6 — CHORUS_SECRETS_KEY missing, after Remove",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtL0183",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0180",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0179",
+                      "name": "6",
+                      "content": "6",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtL0182",
+                  "name": "CHORUS_SECRETS_KEY missing, after Remove",
+                  "content": "CHORUS_SECRETS_KEY missing, after Remove",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtL0184",
+              "name": "description",
+              "content": "The same staged state as 2. The help line warns that a new token cannot be stored until the key is configured.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtL0181",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#FFFFFF",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtL0171",
+                  "name": "Field botToken (will be removed)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtL0169",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0167",
+                          "name": "label",
+                          "content": "Bot token — will be removed",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtL0168",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0166",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0165",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0164",
+                      "name": "Pending removal row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtL0161",
+                          "name": "Input (will be removed)",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#FFFBEB",
+                          "cornerRadius": 6,
+                          "stroke": "#FDE68A",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtL0159",
+                              "name": "icon-trash-2",
+                              "width": 13,
+                              "height": 13,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "#B45309"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtL0160",
+                              "name": "value",
+                              "content": "Will be removed when you save",
+                              "fill": "#B45309",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtL0163",
+                          "name": "Button Keep token",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtL0162",
+                              "name": "Keep token",
+                              "content": "Keep token",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtL0170",
+                      "name": "help",
+                      "content": "The stored token is deleted when you save. A new token cannot be stored until CHORUS_SECRETS_KEY is configured.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtL0178",
+                  "name": "Form footer",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "padding": [
+                    16,
+                    0,
+                    0,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtL0172",
+                      "name": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "content": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0173",
+                      "name": "spacer",
+                      "width": "fill_container",
+                      "height": 1,
+                      "children": []
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0175",
+                      "name": "Button Discard",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0174",
+                          "name": "Discard",
+                          "content": "Discard",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtL0177",
+                      "name": "Button Save changes",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "fill": "$chorus-primary",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtL0176",
+                          "name": "Save changes",
+                          "content": "Save changes",
+                          "fill": "$chorus-primary-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ],
+                  "stroke": "$chorus-border",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "rmtD0000",
+      "x": 1080,
+      "y": 96600,
+      "name": "Settings - Integrations: remove a stored token (states) — Dark",
+      "width": 980,
+      "fill": "$chorus-surface",
+      "cornerRadius": 12,
+      "stroke": "$chorus-border",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "clip": true,
+      "theme": {
+        "Mode": "Dark"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "gap": 28,
+      "children": [
+        {
+          "type": "frame",
+          "id": "rmtD0003",
+          "name": "Title",
+          "layout": "vertical",
+          "gap": 4,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "text",
+              "id": "rmtD0001",
+              "name": "Tokens: remove a stored token",
+              "content": "Tokens: remove a stored token",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 18,
+              "fontWeight": "600"
+            },
+            {
+              "type": "text",
+              "id": "rmtD0002",
+              "name": "States of a stored token field in the Slack config form. Removal is staged and applies on Save.",
+              "content": "States of a stored token field in the Slack config form. Removal is staged and applies on Save.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtD0044",
+          "name": "State 1 — Stored token",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtD0042",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0039",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0038",
+                      "name": "1",
+                      "content": "1",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtD0041",
+                  "name": "Stored token",
+                  "content": "Stored token",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtD0043",
+              "name": "description",
+              "content": "Remove sits after Replace. A token set by an environment variable has no Remove.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtD0040",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#24211E",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0006",
+                  "name": "Section header",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "width": "fill_container",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0004",
+                      "name": "Tokens",
+                      "content": "Tokens",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtD0005",
+                      "name": "Secret fields: write-only, encrypted at rest",
+                      "content": "Secret fields: write-only, encrypted at rest",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtD0026",
+                  "name": "Field botToken (stored)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtD0024",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0022",
+                          "name": "label",
+                          "content": "Bot token",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0023",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0021",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0020",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0019",
+                      "name": "Write-only token",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtD0012",
+                          "name": "Input",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#1A1816",
+                          "cornerRadius": 6,
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0007",
+                              "name": "value",
+                              "content": "••••••••••••  Token is set — never shown",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rmtD0008",
+                              "name": "spacer",
+                              "width": "fill_container",
+                              "height": 1,
+                              "children": []
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rmtD0011",
+                              "name": "Badge stored · encrypted",
+                              "fill": "#14281A",
+                              "cornerRadius": 999,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "gap": 4,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "rmtD0009",
+                                  "name": "icon-shield-check",
+                                  "width": 11,
+                                  "height": 11,
+                                  "icon": "shield-check",
+                                  "library": "lucide",
+                                  "fill": "#6FD19A"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "rmtD0010",
+                                  "name": "stored · encrypted",
+                                  "content": "stored · encrypted",
+                                  "fill": "#6FD19A",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 11,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0015",
+                          "name": "Button Replace",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "#24211E",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0013",
+                              "name": "icon-key-round",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "key-round",
+                              "library": "lucide",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0014",
+                              "name": "Replace",
+                              "content": "Replace",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0018",
+                          "name": "Button Remove",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0016",
+                              "name": "icon-trash-2",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "#F28B8B"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0017",
+                              "name": "Remove",
+                              "content": "Remove",
+                              "fill": "#F28B8B",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtD0025",
+                      "name": "help",
+                      "content": "Write-only. Paste a new token to replace it; the stored value is never returned.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtD0037",
+                  "name": "Field appToken (env)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtD0035",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0033",
+                          "name": "label",
+                          "content": "App-level token",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0034",
+                          "name": "schema key",
+                          "content": "appToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0032",
+                          "name": "Badge env override · SLACK_APP_TOKEN",
+                          "fill": "#14213A",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "#24406E",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0030",
+                              "name": "icon-lock",
+                              "width": 11,
+                              "height": 11,
+                              "icon": "lock",
+                              "library": "lucide",
+                              "fill": "#8DB4FF"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0031",
+                              "name": "env override · SLACK_APP_TOKEN",
+                              "content": "env override · SLACK_APP_TOKEN",
+                              "fill": "#8DB4FF",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0029",
+                      "name": "Input (read-only)",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "#2A2622",
+                      "cornerRadius": 6,
+                      "stroke": "$chorus-border",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "gap": 8,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rmtD0027",
+                          "name": "icon-lock",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "lock",
+                          "library": "lucide",
+                          "fill": "$chorus-muted-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0028",
+                          "name": "value",
+                          "content": "Set by environment",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtD0036",
+                      "name": "help",
+                      "content": "Read-only here. Unset SLACK_APP_TOKEN to manage it in Chorus.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtD0071",
+          "name": "State 2 — After Remove, before Save",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtD0069",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0066",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0065",
+                      "name": "2",
+                      "content": "2",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtD0068",
+                  "name": "After Remove, before Save",
+                  "content": "After Remove, before Save",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtD0070",
+              "name": "description",
+              "content": "Nothing is deleted yet. The field says the token will be removed, and Save changes is enabled. Keep token or Discard cancels.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtD0067",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#24211E",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0057",
+                  "name": "Field botToken (will be removed)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtD0055",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0053",
+                          "name": "label",
+                          "content": "Bot token — will be removed",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0054",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0052",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0051",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0050",
+                      "name": "Pending removal row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtD0047",
+                          "name": "Input (will be removed)",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#2E2310",
+                          "cornerRadius": 6,
+                          "stroke": "#5A4216",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0045",
+                              "name": "icon-trash-2",
+                              "width": 13,
+                              "height": 13,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "#F2C26B"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0046",
+                              "name": "value",
+                              "content": "Will be removed when you save",
+                              "fill": "#F2C26B",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0049",
+                          "name": "Button Keep token",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0048",
+                              "name": "Keep token",
+                              "content": "Keep token",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtD0056",
+                      "name": "help",
+                      "content": "The stored token is deleted when you save. Keep token or Discard cancels.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtD0064",
+                  "name": "Form footer",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "padding": [
+                    16,
+                    0,
+                    0,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0058",
+                      "name": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "content": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0059",
+                      "name": "spacer",
+                      "width": "fill_container",
+                      "height": 1,
+                      "children": []
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0061",
+                      "name": "Button Discard",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0060",
+                          "name": "Discard",
+                          "content": "Discard",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0063",
+                      "name": "Button Save changes",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "fill": "$chorus-primary",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0062",
+                          "name": "Save changes",
+                          "content": "Save changes",
+                          "fill": "$chorus-primary-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ],
+                  "stroke": "$chorus-border",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtD0106",
+          "name": "State 3 — Save refused while Slack is enabled",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtD0104",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0101",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0100",
+                      "name": "3",
+                      "content": "3",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtD0103",
+                  "name": "Save refused while Slack is enabled",
+                  "content": "Save refused while Slack is enabled",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtD0105",
+              "name": "description",
+              "content": "The API's message shows under the field and the stored token is kept. The admin turns Enabled off and saves again, or presses Keep token.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtD0102",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#24211E",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0076",
+                  "name": "Alert err",
+                  "width": "fill_container",
+                  "fill": "#2D1414",
+                  "stroke": "#5C2424",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 8,
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "gap": 10,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "rmtD0072",
+                      "name": "icon-circle-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-x",
+                      "library": "lucide",
+                      "fill": "#F28B8B"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0075",
+                      "name": "Alert body",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0073",
+                          "name": "Not saved — 1 field is invalid",
+                          "content": "Not saved — 1 field is invalid",
+                          "fill": "#F28B8B",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0074",
+                          "name": "Slack is still running with its previous config. Fix the highlighted field and save again.",
+                          "content": "Slack is still running with its previous config. Fix the highlighted field and save again.",
+                          "fill": "#F28B8B",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "textGrowth": "fixed-width",
+                          "width": 620
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtD0092",
+                  "name": "Field botToken (will be removed)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtD0087",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0085",
+                          "name": "label",
+                          "content": "Bot token — will be removed",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0086",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0084",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0083",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0082",
+                      "name": "Pending removal row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtD0079",
+                          "name": "Input (will be removed, error)",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#2E2310",
+                          "cornerRadius": 6,
+                          "stroke": "$chorus-destructive",
+                          "strokeWidth": 2,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0077",
+                              "name": "icon-trash-2",
+                              "width": 13,
+                              "height": 13,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "#F2C26B"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0078",
+                              "name": "value",
+                              "content": "Will be removed when you save",
+                              "fill": "#F2C26B",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0081",
+                          "name": "Button Keep token",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0080",
+                              "name": "Keep token",
+                              "content": "Keep token",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtD0088",
+                      "name": "help",
+                      "content": "The stored token is deleted when you save. Keep token or Discard cancels.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0091",
+                      "name": "Field error",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rmtD0089",
+                          "name": "icon-circle-alert",
+                          "width": 12,
+                          "height": 12,
+                          "icon": "circle-alert",
+                          "library": "lucide",
+                          "fill": "$chorus-destructive"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0090",
+                          "name": "error",
+                          "content": "Required while Slack is enabled",
+                          "fill": "$chorus-destructive",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtD0099",
+                  "name": "Form footer",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "padding": [
+                    16,
+                    0,
+                    0,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0093",
+                      "name": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "content": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0094",
+                      "name": "spacer",
+                      "width": "fill_container",
+                      "height": 1,
+                      "children": []
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0096",
+                      "name": "Button Discard",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0095",
+                          "name": "Discard",
+                          "content": "Discard",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0098",
+                      "name": "Button Save changes",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "fill": "$chorus-primary",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0097",
+                          "name": "Save changes",
+                          "content": "Save changes",
+                          "fill": "$chorus-primary-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ],
+                  "stroke": "$chorus-border",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtD0126",
+          "name": "State 4 — After a successful save",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtD0124",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0121",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0120",
+                      "name": "4",
+                      "content": "4",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtD0123",
+                  "name": "After a successful save",
+                  "content": "After a successful save",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtD0125",
+              "name": "description",
+              "content": "The field has no stored token, so it shows Set token and no Remove.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtD0122",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#24211E",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0119",
+                  "name": "Field botToken (not set)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtD0117",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0115",
+                          "name": "label",
+                          "content": "Bot token",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0116",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0114",
+                          "name": "Badge default",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0113",
+                              "name": "default",
+                              "content": "default",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0112",
+                      "name": "Write-only token",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtD0108",
+                          "name": "Input",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#1A1816",
+                          "cornerRadius": 6,
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0107",
+                              "name": "value",
+                              "content": "Not set",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0111",
+                          "name": "Button Set token",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "#24211E",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0109",
+                              "name": "icon-key-round",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "key-round",
+                              "library": "lucide",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0110",
+                              "name": "Set token",
+                              "content": "Set token",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtD0118",
+                      "name": "help",
+                      "content": "Write-only. Paste a new token to replace it; the stored value is never returned.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtD0158",
+          "name": "State 5 — CHORUS_SECRETS_KEY missing",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtD0156",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0153",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0152",
+                      "name": "5",
+                      "content": "5",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtD0155",
+                  "name": "CHORUS_SECRETS_KEY missing",
+                  "content": "CHORUS_SECRETS_KEY missing",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtD0157",
+              "name": "description",
+              "content": "A stored token cannot be replaced without the key, but it can still be removed: the API needs no key to delete one.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtD0154",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#24211E",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0131",
+                  "name": "Alert warn",
+                  "width": "fill_container",
+                  "fill": "#2E2310",
+                  "stroke": "#5A4216",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 8,
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "gap": 10,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "rmtD0127",
+                      "name": "icon-triangle-alert",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "triangle-alert",
+                      "library": "lucide",
+                      "fill": "#F2C26B"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0130",
+                      "name": "Alert body",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0128",
+                          "name": "Token fields are disabled",
+                          "content": "Token fields are disabled",
+                          "fill": "#F2C26B",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0129",
+                          "name": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus cannot encrypt tokens and will not store them in plaintext. Set CHORUS_SECRETS_KEY on the server and restart. Tokens supplied by environment variables keep working.",
+                          "content": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus cannot encrypt tokens and will not store them in plaintext. Set CHORUS_SECRETS_KEY on the server and restart. Tokens supplied by environment variables keep working.",
+                          "fill": "#F2C26B",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "textGrowth": "fixed-width",
+                          "width": 620
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtD0151",
+                  "name": "Field botToken (stored)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtD0149",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0147",
+                          "name": "label",
+                          "content": "Bot token",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0148",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0146",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0145",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0144",
+                      "name": "Write-only token",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtD0137",
+                          "name": "Input (disabled, 60%)",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#282420",
+                          "cornerRadius": 6,
+                          "stroke": "#3A342F",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0132",
+                              "name": "value",
+                              "content": "••••••••••••  Token is set — never shown",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "opacity": 0.6
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rmtD0133",
+                              "name": "spacer",
+                              "width": "fill_container",
+                              "height": 1,
+                              "children": []
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rmtD0136",
+                              "name": "Badge stored · encrypted",
+                              "fill": "#14281A",
+                              "cornerRadius": 999,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "gap": 4,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "rmtD0134",
+                                  "name": "icon-shield-check",
+                                  "width": 11,
+                                  "height": 11,
+                                  "icon": "shield-check",
+                                  "library": "lucide",
+                                  "fill": "#6FD19A"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "rmtD0135",
+                                  "name": "stored · encrypted",
+                                  "content": "stored · encrypted",
+                                  "fill": "#6FD19A",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 11,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0140",
+                          "name": "Button Replace (disabled)",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 0.5,
+                          "fill": "#24211E",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0138",
+                              "name": "icon-key-round",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "key-round",
+                              "library": "lucide",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0139",
+                              "name": "Replace",
+                              "content": "Replace",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0143",
+                          "name": "Button Remove",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0141",
+                              "name": "icon-trash-2",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "#F28B8B"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0142",
+                              "name": "Remove",
+                              "content": "Remove",
+                              "fill": "#F28B8B",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtD0150",
+                      "name": "help",
+                      "content": "Cannot be replaced until CHORUS_SECRETS_KEY is configured. It can still be removed.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rmtD0185",
+          "name": "State 6 — CHORUS_SECRETS_KEY missing, after Remove",
+          "layout": "vertical",
+          "gap": 10,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "rmtD0183",
+              "name": "Caption",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0180",
+                  "name": "Step",
+                  "width": 20,
+                  "height": 20,
+                  "cornerRadius": 999,
+                  "fill": "$chorus-surface-muted",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0179",
+                      "name": "6",
+                      "content": "6",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "rmtD0182",
+                  "name": "CHORUS_SECRETS_KEY missing, after Remove",
+                  "content": "CHORUS_SECRETS_KEY missing, after Remove",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "rmtD0184",
+              "name": "description",
+              "content": "The same staged state as 2. The help line warns that a new token cannot be stored until the key is configured.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "lineHeight": 1.45,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "rmtD0181",
+              "name": "Slack config form (excerpt)",
+              "layout": "vertical",
+              "gap": 18,
+              "width": "fill_container",
+              "padding": 24,
+              "cornerRadius": 12,
+              "fill": "#24211E",
+              "stroke": "$chorus-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rmtD0171",
+                  "name": "Field botToken (will be removed)",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "rmtD0169",
+                      "name": "Label row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0167",
+                          "name": "label",
+                          "content": "Bot token — will be removed",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rmtD0168",
+                          "name": "schema key",
+                          "content": "botToken",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0166",
+                          "name": "Badge stored",
+                          "fill": "$chorus-surface-muted",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "gap": 4,
+                          "alignItems": "center",
+                          "stroke": "$chorus-border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0165",
+                              "name": "stored",
+                              "content": "stored",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0164",
+                      "name": "Pending removal row",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rmtD0161",
+                          "name": "Input (will be removed)",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "#2E2310",
+                          "cornerRadius": 6,
+                          "stroke": "#5A4216",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 8,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "rmtD0159",
+                              "name": "icon-trash-2",
+                              "width": 13,
+                              "height": 13,
+                              "icon": "trash-2",
+                              "library": "lucide",
+                              "fill": "#F2C26B"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rmtD0160",
+                              "name": "value",
+                              "content": "Will be removed when you save",
+                              "fill": "#F2C26B",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rmtD0163",
+                          "name": "Button Keep token",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rmtD0162",
+                              "name": "Keep token",
+                              "content": "Keep token",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "rmtD0170",
+                      "name": "help",
+                      "content": "The stored token is deleted when you save. A new token cannot be stored until CHORUS_SECRETS_KEY is configured.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmtD0178",
+                  "name": "Form footer",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "padding": [
+                    16,
+                    0,
+                    0,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmtD0172",
+                      "name": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "content": "Last saved 21 Dec 2026, 21:10 by BillW",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0173",
+                      "name": "spacer",
+                      "width": "fill_container",
+                      "height": 1,
+                      "children": []
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0175",
+                      "name": "Button Discard",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0174",
+                          "name": "Discard",
+                          "content": "Discard",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rmtD0177",
+                      "name": "Button Save changes",
+                      "cornerRadius": 6,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "gap": 6,
+                      "alignItems": "center",
+                      "opacity": 1,
+                      "fill": "$chorus-primary",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rmtD0176",
+                          "name": "Save changes",
+                          "content": "Save changes",
+                          "fill": "$chorus-primary-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ],
+                  "stroke": "$chorus-border",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "note",
       "id": "dsgnnote01",
       "x": 0,
       "y": 57400,

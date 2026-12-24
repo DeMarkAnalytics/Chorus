@@ -25,17 +25,19 @@ vi.mock("@/services/notification.service", () => ({
   createBatch: mockCreateBatch,
 }));
 
+const mockEnqueueSummaries = vi.hoisted(() => vi.fn());
+vi.mock("@/services/external-comms/user-notices-enqueue", () => ({ enqueuePendingSummaries: mockEnqueueSummaries }));
+
 import {
   runPendingDigest,
   withPendingDigestLock,
-  pendingDigestHour,
-  startOfLocalDay,
   buildDigestMessage,
   startPendingDigestScheduler,
   stopPendingDigestScheduler,
   PENDING_DIGEST_ACTION,
   type LockOutcome,
 } from "@/services/pending-digest.service";
+import { pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
 import { triggerForAction } from "@/services/notification-turn";
 import type { PendingItem, PendingItemType } from "@/services/pending-actions.service";
 
@@ -71,6 +73,7 @@ let store: Array<{ companyUuid: string; recipientUuid: string; projectUuid: stri
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockEnqueueSummaries.mockResolvedValue(undefined);
   store = [];
   mockPrisma.user.findMany.mockResolvedValue([
     { uuid: ALICE, companyUuid: COMPANY },
@@ -255,6 +258,17 @@ describe("runPendingDigest", () => {
     const result = await runPendingDigest({ now: new Date(2026, 10, 28, 8, 59, 0), hour: 9, lock });
     expect(result.status).toBe("too_early");
     expect(lockSpy).not.toHaveBeenCalled();
+  });
+
+  it("queues the Slack summaries on every pass, also when the in-app digests were already sent", async () => {
+    for (let pass = 0; pass < 2; pass++) await runPendingDigest({ now: TEN_AM, hour: 9, lock: passLock });
+    expect(mockCreateBatch).toHaveBeenCalledTimes(1);
+    expect(mockEnqueueSummaries.mock.calls).toEqual(Array(2).fill([TEN_AM]));
+  });
+
+  it("creates the in-app digests when queueing the Slack summaries fails", async () => {
+    mockEnqueueSummaries.mockRejectedValueOnce(new Error("Slack settings unreadable"));
+    expect(await runPendingDigest({ now: TEN_AM, hour: 9, lock: passLock })).toMatchObject({ status: "ran", created: 2 });
   });
 
   it("refuses to overlap an in-flight pass", async () => {

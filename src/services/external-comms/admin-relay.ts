@@ -1,5 +1,6 @@
 import type { ExternalAdminRelay } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { activeThread } from "./admin-thread";
@@ -76,8 +77,10 @@ async function finishRelay(
   externalUser: string,
 ) {
   await prisma.$transaction(async tx => {
-    const completed = await tx.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
-    if (!completed.count) return;
+    const completed = await didUpdate(tx.externalAdminRelay.update({
+      where: lease, data: { nextAttemptAt: null }, select: { uuid: true },
+    }));
+    if (!completed) return;
 
     await tx.externalPost.createMany({ data: { ...key, ...sent, thread }, skipDuplicates: true });
     const root = thread ?? sent.ts;
@@ -88,14 +91,15 @@ async function finishRelay(
       await tx.externalAdminThread.upsert({
         where, create: { ...key, thread: root, lastSentAt, externalUser, questionTs }, update: {},
       });
-      await tx.externalAdminThread.updateMany({
-        where: { ...key, questionTs, lastSentAt: { lt: lastSentAt } },
+      await didUpdate(tx.externalAdminThread.update({
+        where: { ...where, questionTs, lastSentAt: { lt: lastSentAt } },
         data: { thread: root, lastSentAt, externalUser },
-      });
+        select: { thread: true },
+      }));
     } else {
-      await tx.externalAdminThread.updateMany({
-        where: { ...key, thread, lastSentAt: { lt: lastSentAt } }, data: { lastSentAt },
-      });
+      await didUpdate(tx.externalAdminThread.update({
+        where: { ...where, thread, lastSentAt: { lt: lastSentAt } }, data: { lastSentAt }, select: { thread: true },
+      }));
     }
     const { companyUuid, agentUuid, entityType, entityUuid } = key;
     await new InboundQueue(key.provider).subscribe({
@@ -142,10 +146,11 @@ async function deliverAdminRelay(
       const text = target && !thread ? relayMessage(agent.name, target, body) : body;
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       if (!job.attemptedAt) {
-        const prepared = await prisma.externalAdminRelay.updateMany({
+        const prepared = await didUpdate(prisma.externalAdminRelay.update({
           where: lease, data: { channel, thread: thread ?? null, questionTs, attemptedAt: new Date(Date.now()) },
-        });
-        if (!prepared.count || !current()) return;
+          select: { uuid: true },
+        }));
+        if (!prepared || !current()) return;
       }
       sent = await provider.send({
         destination: { channel, thread },
@@ -157,7 +162,7 @@ async function deliverAdminRelay(
         // Only a rejected send rules out a receipt. A failed lookup must keep
         // waiting for recovery, and a deleted root uses the separate reset below.
         if (thread && !(error instanceof ExternalThreadUnavailable) && provider.isDefinitiveSendRejection?.(error)) {
-          await prisma.externalAdminRelay.updateMany({ where: lease, data: { attemptedAt: null } });
+          await didUpdate(prisma.externalAdminRelay.update({ where: lease, data: { attemptedAt: null }, select: { uuid: true } }));
         }
         throw error;
       });
@@ -194,10 +199,11 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
   for (const job of due) {
     if (!current()) return;
     const lease = { uuid: job.uuid, nextAttemptAt: new Date(Date.now() + LEASE_MS) };
-    const claimed = await prisma.externalAdminRelay.updateMany({
+    const claimed = await didUpdate(prisma.externalAdminRelay.update({
       where: { uuid: job.uuid, nextAttemptAt: job.nextAttemptAt }, data: { nextAttemptAt: lease.nextAttemptAt },
-    });
-    if (!claimed.count) continue;
+      select: { uuid: true },
+    }));
+    if (!claimed) continue;
     try {
       await deliverAdminRelay(provider, companyUuid, job, lease, current);
     } catch (error) {
@@ -205,29 +211,34 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
         const { channel, thread } = error;
         const { provider, companyUuid, agentUuid, entityType, entityUuid } = job;
         const reset = await prisma.$transaction(async tx => {
-          const pending = await tx.externalAdminRelay.updateMany({
+          const pending = await didUpdate(tx.externalAdminRelay.update({
             where: { ...lease, channel, thread },
             data: { attemptedAt: null, thread: null, nextAttemptAt: new Date() },
-          });
-          if (pending.count) {
-            const destination = { provider, companyUuid, channel, agentUuid, entityType, entityUuid, thread };
+            select: { uuid: true },
+          }));
+          if (pending) {
+            const key = { provider, companyUuid, channel, agentUuid, entityType, entityUuid };
             // Slack confirmed the entire root is gone. Keep the latest question timestamp
             // so a delayed older DM cannot take over while we establish the replacement.
-            await tx.externalAdminThread.updateMany({
-              where: destination, data: { thread: "", lastSentAt: new Date(0) },
-            });
+            await didUpdate(tx.externalAdminThread.update({
+              where: { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key, thread },
+              data: { thread: "", lastSentAt: new Date(0) },
+              select: { thread: true },
+            }));
             // Other answers queued before the definitive error also point at the missing root.
             await tx.externalAdminRelay.updateMany({
-              where: { ...destination, attemptedAt: null, nextAttemptAt: { not: null } },
+              where: { ...key, thread, attemptedAt: null, nextAttemptAt: { not: null } },
               data: { thread: null, questionTs: null },
             });
           }
-          return pending.count > 0;
+          return pending;
         });
         if (reset) continue;
       }
       const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
-      await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: new Date(retryAt) } });
+      await didUpdate(prisma.externalAdminRelay.update({
+        where: lease, data: { nextAttemptAt: new Date(retryAt) }, select: { uuid: true },
+      }));
       log.warn({ relayUuid: job.uuid }, "Could not relay Chorus mention to Slack and will retry");
     }
   }

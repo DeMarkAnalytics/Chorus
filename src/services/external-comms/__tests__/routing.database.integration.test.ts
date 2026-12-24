@@ -3,15 +3,25 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../../generated/prisma/client";
 import { createComment, listComments } from "@/services/comment.service";
+import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
 import { drainAdminRelays } from "../admin-relay";
 import { InboundQueue } from "../inbound";
 import { externalProviders } from "../index";
 import { postExternal } from "../outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type ExternalMessage, type SendRequest } from "../provider";
 import { createInboundRouter } from "../routing";
+import { prisma } from "@/lib/prisma";
+import { recordNotice } from "../notice-thread";
+import { drainUserNotices } from "../user-notices";
+import { enqueuePendingSummaries } from "../user-notices-enqueue";
 import { InboundWorker } from "../worker";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
+const log = vi.hoisted(() => {
+  const methods = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+  return { ...methods, child: () => methods };
+});
+vi.mock("@/lib/logger", () => ({ default: log }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 
@@ -87,6 +97,10 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await db.externalAdminRelay.deleteMany({ where });
     await db.externalAdminThread.deleteMany({ where });
     await db.externalPost.deleteMany({ where });
+    await db.externalUserNotice.deleteMany({ where });
+    await db.approvalRequest.deleteMany({ where });
+    await db.proposal.deleteMany({ where });
+    await db.idea.deleteMany({ where });
     await db.externalUserIdentity.deleteMany({ where });
     await db.mention.deleteMany({ where });
     await db.activity.deleteMany({ where });
@@ -1053,5 +1067,425 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(row.content).toContain("> Yes");
     expect(marker(row.content)).toMatchObject({ adminMapped: true, approvalEligible: true });
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  describe("user notices", () => {
+    const link = "<https://chorus.example.test/pending|";
+    const OPTIONS = [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }];
+    type Kind = "approval_request" | "pending_summary";
+
+    beforeEach(() => {
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+      // Summaries are due since midnight, so the tests run at any time of day.
+      vi.stubEnv("PENDING_DIGEST_HOUR", "0");
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const raise = async (question = "Combine the PRs?", addressees = [adminUuid], targetUuid = taskUuid) => (await createRequest({
+      companyUuid, actor: { type: "agent", uuid: riker.uuid }, targetType: "task", targetUuid, question, options: OPTIONS,
+      addressees: addressees.map(uuid => ({ type: "user", uuid })),
+    })).request;
+    const asAdmin = () => ({ type: "user" as const, companyUuid, actorUuid: adminUuid, workspaceAdmin: true });
+    const drain = (using = provider) => drainUserNotices(using, () => true);
+    const notices = () => db.externalUserNotice.findMany({ where: { companyUuid }, orderBy: { createdAt: "asc" } });
+    const retryNow = () => db.externalUserNotice.updateMany({
+      where: { companyUuid, nextAttemptAt: { not: null } }, data: { nextAttemptAt: new Date(0) },
+    });
+    const enqueueSummaries = () => enqueuePendingSummaries(new Date());
+    const texts = () => send.mock.calls.map(([request]) => request.text);
+    /** Raised yesterday, with its own message already out of the way. */
+    async function raiseEarlier(question?: string, hoursAgo = 48, targetUuid?: string) {
+      const request = await raise(question, undefined, targetUuid);
+      await db.approvalRequest.update({ where: { uuid: request.uuid }, data: { createdAt: new Date(Date.now() - hoursAgo * 3_600_000) } });
+      await db.externalUserNotice.deleteMany({ where: { companyUuid, kind: "approval_request" } });
+      return request;
+    }
+    async function queueNotice(kind: Kind) {
+      if (kind === "approval_request") return raise();
+      const request = await raiseEarlier();
+      await enqueueSummaries();
+      return request;
+    }
+    async function sendNotice(kind: Kind) {
+      const request = await queueNotice(kind);
+      await drain();
+      expect(send).toHaveBeenCalledTimes(1);
+      const [{ ts }] = await notices();
+      send.mockClear();
+      return { request, thread: ts! };
+    }
+    const replies = async () => (await comments()).filter(row => row.author.builtInKind === "external_comms");
+    const replyWith = async (text: string) => (await replies()).find(row => row.content.includes("> " + text))!;
+    const mentions = (content: string, agent: { uuid: string }) => content.includes("(agent:" + agent.uuid + ")");
+
+    describe("for a new request", () => {
+      it("messages each addressed, linked admin who can see the project, once", async () => {
+        const person = async (name: string, data: object, linked = true) => {
+          const { uuid } = await db.user.create({ data: { companyUuid, oidcSub: name, name, workspaceAdmin: true, ...data } });
+          if (linked) await db.externalUserIdentity.create({ data: { provider: "slack", companyUuid, userUuid: uuid, externalUser: "U" + name } });
+          return uuid;
+        };
+        const secret = await db.project.create({ data: { companyUuid, name: "Secret", visibility: "private" } });
+        const second = await person("SECOND", {});
+        const notAdmin = await person("NOTADMIN", { workspaceAdmin: false });
+        const unlinked = await person("UNLINKED", {}, false);
+        const outsider = await person("OUTSIDER", {});
+        const losesAccess = await person("LOSESACCESS", {});
+        await person("NOTADDRESSED", {});
+        for (const userUuid of [adminUuid, second, notAdmin, unlinked, losesAccess]) {
+          await db.projectMember.create({ data: { companyUuid, projectUuid: secret.uuid, userUuid, role: "viewer" } });
+        }
+        await db.task.update({ where: { uuid: taskUuid }, data: { projectUuid: secret.uuid } });
+        provider.openDirectMessage = async user => channel + user;
+
+        await expect(raise("Hidden?", [outsider])).rejects.toThrow("access to this project");
+        const addressees = [adminUuid, second, notAdmin, unlinked, losesAccess];
+        await raise("Combine the PRs?", addressees);
+        await raise("Combine the PRs?", addressees);
+        await db.projectMember.deleteMany({ where: { userUuid: losesAccess } });
+        await Promise.all([drain(), drain()]);
+        await drain();
+
+        expect(send.mock.calls.map(([request]) => request.destination)).toHaveLength(2);
+        expect(new Set(destinations().map(to => "channel" in to && to.channel))).toEqual(new Set([channel + slackUser, channel + "USECOND"]));
+        const first = (await notices()).find(notice => notice.userUuid === adminUuid)!;
+        expect(send.mock.calls.map(([request]) => request)).toContainEqual({
+          destination: { channel: channel + slackUser }, displayName: "Riker", iconUrl: expect.stringContaining("seed=Riker"),
+          text: "*Riker* needs a decision on task <https://chorus.example.test/projects/" + secret.uuid + "/tasks/" + taskUuid
+            + "|External routing>:\n\n> Combine the PRs?\n\n" + link + "Answer on the Pending page>",
+          noticeUuid: first.uuid,
+        });
+      });
+
+      it.each<[string, (uuid: string) => Promise<unknown>]>([
+        ["answered", uuid => answerRequest({ auth: asAdmin(), requestUuid: uuid, optionId: "yes" })],
+        ["withdrawn", uuid => withdrawRequest({ companyUuid, actor: { type: "agent", uuid: riker.uuid }, requestUuid: uuid })],
+        ["on a closed task", () => db.task.update({ where: { uuid: taskUuid }, data: { status: "closed" } })],
+        ["on a deployment", () => db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } })],
+        ["for a former admin", () => db.user.update({ where: { uuid: adminUuid }, data: { workspaceAdmin: false } })],
+      ])("sends nothing when the request is %s before the message goes out", async (_case, change) => {
+        await change((await raise()).uuid);
+        await drain();
+        expect(send).not.toHaveBeenCalled();
+        expect(await notices()).toMatchObject([{ nextAttemptAt: null, ts: null }]);
+      });
+
+      it("escapes the agent's text", async () => {
+        await raise("<!channel> <@U1> <https://evil.test|ok> [ok](https://evil.test) & go?");
+        await drain();
+        expect(texts()[0]).toContain(
+          "> &lt;!channel&gt; &lt;@U1&gt; &lt;https:\u200b//evil.\u200btest|ok&gt; [ok](https:\u200b//evil.\u200btest) &amp; go?\n",
+        );
+      });
+
+      it.each([["Slack off", "EXTERNAL_COMMS_SLACK_ENABLED", "false"], ["PGlite", "CHORUS_USE_PGLITE", "1"]])(
+        "raises and answers without a message or an error with %s", async (_case, name, value) => {
+          vi.stubEnv(name, value);
+          log.error.mockClear();
+          log.warn.mockClear();
+          const { uuid } = await raise();
+          expect(await answerRequest({ auth: asAdmin(), requestUuid: uuid, optionId: "yes" })).toMatchObject({ status: "answered" });
+          await raiseEarlier("Another?");
+          await enqueueSummaries();
+          expect(await notices()).toEqual([]);
+          expect(log.error).not.toHaveBeenCalled();
+          expect(log.warn).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    describe.each<Kind>(["approval_request", "pending_summary"])("sending a %s", kind => {
+      it.each(["the record", "the response"])("does not send twice when %s is lost, even if it is no longer due", async lost => {
+        const { uuid } = await queueNotice(kind);
+        const receipt = { channel, ts: timestamp() };
+        if (lost === "the record") {
+          send.mockImplementationOnce(async () => {
+            vi.spyOn(db, "$transaction").mockRejectedValueOnce(new Error("Chorus stopped after the send"));
+            return receipt;
+          });
+        } else {
+          send.mockRejectedValueOnce(new Error("Response lost"));
+        }
+        await drain();
+        const [pending] = await notices();
+        expect(pending).toMatchObject({ channel, ts: null, attemptedAt: expect.any(Date), nextAttemptAt: expect.any(Date) });
+
+        await answerRequest({ auth: asAdmin(), requestUuid: uuid, optionId: "yes" });
+        await retryNow();
+        const findRelayedMessage = vi.fn(async () => receipt);
+        await drain({ ...provider, findRelayedMessage });
+        expect(findRelayedMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ channel, relayUuid: pending.uuid }));
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(await notices()).toMatchObject([{ ts: receipt.ts, nextAttemptAt: null }]);
+      });
+
+      it("retries a failed send, and checks for the first message only if it may have arrived", async () => {
+        await queueNotice(kind);
+        const findRelayedMessage = vi.fn(async () => undefined);
+        const using = { ...provider, findRelayedMessage, isDefinitiveSendRejection: (error: unknown) => error instanceof ReplayRateLimited };
+        const retryAt = Date.now() + 60_000;
+        send.mockRejectedValueOnce(new ReplayRateLimited(retryAt)).mockRejectedValueOnce(new Error("Timed out"));
+        await drain(using);
+        expect(await notices()).toMatchObject([{ attemptedAt: null, nextAttemptAt: new Date(retryAt) }]);
+        await retryNow();
+        await db.externalUserNotice.updateMany({ where: { companyUuid }, data: { createdAt: new Date(Date.now() - 3_600_000) } });
+        await drain(using);
+        expect(findRelayedMessage).not.toHaveBeenCalled();
+        // It backs off as the notice gets older, up to 5 minutes.
+        const wait = +(await notices())[0].nextAttemptAt! - Date.now();
+        expect(wait).toBeGreaterThan(280_000);
+        expect(wait).toBeLessThanOrEqual(300_000);
+        await retryNow();
+        await drain(using);
+        await drain(using);
+        expect(findRelayedMessage).toHaveBeenCalledTimes(1);
+        expect(send).toHaveBeenCalledTimes(3);
+        expect(await notices()).toMatchObject([{ ts: expect.any(String), nextAttemptAt: null }]);
+      });
+
+      it("stays finished when a reply records it while the send fails", async () => {
+        await queueNotice(kind);
+        const receipt = { channel, ts: timestamp() };
+        let recording: Promise<void> | undefined;
+        send.mockImplementationOnce(async () => {
+          const [notice] = await notices();
+          const recorded = Promise.withResolvers<void>();
+          recording = prisma.$transaction(async tx => {
+            await recordNotice(tx, notice, receipt);
+            recorded.resolve();
+            await new Promise(resolve => setTimeout(resolve, 300));
+          });
+          await recorded.promise;
+          throw new Error("Response lost");
+        });
+        await drain();
+        await recording;
+        expect(await notices()).toMatchObject([{ ts: receipt.ts, nextAttemptAt: null }]);
+      });
+
+      it("drops it when Slack is bound to another workspace", async () => {
+        await queueNotice(kind);
+        vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", randomUUID());
+        await drain();
+        expect(send).not.toHaveBeenCalled();
+        expect(await notices()).toMatchObject([{ nextAttemptAt: null, ts: null }]);
+      });
+    });
+
+    describe("daily summary", () => {
+      it("lists the requests raised before the digest hour, oldest first, once a day", async () => {
+        // One item can hold 10 open requests, so the 12 are on two tasks.
+        const { uuid: otherTask } = await db.task.create({ data: { companyUuid, projectUuid, title: "Other", createdByUuid: bob.uuid } });
+        for (let index = 1; index <= 12; index++) {
+          await raiseEarlier("Question " + index + "?", 24 * (index + 1), index % 2 ? taskUuid : otherTask);
+        }
+        await raise("Raised after the digest hour?");
+        await db.externalUserNotice.deleteMany({ where: { companyUuid } });
+        const proposal = { companyUuid, projectUuid, status: "pending", inputType: "idea", createdByUuid: bob.uuid, createdByType: "agent" };
+        const idea = await db.idea.create({ data: { companyUuid, projectUuid, title: "Idea", createdByUuid: adminUuid } });
+        await db.proposal.create({ data: { ...proposal, title: "Approve me", inputUuids: [idea.uuid] } });
+
+        await Promise.all([enqueueSummaries(), enqueueSummaries()]);
+        await Promise.all([drain(), drain()]);
+        await enqueueSummaries();
+        await drain();
+        expect(texts()).toEqual([[
+          "*12 approval requests are waiting for your answer*",
+          ...Array.from({ length: 10 }, (_, index) => "• Question " + (12 - index) + "? (Riker, " + (13 - index) + " days ago)"),
+          "and 2 more",
+          "Also waiting: 2 other items",
+          "",
+          link + "Open the Pending page>",
+        ].join("\n")]);
+
+        // The next day it is sent again.
+        vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 86_400_000 });
+        await enqueueSummaries();
+        await drain();
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(await db.notification.count({ where: { companyUuid } })).toBe(0);
+      });
+
+      const optOut = () => db.notificationPreference.create({
+        data: { companyUuid, ownerType: "user", ownerUuid: adminUuid, pendingDigest: false },
+      });
+
+      it("is not queued without an earlier open request, or with the digest off", async () => {
+        await raise("Raised after the digest hour?");
+        await db.externalUserNotice.deleteMany({ where: { companyUuid } });
+        await enqueueSummaries();
+        expect(await notices()).toEqual([]);
+        await raiseEarlier();
+        await optOut();
+        await enqueueSummaries();
+        expect(await notices()).toEqual([]);
+      });
+
+      it.each<[string, (uuid: string) => Promise<unknown>]>([
+        ["its last request is answered", uuid => answerRequest({ auth: asAdmin(), requestUuid: uuid, optionId: "yes" })],
+        ["the digest is turned off", optOut],
+        ["the day is over", async () => { vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 86_400_000 }); }],
+      ])("is not sent once %s", async (_case, change) => {
+        const { uuid } = await queueNotice("pending_summary");
+        await change(uuid);
+        await drain();
+        expect(send).not.toHaveBeenCalled();
+        expect(await notices()).toMatchObject([{ nextAttemptAt: null, ts: null }]);
+      });
+
+      it("reaches the other admins when one list cannot be read", async () => {
+        const { uuid } = await db.user.create({ data: { companyUuid, oidcSub: "second", name: "Second", workspaceAdmin: true } });
+        await db.externalUserIdentity.create({ data: { provider: "slack", companyUuid, userUuid: uuid, externalUser: "USECOND" } });
+        const request = await raise("Both?", [adminUuid, uuid]);
+        await db.approvalRequest.update({ where: { uuid: request.uuid }, data: { createdAt: new Date(0) } });
+        await db.externalUserNotice.deleteMany({ where: { companyUuid } });
+        const failure = vi.spyOn(db.notificationPreference, "findFirst").mockRejectedValueOnce(new Error("Read failed"));
+        await enqueueSummaries();
+        failure.mockRestore();
+        expect(await notices()).toHaveLength(1);
+        await enqueueSummaries();
+        expect(await notices()).toHaveLength(2);
+      });
+    });
+
+    it("sends a reply to the asking agent when the notice is recorded between the router's reads", async () => {
+      await raise();
+      const [notice] = await notices();
+      const receipt = { channel, ts: timestamp() };
+      const locked = Promise.withResolvers<void>();
+      const recording = prisma.$transaction(async tx => {
+        // The router has found no root post by the time it waits for this lock.
+        await tx.$executeRaw`LOCK TABLE "ExternalUserNotice" IN ACCESS EXCLUSIVE MODE`;
+        locked.resolve();
+        await new Promise(resolve => setTimeout(resolve, 500));
+        await recordNotice(tx, notice, receipt);
+      });
+      await locked.promise;
+      await receive("Yes", { thread: receipt.ts });
+      await recording;
+      expect(mentions((await replyWith("Yes")).content, riker)).toBe(true);
+    });
+
+    it("never approves under a notice without a record", async () => {
+      const thread = timestamp();
+      provider.ownThreadRoute = async () => ({ noticeUuid: randomUUID() });
+      await provider.subscribe({ channel, thread, route: { companyUuid, agentUuid: bob.uuid, entityType: "task", entityUuid: taskUuid } });
+      await receive("Approved", { thread });
+      expect(marker((await replyWith("Approved")).content)).toMatchObject({ adminMapped: true, approvalEligible: false });
+      expect(texts()).toEqual([expect.stringContaining("A reply here doesn't answer a request.")]);
+      expect(await db.externalAdminThread.count({ where: { companyUuid } })).toBe(0);
+    });
+
+    describe.each<Kind>(["approval_request", "pending_summary"])("replies under a %s", kind => {
+      // A request reply goes to the agent that asked, a summary reply to the default agent.
+      const receiver = () => kind === "approval_request" ? riker : bob;
+
+      it("never answer or approve, and point to Chorus", async () => {
+        const { request, thread } = await sendNotice(kind);
+        // Replies sent while Chorus is offline are read when it reconnects.
+        expect(await queue.subscriptions(new Date(0))).toContainEqual({ channel, thread });
+        await receive("Yes", { thread });
+        // An agent that joins the thread later does not make it an approval thread.
+        await provider.subscribe({ channel, thread, route: { companyUuid, agentUuid: bob.uuid, entityType: "task", entityUuid: taskUuid } });
+        await receive("Approved", { thread });
+
+        for (const text of ["Yes", "Approved"]) {
+          const { content } = await replyWith(text);
+          expect(marker(content)).toMatchObject({ adminMapped: true, approvalEligible: false });
+          expect(content).toContain("It does not answer a request.");
+          expect(mentions(content, receiver())).toBe(true);
+        }
+        if (kind === "approval_request") expect((await replyWith("Yes")).content).toContain(request.uuid);
+        expect(send.mock.calls.map(([reply]) => reply)).toEqual(Array(2).fill({
+          destination: { channel, thread },
+          text: "A reply here doesn't answer a request. " + link + "Answer on the Pending page> in Chorus.",
+        }));
+        expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid: request.uuid } })).toMatchObject({ status: "open" });
+      });
+
+      it.each([false, true])("are routed the same when the reply arrives before the message was recorded (recorded during its lookup: %s)", async recorded => {
+        await queueNotice(kind);
+        const thread = timestamp();
+        send.mockImplementationOnce(async () => {
+          const [notice] = await notices();
+          provider.ownThreadRoute = async root => {
+            if (root.thread !== thread) return;
+            if (recorded) await recordNotice(prisma, notice, { channel, ts: thread });
+            return { noticeUuid: notice.uuid };
+          };
+          await receive("Yes", { thread });
+          return { channel, ts: thread };
+        });
+        await drain();
+        const { content } = await replyWith("Yes");
+        expect(mentions(content, receiver())).toBe(true);
+        expect(marker(content).approvalEligible).toBe(false);
+        expect(texts().at(-1)).toContain("A reply here doesn't answer a request.");
+        expect(await notices()).toMatchObject([{ channel, ts: thread, nextAttemptAt: null }]);
+        expect(await db.externalAdminThread.count({ where: { companyUuid } })).toBe(0);
+      });
+
+      it("do not keep an answer in the thread when the message could not be recognized at first", async () => {
+        await queueNotice(kind);
+        const thread = timestamp();
+        send.mockImplementationOnce(async () => {
+          await receive("Yes", { thread });
+          await answer();
+          // The local clock can run ahead of Slack's.
+          await db.externalAdminThread.updateMany({ where: { companyUuid }, data: { lastSentAt: new Date(Date.now() + 60_000) } });
+          return { channel, ts: thread };
+        });
+        await drain();
+        expect(marker((await replyWith("Yes")).content).approvalEligible).toBe(false);
+        send.mockClear();
+        await drainAdminRelays(provider, () => true);
+        await answer();
+        await drainAdminRelays(provider, () => true);
+        const { ts: root } = await db.externalPost.findFirstOrThrow({ where: { companyUuid, ts: { not: thread }, thread: null } });
+        expect(destinations()).toEqual([{ channel }, { channel, thread: root }]);
+      });
+
+      it("do not attract comments, even if the thread was saved as a comment thread", async () => {
+        const { thread } = await sendNotice(kind);
+        await db.externalAdminThread.create({ data: {
+          provider: "slack", channel, companyUuid, agentUuid: bob.uuid, entityType: "task", entityUuid: taskUuid,
+          thread, externalUser: slackUser, lastSentAt: new Date(),
+        } });
+        await answer();
+        await drainAdminRelays(provider, () => true);
+        expect(destinations()).toEqual([{ channel }]);
+      });
+
+      it("say so when the reply cannot be delivered", async () => {
+        const { thread } = await sendNotice(kind);
+        vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", companyUuid);
+        await db.task.delete({ where: { uuid: taskUuid } });
+        await receive("Yes", { thread });
+        expect(texts()).toEqual([expect.stringMatching(/^:x: Couldn't send that to Chorus\. A reply here doesn't answer/)]);
+      });
+
+      it.each([true, false])("leave approval by comment working (with replyToCommentUuid: %s)", async withHint => {
+        const { thread } = await sendNotice(kind);
+        await receive("Not sure yet", { thread });
+        send.mockClear();
+        const comment = await answer(receiver().uuid, withHint ? (await replyWith("Not sure yet")).uuid : undefined);
+        if (withHint) expect(comment.replyToCommentUuidUsed).toBe(false);
+        await drainAdminRelays(provider, () => true);
+        expect(destinations()).toEqual([{ channel }]);
+
+        const { ts: root } = await db.externalPost.findFirstOrThrow({ where: { companyUuid, ts: { not: thread } } });
+        await receive("Go ahead", { thread: root });
+        const { content } = await replyWith("Go ahead");
+        expect(marker(content).approvalEligible).toBe(true);
+        expect(mentions(content, receiver())).toBe(true);
+
+        // Another reply under the notice does not pull later comments back into it.
+        await receive("One more thing", { thread });
+        send.mockClear();
+        await answer(receiver().uuid);
+        await drainAdminRelays(provider, () => true);
+        expect(destinations()).toEqual([{ channel, thread: root }]);
+      });
+    });
   });
 });
