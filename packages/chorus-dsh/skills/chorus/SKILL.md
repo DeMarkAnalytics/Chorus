@@ -17,7 +17,7 @@ This is the **core skill** — it covers the platform overview, shared tools, an
 
 > **⚠️ Tool namespace under dsh.** The Chorus tools are exposed by the connected Chorus **MCP server**, and dsh namespaces MCP-sourced tools with a `mcp__chorus__` prefix. Wherever this skill (or any Chorus skill) writes a bare tool name like `chorus_get_task`, the actual callable name in your dsh session is `mcp__chorus__chorus_get_task` (e.g. `chorus_checkin` → `mcp__chorus__chorus_checkin`, `chorus_submit_for_verify` → `mcp__chorus__chorus_submit_for_verify`). The bare names are kept in the docs for readability and parity with the Chorus tool reference; **prepend `mcp__chorus__` when you actually invoke them.** This single rule applies to every Chorus skill — it is not repeated in each one.
 
-> **Headless rule.** dsh normally provides `ask_user_question`. When `CHORUS_DAEMON_HEADLESS=1`, never call it or wait on terminal input. Ask through Chorus instead: an approval request (`chorus_request_approval`) for one decision with fixed answers, a question or elaboration round for several questions or a free-text answer, or a comment that @mentions the person when the server has no `chorus_request_approval`. Then end the turn.
+> **Headless rule.** dsh normally provides `ask_user_question`. When `CHORUS_DAEMON_HEADLESS=1`, never call it or wait on terminal input. Ask through Chorus instead: an approval request (`chorus_request_approval`) for one decision with fixed answers, a question or elaboration round for several questions or a free-text answer, or a comment that @mentions the person when the server has no `chorus_request_approval`. A skill step that names its own way of asking keeps it. Then end the turn.
 
 ---
 
@@ -298,6 +298,8 @@ Pending list, and their answer wakes you.
 - Do not also @mention the person about the same question. End the turn; the answer wakes you.
 - A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
 
+- **A step's own way of asking stays.** Where a skill step names how to ask or confirm, follow that
+  step. The rule above is for every other question.
 - **You do not have to own the item.** Raising or withdrawing needs `<target>:write` plus project
   editor access; reading needs `<target>:read` plus project viewer access. Only the agent that asked
   can withdraw.

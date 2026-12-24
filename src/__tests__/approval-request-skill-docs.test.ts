@@ -101,15 +101,17 @@ describe("approval request guidance in the shipped skills", () => {
     }
   });
 
-  it("sends an ad-hoc headless yes/no decision to a request in the Hermes and dsh trees", () => {
-    // These two trees write their own headless routing into single steps. The idea skill's own
-    // confirmations (skip elaboration, confirm understanding) keep their @mention comment.
+  it("keeps a step's own way of asking, and sends every other headless yes/no decision to a request", () => {
+    // The Hermes and dsh trees write their own headless routing into single steps (the idea
+    // skill's confirmations, for example). Their general rules must name both cases.
     const text = (file: string) => readFileSync(path.join(root, file), "utf8");
-    const overview = text("packages/chorus-hermes/chorus/skills/chorus/SKILL.md");
-    expect(overview).not.toContain("an @mention comment is how you reach the human");
-    expect(overview).toContain("goes in an approval request on the entity (`chorus_request_approval`, see Approval requests)");
-    expect(text("packages/chorus-hermes/chorus/skills/develop/SKILL.md"))
-      .toContain("ask whether to write the report with an approval request on the task you just finished (Step 5.6)");
+    expect(section(trees[0].overview, "overview").replace(/\s+/g, " "))
+      .toContain("Where a skill step names how to ask or confirm, follow that step. The rule above is for every other question.");
+    const hermes = text("packages/chorus-hermes/chorus/skills/chorus/SKILL.md");
+    expect(hermes).not.toContain("an @mention comment is how you reach the human");
+    expect(hermes).toContain("a skill step that names its own way of asking keeps it");
+    expect(hermes).toContain("Any other single decision goes in an approval request on the entity (`chorus_request_approval`, see Approval requests)");
+    expect(text("packages/chorus-dsh/skills/chorus/SKILL.md")).toContain("A skill step that names its own way of asking keeps it.");
     const persona = text("packages/chorus-dsh/cordis.patch.yml");
     expect(persona).not.toContain("mention the requester");
     expect(persona).toContain("the headless rule in the `chorus` overview skill");

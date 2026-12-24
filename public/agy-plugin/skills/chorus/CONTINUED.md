@@ -18,6 +18,8 @@ Pending list, and their answer wakes you.
 - Do not also @mention the person about the same question. End the turn; the answer wakes you.
 - A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
 
+- **A step's own way of asking stays.** Where a skill step names how to ask or confirm, follow that
+  step. The rule above is for every other question.
 - **You do not have to own the item.** Raising or withdrawing needs `<target>:write` plus project
   editor access; reading needs `<target>:read` plus project viewer access. Only the agent that asked
   can withdraw.
