@@ -15,7 +15,7 @@ vi.mock("next-intl/server", async () => {
 });
 vi.mock("@/lib/auth", async (original) => ({ ...await original<typeof import("@/lib/auth")>(), getAuthContext: async () => state.auth }));
 
-import { approveProposalAction } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
+import { approveProposalAction, submitProposalAction } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
 import { POST as approveRoute } from "@/app/api/proposals/[uuid]/approve/route";
 import { DELETE as unwaive, POST as waive } from "@/app/api/proposals/[uuid]/design-waiver/route";
 import { PATCH as patchIdea } from "@/app/api/ideas/[uuid]/route";
@@ -256,6 +256,7 @@ describe("design submit check, waiver, project setting and UI mark", () => {
 
     it("tells the person why, in all four languages", async () => {
       const proposal = await w.newProposal([await w.newIdea({ title: "Unmarked" }), await w.newIdea({ includesUi: true })], { status: "pending" });
+      const draft = await w.newProposal([await w.newIdea({ title: "Unmarked" })]);
       const { title } = await db.designLink.findUniqueOrThrow({ where: { uuid: await link(proposal, FRAME) } });
       const shown = new Set<string>();
       for (const locale of ["en", "zh", "ja", "ko"]) {
@@ -263,6 +264,8 @@ describe("design submit check, waiver, project setting and UI mark", () => {
         const { default: { proposalValidation: text } } = await import(`../../../../messages/${locale}.json`);
         const expected = `${text["E-UI-MARK"].replace("{title}", "Unmarked")} · ${text["E-DESIGN-CAPTURE"].replace("{title}", title)}`;
         expect(await approveAsPerson(proposal)).toEqual({ success: false, error: expected, designCheckFailed: true });
+        as(w.person);
+        expect(await submitProposalAction(draft)).toEqual({ success: false, error: text["E-UI-MARK"].replace("{title}", "Unmarked") });
         shown.add(expected);
       }
       state.locale = "en";
