@@ -261,7 +261,7 @@ beforeEach(() => {
   // Default: no AgentInstance row resolves (no test pins to one unless it overrides).
   mockAgentInstanceFindFirst.mockResolvedValue(null);
   // Default: the entity's lineage roots at `ideaUuid` (the canonical idea anchor).
-  mockResolveRootIdea.mockResolvedValue({ rootIdeaUuid: ideaUuid });
+  mockResolveRootIdea.mockResolvedValue({ rootIdeaUuid: ideaUuid, directIdeaUuid: ideaUuid });
   // Default: no existing idea-anchored daemon session — so a directed wake creates the
   // canonical session fresh and an elaboration_verified wake has no origin to upgrade to
   // (online-first fallback). Cross-cwd / origin tests override per-case.
@@ -1868,10 +1868,10 @@ describe("createTurnAndResolveTarget — instance-based pin lineage (T11)", () =
     );
   });
 
-  // ----- idea_claimed gains pin-reading via the own-idea step (2.5) -----
+  // ----- idea_claimed gains pin-reading via the idea-pin step (3) -----
 
   it("idea_claimed reads the idea's agent_instance pin and targets that instance (NEW: it had none before)", async () => {
-    // An idea_claimed wake on an idea entity: the own-idea step (2.5) reads the idea's
+    // An idea_claimed wake on an idea entity: the idea-pin step (3) reads the idea's
     // OWN assignee via its direct anchor. Pinned to a same-agent instance → directed there.
     pinIdeaToInstance(ideaHost, ideaCwd);
     mockResolveDirectIdeaUuid.mockResolvedValue(ideaUuid);
@@ -1897,7 +1897,7 @@ describe("createTurnAndResolveTarget — instance-based pin lineage (T11)", () =
 
   it("a directly-pinned CHILD idea targets its OWN instance, NOT the root ancestor's (same agent)", async () => {
     // A child idea pinned to instance B; its lineage ROOT is pinned to a DIFFERENT
-    // instance A of the SAME agent. The own-idea step (2.5) must win over root inheritance.
+    // instance A of the SAME agent. Its own pin must win over the root's (step 3).
     const childIdeaUuid = "idea-child-0000-0000-0000-00000000c1";
     const rootIdeaUuid = "idea-root-0000-0000-0000-00000000a1";
     const childInstanceUuid = "instance-child-B";
@@ -1908,7 +1908,7 @@ describe("createTurnAndResolveTarget — instance-based pin lineage (T11)", () =
 
     // The wake is anchored on the CHILD idea; its direct anchor is itself, its root is the parent.
     mockResolveDirectIdeaUuid.mockResolvedValue(childIdeaUuid);
-    mockResolveRootIdea.mockResolvedValue({ rootIdeaUuid });
+    mockResolveRootIdea.mockResolvedValue({ rootIdeaUuid, directIdeaUuid: childIdeaUuid });
 
     // Idea lookups: child → instance B, root → instance A.
     mockIdeaFindFirst.mockImplementation(async ({ where }: { where: { uuid: string } }) => {
@@ -1948,14 +1948,14 @@ describe("createTurnAndResolveTarget — instance-based pin lineage (T11)", () =
   });
 
   it("a plain-agent CHILD idea (no own pin) INHERITS its root ancestor's instance (same agent)", async () => {
-    // The child idea has no instance pin → own-idea step (2.5) yields nothing → falls
+    // The child idea has no instance pin → its own pin yields nothing → step 3 falls
     // through to root inheritance, which targets the root's instance A.
     const childIdeaUuid = "idea-child-0000-0000-0000-00000000c2";
     const rootIdeaUuid = "idea-root-0000-0000-0000-00000000a2";
     const rootInstanceUuid = "instance-root-A2";
 
     mockResolveDirectIdeaUuid.mockResolvedValue(childIdeaUuid);
-    mockResolveRootIdea.mockResolvedValue({ rootIdeaUuid });
+    mockResolveRootIdea.mockResolvedValue({ rootIdeaUuid, directIdeaUuid: childIdeaUuid });
     mockIdeaFindFirst.mockImplementation(async ({ where }: { where: { uuid: string } }) => {
       if (where.uuid === childIdeaUuid) return { assigneeType: "agent", assigneeUuid: agentUuid };
       if (where.uuid === rootIdeaUuid)
