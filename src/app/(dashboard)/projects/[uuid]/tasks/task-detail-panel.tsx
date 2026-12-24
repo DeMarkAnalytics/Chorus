@@ -268,6 +268,12 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
       return t("activity.taskReleased", { actor: actorName });
     case "task_status_changed":
       return t("activity.taskStatusChanged", { actor: actorName });
+    case "approval_requested":
+      return t("activity.approvalRequested", { actor: actorName });
+    case "approval_answered":
+      return t("activity.approvalAnswered", { actor: actorName });
+    case "approval_withdrawn":
+      return t("activity.approvalWithdrawn", { actor: actorName });
     default:
       return `${actorName}: ${action}`;
   }

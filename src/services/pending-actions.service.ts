@@ -11,6 +11,8 @@
 //                       pending_answers and names the viewer as an addressee
 //                       (fork addition; an open round on a task or proposal
 //                       blocks its submission)
+//   approval_requested  an open ApprovalRequest names the viewer as an addressee and
+//                       its item is not closed, deleted or a deployment
 //   exec_interrupted    DaemonExecution.status = interrupted, target not terminal
 //   exec_failed_turn    latest DaemonSessionTurn of a session carries wakeError,
 //                       session idea not terminal
@@ -39,6 +41,9 @@ import {
 import { isEffectivelyOnline } from "@/services/daemon-connection.service";
 import { loadIdeaTaskContexts } from "@/services/idea-task-context.service";
 import { computeIdeaDerivedStatus } from "@/services/idea.service";
+import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
+import { addressesUser } from "@/types/question-round";
+import type { ApprovalLink, ApprovalOption, ApprovalRequestView, ApprovalTargetType } from "@/types/approval-request";
 
 // ===== Module Contract (D3) =====
 
@@ -47,6 +52,7 @@ export type PendingItemType =
   | "task_to_verify"
   | "elaboration_pending"
   | "questions_pending"
+  | "approval_requested"
   | "exec_interrupted"
   | "exec_failed_turn"
   | "agent_offline";
@@ -59,6 +65,7 @@ export type PendingActionKind =
   | "verify_task"
   | "reopen_task"
   | "answer_elaboration"
+  | "answer_request"
   | "open_session"
   | "open";
 
@@ -85,6 +92,8 @@ export interface PendingItem {
   evidence: Array<{ label: string; href: string }>;
   impact: PendingImpact;
   actions: PendingActionKind[];
+  /** Set on `approval_requested` items only. */
+  request?: Pick<ApprovalRequestView, "uuid" | "question" | "details" | "options" | "recommendedOptionId" | "links">;
 }
 
 export interface PendingCounts {
@@ -98,13 +107,14 @@ export const PENDING_ITEM_TYPES: readonly PendingItemType[] = [
   "task_to_verify",
   "elaboration_pending",
   "questions_pending",
+  "approval_requested",
   "exec_interrupted",
   "exec_failed_turn",
   "agent_offline",
 ];
 
 export const PENDING_TYPE_GROUPS: Record<"approvals" | "elaboration" | "execution", PendingItemType[]> = {
-  approvals: ["proposal_pending", "task_to_verify"],
+  approvals: ["proposal_pending", "task_to_verify", "approval_requested"],
   elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };
@@ -114,6 +124,7 @@ const CATEGORY: Record<PendingItemType, PendingCategory> = {
   task_to_verify: "human_wait",
   elaboration_pending: "human_wait",
   questions_pending: "human_wait",
+  approval_requested: "human_wait",
   exec_interrupted: "execution",
   exec_failed_turn: "execution",
   agent_offline: "execution",
@@ -163,16 +174,14 @@ const taskHref = (projectUuid: string, uuid: string) => `${projectHref(projectUu
 const ideaHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/dashboard/${uuid}`;
 const documentHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/documents/${uuid}`;
 
+const APPROVAL_TARGET_HREF: Record<ApprovalTargetType, (projectUuid: string, uuid: string) => string> = {
+  idea: ideaHref, proposal: proposalHref, task: taskHref, document: documentHref,
+};
+
 /** Question round targets that surface as `questions_pending` (Idea rounds are elaboration_pending). */
 const QUESTION_ITEM_TARGETS = ["task", "proposal", "document"] as const;
 type QuestionItemTarget = (typeof QUESTION_ITEM_TARGETS)[number];
 
-/** True when a round's stored addressees name this user. */
-function addressesUser(addressees: unknown, userUuid: string): boolean {
-  return Array.isArray(addressees) && addressees.some(
-    (a) => !!a && typeof a === "object" && (a as { type?: unknown }).type === "user" && (a as { uuid?: unknown }).uuid === userUuid,
-  );
-}
 const AGENT_HREF = "/settings";
 
 function stringArray(value: unknown): string[] {
@@ -328,7 +337,7 @@ export async function buildPendingItems(
   const wantExec = want.has("exec_interrupted") || want.has("exec_failed_turn") || want.has("agent_offline");
 
   // ---- Phase 1: waiting source rows ----
-  const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds] = await Promise.all([
+  const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds, approvalRequests] = await Promise.all([
     want.has("proposal_pending")
       ? prisma.proposal.findMany({
           where: { companyUuid, projectUuid: inProjects, status: "pending" },
@@ -378,6 +387,15 @@ export async function buildPendingItems(
           },
         })
       : Promise.resolve([]),
+    want.has("approval_requested")
+      ? prisma.approvalRequest.findMany({
+          where: { companyUuid, status: "open", addressees: { array_contains: [{ type: "user", uuid: viewer }] } },
+          select: {
+            uuid: true, targetType: true, targetUuid: true, question: true, details: true, options: true,
+            recommendedOptionId: true, links: true, createdByUuid: true, createdAt: true, updatedAt: true,
+          },
+        })
+      : Promise.resolve([]),
   ]);
   // The DB filter already matched the viewer; re-check the JSON shape defensively.
   const questionRounds = allQuestionRounds.filter((r) => addressesUser(r.addressees, viewer));
@@ -392,7 +410,7 @@ export async function buildPendingItems(
   const documentInputUuids = [...new Set(proposals.filter((p) => p.inputType === "document").flatMap((p) => stringArray(p.inputUuids)))];
 
   // ---- Phase 2: handler inputs + execution sources ----
-  const [taskProposals, allRounds, executions, failedSessions, connections, instances, qTasks, qProposals, qDocuments] = await Promise.all([
+  const [taskProposals, allRounds, executions, failedSessions, connections, instances, qTasks, qProposals, qDocuments, approvalTargets] = await Promise.all([
     taskProposalUuids.length > 0
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: taskProposalUuids } },
@@ -466,6 +484,7 @@ export async function buildPendingItems(
           select: { uuid: true, projectUuid: true, title: true },
         })
       : Promise.resolve([]),
+    loadApprovalTargets(companyUuid, approvalRequests),
   ]);
 
   // Offline agents: ≥1 connection on record and none effectively online.
@@ -636,6 +655,7 @@ export async function buildPendingItems(
   for (const t of tasks) noteActor(t.assigneeType, t.assigneeUuid);
   for (const { latest } of latestPendingRounds) noteActor(latest.createdByType, latest.createdByUuid);
   for (const r of questionRounds) noteActor(r.createdByType, r.createdByUuid);
+  for (const r of approvalRequests) noteActor("agent", r.createdByUuid);
   for (const a of ownedAgents) actorAgentUuids.delete(a.uuid); // names already known
 
   // Stalled ideas need derived status ≠ done; so do the ideas execution items
@@ -849,6 +869,34 @@ export async function buildPendingItems(
       impact: blocksSubmission ? { stalledItems: 1 } : {},
       mutating: [],
       passive: ["open"],
+    });
+  }
+
+  for (const r of approvalRequests) {
+    const target = approvalTargets.get(approvalTargetKey(r));
+    if (!target || target.unavailable || !projectSet.has(target.projectUuid)) continue;
+    const type = r.targetType as ApprovalTargetType;
+    const href = APPROVAL_TARGET_HREF[type](target.projectUuid, r.targetUuid);
+    drafts.push({
+      key: `approval_requested:${r.uuid}`,
+      type: "approval_requested",
+      projectUuid: target.projectUuid,
+      entity: { type, uuid: r.targetUuid, title: target.title, href },
+      reason: "pending.reason.approvalRequested",
+      reasonParams: { question: r.question },
+      waitingSince: r.createdAt.toISOString(),
+      version: r.updatedAt.toISOString(),
+      actor: actorOf("agent", r.createdByUuid),
+      evidence: [],
+      impact: {},
+      request: {
+        uuid: r.uuid, question: r.question, details: r.details, recommendedOptionId: r.recommendedOptionId,
+        options: (r.options ?? []) as unknown as ApprovalOption[],
+        links: (r.links ?? []) as unknown as ApprovalLink[],
+      },
+      mutating: [],
+      // Not `mutating`: an addressee may answer with view-only access.
+      passive: ["answer_request", "open"],
     });
   }
 
