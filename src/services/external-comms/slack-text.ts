@@ -26,22 +26,23 @@ function escapeMrkdwn(text: string): string {
 }
 
 function link(url: string, label: string): string {
+  if (!url) return label;
   const target = url.replace(/[<>|]/g, encodeURIComponent);
   return label ? `<${target}|${label}>` : `<${target}>`;
 }
 
 function richTextInline(element: SlackObject): string {
-  const text = escapeMrkdwn(string(element.text));
+  const plain = (key: string) => escapeMrkdwn(string(element[key]));
   switch (element.type) {
-    case "text": return object(element.style).code === true ? `\`${text}\`` : text;
-    case "link": return link(string(element.url), text);
-    case "emoji": return `:${string(element.name)}:`;
-    case "user": return `<@${string(element.user_id)}>`;
-    case "usergroup": return `<!subteam^${string(element.usergroup_id)}>`;
-    case "channel": return `<#${string(element.channel_id)}>`;
-    case "broadcast": return `<!${string(element.range)}>`;
-    case "date": return escapeMrkdwn(string(element.fallback));
-    default: return text;
+    case "text": return object(element.style).code === true ? `\`${plain("text")}\`` : plain("text");
+    case "link": return link(string(element.url), plain("text"));
+    case "emoji": return `:${plain("name")}:`;
+    case "user": return `<@${plain("user_id")}>`;
+    case "usergroup": return `<!subteam^${plain("usergroup_id")}>`;
+    case "channel": return `<#${plain("channel_id")}>`;
+    case "broadcast": return `<!${plain("range")}>`;
+    case "date": return plain("fallback");
+    default: return plain("text");
   }
 }
 
@@ -79,19 +80,19 @@ function attachmentText(attachment: SlackObject): string {
   const titleLink = string(attachment.title_link);
   const text = lines([
     string(attachment.pretext),
-    title && titleLink ? link(titleLink, title) : title,
+    title && link(titleLink, title),
     string(attachment.text),
-    ...objects(attachment.fields).map(field => lines([string(field.title), string(field.value)])),
+    ...objects(attachment.fields).map(field => lines([escapeMrkdwn(string(field.title)), string(field.value)])),
     ...objects(attachment.blocks).map(blockText),
   ]);
-  // Jenkins repeats the whole post in fallback, so it is only a last resort.
+  // Jenkins repeats the whole post in fallback, links included, so it is a last resort and is not escaped.
   return text || string(attachment.fallback);
 }
 
 /** Returns the text of a Slack message's blocks, then its attachments, as mrkdwn with links as `<url|label>`. */
 export function slackRichText(raw: SlackObject): string {
   const blocks = lines(objects(raw.blocks).map(blockText)).trim();
-  // Some apps send their blocks a second time as an attachment.
-  const attachments = objects(raw.attachments).map(attachmentText).filter(text => text.trim() !== blocks);
-  return lines([blocks, ...attachments]).trim();
+  const attachments = lines(objects(raw.attachments).map(attachmentText)).trim();
+  // Some apps send their blocks a second time as attachments.
+  return attachments === blocks ? blocks : lines([blocks, attachments]);
 }

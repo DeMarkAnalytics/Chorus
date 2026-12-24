@@ -446,6 +446,8 @@ describe("Slack-specific behavior", () => {
       const results = ["Suite A", "1 failed", "Suite B", "1 failed"];
       expect(await readText({ blocks: results.map(section) })).toBe(results.join("\n"));
       expect(await readText({ attachments: results.map(text => ({ text })) })).toBe(results.join("\n"));
+      expect(await readText({ blocks: [section("1 failed")], attachments: ["Suite B", "1 failed"].map(text => ({ text })) }))
+        .toBe("1 failed\nSuite B\n1 failed");
     });
 
     it("escapes plain text and link targets, so they cannot add a link or a mention", async () => {
@@ -453,14 +455,17 @@ describe("Slack-specific behavior", () => {
         blocks: [
           { type: "header", text: { type: "plain_text", text: "<https://evil.example.com|Build 1> &amp; <!channel>" } },
           { type: "rich_text", elements: [{
-            type: "rich_text_section", elements: [{ type: "link", url: "https://a.example.com/|b><!here>", text: "Trace" }],
+            type: "rich_text_section", elements: [
+              { type: "link", url: "https://a.example.com/|b><!here>", text: "Trace" }, { type: "text", text: " " },
+              { type: "link", text: "no url" }, { type: "text", text: " " }, { type: "user", user_id: "U1> <!here" },
+            ],
           }] },
         ],
-        attachments: [{ title: "x> <!here", title_link: "https://ci.example.com/1" }],
+        attachments: [{ title: "x> <!here", title_link: "https://ci.example.com/1", fields: [{ title: "<!channel>", value: "<https://ci.example.com/2|Build 2>" }] }],
       })).toBe([
         "&lt;https://evil.example.com|Build 1&gt; &amp; &lt;!channel&gt;",
-        "<https://a.example.com/%7Cb%3E%3C!here%3E|Trace>",
-        "<https://ci.example.com/1|x&gt; &lt;!here>",
+        "<https://a.example.com/%7Cb%3E%3C!here%3E|Trace> no url <@U1&gt; &lt;!here>",
+        "<https://ci.example.com/1|x&gt; &lt;!here>", "&lt;!channel&gt;", "<https://ci.example.com/2|Build 2>",
       ].join("\n"));
     });
 
