@@ -9,6 +9,8 @@ import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getTaskByUuid, claimTask } from "@/services/task.service";
+import { resolveAssignmentTarget } from "@/services/assignment-target.service";
+import { areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { AlreadyClaimedError } from "@/lib/errors";
 import { requireEntityAccess } from "@/services/project-access.service";
 
@@ -34,12 +36,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
     let assigneeUuid: string;
     let assignedByType: "user" | null = null;
     let assignedByUuid: string | null = null;
-    // Optional durable AgentInstance pin (add-agent-instance-addressing). When a
-    // user assigns to an agent, they may pin which (agent, host, cwd) instance
-    // the work targets by passing the instance's uuid. Presence → the task is
-    // persisted as assigneeType="agent_instance"; absence → plain agent
-    // (backward-compatible). Only the user→agent path threads a pin; an agent
-    // self-claim never pins one (it runs wherever it already is).
+    // The instance the user chose, if any. resolveAssignmentTarget decides the pin.
     let instanceUuid: string | null = null;
 
     if (isAgent(auth)) {
@@ -54,12 +51,11 @@ export const POST = withErrorHandler<{ uuid: string }>(
       const body = await parseBody<{
         assignToSelf?: boolean;
         agentUuid?: string;
-        // Optional durable AgentInstance pin: the uuid of the (agent, host, cwd)
-        // instance the autonomous wake should target. The instance must belong
-        // to this company (validated server-side in claimTask); a non-existent
-        // or foreign-company uuid is rejected. Omitted → no pin (plain agent).
+        // Optional AgentInstance pin: the (agent, host, cwd) place the autonomous wake should target.
+        // Omitted, null or empty: no pin.
         instanceUuid?: string | null;
       }>(request);
+      if (!areOptionalIds(body.agentUuid, body.instanceUuid)) return errors.badRequest(INVALID_ARGS.error);
 
       if (body.agentUuid) {
         // Assign to any agent with task:write — matches the permission gate a
@@ -91,10 +87,8 @@ export const POST = withErrorHandler<{ uuid: string }>(
         assigneeUuid = agent.uuid;
         assignedByType = "user";
         assignedByUuid = auth.actorUuid;
-        // Carry the optional instance pin only when assigning to an agent. The
-        // service validates the instance belongs to this company and, when
-        // present, persists the task as assigneeType="agent_instance".
-        instanceUuid = body.instanceUuid ?? null;
+        // Carry the optional instance pin only when assigning to an agent.
+        instanceUuid = body.instanceUuid || null;
       } else {
         // Assign to self (all owned Developer Agents can handle it)
         assigneeType = "user";
@@ -107,11 +101,10 @@ export const POST = withErrorHandler<{ uuid: string }>(
     }
 
     try {
-      // Thread the optional instance pin through to the service. When present,
-      // claimTask validates the instance belongs to this company and persists
-      // the task as assigneeType="agent_instance"/assigneeUuid=<instance uuid>;
-      // when null it is byte-identical to a plain-agent assignment. Pass it only
-      // when set so an un-pinned claim's args are unchanged from before.
+      // A self-claim is never pinned: the agent runs wherever it already is.
+      const pin = isUser(auth) && assigneeType === "agent"
+        ? await resolveAssignmentTarget(auth, task, assigneeUuid, instanceUuid, task.uuid)
+        : {};
       const updated = await claimTask({
         taskUuid: task.uuid,
         companyUuid: auth.companyUuid,
@@ -119,7 +112,8 @@ export const POST = withErrorHandler<{ uuid: string }>(
         assigneeUuid,
         assignedByType,
         assignedByUuid,
-        ...(instanceUuid != null ? { instanceUuid } : {}),
+        ...pin,
+        viewer: auth,
       });
 
       return success(updated);
@@ -127,8 +121,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       if (e instanceof AlreadyClaimedError) {
         return errors.alreadyClaimed();
       }
-      // A foreign-company / non-existent instance pin is rejected by the
-      // service with a plain Error; surface it as a 400 rather than a 500.
+      // A refused or unknown instance is a plain Error; answer 400, not 500.
       if (e instanceof Error && e.message === "Agent instance not found") {
         return errors.badRequest(e.message);
       }

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, useId } from "react"
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
+import type { TaskLink } from "@/services/task.service";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
 import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, Link as LinkIcon } from "lucide-react";
@@ -39,6 +40,7 @@ import { MoveIdeaDialog } from "./move-idea-dialog";
 import { SetParentDialog } from "./set-parent-dialog";
 import { NewIdeaDialog } from "../new-idea-dialog";
 import { deleteIdeaAction, updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
+import { ideaEdit, isChangedSinceLoaded } from "@/lib/edit-form";
 import { getIdeaAction, getTaskAction, getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAction } from "./actions";
 import { getElaborationAction, verifyElaborationAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions";
 import { AssignIdeaModal } from "@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal";
@@ -103,8 +105,8 @@ interface TaskForPanel {
     // owning agent uuid (used by the Start Development presence gate).
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
-  dependsOn?: { uuid: string; title: string; status: string }[];
-  dependedBy?: { uuid: string; title: string; status: string }[];
+  dependsOn?: TaskLink[];
+  dependedBy?: TaskLink[];
 }
 
 import {
@@ -273,6 +275,8 @@ function IdeaDetailPanelContent({
   const [editContent, setEditContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  // The idea as the open form loaded it. The form saves what the user changed since.
+  const loadedIdea = useRef<{ uuid: string; title: string; content: string | null } | null>(null);
 
   // Container toggle state — freely reversible, independent of edit mode.
   const [isTogglingContainer, setIsTogglingContainer] = useState(false);
@@ -538,16 +542,15 @@ function IdeaDetailPanelContent({
   // Re-fetch selected task on SSE task events (status changes, AC updates, etc.)
   useRealtimeEntityTypeEvent("task", fetchSelectedTask);
 
-  // Reset edit state when idea changes
+  // Another idea closes the form. A change to this idea leaves an open form and its text alone: the save reports it.
   useEffect(() => {
     setIsEditing(false);
-    setEditTitle(idea?.title || "");
-    setEditContent(idea?.content || "");
     setEditError(null);
-  }, [idea?.uuid, idea?.title, idea?.content]);
+  }, [idea?.uuid]);
 
   const handleStartEdit = () => {
     if (!idea || idea.status === "elaborated") return;
+    loadedIdea.current = idea;
     setEditTitle(idea.title);
     setEditContent(idea.content || "");
     setEditError(null);
@@ -572,7 +575,8 @@ function IdeaDetailPanelContent({
   };
 
   const handleSaveEdit = async () => {
-    if (!idea || !editTitle.trim()) {
+    const loaded = loadedIdea.current;
+    if (!loaded || !editTitle.trim()) {
       setEditError(t("ideas.titleRequired"));
       return;
     }
@@ -580,12 +584,7 @@ function IdeaDetailPanelContent({
     setIsSaving(true);
     setEditError(null);
 
-    const result = await updateIdeaAction({
-      ideaUuid: idea.uuid,
-      projectUuid,
-      title: editTitle.trim(),
-      content: editContent.trim() || null,
-    });
+    const result = await updateIdeaAction({ ideaUuid: loaded.uuid, projectUuid, ...ideaEdit(loaded, editTitle, editContent) });
 
     setIsSaving(false);
 
@@ -594,7 +593,7 @@ function IdeaDetailPanelContent({
       await fetchIdea();
       router.refresh();
     } else {
-      setEditError(result.error || t("ideas.updateFailed"));
+      setEditError(isChangedSinceLoaded(result) ? t("ideas.changedSinceLoaded") : result.error || t("ideas.updateFailed"));
     }
   };
 
@@ -1214,7 +1213,7 @@ function IdeaDetailPanelContent({
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           mode={isWideScreen ? "sidebyside" : "overlay"}
-          onReopenRefused={() => setTaskReloadKey((key) => key + 1)}
+          onStatusRefused={() => setTaskReloadKey((key) => key + 1)}
           onClose={() => {
             setSelectedTaskUuid(null);
             setSelectedTask(null);

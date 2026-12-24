@@ -99,7 +99,7 @@ describe("a proposal whose input idea was deleted or is hidden", () => {
 
       if (on) {
         // The design check refuses it, not the access check; a waiver is the way on.
-        expect(await submit(proposal)).toEqual({ success: false, error: "Failed to submit proposal" });
+        expect(await submit(proposal)).toEqual({ success: false, error: expect.stringMatching(/^An input idea was deleted, so nobody can tell/) });
         expect(await status(proposal)).toBe("draft");
         as(editor);
         expect((await callRoute(waive, { uuid: proposal }, { reason: "The idea was a duplicate" })).status).toBe(200);

@@ -28,6 +28,7 @@ import {
   listActivitiesWithActorNames,
   createActivity,
 } from "@/services/activity.service";
+import type { AuthContext } from "@/types/auth";
 
 // ===== Helpers =====
 const now = new Date("2026-03-13T00:00:00Z");
@@ -36,6 +37,7 @@ const projectUuid = "project-0000-0000-0000-000000000001";
 const targetUuid = "task-0000-0000-0000-000000000001";
 const actorUuid = "user-0000-0000-0000-000000000001";
 const activityUuid = "activity-0000-0000-0000-000000000001";
+const viewer: AuthContext = { type: "user", companyUuid, actorUuid };
 
 function makeActivity(overrides: Record<string, unknown> = {}) {
   return {
@@ -68,6 +70,7 @@ describe("listActivities", () => {
     mockPrisma.activity.count.mockResolvedValue(1);
 
     const result = await listActivities({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 0,
@@ -85,6 +88,7 @@ describe("listActivities", () => {
     mockPrisma.activity.count.mockResolvedValue(0);
 
     await listActivities({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 0,
@@ -104,6 +108,7 @@ describe("listActivities", () => {
     mockPrisma.activity.count.mockResolvedValue(0);
 
     await listActivities({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 0,
@@ -123,6 +128,7 @@ describe("listActivities", () => {
     mockPrisma.activity.count.mockResolvedValue(0);
 
     await listActivities({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 0,
@@ -141,6 +147,7 @@ describe("listActivities", () => {
     mockPrisma.activity.count.mockResolvedValue(0);
 
     await listActivities({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 10,
@@ -162,6 +169,7 @@ describe("listActivitiesWithActorNames", () => {
     mockGetActorName.mockResolvedValue("John Doe");
 
     const result = await listActivitiesWithActorNames({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 0,
@@ -181,6 +189,7 @@ describe("listActivitiesWithActorNames", () => {
     mockGetActorName.mockResolvedValue(null);
 
     const result = await listActivitiesWithActorNames({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 0,
@@ -199,6 +208,7 @@ describe("listActivitiesWithActorNames", () => {
     mockPrisma.activity.count.mockResolvedValue(1);
 
     const result = await listActivitiesWithActorNames({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 0,
@@ -222,6 +232,7 @@ describe("listActivitiesWithActorNames", () => {
     );
 
     const result = await listActivitiesWithActorNames({
+      viewer,
       companyUuid,
       projectUuid,
       skip: 0,

@@ -304,6 +304,7 @@ describe("project-Agent fixed cwd resolution", () => {
 
       const result = await createTurnAndResolveTarget(
         ctx({
+          resolvedCwdAgentUuid: agentUuid,
           resolvedCwdSource: "registered_instance",
           resolvedCwdHost: "root-host",
           resolvedRuntimeCwd: "/work/root",
@@ -334,6 +335,7 @@ describe("project-Agent fixed cwd resolution", () => {
       ctx({
         actorType: "user",
         actorUuid: "user-1",
+        temporaryAgentUuid: agentUuid,
         temporaryHost: "host-a",
         temporaryRuntimeCwd: "/work/temporary",
       }),
@@ -349,6 +351,22 @@ describe("project-Agent fixed cwd resolution", () => {
     );
   });
 
+  it.each([
+    ["resolved", undefined], ["resolved", "another-agent"], ["temporary", undefined], ["temporary", "another-agent"],
+  ])("drops a %s folder whose agent is %s and selects as usual", async (kind, storedAgent) => {
+    mockListConnectionsForAgent.mockResolvedValue([
+      onlineConn({ uuid: "first", host: "host-b", cwd: "/first" }),
+      onlineConn({ uuid: "stored-anchor", host: "host-a", cwd: "/startup" }),
+    ]);
+
+    const result = await createTurnAndResolveTarget(ctx(kind === "resolved"
+      ? { resolvedCwdAgentUuid: storedAgent, resolvedCwdSource: "project_fixed", resolvedCwdHost: "host-a", resolvedRuntimeCwd: "/stored" }
+      : { temporaryAgentUuid: storedAgent, temporaryHost: "host-a", temporaryRuntimeCwd: "/stored" }));
+
+    expect(result.targetConnectionUuid).toBe("first");
+    expect(result.runtimeCwd).toBe("/first");
+  });
+
   it("uses the fixed host/runtime cwd ahead of an inline mention pin", async () => {
     mockListConnectionsForAgent.mockResolvedValue([
       onlineConn({ uuid: "fixed-anchor", host: "fixed-host", cwd: "/startup" }),
@@ -361,6 +379,7 @@ describe("project-Agent fixed cwd resolution", () => {
         projectUuid: "project-1",
         actorType: "user",
         actorUuid: "user-1",
+        resolvedCwdAgentUuid: agentUuid,
         resolvedCwdSource: "project_fixed",
         resolvedCwdHost: "fixed-host",
         resolvedRuntimeCwd: "/work/fixed",
@@ -389,6 +408,7 @@ describe("project-Agent fixed cwd resolution", () => {
         projectUuid: "project-1",
         actorType: "user",
         actorUuid: "user-1",
+        resolvedCwdAgentUuid: agentUuid,
         resolvedCwdSource: "project_fixed",
         resolvedCwdHost: "offline-fixed-host",
         resolvedRuntimeCwd: "/work/fixed",
@@ -2640,6 +2660,7 @@ describe("createTurnAndResolveTarget — un-pinned @mention residual cwd upgrade
         entityUuid: ideaUuid,
         projectUuid: "project-1",
         // mention.service pre-resolved the mentioner-owner's project-fixed cwd (ai-pm).
+        resolvedCwdAgentUuid: agentUuid,
         resolvedCwdSource: "project_fixed",
         resolvedCwdHost: "host-aipm",
         resolvedRuntimeCwd: "/home/u/dev/ai-pm",

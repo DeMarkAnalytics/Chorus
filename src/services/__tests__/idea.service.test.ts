@@ -42,6 +42,7 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
     // AgentInstance lookups back the optional instance pin on claim/assign.
     agentInstance: {
       findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     // User / Agent lookups back the move's live-assignee resolution
     // (fix-idea-move-dangling-assignee D1). Defaults set in beforeEach.
@@ -50,6 +51,7 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
     },
     agent: {
       findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[]) => Promise.resolve(uuids.map((uuid) => ({ uuid })))),
     $transaction: vi.fn(),
@@ -94,6 +96,7 @@ import { AssigneeAccessError } from "@/services/task.service";
 // ===== Test Data =====
 
 const COMPANY_UUID = "company-1111-1111-1111-111111111111";
+const viewer = { type: "user" as const, companyUuid: COMPANY_UUID, actorUuid: "viewer" };
 const PROJECT_UUID = "project-2222-2222-2222-222222222222";
 const IDEA_UUID = "idea-3333-3333-3333-333333333333";
 const ACTOR_UUID = "actor-4444-4444-4444-444444444444";
@@ -336,7 +339,7 @@ describe("claimIdea", () => {
 
     // Company-scoped validation runs before the write.
     expect(mockPrisma.agentInstance.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { uuid: INSTANCE_UUID, companyUuid: COMPANY_UUID } }),
+      expect.objectContaining({ where: { uuid: INSTANCE_UUID, companyUuid: COMPANY_UUID, agentUuid: ACTOR_UUID } }),
     );
     expect(mockPrisma.idea.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1049,7 +1052,7 @@ describe("moveIdea", () => {
     const idea = makeIdeaRecord({ assigneeType: "agent_instance", assigneeUuid: "inst-orphan" });
     mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(idea);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET_PROJECT_UUID, name: "Target" });
-    mockPrisma.agentInstance.findFirst.mockResolvedValue({ agentUuid: "deleted-agent" });
+    mockPrisma.agentInstance.findMany.mockResolvedValueOnce([{ uuid: "inst-orphan", agentUuid: "deleted-agent", host: "h", cwd: "/w" }]);
     setupCascadeMocks({});
     txPassthrough();
     mockCanActorAccessProject.mockResolvedValue(false);
@@ -1062,7 +1065,7 @@ describe("moveIdea", () => {
     const idea = makeIdeaRecord({ assigneeType: "agent_instance", assigneeUuid: "inst-1" });
     mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(idea);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET_PROJECT_UUID, name: "Target" });
-    mockPrisma.agentInstance.findFirst.mockResolvedValue({ agentUuid: "agent-1" });
+    mockPrisma.agentInstance.findMany.mockResolvedValueOnce([{ uuid: "inst-1", agentUuid: "agent-1", host: "h", cwd: "/w" }]);
     setupCascadeMocks({});
     txPassthrough();
 
@@ -1480,7 +1483,7 @@ describe("moveIdeaPreview", () => {
     mockPrisma.task.count.mockResolvedValueOnce(1);
     mockPrisma.activity.count.mockResolvedValueOnce(4);
 
-    const preview = await moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID);
+    const preview = await moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID, viewer);
     expect(preview.moved).toEqual({ ideas: 1, proposals: 1, documents: 1, tasks: 1, activities: 4 });
     expect(preview.blockedAssignees).toEqual([]);
 
@@ -1515,7 +1518,7 @@ describe("moveIdeaPreview", () => {
     mockPrisma.task.findMany.mockResolvedValueOnce([]);
     mockPrisma.activity.count.mockResolvedValueOnce(0);
 
-    await moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID);
+    await moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID, viewer);
 
     // No mutations on any cascaded table.
     expect(mockPrisma.idea.update).not.toHaveBeenCalled();
@@ -1552,7 +1555,7 @@ describe("moveIdeaPreview", () => {
     mockPrisma.activity.count.mockResolvedValueOnce(2);
     mockCanActorAccessProject.mockResolvedValueOnce(false);
 
-    const preview = await moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID);
+    const preview = await moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID, viewer);
 
     expect(preview.moved).toEqual({ ideas: 1, proposals: 0, documents: 0, tasks: 2, activities: 2 });
     expect(mockPrisma.task.findMany.mock.calls[0][0].where).toEqual({
@@ -1582,7 +1585,7 @@ describe("moveIdeaPreview", () => {
     mockPrisma.document.findMany.mockResolvedValueOnce([]);
     mockPrisma.task.findMany.mockResolvedValueOnce(tasks);
     mockPrisma.activity.count.mockResolvedValueOnce(0);
-    const preview = await moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID);
+    const preview = await moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID, viewer);
     expect(preview.blockedAssignees).toEqual([
       { assigneeType: "user", assigneeUuid: "u-leo", name: "User u-leo", entities: [{ type: "idea", uuid: "child-1", title: "C" }] },
       { assigneeType: "agent", assigneeUuid: "agent-bob", name: "Agent agent-bob", entities: [{ type: "task", uuid: "t-1", title: "T1" }] },
@@ -1606,7 +1609,7 @@ describe("moveIdeaPreview", () => {
   it("throws if idea not found", async () => {
     mockPrisma.idea.findFirst.mockResolvedValueOnce(null);
     await expect(
-      moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID)
+      moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID, viewer)
     ).rejects.toThrow("Idea not found");
   });
 
@@ -1614,7 +1617,7 @@ describe("moveIdeaPreview", () => {
     mockPrisma.idea.findFirst.mockResolvedValueOnce(makeIdeaRecord());
     mockPrisma.project.findFirst.mockResolvedValueOnce(null);
     await expect(
-      moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID)
+      moveIdeaPreview(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID, viewer)
     ).rejects.toThrow("Target project not found");
   });
 
@@ -1622,7 +1625,7 @@ describe("moveIdeaPreview", () => {
     mockPrisma.idea.findFirst.mockResolvedValueOnce(makeIdeaRecord());
     mockPrisma.project.findFirst.mockResolvedValueOnce({ uuid: PROJECT_UUID, name: "Same" });
     await expect(
-      moveIdeaPreview(COMPANY_UUID, IDEA_UUID, PROJECT_UUID)
+      moveIdeaPreview(COMPANY_UUID, IDEA_UUID, PROJECT_UUID, viewer)
     ).rejects.toThrow("Idea is already in the target project");
   });
 });
@@ -1678,6 +1681,67 @@ describe("updateIdea", () => {
     );
   });
 
+  describe("an edit form's save", () => {
+    const stored = (row: { title: string; content: string | null } | undefined) => {
+      mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma));
+      // The mock's default answers another query, which returns UUIDs.
+      mockPrisma.$queryRaw.mockResolvedValueOnce((row ? [row] : []) as never);
+      mockPrisma.idea.update.mockResolvedValue(makeIdeaRecord());
+    };
+
+    it("locks the idea, then saves a title and a text that are still as loaded", async () => {
+      stored({ title: "Idea", content: null });
+
+      await updateIdea(IDEA_UUID, COMPANY_UUID, { title: "Mine", content: "My text" }, undefined, { title: "Idea", content: "" });
+
+      expect(mockPrisma.$queryRaw.mock.calls[0][0].join("?")).toMatch(/FROM "Idea"[\s\S]*FOR UPDATE/);
+      expect(mockPrisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.idea.update.mock.invocationCallOrder[0]);
+      expect(mockPrisma.idea.update).toHaveBeenCalledWith(expect.objectContaining({ data: { title: "Mine", content: "My text" } }));
+    });
+
+    it.each([
+      ["title", { title: "Mine" }, { title: "Theirs", content: "Text" }],
+      ["text", { content: "My text" }, { title: "Idea", content: "Their text" }],
+    ])("refuses a new %s when the stored one is not the loaded one", async (_field, data, row) => {
+      stored(row);
+
+      await expect(updateIdea(IDEA_UUID, COMPANY_UUID, data, { actorType: "user", actorUuid: ACTOR_UUID }, { title: "Idea", content: "Text" }))
+        .rejects.toMatchObject({ name: "EditConflictError", status: 409 });
+
+      expect(mockPrisma.idea.update).not.toHaveBeenCalled();
+      expect(mockEventBus.emitChange).not.toHaveBeenCalled();
+      expect(mockCreateActivity).not.toHaveBeenCalled();
+      expect(mockCreateMentions).not.toHaveBeenCalled();
+    });
+
+    it("saves a field the form did not load, and a loaded field the save leaves alone", async () => {
+      stored({ title: "Theirs", content: "Their text" });
+      await updateIdea(IDEA_UUID, COMPANY_UUID, { isContainer: true }, undefined, { title: "Idea", content: "Text" });
+      stored({ title: "Theirs", content: "Their text" });
+      await updateIdea(IDEA_UUID, COMPANY_UUID, { title: "Mine", content: "My text" }, undefined, {});
+
+      expect(mockPrisma.idea.update).toHaveBeenCalledTimes(2);
+    });
+
+    it("compares new mentions with the text it locked, not with an earlier read", async () => {
+      mockPrisma.idea.findUnique.mockResolvedValue(makeIdeaRecord({ content: "read before the lock" }));
+      stored({ title: "Idea", content: "locked text" });
+      mockParseMentions.mockReturnValue([]);
+
+      await updateIdea(IDEA_UUID, COMPANY_UUID, { content: "My text" }, { actorType: "user", actorUuid: ACTOR_UUID }, { content: "locked text" });
+
+      await vi.waitFor(() => expect(mockParseMentions).toHaveBeenCalledWith("locked text", Infinity));
+    });
+
+    it("writes nothing when the company has no such idea", async () => {
+      stored(undefined);
+
+      await expect(updateIdea(IDEA_UUID, COMPANY_UUID, { title: "Mine" }, undefined, { title: "Idea" })).rejects.toMatchObject({ status: 404 });
+
+      expect(mockPrisma.idea.update).not.toHaveBeenCalled();
+    });
+  });
+
   it("should update idea status", async () => {
     const updated = makeIdeaRecord({ status: "elaborated" });
     mockPrisma.idea.update.mockResolvedValue(updated);
@@ -1712,7 +1776,7 @@ describe("updateIdea", () => {
     );
 
     // Should parse old and new content
-    expect(mockParseMentions).toHaveBeenCalledWith(oldContent);
+    expect(mockParseMentions).toHaveBeenCalledWith(oldContent, Infinity);
     expect(mockParseMentions).toHaveBeenCalledWith(newContent);
 
     // Should create mentions for the new content
@@ -1722,6 +1786,7 @@ describe("updateIdea", () => {
         sourceType: "idea",
         sourceUuid: IDEA_UUID,
         content: newContent,
+        excludeMentions: [expect.objectContaining({ uuid: "old-user-uuid" })],
         actorType: "user",
         actorUuid: ACTOR_UUID,
       })
@@ -1881,6 +1946,7 @@ describe("listIdeas — assignedToMe filter routes through buildAssigneeMatch", 
     mockPrisma.idea.count.mockResolvedValue(0);
 
     await listIdeas({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -1917,6 +1983,7 @@ describe("listIdeas — assignedToMe filter routes through buildAssigneeMatch", 
     mockPrisma.idea.count.mockResolvedValue(0);
 
     await listIdeas({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -1941,6 +2008,7 @@ describe("listIdeas — reportCount aggregation", () => {
     mockPrisma.proposal.findMany.mockResolvedValue([]);
 
     const result = await listIdeas({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -1964,6 +2032,7 @@ describe("listIdeas — reportCount aggregation", () => {
     ]);
 
     const result = await listIdeas({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -1990,6 +2059,7 @@ describe("listIdeas — reportCount aggregation", () => {
     ]);
 
     const result = await listIdeas({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -2015,6 +2085,7 @@ describe("listIdeas — reportCount aggregation", () => {
     ]);
 
     const result = await listIdeas({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -2041,6 +2112,7 @@ describe("listIdeas — reportCount aggregation", () => {
     ]);
 
     const result = await listIdeas({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -2065,7 +2137,7 @@ describe("getIdea — reports[] aggregation", () => {
     // No proposals point at this idea.
     mockPrisma.proposal.findMany.mockResolvedValue([]);
 
-    const result = await getIdea(COMPANY_UUID, IDEA_UUID);
+    const result = await getIdea(COMPANY_UUID, IDEA_UUID, viewer);
 
     expect(result?.reports).toEqual([]);
     // Skipped the document fetch entirely.
@@ -2155,7 +2227,7 @@ describe("getIdea — reports[] aggregation", () => {
       },
     ]);
 
-    const result = await getIdea(COMPANY_UUID, IDEA_UUID);
+    const result = await getIdea(COMPANY_UUID, IDEA_UUID, viewer);
 
     expect(result?.reports).toHaveLength(2);
     expect(result?.reports?.map((r) => r.uuid).sort()).toEqual(
@@ -2180,7 +2252,7 @@ describe("getIdea — reports[] aggregation", () => {
   it("returns null when the idea does not exist", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(null);
 
-    const result = await getIdea(COMPANY_UUID, IDEA_UUID);
+    const result = await getIdea(COMPANY_UUID, IDEA_UUID, viewer);
 
     expect(result).toBeNull();
     expect(mockPrisma.proposal.findMany).not.toHaveBeenCalled();

@@ -82,7 +82,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       return errors.notFound("Task");
     }
 
-    const deps = await getTaskDependencies(auth.companyUuid, uuid);
+    const deps = await getTaskDependencies(auth.companyUuid, uuid, auth);
     return success(deps);
   }
 );

@@ -73,6 +73,11 @@ export function decodePinSuffix(suffix: string | undefined | null): {
   return decoded;
 }
 
+/** Text to quote inside generated content: reads the same, but never parses as a mention. */
+export function escapeMentions(text: string): string {
+  return text.replace(/@\[/g, "@\u200b[");
+}
+
 /**
  * Build a full mention marker, optionally pinned. `@[Name](type:uuid)` when
  * un-pinned (unchanged), `@[Name](type:uuid?cwd=…&host=…)` when pinned. Shared
@@ -86,5 +91,7 @@ export function buildMentionMarker(
   pinnedCwd?: string | null,
   runtimeCwd = false,
 ): string {
-  return `@[${displayName}](${type}:${uuid}${encodePinSuffix(pinnedHost, pinnedCwd, runtimeCwd)})`;
+  // "]" would end the name early and let the rest be read as markup.
+  const name = displayName.replace(/\[/g, "(").replace(/\]/g, ")").replace(/[\r\n]+/g, " ");
+  return `@[${name}](${type}:${uuid}${encodePinSuffix(pinnedHost, pinnedCwd, runtimeCwd)})`;
 }

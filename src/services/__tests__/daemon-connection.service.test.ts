@@ -36,7 +36,7 @@ const mockLogger = vi.hoisted(() => ({
   info: vi.fn(),
   debug: vi.fn(),
 }));
-vi.mock("@/lib/logger", () => ({ default: mockLogger }));
+vi.mock("@/lib/logger", () => ({ default: { ...mockLogger, child: () => mockLogger } }));
 
 // registerConnection lazily imports the session service to fire the new-generation
 // orphan-turn reconcile (restart-window seam). Mock it so this stays a unit test —

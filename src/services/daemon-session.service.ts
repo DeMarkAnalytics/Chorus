@@ -28,6 +28,7 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { projectSessionActivity } from "@/lib/session-activity";
 import { emitTurnProjectChange } from "@/services/turn-project.service";
 import { normalizeWakeError, type WakeError } from "@/lib/daemon-wake-error";
 import { parseWakeContext, type WakeContext } from "@/services/daemon-wake-context";
@@ -109,7 +110,8 @@ interface SessionActivityEventBase {
   activityUuid: string;
   directIdeaUuid: string | null;
   agentUuid: string;
-  // Null for a CLI-registered session not yet bound to a daemon connection (D5).
+  // Null for a CLI-registered session not yet bound to a daemon connection (D5),
+  // and for a subscriber who cannot open the session.
   originConnectionUuid: string | null;
 }
 
@@ -1392,19 +1394,18 @@ export async function listVisibleRunningSessionActivities(auth: {
     },
   });
 
-  return rows.map((row) => ({
-    type: "session_started",
-    companyUuid: row.session.companyUuid,
-    sessionUuid: row.sessionUuid,
-    activityUuid: row.uuid,
-    directIdeaUuid: row.session.directIdeaUuid,
-    agentUuid: row.session.agentUuid,
-    originConnectionUuid: row.session.originConnectionUuid,
-    canOpen:
-      auth.type === "agent"
-        ? row.session.agentUuid === auth.actorUuid
-        : row.session.agent.ownerUuid === auth.actorUuid,
-  }));
+  return rows.map((row) =>
+    projectSessionActivity(auth, {
+      type: "session_started",
+      companyUuid: row.session.companyUuid,
+      sessionUuid: row.sessionUuid,
+      activityUuid: row.uuid,
+      directIdeaUuid: row.session.directIdeaUuid,
+      agentUuid: row.session.agentUuid,
+      originConnectionUuid: row.session.originConnectionUuid,
+      agentOwnerUuid: row.session.agent.ownerUuid,
+    }),
+  );
 }
 
 /**

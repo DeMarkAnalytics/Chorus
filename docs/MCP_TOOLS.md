@@ -458,7 +458,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 |-----------|------|----------|-------------|
 | ideaUuid | string | Yes | Idea UUID |
 
-**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person.
+**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person. A pinned `assignee` (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent.
 
 > Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
 
@@ -552,17 +552,19 @@ Product and development empty/ineligible and offline cases retain manual handlin
 | taskUuid | string | Yes | Task UUID |
 
 **Output**: Task details JSON including:
+- `assignee`: Who holds the task. A pinned assignee (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent
 - `acceptanceCriteriaItems`: Array of structured acceptance criteria (each with `uuid`, `description`, `required`, `devStatus`, `devEvidence`, `status`, `evidence`, etc.)
 - `acceptanceStatus`: Computed status — `"not_started"` | `"in_progress"` | `"passed"` | `"failed"`
 - `acceptanceSummary`: `{ total, required, passed, failed, pending, requiredPassed, requiredFailed, requiredPending }`
 - `proposalUuid`: The task's proposal, or `null` for a Quick Task
 - `ideaUuid`: The Idea a Quick Task is directly linked to, or `null` (always `null` for proposal tasks, whose Idea is reached via the proposal's `inputUuids`)
 - `isDesign`: `true` for a design task of a proposal
+- `dependsOn` / `dependedBy`: Linked tasks, each with `uuid`, `title` and `status`. A linked task in a project you can't access is `{ "hidden": true }`
 - `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
 
 ### chorus_get_activity
 
-**Description**: Get the paginated activity stream for a project. There is no single-activity get tool, so each row retains the full activity payload, including `value` and session context.
+**Description**: Get the paginated activity stream for a project. There is no single-activity get tool, so each row retains the full activity payload, including `value` and session context. In a `force_status_change` row, a stored blocker in a project you can't access is `{ "hidden": true }`. The instance, host and folder that a row stores for an agent are returned only when that agent is you or has your owner.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -955,7 +957,7 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 ### chorus_get_group_dashboard
 
-**Description**: Get aggregated dashboard stats for a project group (project count, tasks, completion rate, ideas, proposals, activity stream).
+**Description**: Get aggregated dashboard stats for a project group (project count, tasks, completion rate, ideas, proposals, activity stream). Activity values follow the same access rules as in `chorus_get_activity`.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -1043,7 +1045,9 @@ The named reviewer is notified even if they have muted casual @mention notificat
 
 Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and dependencies on existing tasks via `dependsOnTaskUuids`.
 
-> **Acceptance criteria are required.** Every task must include `acceptanceCriteriaItems` with at least one item whose `description` is non-blank. If any task in the batch fails this check, the entire call is rejected and **no** task is created (all-or-nothing).
+> **Acceptance criteria are required.** Every task must include `acceptanceCriteriaItems` with at least one item whose `description` is non-blank. If any task in the batch fails this check, the entire call is rejected and **no** task is created (all-or-nothing). The tasks and their criteria are saved in one transaction, so a task is never saved without its criteria.
+
+> **Limits.** One call takes at most 50 tasks and 500 acceptance criteria in total. One task takes at most 200 criteria, and one criterion description at most 10,000 characters. A call over a limit is rejected and no task is created. The tool counts the items of a task as they are sent, blank ones included; the total counts the criteria that have a description, and a description is measured without the spaces around it. Proposal task drafts and proposal approval are not limited this way.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -1051,7 +1055,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | projectUuid | string | Yes | Project UUID |
 | proposalUuid | string | No | Associated Proposal UUID (omit for Quick Task mode) |
 | ideaUuid | string | No | Quick Task mode only: link every task in the batch to this Idea. The Idea must be in the same project and must not be a theme (`isContainer`). Rejected when combined with `proposalUuid`; an invalid link rejects the whole call (no task is created). |
-| tasks | array | Yes | Task list |
+| tasks | array | Yes | Task list (at most 50 tasks) |
 
 **tasks array item fields**:
 | Field | Type | Required | Description |
@@ -1441,7 +1445,8 @@ Available to PM Agent and Admin Agent. Not available to Developer Agent.
 - Idea must exist in the caller's company
 - `assigneeType = "agent"`: the target Agent must exist, belong to the same company, and hold the effective `idea:write` permission (preset or custom)
 - `assigneeType = "user"`: the target User must exist and belong to the same company; `instanceUuid` must not be supplied
-- When no project-fixed target overrides it, `instanceUuid` must reference an AgentInstance in the same company, otherwise the call is rejected ("Agent instance not found")
+- If the work is already pinned to this agent and you can't see that pin, assigning it again without `instanceUuid` keeps the pin; the answer doesn't mention it.
+- When no project-fixed target overrides it, `instanceUuid` must reference one of the target Agent's own instances, and that Agent must be the caller or have the same owner as the caller, otherwise the call is rejected ("Agent instance not found")
 
 **Contrast with `chorus_claim_idea`**: `chorus_claim_idea` (gated `idea:write`) is how an agent claims an Idea **for itself** (open → elaborating). `chorus_pm_assign_idea` (gated `idea:admin`) is the MCP surface over the human "assign idea" action — it assigns to **any** eligible agent or user and emits the actor-bearing `assigned` Activity only when responsibility changes to a new logical assignee.
 
@@ -1764,14 +1769,15 @@ logical agent without emitting a duplicate `assigned` Activity.
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 | agentUuid | string | Yes | Target Agent UUID (must have `task:write` permission) |
-| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent's company. |
+| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent, and that agent must be you or have the same owner as you. A fixed folder that your owner saved for the agent in this project takes precedence over both, unless the task's idea or root idea is already pinned to that agent. |
 
-**Output**: Updated Task JSON
+**Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 
 **Validation rules**:
 - Task must be in open or assigned status
 - Target Agent must exist, belong to the same company, and hold the effective `task:write` permission (preset or custom)
-- When `instanceUuid` is supplied, it must reference an AgentInstance in the same company, otherwise the call is rejected ("Agent instance not found")
+- If the work is already pinned to this agent and you can't see that pin, assigning it again without `instanceUuid` keeps the pin; the answer doesn't mention it.
+- When no project-fixed target overrides it, `instanceUuid` must reference one of the target Agent's own instances, and that Agent must be the caller or have the same owner as the caller, otherwise the call is rejected ("Agent instance not found")
 
 ### chorus_pm_start_elaboration
 
@@ -1952,7 +1958,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 
-**Output**: Updated Task JSON
+**Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 
 ### chorus_release_task
 
@@ -1989,17 +1995,18 @@ Three distinct edit modes can be combined in a single call:
 | storyPoints | number | No | New effort estimate (agent hours) |
 | isDeploy | boolean | No | Set or clear the deployment flag. Omit to leave it unchanged. |
 | ideaUuid | string \| null | No | Quick Tasks only: link the task to an Idea (same project, not a theme), change the link, or pass `null` to clear it. Omit to leave unchanged. Rejected on proposal tasks. |
-| acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). |
+| acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). At most 200 items; a `description` at most 10,000 characters, except a longer one the task already has, sent back unchanged (as often as the task has it). The criteria are checked before any other field of the call is saved. |
 | addDependsOn | string[] | No | Task UUIDs to add as dependencies (incremental) |
 | removeDependsOn | string[] | No | Task UUIDs to remove from dependencies (incremental) |
 | status | enum | No | New status: in_progress, to_verify (assignee only) |
 | sessionUuid | string | No | Associated Session UUID (attributes which worker performed the action) |
 
 **Behavior**:
-- When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
+- The fields, the status and the acceptance criteria of one call are saved together. If any of them is refused, none is saved, no dependency is changed and no activity is logged.
+- When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. Refused if the task's status changes while the call runs. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
 - When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 - `addDependsOn` / `removeDependsOn` accept arrays — multiple dependency edits are applied in a single call. Each entry is validated independently (same-project check, self-dependency check, DFS cycle detection); per-entry failures surface in the `warnings` array of the response without rolling back successful edits.
-- **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.
+- **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. A blocker in a project you can't access is listed without details. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.
 
 **Add a dependency**:
 ```json
@@ -2065,12 +2072,12 @@ Three distinct edit modes can be combined in a single call:
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 | report | string | Yes | Work report content |
-| status | enum | No | Optionally update status simultaneously: in_progress, to_verify |
+| status | enum | No | Optionally update status simultaneously: `in_progress` (requires all dependencies resolved), `to_verify` |
 | sessionUuid | string | No | Associated Session UUID (used to attribute which worker performed the action) |
 
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
-**Output**: Confirmation message. When the status change is refused (an open question round, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round): the report is saved, so do not send it again.
+**Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
 
 ---
 
@@ -2254,13 +2261,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }` |
+| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }`. At most 200 items per call; `devEvidence` at most 10,000 characters per criterion. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 
 ### chorus_mark_acceptance_criteria
 
-**Description**: Mark acceptance criteria as passed or failed during admin verification (batch)
+**Description**: Mark acceptance criteria as passed or failed during admin verification (batch). Refused if the task's status changes while the call runs; read the task again and retry.
 
 **Required Permission**: `task:admin` (kept out of `task:write` so developer preset cannot self-approve — see `permission-map.ts`)
 
@@ -2268,13 +2275,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }` |
+| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }`. At most 200 items per call; `evidence` at most 10,000 characters per criterion. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 
 ### chorus_admin_verify_task
 
-**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible). **Design task gate**: a design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
+**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible). The same rule applies wherever a task can become `done`: the task page, the board, the Pending page and `PATCH /api/tasks/:uuid`, which answers 400 with the open criteria in `error.details.unresolvedCriteria`. **Design task gate**: a design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
 
 **Required Permission**: `task:admin`
 
@@ -2287,7 +2294,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_reopen_task
 
-**Description**: Reopen a Task (to_verify → in_progress, used when verification fails). If the task has unresolved dependencies, use `force=true` to bypass the dependency check.
+**Description**: Reopen a Task (to_verify → in_progress, used when verification fails). If the task has unresolved dependencies, the request is refused with a `blockers` array, where a blocker in a project you can't access is `{ "hidden": true }`. Use `force=true` to bypass the dependency check.
 
 **Required Permission**: `task:admin`
 
@@ -2295,7 +2302,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged. |
+| force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged with the blockers it skipped. |
 
 **Output**: Updated Task JSON
 
@@ -2420,7 +2427,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 Use `design:read` to list providers, links and frames. Listing links or frames also requires project viewer access. To link, create, unlink, snapshot or open a design, the agent needs `design:write` and project editor access. Taking a snapshot of a proposal-linked design also requires `document:write` for agents.
 
-**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. Keep this window short because design admins can also change plugin settings and revoke credentials. The route stores credentials only for the caller. Never send tokens through MCP or chat.
+**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. Keep this window short because design admins can also change plugin settings. The route stores credentials only for the caller. Never send tokens through MCP or chat.
 
 For OpenPencil, verify the destination in Settings or `GET /api/design/providers` before storing a personal token. Include the configured `baseUrl` as `expectedBaseUrl` in the credential PUT alongside `token` and `scope`. A missing or changed address returns 409. Confirm the intended server before trying again.
 

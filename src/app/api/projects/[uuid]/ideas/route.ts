@@ -37,6 +37,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       skip,
       take,
       status: statusFilter,
+      viewer: auth,
     });
 
     return paginated(ideas, page, pageSize, total);

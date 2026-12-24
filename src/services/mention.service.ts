@@ -14,6 +14,7 @@ import {
 // inside enrichIdeaContext (see the note there) to break the module cycle
 // mention.service → lineage.service → idea/task.service → mention.service.
 import type { LineageEntityType } from "@/services/lineage.service";
+import type { AuthContext } from "@/types/auth";
 import * as notificationService from "@/services/notification.service";
 import { isLegacySlackMention } from "@/services/external-comms/legacy-mention";
 // Pure mention-markup codec, shared with the client editor so producer and
@@ -34,6 +35,7 @@ export {
 import {
   STALE_THRESHOLD_MS,
   listConnectionsForAgent,
+  mayReadConnections,
 } from "@/services/daemon-connection.service";
 import { ACTIVE_EXECUTION_STATUSES } from "@/services/daemon-execution.service";
 import {
@@ -273,6 +275,8 @@ export interface CreateMentionsParams {
   actorUuid: string;
   projectUuid: string;
   entityTitle: string;
+  /** The author. Without it, a folder in the markup is ignored. */
+  auth?: AuthContext;
   excludeMentions?: Pick<MentionRef, "type" | "uuid">[];
   /**
    * Structured review request (chorus_request_review): the review session anchor
@@ -312,14 +316,14 @@ export interface SearchMentionablesParams {
 /**
  * Parse @[Name](type:uuid) patterns from content string, including any optional
  * pinned-instance suffix `?cwd=…&host=…` (cwd-addressable instances, T3).
- * Returns deduplicated list of mention references (max 10). An UN-pinned mention
+ * Returns deduplicated list of mention references (first `limit`, 10 by default). An UN-pinned mention
  * yields a `MentionRef` with NO `pinnedHost`/`pinnedCwd` keys at all — so it is
  * object-identical to before this change (existing consumers and tests that
  * deep-equal the un-pinned shape are unaffected). A pinned mention adds the
  * two keys. Dedup key is `type:uuid` (the pin does not widen the key: a mention
  * targets the agent; the pin only refines which instance wakes).
  */
-export function parseMentions(content: string): MentionRef[] {
+export function parseMentions(content: string, limit = MAX_MENTIONS_PER_CONTENT): MentionRef[] {
   const mentions: MentionRef[] = [];
   const seen = new Set<string>();
 
@@ -328,7 +332,7 @@ export function parseMentions(content: string): MentionRef[] {
   MENTION_REGEX.lastIndex = 0;
 
   while ((match = MENTION_REGEX.exec(content)) !== null) {
-    if (mentions.length >= MAX_MENTIONS_PER_CONTENT) break;
+    if (mentions.length >= limit) break;
 
     const displayName = match[1];
     const type = match[2].toLowerCase() as "user" | "agent";
@@ -351,6 +355,13 @@ export function parseMentions(content: string): MentionRef[] {
   }
 
   return mentions;
+}
+
+/** The mention without its folder, unless the author may pin work to the agent. */
+async function withAllowedPin(auth: AuthContext | undefined, mention: MentionRef): Promise<MentionRef> {
+  if (mention.pinnedHost === undefined && mention.pinnedCwd === undefined) return mention;
+  if (auth && mention.type === "agent" && await mayReadConnections(auth, mention.uuid)) return mention;
+  return { type: mention.type, uuid: mention.uuid, displayName: mention.displayName };
 }
 
 /**
@@ -384,6 +395,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
     actorUuid,
     projectUuid,
     entityTitle,
+    auth,
     excludeMentions = [],
     reviewAnchor,
   } = params;
@@ -473,17 +485,18 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
   // Create notifications for each mentioned user/agent (respecting preferences)
   const notifications: notificationService.NotificationCreateParams[] = [];
 
-  for (const mention of validMentions) {
+  for (const parsed of validMentions) {
     // Check notification preference
     const prefs = await notificationService.getPreferences(
       companyUuid,
-      mention.type,
-      mention.uuid
+      parsed.type,
+      parsed.uuid
     );
     // An explicit structured review dispatch is delivered to its named reviewer even
     // when casual @mention notifications are muted; ordinary mentions respect prefs.
-    const isNamedReviewer = mention.type === "agent" && reviewAnchor?.agentUuid === mention.uuid;
+    const isNamedReviewer = parsed.type === "agent" && reviewAnchor?.agentUuid === parsed.uuid;
     if (!prefs.mentioned && !isNamedReviewer) continue;
+    const mention = await withAllowedPin(auth, parsed);
 
     const message = `${actorName} mentioned you: "${snippet}"`;
     const hasExplicitPin =
@@ -543,6 +556,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
       pinnedCwd: mention.pinnedCwd,
       ...(resolvedTarget?.source === "project_fixed"
         ? {
+            resolvedCwdAgentUuid: resolvedTarget.agentUuid,
             resolvedCwdSource: resolvedTarget.source,
             resolvedCwdHost: resolvedTarget.host,
             resolvedRuntimeCwd: resolvedTarget.cwd,
@@ -1112,19 +1126,22 @@ export async function searchMentionables(params: SearchMentionablesParams): Prom
   await enrichAgentLiveness(companyUuid, results);
   results.sort(compareMentionables);
   const sliced = results.slice(0, effectiveLimit);
+  // An agent without an owner searches every agent, but may see where only it runs.
+  const withPlaces = actorType === "agent" && !ownerUuid ? sliced.filter((r) => r.uuid === actorUuid) : sliced;
   // Attach per-instance candidates AFTER the slice so we only query connections
   // for the agents actually returned (cwd-addressable instances, T3).
-  if (withInstances) await enrichAgentInstances(companyUuid, sliced);
+  if (withInstances) await enrichAgentInstances(companyUuid, withPlaces);
   // Annotate root-idea assignment context AFTER the slice too (pin-cwd-before-wake,
   // Part 2a) — the resolve is bounded (single root-idea resolve, no per-candidate query).
   if (hasEntityContext) {
     await enrichIdeaContext(companyUuid, sliced, entityType!, entityUuid!);
+    for (const r of sliced) if (!withPlaces.includes(r)) delete r.ideaPin;
     await enrichProjectFixedCwds({
       companyUuid,
       actorType,
       actorUuid,
       ownerUuid,
-      results: sliced,
+      results: withPlaces,
       entityType: entityType!,
       entityUuid: entityUuid!,
       projectUuid: entityProjectUuid,

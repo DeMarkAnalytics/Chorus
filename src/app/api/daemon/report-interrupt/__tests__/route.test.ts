@@ -3,14 +3,12 @@ import { NextRequest } from "next/server";
 
 // ===== Mocks =====
 const mockGetAuthContext = vi.fn();
-const mockHasPermission = vi.fn();
 const mockAuthorizeConnectionControl = vi.fn();
 const mockReportExecutionInterrupt = vi.fn();
 const mockPublishExecutionChange = vi.fn();
 
 vi.mock("@/lib/auth", () => ({
   getAuthContext: (...args: unknown[]) => mockGetAuthContext(...args),
-  hasPermission: (...args: unknown[]) => mockHasPermission(...args),
 }));
 
 vi.mock("@/services/daemon-control.service", () => ({
@@ -49,7 +47,6 @@ function postRequest(body: unknown): NextRequest {
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetAuthContext.mockResolvedValue(agentAuth);
-  mockHasPermission.mockReturnValue(false);
   mockAuthorizeConnectionControl.mockResolvedValue({ ok: true, target: { agentUuid, ownerUuid } });
   mockReportExecutionInterrupt.mockResolvedValue(true);
   mockPublishExecutionChange.mockResolvedValue(undefined);

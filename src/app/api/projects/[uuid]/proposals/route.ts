@@ -86,7 +86,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       return errors.validationError({ inputUuids: "Input UUIDs are required" });
     }
 
-    if (body.taskDrafts?.some((draft) => draft?.isDeploy !== undefined && typeof draft.isDeploy !== "boolean")) {
+    if (Array.isArray(body.taskDrafts) && body.taskDrafts.some((draft) => draft?.isDeploy !== undefined && typeof draft.isDeploy !== "boolean")) {
       return errors.validationError({ taskDrafts: "Task draft isDeploy must be a boolean" });
     }
 

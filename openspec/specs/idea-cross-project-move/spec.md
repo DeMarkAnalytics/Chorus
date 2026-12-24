@@ -165,7 +165,7 @@ A live agent or agent-instance assignee MUST be evaluated with its owner's effec
 
 ### Requirement: A move blocked by assignees SHALL report every blocked assignee and their entities
 
-When one or more live assignees lack Editor access to the target project, `moveIdea` MUST reject the whole move (no partial migration) with `AssigneeAccessError` (HTTP 403). The message MUST begin with `Assignee does not have access to this project`. The error's `details.blockedAssignees` MUST list every blocked assignee once, as `{ assigneeType, assigneeUuid, name, entities: [{ type: "idea"|"task", uuid, title }] }`. REST MUST return this under `error.details`, the UI server action MUST return it to the dialog, and the MCP tool MUST include the assignee names in its error text.
+When one or more live assignees lack Editor access to the target project, `moveIdea` MUST reject the whole move (no partial migration) with `AssigneeAccessError` (HTTP 403). The message MUST begin with `Assignee does not have access to this project`. The error's `details.blockedAssignees` MUST list every blocked assignee once, as `{ assigneeType, assigneeUuid, name, entities: [{ type: "idea"|"task", uuid, title }] }`. Work pinned to instances of an agent whose connections the caller may not see MUST be listed once, under that agent. REST MUST return this under `error.details`, the UI server action MUST return it to the dialog, and the MCP tool MUST include the assignee names in its error text.
 
 #### Scenario: Two blocked assignees are both reported
 

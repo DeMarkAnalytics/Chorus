@@ -5,6 +5,7 @@ import { getSlackHealth } from "@/services/external-comms/health";
 // UUID-Based Architecture: All operations use UUIDs
 
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { getIdeaTeamContext, recommendIdeaTeamRole, delegateIdeaTeamProduct } from "@/services/idea-team.service";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -25,6 +26,7 @@ import { getProjectAccess } from "@/services/project-access.service";
 import * as ideaService from "@/services/idea.service";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
+import { isHiddenTaskLink } from "@/lib/task-links";
 import * as proposalService from "@/services/proposal.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import { REFERENCE_TYPES } from "@/services/reference-artifact.service";
@@ -54,8 +56,11 @@ import { getAgentPlanLimitsForCaller } from "@/services/plan-limit.service";
 import { ApiError } from "@/lib/api-handler";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
+  MAX_CRITERIA_PER_CREATE,
+  MAX_CRITERIA_PER_WRITE,
+  MAX_CRITERION_DESCRIPTION_LENGTH,
+  MAX_TASKS_PER_CREATE,
   hasNonEmptyAcceptanceCriteria,
-  normalizeAcceptanceCriteria,
 } from "@/lib/acceptance-criteria";
 
 export const PER_TASK_IDEA_UUID_ERROR =
@@ -283,6 +288,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         skip,
         take: pageSize,
         status,
+        viewer: auth,
       });
 
       return {
@@ -420,7 +426,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       }),
     },
     async ({ taskUuid }) => {
-      const task = await taskService.getTask(auth.companyUuid, taskUuid);
+      const task = await taskService.getTask(auth.companyUuid, taskUuid, auth);
       if (!task) {
         return { content: [{ type: "text", text: "Task not found" }], isError: true };
       }
@@ -466,6 +472,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       const skip = (page - 1) * pageSize;
       const { tasks, total } = await taskService.listTasks({
         companyUuid: auth.companyUuid,
+        viewer: auth,
         projectUuid,
         skip,
         take: pageSize,
@@ -512,6 +519,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       const skip = (page - 1) * pageSize;
       const { activities, total } = await activityService.listActivities({
         companyUuid: auth.companyUuid,
+        viewer: auth,
         projectUuid,
         skip,
         take: pageSize,
@@ -554,6 +562,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           content,
           authorType: "agent",
           authorUuid: auth.actorUuid,
+          auth,
         });
 
         // Resolve projectUuid from the target entity
@@ -600,7 +609,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     async ({ targetType, targetUuid, reviewerUuid, round, note }) => {
       try {
         const result = await reviewRequestService.requestReview({
-          companyUuid: auth.companyUuid, actorUuid: auth.actorUuid,
+          companyUuid: auth.companyUuid, actorUuid: auth.actorUuid, auth,
           targetType, targetUuid, reviewerUuid, round, note,
         });
         return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
@@ -766,7 +775,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // getIdeaWithDerivedStatus = getIdea + the shared derived-status
       // computation (tracker/dashboard parity), so hooks can gate on
       // `derivedStatus` instead of re-deriving completion client-side.
-      const idea = await ideaService.getIdeaWithDerivedStatus(auth.companyUuid, ideaUuid);
+      const idea = await ideaService.getIdeaWithDerivedStatus(auth.companyUuid, ideaUuid, auth);
       if (!idea) {
         return { content: [{ type: "text", text: "Idea not found" }], isError: true };
       }
@@ -844,6 +853,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
 
       const { tasks, total } = await taskService.getUnblockedTasks({
         companyUuid: auth.companyUuid,
+        viewer: auth,
         projectUuid,
         proposalUuids,
         skip: (page - 1) * pageSize,
@@ -1471,9 +1481,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           isDeploy: z.boolean().optional().describe("Mark the task as a deployment"),
           isDesign: z.boolean().optional().describe("Mark the task as the design work of its proposal, so working on it does not start development of the idea. Requires proposalUuid; cannot be changed later."),
           acceptanceCriteriaItems: zArray(z.object({
-            description: z.string().describe("Criterion description"),
+            description: z.string().trim().max(MAX_CRITERION_DESCRIPTION_LENGTH).describe(`Criterion description (at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters)`),
             required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
-          })).optional().describe("Structured acceptance criteria items — REQUIRED: at least one item with a non-blank description per task"),
+          }), MAX_CRITERIA_PER_WRITE).optional().describe(`Structured acceptance criteria items — REQUIRED: at least one item with a non-blank description per task, at most ${MAX_CRITERIA_PER_WRITE} per task`),
           draftUuid: z.string().optional().describe("Temporary UUID for intra-batch dependsOnDraftUuids references"),
           dependsOnDraftUuids: zArray(z.string()).optional().describe("Dependent draftUuid list within this batch"),
           dependsOnTaskUuids: zArray(z.string()).optional().describe("Dependent existing Task UUID list"),
@@ -1481,7 +1491,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           // A per-task ideaUuid would otherwise be stripped silently by zod, leaving
           // the task unlinked. Reject it and point to the top-level field instead.
           ideaUuid: z.never({ error: PER_TASK_IDEA_UUID_ERROR }).optional().describe("Not supported per task — set the top-level ideaUuid to link the whole batch to an Idea"),
-        })).describe("Task list"),
+        }), MAX_TASKS_PER_CREATE).describe(`Task list (at most ${MAX_TASKS_PER_CREATE} tasks and ${MAX_CRITERIA_PER_CREATE} acceptance criteria in total)`),
       }),
     },
     async ({ projectUuid, proposalUuid, ideaUuid, tasks }) => {
@@ -1489,7 +1499,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
       }
 
-      // createTask checks design tasks too; checked up front so a refused batch creates nothing.
+      // createTaskBatch checks design tasks too; checked up front so the refusal names the rule.
       const hasDesignTask = tasks.some((task) => task.isDesign);
       if (hasDesignTask && (!proposalUuid || ideaUuid)) {
         return { content: [{ type: "text", text: taskService.DESIGN_TASK_LINK_MESSAGE }], isError: true };
@@ -1541,14 +1551,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         ...(expectedProposalStatus !== undefined && { expectedProposalStatus }),
         ideaUuid: ideaUuid || null,
         createdByUuid: auth.actorUuid,
+        acceptanceCriteriaItems: task.acceptanceCriteriaItems ?? [],
       }));
-      const createdTasks = proposalUuid
-        ? await taskService.createProposalTaskBatch(taskInputs.map((params, i) => ({
-          ...params,
-          proposalUuid,
-          acceptanceCriteriaItems: normalizeAcceptanceCriteria(tasks[i].acceptanceCriteriaItems),
-        })))
-        : await Promise.all(taskInputs.map(params => taskService.createTask(params)));
+      // Tasks and their criteria are saved together: a failure saves none of the batch.
+      const createdTasks = await taskService.createTaskBatch(taskInputs);
 
       const draftToTaskUuidMap: Record<string, string> = {};
       for (let i = 0; i < tasks.length; i++) {
@@ -1588,17 +1594,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           }
         }
 
-        if (!proposalUuid) {
-          try {
-            await taskService.createAcceptanceCriteria(realUuid, normalizeAcceptanceCriteria(task.acceptanceCriteriaItems));
-          } catch (error) {
-            warnings.push(`Task "${task.title}": failed to create acceptance criteria: ${error instanceof Error ? error.message : "unknown error"}`);
-          }
-        }
-
         // Inline references (Thread C): attach AFTER the task row exists so
         // targetUuid is the real DB-generated uuid — same post-insert sequencing
-        // as deps/AC above. Fail-soft — a bad ref is reported in referenceErrors,
+        // as the dependencies above. Fail-soft — a bad ref is reported in referenceErrors,
         // never aborts task creation.
         if (task.references && task.references.length > 0) {
           const refResult = await referenceArtifactService.createReferences(
@@ -1664,9 +1662,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         storyPoints: z.number().optional().describe("New effort estimate (agent hours)"),
         isDeploy: z.boolean().optional().describe("Mark or unmark the task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
-          description: z.string().describe("Criterion description"),
+          description: z.string().describe(`Criterion description (at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters, unless it repeats a longer description the task already has)`),
           required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
-        })).optional().describe("Replace the task's acceptance criteria with this non-empty set. Omit to leave AC unchanged; cannot be used to clear AC (empty/all-blank is rejected). Replacing discards any prior dev/admin verification marks on the old criteria."),
+        }), MAX_CRITERIA_PER_WRITE).optional().describe("Replace the task's acceptance criteria with this non-empty set. Omit to leave AC unchanged; cannot be used to clear AC (empty/all-blank is rejected). Replacing discards any prior dev/admin verification marks on the old criteria."),
         addDependsOn: zArray(z.string()).optional().describe("Task UUIDs to add as dependencies (incremental)"),
         removeDependsOn: zArray(z.string()).optional().describe("Task UUIDs to remove from dependencies (incremental)"),
         ideaUuid: z.string().nullable().optional().describe("Quick Tasks only: link to an Idea (same project, not a theme); null clears the link"),
@@ -1687,6 +1685,14 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           isError: true,
         };
       }
+      if (acceptanceCriteriaItems !== undefined) {
+        try {
+          await taskService.assertReplacementCriteria(auth.companyUuid, task.uuid, acceptanceCriteriaItems);
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          return { content: [{ type: "text", text: error.message }], isError: true };
+        }
+      }
 
       // Status update requires assignee check. The shared helper also passes an
       // `agent_instance` assignment owned by this agent.
@@ -1702,30 +1708,6 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             content: [{ type: "text", text: `Invalid status transition: ${task.status} -> ${status}` }],
             isError: true,
           };
-        }
-
-        if (status === "in_progress") {
-          const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid);
-          if (!depCheck.resolved) {
-            const blockerLines = depCheck.blockers.map((b, i) => {
-              const assigneeStr = b.assignee
-                ? `${b.assignee.name} [${b.assignee.type}]`
-                : "none";
-              const sessionStr = b.sessionCheckin
-                ? `session: ${b.sessionCheckin.sessionName}`
-                : "no active session";
-              return `${i + 1}. "${b.title}" (status: ${b.status}, assignee: ${assigneeStr}, ${sessionStr})`;
-            });
-            const msg = [
-              `Cannot move to in_progress: ${depCheck.blockers.length} dependencies not resolved.`,
-              "",
-              "Blockers:",
-              ...blockerLines,
-              "",
-              "Tip: Use chorus_get_unblocked_tasks to find tasks you can start now.",
-            ].join("\n");
-            return { content: [{ type: "text", text: msg }], isError: true };
-          }
         }
       }
 
@@ -1750,17 +1732,43 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       if (ideaUuid !== undefined) updateData.ideaUuid = ideaUuid || null;
 
       const hasFieldUpdates = Object.keys(updateData).length > 0;
+      const acReplaced = acceptanceCriteriaItems !== undefined;
 
+      // Saved in one transaction, before dependencies and activities: a refusal changes nothing.
+      // New criteria start without dev or admin marks.
       let updatedStatus = task.status;
-      if (hasFieldUpdates) {
+      if (hasFieldUpdates || acReplaced) {
         try {
           const updated = await taskService.updateTask(task.uuid, updateData, {
             actorType: auth.type,
             actorUuid: auth.actorUuid,
-          }, task.status);
+            auth,
+          }, task.status, { criteria: acceptanceCriteriaItems });
           updatedStatus = updated.status;
         } catch (error) {
-          // Idea-link validation (task.service assertValidTaskIdeaLink) → isError.
+          if (error instanceof UnresolvedDependenciesError) {
+            const blockerLines = error.blockers.map((b, i) => {
+              if (isHiddenTaskLink(b)) return `${i + 1}. A task in a project you can't access`;
+              const assigneeStr = b.assignee
+                ? `${b.assignee.name} [${b.assignee.type}]`
+                : "none";
+              const sessionStr = b.sessionCheckin
+                ? `session: ${b.sessionCheckin.sessionName}`
+                : "no active session";
+              return `${i + 1}. "${b.title}" (status: ${b.status}, assignee: ${assigneeStr}, ${sessionStr})`;
+            });
+            const msg = [
+              `Cannot move to in_progress: ${error.blockers.length} dependencies not resolved.`,
+              "",
+              "Blockers:",
+              ...blockerLines,
+              "",
+              "Tip: Use chorus_get_unblocked_tasks to find tasks you can start now.",
+            ].join("\n");
+            return { content: [{ type: "text", text: msg }], isError: true };
+          }
+          // Idea-link validation (task.service assertValidTaskIdeaLink) or a task that changed
+          // since this call read it → isError.
           if (error instanceof ApiError && !(error instanceof OpenQuestionRoundError)) {
             return { content: [{ type: "text", text: error.message }], isError: true };
           }
@@ -1790,16 +1798,6 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             warnings.push(`removeDependsOn "${depUuid}": ${error instanceof Error ? error.message : "unknown error"}`);
           }
         }
-      }
-
-      // Replace acceptance criteria (validated non-empty above). The service
-      // performs the delete + recreate atomically so a partial failure can't
-      // leave the task with zero criteria; replacing discards prior dev/admin
-      // verification marks, which is correct since the AC changed.
-      let acReplaced = false;
-      if (acceptanceCriteriaItems !== undefined) {
-        await taskService.replaceAcceptanceCriteria(auth.companyUuid, task.uuid, acceptanceCriteriaItems);
-        acReplaced = true;
       }
 
       // Log activity — merge all changes into a single record

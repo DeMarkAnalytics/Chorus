@@ -26,8 +26,6 @@ vi.mock("@/services/task.service", () => ({
   releaseTask: vi.fn(),
   createTask: vi.fn(),
   deleteTask: vi.fn(),
-  checkAcceptanceCriteriaGate: vi.fn(),
-  replaceAcceptanceCriteria: vi.fn(),
 }));
 
 vi.mock("@/services/agent.service", () => ({
@@ -35,8 +33,10 @@ vi.mock("@/services/agent.service", () => ({
   getCompanyUsers: vi.fn(),
 }));
 
+const mockRequirePinnableInstance = vi.hoisted(() => vi.fn());
 vi.mock("@/services/daemon-connection.service", () => ({
   listConnectionsForAgent: vi.fn(),
+  requirePinnableInstance: mockRequirePinnableInstance,
 }));
 
 const mockResolveProjectAgentCwdTarget = vi.hoisted(() => vi.fn());
@@ -112,6 +112,7 @@ function makeTaskRow(
 describe("reassignTaskInstanceNoWakeAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockResolveProjectAgentCwdTarget.mockResolvedValue({ source: "unconfigured" });
   });
 
   it("returns Unauthorized when there is no auth context", async () => {
@@ -192,6 +193,19 @@ describe("reassignTaskInstanceNoWakeAction", () => {
     expect(result).toEqual({ success: false, error: "Failed to reassign task" });
     // claimTask threw before writing → no wake activity, no path revalidation.
     expect(mockCreateActivity).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("checks the instance before any write", async () => {
+    mockGetServerAuthContext.mockResolvedValue(humanAuth());
+    mockGetTaskByUuid.mockResolvedValue(makeTaskRow());
+    mockRequirePinnableInstance.mockRejectedValueOnce(new Error("Agent instance not found"));
+
+    const result = await reassignTaskInstanceNoWakeAction(TASK_UUID, AGENT_UUID, INSTANCE_UUID);
+
+    expect(result).toEqual({ success: false, error: "Failed to reassign task" });
+    expect(mockRequirePinnableInstance).toHaveBeenCalledWith(humanAuth(), AGENT_UUID, INSTANCE_UUID);
+    expect(mockClaimTask).not.toHaveBeenCalled();
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 

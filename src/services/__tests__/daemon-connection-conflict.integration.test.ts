@@ -127,7 +127,7 @@ const { mockPrisma, mockLogger, store } = vi.hoisted(() => {
   return { mockPrisma, mockLogger, store };
 });
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
-vi.mock("@/lib/logger", () => ({ default: mockLogger }));
+vi.mock("@/lib/logger", () => ({ default: { ...mockLogger, child: () => mockLogger } }));
 
 import {
   registerConnection,

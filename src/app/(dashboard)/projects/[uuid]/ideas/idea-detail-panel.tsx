@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useId } from "react";
+import { useState, useEffect, useCallback, useId, useRef } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -37,6 +37,7 @@ import { isAssignedToActor, isAgentAssignee } from "@/lib/assignee-identity";
 import { UnifiedComments } from "@/components/unified-comments";
 import { getIdeaActivitiesAction } from "./[ideaUuid]/activity-actions";
 import { updateIdeaAction, deleteIdeaAction } from "./actions";
+import { ideaEdit, isChangedSinceLoaded } from "@/lib/edit-form";
 import type { ActivityResponse } from "@/services/activity.service";
 import { MarkdownContent } from "@/components/markdown-content";
 import { ContentWithMentions } from "@/components/mention-renderer";
@@ -297,6 +298,8 @@ export function IdeaDetailPanel({
   const [editContent, setEditContent] = useState(idea.content || "");
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  // The idea as the open form loaded it. The form saves what the user changed since.
+  const loadedIdea = useRef(idea);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // "Includes UI". Held here so a new answer shows at once; it follows the idea when the page reloads it.
@@ -354,15 +357,14 @@ export function IdeaDetailPanel({
     loadActivities();
   }, [idea.uuid]);
 
-  // Reset edit state when idea changes
+  // Another idea closes the form. A change to this idea leaves an open form and its text alone: the save reports it.
   useEffect(() => {
     setIsEditing(false);
-    setEditTitle(idea.title);
-    setEditContent(idea.content || "");
     setEditError(null);
-  }, [idea.uuid, idea.title, idea.content]);
+  }, [idea.uuid]);
 
   const handleStartEdit = () => {
+    loadedIdea.current = idea;
     setEditTitle(idea.title);
     setEditContent(idea.content || "");
     setEditError(null);
@@ -382,15 +384,12 @@ export function IdeaDetailPanel({
       return;
     }
 
+    const loaded = loadedIdea.current;
+
     setIsSaving(true);
     setEditError(null);
 
-    const result = await updateIdeaAction({
-      ideaUuid: idea.uuid,
-      projectUuid,
-      title: editTitle.trim(),
-      content: editContent.trim() || null,
-    });
+    const result = await updateIdeaAction({ ideaUuid: loaded.uuid, projectUuid, ...ideaEdit(loaded, editTitle, editContent) });
 
     setIsSaving(false);
 
@@ -398,7 +397,7 @@ export function IdeaDetailPanel({
       setIsEditing(false);
       router.refresh();
     } else {
-      setEditError(result.error || t("ideas.updateFailed"));
+      setEditError(isChangedSinceLoaded(result) ? t("ideas.changedSinceLoaded") : result.error || t("ideas.updateFailed"));
     }
   };
 

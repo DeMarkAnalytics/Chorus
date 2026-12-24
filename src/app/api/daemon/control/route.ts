@@ -20,22 +20,17 @@
 // entity — the zombie-SSE case). The response carries `settled` so the client can tell
 // "asked the daemon" from "cleared it here"; a failed settle never fails the dispatch.
 //
-// Authorization (q2=a): resolve `targetConnectionUuid` → its DaemonConnection
-// within the caller's company → the connection's agent → that agent's human owner.
-// Allow iff the caller IS that owner OR holds `task:admin`; else 403. A connection
-// absent within the caller's company → 404 non-disclosure (never confirm another
-// company's / another owner's connection). Authorization never crosses company
-// boundaries (the resolution is companyUuid-scoped).
+// Authorization is `authorizeConnectionControl`, shared with resume and report-interrupt:
+// 404 for a connection outside the caller's company, 403 for a known one that is refused.
 
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { withErrorHandler } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
-import { getAuthContext, hasPermission } from "@/lib/auth";
-import type { AgentAuthContext, SuperAdminAuthContext } from "@/types/auth";
+import { getAuthContext } from "@/lib/auth";
 import {
   CONTROL_ENTITY_TYPES,
-  resolveConnectionOwner,
+  authorizeConnectionControl,
   dispatchControl,
   type DispatchControlParams,
 } from "@/services/daemon-control.service";
@@ -87,25 +82,13 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   const body = parsed.data;
   const { targetConnectionUuid } = body;
 
-  // Authz (q2=a): resolve the target connection's owner within the caller's company
-  // (absent → 404 non-disclosure, never confirming another company's/owner's
-  // connection), then allow iff the caller IS that owner OR holds `task:admin`. A
-  // user caller can only pass via ownership (users carry no permission set); an
-  // agent/super_admin can pass via task:admin. Never crosses company. On failure:
-  // 403, nothing published. (This is the same owner-or-task:admin rule the
-  // report-interrupt/resume routes apply via `authorizeConnectionControl`, expressed
-  // inline here against `resolveConnectionOwner`.)
-  const target = await resolveConnectionOwner(auth.companyUuid, targetConnectionUuid);
-  if (!target) {
-    return errors.notFound("Connection");
+  const authz = await authorizeConnectionControl(auth, targetConnectionUuid, "control");
+  if (!authz.ok) {
+    return authz.reason === "not_found"
+      ? errors.notFound("Connection")
+      : errors.forbidden("Not authorized to control this connection");
   }
-  const isOwner = target.ownerUuid != null && auth.actorUuid === target.ownerUuid;
-  const isTaskAdmin =
-    (auth.type === "agent" || auth.type === "super_admin") &&
-    hasPermission(auth as AgentAuthContext | SuperAdminAuthContext, "task:admin");
-  if (!isOwner && !isTaskAdmin) {
-    return errors.forbidden("Not authorized to control this connection");
-  }
+  const { target } = authz;
 
   // Authorized: publish exactly once through the dispatch seam (the only publish
   // path) and return without waiting for the daemon to act — the daemon reports the

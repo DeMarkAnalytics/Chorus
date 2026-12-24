@@ -3,8 +3,10 @@
 // service (only Prisma is mocked) so the full access matrix is covered:
 // users by membership, agents via owner, ownerless agents, agent_instance via agent.
 import { vi, describe, it, expect, beforeEach } from "vitest";
+import type { AuthContext, UserAuthContext } from "@/types/auth";
 
 const COMPANY = "company-1";
+const ADMIN: UserAuthContext = { type: "user", companyUuid: COMPANY, actorUuid: "user-admin", workspaceAdmin: true };
 const PRIVATE = "project-private";
 const PUBLIC = "project-public";
 
@@ -40,8 +42,8 @@ const mockPrisma = vi.hoisted(() => ({
   project: { findFirst: vi.fn() },
   projectMember: { findUnique: vi.fn(), findFirst: vi.fn() },
   projectGroupMember: { findFirst: vi.fn() },
-  agent: { findFirst: vi.fn() },
-  agentInstance: { findFirst: vi.fn() },
+  agent: { findFirst: vi.fn(), findMany: vi.fn() },
+  agentInstance: { findFirst: vi.fn(), findMany: vi.fn() },
   task: { findFirst: vi.fn(), update: vi.fn() },
   idea: { findFirst: vi.fn(), update: vi.fn() },
 }));
@@ -54,7 +56,6 @@ vi.mock("@/lib/uuid-resolver", () => ({
   buildAssigneeMatch: vi.fn().mockResolvedValue([]),
   batchGetActorNames: vi.fn().mockResolvedValue(new Map()),
   batchFormatCreatedBy: vi.fn().mockResolvedValue(new Map()),
-  batchGetAssigneeInstanceInfo: vi.fn().mockResolvedValue(new Map()),
   batchResolveAssignmentActors: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@/services/comment.service", () => ({ batchCommentCounts: vi.fn().mockResolvedValue({}) }));
@@ -126,6 +127,10 @@ beforeEach(() => {
   // company-wide "first user" lookup still finds nobody (no implicit admin).
   mockPrisma.user.findFirst.mockImplementation((async ({ where }: { where: { uuid?: string } }) =>
     where.uuid && users.has(where.uuid) ? { name: `User ${where.uuid}` } : null) as never);
+  mockPrisma.agentInstance.findMany.mockImplementation(async ({ where }: { where: { uuid: { in: string[] } } }) =>
+    where.uuid.in.filter((uuid) => instances[uuid]).map((uuid) => ({ uuid, ...instances[uuid], host: "host", cwd: "/folder" })));
+  mockPrisma.agent.findMany.mockImplementation(async ({ where }: { where: { uuid: { in: string[] } } }) =>
+    where.uuid.in.filter((uuid) => agents[uuid]).map((uuid) => ({ uuid })));
   mockPrisma.agentInstance.findFirst.mockImplementation(async ({ where }: { where: { uuid: string } }) =>
     instances[where.uuid] ? { uuid: where.uuid, agentUuid: instances[where.uuid].agentUuid } : null,
   );
@@ -280,13 +285,13 @@ describe("collectBlockedAssignees (real project-access)", () => {
       r("task", "t-2", "agent", "agent-of-editor"),
       r("task", "t-3", "agent_instance", "inst-editor"),
       r("task", "t-4", null, null),
-    ], PRIVATE);
+    ], PRIVATE, ADMIN);
     expect(blocked).toEqual([]);
   });
 
   it("passes an agent whose owner inherits Editor from the project group", async () => {
     inherited["user-viewer"] = "editor";
-    const blocked = await collectBlockedAssignees(COMPANY, [r("task", "t-1", "agent", "agent-of-viewer")], PRIVATE);
+    const blocked = await collectBlockedAssignees(COMPANY, [r("task", "t-1", "agent", "agent-of-viewer")], PRIVATE, ADMIN);
     expect(blocked).toEqual([]);
   });
 
@@ -298,7 +303,7 @@ describe("collectBlockedAssignees (real project-access)", () => {
       r("task", "t-3", "agent", "agent-of-editor"),
       r("task", "t-4", "agent_instance", "inst-outsider"),
       r("task", "t-5", "agent", "agent-ownerless"),
-    ], PRIVATE);
+    ], PRIVATE, ADMIN);
     expect(blocked).toEqual([
       {
         assigneeType: "agent", assigneeUuid: "agent-of-outsider", name: "Agent agent-of-outsider",
@@ -319,12 +324,23 @@ describe("collectBlockedAssignees (real project-access)", () => {
     ]);
   });
 
+  it("groups pinned assignees under their agent when the viewer may not see the instances", async () => {
+    const blocked = await collectBlockedAssignees(COMPANY, [
+      r("task", "t-1", "agent_instance", "inst-outsider"),
+      r("idea", "i-1", "agent", "agent-of-outsider"),
+    ], PRIVATE, null);
+    expect(blocked).toEqual([{
+      assigneeType: "agent", assigneeUuid: "agent-of-outsider", name: "Agent agent-of-outsider",
+      entities: [{ type: "task", uuid: "t-1", title: "task t-1" }, { type: "idea", uuid: "i-1", title: "idea i-1" }],
+    }]);
+  });
+
   it("blocks nobody on a public target", async () => {
     const blocked = await collectBlockedAssignees(COMPANY, [
       r("task", "t-1", "agent", "agent-of-outsider"),
       r("task", "t-2", "agent", "agent-ownerless"),
       r("idea", "i-1", "user", "user-outsider"),
-    ], PUBLIC);
+    ], PUBLIC, ADMIN);
     expect(blocked).toEqual([]);
   });
 });

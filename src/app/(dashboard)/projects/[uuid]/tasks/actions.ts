@@ -3,13 +3,14 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved, checkAcceptanceCriteriaGate, DESIGN_TASK_STAYS_FINISHED_MESSAGE } from "@/services/task.service";
-import { createActivity } from "@/services/activity.service";
+import { listBoardTasks, type BoardScope, listTasks, updateTask, forceUpdateTask, getTaskByUuid, getProjectTaskDependencies, DESIGN_TASK_STAYS_FINISHED_MESSAGE } from "@/services/task.service";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
 import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
 // Map column IDs to task statuses
 const columnToStatusMap: Record<string, string> = {
@@ -26,7 +27,8 @@ const moveTaskSchema = z.object({
   projectUuid: uuidSchema,
   expectedStatus: z.string().optional(),
 });
-const forceMoveTaskSchema = z.object({ taskUuid: uuidSchema, status: z.string() });
+// A forced move skips the dependency check, which only applies to in_progress.
+const forceMoveTaskSchema = z.object({ taskUuid: uuidSchema, status: z.literal("in_progress") });
 
 export async function moveTaskToColumnAction(
   taskUuid: string,
@@ -62,34 +64,20 @@ export async function moveTaskToColumnAction(
       return { success: false, error: "Invalid column" };
     }
 
-    // Dependency check when moving to in_progress
-    if (newStatus === "in_progress") {
-      const depResult = await checkDependenciesResolved(auth.companyUuid, taskUuid);
-      if (!depResult.resolved) {
-        return { success: false, error: "Dependencies not resolved", blocked: true, blockers: depResult.blockers };
-      }
-    }
-
-    // Don't allow moving to done directly for non-verified tasks
-    // Done column should only be reached through verify action
-    if (newStatus === "done" && task.status !== "to_verify") {
-      // When dragging to done column, set to_verify instead
-      await updateTask(taskUuid, { status: "to_verify" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
-    } else if (newStatus === "done" && task.status === "to_verify") {
-      // If task is in to_verify and dragged to done, verify it
-      const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, taskUuid);
-      if (!gate.allowed) {
-        return { success: false, error: gate.reason || "Not all required acceptance criteria are passed", gateBlocked: true, unresolvedCriteria: gate.unresolvedCriteria || [] };
-      }
-      await updateTask(taskUuid, { status: "done" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
-    } else {
-      await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
-    }
+    // Done is only reached by verifying, so any other card dropped there is submitted instead.
+    const status = newStatus === "done" && task.status !== "to_verify" ? "to_verify" : newStatus;
+    await updateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
     revalidatePath(`/projects/${projectUuid}/tasks`);
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
+    if (error instanceof UnresolvedDependenciesError) {
+      return { success: false, error: error.message, blocked: true, blockers: error.blockers };
+    }
+    if (error instanceof UnmetCriteriaError) {
+      return { success: false, error: error.message, gateBlocked: true, unresolvedCriteria: error.unresolvedCriteria };
+    }
     if (error instanceof ApiError && error.code === "CONFLICT") {
       return { success: false, error: "Failed to move task", reason: "statusChanged" as const };
     }
@@ -122,21 +110,7 @@ export async function forceMoveTaskToColumnAction(
       return { success: false, error: "Task not found" };
     }
 
-    await updateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
-
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: task.projectUuid,
-      targetType: "task",
-      targetUuid: task.uuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "force_status_change",
-      value: JSON.stringify({
-        from: task.status,
-        to: status,
-      }),
-    });
+    await forceUpdateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
     return { success: true };
   } catch (error) {
@@ -163,6 +137,7 @@ export async function fetchTasksAction(projectUuid: string) {
       projectUuid,
       skip: 0,
       take: 1000,
+      viewer: auth,
     });
     return { success: true as const, data: tasks };
   } catch (error) {
@@ -187,7 +162,7 @@ export async function fetchBoardTasksAction(projectUuid: string, scope: BoardSco
   if (denied) return denied;
 
   try {
-    const data = await listBoardTasks({ companyUuid: auth.companyUuid, projectUuid, scope: parsedScope.data });
+    const data = await listBoardTasks({ companyUuid: auth.companyUuid, projectUuid, scope: parsedScope.data, viewer: auth });
     return { success: true as const, data };
   } catch (error) {
     logger.error({ err: error }, "Failed to fetch board tasks");
@@ -205,7 +180,7 @@ export async function getProjectDependenciesAction(projectUuid: string) {
   }
 
   try {
-    return await getProjectTaskDependencies(auth.companyUuid, projectUuid);
+    return await getProjectTaskDependencies(auth.companyUuid, projectUuid, auth);
   } catch (error) {
     logger.error({ err: error }, "Failed to get project dependencies");
     return { nodes: [], edges: [] };

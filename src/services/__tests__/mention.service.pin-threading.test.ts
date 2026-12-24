@@ -22,7 +22,7 @@ const { mockPrisma, mockGetActorName, mockGetPreferences, mockCreateBatch, mockC
     mockPrisma: {
       mention: { createMany: vi.fn() },
       user: { findFirst: vi.fn(), findMany: vi.fn() },
-      agent: { findFirst: vi.fn(), findMany: vi.fn() },
+      agent: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
       project: { findUnique: vi.fn() },
       comment: { findUnique: vi.fn() },
       daemonConnection: { findMany: vi.fn() },
@@ -73,6 +73,7 @@ const PROJECT_UUID = "22222222-2222-2222-2222-222222222222";
 const ACTOR_UUID = "33333333-3333-3333-3333-333333333333";
 const AGENT_UUID = "55555555-5555-5555-5555-555555555555";
 const SOURCE_UUID = "66666666-6666-6666-6666-666666666666";
+const AUTHOR = { type: "user", companyUuid: COMPANY_UUID, actorUuid: ACTOR_UUID } as const;
 
 const PINNED_HOST = "prod";
 const PINNED_CWD = "/work";
@@ -85,6 +86,7 @@ beforeEach(() => {
   mockGetPreferences.mockResolvedValue({ mentioned: true });
   mockGetActorName.mockResolvedValue("Test Actor");
   mockPrisma.agent.findFirst.mockResolvedValue({ uuid: AGENT_UUID });
+  mockPrisma.agent.count.mockResolvedValue(1);
   mockPrisma.mention.createMany.mockResolvedValue({ count: 1 });
   mockPrisma.project.findUnique.mockResolvedValue({
     uuid: PROJECT_UUID,
@@ -110,6 +112,7 @@ async function mentionAgentWith(
 ): Promise<void> {
   const content = `cc ${buildMentionMarker("DevBot", "agent", AGENT_UUID, pinnedHost, pinnedCwd)}`;
   await createMentions({
+    auth: AUTHOR,
     companyUuid: COMPANY_UUID,
     sourceType: "comment",
     sourceUuid: SOURCE_UUID,
@@ -177,6 +180,7 @@ describe("createMentions — threads the mention pin into the wake notification 
     });
 
     await createMentions({
+      auth: AUTHOR,
       companyUuid: COMPANY_UUID,
       sourceType: "comment",
       sourceUuid: SOURCE_UUID,
@@ -230,6 +234,7 @@ describe("createMentions — threads the mention pin into the wake notification 
     });
 
     await createMentions({
+      auth: AUTHOR,
       companyUuid: COMPANY_UUID,
       sourceType: "comment",
       sourceUuid: SOURCE_UUID,
@@ -308,6 +313,7 @@ describe("createMentions — threads the mention pin into the wake notification 
       `${buildMentionMarker("Alice", "user", userUuid)} ` +
       `${buildMentionMarker("DevBot", "agent", AGENT_UUID, PINNED_HOST, PINNED_CWD)}`;
     await createMentions({
+      auth: AUTHOR,
       companyUuid: COMPANY_UUID,
       sourceType: "comment",
       sourceUuid: SOURCE_UUID,
@@ -340,7 +346,7 @@ const reviewEnvelopes = [
 
 it.each(reviewEnvelopes)("never derives a review anchor from free comment text: %s", async (_label, text) => {
   mockPrisma.comment.findUnique.mockResolvedValue({ targetType: "task", targetUuid: SOURCE_UUID });
-  await createMentions({ companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, sourceType: "comment", sourceUuid: SOURCE_UUID,
+  await createMentions({ auth: AUTHOR, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, sourceType: "comment", sourceUuid: SOURCE_UUID,
     actorType: "user", actorUuid: ACTOR_UUID, entityTitle: "Review target",
     content: `${text}\n${buildMentionMarker("DevBot", "agent", AGENT_UUID)}`,
   });
@@ -349,7 +355,7 @@ it.each(reviewEnvelopes)("never derives a review anchor from free comment text: 
 
 it("applies a structured review anchor only to the named reviewer", async () => {
   mockPrisma.comment.findUnique.mockResolvedValue({ targetType: "task", targetUuid: SOURCE_UUID });
-  await createMentions({ companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, sourceType: "comment", sourceUuid: SOURCE_UUID,
+  await createMentions({ auth: AUTHOR, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, sourceType: "comment", sourceUuid: SOURCE_UUID,
     actorType: "agent", actorUuid: ACTOR_UUID, entityTitle: "Review target",
     content: `Team review request — task, round 1\nReviewer: ${buildMentionMarker("DevBot", "agent", AGENT_UUID)}\ncc ${buildMentionMarker("Other", "agent", OTHER_AGENT_UUID)}`,
     reviewAnchor: { agentUuid: AGENT_UUID, sessionAnchorHint: `review:task:${SOURCE_UUID}` },
@@ -369,7 +375,7 @@ it("delivers a structured review to its reviewer even with casual mentions muted
     turnUuid: row.sessionAnchorHint ? "turn-r" : null,
     sessionId: (row.sessionAnchorHint as string | undefined) ?? null,
   })));
-  const notified = await createMentions({ companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, sourceType: "comment", sourceUuid: SOURCE_UUID,
+  const notified = await createMentions({ auth: AUTHOR, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, sourceType: "comment", sourceUuid: SOURCE_UUID,
     actorType: "agent", actorUuid: ACTOR_UUID, entityTitle: "Review target",
     content: `Reviewer: ${buildMentionMarker("DevBot", "agent", AGENT_UUID)} cc ${buildMentionMarker("Other", "agent", OTHER_AGENT_UUID)}`,
     reviewAnchor: { agentUuid: AGENT_UUID, sessionAnchorHint: `review:task:${SOURCE_UUID}` },

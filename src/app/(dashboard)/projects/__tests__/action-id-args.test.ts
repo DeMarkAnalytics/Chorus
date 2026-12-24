@@ -47,7 +47,7 @@ import * as projectMutations from "@/actions/project";
 
 type Case = [name: string, act: (id: string) => Promise<unknown>, expected?: unknown];
 
-const NO_INSTANCES = { instances: [], resolvedTarget: null };
+const NO_INSTANCES = { canPin: false, instances: [], resolvedTarget: null };
 const NO_ACTIVITY = { activities: [], total: 0 };
 const NO_DRAFTS = { status: null, documentDrafts: [], taskDrafts: [] };
 const NO_DEPENDENCIES = { dependsOn: [], dependedBy: [] };
@@ -163,6 +163,7 @@ const secondary: Case[] = [
 const optional: Case[] = [
   ["idea to agent, instance", (id) => idea.claimIdeaToAgentAction("i", "a", id)],
   ["task to agent, instance", (id) => task.claimTaskToAgentAction("t", "a", id)],
+  ["task agent instances, task", (id) => task.getAgentInstancesAction("a", undefined, id), NO_INSTANCES],
   ["task create, idea", (id) => task.createTaskAction({ projectUuid: "p", title: "t", ideaUuid: id })],
   ["task update, idea", (id) => task.updateTaskFieldsAction({ taskUuid: "t", projectUuid: "p", title: "t", ideaUuid: id })],
   ["research selection, instance", (id) => research.researchIdeaAction("i", undefined, { agentUuid: "a", instanceUuid: id }), UNKNOWN],

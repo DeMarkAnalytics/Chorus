@@ -69,7 +69,7 @@ describe("chorus_move_idea handler caller access", () => {
     expect(result.isError).toBeFalsy();
     expect(mocks.requireEntityAccess).toHaveBeenCalledWith(auth, "idea", "idea-1", "editor");
     expect(mocks.requireProjectAccess).toHaveBeenCalledWith(auth, "target", "editor");
-    expect(mocks.moveIdea).toHaveBeenCalledWith("company", "idea-1", "target", "agent", "agent");
+    expect(mocks.moveIdea).toHaveBeenCalledWith("company", "idea-1", "target", "agent", "agent", auth);
   });
 
   it("maps a hidden or missing target to 'Target project not found' without moving", async () => {

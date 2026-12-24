@@ -173,6 +173,8 @@ export async function deleteCompany(id: number) {
     const companyUuid = company.uuid;
     // Wait for first-time capability reports before Prisma reads children for its emulated cascade.
     await tx.$queryRaw`SELECT uuid FROM "Agent" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
+    // A task or criteria change locks its project, then its task. Wait for those here, before any of their rows is deleted.
+    await tx.$queryRaw`SELECT uuid FROM "Project" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
     await tx.activity.deleteMany({ where: { companyUuid } });
     await tx.comment.deleteMany({ where: { companyUuid } });
     await tx.proposal.deleteMany({ where: { companyUuid } });

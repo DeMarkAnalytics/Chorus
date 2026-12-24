@@ -56,7 +56,7 @@ describe("design tasks and role presets", () => {
     return (await db.task.findFirstOrThrow({ where: { proposalUuid, isDesign: false } })).uuid;
   };
   const ideaState = async (ideaUuid: string) => {
-    const idea = await getIdeaWithDerivedStatus(w.companyUuid, ideaUuid);
+    const idea = await getIdeaWithDerivedStatus(w.companyUuid, ideaUuid, w.person);
     return { status: idea!.derivedStatus, badge: idea!.badgeHint, research: await getResearchEligibility(w.companyUuid, ideaUuid) };
   };
   const handoff = async (ideaUuid: string, taskUuid: string) => {

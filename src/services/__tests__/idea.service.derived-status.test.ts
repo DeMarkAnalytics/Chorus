@@ -46,6 +46,7 @@ import {
 // ===== Test Data =====
 
 const COMPANY_UUID = "company-1111-1111-1111-111111111111";
+const viewer = { type: "user" as const, companyUuid: COMPANY_UUID, actorUuid: "viewer" };
 const PROJECT_UUID = "project-2222-2222-2222-222222222222";
 const now = new Date("2026-01-15T10:00:00Z");
 
@@ -576,7 +577,7 @@ describe("getIdeaWithDerivedStatus", () => {
   it("returns null when idea not found", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(null);
 
-    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "nonexistent");
+    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "nonexistent", viewer);
     expect(result).toBeNull();
   });
 
@@ -584,7 +585,7 @@ describe("getIdeaWithDerivedStatus", () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeFullIdea("idea-1", "open"));
     mockPrisma.proposal.findMany.mockResolvedValue([]);
 
-    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1");
+    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1", viewer);
 
     expect(result).not.toBeNull();
     expect(result!.derivedStatus).toBe("todo");
@@ -603,7 +604,7 @@ describe("getIdeaWithDerivedStatus", () => {
       { uuid: "t-open", proposalUuid: "proposal-1", status: "open" },
     ]);
 
-    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1");
+    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1", viewer);
 
     expect(result!.derivedStatus).toBe("in_progress");
     expect(result!.badgeHint).toBe("building");
@@ -620,7 +621,7 @@ describe("getIdeaWithDerivedStatus", () => {
       { uuid: "t-closed", proposalUuid: "proposal-1", status: "closed" },
     ]);
 
-    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1");
+    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1", viewer);
 
     expect(result!.derivedStatus).toBe("done");
     expect(result!.badgeHint).toBe("done");
@@ -637,7 +638,7 @@ describe("getIdeaWithDerivedStatus", () => {
       { uuid: "t-to_verify", proposalUuid: "proposal-1", status: "to_verify" },
     ]);
 
-    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1");
+    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1", viewer);
 
     expect(result!.derivedStatus).toBe("human_conduct_required");
     expect(result!.badgeHint).toBe("verify_work");
@@ -650,7 +651,7 @@ describe("getIdeaWithDerivedStatus", () => {
       { uuid: "proposal-1", status: "pending", inputUuids: ["idea-1"], createdAt: now },
     ]);
 
-    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1");
+    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1", viewer);
 
     expect(result!.derivedStatus).toBe("human_conduct_required");
     expect(result!.badgeHint).toBe("review_proposal");
@@ -665,7 +666,7 @@ describe("getIdeaWithDerivedStatus", () => {
     mockPrisma.proposal.findMany.mockResolvedValue([]);
     mockPrisma.task.findMany.mockResolvedValue([]);
 
-    await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1");
+    await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1", viewer);
 
     expect(mockPrisma.task.findMany).toHaveBeenCalledTimes(1);
     expect(mockPrisma.task.findMany.mock.calls[0][0].where.OR).toEqual([
@@ -913,7 +914,7 @@ describe("getIdeasWithDerivedStatus / getIdeaWithDerivedStatus — linked tasks"
       { uuid: "q2", proposalUuid: null, ideaUuid: "idea-1", status: "to_verify" },
     ]);
 
-    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1");
+    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1", viewer);
     expect(result!.status).toBe("open");
     expect(result!.derivedStatus).toBe("human_conduct_required");
     expect(result!.badgeHint).toBe("verify_work");
@@ -928,7 +929,7 @@ describe("getIdeasWithDerivedStatus / getIdeaWithDerivedStatus — linked tasks"
       { uuid: "q1", proposalUuid: null, ideaUuid: "idea-1", status: "done" },
     ]);
 
-    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1");
+    const result = await getIdeaWithDerivedStatus(COMPANY_UUID, "idea-1", viewer);
     expect(result!.badgeHint).toBe("review_proposal");
   });
 });

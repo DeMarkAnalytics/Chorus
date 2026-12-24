@@ -6,21 +6,34 @@ import { prisma, TransactionClient } from "@/lib/prisma";
 import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
-import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
+import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
+import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
 import { assertNoOpenRound } from "@/services/question-round-gate";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
+import { visibleLinkProjects, withoutProject } from "@/services/task-link-access.service";
+import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
+import { HIDDEN_TASK_LINK, isHiddenTaskLink, type HiddenTaskLink } from "@/lib/task-links";
+import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
-  hasNonEmptyAcceptanceCriteria,
+  MAX_CRITERIA_PER_CREATE,
+  MAX_CRITERIA_PER_WRITE,
+  MAX_CRITERION_DESCRIPTION_LENGTH,
+  MAX_CRITERION_EVIDENCE_LENGTH,
+  MAX_TASKS_PER_CREATE,
   normalizeAcceptanceCriteria,
   type AcceptanceCriteriaItemInput,
+  type NormalizedAcceptanceCriteriaItem,
 } from "@/lib/acceptance-criteria";
 
 // ===== Type Definitions =====
@@ -34,6 +47,7 @@ export interface TaskListParams {
   priority?: string;
   proposalUuids?: string[];
   ideaUuid?: string;  // Filter to Quick Tasks directly linked to this Idea
+  viewer: AuthContext;  // Decides which linked tasks are shown
 }
 
 export interface TaskCreateParams {
@@ -70,6 +84,8 @@ export interface TaskClaimParams {
   cwdSource?: string | null;
   cwdHost?: string | null;
   runtimeCwd?: string | null;
+  /** Who gets the returned task. Without it, a pinned assignee is returned as a plain agent. */
+  viewer?: AuthContext;
 }
 
 export interface TaskUpdateParams {
@@ -83,12 +99,45 @@ export interface TaskUpdateParams {
   ideaUuid?: string | null;  // Set / change / clear the direct Idea link (Quick Tasks only)
 }
 
+/** One criterion as an edit form loaded it. A new mark sets a new time, and new criteria get new UUIDs. */
+export interface LoadedCriterion {
+  uuid: string;
+  description: string;
+  required: boolean;
+  status: string;
+  devStatus: string;
+  markedAt: string | null;
+  devMarkedAt: string | null;
+}
+
+/**
+ * What an edit form loaded. A change to one of these is saved only while the task still stores the loaded value.
+ * A value that is left out is not compared.
+ */
+export interface LoadedTask {
+  title?: string;
+  description?: string | null;
+  criteria?: LoadedCriterion[];
+}
+
+/** Changes saved in the same transaction as the task's fields and status. */
+export interface TaskEdit {
+  /** Replaces the task's acceptance criteria, which discards their marks. */
+  criteria?: AcceptanceCriteriaItemInput[];
+  loaded?: LoadedTask;
+}
+
 // Dependency summary info
 export interface TaskDependencyInfo {
   uuid: string;
   title: string;
   status: string;
 }
+
+export type TaskLink = TaskDependencyInfo | HiddenTaskLink;
+
+// `from` depends on `to`
+export type TaskGraphEdge = { from: string; to: string } | ({ from: string } & HiddenTaskLink);
 
 // API response format
 export interface AcceptanceCriterionResponse {
@@ -147,8 +196,8 @@ export interface TaskResponse {
   ideaUuid: string | null;  // Direct Idea link (Quick Tasks); null for proposal tasks / unlinked
   project?: { uuid: string; name: string };
   createdBy: { type: string; uuid: string; name: string; avatarSeed?: string | null } | null;
-  dependsOn: TaskDependencyInfo[];
-  dependedBy: TaskDependencyInfo[];
+  dependsOn: TaskLink[];
+  dependedBy: TaskLink[];
   commentCount: number;
   createdAt: string;
   updatedAt: string;
@@ -324,15 +373,8 @@ export async function assertAssigneeProjectAccess(
 
 // ===== Internal Helper Functions =====
 
-// Resolve the polymorphic assignee for a claim/assign, honoring an optional
-// durable AgentInstance override pin (add-agent-instance-addressing). When
-// `instanceUuid` is given we VALIDATE it belongs to `companyUuid` (rejecting a
-// pin to a foreign-company instance) and persist the assignment as the TASK
-// ROW's own assigneeType="agent_instance"/assigneeUuid=<instance uuid>;
-// otherwise the caller's own `assigneeType`/`assigneeUuid` are returned
-// unchanged (an un-pinned task whose wake-time instance is inherited from the
-// root idea by the wake path in T6, never resolved here).
-async function resolveTaskAssigneeFields(
+/** The assignee columns of a task or an idea. A pin must be one of the assigned agent's own instances; `requirePinnableInstance` checks the caller first. */
+export async function resolveAssigneeFields(
   companyUuid: string,
   assigneeType: string,
   assigneeUuid: string,
@@ -343,11 +385,10 @@ async function resolveTaskAssigneeFields(
     return { assigneeType, assigneeUuid, accessActor: { type: assigneeType, uuid: assigneeUuid } };
   }
   const instance = await db.agentInstance.findFirst({
-    where: { uuid: instanceUuid, companyUuid },
+    where: { uuid: instanceUuid, companyUuid, agentUuid: assigneeUuid },
     select: { uuid: true, agentUuid: true },
   });
   if (!instance) {
-    // Company-scoped: a non-existent OR foreign-company instance is rejected.
     throw new Error("Agent instance not found");
   }
   // Project access for a pinned instance is decided by the agent it belongs to.
@@ -358,7 +399,7 @@ async function resolveTaskAssigneeFields(
   };
 }
 
-function normalizeAssignmentProvenance(
+export function normalizeAssignmentProvenance(
   assignedByType?: "user" | "agent" | null,
   assignedByUuid?: string | null,
 ): {
@@ -374,94 +415,34 @@ function normalizeAssignmentProvenance(
   return { assignedByType, assignedByUuid };
 }
 
-// Format a single Task into API response format
-async function formatTaskResponse(
-  task: {
-    companyUuid: string;
-    uuid: string;
-    title: string;
-    description: string | null;
-    status: string;
-    priority: string;
-    storyPoints: number | null;
-    isDeploy: boolean;
-    isDesign: boolean;
-    acceptanceCriteria: string | null;
-    assigneeType: string | null;
-    assigneeUuid: string | null;
-    assignedAt: Date | null;
-    assignedByType: string | null;
-    assignedByUuid: string | null;
-    proposalUuid: string | null;
-    ideaUuid?: string | null;
-    createdByUuid: string;
-    createdAt: Date;
-    updatedAt: Date;
-    project?: { uuid: string; name: string };
-    dependsOn?: Array<{ dependsOn: { uuid: string; title: string; status: string } }>;
-    dependedBy?: Array<{ task: { uuid: string; title: string; status: string } }>;
-    acceptanceCriteriaItems?: Array<{ uuid: string; description: string; required: boolean; devStatus: string; devEvidence: string | null; devMarkedByType: string | null; devMarkedBy: string | null; devMarkedAt: Date | null; status: string; evidence: string | null; markedByType: string | null; markedBy: string | null; markedAt: Date | null; sortOrder: number }>;
-  },
-  commentCount: number = 0,
-): Promise<TaskResponse> {
-  const [assignee, createdBy] = await Promise.all([
-    formatAssigneeComplete(
-      task.assigneeType,
-      task.assigneeUuid,
-      task.assignedAt,
-      task.assignedByUuid,
-      task.assignedByType,
-      task.companyUuid,
-    ),
-    formatCreatedBy(task.createdByUuid, undefined, task.companyUuid),
-  ]);
+type RawLinkedTask = { uuid: string; title: string; status: string; projectUuid: string };
+type RawTaskLinks = {
+  projectUuid?: string;
+  dependsOn?: Array<{ dependsOn: RawLinkedTask }>;
+  dependedBy?: Array<{ task: RawLinkedTask }>;
+};
 
-  const dependsOn: TaskDependencyInfo[] = (task.dependsOn || []).map((d) => ({
-    uuid: d.dependsOn.uuid,
-    title: d.dependsOn.title,
-    status: d.dependsOn.status,
-  }));
-
-  const dependedBy: TaskDependencyInfo[] = (task.dependedBy || []).map((d) => ({
-    uuid: d.task.uuid,
-    title: d.task.title,
-    status: d.task.status,
-  }));
-
-  const criteriaItems = (task.acceptanceCriteriaItems || []).map(formatCriterionResponse);
-  const { status: acceptanceStatus, summary: acceptanceSummary } = computeAcceptanceStatus(
-    task.acceptanceCriteriaItems || [],
+// Formats both directions of each task's links. A null viewer sees only links inside the tasks' own projects.
+async function linkFormatter(viewer: AuthContext | null, tasks: RawTaskLinks[]) {
+  const dependsOn = (task: RawTaskLinks) => (task.dependsOn ?? []).map((d) => d.dependsOn);
+  const dependedBy = (task: RawTaskLinks) => (task.dependedBy ?? []).map((d) => d.task);
+  const visible = await visibleLinkProjects(
+    viewer,
+    tasks.map((task) => task.projectUuid),
+    tasks.flatMap((task) => [...dependsOn(task), ...dependedBy(task)]).map((link) => link.projectUuid),
   );
-
-  return {
-    uuid: task.uuid,
-    title: task.title,
-    description: task.description,
-    status: task.status,
-    priority: task.priority,
-    storyPoints: task.storyPoints,
-    isDeploy: task.isDeploy,
-    isDesign: task.isDesign,
-    acceptanceCriteria: task.acceptanceCriteria,
-    acceptanceCriteriaItems: criteriaItems,
-    acceptanceStatus,
-    acceptanceSummary,
-    assignee,
-    proposalUuid: task.proposalUuid,
-    ideaUuid: task.ideaUuid ?? null,
-    ...(task.project && { project: task.project }),
-    createdBy,
-    dependsOn,
-    dependedBy,
-    commentCount,
-    createdAt: task.createdAt.toISOString(),
-    updatedAt: task.updatedAt.toISOString(),
-  };
+  const format = (link: RawLinkedTask): TaskLink => visible.has(link.projectUuid)
+    ? { uuid: link.uuid, title: link.title, status: link.status }
+    : HIDDEN_TASK_LINK;
+  return (task: RawTaskLinks): { dependsOn: TaskLink[]; dependedBy: TaskLink[] } => ({
+    dependsOn: dependsOn(task).map(format),
+    dependedBy: dependedBy(task).map(format),
+  });
 }
 
-// Batch format multiple tasks with bounded queries instead of per-task lookups.
-type RawTaskForBatch = {
+type RawTask = {
   companyUuid: string;
+  projectUuid?: string;
   uuid: string;
   title: string;
   description: string | null;
@@ -482,39 +463,88 @@ type RawTaskForBatch = {
   createdAt: Date;
   updatedAt: Date;
   project?: { uuid: string; name: string };
-  dependsOn?: Array<{ dependsOn: { uuid: string; title: string; status: string } }>;
-  dependedBy?: Array<{ task: { uuid: string; title: string; status: string } }>;
+  dependsOn?: Array<{ dependsOn: RawLinkedTask }>;
+  dependedBy?: Array<{ task: RawLinkedTask }>;
   acceptanceCriteriaItems?: Array<{ uuid: string; description: string; required: boolean; devStatus: string; devEvidence: string | null; devMarkedByType: string | null; devMarkedBy: string | null; devMarkedAt: Date | null; status: string; evidence: string | null; markedByType: string | null; markedBy: string | null; markedAt: Date | null; sortOrder: number }>;
 };
 
+// Format a single Task into API response format
+async function formatTaskResponse(
+  task: RawTask,
+  commentCount: number = 0,
+  viewer: AuthContext | null = null,
+): Promise<TaskResponse> {
+  const [assignee, instances, createdBy, linksOf] = await Promise.all([
+    formatAssigneeComplete(
+      task.assigneeType,
+      task.assigneeUuid,
+      task.assignedAt,
+      task.assignedByUuid,
+      task.assignedByType,
+      task.companyUuid,
+    ),
+    loadAssigneeInstances(task.companyUuid, viewer, [task]),
+    formatCreatedBy(task.createdByUuid, undefined, task.companyUuid),
+    linkFormatter(viewer, [task]),
+  ]);
+
+  const { dependsOn, dependedBy } = linksOf(task);
+
+  const criteriaItems = (task.acceptanceCriteriaItems || []).map(formatCriterionResponse);
+  const { status: acceptanceStatus, summary: acceptanceSummary } = computeAcceptanceStatus(
+    task.acceptanceCriteriaItems || [],
+  );
+
+  return {
+    uuid: task.uuid,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    storyPoints: task.storyPoints,
+    isDeploy: task.isDeploy,
+    isDesign: task.isDesign,
+    acceptanceCriteria: task.acceptanceCriteria,
+    acceptanceCriteriaItems: criteriaItems,
+    acceptanceStatus,
+    acceptanceSummary,
+    assignee: assigneeWithInstance(assignee, instances),
+    proposalUuid: task.proposalUuid,
+    ideaUuid: task.ideaUuid ?? null,
+    ...(task.project && { project: task.project }),
+    createdBy,
+    dependsOn,
+    dependedBy,
+    commentCount,
+    createdAt: task.createdAt.toISOString(),
+    updatedAt: task.updatedAt.toISOString(),
+  };
+}
+
+// Batch format multiple tasks with bounded queries instead of per-task lookups.
 async function formatTaskResponsesBatch(
-  tasks: RawTaskForBatch[],
+  tasks: RawTask[],
   commentCounts: Record<string, number>,
+  viewer: AuthContext | null = null,
 ): Promise<TaskResponse[]> {
   if (tasks.length === 0) return [];
 
   // Collect all unique actors for batch resolution
   const actors: Array<{ type: string; uuid: string }> = [];
   const createdByUuids: string[] = [];
-  const instanceUuids: string[] = [];
 
   for (const task of tasks) {
     if (task.assigneeType && task.assigneeUuid) {
       actors.push({ type: task.assigneeType, uuid: task.assigneeUuid });
-      // An instance-pinned assignee also needs its (host, cwd) + owning agent for
-      // the card render; collect its uuid for the batched instance lookup.
-      if (task.assigneeType === "agent_instance") {
-        instanceUuids.push(task.assigneeUuid);
-      }
     }
     createdByUuids.push(task.createdByUuid);
   }
 
   // Batch queries instead of N * (3-5) individual queries
-  const [actorNames, createdByMap, instanceInfoMap, assignedByActors] = await Promise.all([
+  const [actorNames, createdByMap, instances, assignedByActors, linksOf] = await Promise.all([
     batchResolveActorIdentities(tasks[0].companyUuid, actors),
     batchFormatCreatedBy(createdByUuids, tasks[0].companyUuid),
-    batchGetAssigneeInstanceInfo(instanceUuids),
+    loadAssigneeInstances(tasks[0].companyUuid, viewer, tasks),
     batchResolveAssignmentActors(
       tasks[0].companyUuid,
       tasks.map((task) => ({
@@ -522,6 +552,7 @@ async function formatTaskResponsesBatch(
         assignedByUuid: task.assignedByUuid,
       })),
     ),
+    linkFormatter(viewer, tasks),
   ]);
 
   // Build responses synchronously from lookup maps
@@ -531,32 +562,17 @@ async function formatTaskResponsesBatch(
       const identity = actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`);
       if (identity) {
         const assignedBy = assignedByActors[taskIndex];
-        const instanceInfo =
-          task.assigneeType === "agent_instance"
-            ? instanceInfoMap.get(task.assigneeUuid)
-            : undefined;
-        assignee = {
+        assignee = assigneeWithInstance({
           ...identity,
           assignedAt: task.assignedAt?.toISOString() ?? null,
           assignedBy,
-          ...(instanceInfo ? { instance: instanceInfo } : {}),
-        };
+        }, instances);
       }
     }
 
     const createdBy = createdByMap.get(task.createdByUuid) ?? null;
 
-    const dependsOn: TaskDependencyInfo[] = (task.dependsOn || []).map((d) => ({
-      uuid: d.dependsOn.uuid,
-      title: d.dependsOn.title,
-      status: d.dependsOn.status,
-    }));
-
-    const dependedBy: TaskDependencyInfo[] = (task.dependedBy || []).map((d) => ({
-      uuid: d.task.uuid,
-      title: d.task.title,
-      status: d.task.status,
-    }));
+    const { dependsOn, dependedBy } = linksOf(task);
 
     const criteriaItems = (task.acceptanceCriteriaItems || []).map(formatCriterionResponse);
     const { status: acceptanceStatus, summary: acceptanceSummary } = computeAcceptanceStatus(
@@ -595,12 +611,12 @@ async function formatTaskResponsesBatch(
 const dependencyInclude = {
   dependsOn: {
     select: {
-      dependsOn: { select: { uuid: true, title: true, status: true } },
+      dependsOn: { select: { uuid: true, title: true, status: true, projectUuid: true } },
     },
   },
   dependedBy: {
     select: {
-      task: { select: { uuid: true, title: true, status: true } },
+      task: { select: { uuid: true, title: true, status: true, projectUuid: true } },
     },
   },
   acceptanceCriteriaItems: {
@@ -610,6 +626,7 @@ const dependencyInclude = {
 
 const taskListSelect = {
   uuid: true,
+  projectUuid: true,
   title: true,
   description: true,
   status: true,
@@ -644,6 +661,7 @@ export async function listTasks({
   priority,
   proposalUuids,
   ideaUuid,
+  viewer,
 }: TaskListParams): Promise<{ tasks: TaskResponse[]; total: number }> {
   const where = {
     projectUuid,
@@ -673,7 +691,7 @@ export async function listTasks({
   );
 
   // Batch format: 2 queries total instead of N * (3-4)
-  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);
+  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts, viewer);
   return { tasks, total };
 }
 
@@ -689,10 +707,12 @@ export async function listBoardTasks({
   companyUuid,
   projectUuid,
   scope,
+  viewer,
 }: {
   companyUuid: string;
   projectUuid: string;
   scope: BoardScope;
+  viewer: AuthContext;
 }): Promise<BoardTasks> {
   const projectWhere = { companyUuid, projectUuid };
   const where = scope ? {
@@ -742,14 +762,15 @@ export async function listBoardTasks({
   }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 15_000 });
 
   const commentCounts = await batchCommentCounts(companyUuid, "task", rawTasks.map((task) => task.uuid));
-  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);
+  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts, viewer);
   return { tasks, hiddenDoneCount, doneVisibleDays };
 }
 
 // Get Task details
 export async function getTask(
   companyUuid: string,
-  uuid: string
+  uuid: string,
+  viewer: AuthContext,
 ): Promise<TaskResponse | null> {
   const task = await prisma.task.findFirst({
     where: { uuid, companyUuid },
@@ -765,7 +786,7 @@ export async function getTask(
     where: { companyUuid, targetType: "task", targetUuid: uuid },
   });
 
-  return formatTaskResponse(task, commentCount);
+  return formatTaskResponse(task, commentCount, viewer);
 }
 
 // Get raw Task data by UUID (internal use, for permission checks etc.)
@@ -897,17 +918,33 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
   return formatTaskResponse(task);
 }
 
-// Keep a proposal's batch and its required criteria together across moves and revocation.
-export async function createProposalTaskBatch(
-  inputs: (TaskCreateParams & { proposalUuid: string; acceptanceCriteriaItems: AcceptanceCriteriaItemInput[] })[],
+// Saves the batch in one transaction or not at all. Every task needs a criterion with a description,
+// and the size limits are checked before the transaction opens.
+export async function createTaskBatch(
+  inputs: (TaskCreateParams & { acceptanceCriteriaItems: AcceptanceCriteriaItemInput[] })[],
 ) {
+  if (inputs.length > MAX_TASKS_PER_CREATE) {
+    throw new ApiError("BAD_REQUEST", `Create at most ${MAX_TASKS_PER_CREATE} tasks in one call.`, 400);
+  }
+  const criteria = inputs.map((input) => normalizeAcceptanceCriteria(input.acceptanceCriteriaItems));
+  if (criteria.some((items) => items.length === 0)) {
+    throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
+  }
+  if (criteria.some((items) => items.length > MAX_CRITERIA_PER_WRITE)) {
+    throw new ApiError("BAD_REQUEST", `A task can be created with at most ${MAX_CRITERIA_PER_WRITE} acceptance criteria.`, 400);
+  }
+  if (criteria.reduce((total, items) => total + items.length, 0) > MAX_CRITERIA_PER_CREATE) {
+    throw new ApiError("BAD_REQUEST", `Create at most ${MAX_CRITERIA_PER_CREATE} acceptance criteria in one call.`, 400);
+  }
+  if (criteria.some((items) => items.some(isTooLong))) {
+    throw new ApiError("BAD_REQUEST", DESCRIPTION_TOO_LONG_MESSAGE, 400);
+  }
   const created = await prisma.$transaction(async (tx) => {
     const batch: Awaited<ReturnType<typeof createTaskInTx>>[] = [];
-    for (const input of inputs) {
-      const row = await createTaskInTx(tx, input);
-      await createAcceptanceCriteria(row.task.uuid, input.acceptanceCriteriaItems, tx);
-      batch.push(row);
-    }
+    for (const input of inputs) batch.push(await createTaskInTx(tx, input));
+    await tx.acceptanceCriterion.createMany({
+      data: batch.flatMap(({ task }, index) => criteria[index].map((item, sortOrder) => ({ taskUuid: task.uuid, ...item, sortOrder }))),
+    });
     return batch;
   });
   for (const row of created) row.publish();
@@ -956,30 +993,77 @@ async function preserveIdeaExecution(
   })) });
 }
 
-// Update Task
-// `readStatus` is the status the caller read before it chose the new one. The caller reads before the lock,
-// so a status change is refused when the task has moved since.
+// `readStatus` is the status the caller saw: a new status or new criteria are refused when the task has left it.
+// `edit` is saved with the fields and the status, or not at all.
 export async function updateTask(
   uuid: string,
   data: TaskUpdateParams,
-  actorContext?: { actorType: string; actorUuid: string },
-  readStatus?: string
+  actorContext?: TaskActorContext,
+  readStatus?: string,
+  edit: TaskEdit = {},
+): Promise<TaskResponse> {
+  try {
+    return await applyTaskUpdate(uuid, data, actorContext, readStatus, false, edit);
+  } catch (error) {
+    if (!(error instanceof StartBlocked)) throw error;
+    const blockers = await describeBlockers(error.blocked, actorContext?.auth ?? null);
+    throw new UnresolvedDependenciesError(blockers.map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker)));
+  }
+}
+
+/** updateTask for a caller that may start a task despite unresolved dependencies. Records the forced change and the blockers it skipped. */
+export async function forceUpdateTask(
+  uuid: string,
+  data: TaskUpdateParams,
+  actorContext: TaskActorContext,
+  readStatus: string,
+): Promise<TaskResponse> {
+  return applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+}
+
+type TaskActorContext = {
+  actorType: string;
+  actorUuid: string;
+  // Without it, a folder in a new mention is ignored, and blockers in other projects and pinned instances are hidden.
+  auth?: AuthContext;
+};
+
+/** Ends the transaction of a refused start. The viewer's access is looked up on other connections, so that waits until the locks are released. */
+class StartBlocked extends Error {
+  constructor(readonly blocked: BlockedTask) {
+    super("Dependencies not resolved");
+  }
+}
+
+async function applyTaskUpdate(
+  uuid: string,
+  data: TaskUpdateParams,
+  actorContext: TaskActorContext | undefined,
+  readStatus: string | undefined,
+  force: boolean,
+  { criteria, loaded }: TaskEdit = {},
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
   }
+  // New criteria have no marks, and a task is done only with its required criteria passed.
+  if (criteria && data.status === "done") {
+    throw new ApiError("BAD_REQUEST", "Acceptance criteria can't be replaced in the call that marks a task done.", 400);
+  }
+  // Without a lock, the criteria limits are checked before anything is read.
+  if (criteria) assertReplacementLimits(criteria);
 
+  const locks = Boolean(data.status || criteria || loaded);
   // If description is being updated and we have actor context, capture old description for mention diffing
   let oldDescription: string | null = null;
-  if (data.description !== undefined && actorContext) {
+  if (data.description !== undefined && actorContext && !locks) {
     const existing = await prisma.task.findUnique({ where: { uuid }, select: { description: true } });
     oldDescription = existing?.description ?? null;
   }
 
-  // If moving FROM to_verify to any status EXCEPT done, reset acceptance criteria
-  // Wrapped in transaction to prevent TOCTOU race condition
+  let publishForcedStart: (() => void) | undefined;
   const task = await prisma.$transaction(async (tx) => {
-    const anchor = data.status || data.ideaUuid !== undefined
+    const anchor = locks || data.ideaUuid !== undefined
       ? await tx.task.findUnique({
           where: { uuid },
           select: { companyUuid: true, projectUuid: true, proposalUuid: true, isDesign: true },
@@ -994,15 +1078,33 @@ export async function updateTask(
       }, tx);
     }
     let previous: { projectUuid: string; status: string } | undefined;
-    if (data.status && anchor) {
-      await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
+    let current: Awaited<ReturnType<typeof tx.task.findUnique>> = null;
+    if (locks && anchor) {
+      // Project before task, as a project delete does. A check of the loaded text changes neither status nor criteria, so it locks the task only.
+      if (data.status || criteria) await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
       // moveIdea does not lock the project. Keep the task in place throughout history attribution.
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
         WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
-      const current = await tx.task.findUnique({ where: { uuid } });
-      if (current && (current.projectUuid !== anchor.projectUuid || (readStatus && current.status !== readStatus))) {
+      current = await tx.task.findUnique({ where: { uuid } });
+      const moved = (data.status || criteria) && readStatus && current?.status !== readStatus;
+      if (current && (current.projectUuid !== anchor.projectUuid || moved)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
+    }
+    if (criteria && !current) throw new Error("Task not found");
+    if (current && loaded) {
+      assertLoaded("Task", data.title, loaded.title, current.title);
+      assertLoaded("Task", data.description, loaded.description, current.description);
+    }
+    // Mentions are compared with the text that this save replaces.
+    if (current) oldDescription = current.description;
+    const newCriteria = criteria && current
+      ? await assertReplacementCriteria(current.companyUuid, uuid, criteria, tx)
+      : undefined;
+    if (newCriteria && loaded?.criteria !== undefined && !(await areLoadedCriteria(tx, uuid, loaded.criteria))) {
+      throw new EditConflictError("Task");
+    }
+    if (data.status && anchor) {
       const reopens = current && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(data.status);
       const finishes = data.status === "done" && current?.status !== "done";
       if (current?.isDesign && (reopens || finishes)) {
@@ -1022,6 +1124,24 @@ export async function updateTask(
       if (data.status === "to_verify" && current && current.status !== "to_verify") {
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
       }
+      if (data.status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
+      if (data.status === "in_progress" && current) {
+        const { companyUuid, projectUuid } = anchor;
+        const dependencies = await findUnresolvedDependencies(uuid, tx);
+        const blocked = dependencies.length > 0 ? { companyUuid, projectUuid, dependencies } : null;
+        if (blocked && !force) throw new StartBlocked(blocked);
+        if (force) {
+          ({ publish: publishForcedStart } = await activityService.createActivityInTx(tx, {
+            companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "force_status_change",
+            actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
+            value: JSON.stringify({
+              from: current.status,
+              to: data.status,
+              ...(blocked && { blockers: await describeBlockers(blocked, "record", tx) }),
+            }),
+          }));
+        }
+      }
       // Route activity writes happen later: persist history atomically with execution.
       if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
         await tx.activity.create({ data: {
@@ -1038,6 +1158,7 @@ export async function updateTask(
         );
       }
     }
+    // Moving back from to_verify resets the criteria marks.
     if (previous?.status === "to_verify" && data.status !== "done") {
       await tx.acceptanceCriterion.updateMany({
         where: { taskUuid: uuid },
@@ -1056,6 +1177,13 @@ export async function updateTask(
       });
     }
 
+    if (newCriteria) await replaceCriteria(tx, uuid, newCriteria);
+    const include = { project: { select: { uuid: true, name: true } } };
+    // Replacing only the criteria leaves the task's row, and so its update time, alone.
+    if (newCriteria && Object.values(data).every((value) => value === undefined)) {
+      return tx.task.findUniqueOrThrow({ where: { uuid }, include });
+    }
+
     // A project move can put concurrent status changes under a different project lock.
     try {
       return await tx.task.update({
@@ -1063,9 +1191,7 @@ export async function updateTask(
         data: previous && data.status !== undefined
           ? { ...data, ...completionPatch(previous.status, data.status) }
           : data,
-        include: {
-          project: { select: { uuid: true, name: true } },
-        },
+        include,
       });
     } catch (error) {
       if (previous && isPrismaNotFound(error)) {
@@ -1076,6 +1202,7 @@ export async function updateTask(
   });
 
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
+  publishForcedStart?.();
 
   // Process new @mentions in description (append-only: only new mentions)
   if (data.description !== undefined && actorContext && data.description) {
@@ -1089,10 +1216,11 @@ export async function updateTask(
       data.description,
       actorContext.actorType,
       actorContext.actorUuid,
+      actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
 
-  return formatTaskResponse(task);
+  return formatTaskResponse(task, 0, actorContext?.auth ?? null);
 }
 
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")
@@ -1101,7 +1229,7 @@ export async function updateTask(
 export async function claimTask(params: TaskClaimParams): Promise<TaskResponse> {
   const { task, publish } = await claimTaskInTx(prisma, params);
   publish();
-  return formatTaskResponse(task);
+  return formatTaskResponse(task, 0, params.viewer ?? null);
 }
 
 export async function claimTaskWithAssignmentActivity(
@@ -1135,7 +1263,7 @@ export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma
     // ownership; may promote the row to assigneeType="agent_instance"). With no
     // override the assignee fields are written as-is — re-assigning without an
     // override therefore reverts a prior instance pin back to a plain agent.
-    const resolved = await resolveTaskAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, db);
+    const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, db);
     const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
 
     // The assignee must have editor access to the task's project (private
@@ -1315,11 +1443,11 @@ export async function createTasksFromProposal(
 
 // ===== Acceptance Criteria CRUD =====
 
-// Bulk create acceptance criteria for a task (used by proposal approval flow)
+// Bulk create acceptance criteria for a new task. `db` is the transaction that creates the task.
 export async function createAcceptanceCriteria(
   taskUuid: string,
   items: Array<{ description: string; required?: boolean; sortOrder?: number }>,
-  db: Pick<typeof prisma, "acceptanceCriterion"> = prisma,
+  db: Pick<typeof prisma, "acceptanceCriterion">,
 ): Promise<AcceptanceCriterionResponse[]> {
   if (items.length === 0) return [];
 
@@ -1338,42 +1466,155 @@ export async function createAcceptanceCriteria(
   return created.map(formatCriterionResponse);
 }
 
-// Replace a task's acceptance criteria with a new non-empty set, atomically.
-// Used by chorus_update_task's AC-edit branch. The delete + recreate run in a
-// single transaction so a partial failure can never leave the task with zero
-// criteria — which would violate the "every task always has >=1 AC" invariant.
-// Replacing discards any prior dev/admin verification marks (the definition of
-// done changed, so prior checks no longer apply).
-export async function replaceAcceptanceCriteria(
+function assertCriteriaCount(count: number) {
+  if (count > MAX_CRITERIA_PER_WRITE) {
+    throw new ApiError("BAD_REQUEST", `Send at most ${MAX_CRITERIA_PER_WRITE} acceptance criteria in one call.`, 400);
+  }
+}
+
+const DESCRIPTION_TOO_LONG_MESSAGE = `An acceptance criterion's description can be at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters.`;
+
+const isTooLong = ({ description }: { description: string }) => description.length > MAX_CRITERION_DESCRIPTION_LENGTH;
+
+/** The checks of `assertReplacementCriteria` that read nothing: a criterion with a description, and at most 200 criteria. */
+function assertReplacementLimits(items: AcceptanceCriteriaItemInput[]): NormalizedAcceptanceCriteriaItem[] {
+  const normalized = normalizeAcceptanceCriteria(items);
+  if (normalized.length === 0) {
+    throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
+  }
+  assertCriteriaCount(normalized.length);
+  return normalized;
+}
+
+/** Whether the task still stores the criteria, with this text, required flag and marks, that an edit form loaded. Call it under the task lock. */
+async function areLoadedCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, taskUuid: string, loaded: unknown): Promise<boolean> {
+  const stored = await db.acceptanceCriterion.findMany({
+    where: { taskUuid },
+    select: { uuid: true, description: true, required: true, status: true, devStatus: true, markedAt: true, devMarkedAt: true },
+  });
+  // The form is a client, so its copy can have any shape.
+  if (!Array.isArray(loaded) || loaded.length !== stored.length) return false;
+  // Matched by UUID: criteria with the same sortOrder have no fixed order, and a replacement gives every criterion a new UUID.
+  const seenByUuid = new Map<unknown, Partial<LoadedCriterion>>();
+  for (const seen of loaded) if (seen != null && typeof seen === "object") seenByUuid.set(seen.uuid, seen);
+  return stored.every((row) => {
+    const seen = seenByUuid.get(row.uuid);
+    return seen !== undefined && seen.description === row.description && seen.required === row.required
+      && seen.status === row.status && seen.devStatus === row.devStatus
+      && (seen.markedAt ?? null) === (row.markedAt?.toISOString() ?? null)
+      && (seen.devMarkedAt ?? null) === (row.devMarkedAt?.toISOString() ?? null);
+  });
+}
+
+/** Deletes the task's criteria, with their marks, and stores `items` in their place. Call it under the task lock. */
+async function replaceCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, taskUuid: string, items: NormalizedAcceptanceCriteriaItem[]) {
+  await db.acceptanceCriterion.deleteMany({ where: { taskUuid } });
+  await db.acceptanceCriterion.createMany({
+    data: items.map((item, index) => ({
+      taskUuid,
+      description: item.description,
+      required: item.required,
+      sortOrder: index,
+    })),
+  });
+}
+
+/**
+ * Checks and normalizes a set that is to replace a task's criteria. A description over the limit passes only if
+ * the task already stores it. Callers may use it early; the save calls it again with `db`, under the task lock.
+ */
+export async function assertReplacementCriteria(
   companyUuid: string,
   taskUuid: string,
   items: AcceptanceCriteriaItemInput[],
-): Promise<AcceptanceCriterionResponse[]> {
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
+  db: Pick<typeof prisma, "acceptanceCriterion"> = prisma,
+): Promise<NormalizedAcceptanceCriteriaItem[]> {
+  const normalized = assertReplacementLimits(items);
+  const tooLong = normalized.filter(isTooLong);
+  if (tooLong.length === 0) return normalized;
+
+  const stored = await db.acceptanceCriterion.findMany({
+    where: { taskUuid, task: { companyUuid } },
+    select: { description: true },
+  });
+  const unused = new Map<string, number>();
+  for (const row of stored) {
+    const description = row.description.trim();
+    unused.set(description, (unused.get(description) ?? 0) + 1);
+  }
+  for (const { description } of tooLong) {
+    const left = unused.get(description) ?? 0;
+    if (left === 0) throw new ApiError("BAD_REQUEST", DESCRIPTION_TOO_LONG_MESSAGE, 400);
+    unused.set(description, left - 1);
+  }
+  return normalized;
+}
+
+// Call before any read or lock: the limits bound how long a criteria write holds its locks.
+// The service checks types as well as length.
+function assertCriteriaMarks(marks: { result: unknown; evidence: unknown }[]) {
+  for (const { result, evidence } of marks) {
+    if (result !== "passed" && result !== "failed") {
+      throw new ApiError("BAD_REQUEST", "A criterion can only be marked passed or failed.", 400);
+    }
+    if (evidence != null && (typeof evidence !== "string" || evidence.length > MAX_CRITERION_EVIDENCE_LENGTH)) {
+      throw new ApiError("BAD_REQUEST", `Evidence for one criterion must be text of at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters.`, 400);
+    }
+  }
+}
+
+/**
+ * Runs a criteria write under the locks that `updateTask` takes, then notifies the UI. A `verification` write is
+ * refused when the task has left `readStatus`, the status the caller saw (by default the one read here).
+ */
+async function writeCriteria<T>(
+  companyUuid: string,
+  taskUuid: string,
+  write: (tx: Pick<typeof prisma, "acceptanceCriterion">) => Promise<T>,
+  { verification, readStatus }: { verification: boolean; readStatus?: string },
+): Promise<T> {
+  const task = await prisma.task.findFirst({
+    where: { uuid: taskUuid, companyUuid },
+    select: { status: true, projectUuid: true },
+  });
   if (!task) throw new Error("Task not found");
 
-  if (!hasNonEmptyAcceptanceCriteria(items)) {
-    throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
-  }
-  const normalized = normalizeAcceptanceCriteria(items);
-
-  const created = await prisma.$transaction(async (tx) => {
-    await tx.acceptanceCriterion.deleteMany({ where: { taskUuid } });
-    if (normalized.length > 0) {
-      await tx.acceptanceCriterion.createMany({
-        data: normalized.map((item, index) => ({
-          taskUuid,
-          description: item.description,
-          required: item.required,
-          sortOrder: index,
-        })),
-      });
+  const result = await prisma.$transaction(async (tx) => {
+    // Project before task, as a status change and a project delete do.
+    await lockResearchProject(tx, companyUuid, task.projectUuid);
+    const [locked] = await tx.$queryRaw<{ status: string }[]>`SELECT "status" FROM "Task"
+      WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    if (!locked) throw new Error("Task not found");
+    if (verification && locked.status !== (readStatus ?? task.status)) {
+      throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
     }
-    return tx.acceptanceCriterion.findMany({ where: { taskUuid }, orderBy: { sortOrder: "asc" } });
+    return write(tx);
   });
 
   eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
-  return created.map(formatCriterionResponse);
+  return result;
+}
+
+async function updateCriteria<C extends { uuid: string }>(
+  companyUuid: string,
+  taskUuid: string,
+  criteria: C[],
+  toData: (criterion: C) => Prisma.AcceptanceCriterionUpdateManyMutationInput,
+  options: { verification: boolean; readStatus?: string },
+) {
+  assertCriteriaCount(criteria.length);
+  await writeCriteria(companyUuid, taskUuid, async (tx) => {
+    const rows = await tx.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } });
+    const validUuids = new Set(rows.map((r) => r.uuid));
+    for (const c of criteria) {
+      if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
+    }
+    // The last entry for a criterion wins.
+    for (const c of new Map(criteria.map((item) => [item.uuid, item])).values()) {
+      await tx.acceptanceCriterion.update({ where: { uuid: c.uuid }, data: toData(c) });
+    }
+  }, options);
+  return getAcceptanceStatus(companyUuid, taskUuid);
 }
 
 // Admin/user marks verification status on acceptance criteria
@@ -1382,38 +1623,16 @@ export async function markAcceptanceCriteria(
   taskUuid: string,
   criteria: Array<{ uuid: string; status: "passed" | "failed"; evidence?: string }>,
   auth: { type: string; actorUuid: string },
+  readStatus?: string,
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
-  // Validate task belongs to company
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
-  if (!task) throw new Error("Task not found");
-
-  // Pre-validate all criterion UUIDs belong to this task
-  const validUuids = new Set(
-    (await prisma.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } })).map((r) => r.uuid),
-  );
-  for (const c of criteria) {
-    if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
-  }
-
-  // Update each criterion
-  for (const c of criteria) {
-    await prisma.acceptanceCriterion.update({
-      where: { uuid: c.uuid },
-      data: {
-        status: c.status,
-        evidence: c.evidence ?? null,
-        markedByType: auth.type,
-        markedBy: auth.actorUuid,
-        markedAt: new Date(),
-      },
-    });
-  }
-
-  // Notify UI of criteria change
-  eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
-
-  // Return updated state
-  return getAcceptanceStatus(companyUuid, taskUuid);
+  assertCriteriaMarks(criteria.map((c) => ({ result: c.status, evidence: c.evidence })));
+  return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
+    status: c.status,
+    evidence: c.evidence ?? null,
+    markedByType: auth.type,
+    markedBy: auth.actorUuid,
+    markedAt: new Date(),
+  }), { verification: true, readStatus });
 }
 
 // Dev agent reports self-check on acceptance criteria
@@ -1423,37 +1642,14 @@ export async function reportCriteriaSelfCheck(
   criteria: Array<{ uuid: string; devStatus: "passed" | "failed"; devEvidence?: string }>,
   auth: { type: string; actorUuid: string },
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
-  // Validate task belongs to company
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
-  if (!task) throw new Error("Task not found");
-
-  // Pre-validate all criterion UUIDs belong to this task
-  const validUuids = new Set(
-    (await prisma.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } })).map((r) => r.uuid),
-  );
-  for (const c of criteria) {
-    if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
-  }
-
-  // Update each criterion
-  for (const c of criteria) {
-    await prisma.acceptanceCriterion.update({
-      where: { uuid: c.uuid },
-      data: {
-        devStatus: c.devStatus,
-        devEvidence: c.devEvidence ?? null,
-        devMarkedByType: auth.type,
-        devMarkedBy: auth.actorUuid,
-        devMarkedAt: new Date(),
-      },
-    });
-  }
-
-  // Notify UI of criteria change
-  eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
-
-  // Return updated state
-  return getAcceptanceStatus(companyUuid, taskUuid);
+  assertCriteriaMarks(criteria.map((c) => ({ result: c.devStatus, evidence: c.devEvidence })));
+  return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
+    devStatus: c.devStatus,
+    devEvidence: c.devEvidence ?? null,
+    devMarkedByType: auth.type,
+    devMarkedBy: auth.actorUuid,
+    devMarkedAt: new Date(),
+  }), { verification: false });
 }
 
 // Reset a single acceptance criterion back to pending (admin/user undo)
@@ -1461,26 +1657,21 @@ export async function resetAcceptanceCriterion(
   companyUuid: string,
   taskUuid: string,
   criterionUuid: string,
+  readStatus?: string,
 ): Promise<void> {
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
-  if (!task) throw new Error("Task not found");
-
-  // Validate criterion belongs to this task
-  const criterion = await prisma.acceptanceCriterion.findFirst({ where: { uuid: criterionUuid, taskUuid } });
-  if (!criterion) throw new Error("Criterion not found for this task");
-
-  await prisma.acceptanceCriterion.update({
-    where: { uuid: criterionUuid },
-    data: {
-      status: "pending",
-      evidence: null,
-      markedByType: null,
-      markedBy: null,
-      markedAt: null,
-    },
-  });
-
-  eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
+  await writeCriteria(companyUuid, taskUuid, async (tx) => {
+    const { count } = await tx.acceptanceCriterion.updateMany({
+      where: { uuid: criterionUuid, taskUuid },
+      data: {
+        status: "pending",
+        evidence: null,
+        markedByType: null,
+        markedBy: null,
+        markedAt: null,
+      },
+    });
+    if (count === 0) throw new Error("Criterion not found for this task");
+  }, { verification: true, readStatus });
 }
 
 // Get acceptance status for a task
@@ -1503,7 +1694,6 @@ export async function getAcceptanceStatus(
   return { items, status, summary };
 }
 
-// Check acceptance criteria gate for verify→done transition
 /** Lightweight AC rows (required + verification status) for scope summaries. */
 export async function listAcceptanceCriteriaStatus(
   taskUuid: string,
@@ -1514,48 +1704,32 @@ export async function listAcceptanceCriteriaStatus(
   });
 }
 
-export async function checkAcceptanceCriteriaGate(
+/** Refuses done while a required criterion has not passed; a task without criteria may finish. Call it under the task lock. */
+export async function assertRequiredCriteriaPassed(
   companyUuid: string,
   taskUuid: string,
-): Promise<{ allowed: boolean; reason?: string; summary?: AcceptanceSummary; unresolvedCriteria?: AcceptanceCriterionResponse[] }> {
-  const task = await prisma.task.findFirst({
+  db: Pick<typeof prisma, "task">,
+): Promise<void> {
+  const task = await db.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
     select: { acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" } } },
   });
-  if (!task) return { allowed: false, reason: "Task not found" };
+  if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
   const rows = task.acceptanceCriteriaItems;
-
-  // No criteria rows = backward compat, allow transition
-  if (rows.length === 0) {
-    return { allowed: true };
-  }
-
-  const requiredRows = rows.filter((r) => r.required);
-  const allRequiredPassed = requiredRows.every((r) => r.status === "passed");
-
-  if (allRequiredPassed) {
-    return { allowed: true };
-  }
+  const unresolved = rows.filter((r) => r.required && r.status !== "passed");
+  if (unresolved.length === 0) return;
 
   const { summary } = computeAcceptanceStatus(rows);
-
-  // Return unresolved criteria — required items that are not passed (these block the gate)
-  const unresolved = rows
-    .filter((r) => r.required && r.status !== "passed")
-    .map(formatCriterionResponse);
-
-  return {
-    allowed: false,
-    reason: `Not all required acceptance criteria are passed. Required: ${summary.required}, Passed: ${summary.requiredPassed}, Failed: ${summary.requiredFailed}, Pending: ${summary.requiredPending}`,
-    summary,
-    unresolvedCriteria: unresolved,
-  };
+  throw new UnmetCriteriaError(
+    `Not all required acceptance criteria are passed. Required: ${summary.required}, Passed: ${summary.requiredPassed}, Failed: ${summary.requiredFailed}, Pending: ${summary.requiredPending}`,
+    unresolved.map(formatCriterionResponse),
+  );
 }
 
 // ===== Mention Processing (append-only) =====
 
 // Process new @mentions by diffing old vs new content
-async function processNewMentions(
+export async function processNewMentions(
   companyUuid: string,
   projectUuid: string,
   sourceType: "task" | "idea",
@@ -1565,8 +1739,10 @@ async function processNewMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
+  auth?: AuthContext,
 ): Promise<void> {
-  const oldMentions = oldContent ? mentionService.parseMentions(oldContent) : [];
+  // Every old mention counts, also those past the delivery limit.
+  const oldMentions = oldContent ? mentionService.parseMentions(oldContent, Infinity) : [];
   const newMentions = mentionService.parseMentions(newContent);
 
   // Find only truly new mentions (not in old set)
@@ -1585,6 +1761,7 @@ async function processNewMentions(
     actorUuid,
     projectUuid,
     entityTitle,
+    auth,
   });
 
   // Log activity for each new mention
@@ -1760,8 +1937,9 @@ export async function removeTaskDependency(
 // Get task dependencies
 export async function getTaskDependencies(
   companyUuid: string,
-  taskUuid: string
-): Promise<{ dependsOn: TaskDependencyInfo[]; dependedBy: TaskDependencyInfo[] }> {
+  taskUuid: string,
+  viewer: AuthContext,
+): Promise<{ dependsOn: TaskLink[]; dependedBy: TaskLink[] }> {
   const task = await prisma.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
     include: dependencyInclude,
@@ -1769,18 +1947,7 @@ export async function getTaskDependencies(
 
   if (!task) throw new Error("Task not found");
 
-  return {
-    dependsOn: task.dependsOn.map((d) => ({
-      uuid: d.dependsOn.uuid,
-      title: d.dependsOn.title,
-      status: d.dependsOn.status,
-    })),
-    dependedBy: task.dependedBy.map((d) => ({
-      uuid: d.task.uuid,
-      title: d.task.title,
-      status: d.task.status,
-    })),
-  };
+  return (await linkFormatter(viewer, [task]))(task);
 }
 
 // Get unblocked tasks (all dependencies are resolved)
@@ -1790,9 +1957,11 @@ export async function getUnblockedTasks({
   proposalUuids,
   skip,
   take,
+  viewer,
 }: {
   companyUuid: string;
   projectUuid: string;
+  viewer: AuthContext;
   proposalUuids?: string[];
   skip?: number;
   take?: number;
@@ -1822,6 +1991,7 @@ export async function getUnblockedTasks({
       orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
       select: {
         uuid: true,
+        projectUuid: true,
         title: true,
         description: true,
         status: true,
@@ -1854,7 +2024,7 @@ export async function getUnblockedTasks({
   );
 
   // Batch format: 2 queries total instead of N * (3-4)
-  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);
+  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts, viewer);
   return { tasks, total };
 }
 
@@ -1866,54 +2036,48 @@ export interface BlockerInfo {
   assignee: { type: string; uuid: string; name: string; avatarSeed?: string | null } | null;
   sessionCheckin: { sessionUuid: string; sessionName: string } | null;
 }
+/** A blocker as a viewer sees it. */
+export type TaskBlocker = BlockerInfo | HiddenTaskLink;
+type StoredBlocker = BlockerInfo & { projectUuid: string };
 
-// Check if all dependencies of a task are resolved (done or closed)
-export async function checkDependenciesResolved(
-  companyUuid: string,
-  taskUuid: string
-): Promise<{ resolved: boolean; blockers: BlockerInfo[] }> {
-  const dependent = await prisma.task.findFirst({
-    where: { uuid: taskUuid, companyUuid },
+/** The unfinished tasks that `taskUuid` depends on. Runs in the caller's transaction. */
+function findUnresolvedDependencies(taskUuid: string, db: Pick<typeof prisma, "taskDependency">) {
+  return db.taskDependency.findMany({
+    where: { taskUuid, dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } } },
+    orderBy: { id: "asc" },
     select: {
       dependsOn: {
-        select: {
-          dependsOn: {
-            select: {
-              uuid: true,
-              companyUuid: true,
-              title: true,
-              status: true,
-              assigneeType: true,
-              assigneeUuid: true,
-            },
-          },
-        },
+        select: { projectUuid: true, uuid: true, title: true, status: true, assigneeType: true, assigneeUuid: true },
       },
     },
   });
-  if (!dependent) return { resolved: false, blockers: [] };
-  const deps = dependent.dependsOn;
+}
 
-  if (deps.length === 0) {
-    return { resolved: true, blockers: [] };
-  }
+type BlockedTask = {
+  companyUuid: string;
+  projectUuid: string;
+  dependencies: Awaited<ReturnType<typeof findUnresolvedDependencies>>;
+};
 
-  const unresolvedDeps = deps.filter(
-    (d) => d.dependsOn.status !== "done" && d.dependsOn.status !== "closed"
-  );
+/**
+ * Adds assignees and sessions to unresolved dependencies. A blocker the viewer cannot access keeps no details.
+ * "record" keeps every detail. It is only for a stored activity, which activitiesForViewer filters for each viewer.
+ */
+async function describeBlockers(
+  { companyUuid, projectUuid, dependencies }: BlockedTask,
+  viewer: AuthContext | null | "record",
+  db: Pick<typeof prisma, "sessionTaskCheckin" | "user" | "agent" | "agentInstance"> = prisma,
+): Promise<(StoredBlocker | HiddenTaskLink)[]> {
+  const linkedProjects = dependencies.map((d) => d.dependsOn.projectUuid);
+  const visible = viewer === "record"
+    ? new Set(linkedProjects)
+    : await visibleLinkProjects(viewer, [projectUuid], linkedProjects);
+  const visibleDeps = dependencies.filter((d) => visible.has(d.dependsOn.projectUuid));
 
-  if (unresolvedDeps.length === 0) {
-    return { resolved: true, blockers: [] };
-  }
-
-  // A blocker outside the company still blocks, but is not described.
-  const ownDeps = unresolvedDeps.filter((d) => d.dependsOn.companyUuid === companyUuid);
-  const ownUuids = ownDeps.map((d) => d.dependsOn.uuid);
-
-  const [checkins, actorNames] = await Promise.all([
-    prisma.sessionTaskCheckin.findMany({
+  const [checkins, instances, actorNames] = await Promise.all([
+    db.sessionTaskCheckin.findMany({
       where: {
-        taskUuid: { in: ownUuids },
+        taskUuid: { in: visibleDeps.map((d) => d.dependsOn.uuid) },
         checkoutAt: null,
         session: { companyUuid },
       },
@@ -1923,48 +2087,39 @@ export async function checkDependenciesResolved(
         session: { select: { name: true } },
       },
     }),
+    viewer === "record" ? null : loadAssigneeInstances(companyUuid, viewer, visibleDeps.map((d) => d.dependsOn), db),
     batchResolveActorIdentities(companyUuid,
-      ownDeps
+      visibleDeps
         .filter((d) => d.dependsOn.assigneeType && d.dependsOn.assigneeUuid)
-        .map((d) => ({ type: d.dependsOn.assigneeType!, uuid: d.dependsOn.assigneeUuid! }))
+        .map((d) => ({ type: d.dependsOn.assigneeType!, uuid: d.dependsOn.assigneeUuid! })),
+      false,
+      db,
     ),
   ]);
+  const checkinMap = new Map(checkins.map((c) => [c.taskUuid, { sessionUuid: c.sessionUuid, sessionName: c.session.name }]));
 
-  // Build checkin lookup by taskUuid
-  const checkinMap = new Map<string, { sessionUuid: string; sessionName: string }>();
-  for (const c of checkins) {
-    checkinMap.set(c.taskUuid, { sessionUuid: c.sessionUuid, sessionName: c.session.name });
-  }
-
-  const blockers: BlockerInfo[] = ownDeps.map((d) => {
-    const task = d.dependsOn;
-    let assignee: BlockerInfo["assignee"] = null;
-    if (task.assigneeType && task.assigneeUuid) {
-      const identity = actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`);
-      if (identity) {
-        assignee = identity;
-      }
-    }
-
+  return dependencies.map(({ dependsOn: task }): StoredBlocker | HiddenTaskLink => {
+    if (!visible.has(task.projectUuid)) return HIDDEN_TASK_LINK;
+    const assignee = actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`) ?? null;
     return {
       uuid: task.uuid,
       title: task.title,
       status: task.status,
-      assignee,
+      assignee: assignee && instances ? assigneeForViewer(assignee, instances) : assignee,
       sessionCheckin: checkinMap.get(task.uuid) ?? null,
+      projectUuid: task.projectUuid,
     };
   });
-
-  return { resolved: false, blockers };
 }
 
 // Get all task dependencies within a project (for DAG visualization)
 export async function getProjectTaskDependencies(
   companyUuid: string,
-  projectUuid: string
+  projectUuid: string,
+  viewer: AuthContext,
 ): Promise<{
   nodes: Array<{ uuid: string; title: string; status: string; priority: string; proposalUuid: string | null }>;
-  edges: Array<{ from: string; to: string }>;
+  edges: TaskGraphEdge[];
 }> {
   const [tasks, dependencies] = await Promise.all([
     prisma.task.findMany({
@@ -1975,9 +2130,10 @@ export async function getProjectTaskDependencies(
       where: {
         task: { companyUuid, projectUuid },
       },
-      select: { taskUuid: true, dependsOnUuid: true },
+      select: { taskUuid: true, dependsOnUuid: true, dependsOn: { select: { projectUuid: true } } },
     }),
   ]);
+  const visible = await visibleLinkProjects(viewer, [projectUuid], dependencies.map((d) => d.dependsOn.projectUuid));
 
   return {
     nodes: tasks.map((t) => ({
@@ -1987,9 +2143,8 @@ export async function getProjectTaskDependencies(
       priority: t.priority,
       proposalUuid: t.proposalUuid ?? null,
     })),
-    edges: dependencies.map((d) => ({
-      from: d.taskUuid,
-      to: d.dependsOnUuid,
-    })),
+    edges: dependencies.map((d): TaskGraphEdge => visible.has(d.dependsOn.projectUuid)
+      ? { from: d.taskUuid, to: d.dependsOnUuid }
+      : { from: d.taskUuid, ...HIDDEN_TASK_LINK }),
   };
 }

@@ -40,8 +40,8 @@ export function SourceIdeasCard({
 }: SourceIdeasCardProps) {
   const t = useTranslations("proposals");
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
-  // Looked up on every render, so the open panel follows the page when it reloads its data.
-  const selectedIdea = ideas.find((idea) => idea.uuid === selectedUuid) ?? null;
+  // Read from the list, so the panel shows an idea as it is after a save refreshed the page.
+  const selectedIdea = ideas.find((idea) => idea.uuid === selectedUuid);
 
   if (ideas.length === 0) {
     return null;

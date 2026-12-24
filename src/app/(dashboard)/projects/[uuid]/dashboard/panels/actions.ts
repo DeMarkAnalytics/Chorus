@@ -30,7 +30,7 @@ export async function getIdeaAction(ideaUuid: string) {
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "viewer");
   if (denied) return denied;
 
-  const idea = await getIdeaWithDerivedStatus(auth.companyUuid, ideaUuid);
+  const idea = await getIdeaWithDerivedStatus(auth.companyUuid, ideaUuid, auth);
   if (!idea) {
     return { success: false as const, error: "Not found" };
   }
@@ -48,7 +48,7 @@ export async function getTaskAction(taskUuid: string) {
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "viewer");
   if (denied) return denied;
 
-  const task = await getTask(auth.companyUuid, taskUuid);
+  const task = await getTask(auth.companyUuid, taskUuid, auth);
   if (!task) {
     return { success: false as const, error: "Not found" };
   }
@@ -74,6 +74,7 @@ export async function moveIdeaAction(ideaUuid: string, targetProjectUuid: string
       targetProjectUuid,
       auth.actorUuid,
       auth.type,
+      auth,
     );
     // Surface the cascade counts so the dialog can render an accurate
     // success toast ("moved 2 proposals, 3 tasks, ...") rather than a
@@ -121,7 +122,7 @@ export async function moveIdeaPreviewAction(ideaUuid: string, targetProjectUuid:
       return { success: false as const, error: "Idea is already in the target project" };
     }
 
-    const result = await moveIdeaPreview(auth.companyUuid, ideaUuid, targetProjectUuid);
+    const result = await moveIdeaPreview(auth.companyUuid, ideaUuid, targetProjectUuid, auth);
     return {
       success: true as const,
       moved: result.moved,
@@ -171,6 +172,7 @@ export async function getTasksForProposalAction(
     proposalUuids: [proposalUuid],
     skip: 0,
     take: 100,
+    viewer: auth,
   });
 
   return { success: true as const, data: tasks };
@@ -196,6 +198,7 @@ export async function getTasksForIdeaAction(
     ideaUuid,
     skip: 0,
     take: 100,
+    viewer: auth,
   });
 
   return { success: true as const, data: tasks };
@@ -274,6 +277,7 @@ export async function setIdeaParentAction(ideaUuid: string, parentUuid: string |
     const updated = await setIdeaParent(ideaUuid, parentUuid, auth.companyUuid, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
+      auth,
     });
     return { success: true as const, data: updated };
   } catch (e) {
@@ -297,6 +301,7 @@ export async function getProjectIdeasForPickerAction(projectUuid: string) {
     projectUuid,
     skip: 0,
     take: PICKER_LIMIT,
+    viewer: auth,
   });
   return {
     success: true as const,

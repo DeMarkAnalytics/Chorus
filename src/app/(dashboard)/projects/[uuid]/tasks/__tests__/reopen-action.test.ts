@@ -18,13 +18,12 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/task.service")>()),
   getTaskByUuid: vi.fn(async () => ({ uuid: mocks.taskUuid, projectUuid: mocks.projectUuid, status: mocks.status })),
   updateTask: mocks.update,
-  checkAcceptanceCriteriaGate: vi.fn(async () => ({ allowed: true })),
 }));
 
 import { DESIGN_TASK_STAYS_FINISHED_MESSAGE, DESIGN_TASK_UNAPPROVED_MESSAGE } from "@/services/task.service";
 import { moveTaskToColumnAction } from "../actions";
 
-const actor = { actorType: "user", actorUuid: "u" };
+const actor = { actorType: "user", actorUuid: "u", auth: { type: "user", companyUuid: "c", actorUuid: "u" } };
 
 describe("moving a finished task to To Do", () => {
   beforeEach(() => {

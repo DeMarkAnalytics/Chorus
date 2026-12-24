@@ -74,6 +74,7 @@ import {
 } from "@/services/idea.service";
 
 const COMPANY = "company-1111";
+const viewer = { type: "user" as const, companyUuid: COMPANY, actorUuid: "viewer" };
 const PROJECT = "project-2222";
 const now = new Date("2026-06-11T10:00:00Z");
 
@@ -549,7 +550,7 @@ describe("getIdea lineage payload", () => {
       .mockResolvedValueOnce([{ uuid: "leaf" }])
       .mockResolvedValueOnce([]);
 
-    const res = await getIdea(COMPANY, "mid");
+    const res = await getIdea(COMPANY, "mid", viewer);
     expect(res?.parent).toEqual({ uuid: "root", title: "Root", status: "open" });
     expect(res?.children?.map((c) => c.uuid)).toEqual(["leaf"]);
     expect(res?.descendantUuids).toEqual(["leaf"]);
@@ -591,7 +592,7 @@ describe("getIdea lineage payload", () => {
       { proposalUuid: "leaf-proposal", status: "done" },
     ]);
 
-    const detail = await getIdeaWithDerivedStatus(COMPANY, "root");
+    const detail = await getIdeaWithDerivedStatus(COMPANY, "root", viewer);
 
     expect(detail).toMatchObject({
       uuid: "root",
@@ -620,7 +621,7 @@ describe("getIdea isContainer flag", () => {
     );
     mockPrisma.idea.findMany.mockResolvedValueOnce([]); // getDescendantUuids: no children
 
-    const res = await getIdea(COMPANY, "cont");
+    const res = await getIdea(COMPANY, "cont", viewer);
     expect(res?.isContainer).toBe(true);
   });
 
@@ -636,7 +637,7 @@ describe("getIdea isContainer flag", () => {
     );
     mockPrisma.idea.findMany.mockResolvedValueOnce([]); // getDescendantUuids: no children
 
-    const res = await getIdea(COMPANY, "plain");
+    const res = await getIdea(COMPANY, "plain", viewer);
     expect(res?.isContainer).toBe(false);
   });
 });

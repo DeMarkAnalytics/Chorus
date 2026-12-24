@@ -2,22 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, deleteTask, checkAcceptanceCriteriaGate, replaceAcceptanceCriteria } from "@/services/task.service";
+import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
-import { listConnectionsForAgent } from "@/services/daemon-connection.service";
-import {
-  resolveProjectAgentCwdTarget,
-  type ResolvedProjectAgentCwdTarget,
-} from "@/services/project-agent-cwd.service";
+import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
 import { listIdeas } from "@/services/idea.service";
-import type { AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
-import type { InstanceCandidate } from "@/components/agent-presence/instance-picker";
+import { normalizeAcceptanceCriteria, type AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
+import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
 import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { EditConflictError } from "@/services/edit-conflict-error";
 
 export async function claimTaskAction(taskUuid: string) {
   const auth = await getServerAuthContext();
@@ -70,12 +70,7 @@ export async function claimTaskAction(taskUuid: string) {
   }
 }
 
-// Claim task to a specific agent, optionally pinning a DURABLE AgentInstance
-// (the (agent, host, cwd) place) for the autonomous wake. When `instanceUuid` is
-// given the row is persisted as assigneeType="agent_instance"/assigneeUuid=<that
-// uuid> (validated company-scoped in claimTask); omitting it assigns the plain
-// agent. The InstancePicker only offers ONLINE instances, so a pin is always to a
-// reachable place; a fully-offline agent shows no picker and assigns plainly.
+// Assigns the task to an agent and wakes it. `resolveAssignmentTarget` decides which folder it is pinned to.
 export async function claimTaskToAgentAction(
   taskUuid: string,
   agentUuid: string,
@@ -99,17 +94,7 @@ export async function claimTaskToAgentAction(
       return { success: false, error: "Task is not available for claiming" };
     }
 
-    const target = await resolveProjectAgentCwdTarget({
-      companyUuid: auth.companyUuid,
-      actorUserUuid: auth.actorUuid,
-      projectUuid: task.projectUuid,
-      agentUuid,
-    });
-    const resolvedInstanceUuid =
-      target.source === "project_fixed"
-        ? target.agentInstanceUuid
-        : instanceUuid;
-
+    const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, taskUuid);
     await claimTask({
       taskUuid,
       companyUuid: auth.companyUuid,
@@ -117,14 +102,7 @@ export async function claimTaskToAgentAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      // Thread the durable AgentInstance pin. claimTask validates it belongs to
-      // the company and promotes the row to assigneeType="agent_instance"; with
-      // no instanceUuid the assignment stays a plain agent (also the path that
-      // reverts a prior instance pin back to the plain agent on re-assignment).
-      instanceUuid: resolvedInstanceUuid ?? undefined,
-      cwdSource: target.source === "project_fixed" ? target.source : null,
-      cwdHost: target.source === "project_fixed" ? target.host : null,
-      runtimeCwd: target.source === "project_fixed" ? target.cwd : null,
+      ...pin,
     });
 
     // Record activity
@@ -139,16 +117,7 @@ export async function claimTaskToAgentAction(
       value: {
         assigneeType: "agent",
         assigneeUuid: agentUuid,
-        // Record the durable instance pin in the activity value so the timeline
-        // reflects which place was chosen (omitted when un-pinned).
-        ...(resolvedInstanceUuid ? { instanceUuid: resolvedInstanceUuid } : {}),
-        ...(target.source === "project_fixed"
-          ? {
-              resolvedCwdSource: target.source,
-              resolvedCwdHost: target.host,
-              resolvedRuntimeCwd: target.cwd,
-            }
-          : {}),
+        ...pinActivityValue(agentUuid, pin),
       },
     });
 
@@ -162,18 +131,7 @@ export async function claimTaskToAgentAction(
   }
 }
 
-// Pin a task's assignee to a specific DURABLE AgentInstance WITHOUT waking the
-// agent (pin-cwd-before-wake, D2). This is the non-waking sibling of
-// `claimTaskToAgentAction`: it calls the same non-waking `claimTask` service
-// (which promotes the row to assigneeType="agent_instance" via
-// resolveTaskAssigneeFields and emits only emitChange('updated')) but
-// DELIBERATELY omits the `createActivity({action:"assigned"})` call — that
-// activity is what triggers the wake today. The result is a durably-pinned task
-// that has NOT been woken; the caller (the pin-then-wake button flow) fires the
-// wake as a separate step. `instanceUuid` MUST be one of the agent's own
-// AgentInstance uuids; claimTask validates it belongs to the company and throws
-// otherwise, which we surface as a clean error result without mutating the
-// assignee.
+// Pins the task to a folder before a wake.
 export async function reassignTaskInstanceNoWakeAction(
   taskUuid: string,
   agentUuid: string,
@@ -197,9 +155,8 @@ export async function reassignTaskInstanceNoWakeAction(
       return { success: false, error: "Task is not available for claiming" };
     }
 
-    // Promote to agent_instance via the non-waking service primitive. A foreign
-    // or missing instance is rejected inside claimTask (resolveTaskAssigneeFields
-    // throws) BEFORE any assignee write, so the assignee is left unchanged.
+    const pin = await resolveRepin(auth, task, agentUuid, instanceUuid, taskUuid);
+    if (!pin) return { success: true };
     await claimTask({
       taskUuid,
       companyUuid: auth.companyUuid,
@@ -207,7 +164,7 @@ export async function reassignTaskInstanceNoWakeAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      instanceUuid,
+      ...pin,
     });
 
     // NO createActivity({action:"assigned"}) here — that activity is what wakes
@@ -268,6 +225,7 @@ export async function releaseTaskAction(taskUuid: string) {
 }
 
 export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
+  if (newStatus === "done") return verifyTaskAction(taskUuid);
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
@@ -282,7 +240,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
       return { success: false, error: "Task not found" };
     }
 
-    await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
+    await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
     // Record activity
     await createActivity({
@@ -303,6 +261,9 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
+    if (error instanceof UnresolvedDependenciesError) {
+      return { success: false, error: error.message, blocked: true, blockers: error.blockers };
+    }
     logger.error({ err: error }, "Failed to update task status");
     return { success: false, error: "Failed to update task status" };
   }
@@ -327,12 +288,6 @@ export async function verifyTaskAction(taskUuid: string) {
       return { success: false, error: "Task is not in to_verify status" };
     }
 
-    // Check acceptance criteria gate
-    const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, taskUuid);
-    if (!gate.allowed) {
-      return { success: false, error: gate.reason || "Not all required acceptance criteria are passed" };
-    }
-
     await updateTask(taskUuid, { status: "done" }, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
@@ -344,6 +299,7 @@ export async function verifyTaskAction(taskUuid: string) {
     return { success: true };
   } catch (error) {
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
+    if (error instanceof UnmetCriteriaError) return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to verify task");
     return { success: false, error: "Failed to verify task" };
   }
@@ -409,6 +365,7 @@ interface CreateTaskInput {
   storyPoints?: number | null;
   isDeploy?: boolean;
   acceptanceCriteria?: string | null;
+  acceptanceCriteriaItems?: AcceptanceCriteriaItemInput[];  // Saved with the task, in one transaction
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks); validated by task.service
 }
 
@@ -431,7 +388,7 @@ export async function createTaskAction(input: CreateTaskInput) {
   const ideaUuid = normalizeIdeaUuid(input.ideaUuid) ?? null;
 
   try {
-    const task = await createTask({
+    const params = {
       companyUuid: auth.companyUuid,
       projectUuid: input.projectUuid,
       title: input.title,
@@ -442,7 +399,12 @@ export async function createTaskAction(input: CreateTaskInput) {
       acceptanceCriteria: input.acceptanceCriteria,
       ideaUuid,
       createdByUuid: auth.actorUuid,
-    });
+    };
+    // A person may create a task without criteria; criteria they did enter are saved with it.
+    const acceptanceCriteriaItems = normalizeAcceptanceCriteria(input.acceptanceCriteriaItems);
+    const task = acceptanceCriteriaItems.length > 0
+      ? (await createTaskBatch([{ ...params, acceptanceCriteriaItems }]))[0]
+      : await createTask(params);
 
     // Record activity
     await createActivity({
@@ -465,11 +427,11 @@ export async function createTaskAction(input: CreateTaskInput) {
   }
 }
 
-// Update task editable fields
+// Update task editable fields. The edit form sends only what the user changed.
 interface UpdateTaskFieldsInput {
   taskUuid: string;
   projectUuid: string;
-  title: string;
+  title?: string;
   description?: string | null;
   priority?: string;
   storyPoints?: number | null;
@@ -477,6 +439,8 @@ interface UpdateTaskFieldsInput {
   acceptanceCriteria?: string | null;
   acceptanceCriteriaItems?: AcceptanceCriteriaItemInput[];
   ideaUuid?: string | null;  // Set / change / clear the direct Idea link; omit to leave unchanged
+  /** What the form loaded. A changed title, description or set of criteria is refused when the task no longer stores it. */
+  loaded?: LoadedTask;
 }
 
 export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
@@ -494,7 +458,13 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
       return { success: false, error: "Task not found" };
     }
 
+    // Refuses bad criteria before any lock is taken.
+    if (input.acceptanceCriteriaItems !== undefined) {
+      await assertReplacementCriteria(auth.companyUuid, input.taskUuid, input.acceptanceCriteriaItems);
+    }
+
     const ideaUuid = normalizeIdeaUuid(input.ideaUuid);
+    // Omitted criteria keep their marks.
     await updateTask(input.taskUuid, {
       title: input.title,
       description: input.description,
@@ -506,18 +476,15 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
     }, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
-    });
-
-    // Only replace structured acceptance criteria when the client explicitly
-    // sends them (i.e. they actually changed). Omitting the field leaves the
-    // existing criteria — and their dev/admin verification marks — untouched.
-    if (input.acceptanceCriteriaItems !== undefined) {
-      await replaceAcceptanceCriteria(auth.companyUuid, input.taskUuid, input.acceptanceCriteriaItems);
-    }
+      auth,
+    }, task.status, { criteria: input.acceptanceCriteriaItems, loaded: input.loaded });
 
     revalidatePath(`/projects/${input.projectUuid}/tasks`);
     return { success: true };
   } catch (error) {
+    if (error instanceof EditConflictError) {
+      return { success: false, error: error.message, reason: "changedSinceLoaded" as const };
+    }
     logger.error({ err: error }, "Failed to update task");
     return { success: false, error: error instanceof Error ? error.message : "Failed to update task" };
   }
@@ -572,6 +539,7 @@ export async function getTaskIdeaOptionsAction(projectUuid: string): Promise<{
       projectUuid,
       skip: 0,
       take: TASK_IDEA_OPTIONS_LIMIT,
+      viewer: auth,
     });
     return {
       success: true,
@@ -611,56 +579,11 @@ export async function getDeveloperAgentsAction() {
   }
 }
 
-// Get one agent's daemon instances (online + offline, each with effectiveStatus)
-// so the assign-task modal can let the owner pin which ONLINE (host, cwd) place
-// runs the task. The modal filters to online before rendering the picker.
-// Company-scoped read; returns [] for any non-user caller or on error (the picker
-// then shows its own "no instances" empty state — never a silent throw).
-//
-// Each candidate carries the durable `agentInstanceUuid` (the stable pin pointer
-// the modal threads into claimTaskToAgentAction), alongside the connectionUuid
-// (the picker's selection key). The two shapes that previously diverged
-// (InstanceCandidate / AgentInstanceCandidate) are now the single InstanceCandidate.
-export async function getAgentInstancesAction(
-  agentUuid: string,
-  projectUuid?: string,
-): Promise<{
-  instances: InstanceCandidate[];
-  resolvedTarget: ResolvedProjectAgentCwdTarget | null;
-}> {
+// The agent's instances for the assign dialog's folder picker, and the folder it shows for `taskUuid`.
+export async function getAgentInstancesAction(agentUuid: string, projectUuid?: string, taskUuid?: string): Promise<AgentInstances> {
   const auth = await getServerAuthContext();
-  if (!auth || auth.type !== "user") {
-    return { instances: [], resolvedTarget: null };
-  }
-  if (!areIds(agentUuid)) return { instances: [], resolvedTarget: null };
-  if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) {
-    return { instances: [], resolvedTarget: null };
-  }
-
-  try {
-    const [connections, resolvedTarget] = await Promise.all([
-      listConnectionsForAgent(auth.companyUuid, agentUuid),
-      projectUuid
-        ? resolveProjectAgentCwdTarget({
-            companyUuid: auth.companyUuid,
-            actorUserUuid: auth.actorUuid,
-            projectUuid,
-            agentUuid,
-          })
-        : null,
-    ]);
-    return {
-      instances: connections.map((c) => ({
-        connectionUuid: c.uuid,
-        agentInstanceUuid: c.agentInstanceUuid,
-        host: c.host,
-        cwd: c.cwd,
-        effectiveStatus: c.effectiveStatus,
-      })),
-      resolvedTarget,
-    };
-  } catch (error) {
-    logger.error({ err: error }, "Failed to get agent instances");
-    return { instances: [], resolvedTarget: null };
-  }
+  if (!auth || auth.type !== "user" || !areIds(agentUuid) || !areOptionalIds(taskUuid)) return NO_AGENT_INSTANCES;
+  if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) return NO_AGENT_INSTANCES;
+  if (taskUuid && (await denyUnlessEntityAccess(auth, "task", taskUuid, "viewer"))) return NO_AGENT_INSTANCES;
+  return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid, taskUuid);
 }

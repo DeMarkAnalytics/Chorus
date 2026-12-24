@@ -4,6 +4,7 @@ import type { AuthContext } from "@/types/auth";
 import { AGENT_TEAM_ROLES } from "@/lib/agent-team-roles";
 import { eventBus } from "@/lib/event-bus";
 import { createActivityInTx } from "@/services/activity.service";
+import { pinActivityValue } from "@/services/assignment-target.service";
 import { computeIdeaDerivedStatus, rollupThemeDerivedStatus, type DerivedIdeaStatus } from "@/services/idea.service";
 import { loadIdeaTaskData } from "@/services/idea-task-context.service";
 import { computeProjectAccess, levelAtLeast } from "@/services/project-access.service";
@@ -235,8 +236,10 @@ export async function handoffProjectTeam(auth: AuthContext, projectUuid: string,
         actorType: "user", actorUuid: auth.actorUuid, action: "assigned",
         value: {
           assigneeType: "agent", assigneeUuid: request.leadAgentUuid,
-          ...(instanceUuid ? { instanceUuid } : {}),
-          ...(preference ? { resolvedCwdSource: "project_fixed", resolvedCwdHost: preference.host, resolvedRuntimeCwd: preference.cwd } : {}),
+          ...pinActivityValue(request.leadAgentUuid, {
+            instanceUuid: instanceUuid ?? undefined,
+            ...(preference && { cwdSource: "project_fixed" as const, cwdHost: preference.host, runtimeCwd: preference.cwd }),
+          }),
         },
       });
       publish.push(activity.publish, () => eventBus.emitChange({ companyUuid: auth.companyUuid, projectUuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" }));

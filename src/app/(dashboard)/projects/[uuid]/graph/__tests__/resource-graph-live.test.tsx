@@ -80,8 +80,8 @@ vi.mock(
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel",
   () => ({
-    TaskDetailPanel: ({ task, onReopenRefused }: { task: { status: string }; onReopenRefused?: () => void }) => (
-      <button type="button" data-testid="refuse-reopen" onClick={onReopenRefused}>{task.status}</button>
+    TaskDetailPanel: ({ task, onStatusRefused }: { task: { status: string }; onStatusRefused?: () => void }) => (
+      <button type="button" data-testid="refuse-reopen" onClick={onStatusRefused}>{task.status}</button>
     ),
   }),
 );
@@ -281,6 +281,21 @@ describe("ResourceGraph — live structural updates", () => {
         "task-1:done",
       );
     });
+  });
+
+  it("reloads the open task when a task changes, so its panel shows the task as last saved", async () => {
+    vi.stubGlobal("fetch", mockFetchSequence([PAYLOAD_BEFORE, PAYLOAD_BEFORE]));
+    const task = (status: string) =>
+      ({ success: true, data: { uuid: "task-1", status } }) as unknown as Awaited<ReturnType<typeof getTaskAction>>;
+    vi.mocked(getTaskAction).mockResolvedValueOnce(task("open")).mockResolvedValueOnce(task("in_progress"));
+
+    const { findByTestId } = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await findByTestId("open-task-1"));
+    const panel = await findByTestId("refuse-reopen");
+    expect(panel.textContent).toBe("open");
+
+    await act(async () => { realtimeCallbacks.get("task")!(); });
+    await waitFor(() => expect(panel.textContent).toBe("in_progress"));
   });
 
   it("reloads the open task when its panel reports a refused reopen", async () => {

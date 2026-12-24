@@ -136,7 +136,7 @@ describe("chorus_get_idea — server-derived status", () => {
       ideaUuid: "idea-mixed",
     })) as { content: { type: string; text: string }[] };
 
-    expect(mockIdeaService.getIdeaWithDerivedStatus).toHaveBeenCalledWith("company-1", "idea-mixed");
+    expect(mockIdeaService.getIdeaWithDerivedStatus).toHaveBeenCalledWith("company-1", "idea-mixed", expect.objectContaining({ companyUuid: "company-1" }));
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed.derivedStatus).toBe("in_progress");
     expect(parsed.badgeHint).toBe("building");

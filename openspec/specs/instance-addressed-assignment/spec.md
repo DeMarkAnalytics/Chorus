@@ -13,6 +13,9 @@ pin columns SHALL be added to Idea or Task — the polymorphic `assigneeType`/`a
 pair SHALL carry the instance reference. The legacy `Task.targetHost` and `Task.targetCwd`
 columns SHALL be removed.
 
+This is the stored form. A caller who may not see the agent's connections SHALL get a pinned
+assignment as a plain `agent` assignment (see `daemon-cwd-instance-addressing`).
+
 #### Scenario: Pinned assignment uses the instance type
 
 - **WHEN** an Idea is assigned to a specific online instance
@@ -21,7 +24,8 @@ columns SHALL be removed.
 
 #### Scenario: Un-pinned assignment stays agent
 
-- **WHEN** an Idea is assigned to an agent without choosing an instance
+- **WHEN** an Idea is assigned to an agent without choosing an instance, no fixed folder applies, and the
+  Idea has no pin to that agent that the caller may not see
 - **THEN** its `assigneeType` is `"agent"` and `assigneeUuid` is that `Agent.uuid`
 
 ### Requirement: An agent_instance assignment resolves to its owning agent everywhere
@@ -105,7 +109,7 @@ different agent, choosing a different instance, and reverting to a plain agent.
 
 #### Scenario: Idea can be reverted to a plain agent
 
-- **WHEN** the user re-assigns an instance-pinned Idea back to the plain agent
+- **WHEN** a user who may see the pin, and has no fixed folder for the agent, re-assigns an instance-pinned Idea back to the plain agent
 - **THEN** the Idea's `assigneeType` becomes `"agent"` and downstream wakes resolve
   online-first
 
@@ -113,11 +117,13 @@ different agent, choosing a different instance, and reverting to a plain agent.
 
 The agent mention token SHALL continue to use the `@[Name](agent:uuid?cwd=…&host=…)` wire
 format and the existing pin codec. The optional `?cwd=…&host=…` suffix SHALL be interpreted
-as identifying the `AgentInstance` for that agent at `(host, cwd)`. Existing stored comment
+as identifying the `AgentInstance` for that agent at `(host, cwd)`, when the author may pin
+work to that agent (see `daemon-cwd-instance-addressing`). Existing stored comment
 tokens SHALL require no migration.
 
 #### Scenario: Pinned mention resolves to an instance
 
+- **GIVEN** an author who may pin work to that agent
 - **WHEN** a comment contains `@[Name](agent:uuid?cwd=/work&host=prod)` and an `AgentInstance`
   exists for that agent at `(host="prod", cwd="/work")`
 - **THEN** the mention resolves to that `AgentInstance` for wake targeting, with no change to

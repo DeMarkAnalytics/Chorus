@@ -99,7 +99,7 @@ describe("cross-project Idea cascade move (integration)", () => {
     seedFullPipelineFixture();
 
     // ----- preview -----
-    const preview = await moveIdeaPreview(FULL_COMPANY_A, FULL_IDEA_UUID, FULL_P_NEW);
+    const preview = await moveIdeaPreview(FULL_COMPANY_A, FULL_IDEA_UUID, FULL_P_NEW, { type: "user", companyUuid: FULL_COMPANY_A, actorUuid: "viewer" });
     // 1 idea (no lineage descendants in this fixture), 3 proposals (approved +
     // draft + rejected), 1 document, 3 tasks, 8 historical activity rows
     // (1 idea + 3 proposals + 1 document + 3 tasks).

@@ -26,7 +26,7 @@ describe.each([["start development", startDevelopmentAction, mocks.start], ["yol
         companyUuid: "company", userUuid: "user", agentUuid: "agent", validationRequestUuid: "validation",
       });
       expect(request).toHaveBeenCalledWith(expect.objectContaining({
-        companyUuid: "company", actorUuid: "user", ideaUuid: "idea", temporaryCwd: { host: "host", cwd: "/project" },
+        companyUuid: "company", actorUuid: "user", ideaUuid: "idea", temporaryCwd: { agentUuid: "agent", host: "host", cwd: "/project" },
       }));
     });
   },

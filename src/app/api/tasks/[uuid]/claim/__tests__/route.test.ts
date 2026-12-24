@@ -22,6 +22,16 @@ const mockPrisma = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
+const mockRequirePinnableInstance = vi.hoisted(() => vi.fn());
+vi.mock("@/services/daemon-connection.service", () => ({
+  requirePinnableInstance: mockRequirePinnableInstance,
+}));
+
+const mockResolveProjectAgentCwdTarget = vi.hoisted(() => vi.fn());
+vi.mock("@/services/project-agent-cwd.service", () => ({
+  resolveProjectAgentCwdTarget: mockResolveProjectAgentCwdTarget,
+}));
+
 const mockGetTaskByUuid = vi.fn();
 const mockClaimTask = vi.fn();
 vi.mock("@/services/task.service", () => ({
@@ -59,6 +69,7 @@ function ctx() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockResolveProjectAgentCwdTarget.mockResolvedValue({ source: "unconfigured" });
   mockGetAuthContext.mockResolvedValue({
     type: "user",
     companyUuid,
@@ -184,6 +195,26 @@ describe("POST /api/tasks/[uuid]/claim — agent selection gating", () => {
     const body = await res.json();
     expect(res.status).toBe(400);
     expect(body.error.message).toMatch(/Agent instance not found/);
+  });
+
+  it("answers a refused instance like an unknown one, before any write", async () => {
+    mockPrisma.agent.findFirst.mockResolvedValue({
+      uuid: agentUuid,
+      roles: ["developer_agent"],
+      permissions: [],
+    });
+    mockRequirePinnableInstance.mockRejectedValueOnce(new Error("Agent instance not found"));
+
+    const res = await POST(jsonRequest({ agentUuid, instanceUuid }), ctx());
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toMatch(/Agent instance not found/);
+    expect(mockRequirePinnableInstance).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "user", companyUuid, actorUuid: userUuid }),
+      agentUuid,
+      instanceUuid,
+    );
+    expect(mockClaimTask).not.toHaveBeenCalled();
   });
 
   it("does not thread an instanceUuid on an agent self-claim", async () => {

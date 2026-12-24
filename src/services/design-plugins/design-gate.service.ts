@@ -29,6 +29,11 @@ export class DesignGateError extends ApiError {
   }
 }
 
+/** The errors of a checklist that come from the design check. */
+export function designGateErrors(issues: ValidationIssue[]): ValidationIssue[] {
+  return issues.filter(({ id, level }) => level === "error" && (id === "E-UI-MARK" || id.startsWith("E-DESIGN-")));
+}
+
 export function validationFailureMessage(issues: ValidationIssue[]): string {
   return `Proposal validation failed:\n${issues.map((issue) => `[${issue.level}] ${issue.message}`).join("\n")}`;
 }

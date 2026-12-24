@@ -195,7 +195,9 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
         expect(run?.outcome).toBe("created");
         taskUuid = run!.taskUuid!;
       } else {
-        const assigner = await db.agent.create({ data: { companyUuid, name: "PM assigner", roles: ["pm_agent"] } });
+        const { uuid: ownerUuid } = await db.user.create({ data: { companyUuid, oidcSub: `owner-${companyUuid}` } });
+        await db.agent.update({ where: { uuid: assigneeUuid }, data: { ownerUuid } });
+        const assigner = await db.agent.create({ data: { companyUuid, ownerUuid, name: "PM assigner", roles: ["pm_agent"] } });
         const task = await db.task.create({
           data: { companyUuid, projectUuid: schedule.projectUuid, title: "MCP outbox", createdByUuid: assigner.uuid },
         });
@@ -206,7 +208,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
             handlers[name] = handler;
           },
         } as unknown as McpServer, {
-          type: "agent", companyUuid, actorUuid: assigner.uuid,
+          type: "agent", companyUuid, actorUuid: assigner.uuid, ownerUuid,
           roles: ["pm_agent"], permissions: ["proposal:write", "task:read"], agentName: assigner.name,
         });
         const response = await withoutLiveAssignment(() => handlers.chorus_pm_assign_task({
@@ -250,6 +252,9 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
       expect(await db.daemonSessionTurn.count({ where: wakeWhere })).toBe(1);
       expect(publishedNotifications.filter((uuid) => uuid === notification!.uuid)).toHaveLength(1);
     } finally {
+      // The company's first user is a project admin, which later tests must not have.
+      await db.agent.updateMany({ where: { companyUuid }, data: { ownerUuid: null } });
+      await db.user.deleteMany({ where: { companyUuid } });
       if (alternate) await db.daemonConnection.delete({ where: { uuid: alternate.uuid } });
       await db.daemonConnection.delete({ where: { uuid: connection.uuid } });
     }

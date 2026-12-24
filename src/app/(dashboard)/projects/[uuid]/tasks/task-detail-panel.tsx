@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useId, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useId, useCallback, useRef } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -37,8 +37,12 @@ import {
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/assignee-section";
 import { isAssignedToActor } from "@/lib/assignee-identity";
+import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
 import { moveTaskToColumnAction } from "./actions";
+import { HiddenTaskLine } from "./hidden-task-line";
+import { isHiddenTaskLink, visibleTaskLinks } from "@/lib/task-links";
+import type { TaskBlocker, TaskDependencyInfo, TaskLink } from "@/services/task.service";
 import { canReopenTask } from "@/services/task-completion";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
@@ -77,6 +81,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
+import { changedText, isChangedSinceLoaded } from "@/lib/edit-form";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import {
   isTaskPanelTab,
@@ -86,12 +91,6 @@ import {
   type TaskPanelTab,
 } from "@/lib/task-panel-tab";
 
-interface DependencyTask {
-  uuid: string;
-  title: string;
-  status: string;
-}
-
 interface AcceptanceCriterionItem {
   uuid: string;
   description: string;
@@ -100,6 +99,9 @@ interface AcceptanceCriterionItem {
   devEvidence: string | null;
   status: string;
   evidence: string | null;
+  // When each mark was set. The edit form sends them back, so the server can tell that the marks changed.
+  markedAt?: string | null;
+  devMarkedAt?: string | null;
   sortOrder: number;
 }
 
@@ -140,8 +142,8 @@ interface Task {
     // owning agent uuid (for rendering the instance and the ownership check).
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
-  dependsOn?: DependencyTask[];
-  dependedBy?: DependencyTask[];
+  dependsOn?: TaskLink[];
+  dependedBy?: TaskLink[];
 }
 
 interface TaskDetailPanelProps {
@@ -154,8 +156,8 @@ interface TaskDetailPanelProps {
   onDependencyChange?: () => void;
   /** Called after a successful reopen, so a host that loads its own tasks can reload them without a live event. */
   onReopened?: () => void;
-  /** Called when a reopen is refused, so a host that fetched `task` itself can reload it. */
-  onReopenRefused?: () => void;
+  /** Called when an action is refused over the task's status, so a host that fetched `task` itself can reload it. */
+  onStatusRefused?: () => void;
   onBack?: () => void;
   /** The `?tab=` value from the host's panel URL, when the host owns one. */
   urlTab?: string | null;
@@ -288,7 +290,7 @@ export function TaskDetailPanel({
   onCreated,
   onDependencyChange,
   onReopened,
-  onReopenRefused,
+  onStatusRefused,
   onBack,
   urlTab,
   onTabChange,
@@ -324,17 +326,17 @@ export function TaskDetailPanel({
   const [showAssignModal, setShowAssignModal] = useState(false);
 
   // Dependency state
-  const [dependsOn, setDependsOn] = useState<DependencyTask[]>([]);
-  const [dependedBy, setDependedBy] = useState<DependencyTask[]>([]);
+  const [dependsOn, setDependsOn] = useState<TaskLink[]>([]);
+  const [dependedBy, setDependedBy] = useState<TaskLink[]>([]);
   const [isLoadingDeps, setIsLoadingDeps] = useState(false);
-  const [allProjectTasks, setAllProjectTasks] = useState<DependencyTask[]>([]);
+  const [allProjectTasks, setAllProjectTasks] = useState<TaskDependencyInfo[]>([]);
   const [depError, setDepError] = useState<string | null>(null);
 
   // Active workers (sessions)
   const [activeWorkers, setActiveWorkers] = useState<TaskSessionInfo[]>([]);
 
   // Pending dependencies for create mode (stored locally until task is created)
-  const [pendingDeps, setPendingDeps] = useState<DependencyTask[]>([]);
+  const [pendingDeps, setPendingDeps] = useState<TaskDependencyInfo[]>([]);
 
   // Edit / Create mode state
   const isCreateMode = task === null;
@@ -473,33 +475,22 @@ export function TaskDetailPanel({
     loadProjectTasks();
   }, [isCreateMode, projectUuid]);
 
-  // Each server render builds a new criteria array, so compare its content:
-  // an unchanged task must not close an open edit form.
-  const criteriaKey = JSON.stringify(task?.acceptanceCriteriaItems ?? []);
-  // Reset edit state when task changes
+  // The task as the open form loaded it. The form saves what the user changed since.
+  const loadedTask = useRef(task);
+  // Another task closes the form. A change to this task leaves an open form and its text alone: the save reports it.
   useEffect(() => {
-    if (task) {
+    if (task?.uuid) {
       setIsEditing(false);
-      setEditTitle(task.title);
-      setEditDescription(task.description || "");
-      setEditPriority(task.priority);
-      setEditIsDeploy(task.isDeploy ?? false);
-      setEditStoryPoints(task.storyPoints != null ? String(task.storyPoints) : "");
-      setEditCriteriaItems(
-        (task.acceptanceCriteriaItems ?? []).map((item) => ({
-          description: item.description,
-          required: item.required ?? true,
-        }))
-      );
-      setEditIdeaUuid(task.ideaUuid ?? "");
       setEditError(null);
     }
-  }, [task?.ideaUuid, task?.uuid, task?.title, task?.description, task?.priority, task?.isDeploy, task?.storyPoints, criteriaKey]);
+  }, [task?.uuid]);
 
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
 
+  const [blockedStart, setBlockedStart] = useState<BlockedStart | null>(null);
+
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; reason?: "statusChanged" | "designTaskStaysFinished" }>
+    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; reason?: "statusChanged" | "designTaskStaysFinished" }>
   ) => {
     setIsLoading(true);
     const result = await action();
@@ -507,6 +498,8 @@ export function TaskDetailPanel({
     if (result.success) {
       onClose();
       router.refresh();
+    } else if (task && result.blockers) {
+      setBlockedStart({ taskUuid: task.uuid, blockers: result.blockers });
     } else {
       toast.error(
         result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber })
@@ -529,7 +522,7 @@ export function TaskDetailPanel({
       return;
     }
     router.refresh();
-    onReopenRefused?.();
+    onStatusRefused?.();
   };
 
   // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.
@@ -545,6 +538,7 @@ export function TaskDetailPanel({
   const handleStartEdit = () => {
     if (!task) return;
     if (activeTab !== "overview") showOverview();
+    loadedTask.current = task;
     setEditTitle(task.title);
     setEditDescription(task.description || "");
     setEditPriority(task.priority);
@@ -604,6 +598,7 @@ export function TaskDetailPanel({
         storyPoints: storyPointsValue,
         isDeploy: editIsDeploy,
         acceptanceCriteria: null,
+        acceptanceCriteriaItems: editCriteriaItems.filter((item) => item.description.trim().length > 0),
         ideaUuid: editIdeaUuid || null,
       });
 
@@ -624,11 +619,14 @@ export function TaskDetailPanel({
         failSave(result.error || t("tasks.createFailed"));
       }
     } else {
+      // Every field is compared with the task as the form loaded it, and sent only when the user changed it.
+      const loaded = loadedTask.current!;
+      const loadedCriteria = loaded.acceptanceCriteriaItems ?? [];
       // Compute change-detection on structured AC: only send the new items
-      // when they actually differ from the task's current items, so unchanged
+      // when they actually differ from the loaded items, so unchanged
       // saves preserve dev/admin verification marks. Filter blank rows first
       // because the editor allows in-progress empty inputs.
-      const originalItems: AcceptanceCriteriaItemDraft[] = (task!.acceptanceCriteriaItems ?? []).map(
+      const originalItems: AcceptanceCriteriaItemDraft[] = loadedCriteria.map(
         (item) => ({ description: item.description, required: item.required ?? true })
       );
       const filteredEdited = editCriteriaItems.filter(
@@ -648,16 +646,19 @@ export function TaskDetailPanel({
       // Only send the Idea link when it changed (null clears it); proposal
       // tasks never send it.
       const nextIdeaUuid = editIdeaUuid || null;
-      const ideaChanged = canLinkIdea && nextIdeaUuid !== (task!.ideaUuid ?? null);
+      const ideaChanged = canLinkIdea && nextIdeaUuid !== (loaded.ideaUuid ?? null);
+      const title = editTitle.trim();
+      const titleChanged = title !== loaded.title;
+      const description = changedText(loaded.description, editDescription);
 
       const result = await updateTaskFieldsAction({
-        taskUuid: task!.uuid,
+        taskUuid: loaded.uuid,
         projectUuid,
-        title: editTitle.trim(),
-        description: editDescription.trim() || null,
-        priority: editPriority,
-        storyPoints: storyPointsValue,
-        ...(editIsDeploy !== (task!.isDeploy ?? false) ? { isDeploy: editIsDeploy } : {}),
+        ...(titleChanged ? { title } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(editPriority !== loaded.priority ? { priority: editPriority } : {}),
+        ...(storyPointsValue !== (loaded.storyPoints ?? null) ? { storyPoints: storyPointsValue } : {}),
+        ...(editIsDeploy !== (loaded.isDeploy ?? false) ? { isDeploy: editIsDeploy } : {}),
         ...(ideaChanged ? { ideaUuid: nextIdeaUuid } : {}),
         ...(acChanged
           ? {
@@ -665,6 +666,29 @@ export function TaskDetailPanel({
                 description: item.description.trim(),
                 required: item.required,
               })),
+            }
+          : {}),
+        // The server compares a loaded value only with a change to it.
+        ...(titleChanged || description !== undefined || acChanged
+          ? {
+              loaded: {
+                ...(titleChanged ? { title: loaded.title } : {}),
+                // A missing text is sent as null, so that it is still compared.
+                ...(description !== undefined ? { description: loaded.description ?? null } : {}),
+                ...(acChanged
+                  ? {
+                      criteria: loadedCriteria.map((item) => ({
+                        uuid: item.uuid,
+                        description: item.description,
+                        required: item.required,
+                        status: item.status,
+                        devStatus: item.devStatus,
+                        markedAt: item.markedAt ?? null,
+                        devMarkedAt: item.devMarkedAt ?? null,
+                      })),
+                    }
+                  : {}),
+              },
             }
           : {}),
       });
@@ -675,7 +699,7 @@ export function TaskDetailPanel({
         setIsEditing(false);
         router.refresh();
       } else {
-        failSave(result.error || t("tasks.updateFailed"));
+        failSave(isChangedSinceLoaded(result) ? t("tasks.changedSinceLoaded") : result.error || t("tasks.updateFailed"));
       }
     }
   };
@@ -712,7 +736,7 @@ export function TaskDetailPanel({
     setDepError(null);
     const result = await removeTaskDependencyAction(task.uuid, dependsOnUuid);
     if (result.success) {
-      setDependsOn(prev => prev.filter(d => d.uuid !== dependsOnUuid));
+      setDependsOn(prev => prev.filter(d => isHiddenTaskLink(d) || d.uuid !== dependsOnUuid));
       onDependencyChange?.();
     } else {
       setDepError(result.error || t("tasks.failedToRemoveDep"));
@@ -725,7 +749,7 @@ export function TaskDetailPanel({
     // Reverse: the other task depends on us, so remove from the other task's perspective
     const result = await removeTaskDependencyAction(taskUuid, task.uuid);
     if (result.success) {
-      setDependedBy(prev => prev.filter(d => d.uuid !== taskUuid));
+      setDependedBy(prev => prev.filter(d => isHiddenTaskLink(d) || d.uuid !== taskUuid));
       onDependencyChange?.();
     } else {
       setDepError(result.error || t("tasks.failedToRemoveDep"));
@@ -734,7 +758,7 @@ export function TaskDetailPanel({
 
   // Available tasks for dependency dropdown (filter out self and already-dependent tasks)
   const availableDepsForAdd = allProjectTasks.filter(
-    t => t.uuid !== task?.uuid && !dependsOn.some(d => d.uuid === t.uuid)
+    t => t.uuid !== task?.uuid && !visibleTaskLinks(dependsOn).some(d => d.uuid === t.uuid)
   );
 
   // Available tasks for create mode dependency picker
@@ -1189,7 +1213,9 @@ export function TaskDetailPanel({
                                   </span>
                                 </div>
                                 <div className="space-y-1.5">
-                                  {dependsOn.map((dep) => (
+                                  {dependsOn.map((dep, index) => isHiddenTaskLink(dep) ? (
+                                    <HiddenTaskLine key={`hidden-${index}`} className="bg-background" />
+                                  ) : (
                                     <div
                                       key={dep.uuid}
                                       className="group flex items-center justify-between rounded-lg bg-background p-3"
@@ -1229,7 +1255,9 @@ export function TaskDetailPanel({
                                   </span>
                                 </div>
                                 <div className="space-y-1.5">
-                                  {dependedBy.map((dep) => (
+                                  {dependedBy.map((dep, index) => isHiddenTaskLink(dep) ? (
+                                    <HiddenTaskLine key={`hidden-${index}`} className="bg-background" />
+                                  ) : (
                                     <div
                                       key={dep.uuid}
                                       className="group flex items-center justify-between rounded-lg bg-background p-3"
@@ -1307,11 +1335,15 @@ export function TaskDetailPanel({
                           return "bg-yellow-50 text-yellow-700 dark:bg-[#332a12] dark:text-[#E0B44E]";
                         };
 
-                        const handleMarkCriterion = async (criterionUuid: string, newStatus: "passed" | "failed") => {
-                          const result = await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }]);
-                          if (result.success) {
-                            router.refresh();
+                        const finishCriterionWrite = (result: { success: boolean; reason?: "statusChanged" }) => {
+                          if (result.success || result.reason) router.refresh();
+                          if (result.reason) {
+                            toast.error(t(`tasks.${result.reason}`));
+                            onStatusRefused?.();
                           }
+                        };
+                        const handleMarkCriterion = async (criterionUuid: string, newStatus: "passed" | "failed") => {
+                          finishCriterionWrite(await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }], task.status));
                         };
 
                         return (
@@ -1402,10 +1434,7 @@ export function TaskDetailPanel({
                                             size="sm"
                                             variant="ghost"
                                             className="h-7 min-h-[44px] sm:min-h-0 text-xs text-[#9A9A9A] hover:text-foreground"
-                                            onClick={async () => {
-                                              const result = await resetCriterionAction(task.uuid, item.uuid);
-                                              if (result.success) router.refresh();
-                                            }}
+                                            onClick={async () => finishCriterionWrite(await resetCriterionAction(task.uuid, item.uuid, task.status))}
                                           >
                                             {t("acceptanceCriteria.undoVerification")}
                                           </Button>
@@ -1660,6 +1689,15 @@ export function TaskDetailPanel({
           </div>
         </div>
       </div>
+
+      <DependencyBlockedDialog
+        blocked={blockedStart?.taskUuid === task?.uuid ? blockedStart : null}
+        onClose={() => setBlockedStart(null)}
+        onForced={() => {
+          onClose();
+          router.refresh();
+        }}
+      />
 
       {/* Assign Task Modal */}
       {task && showAssignModal && (

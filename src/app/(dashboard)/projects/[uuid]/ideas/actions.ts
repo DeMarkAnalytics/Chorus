@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { listIdeas, createIdea, updateIdea, deleteIdea } from "@/services/idea.service";
+import { listIdeas, createIdea, updateIdea, deleteIdea, type LoadedIdea } from "@/services/idea.service";
 import { checkIdeasAvailability } from "@/services/proposal.service";
 import { batchCommentCounts } from "@/services/comment.service";
+import { EditConflictError } from "@/services/edit-conflict-error";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { INVALID_ARGS } from "@/lib/action-args";
@@ -51,6 +52,7 @@ export async function createIdeaAction(input: CreateIdeaInput) {
   }
 }
 
+// The edit form sends only what the user changed.
 interface UpdateIdeaInput {
   ideaUuid: string;
   projectUuid: string;
@@ -60,6 +62,8 @@ interface UpdateIdeaInput {
   isContainer?: boolean;
   /** null clears the mark and who set it. */
   includesUi?: boolean | null;
+  /** What the form loaded. A changed title or text is refused when the idea no longer stores it. */
+  loaded?: LoadedIdea;
 }
 
 export async function updateIdeaAction(input: UpdateIdeaInput) {
@@ -83,12 +87,16 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
         ...(input.isContainer !== undefined ? { isContainer: input.isContainer } : {}),
         ...(input.includesUi !== undefined ? { includesUi: input.includesUi } : {}),
       },
-      { actorType: auth.type, actorUuid: auth.actorUuid },
+      { actorType: auth.type, actorUuid: auth.actorUuid, auth },
+      input.loaded,
     );
 
     revalidatePath(`/projects/${input.projectUuid}/ideas`);
     return { success: true, idea };
   } catch (error) {
+    if (error instanceof EditConflictError) {
+      return { success: false, error: error.message, reason: "changedSinceLoaded" as const };
+    }
     logger.error({ err: error }, "Failed to update idea");
     return { success: false, error: "Failed to update idea" };
   }
@@ -130,6 +138,7 @@ export async function fetchIdeasAction(projectUuid: string) {
       projectUuid,
       skip: 0,
       take: 1000,
+      viewer: auth,
     });
 
     const allIdeaUuids = allIdeas.map((idea) => idea.uuid);

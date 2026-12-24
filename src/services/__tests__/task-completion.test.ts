@@ -45,9 +45,9 @@ describe("completionPatch", () => {
       "services/proposal.service.ts deleteProposal updateMany", // unlink
       "services/proposal.service.ts revokeProposal updateMany", // preserve
       "services/proposal.service.ts revokeProposal updateMany", // stamp
+      "services/task.service.ts applyTaskUpdate update",
       "services/task.service.ts claimTaskInTx update",
       "services/task.service.ts releaseTask update",
-      "services/task.service.ts updateTask update",
     ]);
   });
 });

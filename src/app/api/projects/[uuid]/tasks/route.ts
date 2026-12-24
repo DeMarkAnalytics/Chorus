@@ -43,6 +43,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       priority: priorityFilter,
       proposalUuids,
       ideaUuid,
+      viewer: auth,
     });
 
     return paginated(tasks, page, pageSize, total);

@@ -11,7 +11,7 @@ export async function getTaskDependenciesAction(taskUuid: string) {
     return { dependsOn: [], dependedBy: [] };
   }
   try {
-    return await taskService.getTaskDependencies(auth.companyUuid, taskUuid);
+    return await taskService.getTaskDependencies(auth.companyUuid, taskUuid, auth);
   } catch {
     return { dependsOn: [], dependedBy: [] };
   }
@@ -57,6 +57,7 @@ export async function getProjectTasksForDependencyAction(projectUuid: string) {
       projectUuid,
       skip: 0,
       take: 1000,
+      viewer: auth,
     });
     return { tasks: result.tasks.map(t => ({ uuid: t.uuid, title: t.title, status: t.status })) };
   } catch {
