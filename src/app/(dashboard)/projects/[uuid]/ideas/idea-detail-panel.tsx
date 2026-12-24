@@ -5,7 +5,6 @@ import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { X, User, CheckCircle2, Loader2, Pencil, Check, Trash2, ArrowRightLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -88,11 +87,12 @@ interface Idea {
   canSetUiMark?: boolean;
 }
 
-export interface UiMarkControl {
+interface UiMarkControl {
   /** A save is under way, or the page has not yet reloaded after one. */
   locked: boolean;
-  /** Saves the answer. Null: the request got no answer. */
-  save: (next: boolean | null) => Promise<{ success: boolean; error?: string } | null>;
+  /** The answer being saved for this idea. It shows in place of the stored one. */
+  beingSaved: { includesUi: boolean | null } | null;
+  save: (next: boolean | null) => void;
 }
 
 interface IdeaDetailPanelProps {
@@ -102,7 +102,7 @@ interface IdeaDetailPanelProps {
   isUsedInProposal: boolean;
   /**
    * "Includes UI", for an idea opened from a proposal whose project requires a design for UI ideas. Absent: no card.
-   * The opener saves the answer and says when the card is locked, so the lock outlives this panel.
+   * The opener saves the answer and holds the lock, so both outlive this panel.
    */
   uiMarkControl?: UiMarkControl;
   onClose: () => void;
@@ -310,14 +310,12 @@ export function IdeaDetailPanel({
   const loadedIdea = useRef(idea);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // "Includes UI". The answer just chosen shows while its save keeps the card locked; otherwise the card shows the
-  // idea's stored answer, so it follows the idea when the page reloads it. While this panel is open a lock can
-  // only start from a click on it, which sets the answer first, so an answer from an earlier save never shows.
-  const [uiMarkBeingSaved, setUiMarkBeingSaved] = useState<{ includesUi: boolean | null; setByType: string | null } | null>(null);
-  const uiMark = (uiMarkControl?.locked && uiMarkBeingSaved) || {
-    includesUi: idea.includesUi ?? null,
-    setByType: idea.includesUiSetByType ?? null,
-  };
+  // "Includes UI": the answer being saved, else the idea's stored one, so the card follows the idea when the page
+  // reloads it.
+  const answerBeingSaved = uiMarkControl?.beingSaved;
+  const uiMark = answerBeingSaved
+    ? { includesUi: answerBeingSaved.includesUi, setByType: answerBeingSaved.includesUi === null ? null : "user" }
+    : { includesUi: idea.includesUi ?? null, setByType: idea.includesUiSetByType ?? null };
 
   // Move-to-project dialog open state. The dialog itself owns project list +
   // preview + execute logic — see MoveIdeaDialog under dashboard/panels/.
@@ -402,13 +400,6 @@ export function IdeaDetailPanel({
     } else {
       setEditError(isChangedSinceLoaded(result) ? t("ideas.changedSinceLoaded") : result.error || t("ideas.updateFailed"));
     }
-  };
-
-  const handleUiMarkChange = async (save: UiMarkControl["save"], next: boolean | null) => {
-    setUiMarkBeingSaved({ includesUi: next, setByType: next === null ? null : "user" });
-    const result = await save(next);
-    // A failed save has unlocked the card, so it shows the stored answer again.
-    if (!result?.success) toast.error(result?.error || t("ideas.updateFailed"));
   };
 
   const handleDelete = async () => {
@@ -595,7 +586,7 @@ export function IdeaDetailPanel({
                     setByType={uiMark.setByType}
                     canEdit={idea.canSetUiMark ?? false}
                     saving={uiMarkControl.locked}
-                    onChange={(next) => handleUiMarkChange(uiMarkControl.save, next)}
+                    onChange={uiMarkControl.save}
                   />
                 )}
 

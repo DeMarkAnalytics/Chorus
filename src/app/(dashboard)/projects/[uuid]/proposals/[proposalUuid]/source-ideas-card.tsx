@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { Lightbulb, ArrowUpRight } from "lucide-react";
+import { toast } from "sonner";
 import { useRouter } from "@/hooks/use-progress-router";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { notifyProposalDesignChanged } from "@/components/design-links/api";
@@ -44,16 +45,20 @@ export function SourceIdeasCard({
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
   // Read from the list, so the panel shows an idea as it is after a save refreshed the page.
   const selectedIdea = ideas.find((idea) => idea.uuid === selectedUuid);
+  const tIdeas = useTranslations("ideas");
   const router = useRouter();
-  // "Includes UI" is locked from a save until the page's reload has landed: an answer chosen before the reload
-  // would be overwritten by the reload's older one. Held here, not in the panel, so closing the panel and opening
-  // it again does not unlock the card. An idea opened meanwhile is locked too.
+  // "Includes UI" on the idea panel is locked from a save until the page's reload has landed: an answer chosen
+  // before the reload would be overwritten by the reload's older one. The save, its answer and the lock are held
+  // here, not in the panel, so they outlive a panel that is closed and opened again.
+  const [uiMarkBeingSaved, setUiMarkBeingSaved] = useState<{ ideaUuid: string; includesUi: boolean | null } | null>(null);
   const [isSavingUiMark, setIsSavingUiMark] = useState(false);
   const [isReloadingUiMark, startUiMarkReload] = useTransition();
+  const isUiMarkLocked = isSavingUiMark || isReloadingUiMark;
 
   // Only the mark is sent, so the save logs no title or content edit. Then the checklist checks again and the
   // page reloads its data: "No design needed" depends on the mark.
   const saveUiMark = async (ideaUuid: string, includesUi: boolean | null) => {
+    setUiMarkBeingSaved({ ideaUuid, includesUi });
     setIsSavingUiMark(true);
     // A request that got no answer is reported like a refusal, without a reload: with the network down the
     // reload would fail too, and Next would then leave the page.
@@ -61,9 +66,10 @@ export function SourceIdeasCard({
     if (result?.success) {
       notifyProposalDesignChanged();
       startUiMarkReload(() => router.refresh());
+    } else {
+      toast.error(result?.error || tIdeas("updateFailed"));
     }
     setIsSavingUiMark(false);
-    return result;
   };
 
   if (ideas.length === 0) {
@@ -108,7 +114,12 @@ export function SourceIdeasCard({
           isUsedInProposal={true}
           uiMarkControl={
             requireDesign
-              ? { locked: isSavingUiMark || isReloadingUiMark, save: (next) => saveUiMark(selectedIdea.uuid, next) }
+              ? {
+                  locked: isUiMarkLocked,
+                  // Shown on its own idea, and only while the lock lasts: after it the stored answer shows.
+                  beingSaved: isUiMarkLocked && uiMarkBeingSaved?.ideaUuid === selectedIdea.uuid ? uiMarkBeingSaved : null,
+                  save: (next) => saveUiMark(selectedIdea.uuid, next),
+                }
               : undefined
           }
           onClose={() => setSelectedUuid(null)}
