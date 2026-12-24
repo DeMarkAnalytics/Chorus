@@ -131,6 +131,27 @@ describe("a link to the idea that is already open", () => {
     await waitFor(async () => expect(await state()).toBe(""));
   });
 
+  it("starts the panel fresh for an old address that redirects to it", async () => {
+    const old = `/projects/${PROJECT}/ideas/${IDEA}`;
+    const view = render(page(old));
+    await hold();
+    click();
+    go(address(""));
+    view.rerender(page(old));
+    await waitFor(async () => expect(await state()).toBe(""));
+  });
+
+  it("forgets a link whose page never opened once the user changes the tab", async () => {
+    const view = render(page());
+    await hold();
+    click();
+    fireEvent.click(screen.getByRole("button", { name: /^Activity/ }));
+    view.rerender(page());
+    go(address(""));
+    view.rerender(page());
+    expect(await state()).toBe("held");
+  });
+
   it("keeps the panel for a section link, its own tab change, and an address changed by something else", async () => {
     const view = render(page(`${address("&tab=overview")}#notes`));
     await hold();
