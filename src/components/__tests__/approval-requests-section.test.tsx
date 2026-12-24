@@ -397,6 +397,62 @@ describe("ApprovalRequestsSection", () => {
     expect(screen.queryByTestId("approval-answer-button")).toBeNull();
   });
 
+  it("does not bring an answered request back as open after the person leaves and comes back", async () => {
+    const saved = answered({ uuid: "req-open", question: "Merge it now?", selectedOptionId: "merge", note: null });
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
+    const view = render(<Section />);
+    await section();
+    let finishOld: (value: unknown) => void = () => {};
+    mocks.getApprovalRequestsAction.mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }));
+    await act(async () => mocks.onEntityEvent?.());
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce({ success: false, code: "FAILED", error: "x" });
+    mocks.answerApprovalRequestAction.mockResolvedValue({ success: true, data: saved });
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+    await waitFor(() => expect(rows()[0].getAttribute("data-status")).toBe("answered"));
+    await act(async () => {});
+
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(
+      loaded(request({ uuid: "req-other", question: "On the second task?", targetUuid: "task-2" })),
+    );
+    view.rerender(<Section targetUuid="task-2" />);
+    await waitFor(() => expect(screen.getByText("On the second task?")).toBeTruthy());
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce({ success: false, code: "FAILED", error: "x" });
+    view.rerender(<Section />);
+    await act(async () => {});
+
+    // The reload from before the answer lands last. It still holds the request as open.
+    await act(async () => finishOld(loaded(request())));
+    expect(screen.queryByTestId("approval-answer-button")).toBeNull();
+    expect(screen.queryByText("Merge it now?")).toBeNull();
+  });
+
+  it("keeps a confirmation opened on another request when an earlier answer on the same item returns late", async () => {
+    const two = () => loaded(request(), request({ uuid: "req-second", question: "Ship the second one?" }));
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(two());
+    const view = render(<Section />);
+    await section();
+    let finishAnswer: (value: unknown) => void = () => {};
+    mocks.answerApprovalRequestAction.mockReturnValueOnce(new Promise((resolve) => { finishAnswer = resolve; }));
+    fireEvent.click(within(rows()[0]).getAllByTestId("approval-answer-button")[0]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+
+    // Away and back, which drops the first confirmation; then a second one on the other request.
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded());
+    view.rerender(<Section targetUuid="task-2" />);
+    await act(async () => {});
+    mocks.getApprovalRequestsAction.mockResolvedValue(two());
+    view.rerender(<Section />);
+    await section();
+    expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
+    fireEvent.click(within(rows()[1]).getAllByTestId("approval-answer-button")[0]);
+    fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "half-typed" } });
+
+    await act(async () => finishAnswer({ success: true, data: answered({ uuid: "req-open", question: "Merge it now?" }) }));
+    await act(async () => {});
+    expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe("half-typed");
+  });
+
   it("never shows the previous item's requests after moving to another item", async () => {
     mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
     const view = render(<Section />);

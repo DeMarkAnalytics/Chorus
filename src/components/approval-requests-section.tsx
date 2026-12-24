@@ -78,12 +78,11 @@ export function ApprovalRequestsSection({
     shown.current = target;
   }, [target]);
   const started = useRef(0);
-  const used = useRef({ target, at: 0 });
+  const used = useRef(new Map<string, number>());
   const claim = useCallback(
     (mine: number) => {
-      if (shown.current !== target) return false;
-      if (used.current.target === target && mine < used.current.at) return false;
-      used.current = { target, at: mine };
+      if (shown.current !== target || mine < (used.current.get(target) ?? 0)) return false;
+      used.current.set(target, mine);
       return true;
     },
     [target],
@@ -120,9 +119,9 @@ export function ApprovalRequestsSection({
     return () => clearInterval(id);
   }, [hasOpen]);
 
-  // A reply to an answer sent on the item the person has left must not close a confirmation
-  // opened on the item now shown.
-  const closeAnswering = () => setAnswering((a) => (a?.target === target ? null : a));
+  // Closes the confirmation these callbacks belong to. A late reply to an answer sent earlier,
+  // on this item or on the one the person has left, must not close one opened since.
+  const closeAnswering = () => setAnswering((a) => (a === answering ? null : a));
 
   const closeAndReload = () => {
     closeAnswering();
