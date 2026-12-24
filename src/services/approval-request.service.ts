@@ -14,6 +14,7 @@ import {
   type ApprovalLink,
   type ApprovalOption,
   type ApprovalRequestErrorCode,
+  type ApprovalRequestForViewer,
   type ApprovalRequestStatus,
   type ApprovalRequestView,
   type ApprovalTargetType,
@@ -253,6 +254,42 @@ export async function listForTarget(
 
 export async function countForTarget({ companyUuid, targetType, targetUuid }: TargetFilter): Promise<number> {
   return prisma.approvalRequest.count({ where: { companyUuid, targetType, targetUuid } });
+}
+
+/** The newest requests an item's page loads; an item rarely has more than a few. */
+export const VIEWER_LIST_MAX = 100;
+
+/**
+ * The requests on one item for its page, newest first, with what this viewer may do.
+ * The caller checks that the viewer can open the item.
+ */
+export async function listForViewer(
+  auth: AuthContext,
+  { targetType, targetUuid }: Omit<TargetFilter, "companyUuid">,
+): Promise<ApprovalRequestForViewer[]> {
+  const { companyUuid } = auth;
+  const requests = await prisma.approvalRequest.findMany({
+    where: { companyUuid, targetType, targetUuid }, orderBy: { id: "desc" }, take: VIEWER_LIST_MAX,
+  });
+  if (requests.length === 0) return [];
+  const people = (r: ApprovalRequest) => rows<ApprovalAddressee>(r.addressees);
+  const [target, names] = await Promise.all([
+    loadTarget(companyUuid, { targetType, targetUuid }),
+    batchResolveActorIdentities(companyUuid, requests.flatMap((r) => [
+      { type: "agent", uuid: r.createdByUuid },
+      ...(r.answeredByUuid ? [{ type: "user", uuid: r.answeredByUuid }] : []),
+      ...people(r).map((a) => ({ type: "user", uuid: a.uuid })),
+    ])),
+  ]);
+  return requests.map((r) => {
+    const view = toView(r, target, names);
+    return {
+      ...view,
+      canAnswer: auth.type === "user" && view.status === "open" && !view.unavailable && isAnswerer(auth, r.addressees),
+      addresseeNames: people(r).flatMap((a) => names.get(`user:${a.uuid}`)?.name ?? []),
+      unavailableReason: target?.unavailable ?? null,
+    };
+  });
 }
 
 // ===== Transitions =====

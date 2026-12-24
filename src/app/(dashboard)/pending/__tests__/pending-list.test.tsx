@@ -8,6 +8,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../messages/en.json";
 import zh from "../../../../../messages/zh.json";
+import ja from "../../../../../messages/ja.json";
+import ko from "../../../../../messages/ko.json";
 import type { PendingItem } from "@/services/pending-actions.service";
 
 const actions = vi.hoisted(() => ({
@@ -19,6 +21,17 @@ const actions = vi.hoisted(() => ({
   getTaskAcceptanceScopeAction: vi.fn(),
 }));
 vi.mock("../actions", () => actions);
+
+const requestActions = vi.hoisted(() => ({ answerApprovalRequestAction: vi.fn(), getApprovalRequestsAction: vi.fn() }));
+vi.mock("../approval-request-actions", () => requestActions);
+const pendingCount = vi.hoisted(() => ({ refresh: vi.fn(), generation: 0 }));
+vi.mock("@/contexts/pending-count-context", () => ({
+  usePendingCount: () => ({ count: 0, generation: pendingCount.generation, refresh: pendingCount.refresh }),
+}));
+// The Markdown renderer has its own tests.
+vi.mock("@/components/collapsible-markdown", () => ({
+  CollapsibleMarkdown: ({ content }: { content: string }) => <div data-testid="request-background">{content}</div>,
+}));
 
 const mockAuthFetch = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth-client", () => ({ authFetch: mockAuthFetch }));
@@ -107,7 +120,9 @@ function renderList(items: PendingItem[], opts: { locale?: string; messages?: ob
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
-  for (const fn of Object.values(actions)) fn.mockReset();
+  for (const fn of [...Object.values(actions), ...Object.values(requestActions), pendingCount.refresh]) fn.mockReset();
+  for (const fn of [toast.success, toast.warning, toast.error]) fn.mockClear();
+  pendingCount.generation = 0;
   mockAuthFetch.mockReset();
   mockAuthFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: { items: [] } }) });
 });
@@ -326,4 +341,268 @@ describe("filterPendingItems", () => {
     expect(filterPendingItems(all, "pb", "all")).toEqual([taskItem]);
     expect(filterPendingItems(all, "pb", "execution")).toEqual([]);
   });
+});
+
+// ===== Approval requests =====
+
+const requestItem = item({
+  key: "approval_requested:r1",
+  type: "approval_requested",
+  entity: { type: "task", uuid: "t9", title: "Ship the screens", href: "/projects/pa/tasks/t9" },
+  reason: "pending.reason.approvalRequested",
+  reasonParams: { question: "Merge the screens PR now?" },
+  actor: { type: "agent", uuid: "a2", name: "Marvin" },
+  actions: ["answer_request", "open"],
+  request: {
+    uuid: "r1",
+    question: "Merge the screens PR now?",
+    details: "CI is green and **two** reviews are in.",
+    options: [
+      { id: "merge", label: "Merge now", description: "Squash and merge" },
+      { id: "hold", label: "Hold until Monday" },
+    ],
+    recommendedOptionId: "merge",
+    links: [{ label: "Pull request", url: "https://example.com/pr/190" }],
+  },
+});
+const savedAnswer = { uuid: "r1", status: "answered", selectedOptionId: "merge" };
+const listReply = (items: PendingItem[]) => ({ ok: true, json: async () => ({ success: true, data: { items } }) });
+
+describe.each(Object.entries({ en, zh, ja, ko }))("%s approval request row", (locale, messages) => {
+  it("renders the row and its confirmation without missing translations", () => {
+    const { onError } = renderList([requestItem, { ...requestItem, key: "approval_requested:r2", entity: { ...requestItem.entity, type: "document" } }], { locale, messages });
+    expect(screen.getAllByTestId("pending-item")).toHaveLength(2);
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    expect(within(screen.getByTestId("approval-answer-dialog")).getByText(messages.approvalRequests.dialog.title)).toBeTruthy();
+    expect(screen.getAllByText(messages.approvalRequests.recommended).length).toBeGreaterThan(0);
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe("PendingList approval requests", () => {
+  it("shows the question, background, links, item, asker and age, with one button per answer", () => {
+    renderList([requestItem]);
+    const row = screen.getByTestId("pending-item");
+    expect(row.getAttribute("data-type")).toBe("approval_requested");
+    const r = within(row);
+    expect(r.getByText("Approval request")).toBeTruthy();
+    expect(r.getByText("Alpha")).toBeTruthy();
+    expect(r.getByText("Waiting 3h")).toBeTruthy();
+    expect(r.getByText("Merge the screens PR now?")).toBeTruthy();
+    // The question is shown once, not again as a "Decision needed" line.
+    expect(r.queryByText(/Decision needed/)).toBeNull();
+    expect(r.getByTestId("request-background").textContent).toBe("CI is green and **two** reviews are in.");
+    expect(r.getByText("Pull request").closest("a")?.getAttribute("href")).toBe("https://example.com/pr/190");
+    expect(r.getByText("From Marvin")).toBeTruthy();
+    expect(r.getByText("Task:")).toBeTruthy();
+    expect(r.getByText("Ship the screens").closest("a")?.getAttribute("href")).toBe("/projects/pa/tasks/t9");
+
+    const buttons = r.getAllByTestId("approval-answer-button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Merge nowRecommended", "Hold until Monday"]);
+    expect(buttons[0].getAttribute("data-recommended")).toBe("true");
+    expect(r.getByText("Squash and merge")).toBeTruthy();
+    expect(r.getByText("Open").closest("a")?.getAttribute("href")).toBe("/projects/pa/tasks/t9");
+  });
+
+  it.each([
+    ["idea", "Idea:"], ["proposal", "Proposal:"], ["document", "Document:"],
+  ] as const)("names the %s a request is on", (type, label) => {
+    renderList([{ ...requestItem, entity: { ...requestItem.entity, type, title: "" }, actor: undefined }]);
+    const row = within(screen.getByTestId("pending-item"));
+    expect(row.getByText(label)).toBeTruthy();
+    expect(row.getByText("Untitled")).toBeTruthy();
+    expect(row.getByText("From Unknown")).toBeTruthy();
+  });
+
+  it("is under Approvals and counts in that tab", () => {
+    renderList([requestItem, elaborationItem, failedTurnItem]);
+    expect(screen.getByTestId("pending-tab-approvals").textContent).toBe("Approvals1");
+    expect(screen.getByTestId("pending-tab-all").textContent).toBe("All3");
+    expect(filterPendingItems([requestItem, elaborationItem, failedTurnItem], null, "approvals")).toEqual([requestItem]);
+    expect(filterPendingItems([requestItem], null, "elaboration")).toEqual([]);
+    expect(filterPendingItems([requestItem], null, "execution")).toEqual([]);
+  });
+
+  it("lists the answers as text when the service did not allow answering", () => {
+    renderList([{ ...requestItem, actions: ["open"] }]);
+    expect(screen.queryByTestId("approval-answer-button")).toBeNull();
+    expect(screen.getAllByTestId("approval-answer-text")).toHaveLength(2);
+    expect(screen.getByText("Open")).toBeTruthy();
+  });
+
+  it("confirms an answer with a note, then drops the row and refreshes the list and the sidebar count without a page reload", async () => {
+    requestActions.answerApprovalRequestAction.mockResolvedValue({ success: true, data: savedAnswer });
+    // The reload is slow: the row must already be gone before it returns.
+    let finishReload: (value: unknown) => void = () => {};
+    mockAuthFetch.mockReturnValue(new Promise((resolve) => { finishReload = resolve; }));
+    renderList([requestItem, proposalItem]);
+    expect(screen.getByTestId("pending-tab-approvals").textContent).toBe("Approvals2");
+
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    const dialog = screen.getByTestId("approval-answer-dialog");
+    expect(within(dialog).getByText("Merge now")).toBeTruthy();
+    expect(requestActions.answerApprovalRequestAction).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("Note (optional)"), { target: { value: "Go" } });
+    fireEvent.click(within(dialog).getByTestId("approval-dialog-confirm"));
+
+    await waitFor(() => expect(screen.getAllByTestId("pending-item")).toHaveLength(1));
+    expect(requestActions.answerApprovalRequestAction).toHaveBeenCalledWith("r1", "merge", "Go");
+    expect(screen.getByTestId("pending-item").getAttribute("data-type")).toBe("proposal_pending");
+    expect(screen.getByTestId("pending-tab-approvals").textContent).toBe("Approvals1");
+    expect(screen.queryByTestId("approval-answer-dialog")).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith("Answer sent to Marvin");
+    expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
+    expect(mockAuthFetch).toHaveBeenCalledWith("/api/pending");
+
+    await waitFor(() => finishReload(listReply([proposalItem])));
+    await waitFor(() => expect(screen.getAllByTestId("pending-item")).toHaveLength(1));
+  });
+
+  it("shows who answered first, with no error, then reloads the list and the count", async () => {
+    requestActions.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
+    requestActions.getApprovalRequestsAction.mockResolvedValue({
+      success: true,
+      data: [{
+        uuid: "r1", status: "answered", options: requestItem.request!.options, selectedOptionId: "hold", note: null,
+        answeredByName: "Ada Admin", answeredAt: "2026-11-28T11:00:00.000Z", withdrawnAt: null, createdByName: "Marvin",
+      }],
+    });
+    mockAuthFetch.mockResolvedValue(listReply([]));
+    renderList([requestItem]);
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+
+    const closed = await screen.findByTestId("approval-already-closed");
+    expect(requestActions.getApprovalRequestsAction).toHaveBeenCalledWith("task", "t9");
+    expect(closed.textContent).toContain("Hold until Monday");
+    expect(closed.textContent).toContain("Ada Admin");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+    // The row stays until the person has read the result.
+    expect(screen.getByTestId("pending-item")).toBeTruthy();
+    expect(mockAuthFetch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("approval-dialog-close"));
+    await waitFor(() => expect(screen.getByTestId("pending-empty")).toBeTruthy());
+    expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the row when the answer could not be saved", async () => {
+    requestActions.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "CONFLICT", error: "moved" });
+    renderList([requestItem]);
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[1]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+    expect((await screen.findByRole("alert")).textContent).toBe(en.approvalRequests.errors.conflict);
+    fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
+    expect(screen.getByTestId("pending-item")).toBeTruthy();
+    expect(mockAuthFetch).not.toHaveBeenCalled();
+    expect(pendingCount.refresh).not.toHaveBeenCalled();
+  });
+
+  it("does not overflow with a long question, five long answers and a long link", () => {
+    const long = "Q".repeat(300);
+    renderList([{
+      ...requestItem,
+      request: {
+        ...requestItem.request!,
+        question: long,
+        options: Array.from({ length: 5 }, (_, i) => ({ id: `o${i}`, label: `${i}${"A".repeat(39)}`, description: "D".repeat(500) })),
+        links: [{ label: "", url: `https://example.com/${"p".repeat(1_900)}` }],
+      },
+    }]);
+    const row = screen.getByTestId("pending-item");
+    // Each flex ancestor of the text may shrink, and every text part may break anywhere.
+    expect(row.querySelector("[data-slot='card-content']")?.className).toContain("min-w-0");
+    expect(within(row).getByTestId("approval-request-card").className).toContain("min-w-0");
+    expect(within(row).getByText(long).className).toContain("[overflow-wrap:anywhere]");
+    const buttons = within(row).getAllByTestId("approval-answer-button");
+    expect(buttons).toHaveLength(5);
+    for (const button of buttons) {
+      expect(button.className).toContain("whitespace-normal");
+      expect(button.className).toContain("max-w-full");
+      expect(button.querySelector("span")?.className).toContain("[overflow-wrap:anywhere]");
+    }
+    expect(within(row).getByText("D".repeat(500), { selector: "li:first-child > span" }).className).toContain("[overflow-wrap:anywhere]");
+    expect(within(row).getByRole("link", { name: /example\.com/ }).className).toContain("[overflow-wrap:anywhere]");
+  });
+  describe("when a live update drops a request whose confirmation is open", () => {
+    const tree = (items: PendingItem[]) => (
+      <NextIntlClientProvider locale="en" messages={en}>
+        <PendingList initialItems={items} />
+      </NextIntlClientProvider>
+    );
+    /** Opens the confirmation on the request, then delivers a live update whose list no longer has it. */
+    async function openThenLoseTheRequest() {
+      const view = render(tree([proposalItem, requestItem, taskItem]));
+      fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+      fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "half-typed" } });
+      mockAuthFetch.mockResolvedValue(listReply([proposalItem, taskItem]));
+      pendingCount.generation += 1;
+      view.rerender(tree([proposalItem, requestItem, taskItem]));
+      await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByTestId("pending-tab-all").textContent).toBe("All3"));
+      return view;
+    }
+    const types = () => screen.getAllByTestId("pending-item").map((row) => row.getAttribute("data-type"));
+
+    it("keeps the row in its place and the note in the confirmation", async () => {
+      await openThenLoseTheRequest();
+      expect(types()).toEqual(["proposal_pending", "approval_requested", "task_to_verify"]);
+      expect(screen.getByTestId("approval-answer-dialog")).toBeTruthy();
+      expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe("half-typed");
+    });
+
+    it("says who answered when the person confirms, and drops the row once they close it", async () => {
+      await openThenLoseTheRequest();
+      requestActions.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
+      requestActions.getApprovalRequestsAction.mockResolvedValue({
+        success: true,
+        data: [{
+          uuid: "r1", status: "answered", options: requestItem.request!.options, selectedOptionId: "hold", note: null,
+          answeredByName: "Ada Admin", answeredAt: "2026-11-28T11:00:00.000Z", withdrawnAt: null, createdByName: "Marvin",
+        }],
+      });
+      fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+      expect((await screen.findByTestId("approval-already-closed")).textContent).toContain("Ada Admin");
+      fireEvent.click(screen.getByTestId("approval-dialog-close"));
+      await waitFor(() => expect(types()).toEqual(["proposal_pending", "task_to_verify"]));
+      // One reload for the live update and one after closing: not a third for the kept row.
+      expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+      expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops the row when the person cancels instead", async () => {
+      await openThenLoseTheRequest();
+      fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
+      await waitFor(() => expect(types()).toEqual(["proposal_pending", "task_to_verify"]));
+      expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+      expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
+      expect(requestActions.answerApprovalRequestAction).not.toHaveBeenCalled();
+    });
+
+    it("does not keep a row whose confirmation was already cancelled, and reloads nothing extra", async () => {
+      const view = render(tree([requestItem, proposalItem]));
+      fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+      fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
+      expect(mockAuthFetch).not.toHaveBeenCalled();
+      mockAuthFetch.mockResolvedValue(listReply([proposalItem]));
+      pendingCount.generation += 1;
+      view.rerender(tree([requestItem, proposalItem]));
+      await waitFor(() => expect(types()).toEqual(["proposal_pending"]));
+      expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps showing a request that is still in the reloaded list", async () => {
+      const view = render(tree([requestItem]));
+      fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+      mockAuthFetch.mockResolvedValue(listReply([requestItem, proposalItem]));
+      pendingCount.generation += 1;
+      view.rerender(tree([requestItem]));
+      await waitFor(() => expect(types()).toEqual(["approval_requested", "proposal_pending"]));
+      fireEvent.click(within(screen.getByTestId("approval-answer-dialog")).getByText("Cancel"));
+      expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
 });

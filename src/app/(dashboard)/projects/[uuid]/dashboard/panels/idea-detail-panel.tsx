@@ -49,6 +49,7 @@ import type { ElaborationResponse } from "@/types/elaboration";
 import { canVerifyElaboration } from "@/lib/elaboration-verify";
 import { IdeaActionsMenu } from "./idea-actions-menu";
 import { ReferencesSection } from "@/components/references-section";
+import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { ActiveSessionIndicator } from "@/components/active-session-indicator";
 import { useAgentPresenceOptional } from "@/contexts/agent-presence-context";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
@@ -913,6 +914,8 @@ function IdeaDetailPanelContent({
                   {verified && <p role="status" className="mb-4 text-xs text-muted-foreground">{t("elaboration.verifiedQueuedHint")}</p>}
                   {verifyError && <p role="alert" className="mb-4 text-xs text-destructive">{verifyError}</p>}
                   {isContainer && <p className="mb-4 text-xs text-muted-foreground">{tLineage("containerHint")}</p>}
+                  {/* Above the tabs, so an open request shows whichever tab the panel opens on. */}
+                  <ApprovalRequestsSection targetType="idea" targetUuid={idea.uuid} className="mb-5" pastShown={0} />
                   {/* Overview Tab */}
                   {visitedTabs.has("overview") && (
                     <div style={{ display: activeTab === "overview" ? "block" : "none" }}>

@@ -1662,6 +1662,7 @@
       "mentioned": "You were mentioned",
       "agent_checkin": "Agent connected successfully",
       "report_created": "New report",
+      "approval_requested": "Decision requested",
       "pending_digest": "Daily pending digest"
     },
     "preferences": {
@@ -1688,6 +1689,8 @@
       "questionsAnswered": "Questions answered",
       "mentionEvents": "Mention Events",
       "mentioned": "Mentioned in comment or content",
+      "approvalEvents": "Approval Request Events",
+      "approvalRequested": "Decision requested",
       "digestEvents": "Daily Digest",
       "pendingDigest": "Daily digest of items waiting on you"
     }
@@ -1727,6 +1730,65 @@
       "technicalContext": "Technical Context",
       "userScenario": "User Scenario",
       "scope": "Scope"
+    }
+  },
+  "approvalRequests": {
+    "title": "Approval requests",
+    "openCount": "{count} open",
+    "status": {
+      "open": "Open",
+      "answered": "Answered",
+      "withdrawn": "Withdrawn",
+      "onHold": "On hold"
+    },
+    "for": "For {names}",
+    "askedBy": "Asked by {name} · {time}",
+    "onItem": "{targetType, select, idea {Idea:} proposal {Proposal:} task {Task:} other {Document:}}",
+    "unknownAgent": "Unknown agent",
+    "unknownPerson": "Unknown person",
+    "links": "Links",
+    "answers": "Answers",
+    "recommended": "Recommended",
+    "onlyThesePeople": "Only {names} or a workspace admin can answer.",
+    "onlyAdmin": "Only a workspace admin can answer.",
+    "onHoldClosed": "This {targetType, select, idea {idea} proposal {proposal} other {task}} is closed, so the request can't be answered. It can be answered again if the {targetType, select, idea {idea} proposal {proposal} other {task}} is reopened.",
+    "onHoldDeploy": "This task is a deployment, and deployments have their own approval. The request can't be answered.",
+    "answeredBy": "{name} · {time}",
+    "withdrawnBy": "{name} withdrew this request · {time}",
+    "note": "Note:",
+    "showEarlier": "{count, plural, one {Show # earlier request} other {Show # earlier requests}}",
+    "showFewer": "Show fewer",
+    "dialog": {
+      "title": "Confirm your answer",
+      "yourAnswer": "Your answer",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "Anything the agent should know about this answer",
+      "noteCount": "{count, number} / {max, number}",
+      "noteLimit": "A note can be at most {max, number} characters.",
+      "finalHint": "An answer is final. The agent that asked is told as soon as you confirm.",
+      "cancel": "Cancel",
+      "confirm": "Confirm answer",
+      "sending": "Sending…",
+      "close": "Close"
+    },
+    "toast": {
+      "answered": "Answer sent to {name}"
+    },
+    "alreadyClosed": {
+      "title": "This request is already closed",
+      "answered": "Someone answered this request before you. Your answer was not saved.",
+      "withdrawn": "This request was withdrawn before you answered. Your answer was not saved.",
+      "unknown": "This request was answered or withdrawn before you answered. Your answer was not saved."
+    },
+    "errors": {
+      "conflict": "This item was moved to another project while you were answering, so nothing was saved. Try again.",
+      "notFound": "This request no longer exists, or you can no longer open its item.",
+      "notAllowed": "Only the people this request is addressed to, or a workspace admin, can answer it.",
+      "targetClosed": "The item was closed, so this request can't be answered now. It can be answered again if the item is reopened.",
+      "deployNotAllowed": "This task is now a deployment, and deployments have their own approval. The request can't be answered.",
+      "unauthorized": "Your session has expired. Sign in again, then answer.",
+      "invalid": "The answer could not be saved. Check that the note is at most {max, number} characters, then try again.",
+      "failed": "The answer could not be saved. Try again."
     }
   },
   "questions": {

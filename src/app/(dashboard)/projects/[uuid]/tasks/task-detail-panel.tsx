@@ -48,6 +48,7 @@ import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } fro
 import { UnifiedComments } from "@/components/unified-comments";
 import { ReferencesSection } from "@/components/references-section";
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
+import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { OpenRoundSubmitTooltip } from "@/components/open-round-submit-tooltip";
 import { getTaskActivitiesAction } from "./[taskUuid]/activity-actions";
 import type { ActivityResponse } from "@/services/activity.service";
@@ -1107,6 +1108,10 @@ export function TaskDetailPanel({
                             ))}
                           </div>
                         </div>
+                      )}
+
+                      {task.uuid && (
+                        <ApprovalRequestsSection targetType="task" targetUuid={task.uuid} className="mt-5" />
                       )}
 
                       {task.uuid && (
