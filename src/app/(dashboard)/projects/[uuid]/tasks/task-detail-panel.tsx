@@ -237,11 +237,30 @@ function getActivityDotColor(action: string): string {
     case "task_completed":
     case "task_verified":
       return "bg-[#00796B]";
+    case "handed_off":
+      return "bg-[#1976D2]";
+    case "released":
     case "task_released":
       return "bg-[#E65100]";
     default:
       return "bg-muted-foreground";
   }
+}
+
+/** The stored value of a hand-off or a release with a reason. Older rows store nothing, or a JSON string. */
+function handoffValue(activity: ActivityResponse): { from: string | null; to: string | null; reason: string | null } {
+  let value: unknown = activity.value;
+  if (typeof value === "string") {
+    try { value = JSON.parse(value); } catch { value = null; }
+  }
+  const stored = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const text = (entry: unknown) => (typeof entry === "string" && entry.trim() ? entry.trim() : null);
+  return { from: text(stored.previousAssigneeName), to: text(stored.assigneeName), reason: text(stored.reason) };
+}
+
+/** The reason of a hand-off or release, shown under its Activity line. */
+function activityReason(activity: ActivityResponse): string | null {
+  return activity.action === "handed_off" || activity.action === "released" ? handoffValue(activity).reason : null;
 }
 
 // Format Activity message
@@ -267,8 +286,21 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
     case "task_completed":
     case "task_verified":
       return t("activity.taskCompleted", { actor: actorName });
-    case "task_released":
-      return t("activity.taskReleased", { actor: actorName });
+    case "handed_off": {
+      const { from, to } = handoffValue(activity);
+      if (!to) return `${actorName}: ${action}`;
+      return from
+        ? t("activity.taskHandedOff", { actor: actorName, from, to })
+        : t("activity.taskHandedOffTo", { actor: actorName, to });
+    }
+    // A release of an assigned task stores no previous owner.
+    case "released":
+    case "task_released": {
+      const { from } = handoffValue(activity);
+      return from
+        ? t("activity.taskReleasedFrom", { actor: actorName, from })
+        : t("activity.taskReleased", { actor: actorName });
+    }
     case "task_status_changed":
       return t("activity.taskStatusChanged", { actor: actorName });
     case "approval_requested":
@@ -1520,7 +1552,9 @@ export function TaskDetailPanel({
                       ) : activities.length === 0 ? (
                         <p className="text-sm text-[#9A9A9A] italic">{t("common.noActivity")}</p>
                       ) : (
-                        activities.map((activity) => (
+                        activities.map((activity) => {
+                          const reason = activityReason(activity);
+                          return (
                           <div key={activity.uuid} className="flex items-start gap-2.5">
                             <div className="flex h-5 w-5 items-center justify-center rounded-full bg-secondary">
                               <div className={`h-2 w-2 rounded-full ${getActivityDotColor(activity.action)}`} />
@@ -1529,10 +1563,16 @@ export function TaskDetailPanel({
                               <p className="text-xs text-foreground">
                                 {formatActivityMessage(activity, t)}
                               </p>
+                              {reason && (
+                                <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                                  {t("activity.taskHandoffReason", { reason })}
+                                </p>
+                              )}
                               <p className="text-[10px] text-[#9A9A9A]">{formatRelativeTime(activity.createdAt, t)}</p>
                             </div>
                           </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </div>

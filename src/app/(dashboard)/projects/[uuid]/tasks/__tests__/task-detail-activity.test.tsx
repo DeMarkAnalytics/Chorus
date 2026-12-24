@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+//
+// The task panel's Activity list: who handed the task from whom to whom, who released it, and the reason.
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../../../../../../messages/en.json";
+import ja from "../../../../../../../messages/ja.json";
+import ko from "../../../../../../../messages/ko.json";
+import zh from "../../../../../../../messages/zh.json";
+
+const mocks = vi.hoisted(() => ({ activities: vi.fn() }));
+
+vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({
+  getOpenQuestionTargetsAction: vi.fn(async () => ({ success: true, data: [] })),
+  getQuestionRoundsAction: vi.fn(async () => ({ success: true, data: { rounds: [], open: false, pendingRoundUuid: null, viewer: { type: "user", uuid: "u" } } })),
+}));
+vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityEvent: () => {}, useRealtimeEntityTypeEvent: () => {} }));
+vi.mock("../[taskUuid]/actions", () => ({
+  updateTaskStatusAction: vi.fn(), createTaskAction: vi.fn(), updateTaskFieldsAction: vi.fn(), deleteTaskAction: vi.fn(),
+  getTaskIdeaOptionsAction: vi.fn(async () => ({ success: true, data: [], hasMore: false })),
+}));
+vi.mock("../[taskUuid]/criteria-actions", () => ({
+  markCriteriaAction: vi.fn(), selfCheckCriteriaAction: vi.fn(), resetCriterionAction: vi.fn(),
+}));
+vi.mock("../[taskUuid]/activity-actions", () => ({ getTaskActivitiesAction: mocks.activities }));
+vi.mock("../[taskUuid]/source-actions", () => ({
+  getTaskSourceAction: vi.fn(async () => null), getTaskIdeaSourceAction: vi.fn(async () => null),
+}));
+vi.mock("../[taskUuid]/dependency-actions", () => ({
+  getTaskDependenciesAction: vi.fn().mockResolvedValue({ dependsOn: [], dependedBy: [] }),
+  addTaskDependencyAction: vi.fn(),
+  removeTaskDependencyAction: vi.fn(),
+  getProjectTasksForDependencyAction: vi.fn().mockResolvedValue({ tasks: [] }),
+}));
+vi.mock("../session-actions", () => ({ getTaskSessionsAction: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
+vi.mock("../assign-task-modal", () => ({ AssignTaskModal: () => null }));
+vi.mock("@/components/unified-comments", () => ({ UnifiedComments: () => null }));
+vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
+vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+
+import { TaskDetailPanel } from "../task-detail-panel";
+
+const task = {
+  uuid: "task-1", title: "Build it", description: null, status: "open", priority: "medium", storyPoints: null,
+  proposalUuid: null, ideaUuid: null, acceptanceCriteriaItems: [], assignee: null,
+};
+const row = (uuid: string, action: string, value: unknown = null) => ({
+  uuid, targetType: "task", targetUuid: "task-1", action, actorType: "user", actorName: "Billie", actorUuid: "user-1", value,
+  createdAt: new Date().toISOString(),
+});
+const REASON = "Homer reached its plan limit\nRiker is free";
+const previous = { previousAssigneeType: "agent", previousAssigneeUuid: "a-homer", previousAssigneeName: "Homer" };
+const handedOff = { from: "in_progress", to: "assigned", ...previous, assigneeType: "agent", assigneeUuid: "a-riker", agentUuid: "a-riker", assigneeName: "Riker", reason: REASON, commentUuid: "c-1" };
+
+function renderPanel(messages: typeof en, locale: string) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <TaskDetailPanel task={task} projectUuid="project-1" currentUserUuid="user-1" onClose={vi.fn()} urlTab="activity" />
+    </NextIntlClientProvider>,
+  );
+}
+const fill = (text: string, values: Record<string, string>) =>
+  Object.entries(values).reduce((line, [key, value]) => line.replace(`{${key}}`, value), text);
+
+beforeEach(() => {
+  window.localStorage.clear();
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  Element.prototype.scrollIntoView = () => {};
+});
+afterEach(cleanup);
+
+describe("hand-offs and releases in the Activity list", () => {
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("says who, from whom, to whom and why, in %s", async (locale, messages) => {
+    mocks.activities.mockResolvedValue({ activities: [
+      row("a-1", "handed_off", handedOff),
+      row("a-2", "released", { from: "in_progress", to: "open", ...previous, reason: "Nobody is free" }),
+    ] });
+    renderPanel(messages as typeof en, locale);
+
+    const texts = messages.activity;
+    expect(await screen.findByText(fill(texts.taskHandedOff, { actor: "Billie", from: "Homer", to: "Riker" }))).toBeTruthy();
+    expect(screen.getByText(fill(texts.taskReleasedFrom, { actor: "Billie", from: "Homer" }))).toBeTruthy();
+    // The reason keeps its line break.
+    const reason = screen.getByText((_content, node) => node?.textContent === fill(texts.taskHandoffReason, { reason: REASON }));
+    expect(reason.className).toContain("whitespace-pre-wrap");
+    expect(screen.getByText(fill(texts.taskHandoffReason, { reason: "Nobody is free" }))).toBeTruthy();
+  });
+
+  it("leaves out a previous owner the task no longer had", async () => {
+    const none = { previousAssigneeType: null, previousAssigneeUuid: null, previousAssigneeName: null };
+    mocks.activities.mockResolvedValue({ activities: [
+      row("a-1", "handed_off", { ...handedOff, ...none }),
+      row("a-2", "released", { from: "in_progress", to: "open", ...none, reason: "Nobody is free" }),
+    ] });
+    renderPanel(en, "en");
+
+    expect(await screen.findByText("Billie handed this task to Riker")).toBeTruthy();
+    expect(screen.getByText("Billie released this task")).toBeTruthy();
+    expect(screen.getByText("Reason: Nobody is free")).toBeTruthy();
+  });
+
+  it("shows the release of an assigned task as before, without a reason line", async () => {
+    mocks.activities.mockResolvedValue({ activities: [row("a-1", "released"), row("a-2", "task_released")] });
+    renderPanel(en, "en");
+
+    expect(await screen.findAllByText("Billie released this task")).toHaveLength(2);
+    expect(screen.queryByText(/Reason:/)).toBeNull();
+  });
+
+  it("reads a value that is stored as text", async () => {
+    mocks.activities.mockResolvedValue({ activities: [row("a-1", "handed_off", JSON.stringify(handedOff)), row("a-2", "handed_off", "not json")] });
+    renderPanel(en, "en");
+
+    expect(await screen.findByText("Billie handed this task from Homer to Riker")).toBeTruthy();
+    expect(screen.getByText("Billie: handed_off")).toBeTruthy();
+  });
+});

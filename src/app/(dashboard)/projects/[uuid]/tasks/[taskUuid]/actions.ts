@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
+import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
+import { agentLimitStates } from "@/services/plan-limit.service";
+import type { LimitState } from "@/lib/plan-limit-state";
+import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
 import { listIdeas } from "@/services/idea.service";
@@ -221,6 +225,120 @@ export async function releaseTaskAction(taskUuid: string) {
   } catch (error) {
     logger.error({ err: error }, "Failed to release task");
     return { success: false, error: "Failed to release task" };
+  }
+}
+
+/** An agent the dialog offers for a hand-off. The state is all a browser gets: no percentages, no reset times. */
+export interface HandoffAgent {
+  uuid: string;
+  name: string;
+  limitState: LimitState;
+}
+
+// The agents an in-progress task can be handed to: the caller's assignable agents without the current owner.
+// Only people who may hand the task off get the list, because it shows each agent's plan-limit state.
+export async function getHandoffAgentsAction(taskUuid: string): Promise<{ agents: HandoffAgent[] }> {
+  const auth = await getServerAuthContext();
+  if (!auth || auth.type !== "user") return { agents: [] };
+  if (await denyUnlessEntityAccess(auth, "task", taskUuid, "editor")) return { agents: [] };
+
+  try {
+    const task = await getTaskByUuid(auth.companyUuid, taskUuid);
+    if (!task) return { agents: [] };
+    const [agents, ownerAgentUuid] = await Promise.all([
+      getAssignableAgents(auth.companyUuid, "task:write", auth.actorUuid),
+      // A task pinned to one of an agent's instances is owned by that agent.
+      resolveAssigneeAgentUuid(auth.companyUuid, task.assigneeType, task.assigneeUuid),
+    ]);
+    const offered = agents.filter((agent) => agent.uuid !== ownerAgentUuid);
+    const states = await agentLimitStates(auth.companyUuid, offered.map((agent) => agent.uuid));
+    return { agents: offered.map(({ uuid, name }) => ({ uuid, name, limitState: states.get(uuid) ?? "ok" })) };
+  } catch (error) {
+    logger.error({ err: error }, "Failed to get hand-off agents");
+    return { agents: [] };
+  }
+}
+
+/** A refusal keeps its code, so the dialog can say why in the reader's language. */
+function handoffRefusal(error: unknown, fallback: string) {
+  if (error instanceof ApiError) return { success: false as const, error: error.message, code: error.code };
+  return { success: false as const, error: fallback };
+}
+
+// Hands an in-progress task to an agent. The folder is chosen as for an assignment: the project's fixed folder,
+// else the instance the caller picked, else none.
+export async function handoffTaskAction(
+  taskUuid: string,
+  agentUuid: string,
+  reason: string,
+  instanceUuid?: string | null,
+) {
+  const auth = await getServerAuthContext();
+  if (!auth || auth.type !== "user") {
+    return { success: false as const, error: "Unauthorized" };
+  }
+  if (!areIds(agentUuid) || !areOptionalIds(instanceUuid) || typeof reason !== "string") return INVALID_ARGS;
+  const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
+  if (denied) return denied;
+
+  try {
+    const task = await getTaskByUuid(auth.companyUuid, taskUuid);
+    if (!task) {
+      return { success: false as const, error: "Task not found", code: "NOT_FOUND" };
+    }
+
+    const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, taskUuid);
+    await handoffTask({
+      companyUuid: auth.companyUuid,
+      taskUuid,
+      agentUuid,
+      ...pin,
+      reason,
+      actor: { type: "user", uuid: auth.actorUuid },
+      auth,
+    });
+
+    revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
+    revalidatePath(`/projects/${task.projectUuid}/tasks`);
+
+    return { success: true as const };
+  } catch (error) {
+    if (!(error instanceof ApiError)) logger.error({ err: error }, "Failed to hand off task");
+    return handoffRefusal(error, "Failed to hand off task");
+  }
+}
+
+// Puts an in-progress task back to open with no owner. An assigned task is released by `releaseTaskAction`.
+export async function releaseInProgressTaskAction(taskUuid: string, reason: string) {
+  const auth = await getServerAuthContext();
+  if (!auth || auth.type !== "user") {
+    return { success: false as const, error: "Unauthorized" };
+  }
+  if (typeof reason !== "string") return INVALID_ARGS;
+  const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
+  if (denied) return denied;
+
+  try {
+    const task = await getTaskByUuid(auth.companyUuid, taskUuid);
+    if (!task) {
+      return { success: false as const, error: "Task not found", code: "NOT_FOUND" };
+    }
+
+    await releaseInProgressTask({
+      companyUuid: auth.companyUuid,
+      taskUuid,
+      reason,
+      actor: { type: "user", uuid: auth.actorUuid },
+      auth,
+    });
+
+    revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
+    revalidatePath(`/projects/${task.projectUuid}/tasks`);
+
+    return { success: true as const };
+  } catch (error) {
+    if (!(error instanceof ApiError)) logger.error({ err: error }, "Failed to release in-progress task");
+    return handoffRefusal(error, "Failed to release task");
   }
 }
 
