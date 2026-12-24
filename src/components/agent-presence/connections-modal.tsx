@@ -39,6 +39,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useAgentPresence } from "@/contexts/agent-presence-context";
+import { LinkWindowProvider } from "@/contexts/unsent-text-context";
 import { DaemonChat } from "./chat/daemon-chat";
 
 const MOBILE_QUERY = "(max-width: 639px)";
@@ -60,13 +61,15 @@ function useIsMobile() {
   return useSyncExternalStore(subscribeToMobileQuery, getMobileSnapshot, () => false);
 }
 
-function ChatFrame() {
+function ChatFrame({ onLeave }: { onLeave: () => void }) {
   return (
     <div
       data-slot="daemon-chat-sheet-body"
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
-      <DaemonChat />
+      <LinkWindowProvider onLeave={onLeave}>
+        <DaemonChat />
+      </LinkWindowProvider>
     </div>
   );
 }
@@ -179,7 +182,7 @@ export function AgentConnectionsModal() {
           >
             <div className="h-1 w-10 rounded-full bg-muted-foreground/25" />
           </div>
-          <ChatFrame />
+          <ChatFrame onLeave={() => setModalOpen(false)} />
         </SheetContent>
       </Sheet>
     );
@@ -203,7 +206,7 @@ export function AgentConnectionsModal() {
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("subtitle")}</DialogDescription>
         </VisuallyHidden.Root>
-        <ChatFrame />
+        <ChatFrame onLeave={() => setModalOpen(false)} />
       </DialogContent>
     </Dialog>
   );

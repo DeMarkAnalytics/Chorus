@@ -178,6 +178,20 @@ describe("AuthProvider session-death contract", () => {
   });
 });
 
+describe("AuthProvider public address", () => {
+  it.each(["https://chorus.example.test", undefined])("passes on the server's public origin (%s)", async (publicOrigin) => {
+    authFetch.mockResolvedValue({
+      status: 200,
+      json: async () => ({ success: true, data: { user: { uuid: "u1" }, company: { uuid: "c1", name: "Co" }, publicOrigin } }),
+    });
+    let seen: ReturnType<typeof useAuth> | undefined;
+    function Probe() { seen = useAuth(); return null; }
+    render(<AuthProvider><Probe /></AuthProvider>);
+    await waitFor(() => expect(seen?.user?.uuid).toBe("u1"));
+    expect(seen?.publicOrigin).toBe(publicOrigin);
+  });
+});
+
 describe("AuthProvider resume re-validation (iOS bfcache/visibility fix)", () => {
   it("primes + re-validates on a bfcache pageshow (persisted)", async () => {
     authFetch.mockResolvedValue({

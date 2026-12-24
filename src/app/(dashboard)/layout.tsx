@@ -31,6 +31,7 @@ import { AgentPresenceProvider } from "@/contexts/agent-presence-context";
 import { PixelActivityProvider } from "@/contexts/pixel-activity-context";
 import { PixelViewPreferenceProvider } from "@/contexts/pixel-view-preference-context";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { UnsentTextProvider } from "@/contexts/unsent-text-context";
 import { UserIdentityAvatar } from "@/components/user-identity-avatar";
 import { UserIdentityName } from "@/components/user-identity-name";
 import { DaemonPresenceEntry } from "@/components/daemon-presence-entry";
@@ -617,6 +618,8 @@ export default function DashboardLayout({
         rendered comment body). Without it, useAuth() throws and any agent mention
         in a comment crashes the comment area. */}
     <AuthProvider>
+    {/* Knows which comment and chat boxes hold unsent text, so Chorus links can ask before leaving. */}
+    <UnsentTextProvider>
     {/* ProjectQuickAccessProvider — single source of truth for the sidebar's
         pinned + recently-visited projects. Mounted ONCE here wrapping the whole
         shell (sidebar + main) so BOTH the persistent sidebar region AND the
@@ -706,6 +709,7 @@ export default function DashboardLayout({
     </PixelActivityProvider>
     </AgentPresenceProvider>
     </ProjectQuickAccessProvider>
+    </UnsentTextProvider>
     </AuthProvider>
     <Toaster position={isMobile ? "top-center" : "top-right"} closeButton={!isMobile} />
     </PendingCountProvider>
