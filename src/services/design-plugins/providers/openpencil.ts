@@ -176,7 +176,7 @@ function renderDocument(ctx: ProviderContext, id: string) {
 const state = globalThis as typeof globalThis & { chorusOpenPencilNames?: Map<string, Map<string, string>> };
 const frameNames = state.chorusOpenPencilNames ??= new Map();
 const maxNamedRevisions = 20;
-// Inside the 30-second deadline for linking, so a slow document still links under its fallback title.
+// Half of the 30-second deadline for linking, counted from its start, so a slow server still links under the fallback title.
 const nameTimeout = 15_000;
 const revisionKey = (baseUrl: string, id: string, revision: string) => JSON.stringify([baseUrl, id, revision]);
 
@@ -193,11 +193,10 @@ async function listFrames(ctx: ProviderContext, id: string, signal: AbortSignal,
 }
 
 // Only call after the document's summary was read with this caller's token: that is the access check for a stored name.
-async function frameName(ctx: ProviderContext, id: string, revision: string, node: string) {
+async function frameName(ctx: ProviderContext, id: string, revision: string, node: string, limit: AbortSignal) {
   let name = frameNames.get(revisionKey(config(ctx).baseUrl, id, revision))?.get(node);
   try {
-    const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(nameTimeout)]);
-    name ??= (await listFrames(ctx, id, signal, node)).names.get(node);
+    name ??= (await listFrames(ctx, id, AbortSignal.any([ctx.signal, limit]), node)).names.get(node);
   } catch {
     // The renderer client has logged why. A missing name must not stop the link.
   }
@@ -226,9 +225,10 @@ export function createOpenPencilProvider(): DesignProvider {
     async resolve(ctx, input) {
       const { baseUrl } = config(ctx);
       const { id, node } = parseAddress(input, baseUrl);
+      const nameLimit = AbortSignal.timeout(nameTimeout);
       const doc = await summary(ctx, id);
       if (node && !doc.currentRevisionId) throw new DesignProviderError("not_found", "This document has no saved version yet");
-      return asset(baseUrl, doc, node, node && doc.currentRevisionId ? await frameName(ctx, id, doc.currentRevisionId, node) : undefined);
+      return asset(baseUrl, doc, node, node && doc.currentRevisionId ? await frameName(ctx, id, doc.currentRevisionId, node, nameLimit) : undefined);
     },
     async createFile(ctx, name) {
       const { baseUrl, workspaceId } = config(ctx);

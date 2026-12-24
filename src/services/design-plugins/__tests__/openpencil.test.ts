@@ -311,6 +311,24 @@ describe("OpenPencil snapshots and frame lists", () => {
     }
   });
 
+  it("counts the time the document summary takes towards those 15 seconds", async () => {
+    const started: AbortController[] = [];
+    const limit = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      started.push(new AbortController());
+      return started.at(-1)!.signal;
+    });
+    // The summary answers after every limit that was already running has passed.
+    fetchMock.mockImplementationOnce(async () => {
+      for (const controller of started) controller.abort(new DOMException("late", "TimeoutError"));
+      return Response.json(savedSummary.body);
+    });
+    try {
+      expect((await provider.resolve(ctx, id + "/12:3")).title).toBe(name + " · 12:3");
+    } finally {
+      limit.mockRestore();
+    }
+  });
+
   it("does not use a stored name for a caller who can't read the document", async () => {
     await provider.listAssets!(ctx, file);
     answer({ status: 403, body: {} });
