@@ -767,6 +767,21 @@
     "dangerZone": "Danger zone",
     "deleteTitle": "Delete this project",
     "deleteDescription": "Permanently remove this project and all its data. This action cannot be undone.",
+    "design": {
+      "title": "Design",
+      "description": "For ideas that add or change a screen.",
+      "requireLabel": "Require a design for UI ideas",
+      "requireDescription": "A proposal for an idea that includes UI can't be submitted until its design frames are captured, or a person says no design is needed.",
+      "designer": "Designer",
+      "designerPlaceholder": "Choose a designer",
+      "designerHint": "Design tasks for this project's UI ideas go to this agent.",
+      "noCandidates": "No agent can be the designer yet. A designer needs write access to designs, tasks and documents.",
+      "noDesigner": "No designer is chosen, so design tasks can't be assigned.",
+      "noPlugin": "No design plugin is enabled for this workspace. A workspace admin can enable one first.",
+      "pluginLink": "Settings → Design plugins",
+      "pluginDisabledOnSave": "This wasn't saved: a design plugin is no longer enabled for this workspace.",
+      "designerNotEligible": "This wasn't saved: the chosen agent can no longer be the designer. Choose another one."
+    },
     "agentCwds": {
       "title": "Agent working directories",
       "description": "Fix a host and directory for each Agent in this project.",
@@ -1178,10 +1193,11 @@
     "E-DEP-CYCLE": "Task drafts form a dependency cycle: {cycle}",
     "W-IMPL": "No task is marked as implementation work. Confirm that implementation is covered by an existing task before submitting.",
     "I-KIND": "No task has a declared kind; implementation coverage cannot be checked. Set each task's kind to implementation, verification, docs, or other.",
-    "E-UI-MARK": "Idea \"{title}\" is not marked as including UI or not",
-    "E-DESIGN-MISSING": "This proposal includes UI but has no linked design frame",
-    "E-DESIGN-CAPTURE": "Design frame \"{title}\" has no captured image",
-    "I-DESIGN-WAIVED": "A person decided that this proposal needs no design"
+    "E-UI-MARK": "Idea \"{title}\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea.",
+    "E-DESIGN-MISSING": "{ideas, select, one {Idea \"{title}\" includes UI} many {Idea \"{title}\" and {more} more include UI} other {This proposal includes UI}}, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count.",
+    "E-DESIGN-CAPTURE": "Frame \"{title}\" has no captured image yet. Refresh it under Designs.",
+    "E-DESIGN-IDEA-DELETED": "An input idea was deleted, so nobody can tell whether it included UI. Link a frame, page or component under Designs, or choose \"No design needed\" while the proposal is a draft.",
+    "I-DESIGN-WAIVED": "{named, select, yes {{name}} other {A person}} said this proposal needs no design."
   },
   "documents": {
     "title": "Documents",
@@ -2123,6 +2139,21 @@
       "inProgress": "In Progress",
       "humanConductRequired": "Human Conduct Required",
       "done": "Done"
+    },
+    "includesUi": {
+      "label": "Includes UI",
+      "unset": "Not set",
+      "yes": "Yes",
+      "no": "No",
+      "description": "Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No.",
+      "setBy": {
+        "agent": "Set by an agent. You can change it.",
+        "person": "Set by a person. Agents can't change it."
+      },
+      "setByReadOnly": {
+        "agent": "Set by an agent.",
+        "person": "Set by a person."
+      }
     },
     "lineage": {
       "derivedCount": "{count} derived",
@@ -3213,6 +3244,19 @@
     "createFile": "Create new file",
     "noProviders": "No design provider is enabled yet. A workspace admin can enable one under Settings → Design plugins.",
     "providersFailed": "Could not load the design providers. Close this dialog and try again.",
+    "waiver": {
+      "title": "No design needed",
+      "dialogDescription": "This proposal can then be submitted without a captured design. Your name, the time and your reason are shown on the proposal.",
+      "reason": "Reason",
+      "reasonPlaceholder": "Why doesn't this proposal need a design?",
+      "required": "Required.",
+      "confirm": "Confirm",
+      "undo": "Undo",
+      "waived": "Marked as needing no design",
+      "undone": "This proposal needs a design again",
+      "stale": "This proposal changed after you opened it. The page now shows its current state.",
+      "unknownPerson": "Someone"
+    },
     "errors": {
       "generic": "The request failed. Try again.",
       "forbidden": "You do not have permission to do that.",

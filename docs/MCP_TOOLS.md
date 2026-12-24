@@ -1533,7 +1533,8 @@ logical agent without emitting a duplicate `assigned` Activity.
 | E5 | error | All input Ideas must have elaborationStatus = 'resolved' |
 | E-UI-MARK | error | Projects with `requireDesign` only: every input Idea must have `includesUi` set |
 | E-DESIGN-MISSING | error | Projects with `requireDesign` only: when an input Idea includes UI, the proposal needs a linked `frame`, `page` or `component` (a `file` link does not count) |
-| E-DESIGN-CAPTURE | error | Projects with `requireDesign` only: when an input Idea includes UI, each of those links needs at least one snapshot with an image |
+| E-DESIGN-CAPTURE | error | Projects with `requireDesign` only: when an input Idea includes UI or was deleted, each of those links needs at least one snapshot with an image |
+| E-DESIGN-IDEA-DELETED | error | Projects with `requireDesign` only: an input Idea was deleted, so nobody can tell whether it included UI, and the proposal has no linked `frame`, `page` or `component`. The message does not name the idea |
 | E-DEP-UNKNOWN | error | Every dependency UUID must reference a task draft in this proposal |
 | E-DEP-SELF | error | A task draft must not depend on itself |
 | E-DEP-CYCLE | error | Task draft dependencies must be acyclic; reports the cycle path |
@@ -1545,10 +1546,12 @@ logical agent without emitting a duplicate `assigned` Activity.
 | W-IMPL | warning | Some drafts declare a kind, but none is `implementation` |
 | I1 | info | Every task draft should have priority set |
 | I2 | info | Every task draft should have storyPoints set |
-| I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING and E-DESIGN-CAPTURE. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver` |
+| I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING, E-DESIGN-CAPTURE and E-DESIGN-IDEA-DELETED. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver`, and only on a draft whose project requires a design and whose input ideas include UI or were deleted; otherwise it answers 400. The reason is required and can have at most 2000 characters (422). The person must also be able to read every input idea that still exists, or it answers 404 "Idea not found"; undoing a waiver does not need that |
 | I-KIND | info | No task draft declares a kind, so implementation coverage cannot be checked |
 
-**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE).
+**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE, E-DESIGN-IDEA-DELETED). The design issues carry `params` for the translated text: E-DESIGN-MISSING has the first UI idea's title in `field` and the number of other UI ideas in `params.more`; I-DESIGN-WAIVED has the person's name in `params.name`.
+
+**Stored inputs**: validation and submission read the proposal's stored inputs, so both refuse with `Idea not found` or `Document not found` while the caller cannot see one of them. An input idea that was deleted does not refuse: it is left out, and in a project with `requireDesign` the design checks count it as an idea that includes UI (E-DESIGN-IDEA-DELETED while no frame is linked). A deleted input document still refuses.
 
 ### chorus_pm_submit_proposal
 
@@ -2224,7 +2227,7 @@ The agent's **owner** is recorded as the project creator and becomes its `admin`
 
 Therefore, after approval there is **no need** to manually call `chorus_create_tasks` or `chorus_pm_create_document` to create these resources, as doing so would produce duplicate data. `chorus_create_tasks` and `chorus_pm_create_document` are only for creating resources directly without going through the Proposal flow.
 
-**Design check**: In a project with `requireDesign`, approval is refused with `DESIGN_CHECK_FAILED` (MCP: `{ error: { code, message, issues } }`; REST: 409, with the issues in `details.issues`) while E-UI-MARK, E-DESIGN-MISSING or E-DESIGN-CAPTURE applies (see [chorus_pm_validate_proposal](#chorus_pm_validate_proposal)). The proposal stays pending and nothing is created. A caller who cannot see every input idea does not get E-UI-MARK, which names the idea; when no other issue remains, they get a not-found error.
+**Design check**: In a project with `requireDesign`, approval is refused with `DESIGN_CHECK_FAILED` (MCP: `{ error: { code, message, issues } }`; REST: 409, with the issues in `details.issues`) while E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE or E-DESIGN-IDEA-DELETED applies (see [chorus_pm_validate_proposal](#chorus_pm_validate_proposal)). The proposal stays pending and nothing is created. A caller who cannot see every input idea does not get E-UI-MARK, which names the idea, and gets E-DESIGN-MISSING without an idea title; when no other issue remains, they get a not-found error. A deleted input idea does not count as one the caller cannot see.
 
 **Input**:
 | Parameter | Type | Required | Description |

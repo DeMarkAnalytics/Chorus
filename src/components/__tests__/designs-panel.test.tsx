@@ -12,6 +12,7 @@ import zh from "../../../messages/zh.json";
 const { authFetch, toast } = vi.hoisted(() => ({ authFetch: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
 vi.mock("sonner", () => ({ toast }));
+import { PROPOSAL_DESIGN_CHANGED } from "../design-links/api";
 import { DesignsPanel } from "../design-links/designs-panel";
 
 const PROPOSAL = "p-1";
@@ -274,6 +275,34 @@ describe("DesignsPanel", () => {
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Snapshot refreshed"));
       expect(writes()).toContainEqual(["POST", "/api/design/links/l1/snapshot", undefined]);
       await waitFor(() => expect(authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?"))).toHaveLength(2));
+    });
+
+    it("tells the proposal's checklist after a change to its links or snapshots, and says nothing for a document", async () => {
+      const changed = vi.fn<(event: Event) => void>();
+      window.addEventListener(PROPOSAL_DESIGN_CHANGED, changed);
+      try {
+        const user = setup({ links: [link()], providers: [provider()] });
+        mount();
+        await user.click(await screen.findByRole("button", { name: "Refresh" }));
+        await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+        await user.click(screen.getByRole("button", { name: "Unlink" }));
+        await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+        await waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+
+        cleanup();
+        changed.mockClear();
+        render(
+          <NextIntlClientProvider locale="en" messages={en}>
+            <DesignsPanel documentUuid="d-1" canWrite />
+          </NextIntlClientProvider>,
+        );
+        await user.click(await screen.findByRole("button", { name: "Refresh" }));
+        await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?documentUuid=d-1"))).toHaveLength(2));
+        expect(changed).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener(PROPOSAL_DESIGN_CHANGED, changed);
+      }
     });
 
     it("unlinks only after a confirming click", async () => {

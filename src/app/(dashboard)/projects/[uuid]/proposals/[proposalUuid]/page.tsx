@@ -37,6 +37,8 @@ import { ProposalValidationChecklist } from "./proposal-validation-checklist";
 import { DiscussionDrawer } from "./discussion-drawer";
 import { ReferencesSection } from "@/components/references-section";
 import { DesignsPanel } from "@/components/design-links/designs-panel";
+import { DesignWaiverNotice, NoDesignNeeded } from "@/components/design-links/design-waiver";
+import { designWaiverControls } from "@/services/design-plugins/design-gate.service";
 import { canWriteDesign } from "@/services/design-plugins/permissions";
 import { listReferences } from "@/services/reference-artifact.service";
 import { batchCommentCounts } from "@/services/comment.service";
@@ -84,7 +86,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
   const t = await getTranslations();
 
   // Access gate: unauthenticated → /login, no project access → 404
-  const { auth, accessLevel } = await requireProjectPageAccess(projectUuid);
+  const { auth, project, accessLevel } = await requireProjectPageAccess(projectUuid);
   const canEdit = accessLevel !== "viewer";
   // The proposal must belong to this project and be visible to the caller
   await requireEntityInProject(auth, "proposal", proposalUuid, projectUuid);
@@ -117,6 +119,9 @@ export default async function ProposalDetailPage({ params }: PageProps) {
         (idea) => idea.project?.uuid,
       )
     : [];
+
+  // "No design needed" and Undo on the Designs card. Agents never get them.
+  const { canWaive: canWaiveDesign, canUndo: canUndoWaiver } = await designWaiverControls(auth, canEdit, project, proposal);
 
   // Fetch materialized entities for revoke dialog (approved only)
   const materializedEntities = proposal.status === "approved"
@@ -358,8 +363,12 @@ export default async function ProposalDetailPage({ params }: PageProps) {
                 </CardTitle>
               </div>
             </CardHeader>
-            <CardContent className="px-5 py-4">
+            <CardContent className="space-y-4 px-5 py-4">
+              {proposal.designWaiver && (
+                <DesignWaiverNotice proposalUuid={proposal.uuid} waiver={proposal.designWaiver} canUndo={canUndoWaiver} />
+              )}
               <DesignsPanel proposalUuid={proposal.uuid} canWrite={canWriteDesign(auth, canEdit)} />
+              {canWaiveDesign && <NoDesignNeeded proposalUuid={proposal.uuid} />}
             </CardContent>
           </Card>
 

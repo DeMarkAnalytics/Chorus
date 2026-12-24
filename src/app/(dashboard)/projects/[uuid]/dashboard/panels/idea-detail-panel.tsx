@@ -30,6 +30,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { ElaborationView } from "./elaboration-view";
 import { ProposalView, type ProposalData } from "./proposal-view";
 import { OverviewTimeline } from "./overview-timeline";
+import { IncludesUiCard } from "./includes-ui-card";
 import { ReportsList } from "./reports-list";
 import { TaskListView } from "./task-list-view";
 import { ActivityCommentsView } from "./activity-comments-view";
@@ -212,6 +213,9 @@ function IdeaDetailPanelContent({
   const [idea, setIdea] = useState<IdeaWithDerivedStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The idea's project requires a design for UI ideas; drives the "Includes UI" card.
+  const [requireDesign, setRequireDesign] = useState(false);
+  const [isSavingUiMark, setIsSavingUiMark] = useState(false);
 
   // Top-level data: proposals and tasks
   const [proposals, setProposals] = useState<ProposalData[]>([]);
@@ -334,6 +338,7 @@ function IdeaDetailPanelContent({
       const result = await getIdeaAction(ideaUuid);
       if (result.success) {
         setIdea(result.data);
+        setRequireDesign(result.requireDesign);
         setError(null);
       } else {
         setError(tTracker(result.error === "Not found" ? "panel.notFound" : "panel.loadFailed"));
@@ -631,9 +636,8 @@ function IdeaDetailPanelContent({
     startVerifyPinThenWake({ ideaUuid: idea.uuid, wake: runVerifyWake });
   };
 
-  // Toggle the container flag. Freely reversible; sends only the new
-  // isContainer value, so a title or text that changed since this panel
-  // loaded stays as it is. Optimistic-then-refetch so the UI flips instantly.
+  // Toggle the container flag. Freely reversible. Only the flag is sent, so the
+  // save logs no title or content edit. Optimistic-then-refetch so the UI flips instantly.
   const handleToggleContainer = async (next: boolean) => {
     if (!idea) return;
     setIsTogglingContainer(true);
@@ -651,6 +655,23 @@ function IdeaDetailPanelContent({
       // Revert optimistic flip on failure and surface the error.
       setIdea({ ...idea, isContainer: !next });
       toast.error(result.error || t("ideas.updateFailed"));
+    }
+  };
+
+  // Set or clear the UI mark. Optimistic like the theme toggle; "Not set" (null) also clears who set it.
+  // Only the mark is sent, so the save logs no title or content edit and cannot overwrite someone else's.
+  const handleUiMarkChange = async (next: boolean | null) => {
+    if (!idea) return;
+    setIsSavingUiMark(true);
+    setIdea({ ...idea, includesUi: next, includesUiSetByType: next === null ? null : "user" });
+    // A request that never got an answer reverts like a refusal.
+    const result = await updateIdeaAction({ ideaUuid: idea.uuid, projectUuid, includesUi: next }).catch(() => null);
+    setIsSavingUiMark(false);
+    if (result?.success) {
+      await fetchIdea();
+    } else {
+      setIdea(idea);
+      toast.error(result?.error || t("ideas.updateFailed"));
     }
   };
 
@@ -919,6 +940,15 @@ function IdeaDetailPanelContent({
                           aria-label={tLineage("makeContainer")}
                         />
                       </div>
+                      {requireDesign && !isContainer && (
+                        <IncludesUiCard
+                          includesUi={idea.includesUi}
+                          setByType={idea.includesUiSetByType}
+                          canEdit={canEdit}
+                          saving={isSavingUiMark}
+                          onChange={handleUiMarkChange}
+                        />
+                      )}
                       <OverviewTimeline
                         idea={idea}
                         proposals={proposals}

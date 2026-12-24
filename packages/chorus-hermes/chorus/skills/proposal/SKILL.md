@@ -211,7 +211,7 @@ chorus_pm_remove_task_draft({
 
 ### Proposals for UI ideas (projects that require a design)
 
-This applies when `chorus_get_project` returns `requireDesign: true` and an input idea has `includesUi: true`. **When `requireDesign` is false, skip this section.** The earlier steps (mark the idea, wait for a direction, create the draft proposal and the design task) are in the idea skill.
+This applies when `chorus_get_project` returns `requireDesign: true` and an input idea has `includesUi: true` or was deleted. **When `requireDesign` is false, skip this section.** The earlier steps (mark the idea, wait for a direction, create the draft proposal and the design task) are in the idea skill.
 
 1. **Reuse the draft proposal** that holds the design task. Add the PRD, the tech design and the task drafts to it (Steps 2 to 4). Never create a second proposal for the idea.
 2. **Wait for the designer.** Write the documents while the designer works, but do not submit until the designer has submitted the design task (`to_verify`).
@@ -230,6 +230,7 @@ This applies when `chorus_get_project` returns `requireDesign: true` and an inpu
    - `E-UI-MARK`: an input idea has no mark. Set `includesUi` on the idea.
    - `E-DESIGN-MISSING`: no frame is linked to the proposal. A link to a whole file does not count.
    - `E-DESIGN-CAPTURE`: a linked frame has no captured image. Ask the designer to take a snapshot of it.
+   - `E-DESIGN-IDEA-DELETED`: an input idea was deleted, so nobody can tell whether it included UI. Link a frame and have it captured, or ask a person to waive the design.
    - `I-DESIGN-WAIVED`: a person decided that this proposal needs no design. `chorus_get_proposal` returns it as `designWaiver`.
 
    The same check runs again when the proposal is approved.

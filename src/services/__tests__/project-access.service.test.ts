@@ -474,16 +474,33 @@ describe("privateProjectMemberUuids", () => {
 });
 
 describe("requireProposalInputsAccess", () => {
-  it("passes when every stored input is visible, 404s on a hidden or missing one", async () => {
+  it("passes when every stored input is visible, 404s on a hidden one", async () => {
     db.entities.proposal = [
       { uuid: "pr-ok", companyUuid: C, projectUuid: "pub", inputType: "idea", inputUuids: ["i-priv"] } as never,
-      { uuid: "pr-gone", companyUuid: C, projectUuid: "pub", inputType: "idea", inputUuids: ["i-nope"] } as never,
     ];
     await expect(requireProposalInputsAccess(user("u-viewer"), "pr-ok")).resolves.toBeUndefined();
     const hidden = await requireProposalInputsAccess(user("u-nobody"), "pr-ok").catch((e) => e);
     expect(hidden).toBeInstanceOf(ProjectNotFoundError);
     expect(hidden.message).toBe("Idea not found");
-    await expect(requireProposalInputsAccess(user("u-admin"), "pr-gone")).rejects.toBeInstanceOf(ProjectNotFoundError);
+  });
+
+  it("skips an input idea that no longer exists, but not a hidden idea beside it or a missing document", async () => {
+    db.entities.proposal = [
+      { uuid: "pr-gone", companyUuid: C, projectUuid: "pub", inputType: "idea", inputUuids: ["i-nope"] } as never,
+      { uuid: "pr-both", companyUuid: C, projectUuid: "pub", inputType: "idea", inputUuids: ["i-nope", "i-priv"] } as never,
+      { uuid: "pr-doc", companyUuid: C, projectUuid: "pub", inputType: "document", inputUuids: ["d-nope"] } as never,
+      { uuid: "pr-odd", companyUuid: C, projectUuid: "pub", inputType: "manual", inputUuids: ["i-nope"] } as never,
+    ];
+    await expect(requireProposalInputsAccess(user("u-nobody"), "pr-gone")).resolves.toBeUndefined();
+    await expect(requireProposalInputsAccess(user("u-viewer"), "pr-both")).resolves.toBeUndefined();
+    const hidden = await requireProposalInputsAccess(user("u-nobody"), "pr-both").catch((e) => e);
+    expect(hidden).toBeInstanceOf(ProjectNotFoundError);
+    expect(hidden.message).toBe("Idea not found");
+    const document = await requireProposalInputsAccess(user("u-admin"), "pr-doc").catch((e) => e);
+    expect(document).toBeInstanceOf(ProjectNotFoundError);
+    expect(document.message).toBe("Document not found");
+    // Only a stored "idea" input is skipped; any other type keeps refusing what it cannot find.
+    await expect(requireProposalInputsAccess(user("u-admin"), "pr-odd")).rejects.toBeInstanceOf(ProjectNotFoundError);
   });
 
   it("404s a proposal outside the company", async () => {

@@ -37,7 +37,8 @@ beforeEach(() => {
     const data = url.endsWith("/candidates") ? [] : url === "/api/agent-teams" ? [{ uuid: "template-one", name: "Personal team", members: [{ role: "lead", agentUuid: "agent-one" }] }] : { team: init?.method === "PUT" ? { ...team, ...JSON.parse(init.body as string) } : team };
     return new Response(JSON.stringify({ success: true, data }));
   });
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, data: { visibility: "private", accessLevel: "viewer", doneVisibleDays: 7 } }))));
+  // One body serves the project and its design settings; a Response can be read once, so each request gets its own.
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response(JSON.stringify({ success: true, data: { visibility: "private", accessLevel: "viewer", doneVisibleDays: 7, requireDesign: false, designerAgent: null, designerCandidates: [], designPluginEnabled: false } }))));
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
   Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
