@@ -99,12 +99,9 @@ function ProposalCard({
   const typeTagKey = getTypeTagKey(proposal);
 
   return (
-    <Link
-      href={`/projects/${projectUuid}/proposals/${proposal.uuid}`}
-      className="block"
-    >
+    <div className="block">
       <PresenceIndicator entityType="proposal" entityUuid={proposal.uuid}>
-      <Card className="cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm">
+      <Card className="relative cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm">
         {/* Row 1: Status badge + Type tag */}
         <div className="mb-2 flex items-start justify-between">
           <Badge
@@ -125,12 +122,15 @@ function ProposalCard({
 
         {/* Title */}
         <h4 className="mb-1 font-medium text-foreground">
-          {proposal.title}
+          {/* Covers the card. The card cannot be a link itself: its description can hold links. */}
+          <Link href={`/projects/${projectUuid}/proposals/${proposal.uuid}`} className="after:absolute after:inset-0">
+            {proposal.title}
+          </Link>
         </h4>
 
         {/* Description */}
         {proposal.description && (
-          <div className="prose prose-sm max-w-none mb-2 line-clamp-2 text-sm text-muted-foreground">
+          <div className="prose prose-sm max-w-none mb-2 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-[1] [&_button]:relative [&_button]:z-[1]">
             <MarkdownContent>{proposal.description}</MarkdownContent>
           </div>
         )}
@@ -151,7 +151,7 @@ function ProposalCard({
         </div>
       </Card>
       </PresenceIndicator>
-    </Link>
+    </div>
   );
 }
 

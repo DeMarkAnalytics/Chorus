@@ -38,6 +38,8 @@ interface CompanyInfo {
 interface AuthContextState {
   user: UserInfo | null;
   company: CompanyInfo | null;
+  /** The server's configured public origin, when it has a valid one. */
+  publicOrigin?: string;
   loading: boolean;
   canViewAgentDashboard: boolean | null;
   error: string | null;
@@ -55,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [company, setCompany] = useState<CompanyInfo | null>(null);
+  const [publicOrigin, setPublicOrigin] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [canViewAgentDashboard, setCanViewAgentDashboard] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           };
         });
         setCompany(data.data.company);
+        setPublicOrigin(data.data.publicOrigin);
         setCanViewAgentDashboard(response.headers?.get(AGENT_DASHBOARD_ACCESS_HEADER) === "true");
         return true;
       }
@@ -232,6 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         company,
+        publicOrigin,
         loading,
         canViewAgentDashboard,
         error,

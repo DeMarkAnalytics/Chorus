@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { ProjectTeamMember } from "@/types/project-agent-team";
 import { AgentSelect } from "@/components/agent-select";
+import { ChorusLink } from "@/components/chorus-link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { LinkWindowProvider } from "@/contexts/unsent-text-context";
 import { teamErrorKey, teamRequest } from "./team-request";
 
 interface HandoffPreview {
@@ -17,10 +18,12 @@ interface HandoffPreview {
   expiresAt: string;
 }
 
-export function TeamHandoffDialog({ projectUuid, leads, onClose, onSuccess }: {
+export function TeamHandoffDialog({ projectUuid, leads, onClose, onLeave, onSuccess }: {
   projectUuid: string;
   leads: ProjectTeamMember[];
   onClose: () => void;
+  /** A link in the dialog opens a page: close the dialog and whatever it sits on. */
+  onLeave: () => void;
   onSuccess: () => void;
 }) {
   const t = useTranslations("projectTeam");
@@ -64,10 +67,10 @@ export function TeamHandoffDialog({ projectUuid, leads, onClose, onSuccess }: {
       {preview && <div className="space-y-3 border-t border-border pt-3" role="region" aria-label={t("preview")}>
         <p className="text-sm font-medium">{t("previewCount", { count: preview.count })}</p>
         <p className="text-xs text-muted-foreground">{t("expires", { time: new Date(preview.expiresAt).toLocaleTimeString() })}</p>
-        <ul className="max-h-48 space-y-2 overflow-y-auto text-sm">{preview.candidates.map((idea) => <li key={idea.uuid}>
-          <Link className="underline" href={`/projects/${projectUuid}/dashboard/${idea.uuid}`} target="_blank" rel="noreferrer">{idea.title}</Link>
+        <LinkWindowProvider onLeave={onLeave}><ul className="max-h-48 space-y-2 overflow-y-auto text-sm">{preview.candidates.map((idea) => <li key={idea.uuid}>
+          <ChorusLink className="underline" href={`/projects/${projectUuid}/dashboard/${idea.uuid}`}>{idea.title}</ChorusLink>
           <span className="block break-all font-mono text-xs text-muted-foreground">{idea.uuid}</span>
-        </li>)}</ul>
+        </li>)}</ul></LinkWindowProvider>
       </div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <DialogFooter className="flex-wrap gap-2">

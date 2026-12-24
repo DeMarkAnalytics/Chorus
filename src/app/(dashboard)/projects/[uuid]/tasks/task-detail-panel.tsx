@@ -57,6 +57,7 @@ import {
   type ProposalSource,
   type IdeaSource,
 } from "./[taskUuid]/source-actions";
+import { ChorusLink } from "@/components/chorus-link";
 import { MarkdownContent } from "@/components/markdown-content";
 import { ContentWithMentions } from "@/components/mention-renderer";
 import {
@@ -1155,7 +1156,7 @@ export function TaskDetailPanel({
                           <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
                             {t("tasks.ideaLink.sourceLabel")}
                           </label>
-                          <a
+                          <ChorusLink
                             href={`/projects/${projectUuid}/dashboard?panel=${ideaSource.uuid}`}
                             className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-[#F0EDE5] dark:hover:bg-[#26241f] transition-colors"
                           >
@@ -1163,7 +1164,7 @@ export function TaskDetailPanel({
                               <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
                               <span className="truncate text-xs text-foreground">{ideaSource.title}</span>
                             </div>
-                          </a>
+                          </ChorusLink>
                         </div>
                       )}
 
@@ -1173,7 +1174,7 @@ export function TaskDetailPanel({
                           <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
                             {t("common.source")}
                           </label>
-                          <a
+                          <ChorusLink
                             href={`/projects/${projectUuid}/proposals/${source.uuid}`}
                             className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-[#F0EDE5] dark:hover:bg-[#26241f] transition-colors"
                           >
@@ -1181,7 +1182,7 @@ export function TaskDetailPanel({
                               <FileText className="h-3.5 w-3.5 text-primary" />
                               <span className="text-xs text-foreground">{source.title}</span>
                             </div>
-                          </a>
+                          </ChorusLink>
                         </div>
                       )}
 

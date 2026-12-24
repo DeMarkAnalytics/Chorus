@@ -9,18 +9,22 @@ import {
   type BlockProps, type Components, type UrlTransform,
 } from "streamdown";
 
+import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { FrontmatterCard } from "@/components/frontmatter-card";
 import { ReferenceCitation } from "@/components/reference-citation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createCitationStore, type CitationStore } from "@/lib/reference-citation-store";
 import { referenceUuid } from "@/lib/reference-citations";
 import { splitFrontmatter } from "@/lib/frontmatter";
+import { cn } from "@/lib/utils";
 import {
   streamdownPluginsFor,
   streamdownControls,
 } from "@/lib/streamdown-plugins";
 
 const CitationContext = createContext<CitationStore | null>(null);
+// True when the caller draws links itself (`components.a`).
+const CustomLinkContext = createContext(false);
 const citationUrlTransform: UrlTransform = (url, key, node) => {
   // Streamdown's transform is currently an identity function: its sanitizer
   // handles safety. Explicitly reject invalid refs after extending that schema.
@@ -30,8 +34,12 @@ const citationUrlTransform: UrlTransform = (url, key, node) => {
   return defaultUrlTransform(url, key, node);
 };
 
+// Inline links and bare addresses.
+const LINKS = /(?:\[[^[\]]*)?\]\([^)]*\)|https?:\/\/[^\s<>)\]]+/gi;
+
 function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
   const store = useContext(CitationContext)!;
+  const customLink = useContext(CustomLinkContext);
   // Block receives Streamdown's merged components, including its private default
   // anchor. Delegating preserves link safety, styles and caller overrides.
   const mergedComponents = useMemo(() => {
@@ -40,9 +48,21 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
       // eslint-disable-next-line no-console -- surface upstream contract drift during development
       console.warn("Streamdown default anchor is unavailable; ordinary links will render as text.");
     }
-    function CitationLink(props: ComponentProps<"a">) {
+    function CitationLink(props: ComponentProps<"a"> & { node?: unknown }) {
       const uuid = referenceUuid(props.href);
-      return uuid ? (
+      // Footnote ids and labels are in the rest, and jump links need them.
+      const { node, ...linkProps } = props;
+      void node;
+      const chorusHref = useChorusHref(props.href);
+      return chorusHref !== null && !customLink ? (
+        // Same look as Streamdown's own link.
+        <ChorusLink
+          {...linkProps}
+          href={chorusHref}
+          data-streamdown="link"
+          className={cn("wrap-anywhere font-medium text-primary underline", props.className)}
+        />
+      ) : uuid ? (
         <ReferenceCitation uuid={uuid} store={store}>
           {props.children}
         </ReferenceCitation>
@@ -51,7 +71,7 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
       ) : <NormalLink {...props} />;
     }
     return { ...components, a: CitationLink } as Components;
-  }, [components, store]);
+  }, [components, customLink, store]);
   // Extend the already-resolved sanitizer, after Streamdown adds custom tags.
   const plugins = useMemo(() => {
     let patched = false;
@@ -71,13 +91,10 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
     }
     return plugins;
   }, [rehypePlugins]);
-  // Block compares content, but its default paragraph/list children compare
-  // only source positions. Equal-length UUID/label edits otherwise stay stale
-  // (covered by the real-renderer UUID replacement test). Invalidate citation
-  // blocks only when their links change, leaving surrounding prose updates
-  // and unrelated code/Mermaid blocks mounted.
-  const citationKey = props.content.match(/\[[^\]]*\]\(ref:[^)]*\)/gi)?.join("|");
-  return <Block key={citationKey} {...props} components={mergedComponents} rehypePlugins={plugins} />;
+  // Streamdown's paragraphs compare source positions, not text, so a link changed to one of the
+  // same length would stay stale. A new key redraws only the blocks whose links changed.
+  const linkKey = /^\s*(?:```|~~~)/.test(props.content) ? undefined : props.content.match(LINKS)?.join("|");
+  return <Block key={linkKey} {...props} components={mergedComponents} rehypePlugins={plugins} />;
 }
 
 // Custom-tag passthrough for Streamdown. The comment mention path
@@ -152,6 +169,7 @@ export function MarkdownContent({
   // Caller components and mention tag configuration still reach Streamdown.
   return (
     <CitationContext.Provider value={citations}>
+      <CustomLinkContext.Provider value={!!components?.a}>
       <TooltipProvider>
         {entries && <FrontmatterCard entries={entries} />}
         <Streamdown
@@ -168,6 +186,7 @@ export function MarkdownContent({
           {body}
         </Streamdown>
       </TooltipProvider>
+      </CustomLinkContext.Provider>
     </CitationContext.Provider>
   );
 }

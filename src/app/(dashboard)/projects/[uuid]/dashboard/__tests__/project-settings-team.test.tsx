@@ -6,10 +6,12 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../../../../../messages/en.json";
 import { ProjectAccessProvider, type ProjectAccessLevel } from "@/contexts/project-access-context";
+import { linkPush } from "@/__test-utils__/next-link";
 import { ProjectSettingsModal } from "../project-settings-modal";
 
 const { authFetch, query, toastSuccess } = vi.hoisted(() => ({ authFetch: vi.fn(), query: { value: "settings=team" }, toastSuccess: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(query.value) }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("../../actions", () => ({ updateProjectAction: vi.fn(), deleteProjectAction: vi.fn() }));
@@ -53,6 +55,28 @@ async function dirtyTeam(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("Project Settings Team integration", () => {
+  it("closes the hand-off dialog and the settings window when a listed idea is opened", async () => {
+    const user = userEvent.setup();
+    const answer = authFetch.getMockImplementation()!;
+    authFetch.mockImplementation(async (url: string, init?: RequestInit) => url.endsWith("/handoff")
+      ? new Response(JSON.stringify({ success: true, data: { candidates: [{ uuid: "idea-one", title: "Open idea" }], count: 1, confirmationToken: "t", expiresAt: "2099-01-01T00:00:00Z" } }))
+      : answer(url, init));
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Hand off…" }));
+    await user.click(screen.getByRole("combobox", { name: "Choose a lead explicitly…" }));
+    await user.click(await screen.findByRole("option", { name: /Alice/ }));
+    await user.click(screen.getByRole("button", { name: "Preview handoff" }));
+    const link = await screen.findByRole("link", { name: "Open idea" });
+    expect(link).not.toHaveAttribute("target");
+    await user.keyboard("{Control>}");
+    await user.click(link);
+    await user.keyboard("{/Control}");
+    expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(2);
+    await user.click(link);
+    expect(linkPush).toHaveBeenCalledExactlyOnceWith("/projects/project-one/dashboard/idea-one");
+    await waitFor(() => expect(screen.queryAllByRole("dialog", { hidden: true })).toHaveLength(0));
+  });
+
   it("opens the team deep link with three tabs and loads data only upon activation", async () => {
     query.value = "settings=agent-cwds";
     const user = userEvent.setup();
