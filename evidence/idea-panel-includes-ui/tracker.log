@@ -1,0 +1,4 @@
+light: same markup = true | same styles = true
+  tracker box: {"x":985,"y":299.625,"width":431,"height":103.75} proposal box: {"x":985,"y":113,"width":431,"height":103.75} {"backgroundColor":"rgb(250, 248, 245)","borderTopColor":"rgb(239, 235, 227)","borderRadius":"8px","paddingTop":"12px","paddingLeft":"14px","fontSize":"16px"}
+dark: same markup = true | same styles = true
+  tracker box: {"x":985,"y":299.625,"width":431,"height":103.75} proposal box: {"x":985,"y":113,"width":431,"height":103.75} {"backgroundColor":"rgb(33, 30, 28)","borderTopColor":"rgb(42, 42, 46)","borderRadius":"8px","paddingTop":"12px","paddingLeft":"14px","fontSize":"16px"}

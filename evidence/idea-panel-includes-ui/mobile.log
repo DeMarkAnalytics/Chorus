@@ -1,0 +1,10 @@
+light mobile card box: {"x":25,"y":169,"width":341,"height":103.75} | page scrolls sideways: false
+group fits card: {"x":202.109375,"y":182,"width":148.890625,"height":34}
+stored: {"includesUi":true,"includesUiSetByType":"user","title":"Export wizard for monthly reports"}
+320 card box: {"x":25,"y":179,"width":271,"height":152.5} group: {"x":132.109375,"y":194.5,"width":148.890625,"height":34}
+console errors: []
+dark mobile card box: {"x":25,"y":169,"width":341,"height":103.75} | page scrolls sideways: false
+group fits card: {"x":202.109375,"y":182,"width":148.890625,"height":34}
+stored: {"includesUi":true,"includesUiSetByType":"user","title":"Export wizard for monthly reports"}
+320 card box: {"x":25,"y":179,"width":271,"height":152.5} group: {"x":132.109375,"y":194.5,"width":148.890625,"height":34}
+console errors: []

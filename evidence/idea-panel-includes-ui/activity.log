@@ -1,0 +1,42 @@
+
+6-activity-light-en: dark=false lang=en
+   {"sentence":["admin","requires a design again for","Proposal"],"detail":null,"actionColor":"rgb(25, 118, 210)","height":136}
+   {"sentence":["admin","said no design is needed for","Proposal"],"detail":"Reason: Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved.","actionColor":"oklch(0.555 0.163 48.998)","height":160}
+   {"sentence":["admin","created","Project"],"detail":null,"actionColor":"rgb(90, 158, 111)","height":136}
+  sideways scroll: false | console errors: []
+
+6-activity-dark-en: dark=true lang=en
+   {"sentence":["admin","requires a design again for","Proposal"],"detail":null,"actionColor":"rgb(90, 169, 240)","height":136}
+   {"sentence":["admin","said no design is needed for","Proposal"],"detail":"Reason: Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved.","actionColor":"oklch(0.828 0.189 84.429)","height":160}
+   {"sentence":["admin","created","Project"],"detail":null,"actionColor":"rgb(111, 209, 154)","height":136}
+  sideways scroll: false | console errors: []
+
+6-activity-light-zh: dark=false lang=en
+   {"sentence":["admin","已撤销“不需要设计”","提案"],"detail":null,"actionColor":"rgb(25, 118, 210)","height":136}
+   {"sentence":["admin","已标记为不需要设计","提案"],"detail":"理由：Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved.","actionColor":"oklch(0.555 0.163 48.998)","height":160}
+   {"sentence":["admin","创建了","项目"],"detail":null,"actionColor":"rgb(90, 158, 111)","height":136}
+  sideways scroll: false | console errors: []
+
+6-activity-light-ja: dark=false lang=en
+   {"sentence":["admin","デザイン不要を取り消し","提案"],"detail":null,"actionColor":"rgb(25, 118, 210)","height":136}
+   {"sentence":["admin","デザイン不要に設定","提案"],"detail":"理由：Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved.","actionColor":"oklch(0.555 0.163 48.998)","height":160}
+   {"sentence":["admin","作成","プロジェクト"],"detail":null,"actionColor":"rgb(90, 158, 111)","height":136}
+  sideways scroll: false | console errors: []
+
+6-activity-light-ko: dark=false lang=en
+   {"sentence":["admin","디자인 불필요 표시를 취소함","제안"],"detail":null,"actionColor":"rgb(25, 118, 210)","height":136}
+   {"sentence":["admin","디자인 불필요로 표시함","제안"],"detail":"사유: Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved.","actionColor":"oklch(0.555 0.163 48.998)","height":160}
+   {"sentence":["admin","생성함","프로젝트"],"detail":null,"actionColor":"rgb(90, 158, 111)","height":136}
+  sideways scroll: false | console errors: []
+
+6-activity-mobile-light-en: dark=false lang=en
+   {"sentence":["admin","requires a design again for","Proposal"],"detail":null,"actionColor":"rgb(25, 118, 210)","height":136}
+   {"sentence":["admin","said no design is needed for","Proposal"],"detail":"Reason: Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved.","actionColor":"oklch(0.555 0.163 48.998)","height":160}
+   {"sentence":["admin","created","Project"],"detail":null,"actionColor":"rgb(90, 158, 111)","height":136}
+  sideways scroll: false | console errors: []
+
+6-activity-mobile-dark-en: dark=true lang=en
+   {"sentence":["admin","requires a design again for","Proposal"],"detail":null,"actionColor":"rgb(90, 169, 240)","height":136}
+   {"sentence":["admin","said no design is needed for","Proposal"],"detail":"Reason: Copy change only: the wizard reuses the existing export dialog, so no screen is added or moved.","actionColor":"oklch(0.828 0.189 84.429)","height":160}
+   {"sentence":["admin","created","Project"],"detail":null,"actionColor":"rgb(111, 209, 154)","height":136}
+  sideways scroll: false | console errors: []
