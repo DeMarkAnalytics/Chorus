@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { designApi, notifyProposalDesignChanged } from "./api";
+import { designApi, notifyProposalDesignChanged, type DesignApiError } from "./api";
 import { useDesignErrorText } from "./use-design-error";
 
 export interface DesignWaiverView {
@@ -22,10 +22,27 @@ export interface DesignWaiverView {
   reason: string;
 }
 
+/**
+ * The text for a failed waiver change. The API answers 400 when the proposal changed under the page (it is no
+ * longer a draft, or the waiver is already gone); trying again cannot work, so that case says so in a toast,
+ * reloads the page and returns null.
+ */
+function useWaiverFailure() {
+  const t = useTranslations("designLinks.waiver");
+  const errorText = useDesignErrorText();
+  const router = useRouter();
+  return (failure: unknown): string | null => {
+    if ((failure as DesignApiError | null)?.code !== "BAD_REQUEST") return errorText(failure);
+    toast.error(t("stale"));
+    router.refresh();
+    return null;
+  };
+}
+
 /** Shown to everyone who can see the proposal. `canUndo`: a person who can approve, while the proposal is a draft. */
 export function DesignWaiverNotice({ proposalUuid, waiver, canUndo }: { proposalUuid: string; waiver: DesignWaiverView; canUndo: boolean }) {
   const t = useTranslations("designLinks.waiver");
-  const errorText = useDesignErrorText();
+  const failureText = useWaiverFailure();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -37,7 +54,8 @@ export function DesignWaiverNotice({ proposalUuid, waiver, canUndo }: { proposal
       notifyProposalDesignChanged();
       router.refresh();
     } catch (failure) {
-      toast.error(errorText(failure));
+      const text = failureText(failure);
+      if (text) toast.error(text);
     } finally {
       setBusy(false);
     }
@@ -69,7 +87,7 @@ export function DesignWaiverNotice({ proposalUuid, waiver, canUndo }: { proposal
 export function NoDesignNeeded({ proposalUuid }: { proposalUuid: string }) {
   const t = useTranslations("designLinks.waiver");
   const tCommon = useTranslations("common");
-  const errorText = useDesignErrorText();
+  const failureText = useWaiverFailure();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -89,7 +107,9 @@ export function NoDesignNeeded({ proposalUuid }: { proposalUuid: string }) {
       notifyProposalDesignChanged();
       router.refresh();
     } catch (failure) {
-      setError(errorText(failure));
+      const text = failureText(failure);
+      if (text) setError(text);
+      else setOpen(false);
     } finally {
       setSaving(false);
     }
@@ -116,7 +136,7 @@ export function NoDesignNeeded({ proposalUuid }: { proposalUuid: string }) {
                 onChange={(event) => setReason(event.target.value)}
                 placeholder={t("reasonPlaceholder")}
                 rows={3}
-                maxLength={2000}
+                maxLength={2000} // the API's limit
                 required
                 disabled={saving}
                 aria-describedby="design-waiver-reason-hint"

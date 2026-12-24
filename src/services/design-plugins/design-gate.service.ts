@@ -97,12 +97,21 @@ async function loadGateInputs(proposal: GateProposalInputs, db: GateDb): Promise
 }
 
 /**
- * Whether a person can say "No design needed" on this proposal: the project requires a design and an input idea
- * includes UI or was deleted. The proposal's status and the caller's rights are the caller's to check.
+ * The waiver controls the proposal page gives a caller; the waiver routes enforce the same rights. Both need a
+ * person who can approve (`canEdit`: project editor) and a draft. "No design needed" also needs a project that
+ * requires a design and an input idea that includes UI or was deleted.
  */
-export async function designCanBeWaived(proposal: GateProposalInputs): Promise<boolean> {
-  const inputs = await loadGateInputs(proposal, prisma);
-  return !!inputs && (inputs.ideaDeleted || inputs.ideas.some((idea) => idea.includesUi));
+export async function designWaiverControls(
+  auth: AuthContext,
+  canEdit: boolean,
+  project: { uuid: string; requireDesign: boolean },
+  proposal: { status: string; inputType: string; inputUuids: unknown; designWaiver: unknown },
+): Promise<{ canWaive: boolean; canUndo: boolean }> {
+  const canChange = auth.type === "user" && canEdit && proposal.status === "draft";
+  const waived = !!proposal.designWaiver;
+  if (!canChange || waived || !project.requireDesign) return { canWaive: false, canUndo: canChange && waived };
+  const inputs = await loadGateInputs({ ...proposal, companyUuid: auth.companyUuid, projectUuid: project.uuid }, prisma);
+  return { canWaive: !!inputs && (inputs.ideaDeleted || inputs.ideas.some((idea) => idea.includesUi)), canUndo: false };
 }
 
 /** Design issues for submission and approval. Reads the database only, never the design provider. */
@@ -166,6 +175,9 @@ export async function designGateIssues(proposal: GateProposal, db: GateDb = pris
   return issues;
 }
 
+// Also the dialog's `maxLength`. The reason is copied into the activity log.
+const WAIVER_REASON_MAX = 2000;
+
 // Callers check project editor access first, the same right as approving.
 async function updateWaiver(
   auth: AuthContext,
@@ -175,6 +187,9 @@ async function updateWaiver(
   if (auth.type !== "user") throw new ApiError("FORBIDDEN", "Only people can waive a design", 403);
   const change = waiver && { reason: typeof waiver.reason === "string" ? waiver.reason.trim() : "" };
   if (change && !change.reason) throw new ApiError("VALIDATION_ERROR", "A reason is required to waive the design", 422);
+  if (change && change.reason.length > WAIVER_REASON_MAX) {
+    throw new ApiError("VALIDATION_ERROR", `The reason can have at most ${WAIVER_REASON_MAX} characters`, 422);
+  }
   const { companyUuid } = auth;
   const { projectUuid, publish } = await prisma.$transaction(async (tx) => {
     const where = { uuid: proposalUuid, companyUuid };

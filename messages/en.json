@@ -3248,6 +3248,7 @@
       "undo": "Undo",
       "waived": "Marked as needing no design",
       "undone": "This proposal needs a design again",
+      "stale": "This proposal changed after you opened it. The page now shows its current state.",
       "unknownPerson": "Someone"
     },
     "errors": {

@@ -663,23 +663,19 @@ function IdeaDetailPanelContent({
   };
 
   // Set or clear the UI mark. Optimistic like the theme toggle; "Not set" (null) also clears who set it.
+  // Only the mark is sent, so the save logs no title or content edit and cannot overwrite someone else's.
   const handleUiMarkChange = async (next: boolean | null) => {
     if (!idea) return;
     setIsSavingUiMark(true);
     setIdea({ ...idea, includesUi: next, includesUiSetByType: next === null ? null : "user" });
-    const result = await updateIdeaAction({
-      ideaUuid: idea.uuid,
-      projectUuid,
-      title: idea.title,
-      content: idea.content ?? null,
-      includesUi: next,
-    });
+    // A request that never got an answer reverts like a refusal.
+    const result = await updateIdeaAction({ ideaUuid: idea.uuid, projectUuid, includesUi: next }).catch(() => null);
     setIsSavingUiMark(false);
-    if (result.success) {
+    if (result?.success) {
       await fetchIdea();
     } else {
       setIdea(idea);
-      toast.error(result.error || t("ideas.updateFailed"));
+      toast.error(result?.error || t("ideas.updateFailed"));
     }
   };
 

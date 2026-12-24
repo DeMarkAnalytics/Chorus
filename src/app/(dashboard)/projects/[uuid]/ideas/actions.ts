@@ -54,8 +54,9 @@ export async function createIdeaAction(input: CreateIdeaInput) {
 interface UpdateIdeaInput {
   ideaUuid: string;
   projectUuid: string;
-  title: string;
-  content: string | null;
+  /** Leave title and content out to change only a flag: sending them logs an edit and overwrites a newer one. */
+  title?: string;
+  content?: string | null;
   isContainer?: boolean;
   /** null clears the mark and who set it. */
   includesUi?: boolean | null;

@@ -1,5 +1,5 @@
 // GET /api/projects/[uuid]/design-settings - the design setting, plus what the settings form offers:
-// the agents that can be the designer and whether a design plugin is enabled.
+// the agents that can be the designer (for a person only) and whether a design plugin is enabled.
 
 import { NextRequest } from "next/server";
 import { withErrorHandler } from "@/lib/api-handler";
@@ -16,6 +16,6 @@ export const GET = withErrorHandler<{ uuid: string }>(async (request: NextReques
 
   const { uuid } = await context.params;
   await requireProjectAccess(auth, uuid, "viewer");
-  const options = await getProjectDesignOptions(auth.companyUuid, uuid);
+  const options = await getProjectDesignOptions(auth, uuid);
   return options ? success(options) : errors.notFound("Project");
 });

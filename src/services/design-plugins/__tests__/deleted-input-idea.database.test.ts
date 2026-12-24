@@ -21,8 +21,10 @@ import {
 import { POST as approveRoute } from "@/app/api/proposals/[uuid]/approve/route";
 import { POST as waive } from "@/app/api/proposals/[uuid]/design-waiver/route";
 import { GET as validateRoute } from "@/app/api/projects/[uuid]/proposals/[proposalUuid]/validate/route";
+import { getToolProjectAccessPolicy } from "@/mcp/tools/permission-map";
+import { authorizeToolProjectAccess, McpResourceNotFoundError } from "@/mcp/tools/project-access";
 import { deleteIdea } from "../../idea.service";
-import { callRoute, createWorld, startDatabase, type World } from "./design-database-kit";
+import { adminAgent, callRoute, createWorld, startDatabase, type World } from "./design-database-kit";
 import { fakeProvider, resetWorld } from "./design-test-kit";
 
 const DELETED = "E-DESIGN-IDEA-DELETED";
@@ -92,6 +94,18 @@ describe("a proposal whose input idea was deleted or is hidden", () => {
       }
       expect(await submit(proposal)).toEqual({ success: true });
       expect(await status(proposal)).toBe("pending");
+    });
+
+    it("leaves an agent's validate and submit as they were: the MCP guard refuses the deleted idea", async () => {
+      const { idea, remove } = await deletedIdea();
+      const proposal = await w.newProposal([idea]);
+      const agent = await adminAgent(w);
+      const call = (tool: string) => authorizeToolProjectAccess(tool, { proposalUuid: proposal }, agent, getToolProjectAccessPolicy(tool));
+      await expect(call("chorus_pm_submit_proposal")).resolves.toBeDefined();
+      await remove();
+      for (const tool of ["chorus_pm_validate_proposal", "chorus_pm_submit_proposal"]) {
+        await expect(call(tool), tool).rejects.toBeInstanceOf(McpResourceNotFoundError);
+      }
     });
 
     it("still refuses a hidden idea, alone or beside a deleted one", async () => {

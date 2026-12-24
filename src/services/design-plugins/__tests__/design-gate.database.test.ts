@@ -28,7 +28,7 @@ import { registerPublicTools } from "@/mcp/tools/public";
 import { getProposal, rejectProposal, submitProposal, validateProposal } from "@/services/proposal.service";
 import { createTranslator } from "next-intl";
 import { deleteIdea, moveIdea } from "../../idea.service";
-import { designCanBeWaived } from "../design-gate.service";
+import { designWaiverControls } from "../design-gate.service";
 import { linkDesign, unlinkDesign } from "../link.service";
 import { listDesignerCandidates } from "../project-design.service";
 import { refreshLink } from "../snapshot.service";
@@ -57,6 +57,11 @@ describe("design submit check, waiver, project setting and UI mark", () => {
 
   // A fresh object per call, like a request: project access is cached per auth object.
   const as = <T extends AuthContext>(auth: T): T => (state.auth = { ...auth }) as T;
+  /** What the proposal page asks: may this caller waive, may they undo? `canEdit` is the page's project editor check. */
+  const waiverControls = async (proposal: string, auth: AuthContext = w.person, canEdit = true) => designWaiverControls(
+    auth, canEdit, await db.project.findUniqueOrThrow({ where: { uuid: w.projectUuid } }), (await getProposal(w.companyUuid, proposal))!,
+  );
+  const NO_CONTROLS = { canWaive: false, canUndo: false };
   const designIssues = async (proposalUuid: string) =>
     (await validateProposal(w.companyUuid, proposalUuid)).issues.filter((issue) => DESIGN_ISSUES.includes(issue.id)).map(({ id, level, field }) => ({ id, level, field }));
   const submit = (proposalUuid: string) => submitProposal(proposalUuid, w.companyUuid, { actorType: "user", actorUuid: w.person.actorUuid });
@@ -342,10 +347,9 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       it("approves with a waiver, which a person can give on the draft", async () => {
         const idea = await w.newIdea({ includesUi: false });
         const proposal = await w.newProposal([idea]);
-        const gate = { ...await db.proposal.findUniqueOrThrow({ where: { uuid: proposal } }) };
-        expect(await designCanBeWaived(gate)).toBe(false);
+        expect(await waiverControls(proposal)).toEqual(NO_CONTROLS);
         await deleteIdea(idea);
-        expect(await designCanBeWaived(gate)).toBe(true);
+        expect(await waiverControls(proposal)).toEqual({ canWaive: true, canUndo: false });
         expect(await designIssues(proposal)).toEqual([{ id: "E-DESIGN-IDEA-DELETED", level: "error", field: undefined }]);
         await expect(submit(proposal)).rejects.toThrow(/input idea of this proposal was deleted/);
 
@@ -359,8 +363,8 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       it("changes nothing while the setting is off", async () => {
         await db.project.update({ where: { uuid: w.projectUuid }, data: { requireDesign: false } });
         const proposal = await pendingWithDeletedIdea({ includesUi: true });
-        const gate = await db.proposal.findUniqueOrThrow({ where: { uuid: proposal } });
-        expect(await designCanBeWaived(gate)).toBe(false);
+        const draft = await w.newProposal([await w.newIdea({ includesUi: true })]);
+        expect(await waiverControls(draft)).toEqual(NO_CONTROLS);
         expect(await designIssues(proposal)).toEqual([]);
         await approved(proposal);
       });
@@ -427,6 +431,33 @@ describe("design submit check, waiver, project setting and UI mark", () => {
         { action: "design_waived", ...by, value: { reason: "Copy change" } },
         { action: "design_waiver_removed", ...by, value: null },
       ]);
+    });
+
+    it("offers \"No design needed\" and Undo only to a person who can approve, on a draft that needs a design", async () => {
+      const proposal = await w.newProposal([await w.newIdea({ includesUi: true })]);
+      const agent = await adminAgent(w);
+      expect(await waiverControls(await w.newProposal([await w.newIdea({ includesUi: false })]))).toEqual(NO_CONTROLS);
+      expect(await waiverControls(await w.newProposal([await w.newIdea({ includesUi: true })], { status: "pending" }))).toEqual(NO_CONTROLS);
+      expect(await waiverControls(proposal)).toEqual({ canWaive: true, canUndo: false });
+      expect(await waiverControls(proposal, w.person, false)).toEqual(NO_CONTROLS);
+      expect(await waiverControls(proposal, agent)).toEqual(NO_CONTROLS);
+
+      as(w.person);
+      expect((await callRoute(waive, { uuid: proposal }, { reason: "Copy change" })).status).toBe(200);
+      expect(await waiverControls(proposal)).toEqual({ canWaive: false, canUndo: true });
+      expect(await waiverControls(proposal, w.person, false)).toEqual(NO_CONTROLS);
+      expect(await waiverControls(proposal, agent)).toEqual(NO_CONTROLS);
+      await db.proposal.update({ where: { uuid: proposal }, data: { status: "pending" } });
+      expect(await waiverControls(proposal)).toEqual(NO_CONTROLS);
+    });
+
+    it("refuses a reason longer than the dialog allows", async () => {
+      const proposal = await w.newProposal([await w.newIdea({ includesUi: true })]);
+      as(w.person);
+      expect(await callRoute(waive, { uuid: proposal }, { reason: "r".repeat(2001) })).toMatchObject({
+        status: 422, body: { error: { message: "The reason can have at most 2000 characters" } },
+      });
+      expect((await callRoute(waive, { uuid: proposal }, { reason: ` ${"r".repeat(2000)} ` })).status).toBe(200);
     });
 
     it("refuses agents with every permission, people without access, and proposals that are not drafts", async () => {

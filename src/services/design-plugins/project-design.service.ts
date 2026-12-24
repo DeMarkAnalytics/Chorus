@@ -45,11 +45,15 @@ export interface ProjectDesignOptions extends ProjectDesignSettings {
   designPluginEnabled: boolean;
 }
 
-/** What the project settings form needs to offer the design fields. Null when the project does not exist. */
-export async function getProjectDesignOptions(companyUuid: string, projectUuid: string): Promise<ProjectDesignOptions | null> {
+/**
+ * What the project settings form needs to offer the design fields. Null when the project does not exist.
+ * The list of agents is for the people who fill the form in: an agent gets none, as with the other agent lists.
+ */
+export async function getProjectDesignOptions(auth: AuthContext, projectUuid: string): Promise<ProjectDesignOptions | null> {
+  const { companyUuid } = auth;
   const [settings, designerCandidates, designPluginEnabled] = await Promise.all([
     getProjectDesignSettings(companyUuid, projectUuid),
-    listDesignerCandidates(companyUuid),
+    auth.type === "agent" ? [] : listDesignerCandidates(companyUuid),
     hasEnabledDesignProvider(companyUuid),
   ]);
   return settings && { ...settings, designerCandidates, designPluginEnabled };

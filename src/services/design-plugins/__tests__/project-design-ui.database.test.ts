@@ -64,11 +64,15 @@ describe("the design setting and the UI mark, as the pages read and save them", 
       });
     });
 
-    it("can be read by a viewer of the project, and by an agent with project:read", async () => {
+    it("can be read by a viewer of the project, and by an agent with project:read, which gets no list of agents", async () => {
+      await db.project.update({ where: { uuid: w.projectUuid }, data: { requireDesign: true, designerAgentUuid: designer } });
+      const candidates = [{ uuid: designer, name: "Designer" }];
       as(await member("viewer"));
-      expect((await read()).status).toBe(200);
+      expect(await read()).toMatchObject({ status: 200, body: { data: { designerCandidates: candidates } } });
       as(await w.newAgent("Reader", ["developer_agent"]));
-      expect((await read()).status).toBe(200);
+      expect(await read()).toEqual({ status: 200, body: { success: true, data: {
+        requireDesign: true, designerAgent: candidates[0], designerCandidates: [], designPluginEnabled: true,
+      } } });
     });
 
     it("refuses a visitor, a person outside the project, an agent without project:read, and an unknown project", async () => {
@@ -154,7 +158,8 @@ describe("the design setting and the UI mark, as the pages read and save them", 
     it("saves Yes, No and Not set for a person, and records that a person set it", async () => {
       const idea = await w.newIdea({ title: "Export wizard", includesUi: true, includesUiSetByType: "agent" });
       const mark = () => db.idea.findUniqueOrThrow({ where: { uuid: idea }, select: { title: true, includesUi: true, includesUiSetByType: true } });
-      const set = (includesUi: boolean | null) => updateIdeaAction({ ideaUuid: idea, projectUuid: w.projectUuid, title: "Export wizard", content: null, includesUi });
+      // The panel sends the mark alone: no title or content, so nothing is logged as an edit.
+      const set = (includesUi: boolean | null) => updateIdeaAction({ ideaUuid: idea, projectUuid: w.projectUuid, includesUi });
 
       as(w.person);
       expect((await set(false)).success).toBe(true);
@@ -164,7 +169,8 @@ describe("the design setting and the UI mark, as the pages read and save them", 
       expect(await mark()).toMatchObject({ includesUi: true, includesUiSetByType: "user" });
       as(w.person);
       expect((await set(null)).success).toBe(true);
-      expect(await mark()).toMatchObject({ includesUi: null, includesUiSetByType: null });
+      expect(await mark()).toEqual({ title: "Export wizard", includesUi: null, includesUiSetByType: null });
+      expect(await db.activity.count({ where: { targetUuid: idea, action: "edited" } })).toBe(0);
     });
 
     it("leaves the mark alone when an edit does not send it, and refuses a value that is not Yes, No or Not set", async () => {

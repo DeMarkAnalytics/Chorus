@@ -107,13 +107,13 @@ describe("NoDesignNeeded", () => {
   });
 
   it("shows a refusal in the dialog and keeps the reason", async () => {
-    authFetch.mockImplementation(async () => fail("CONFLICT", "Only a draft proposal can be waived", 409));
+    authFetch.mockImplementation(async () => fail("VALIDATION_ERROR", "The reason can have at most 2000 characters", 422));
     const user = userEvent.setup();
     mount(<NoDesignNeeded proposalUuid={PROPOSAL} />);
     const dialog = await openDialog(user);
     await user.type(dialog.getByRole("textbox", { name: text.reason }), "Copy change only.");
     await user.click(dialog.getByRole("button", { name: text.confirm }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Only a draft proposal can be waived");
+    expect(await dialog.findByRole("alert")).toHaveTextContent("The reason can have at most 2000 characters");
     expect(dialog.getByRole("textbox", { name: text.reason })).toHaveValue("Copy change only.");
     expect(toast.success).not.toHaveBeenCalled();
     expect(changed).not.toHaveBeenCalled();
@@ -122,6 +122,20 @@ describe("NoDesignNeeded", () => {
     await user.click(dialog.getByRole("button", { name: en.common.cancel }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect((await openDialog(user)).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("closes, says the proposal changed and reloads the page when it is no longer a draft", async () => {
+    authFetch.mockImplementation(async () => fail("BAD_REQUEST", "The design waiver can only change on draft proposals", 400));
+    const user = userEvent.setup();
+    mount(<NoDesignNeeded proposalUuid={PROPOSAL} />);
+    const dialog = await openDialog(user);
+    await user.type(dialog.getByRole("textbox", { name: text.reason }), "Copy change only.");
+    await user.click(dialog.getByRole("button", { name: text.confirm }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(toast.error.mock.calls).toEqual([[text.stale]]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it("gives a general message when the request cannot be made", async () => {
@@ -174,6 +188,18 @@ describe("DesignWaiverNotice", () => {
     expect(changed).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: text.undo })).toBeEnabled();
+  });
+});
+
+describe("DesignWaiverNotice, undone elsewhere", () => {
+  it("says the proposal changed and reloads the page when the waiver is already gone", async () => {
+    authFetch.mockImplementation(async () => fail("BAD_REQUEST", "This proposal's design is not waived", 400));
+    const user = userEvent.setup();
+    mount(<DesignWaiverNotice proposalUuid={PROPOSAL} waiver={waiver} canUndo />);
+    await user.click(screen.getByRole("button", { name: text.undo }));
+    await waitFor(() => expect(toast.error.mock.calls).toEqual([[text.stale]]));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
   });
 });
 

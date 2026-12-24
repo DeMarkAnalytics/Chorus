@@ -126,7 +126,7 @@ describe("dashboard IdeaDetailPanel: Includes UI", () => {
     expect(element.compareDocumentPosition(screen.getByTestId("timeline")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("saves a change with the idea's own title and content, then shows what was stored", async () => {
+  it("saves only the mark, never the title or content, then shows what was stored", async () => {
     mocks.getIdea
       .mockResolvedValueOnce(ideaResponse())
       .mockResolvedValue(ideaResponse({ includesUi: true, includesUiSetByType: "user" }));
@@ -134,7 +134,7 @@ describe("dashboard IdeaDetailPanel: Includes UI", () => {
     const inCard = await card();
     expect(selected(inCard)).toEqual([text.unset]);
     fireEvent.click(inCard.getByRole("radio", { name: text.yes }));
-    await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledWith({ ideaUuid: IDEA, projectUuid: PROJECT, title: "Export wizard", content: "body", includesUi: true }));
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledWith({ ideaUuid: IDEA, projectUuid: PROJECT, includesUi: true }));
     await waitFor(() => expect(mocks.getIdea).toHaveBeenCalledTimes(2));
     expect(selected(inCard)).toEqual([text.yes]);
     expect(await inCard.findByText(text.setBy.person)).toBeTruthy();
@@ -158,6 +158,17 @@ describe("dashboard IdeaDetailPanel: Includes UI", () => {
     expect(selected(inCard)).toEqual([text.yes]);
     expect(inCard.getByText(text.setBy.agent)).toBeTruthy();
     expect(mocks.getIdea).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts the answer back, says so and unlocks the card when the save gets no answer", async () => {
+    mocks.getIdea.mockResolvedValue(ideaResponse({ includesUi: true, includesUiSetByType: "agent" }));
+    mocks.updateIdea.mockRejectedValue(new Error("offline"));
+    renderPanel();
+    const inCard = await card();
+    fireEvent.click(inCard.getByRole("radio", { name: text.no }));
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(en.ideas.updateFailed));
+    expect(selected(inCard)).toEqual([text.yes]);
+    expect((inCard.getByRole("radio", { name: text.no }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("is read-only for a viewer", async () => {
