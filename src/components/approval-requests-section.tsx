@@ -70,18 +70,23 @@ export function ApprovalRequestsSection({
     option: ApprovalOption;
   } | null>(null);
 
-  // Only the newest load may set the list: a reply for the item the person has left, or an
-  // older reply for this one, is dropped.
-  const loads = useRef(0);
+  // A reply sets the list only for the item still shown, and only when no later load has set it
+  // already. So a reload for the item the person has left, or an older reply, changes nothing.
+  const current = useRef(target);
+  current.current = target;
+  const started = useRef(0);
+  const used = useRef(0);
   const load = useCallback(async () => {
-    const mine = ++loads.current;
+    const mine = ++started.current;
     const result = await getApprovalRequestsAction(targetType, targetUuid).catch(() => null);
-    if (mine !== loads.current) return;
+    if (current.current !== target || mine < used.current) return;
     if (result?.success) {
+      used.current = mine;
       setLoaded({ target, requests: result.data });
       setNow(Date.now());
     } else if (result?.code === "NOT_FOUND") {
       // The item is gone, or no longer this person's to open: stop showing its requests.
+      used.current = mine;
       setLoaded({ target, requests: [] });
     }
     // Any other failed reload keeps what is shown; the next live update tries again.

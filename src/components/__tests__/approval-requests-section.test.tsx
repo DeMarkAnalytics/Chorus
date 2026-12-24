@@ -315,6 +315,41 @@ describe("ApprovalRequestsSection", () => {
     expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["answered"]);
   });
 
+  it("uses an older reply when the newer load failed", async () => {
+    let finishOld: (value: unknown) => void = () => {};
+    mocks.getApprovalRequestsAction.mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }));
+    render(<Section />);
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce({ success: false, code: "FAILED", error: "x" });
+    await act(async () => mocks.onEntityEvent?.());
+    expect(screen.queryByTestId("approval-requests-section")).toBeNull();
+    await act(async () => finishOld(loaded(request())));
+    expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["open"]);
+  });
+
+  it("keeps the new item's requests when an answer sent on the previous item returns late", async () => {
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
+    const view = render(<Section />);
+    await section();
+    let finishAnswer: (value: unknown) => void = () => {};
+    mocks.answerApprovalRequestAction.mockReturnValueOnce(new Promise((resolve) => { finishAnswer = resolve; }));
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+
+    // The person moves on before the answer is back.
+    const other = request({ uuid: "req-other", question: "On the second task?", targetUuid: "task-2" });
+    mocks.getApprovalRequestsAction.mockResolvedValue(loaded(other));
+    view.rerender(<Section targetUuid="task-2" />);
+    await section();
+    expect(screen.getByText("On the second task?")).toBeTruthy();
+
+    // The late answer reloads the first task; that reply must not replace the second task's list.
+    mocks.getApprovalRequestsAction.mockResolvedValue(loaded(answered({ uuid: "req-open", question: "Merge it now?" })));
+    await act(async () => finishAnswer({ success: true, data: answered({ uuid: "req-open", question: "Merge it now?" }) }));
+    await act(async () => {});
+    expect(screen.getByText("On the second task?")).toBeTruthy();
+    expect(screen.queryByText("Merge it now?")).toBeNull();
+  });
+
   it("never shows the previous item's requests after moving to another item", async () => {
     mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
     const view = render(<Section />);
