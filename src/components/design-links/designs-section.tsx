@@ -57,8 +57,10 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
   }
 
   // After a change the page reads its number and first state again: a closed header shows that number, and the browser's Back button brings both back.
-  function onLinksChanged() {
+  // `from` is the opening whose panel made the change. If a later opening is on screen when the change ends, its list may be from before the change, so that panel is drawn anew.
+  function onLinksChanged(from: number) {
     setChangePending(true);
+    setOpening((current) => (current === from ? current : current + 1));
     router.refresh();
   }
 
@@ -101,7 +103,7 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
         <CollapsibleContent className={animated ? undefined : "data-[state=open]:animate-none"}>
           <div className="space-y-4 border-t border-secondary px-6 py-5">
             {waiver && <DesignWaiverNotice proposalUuid={proposalUuid} waiver={waiver} canUndo={canUndoWaiver} />}
-            <DesignsPanel key={opening} proposalUuid={proposalUuid} canWrite={canWrite} onLinksLoaded={onLinksLoaded} onLinksChanged={onLinksChanged} />
+            <DesignsPanel key={opening} proposalUuid={proposalUuid} canWrite={canWrite} onLinksLoaded={onLinksLoaded} onLinksChanged={() => onLinksChanged(opening)} />
             {canWaive && <NoDesignNeeded proposalUuid={proposalUuid} />}
           </div>
         </CollapsibleContent>

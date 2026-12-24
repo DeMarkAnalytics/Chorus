@@ -41,7 +41,11 @@ const fail = (code: string, status: number) => new Response(JSON.stringify({ suc
  * The server behind the panel. `links` is what the list returns; null refuses it. `hold` delays the list until it
  * resolves. With `answers`, each list request waits there for its own answer instead.
  */
-interface World { links: unknown[] | null; listError?: [code: string, status: number]; hold?: Promise<void>; answers?: ((links: unknown[]) => void)[] }
+interface World {
+  links: unknown[] | null; listError?: [code: string, status: number]; hold?: Promise<void>; answers?: ((links: unknown[]) => void)[];
+  /** An unlink waits here before the server removes the link. */
+  holdUnlink?: Promise<void>;
+}
 let world: World;
 function serve(next: World) {
   world = next;
@@ -50,6 +54,7 @@ function serve(next: World) {
     const method = init?.method ?? "GET";
     if (path === WAIVER_URL) return ok({});
     if (method === "DELETE" && path.startsWith("/api/design/links/")) {
+      await world.holdUnlink;
       world.links = (world.links ?? []).filter((item) => (item as { uuid: string }).uuid !== path.split("/").pop());
       return ok({ uuid: path.split("/").pop() });
     }
@@ -398,6 +403,43 @@ describe("DesignsSection", () => {
       expect(number()).toBe("3");
       await user.click(header());
       expect(number()).toBe("3");
+    });
+
+    it("loads the list again when an unlink ends only after the section was closed and opened again", async () => {
+      const { hold: holdUnlink, release: finishUnlink } = held();
+      const user = serve({ links: [link("a"), link("b")], holdUnlink });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Unlink" }));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Confirm unlink" }));
+      await user.click(header());
+      await user.click(header());
+      // The new opening's list is from before the unlink ended: it still has both.
+      await waitFor(() => expect(listRequests()).toBe(2));
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      expect(refresh).not.toHaveBeenCalled();
+
+      await act(async () => finishUnlink());
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(number()).toBe("1");
+      expect(listRequests()).toBe(3);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(isOpen()).toBe(true);
+      refreshed({ initialOpen: true, count: 1, countReadAt: 2 });
+      expect(number()).toBe("1");
+      expect(rows()).toHaveLength(1);
+    });
+
+    it("keeps the panel on screen when the change is its own: the list reloads once, in place", async () => {
+      const user = serve({ links: [link("a"), link("b")] });
+      mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      const kept = rows()[1];
+      await user.click(within(rows()[0]).getByRole("button", { name: "Unlink" }));
+      await user.click(within(rows()[0]).getByRole("button", { name: "Confirm unlink" }));
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(rows()[0]).toBe(kept);
+      expect(listRequests()).toBe(2);
     });
 
     it("ignores a list that arrives after closing, also when a refresh brought a newer number first", async () => {
