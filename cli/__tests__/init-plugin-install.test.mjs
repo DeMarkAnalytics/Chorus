@@ -116,7 +116,7 @@ describe("installClaude (verified `claude plugin` CLI)", () => {
     const run = fakeRun();
     const res = installClaude(ctxFor("claude", { state: { marketplaceRegistered: false, pluginInstalled: false }, run }));
     expect(res.action).toBe(INSTALLED);
-    expect(run.calls[0].args).toEqual(["plugin", "marketplace", "add", "https://github.com/Chorus-AIDLC/Chorus"]);
+    expect(run.calls[0].args).toEqual(["plugin", "marketplace", "add", "https://github.com/DeMarkAnalytics/chorus"]);
     expect(run.calls[1].args).toEqual(["plugin", "install", "chorus@chorus-plugins", "-y"]);
   });
   it("updates an installed plugin to latest with the live-verified -y signature", () => {
@@ -153,7 +153,7 @@ describe("installCodex (verified codex-cli 0.146.1)", () => {
     const res = installCodex(ctxFor("codex", { state: {}, run, backup: (p) => backups.push(p), env: { HOME: "/home/u" } }));
     expect(res.action).toBe(INSTALLED);
     expect(backups[0]).toBe("/home/u/.codex/config.toml");
-    expect(run.calls[0].args).toEqual(["plugin", "marketplace", "add", "Chorus-AIDLC/Chorus"]);
+    expect(run.calls[0].args).toEqual(["plugin", "marketplace", "add", "DeMarkAnalytics/chorus"]);
     expect(run.calls[1].args).toEqual(["plugin", "add", "chorus@chorus-plugins", "--json"]);
   });
   it("skips when config.toml already has the plugin", () => {
@@ -712,8 +712,8 @@ describe("installHermes (verified against the local `hermes plugins install --he
     expect(res.action).toBe(INSTALLED);
     expect(run.calls[0]).toMatchObject({ cmd: "git", args: ["ls-remote", HERMES_GIT_URL, "refs/tags/v0.22.0", "refs/tags/v0.22.0^{}"] });
     expect(run.calls.slice(1).map((c) => [c.cmd, c.args])).toEqual([
-      ["hermes", ["plugins", "install", "Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus", "--ref", SHA_PEELED, "--enable"]],
-      ["hermes", ["plugins", "install", "Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus-mcp", "--ref", SHA_PEELED, "--enable"]],
+      ["hermes", ["plugins", "install", "DeMarkAnalytics/chorus/packages/chorus-hermes/chorus", "--ref", SHA_PEELED, "--enable"]],
+      ["hermes", ["plugins", "install", "DeMarkAnalytics/chorus/packages/chorus-hermes/chorus-mcp", "--ref", SHA_PEELED, "--enable"]],
     ]);
     expect(res.detail).toContain("v0.22.0");
     const text = lines.join("\n");
@@ -785,7 +785,7 @@ describe("installHermes (verified against the local `hermes plugins install --he
     expect(res.action).toBe(REPAIRED);
     const installs = run.calls.filter((c) => c.cmd === "hermes");
     expect(installs).toHaveLength(1);
-    expect(installs[0].args[2]).toBe("Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus-mcp");
+    expect(installs[0].args[2]).toBe("DeMarkAnalytics/chorus/packages/chorus-hermes/chorus-mcp");
   });
 
   it("reports FAILED with the CLI error when a hermes plugins install fails", async () => {

@@ -42,7 +42,7 @@ need both directories.
 ```bash
 export CHORUS_URL="http://localhost:8637"
 export CHORUS_API_KEY="cho_your_api_key"
-npm install -g @chorus-aidlc/chorus
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 cd /path/to/your/repo        # the repository this gateway will serve
 chorus agents add --agents hermes
 ```
@@ -70,14 +70,14 @@ short SHAs are rejected, so resolve the tag first. Chorus tags are lightweight,
 so keep the unpeeled fallback:
 
 ```bash
-VERSION=0.21.1
-REPO=https://github.com/Chorus-AIDLC/Chorus.git
+VERSION=0.25.0-demark.4
+REPO=https://github.com/DeMarkAnalytics/chorus.git
 SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION^{}" | cut -f1)
 [ -n "$SHA" ] || SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION" | cut -f1)
 [ -n "$SHA" ] || { echo "error: tag v$VERSION not found" >&2; exit 1; }
 
-hermes plugins install Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus     --ref "$SHA" --enable
-hermes plugins install Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus-mcp --ref "$SHA" --enable
+hermes plugins install DeMarkAnalytics/chorus/packages/chorus-hermes/chorus     --ref "$SHA" --enable
+hermes plugins install DeMarkAnalytics/chorus/packages/chorus-hermes/chorus-mcp --ref "$SHA" --enable
 hermes plugins list --plain --no-bundled   # both: enabled  git pinned@<sha8>
 ```
 

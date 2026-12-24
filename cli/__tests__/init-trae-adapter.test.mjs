@@ -109,7 +109,7 @@ describe("installTrae (verified traecli 0.209.1)", () => {
     expect(res.agentId).toBe("trae");
     expect(backups).toEqual(["/home/u/.trae/traecli.toml"]);
     expect(run.calls.map((c) => [c.cmd, ...c.args])).toEqual([
-      ["traecli", "plugin", "marketplace", "add", "Chorus-AIDLC/Chorus"],
+      ["traecli", "plugin", "marketplace", "add", "DeMarkAnalytics/chorus"],
       ["traecli", "plugin", "install", PLUGIN, "--yes"],
     ]);
     expect(mcp).toEqual([{ configPath: "/home/u/.trae/traecli.toml", url: "https://c.example" }]);
@@ -205,7 +205,7 @@ describe("installTrae (verified traecli 0.209.1)", () => {
     const run = fakeRun();
     installCodexFamily(CODEX_FAMILY.codex, { ...ctxFor({ run }), agentId: "codex" });
     expect(run.calls.map((c) => [c.cmd, ...c.args])).toEqual([
-      ["codex", "plugin", "marketplace", "add", "Chorus-AIDLC/Chorus"],
+      ["codex", "plugin", "marketplace", "add", "DeMarkAnalytics/chorus"],
       ["codex", "plugin", "add", PLUGIN, "--json"],
     ]);
   });

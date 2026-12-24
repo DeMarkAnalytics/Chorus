@@ -53,6 +53,15 @@ describe("upgrade CLI", () => {
     expect(f.run.mock.calls.some(([, a]) => a[0] === "install")).toBe(false);
     expect(f.upgradePlugins).toHaveBeenCalledOnce();
   });
+  it.each([[], ["--plugins"]])("sends a DeMark fork build to the fork's releases without running npm (%j)", async (...args) => {
+    const f = fixture({ version: "0.25.0-demark.4", latest: "0.26.0" });
+    expect(await runUpgrade(args.flat(), f)).toBe(1);
+    expect(f.run).not.toHaveBeenCalled();
+    expect(f.upgradePlugins).not.toHaveBeenCalled();
+    const output = f.log.mock.calls.flat().join("\n");
+    expect(output).toContain("https://github.com/DeMarkAnalytics/chorus/releases");
+    expect(output).not.toContain(`${PACKAGE}@latest`);
+  });
   it.each(["prefix", "root", "ls", "view", "install"])("stops on npm %s failure/timeout without printing child secrets", async (fail) => {
     const f = fixture({ fail });
     expect(await runUpgrade(["--plugins"], f)).toBe(1);

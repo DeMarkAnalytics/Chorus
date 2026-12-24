@@ -140,14 +140,14 @@ describe.skipIf(process.platform === "win32")("dsh chorus-mcp-call prefer-CLI/fa
     // this exact message also proves it did NOT silently fall through to the native
     // transport (which would have hit the unreachable URL and errored differently).
     expect(r.stderr).toContain("requires chorus >= 0.17.0");
-    expect(r.stderr).toContain("npm install -g @chorus-aidlc/chorus");
+    expect(r.stderr).toContain("npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/");
   });
 
   it("G: unparseable version -> same upgrade error, non-zero, no delegation", () => {
     const r = run({ pathVal: withReal(fakeBin), mode: "ok", version: "not-a-version" });
     expect(r.status).not.toBe(0);
     expect(() => readFileSync(markerFile, "utf8")).toThrow();
-    expect(r.stderr).toContain("npm install -g @chorus-aidlc/chorus");
+    expect(r.stderr).toContain("npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/");
   });
 
   // ---- profile path (CHORUS_AGENT_PROFILE) --------------------------------
@@ -230,7 +230,7 @@ describe.skipIf(process.platform === "win32")("dsh chorus-mcp-call prefer-CLI/fa
     expect(r.status).toBe(1);
     expect(() => readFileSync(markerFile, "utf8")).toThrow(); // never delegated
     expect(r.stderr).toContain("CHORUS_AGENT_PROFILE is set");
-    expect(r.stderr).toContain("npm install -g @chorus-aidlc/chorus");
+    expect(r.stderr).toContain("npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/");
   });
 });
 

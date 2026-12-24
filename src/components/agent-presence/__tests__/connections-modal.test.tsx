@@ -569,7 +569,7 @@ describe("Daemon chat modal — opening + conversation list", () => {
     // The dead-end card now carries the shared daemon-connect CTA so this surface
     // matches the pill popover + onboarding completion screen: the npx start
     // command (verbatim from the single constant) plus a copy control.
-    expect(screen.getByText("npx @chorus-aidlc/chorus daemon")).toBeTruthy();
+    expect(screen.getByText("chorus daemon")).toBeTruthy();
     expect(
       screen.getAllByRole("button", { name: "Copy" }).length,
     ).toBeGreaterThan(0);
