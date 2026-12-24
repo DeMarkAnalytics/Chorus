@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockTx = vi.hoisted(() => ({
   agentInstance: { findMany: vi.fn() },
-  task: { findMany: vi.fn(), updateMany: vi.fn() },
-  idea: { findMany: vi.fn(), updateMany: vi.fn() },
+  task: { findMany: vi.fn(), update: vi.fn() },
+  idea: { findMany: vi.fn(), update: vi.fn() },
   proposal: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockTx }));
@@ -20,6 +20,8 @@ vi.mock("@/services/activity.service", () => ({
 
 import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
 
+// What Prisma throws when no row matches the `where` of an update.
+const notFound = Object.assign(new Error("No record was found for an update."), { code: "P2025" });
 const companyUuid = "company-1";
 const agentUuid = "agent-1";
 const actorUuid = "user-1";
@@ -88,8 +90,8 @@ beforeEach(() => {
   mockTx.agentInstance.findMany.mockResolvedValue([]);
   mockTx.task.findMany.mockResolvedValue([]);
   mockTx.idea.findMany.mockResolvedValue([]);
-  mockTx.task.updateMany.mockResolvedValue({ count: 1 });
-  mockTx.idea.updateMany.mockResolvedValue({ count: 1 });
+  mockTx.task.update.mockResolvedValue({ uuid: "row" });
+  mockTx.idea.update.mockResolvedValue({ uuid: "row" });
   mockCreateActivityInTx.mockResolvedValue({ activity: { uuid: "act" }, publish: mockActivityPublish });
 });
 
@@ -130,8 +132,8 @@ describe("releaseAgentAssignments", () => {
 
     expect(result.releasedTaskUuids).toEqual([]);
     expect(result.releasedIdeaUuids).toEqual([]);
-    expect(mockTx.task.updateMany).not.toHaveBeenCalled();
-    expect(mockTx.idea.updateMany).not.toHaveBeenCalled();
+    expect(mockTx.task.update).not.toHaveBeenCalled();
+    expect(mockTx.idea.update).not.toHaveBeenCalled();
     expect(mockCreateActivityInTx).not.toHaveBeenCalled();
     expect(mockTx.proposal.findMany).not.toHaveBeenCalled();
     result.publish();
@@ -148,13 +150,15 @@ describe("releaseAgentAssignments", () => {
 
     expect(result.releasedTaskUuids).toEqual(["t1", "t2"]);
     const OR = [{ assigneeType: "agent", assigneeUuid: agentUuid }];
-    expect(mockTx.task.updateMany).toHaveBeenCalledWith({
+    expect(mockTx.task.update).toHaveBeenCalledWith({
       where: { companyUuid, uuid: "t1", status: { in: ["assigned", "in_progress"] }, OR },
       data: TASK_CLEARED,
+      select: { uuid: true },
     });
-    expect(mockTx.task.updateMany).toHaveBeenCalledWith({
+    expect(mockTx.task.update).toHaveBeenCalledWith({
       where: { companyUuid, uuid: "t2", status: { in: ["assigned", "in_progress"] }, OR },
       data: TASK_CLEARED,
+      select: { uuid: true },
     });
   });
 
@@ -187,17 +191,19 @@ describe("releaseAgentAssignments", () => {
     }));
     expect(result.releasedIdeaUuids).toEqual(["i-open", "i-elab", "i-legacy", "i-elaborated"]);
     const OR = [{ assigneeType: "agent", assigneeUuid: agentUuid }];
-    expect(mockTx.idea.updateMany).toHaveBeenCalledWith({
+    expect(mockTx.idea.update).toHaveBeenCalledWith({
       where: { companyUuid, uuid: "i-elaborated", status: "elaborated", OR },
       data: IDEA_CLEARED,
+      select: { uuid: true },
     });
     for (const [uuid, status] of [["i-open", "open"], ["i-elab", "elaborating"], ["i-legacy", "in_progress"]]) {
-      expect(mockTx.idea.updateMany).toHaveBeenCalledWith({
+      expect(mockTx.idea.update).toHaveBeenCalledWith({
         where: { companyUuid, uuid, status, OR },
         data: { ...IDEA_CLEARED, status: "open", elaborationDepth: null, elaborationStatus: null },
+        select: { uuid: true },
       });
     }
-    const touched = mockTx.idea.updateMany.mock.calls.map((c) => c[0].where.uuid);
+    const touched = mockTx.idea.update.mock.calls.map((c) => c[0].where.uuid);
     expect(touched).not.toContain("i-done");
   });
 
@@ -319,14 +325,18 @@ describe("releaseAgentAssignments", () => {
       { uuid: "i-kept", projectUuid: "p1", status: "open" },
       { uuid: "i-stolen", projectUuid: "p1", status: "elaborating" },
     ]);
-    mockTx.task.updateMany.mockImplementation(async (args: { where: { uuid: string } }) =>
-      ({ count: args.where.uuid === "t-stolen" ? 0 : 1 }));
-    mockTx.idea.updateMany.mockImplementation(async (args: { where: { uuid: string } }) =>
-      ({ count: args.where.uuid === "i-stolen" ? 0 : 1 }));
+    mockTx.task.update.mockImplementation(async (args: { where: { uuid: string } }) => {
+      if (args.where.uuid === "t-stolen") throw notFound;
+      return args.where;
+    });
+    mockTx.idea.update.mockImplementation(async (args: { where: { uuid: string } }) => {
+      if (args.where.uuid === "i-stolen") throw notFound;
+      return args.where;
+    });
 
     const result = await releaseAgentAssignments(companyUuid, agentUuid, actorUuid, tx);
 
-    for (const call of [...mockTx.task.updateMany.mock.calls, ...mockTx.idea.updateMany.mock.calls]) {
+    for (const call of [...mockTx.task.update.mock.calls, ...mockTx.idea.update.mock.calls]) {
       expect(call[0].where).toEqual(expect.objectContaining({
         OR: [{ assigneeType: "agent", assigneeUuid: agentUuid }],
         status: expect.anything(),
@@ -367,7 +377,7 @@ describe("releaseAgentAssignments", () => {
     const result = await releaseAgentAssignments(companyUuid, agentUuid, actorUuid, tx);
 
     expect(result.releasedIdeaUuids).toEqual([]);
-    expect(mockTx.idea.updateMany).not.toHaveBeenCalled();
+    expect(mockTx.idea.update).not.toHaveBeenCalled();
   });
 
   it("keeps a proposal-less idea whose linked Quick Tasks are all done (#650)", async () => {

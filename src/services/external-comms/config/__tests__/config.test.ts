@@ -44,11 +44,11 @@ vi.mock("@/lib/prisma", () => {
       create: async ({ data }: { data: Record<string, unknown> }) => {
         mocks.rows.set(data.provider as string, { ...data, updatedAt: new Date() });
       },
-      updateMany: async ({ where, data }: { where: { provider: string; updatedAt: Date }; data: Record<string, unknown> }) => {
+      update: async ({ where, data }: { where: { provider: string; updatedAt: Date }; data: Record<string, unknown> }) => {
         const row = mocks.rows.get(where.provider);
-        if (!row || +(row.updatedAt as Date) !== +where.updatedAt) return { count: 0 };
+        if (!row || +(row.updatedAt as Date) !== +where.updatedAt) throw Object.assign(new Error("No record was found for an update."), { code: "P2025" });
         mocks.rows.set(where.provider, { ...row, ...data, updatedAt: new Date(+(row.updatedAt as Date) + 1) });
-        return { count: 1 };
+        return { provider: where.provider };
       },
     },
     externalUserIdentity: {
@@ -369,13 +369,13 @@ describe("hot reload", () => {
     const row = mocks.rows.get("slack")!;
     // Another instance saved between our read and write.
     const { prisma } = await import("@/lib/prisma");
-    const original = prisma.externalProviderConfig.updateMany;
-    prisma.externalProviderConfig.updateMany = (async () => ({ count: 0 })) as never;
+    const original = prisma.externalProviderConfig.update;
+    prisma.externalProviderConfig.update = (async () => { throw Object.assign(new Error("No record was found for an update."), { code: "P2025" }); }) as never;
     try {
       const res = await put({ watchdogErrorStorm: 9 });
       expect(res.status).toBe(409);
     } finally {
-      prisma.externalProviderConfig.updateMany = original;
+      prisma.externalProviderConfig.update = original;
     }
     expect(mocks.rows.get("slack")).toEqual(row);
     expect(slackSettings().watchdog.errorStormCount).toBe(5);

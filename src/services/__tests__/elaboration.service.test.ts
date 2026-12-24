@@ -440,9 +440,10 @@ describe("answerElaboration", () => {
 
     expect(mockPrisma.question.update).toHaveBeenCalledTimes(2);
 
-    expect(mockPrisma.questionRound.updateMany).toHaveBeenCalledWith({
+    expect(mockPrisma.questionRound.update).toHaveBeenCalledWith({
       where: { uuid: ROUND_UUID, status: { in: ["pending_answers"] } },
       data: { status: "answered" },
+      select: { uuid: true },
     });
 
     expect(mockPrisma.idea.updateMany).toHaveBeenCalledWith({
@@ -576,9 +577,10 @@ describe("answerElaboration", () => {
     });
 
     // Round advances to answered.
-    expect(mockPrisma.questionRound.updateMany).toHaveBeenCalledWith({
+    expect(mockPrisma.questionRound.update).toHaveBeenCalledWith({
       where: { uuid: ROUND_UUID, status: { in: ["pending_answers"] } },
       data: { status: "answered" },
+      select: { uuid: true },
     });
 
     // R2 guard: the Idea's elaborationStatus must NOT be downgraded to validating.
@@ -1278,7 +1280,9 @@ describe("round closing and legacy statuses", () => {
     mockPrisma.questionRound.findFirst.mockResolvedValue(round);
     mockPrisma.question.update.mockResolvedValue({});
     mockPrisma.question.findMany.mockResolvedValue(answered);
-    mockPrisma.questionRound.updateMany.mockResolvedValueOnce({ count: 0 });
+    mockPrisma.questionRound.update
+      .mockResolvedValueOnce({}) // the answers lock the open round
+      .mockRejectedValueOnce(Object.assign(new Error("No record was found for an update."), { code: "P2025" }));
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
     mockPrisma.questionRound.findUnique.mockResolvedValue(makeRound({ status: "resolved", questions: answered }));
     mockPrisma.idea.updateMany.mockClear();

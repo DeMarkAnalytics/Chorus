@@ -218,6 +218,8 @@ beforeEach(() => {
   transcriptSeqCounter = 0;
   mockResolveDirectIdeaUuid.mockResolvedValue(null);
 });
+// What Prisma throws when no row matches the `where` of an update.
+const notFound = Object.assign(new Error("No record was found for an update."), { code: "P2025" });
 
 // ===== Constants =====
 describe("constants", () => {
@@ -2593,17 +2595,18 @@ describe("advanceTurnForWake", () => {
     mockPrisma.daemonSessionTurn.findUnique
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce({ status: "running" });
-    mockPrisma.daemonSessionTurn.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.daemonSessionTurn.update.mockRejectedValue(notFound);
     expect(await advanceTurnForWake({
       companyUuid, agentUuid, connectionUuid, sessionId, turnUuid,
       status: "interrupted", interruptedReason: "crash",
     })).toMatchObject({ ok: false, reason: "invalid_transition", from: "running" });
-    expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledExactlyOnceWith({
+    expect(mockPrisma.daemonSessionTurn.update).toHaveBeenCalledExactlyOnceWith({
       where: { uuid: turnUuid, status: "pending", session: { companyUuid, agentUuid, originConnectionUuid: connectionUuid } },
       data: expect.objectContaining({ status: "interrupted", interruptedReason: "crash" }),
+      select: { uuid: true },
     });
     expect(mockPrisma.daemonSession.updateMany).not.toHaveBeenCalled();
-    expect(mockPrisma.daemonSessionTurn.update).not.toHaveBeenCalled();
+    expect(mockPrisma.daemonSessionTurn.updateMany).not.toHaveBeenCalled();
     expect(mockEventBus.emit).not.toHaveBeenCalled();
   });
 
@@ -2627,13 +2630,13 @@ describe("advanceTurnForWake", () => {
             )
           : persistedTurn,
     );
-    mockPrisma.daemonSessionTurn.updateMany.mockImplementation(
+    mockPrisma.daemonSessionTurn.update.mockImplementation(
       async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         if (where.status !== undefined && persistedTurn.status !== where.status) {
-          return { count: 0 };
+          throw notFound;
         }
         persistedTurn = { ...persistedTurn, ...data };
-        return { count: 1 };
+        return persistedTurn;
       },
     );
     mockPrisma.daemonSession.findUnique.mockResolvedValue({ companyUuid });
@@ -2668,7 +2671,7 @@ describe("advanceTurnForWake", () => {
       select: { uuid: true },
     });
     // advanceTurn wrote running + a startedAt + the resolved executionUuid.
-    const updateArg = mockPrisma.daemonSessionTurn.updateMany.mock.calls.find(
+    const updateArg = mockPrisma.daemonSessionTurn.update.mock.calls.find(
       (call: any[]) => call[0].data.status === "running",
     )![0];
     expect(updateArg.data.status).toBe("running");
@@ -2710,7 +2713,7 @@ describe("advanceTurnForWake", () => {
 
     expect(res).toMatchObject({ ok: true });
     expect(mockPrisma.daemonExecution.findFirst).not.toHaveBeenCalled();
-    const updateArg = mockPrisma.daemonSessionTurn.updateMany.mock.calls.find(
+    const updateArg = mockPrisma.daemonSessionTurn.update.mock.calls.find(
       (call: any[]) => call[0].data.status === "ended",
     )![0];
     expect(updateArg.data.status).toBe("ended");
@@ -2740,12 +2743,13 @@ describe("advanceTurnForWake", () => {
         cliLeaseHolder: true, cliLeaseExpiresAt: true,
       },
     });
-    expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledWith({
+    expect(mockPrisma.daemonSessionTurn.update).toHaveBeenCalledWith({
       where: {
         uuid: turnUuid,
         OR: [{ backendSessionId: null }, { backendSessionId: "thread-1" }],
       },
       data: { backendSessionId: "thread-1" },
+      select: { uuid: true },
     });
     expect(mockPrisma.daemonSession.updateMany).toHaveBeenCalledWith({
       where: { uuid: sessionUuid, OR: [{ backendSessionId: null }, { backendSessionId: sessionId }] },
@@ -2771,7 +2775,7 @@ describe("advanceTurnForWake", () => {
 
   it("rejects a conflicting backend ID without advancing the turn or overwriting it", async () => {
     ownedSessionWithLatestTurn("running");
-    mockPrisma.daemonSessionTurn.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.daemonSessionTurn.update.mockRejectedValue(notFound);
 
     const res = await advanceTurnForWake({
       companyUuid,
@@ -2785,7 +2789,7 @@ describe("advanceTurnForWake", () => {
     expect(res).toEqual({ ok: false, reason: "backend_session_conflict" });
     expect(mockPrisma.daemonSessionTurn.findFirst).toHaveBeenCalledTimes(1);
     expect(mockPrisma.daemonSession.updateMany).not.toHaveBeenCalled();
-    expect(mockPrisma.daemonSessionTurn.update).not.toHaveBeenCalled();
+    expect(mockPrisma.daemonSessionTurn.update).toHaveBeenCalledTimes(1); // the refused bind, no status change
   });
 
   it("fences an exact correlated turn by the authenticated session", async () => {
@@ -2957,25 +2961,25 @@ describe("advanceTurnForWake", () => {
         usage: persistedUsage,
       });
     });
-    mockPrisma.daemonSessionTurn.updateMany.mockImplementation(
+    mockPrisma.daemonSessionTurn.update.mockImplementation(
       async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         if (typeof data.backendSessionId === "string") {
           if (
             persistedBackendSessionId !== null &&
             persistedBackendSessionId !== data.backendSessionId
           ) {
-            return { count: 0 };
+            throw notFound;
           }
           persistedBackendSessionId = data.backendSessionId;
-          return { count: 1 };
+          return where;
         }
         if (typeof data.status === "string") {
-          if (persistedStatus !== where.status) return { count: 0 };
+          if (persistedStatus !== where.status) throw notFound;
           persistedStatus = data.status;
           persistedUsage = data.usage ?? persistedUsage;
-          return { count: 1 };
+          return where;
         }
-        return { count: 0 };
+        throw notFound;
       },
     );
     mockPrisma.daemonSession.updateMany.mockResolvedValue({ count: 1 });
@@ -3123,7 +3127,7 @@ describe("advanceTurnForWake", () => {
     // → interrupted leaves from the same state as → ended: the running turn.
     const resolve = mockPrisma.daemonSessionTurn.findFirst.mock.calls[0][0];
     expect(resolve.where).toEqual({ sessionUuid, status: "running", ...legacyFifoFilter });
-    const updateArg = mockPrisma.daemonSessionTurn.updateMany.mock.calls.find(
+    const updateArg = mockPrisma.daemonSessionTurn.update.mock.calls.find(
       (call: any[]) => call[0].data.status === "interrupted",
     )![0];
     expect(updateArg.data.status).toBe("interrupted");
@@ -3144,7 +3148,7 @@ describe("advanceTurnForWake", () => {
     });
 
     expect(res).toMatchObject({ ok: true });
-    const updateArg = mockPrisma.daemonSessionTurn.updateMany.mock.calls.find(
+    const updateArg = mockPrisma.daemonSessionTurn.update.mock.calls.find(
       (call: any[]) => call[0].data.status === "ended",
     )![0];
     expect(updateArg.data.status).toBe("ended");

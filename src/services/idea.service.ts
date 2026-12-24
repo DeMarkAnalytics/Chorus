@@ -1339,7 +1339,8 @@ export async function moveIdea(
     // their parentUuid because their parents ARE in the moved set.
     // The lock keeps the ideas in place, so the count below is right when two moves overlap.
     await tx.$queryRaw`SELECT "uuid" FROM "Idea"
-      WHERE "companyUuid" = ${companyUuid} AND "uuid" = ANY(${movedIdeaUuids}::text[])
+      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ${fromProjectUuid}
+        AND "uuid" = ANY(${movedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
     const ideaUpdate = await tx.idea.updateMany({
       where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: movedIdeaUuids } },

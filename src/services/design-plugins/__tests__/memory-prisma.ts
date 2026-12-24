@@ -68,6 +68,11 @@ function table(compound?: string[], relations: Relations = {}, onDelete?: (rows:
       if (found) return Object.assign(found, update, { updatedAt: new Date() });
       return api.seed({ ...create });
     },
+    async update({ where, data, select }: { where: Row; data: Row; select?: Row }) {
+      const found = rows.find((r) => matches(r, where));
+      if (!found) throw Object.assign(new Error("No record was found for an update."), { code: "P2025" });
+      return project(Object.assign(found, data), select);
+    },
     async updateMany({ where, data }: { where: Row; data: Row }) {
       const found = rows.filter((r) => matches(r, where));
       for (const row of found) Object.assign(row, data);

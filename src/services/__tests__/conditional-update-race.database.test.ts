@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider } from "@/services/external-comms/provider";
+import type { AuthContext } from "@/types/auth";
 import { PrismaClient, type Prisma } from "../../generated/prisma/client";
 import { countLockWaits, createWorld, migrationSql, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 
@@ -136,7 +137,7 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
       const { setOwnCredential } = await import("../design-plugins/credential.service");
       const { openSession } = await import("../design-plugins/session.service");
       const { getDesignProvider } = await import("../design-plugins/registry");
-      await setOwnCredential({ ...w.person, workspaceAdmin: true }, "fake", { token: "design-token", scope: "write" });
+      await setOwnCredential({ ...w.person, workspaceAdmin: true } as AuthContext, "fake", { token: "design-token", scope: "write" });
       const { uuid } = await db.designLink.create({ data: {
         companyUuid: w.companyUuid, projectUuid: w.projectUuid, providerId: "fake", externalId: "abc", kind: "file", createdByUuid: w.person.actorUuid,
       } });
@@ -294,7 +295,7 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
   it("refuses the second of two saves of the same provider settings", async () => {
     const { companyUuid, person } = w;
     await db.externalProviderConfig.create({ data: { provider: "slack", companyUuid, values: {}, secrets: {}, updatedByUuid: person.actorUuid } });
-    const auth = { ...person, workspaceAdmin: true };
+    const auth = { ...person, workspaceAdmin: true } as AuthContext;
     // Saves in one process already take turns, so each call gets its own copy of the module, like two servers.
     const save = async (fields: Record<string, unknown>) => {
       vi.resetModules();
@@ -344,7 +345,9 @@ describe.each(backends)("conditional updates on $name", ({ start, overlaps }) =>
     afterEach(async () => { await db.externalAdminRelay.deleteMany(); });
 
     it("sends a message once", async () => {
+      const openDirectMessage = vi.spyOn(provider, "openDirectMessage");
       values(await together("ExternalAdminRelay", uuid, [drain, drain]));
+      expect(openDirectMessage).toHaveBeenCalledTimes(1);
       expect(send).toHaveBeenCalledTimes(1);
       expect((await relay()).nextAttemptAt).toBeNull();
     });
