@@ -304,7 +304,7 @@ describe("OpenPencil snapshots and frame lists", () => {
   it("links under the fallback name when the renderer takes longer than 15 seconds", async () => {
     const limit = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort(new DOMException("late", "TimeoutError")));
     try {
-      expect(await titleOf("55:5")).toBe(name + " · 55:5");
+      expect(await titleOf("12:3")).toBe(name + " · 12:3");
       expect(limit).toHaveBeenCalledWith(15_000);
     } finally {
       limit.mockRestore();

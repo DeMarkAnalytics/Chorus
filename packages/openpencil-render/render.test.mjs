@@ -288,17 +288,23 @@ test("lists only frames placed on a page or in a section", async t => {
 });
 
 test("adds the layer ID to frames that share a name", async t => {
-  const { input } = await fixture(t, {
+  const { input, ids } = await fixture(t, {
     children: [
       { type: "frame", id: "light", name: "Checkout", width: 40, height: 30 },
       { type: "frame", id: "dark", name: " Checkout ", x: 50, width: 40, height: 30 },
       { type: "frame", id: "other", name: "Confirmation", x: 100, width: 40, height: 30 },
+      { type: "frame", id: "screen", name: "Card", x: 200, width: 40, height: 30, children: [
+        { type: "frame", id: "row", name: "Row", width: 30, height: 20, children: [{ type: "frame", id: "nested", name: " Card", width: 5, height: 5 }] },
+      ] },
       { type: "rectangle", id: "shape", name: "Confirmation", x: 150, width: 10, height: 10 },
     ],
   });
-  const { assets } = await render({ ...input, want: "assets" });
-  const [light, dark, other] = assets;
-  assert.deepEqual(assets.map(frame => frame.title), [`Checkout · ${light.nodeId}`, `Checkout · ${dark.nodeId}`, "Confirmation"]);
+  const nested = ids[" Card"];
+  const { assets } = await render({ ...input, want: "assets", nodeId: nested });
+  const [light, dark, other, card] = assets;
+  assert.deepEqual(assets.map(frame => frame.title), [
+    `Checkout · ${light.nodeId}`, `Checkout · ${dark.nodeId}`, "Confirmation", `Card · ${card.nodeId}`, `Card · ${nested}`,
+  ]);
   const targets = [dark, other].map(({ nodeId }) => ({ nodeId, want: ["code"] }));
   const reply = await render({ ...input, want: ["code"], targets });
   assert.deepEqual(reply.results.map(item => item.title), [dark.title, "Confirmation"]);
