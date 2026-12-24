@@ -161,6 +161,26 @@ describe("NotificationPopup — report_created deep link", () => {
     expect(screen.queryByText(/notifications.types/)).toBeNull();
   });
 
+  it.each([
+    ["en", "Decision requested", "Questions requested", "Questions answered"],
+    ["zh", "请求你做出决定", "收到提问", "问题已回答"],
+    ["ja", "判断の依頼", "質問が届きました", "質問に回答がありました"],
+    ["ko", "결정 요청", "질문이 요청됨", "질문에 답변함"],
+  ])("%s shows wording for approval and question round notifications", async (locale, approval, asked, answered) => {
+    currentLocale = locale;
+    const notifications = [
+      { ...reportNotification(), uuid: "approval", entityType: "task", action: "approval_requested" },
+      { ...reportNotification(), uuid: "asked", entityType: "task", action: "questions_requested" },
+      { ...reportNotification(), uuid: "answered", entityType: "task", action: "questions_answered" },
+    ];
+    fixtureQueue.push({ notifications, unreadCount: 3 }, { notifications, unreadCount: 3 });
+    render(<NotificationPopup onClose={vi.fn()} />);
+    expect(await screen.findByText(approval)).toBeTruthy();
+    expect(await screen.findByText(asked)).toBeTruthy();
+    expect(await screen.findByText(answered)).toBeTruthy();
+    expect(screen.queryByText(/notifications\.types/)).toBeNull();
+  });
+
   it("renders the English report_created label and navigates to the dashboard URL with panel=<ideaUuid>&tab=overview", async () => {
     primeFixtures();
     render(<NotificationPopup onClose={vi.fn()} />);

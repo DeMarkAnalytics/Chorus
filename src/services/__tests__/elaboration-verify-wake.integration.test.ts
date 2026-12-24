@@ -22,7 +22,8 @@
 // The notification-listener seam (idea:elaboration_verified → elaboration_verified) is
 // the one map this test does NOT import live: resolveNotificationType is module-private
 // in notification-listener.ts and its only public entry, handleActivity, drags in prisma
-// + the full notification service (heavy DB mocking). That seam is instead anchored by
+// + the full notification service (heavy DB mocking). (Its table has since moved to the
+// import-free notification-types.ts.) That seam is instead anchored by
 // (a) the LISTENER_KEY assertion below over the shared literal, (b) the grep audit in the
 // integration report, and (c) notification-listener.test.ts (idea:elaboration_verified →
 // agent-only recipient). So the chain is end-to-end covered; only this one map is pinned
