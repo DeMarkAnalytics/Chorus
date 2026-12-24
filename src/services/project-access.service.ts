@@ -501,9 +501,10 @@ export async function filterRecipientsByProjectAccess<T extends { type: string; 
 function usersByKey<R extends { userUuid: string }>(rows: R[], keyOf: (row: R) => string): Map<string, string[]> {
   const users = new Map<string, string[]>();
   for (const row of rows) {
-    const listed = users.get(keyOf(row));
+    const key = keyOf(row);
+    const listed = users.get(key);
     if (listed) listed.push(row.userUuid);
-    else users.set(keyOf(row), [row.userUuid]);
+    else users.set(key, [row.userUuid]);
   }
   return users;
 }
@@ -544,7 +545,7 @@ export async function privateProjectMembers(companyUuid: string, projectUuids: s
     groupUuid && liveGroups.has(groupUuid) ? !groupsWithAdmin.has(groupUuid) : !projectsWithAdmin.has(uuid)
   )).map((project) => project.uuid));
   const firstUser = needsFirstUser.size > 0 ? await firstCompanyUser(companyUuid) : null;
-  // Indexed once, so the work grows with the rows read and not with rows times projects.
+  // Indexed once, so no project rescans other projects' rows. What is left is the size of the lists returned.
   const directUsers = usersByKey(direct, (row) => row.projectUuid);
   const inheritedUsers = usersByKey(inherited, (row) => row.groupUuid);
   for (const project of projects) {
