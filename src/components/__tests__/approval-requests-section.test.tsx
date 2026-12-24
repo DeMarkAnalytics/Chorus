@@ -427,6 +427,35 @@ describe("ApprovalRequestsSection", () => {
     expect(screen.queryByText("Merge it now?")).toBeNull();
   });
 
+  it("does not bring the request back as open when the answer returned while the person was on another item", async () => {
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
+    const view = render(<Section />);
+    await section();
+    let finishOld: (value: unknown) => void = () => {};
+    mocks.getApprovalRequestsAction.mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }));
+    await act(async () => mocks.onEntityEvent?.());
+    let finishAnswer: (value: unknown) => void = () => {};
+    mocks.answerApprovalRequestAction.mockReturnValueOnce(new Promise((resolve) => { finishAnswer = resolve; }));
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+
+    // The person leaves; the answer comes back while the other item is shown.
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded());
+    view.rerender(<Section targetUuid="task-2" />);
+    await act(async () => {});
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce({ success: false, code: "FAILED", error: "x" });
+    await act(async () => finishAnswer({ success: true, data: answered({ uuid: "req-open", question: "Merge it now?" }) }));
+    await act(async () => {});
+
+    // Back on the first item its reload fails, and the reload from before the answer lands last.
+    mocks.getApprovalRequestsAction.mockResolvedValueOnce({ success: false, code: "FAILED", error: "x" });
+    view.rerender(<Section />);
+    await act(async () => {});
+    await act(async () => finishOld(loaded(request())));
+    expect(screen.queryByTestId("approval-answer-button")).toBeNull();
+    expect(screen.queryByText("Merge it now?")).toBeNull();
+  });
+
   it("keeps a confirmation opened on another request when an earlier answer on the same item returns late", async () => {
     const two = () => loaded(request(), request({ uuid: "req-second", question: "Ship the second one?" }));
     mocks.getApprovalRequestsAction.mockResolvedValueOnce(two());

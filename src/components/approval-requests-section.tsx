@@ -70,9 +70,10 @@ export function ApprovalRequestsSection({
     option: ApprovalOption;
   } | null>(null);
 
-  // A reply sets the list only for the item still shown, and only when nothing newer has set that
-  // item's list already. So a reload for the item the person has left, or an older reply, changes
-  // nothing.
+  // A reply sets the list only for the item still shown, and only when no newer reply for that
+  // item has come back already. So a reload for the item the person has left, or an older reply,
+  // changes nothing. The order is recorded for an item the person has left too, so an old reply
+  // cannot be used after they come back.
   const shown = useRef(target);
   useLayoutEffect(() => {
     shown.current = target;
@@ -81,9 +82,9 @@ export function ApprovalRequestsSection({
   const used = useRef(new Map<string, number>());
   const claim = useCallback(
     (mine: number) => {
-      if (shown.current !== target || mine < (used.current.get(target) ?? 0)) return false;
+      if (mine < (used.current.get(target) ?? 0)) return false;
       used.current.set(target, mine);
-      return true;
+      return shown.current === target;
     },
     [target],
   );
