@@ -66,7 +66,7 @@ export function SourceIdeasCard({
       const result = await updateIdeaAction({ ideaUuid, projectUuid, includesUi }).catch(() => null);
       if (result?.success) {
         notifyProposalDesignChanged();
-        // The transition lasts until the reloaded page shows only while `refresh` starts Next's reload at once,
+        // The transition lasts until the reloaded page shows only if `refresh` starts Next's reload synchronously,
         // inside this call. A router wrapper that put it off would end the lock early.
         startUiMarkReload(() => router.refresh());
       } else {
