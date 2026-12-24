@@ -8,6 +8,7 @@ import { mergeDrawables } from "@/lib/iso/depth";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
 import type { Facing8 } from "@/lib/iso/path";
+import { PLACES } from "@/lib/iso/places";
 import { gridToScreen } from "@/lib/iso/projection";
 import { drawItems, type Assets } from "@/lib/iso/render";
 import { AGENT_HEIGHT_M, agentItem, buildStatics, fitScene, type AgentItem } from "@/lib/iso/scene";
@@ -162,13 +163,14 @@ describe("drawItems with places", () => {
     return { calls, order, tags };
   }
   const ellipses = (calls: Call[]) => calls.filter((c) => c.name === "ellipse").map((c) => c.args);
-  // Where the character's anchor is drawn: the translate just before its strip.
-  const anchor = (calls: Call[]) => calls[calls.findIndex(isStrip) - 1];
+  // Where the character's anchor is drawn: the last translate before its strip (a mirrored view scales after it).
+  const anchor = (calls: Call[]) => calls.slice(0, calls.findIndex(isStrip)).findLast((c) => c.name === "translate")!;
 
   it("draws a lowered agent's sprite and name tag lower, and leaves its shadow and selection ring on the floor", async () => {
     const { assets } = await makeAssets("ok");
-    const seat = settledPose(targetAt(layout, "library", 0));
-    expect(seat.gz).toBeLessThan(0);
+    // The deepest seat of the library: a beanbag.
+    const seat = [0, 1, 2, 3].map((home) => settledPose(targetAt(layout, "library", home))).sort((a, b) => a.gz - b.gz)[0];
+    expect(seat.gz).toBe(PLACES["libseat-b"].up);
     const drop = gridToScreen(0, 0, seat.gz, view.camera).sy - gridToScreen(0, 0, 0, view.camera).sy;
     expect(drop).toBeGreaterThan(2);
     const floor = draw(assets, [agentItem({ ...seat, gz: 0 }, "Ann", 1, "researching", true)], ["a"]);

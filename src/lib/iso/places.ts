@@ -20,8 +20,10 @@ export const PLACES = {
   // Task chairs, teal and mesh.
   "chair-a": { forward: -0.1, up: -0.04, hides: true },
   "chair-b": { forward: -0.1, up: -0.04, hides: true },
-  // Armchair and beanbag: both are lower than a task chair, and the beanbag's dip is well behind its centre.
-  "libseat-a": { forward: -0.18, up: -0.1, hides: true },
+  // Armchair: the reading pose holds the knees wider apart than the armchair is between its arms, so an agent sat
+  // back in it has a leg through the near arm. It sits on the front of the cushion, with its legs clear of the arms.
+  "libseat-a": { forward: 0, up: -0.04, hides: true },
+  // Beanbag: lower than a chair, and its dip is well behind its centre.
   "libseat-b": { forward: -0.18, up: -0.12, hides: true },
   // Waiting: standing in front of the stool, facing the rug.
   wait: { forward: 0.45, up: 0, hides: true },

@@ -59,8 +59,9 @@ describe("places", () => {
     for (const id of ["chair-a", "chair-b", "libseat-a", "libseat-b"] as const) {
       // Half the 0.4 m agent footprint plus the offset stays within half the seat's one-metre footprint.
       expect(Math.abs(PLACES[id].forward) + 0.2, id).toBeLessThanOrEqual(0.5);
-      expect(PLACES[id].forward, id).toBeLessThan(0);
-      expect(PLACES[id].up, id).toBeLessThanOrEqual(0);
+      // In the seat, never in front of it; the armchair's agent sits on the front of the cushion, at the centre.
+      expect(PLACES[id].forward, id).toBeLessThanOrEqual(0);
+      expect(PLACES[id].up, id).toBeLessThan(0);
     }
   });
 });
