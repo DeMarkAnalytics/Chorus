@@ -1,0 +1,7 @@
+editor here, viewer there | idea in this project: {"radios":3,"text":["Includes UI","Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No."]}
+editor here, viewer there | idea in the other project: {"radios":0,"text":["Includes UI","No","Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No.","Set by an agent."]}
+console errors: []
+viewer here, editor there | idea in this project: {"radios":0,"text":["Includes UI","Not set","Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No."]}
+viewer here, editor there | idea in the other project: {"radios":3,"text":["Includes UI","Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No.","Set by an agent. You can change it."]}
+stored for the idea in the other project: {"includesUi":true,"includesUiSetByType":"user","title":"Keep audit log entries for 400 days"}
+console errors: []
