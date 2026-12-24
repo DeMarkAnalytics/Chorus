@@ -302,14 +302,27 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   const scale = sceneScale(view);
   const spriteDpr = sceneSpriteDpr(view, dpr);
   const heads = new Map<string, number>();
+  // Seats drawn over their occupant. Such a seat casts its shadow before the occupant is drawn, or the shadow would lie
+  // across the occupant's legs.
+  const covering = coveringSeats(order);
+  const shadowed = new Set<string>();
+  // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
+  const shadow = (item: StaticItem) => {
+    if (item.kind !== "prop" || item.mounted || !item.w || !item.d || shadowed.has(item.id)) return;
+    const at = gridToScreen(item.gx, item.gy, 0, view.camera);
+    drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
+    // Once only: not again when the seat's own turn comes, over its occupant.
+    if (covering.has(item.id)) shadowed.add(item.id);
+  };
   for (const item of order) {
     if (item.kind === "agent") {
+      const seat = item.under === undefined ? undefined : covering.get(item.under);
+      if (seat) shadow(seat);
       heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
       continue;
     }
+    shadow(item);
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
-    // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
-    if (item.kind === "prop" && !item.mounted && item.w && item.d) drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
     drawSprite(ctx, assets.props.get(item.assetId, item.facing, spriteDpr), at.sx, at.sy, scale);
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
@@ -318,6 +331,15 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   for (const { sprite, rect } of placed.values()) ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
   drawZoneLabels(ctx, boxes);
   return placed;
+}
+
+/** The props of `order` that an agent of it is drawn under, by id. */
+function coveringSeats(order: readonly (StaticItem | AgentItem)[]): Map<string, StaticItem> {
+  const ids = new Set<string>();
+  for (const item of order) if (item.kind === "agent" && item.under !== undefined) ids.add(item.under);
+  const seats = new Map<string, StaticItem>();
+  if (ids.size > 0) for (const item of order) if (item.kind !== "agent" && ids.has(item.id)) seats.set(item.id, item);
+  return seats;
 }
 
 /** Draw one agent and return the height of its head in metres, where its name tag goes. */
@@ -332,12 +354,14 @@ function drawAgent(
   now: number | undefined,
 ): number {
   const { pose } = agent;
-  const clip = clipFor(agent.activity, pose.walking);
+  // A place can name its own clip (a watcher at a whiteboard stands); otherwise the activity picks it.
+  const clip = (!pose.walking && pose.clip) || clipFor(agent.activity, pose.walking);
   const timeMs = now === undefined ? 0 : now + (hashKey(agent.id) % CLIP_PHASE_MS);
   const sprite = actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name), clip, timeMs });
   const atlas = sprite.source === "character";
   // The atlas walk cycle carries its own bob; the placeholder block hops instead.
   const bob = !atlas && pose.walking && pose.step === 1 ? 0.04 : 0;
+  // The shadow and the ring lie on the floor under the agent, also when the body is sunk into a seat.
   const foot = gridToScreen(pose.gx, pose.gy, 0, view.camera);
   drawContactShadow(ctx, 0.5, 0.5, view.camera, foot.sx, foot.sy);
   if (selected) {
@@ -350,7 +374,7 @@ function drawAgent(
     ctx.stroke();
     ctx.restore();
   }
-  const at = gridToScreen(pose.gx, pose.gy, bob, view.camera);
+  const at = gridToScreen(pose.gx, pose.gy, pose.gz + bob, view.camera);
   drawSprite(ctx, sprite, at.sx, at.sy, scale);
-  return atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M;
+  return (atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M) + pose.gz;
 }

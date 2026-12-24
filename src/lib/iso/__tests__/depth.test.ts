@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sortDrawables, type Drawable } from "@/lib/iso/depth";
+import { drawVerdict, mergeDrawables, sortDrawables, type Drawable } from "@/lib/iso/depth";
 
 const ids = (list: Drawable[]) => list.map((d) => d.id);
 
@@ -111,5 +111,43 @@ describe("iso/depth", () => {
     // The loop is broken at the lowest key (b, distance 3.5), then the rest follow their constraints.
     expect(expected).toEqual(["b", "c", "a", "d"]);
     expect(sortDrawables([])).toEqual([]);
+  });
+
+  it("draws a seat over the occupant that names it, whatever the footprints, heights and input order say", () => {
+    const chair = { id: "workstation:4:chair", gx: 0.5, gy: 1.5, w: 1, d: 1 };
+    // The footprint rule alone puts the smaller occupant in front.
+    const plain = { id: "a", gx: 0.5, gy: 1.6, w: 0.4, d: 0.4 };
+    expect(ids(sortDrawables([chair, plain]))).toEqual([chair.id, "a"]);
+    const under = { ...plain, under: chair.id };
+    expect(ids(sortDrawables([chair, under]))).toEqual(["a", chair.id]);
+    expect(ids(sortDrawables([under, chair]))).toEqual(["a", chair.id]);
+    expect(drawVerdict(under, chair)).toBe(-1);
+    expect(drawVerdict(chair, under)).toBe(1);
+    // Also for an occupant that would sort as higher, or whose centre is nearer the camera than the seat's.
+    expect(ids(sortDrawables([chair, { ...under, gz: 0.2 }]))).toEqual(["a", chair.id]);
+    expect(ids(sortDrawables([chair, { ...under, gy: 1.95 }]))).toEqual(["a", chair.id]);
+    expect(ids(mergeDrawables([chair], [under]))).toEqual(["a", chair.id]);
+  });
+
+  it("applies that rule to the one pair only: the occupant keeps its footprint order against everything else", () => {
+    // A bench's front side: the desk is behind the seat, and a neighbour's seat stands two metres along.
+    const desk = { id: "desk", gx: 1, gy: 0.5, w: 2, d: 1 };
+    const chair = { id: "chair", gx: 0.5, gy: 1.5, w: 1, d: 1 };
+    const next = { id: "next", gx: 2.5, gy: 1.5, w: 1, d: 1 };
+    const behind = { id: "behind", gx: -0.5, gy: 1.5, w: 1, d: 1 };
+    const agent = { id: "a", gx: 0.5, gy: 1.6, w: 0.4, d: 0.4, under: "chair" };
+    const neighbour = { id: "b", gx: 2.5, gy: 1.6, w: 0.4, d: 0.4, under: "next" };
+    const order = ids(sortDrawables([next, agent, chair, neighbour, desk, behind]));
+    const before = (x: string, y: string) => expect(order.indexOf(x), `${x} before ${y}`).toBeLessThan(order.indexOf(y));
+    before("desk", "a");
+    before("a", "chair");
+    before("behind", "a");
+    before("a", "next");
+    before("chair", "b");
+    before("b", "next");
+    // Naming a seat that is not in the scene changes nothing.
+    const lost = { ...agent, under: "gone" };
+    expect(ids(sortDrawables([chair, lost]))).toEqual(["chair", "a"]);
+    expect(drawVerdict(lost, desk)).toBe(drawVerdict({ ...agent, under: undefined }, desk));
   });
 });

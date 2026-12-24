@@ -442,6 +442,45 @@ describe("iso/layout room", () => {
     expect(layout.walkable.has(tileKey(clock.tx, clock.ty))).toBe(true);
   });
 
+  it("names the furniture each slot's agent uses: its seat, its stool or its cabinet, and none at a whiteboard", () => {
+    for (const count of [0, 12, 22, 60]) {
+      const layout = buildLayout(count);
+      const byId = new Map(layout.props.map((p) => [p.id, p]));
+      const kind = { workstation: "chair", library: "libseat", waiting: "wait", arcade: "arcade" } as const;
+      for (const zone of ["workstation", "library", "waiting", "arcade"] as const) {
+        for (const slot of layout.zones[zone].slots) {
+          const prop = byId.get(slot.prop!)!;
+          expect([prop.kind, prop.zone, prop.index], slot.key).toEqual([kind[zone], zone, slot.index]);
+          // A seat is on the slot's own tile; a cabinet is the tile its player faces.
+          expect([prop.tx, prop.ty]).toEqual(zone === "arcade" ? [slot.tx, slot.ty - 1] : [slot.tx, slot.ty]);
+        }
+      }
+      for (const slot of layout.zones.whiteboard.slots) expect(slot.prop).toBeUndefined();
+    }
+  });
+
+  it("lays two rugs end to end under each arcade bank, off their footprint's centre, so all three players stand on one", () => {
+    const layout = buildLayout(22);
+    const rugs = layout.props.filter((p) => p.zone === "arcade" && p.kind === "rug");
+    const banks = layout.props.filter((p) => p.zone === "arcade" && p.kind === "arcade" && p.index % 3 === 0);
+    expect(rugs).toHaveLength(2 * banks.length);
+    for (const bank of banks) {
+      const pair = rugs.filter((r) => r.index === bank.index);
+      expect(pair.map((r) => r.id)).toEqual([`arcade:${bank.index}:rug`, `arcade:${bank.index}:rug:2`]);
+      for (const r of pair) {
+        // The footprint is the bank's three player tiles, as it was with one rug: the room is no larger for it.
+        expect([r.tx, r.ty, r.w, r.d, r.facing]).toEqual([bank.tx, bank.ty + 1, 3, 1, 90]);
+        expect(propDrawable(r)).toMatchObject({ gx: r.at!.gx, gy: r.at!.gy, w: 3, d: 1 });
+      }
+      // Each 2 m long: together they run half a metre past either end of the 3 m bank, meeting under the middle player.
+      expect(pair.map((r) => r.at!.gx - bank.tx)).toEqual([0.5, 2.5]);
+      // Along the middle of the players' row, a little towards the cabinets they stand up to.
+      for (const r of pair) expect(r.at!.gy - bank.ty).toBeCloseTo(1.3);
+    }
+    // No other prop is drawn off its footprint.
+    expect(layout.props.filter((p) => p.at).every((p) => p.kind === "rug" && p.zone === "arcade")).toBe(true);
+  });
+
   it("lays rugs flat: never blocking, never under a blocking prop", () => {
     const layout = buildLayout(22);
     const rugs = layout.props.filter((p) => p.kind === "rug");

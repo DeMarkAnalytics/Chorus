@@ -65,6 +65,7 @@
     "iso:bake": "node scripts/iso-assets/bake.mjs",
     "iso:check": "node scripts/iso-assets/check.mjs",
     "iso:characters": "node scripts/iso-assets/render-characters.mjs",
+    "iso:places": "node scripts/iso-assets/places-sheet.mjs",
     "test:coverage": "vitest run --coverage",
     "prepack": "pnpm build && node scripts/prepack-pglite.mjs"
   },

@@ -3,9 +3,13 @@ import { drawVerdict, mergeDrawables, sortDrawables } from "@/lib/iso/depth";
 import { FLAT_KINDS, buildLayout, tileCentre } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
 import { gridToScreen } from "@/lib/iso/projection";
+import { hitTest } from "@/lib/iso/hit";
 import { agentHitBounds, agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
+import { sceneTargets } from "@/lib/iso/targets";
+import { settledPose, targetAt } from "@/lib/iso/__tests__/settled";
+import { ACTIVITY_ZONE, type PlacedAgent } from "@/lib/pixel-scene-layout";
 
-const pose = (key: string, gx: number, gy: number): AgentPose => ({ key, gx, gy, facing: "s", walking: false, step: 0 });
+const pose = (key: string, gx: number, gy: number): AgentPose => ({ key, gx, gy, gz: 0, facing: "s", walking: false, step: 0 });
 
 function mulberry32(seed: number) {
   return () => {
@@ -104,20 +108,121 @@ describe("agents merged into the statics", () => {
   const statics = buildStatics(layout);
   const index = (order: { id: string }[], id: string) => order.findIndex((o) => o.id === id);
 
-  it("draws an agent in front of its own seat, behind its desk on a bench's back side and in front of it on the front side", () => {
-    const at = (i: number) => {
-      const slot = layout.zones.workstation.slots[i];
+  const settled = (zone: "workstation" | "library" | "waiting" | "arcade" | "whiteboard", home: number) => agentItem(settledPose(targetAt(layout, zone, home)));
+  const away = (facing: string) => facing === "ne" || facing === "nw";
+
+  it("draws a desk agent over a chair that faces the viewer and under one that has its back to the viewer, lowered in both", () => {
+    for (const slot of layout.zones.workstation.slots.slice(0, 8)) {
+      const agent = settled("workstation", slot.index);
+      const order = mergeDrawables(statics, [agent]);
+      const chair = `workstation:${slot.index}:chair`;
+      const desk = `workstation:${slot.index}:desk`;
+      // The body is lowered into the seat, and that height stays out of the sort.
+      expect(agent.pose.gz, slot.key).toBeLessThan(0);
+      expect(agent.lift).toBe(agent.pose.gz);
+      expect(agent.gz).toBeUndefined();
+      if (slot.facing === "sw") {
+        // A bench's back side: the chair is behind the agent, the desk nearer the camera and over its legs.
+        expect(agent.under).toBeUndefined();
+        expect(index(order, "a")).toBeGreaterThan(index(order, chair));
+        expect(index(order, "a")).toBeLessThan(index(order, desk));
+      } else {
+        // The front side: the chair's back is to the viewer and covers the agent, which is drawn over the desk.
+        expect(slot.facing).toBe("ne");
+        expect(agent.under).toBe(chair);
+        expect(index(order, "a")).toBeLessThan(index(order, chair));
+        expect(index(order, "a")).toBeGreaterThan(index(order, desk));
+        expect(index(order, chair)).toBeGreaterThan(index(order, desk));
+      }
+    }
+  });
+
+  it("does the same for an armchair and a beanbag in each of the four ways a library seat faces", () => {
+    const ring = layout.zones.library.slots.slice(0, 6);
+    expect(new Set(ring.map((s) => s.facing))).toEqual(new Set(["se", "sw", "ne", "nw"]));
+    const seen = new Set<string>();
+    for (const slot of ring) {
+      const agent = settled("library", slot.index);
+      const order = mergeDrawables(statics, [agent]);
+      const seat = statics.find((x) => x.id === slot.prop)!;
+      seen.add(`${seat.assetId} ${away(slot.facing) ? "over" : "behind"}`);
+      expect(agent.pose.gz, slot.key).toBeLessThan(0);
+      expect(agent.gz).toBeUndefined();
+      if (away(slot.facing)) expect(index(order, "a"), slot.key).toBeLessThan(index(order, seat.id));
+      else expect(index(order, "a"), slot.key).toBeGreaterThan(index(order, seat.id));
+    }
+    // Both designs, both ways.
+    expect(seen).toEqual(new Set(["libseat-a over", "libseat-a behind", "libseat-b over", "libseat-b behind"]));
+  });
+
+  it("keeps every agent's order against its desk, its neighbours and their seats when every desk and library seat is taken", () => {
+    const roster: PlacedAgent[] = [];
+    for (const activity of ["working", "researching"] as const) {
+      for (const slot of layout.zones[ACTIVITY_ZONE[activity]].slots) roster.push({ key: `${activity}:${slot.index}`, name: "", activity, zone: ACTIVITY_ZONE[activity], home: slot.index });
+    }
+    const agents = sceneTargets(roster, layout).targets.map((t) => agentItem(settledPose(t)));
+    expect(agents).toHaveLength(2 * layout.capacity);
+    const order = mergeDrawables(statics, agents);
+    const place = new Map(order.map((item, i) => [item.id, i]));
+    let covered = 0;
+    for (const agent of agents) {
+      // Its own seat, by the stated rule.
+      if (agent.under !== undefined) {
+        expect(place.get(agent.id)!, agent.id).toBeLessThan(place.get(agent.under)!);
+        covered++;
+      }
+      // Everything else, by footprint: nothing the footprints force is broken to make room for that rule.
+      for (const other of order) {
+        if (other === agent) continue;
+        const verdict = drawVerdict(agent, other);
+        if (verdict !== 0) expect(Math.sign(place.get(agent.id)! - place.get(other.id)!), `${agent.id} / ${other.id}`).toBe(verdict);
+      }
+    }
+    expect(covered).toBeGreaterThan(10);
+    // The neighbour along a bench: an agent under its own chair is still drawn before the next chair and its agent.
+    const before = (x: string, y: string) => expect(place.get(x)!, `${x} before ${y}`).toBeLessThan(place.get(y)!);
+    before("working:4", "workstation:4:chair");
+    before("workstation:4:chair", "working:5");
+    before("working:5", "workstation:5:chair");
+    before("workstation:4:desk", "working:4");
+    before("working:0", "workstation:0:desk");
+  });
+
+  it("keeps an agent on a stool in front of it, and draws one standing beyond its stool behind it", () => {
+    const back = layout.zones.waiting.slots[0];
+    const front = layout.zones.waiting.slots[3];
+    expect([back.facing, front.facing]).toEqual(["sw", "ne"]);
+    for (const slot of [back, front]) {
+      // On the stool: a stool has no back, so nothing is drawn over the agent.
       const c = tileCentre(slot.tx, slot.ty);
-      return mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy))]);
-    };
-    // Slot 0 is on the back side: its desk is nearer the camera and draws over the agent's legs.
-    const back = at(0);
-    expect(index(back, "a")).toBeGreaterThan(index(back, "workstation:0:chair"));
-    expect(index(back, "a")).toBeLessThan(index(back, "workstation:0:desk"));
-    // Slot 4 sits across from it with its back to the camera, so the agent draws over the desk.
-    const front = at(4);
-    expect(index(front, "a")).toBeGreaterThan(index(front, "workstation:4:chair"));
-    expect(index(front, "a")).toBeGreaterThan(index(front, "workstation:4:desk"));
+      const on = mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy))]);
+      expect(index(on, "a"), slot.key).toBeGreaterThan(index(on, slot.prop!));
+    }
+    // Standing in front of it, towards the rug: for the row nearer the camera that is the far side of the stool.
+    const near = mergeDrawables(statics, [settled("waiting", back.index)]);
+    expect(index(near, "a")).toBeGreaterThan(index(near, back.prop!));
+    const far = mergeDrawables(statics, [settled("waiting", front.index)]);
+    expect(index(far, "a")).toBeLessThan(index(far, front.prop!));
+    expect(settled("waiting", front.index).pose.gz).toBe(0);
+  });
+
+  it("draws a player in front of its cabinet and a writer in front of its board", () => {
+    const player = mergeDrawables(statics, [settled("arcade", 4)]);
+    expect(index(player, "a")).toBeGreaterThan(index(player, "arcade:4:arcade"));
+    const writer = mergeDrawables(statics, [settled("whiteboard", 1)]);
+    expect(index(writer, "a")).toBeGreaterThan(index(writer, layout.boards[0].prop));
+  });
+
+  it("takes clicks where the lowered body is drawn", () => {
+    const agent = settled("library", 1);
+    const drop = gridToScreen(0, 0, agent.pose.gz).sy;
+    expect(drop).toBeGreaterThan(10);
+    const base = gridToScreen(agent.gx, agent.gy);
+    const top = base.sy + agentHitBounds(1).top;
+    // Just inside the top of an unlowered sprite is above this one; the same distance inside its own top is a hit.
+    expect(hitTest(base.sx, top + 2, [{ ...agent, lift: undefined }])).toHaveLength(1);
+    expect(hitTest(base.sx, top + 2, [agent])).toEqual([]);
+    expect(hitTest(base.sx, top + 2 + drop, [agent])).toEqual([agent]);
   });
 
   it("puts an agent walking behind an arcade cabinet before it, and a reader in front of the book wall after it", () => {

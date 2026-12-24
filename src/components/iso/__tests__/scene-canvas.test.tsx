@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneCanvas, slotsInUse } from "@/components/iso/scene-canvas";
-import { buildLayout, tileCentre } from "@/lib/iso/layout";
+import { buildLayout } from "@/lib/iso/layout";
+import { settledAt } from "@/lib/iso/__tests__/settled";
 import { gridToScreen } from "@/lib/iso/projection";
 import { AGENT_HEIGHT_M, fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -120,8 +121,7 @@ describe("SceneCanvas clicks", () => {
   }
   const feet = (_key: string, home: number, zone: "workstation" | "arcade" = "workstation") => {
     const layout = buildLayout(2);
-    const slot = layout.zones[zone].slots[home];
-    const c = tileCentre(slot.tx, slot.ty);
+    const c = settledAt(layout, zone, home);
     return gridToScreen(c.gx, c.gy, 0, fitScene(layout.bounds, CSS_WIDTH).camera);
   };
 
@@ -151,9 +151,8 @@ describe("SceneCanvas clicks", () => {
   // Head point of an agent in its slot: its name tag sits centred just above this.
   const head = (home: number, count = 2) => {
     const layout = buildLayout(count);
-    const slot = layout.zones.workstation.slots[home];
-    const c = tileCentre(slot.tx, slot.ty);
-    return gridToScreen(c.gx, c.gy, AGENT_HEIGHT_M, fitScene(layout.bounds, CSS_WIDTH).camera);
+    const c = settledAt(layout, "workstation", home);
+    return gridToScreen(c.gx, c.gy, AGENT_HEIGHT_M + c.gz, fitScene(layout.bounds, CSS_WIDTH).camera);
   };
 
   it("selects an agent from a click on its name tag, beside the sprite", () => {

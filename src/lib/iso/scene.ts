@@ -88,8 +88,15 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
 
+/**
+ * An agent as it is drawn at `pose`. The pose's height moves the sprite and its click bounds but not the draw order:
+ * a body sunk into a seat would otherwise sort as lower than the seat, and be drawn behind it in every direction.
+ */
 export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: AgentActivity, atlas = false): AgentItem {
-  return { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
+  const item: AgentItem = { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
+  if (pose.gz) item.lift = pose.gz;
+  if (pose.under) item.under = pose.under;
+  return item;
 }
 
 // Space the scene needs around the floor diamond: walls and tall props rise above its back edges.

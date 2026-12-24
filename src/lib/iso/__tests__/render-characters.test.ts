@@ -11,6 +11,7 @@ import type { Facing8 } from "@/lib/iso/path";
 import { gridToScreen } from "@/lib/iso/projection";
 import { drawItems, type Assets } from "@/lib/iso/render";
 import { AGENT_HEIGHT_M, agentItem, buildStatics, fitScene, type AgentItem } from "@/lib/iso/scene";
+import { settledPose, targetAt } from "@/lib/iso/__tests__/settled";
 import type { AgentActivity } from "@/lib/agent-activity";
 
 const SHEET = JSON.parse(readFileSync(join(process.cwd(), "public/iso/characters/characters.json"), "utf8"));
@@ -66,7 +67,7 @@ async function makeAssets(atlas: "ok" | "broken") {
   return { assets, onWarn };
 }
 
-const pose = (key: string, gx: number, gy: number, facing: Facing8 = "s", walking = false): AgentPose => ({ key, gx, gy, facing, walking, step: 0 });
+const pose = (key: string, gx: number, gy: number, facing: Facing8 = "s", walking = false): AgentPose => ({ key, gx, gy, gz: 0, facing, walking, step: 0 });
 
 function frame(assets: Assets, agents: AgentItem[], now?: number) {
   const layout = buildLayout(agents.length);
@@ -90,7 +91,7 @@ describe("drawItems with character atlases", () => {
     // One drawImage per prop/wall and per character, in `order`, before the tags.
     const sprites = calls.filter((x) => x.name === "drawImage").slice(0, order.length);
     order.forEach((item, i) => expect(isStrip(sprites[i])).toBe(item.kind === "agent"));
-    // The occupant draws after its chair, so the chair cannot cover it.
+    // This seat faces the viewer: its occupant draws after it, so the chair cannot cover it.
     const at = order.indexOf(agent);
     const chair = order.findIndex((d) => d.id === "workstation:0:chair");
     expect(chair).toBeGreaterThanOrEqual(0);
@@ -147,6 +148,105 @@ describe("drawItems with character atlases", () => {
     const seen = new Set([0, 250, 500, 750, 1000, 1250].map((t) => srcX("idle", false, t)));
     expect(seen.size).toBeGreaterThan(1);
     expect(srcX("idle", true)).toBe(0);
+  });
+});
+
+describe("drawItems with places", () => {
+  const layout = buildLayout(20);
+  const view = fitScene(layout.bounds, 1200);
+  const statics = buildStatics(layout);
+  function draw(assets: Assets, agents: AgentItem[], selected: string[] = []) {
+    const { ctx, calls } = sceneCtx();
+    const order = mergeDrawables(statics, agents);
+    const tags = drawItems({ ctx, layout, labels, view, dpr: 1, assets, order, selected: new Set(selected) });
+    return { calls, order, tags };
+  }
+  const ellipses = (calls: Call[]) => calls.filter((c) => c.name === "ellipse").map((c) => c.args);
+  // Where the character's anchor is drawn: the translate just before its strip.
+  const anchor = (calls: Call[]) => calls[calls.findIndex(isStrip) - 1];
+
+  it("draws a lowered agent's sprite and name tag lower, and leaves its shadow and selection ring on the floor", async () => {
+    const { assets } = await makeAssets("ok");
+    const seat = settledPose(targetAt(layout, "library", 0));
+    expect(seat.gz).toBeLessThan(0);
+    const drop = gridToScreen(0, 0, seat.gz, view.camera).sy - gridToScreen(0, 0, 0, view.camera).sy;
+    expect(drop).toBeGreaterThan(2);
+    const floor = draw(assets, [agentItem({ ...seat, gz: 0 }, "Ann", 1, "researching", true)], ["a"]);
+    const sunk = draw(assets, [agentItem(seat, "Ann", 1, "researching", true)], ["a"]);
+    // Shadow and ring: the same ellipses, at the floor point under the agent.
+    expect(ellipses(sunk.calls)).toEqual(ellipses(floor.calls));
+    const foot = gridToScreen(seat.gx, seat.gy, 0, view.camera);
+    expect(ellipses(sunk.calls).filter((e) => e[0] === foot.sx && e[1] === foot.sy)).toHaveLength(2);
+    // The body and its tag: lower by the seat's depth.
+    expect(anchor(floor.calls)).toMatchObject({ name: "translate", args: [foot.sx, foot.sy] });
+    expect(anchor(sunk.calls).args[0]).toBe(foot.sx);
+    expect(anchor(sunk.calls).args[1] as number).toBeCloseTo(foot.sy + drop, 6);
+    expect(sunk.tags.get("a")!.home.y - floor.tags.get("a")!.home.y).toBeCloseTo(drop, 6);
+    expect(sunk.tags.get("a")!.home.x).toBe(floor.tags.get("a")!.home.x);
+  });
+
+  it("lowers the 2D placeholder and its tag the same way when the atlases are missing", async () => {
+    const { assets } = await makeAssets("broken");
+    const seat = settledPose(targetAt(layout, "library", 0));
+    const floor = draw(assets, [agentItem({ ...seat, gz: 0 }, "Ann", 1, "researching")]);
+    const sunk = draw(assets, [agentItem(seat, "Ann", 1, "researching")]);
+    const drop = gridToScreen(0, 0, seat.gz, view.camera).sy - gridToScreen(0, 0, 0, view.camera).sy;
+    expect(sunk.tags.get("a")!.home.y - floor.tags.get("a")!.home.y).toBeCloseTo(drop, 6);
+    expect(ellipses(sunk.calls)).toEqual(ellipses(floor.calls));
+  });
+
+  it("casts the shadow of a seat drawn over its occupant before the occupant, once", async () => {
+    const { assets } = await makeAssets("ok");
+    const at = (calls: Call[], order: { id: string }[], id: string) => {
+      const sprites = calls.map((c, i) => ({ c, i })).filter((x) => x.c.name === "drawImage").slice(0, order.length);
+      return sprites[order.findIndex((o) => o.id === id)].i;
+    };
+    for (const [home, covered] of [[4, true], [0, false]] as const) {
+      const agent = agentItem(settledPose(targetAt(layout, "workstation", home)), "Ann", 1, "working", true);
+      expect(agent.under !== undefined).toBe(covered);
+      const { calls, order } = draw(assets, [agent]);
+      const chair = statics.find((x) => x.id === `workstation:${home}:chair`)!;
+      const base = gridToScreen(chair.gx, chair.gy, 0, view.camera);
+      const shadows = calls.map((c, i) => ({ c, i })).filter((x) => x.c.name === "ellipse" && x.c.args[0] === base.sx && x.c.args[1] === base.sy);
+      expect(shadows, `seat ${home}`).toHaveLength(1);
+      const body = calls.findIndex(isStrip);
+      const seat = at(calls, order, chair.id);
+      // The shadow is under both; the seat's sprite is over the occupant only when it has its back to the viewer.
+      expect(shadows[0].i).toBeLessThan(body);
+      expect(shadows[0].i).toBeLessThan(seat);
+      expect(body < seat).toBe(covered);
+      // One shadow each for everything standing on the floor, and one for the agent.
+      expect(ellipses(calls)).toHaveLength(statics.filter((o) => o.kind === "prop" && !o.mounted).length + 1);
+    }
+  });
+
+  it("still casts a covering seat's shadow once when the seat is drawn before its occupant, or is not in the scene", async () => {
+    const { assets } = await makeAssets("ok");
+    const agent = agentItem(settledPose(targetAt(layout, "workstation", 4)), "Ann", 1, "working", true);
+    const standing = statics.filter((o) => o.kind === "prop" && !o.mounted).length;
+    // An order nobody sorted: the agent last, after its seat.
+    const { ctx, calls } = sceneCtx();
+    drawItems({ ctx, layout, labels, view, dpr: 1, assets, order: [...statics, agent], selected: new Set() });
+    expect(ellipses(calls)).toHaveLength(standing + 1);
+    const gone = draw(assets, [{ ...agent, under: "no-such-seat" }]);
+    expect(ellipses(gone.calls)).toHaveLength(standing + 1);
+  });
+
+  it("plays the clip its place names for a settled agent, and the walk clip as soon as it walks", async () => {
+    const { assets } = await makeAssets("ok");
+    const get = vi.spyOn(assets.actors, "get");
+    const clipOf = (pose: AgentPose) => {
+      get.mockClear();
+      const { tags } = draw(assets, [agentItem(pose, "Ann", 1, "planning", true)]);
+      const call = get.mock.calls.find((c) => c[0] === "character")!;
+      return { clip: (call[3] as { clip: string }).clip, tagBottom: tags.get("a")!.home.y + tags.get("a")!.home.h };
+    };
+    const watcher: AgentPose = { ...pose("a", 3.5, 8.5, "nw"), clip: "idle-wait" };
+    const head = (m: number) => gridToScreen(3.5, 8.5, m, view.camera).sy - 3;
+    // A watcher at a whiteboard is planning, but stands.
+    expect(clipOf(watcher)).toEqual({ clip: "idle-wait", tagBottom: expect.closeTo(head(CLIP_HEAD_M["idle-wait"]), 3) });
+    expect(clipOf(pose("a", 3.5, 8.5, "nw"))).toEqual({ clip: "write", tagBottom: expect.closeTo(head(CLIP_HEAD_M.write), 3) });
+    expect(clipOf({ ...watcher, walking: true }).clip).toBe("walk");
   });
 });
 
