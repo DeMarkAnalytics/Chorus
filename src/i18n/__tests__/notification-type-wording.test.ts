@@ -31,7 +31,7 @@ const WORDING: Record<string, TypeWording> = {
 // shared table for these, so a new one has to be added here by hand.
 const DIRECT_PERSON_TYPES = [
   "mentioned", // mention.service.ts
-  "agent_checkin", // notification.service.ts emitAgentCheckin (list only; the toast hides it)
+  "agent_checkin", // notification.service.ts emitAgentCheckin (sent to the owner; the toast hides it)
   "at_job_missed", // notification-listener.ts, to the job's creator
   "pending_digest", // pending-digest.service.ts
   "external_inbound_unhealthy", // external-comms/health.ts
