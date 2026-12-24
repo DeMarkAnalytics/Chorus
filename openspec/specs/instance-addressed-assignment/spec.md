@@ -59,11 +59,14 @@ the instance.
 
 ### Requirement: Wake resolution inherits the root idea's instance for the same agent
 
-Daemon wake pin-resolution SHALL resolve the target instance in this order: the wake's own
-task override (a Task whose `assigneeType = "agent_instance"`), then the root Idea's pinned
-instance, then agent-overall online-first. The root Idea's instance SHALL be inherited ONLY
-when it resolves to the same agent as the wake's target; a Task assigned to a different agent
-SHALL NOT inherit the root Idea's instance and SHALL resolve against its own agent. When an
+For a Task, Proposal or Document, daemon wake pin-resolution SHALL resolve the target instance in
+this order: the wake's own task override (a Task whose `assigneeType = "agent_instance"`), then the
+root Idea's pinned instance, then the pinned instance of the Idea it belongs to (its own Idea), then
+the un-pinned order in `project-cwd-anchoring` (online idea-session-origin, the owner's fixed cwd,
+online-first). An Idea's instance SHALL be inherited ONLY when it resolves to the same agent as the
+wake's target; a Task assigned to a different agent SHALL NOT inherit the instance of its root Idea
+or own Idea and SHALL resolve against its own agent. A wake for an Idea itself SHALL use that Idea's
+own pin before the root Idea's. When an
 Idea is pinned to an instance, the elaboration-resolve / Verify-Elaborate handoff wake and the
 idea-claimed wake SHALL target that instance through this resolution, taking priority over the
 existing session-origin heuristic; only when the Idea has no assignee-instance does the
@@ -80,10 +83,24 @@ existing online-first / session-origin behavior apply.
 - **WHEN** a Task is itself pinned to instance B and its root Idea is pinned to instance A
 - **THEN** the wake targets instance B
 
+#### Scenario: Task inherits its own idea's instance
+
+- **WHEN** a Task has no instance override, its own Idea below the root is pinned to instance A of
+  the Task's agent, and the root Idea is not pinned to that agent
+- **THEN** the wake targets instance A, also when the Idea has an online session in another folder or
+  the Agent's owner saved a fixed cwd
+- **AND** a wake for a Proposal or Document of that Idea targets instance A in the same way
+
+#### Scenario: Root idea instance beats the task's own idea
+
+- **WHEN** a Task has no instance override, its root Idea is pinned to instance A and its own Idea is
+  pinned to instance B, both of the Task's agent
+- **THEN** the wake targets instance A
+
 #### Scenario: Cross-agent task does not inherit
 
-- **WHEN** a Task is assigned to agent Y while its root Idea is pinned to an instance of
-  agent X
+- **WHEN** a Task is assigned to agent Y while its root Idea or own Idea is pinned to an instance
+  of agent X
 - **THEN** the Task does not inherit instance X and resolves against agent Y
 
 #### Scenario: Elaboration-resolve wake targets the idea instance over the session-origin heuristic
