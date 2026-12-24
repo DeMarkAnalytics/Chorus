@@ -96,9 +96,10 @@ function MapEditor({ field, rows, users, disabled, invalid, describedBy, onChang
 
 // A read-only field cannot size itself to its text. This hidden copy, at the largest size the input uses, gives the field
 // that width as its basis, so the buttons wrap below before the text is cut; the field can still shrink on a narrow row.
-const SIZED = "relative grid min-w-0 grow grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1";
+// The input fills the cell without adding its own default width of about 20 characters.
+const SIZED = "relative grid min-w-0 grow grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1 [&>input]:w-0 [&>input]:min-w-full";
 function Sizer({ text, className }: { text: string; className?: string }) {
-  return <span aria-hidden="true" className={cn("invisible h-0 overflow-hidden whitespace-pre border border-transparent px-3 text-base", className)}>{text}</span>;
+  return <span aria-hidden="true" className={cn("invisible h-0 overflow-hidden whitespace-pre border border-transparent px-3 text-[length:max(16px,1rem)]", className)}>{text}</span>;
 }
 
 function SecretEditor({ field, id, draft, writable, disabled, invalid, describedBy, onChange }: {
