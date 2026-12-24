@@ -100,7 +100,7 @@ function ProposalCard({
 
   return (
     <PresenceIndicator entityType="proposal" entityUuid={proposal.uuid}>
-      <Card className="relative cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm">
+      <Card className="cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm">
         {/* Row 1: Status badge + Type tag */}
         <div className="mb-2 flex items-start justify-between">
           <Badge
@@ -121,15 +121,15 @@ function ProposalCard({
 
         {/* Title */}
         <h4 className="mb-1 font-medium text-foreground">
-          {/* Covers the card. The card cannot be a link itself: its description can hold links. */}
-          <Link href={`/projects/${projectUuid}/proposals/${proposal.uuid}`} className="after:absolute after:inset-0">
+          {/* Covers the card and its agent badges. The card cannot be a link itself: its description can hold links. */}
+          <Link href={`/projects/${projectUuid}/proposals/${proposal.uuid}`} className="after:absolute after:inset-0 after:z-10 in-data-agent-present:after:-top-2.5">
             {proposal.title}
           </Link>
         </h4>
 
         {/* Description */}
         {proposal.description && (
-          <div className="prose prose-sm max-w-none mb-2 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-[1] [&_[data-streamdown=link]]:relative [&_[data-streamdown=link]]:z-[1]">
+          <div className="prose prose-sm max-w-none mb-2 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-[11] [&_[data-streamdown=link]]:relative [&_[data-streamdown=link]]:z-[11]">
             <MarkdownContent>{proposal.description}</MarkdownContent>
           </div>
         )}

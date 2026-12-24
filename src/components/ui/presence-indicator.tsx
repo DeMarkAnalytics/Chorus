@@ -34,6 +34,7 @@ export function PresenceIndicator({ entityType, entityUuid, subEntityType, subEn
   return (
     <div
       className="relative"
+      data-agent-present={hasPresence || undefined}
       style={hasPresence ? {
         outline: `2px ${borderStyle} ${borderColor}`,
         outlineOffset: "-2px",

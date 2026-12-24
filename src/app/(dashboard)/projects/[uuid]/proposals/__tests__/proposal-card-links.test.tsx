@@ -11,7 +11,7 @@ vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {}, useRealtimeEntityEvent: () => {} }));
-vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock("@/hooks/use-presence", () => ({ usePresence: () => ({ getPresence: () => [{ agentUuid: "a", agentName: "Riker", action: "view" }] }) }));
 vi.mock("@/components/user-identity-avatar", () => ({ UserIdentityAvatar: () => null }));
 vi.mock("@/components/ui/agent-avatar", () => ({ AgentAvatar: () => null }));
 vi.mock("@/lib/streamdown-plugins", () => ({ streamdownPluginsFor: () => ({}), streamdownControls: {} }));
@@ -35,4 +35,10 @@ it("opens the proposal from its title and the linked page from its description",
   fireEvent.click(screen.getByRole("link", { name: "the task" }));
   fireEvent.click(screen.getByRole("link", { name: "A proposal" }));
   expect(linkPush.mock.calls).toEqual([["/projects/x/tasks?panel=t1"], ["/projects/x/proposals/p1"]]);
+  // The title's link reaches over the badge, which sits on the card's top edge and outside the link.
+  const present = screen.getByText("Riker").closest("[data-agent-present]");
+  const title = screen.getByRole("link", { name: "A proposal" });
+  expect(present).toContainElement(title);
+  expect(title).toHaveClass("after:z-10", "in-data-agent-present:after:-top-2.5");
+  expect(title.closest(".relative")).toBe(present);
 });
