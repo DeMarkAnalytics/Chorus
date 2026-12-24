@@ -25,10 +25,8 @@ services:
       - DEFAULT_USER=${DEFAULT_USER:-admin@example.com}
       - DEFAULT_PASSWORD=${DEFAULT_PASSWORD:-changeme}
       # ── OpenPencil design plugin (optional) ───────────────────────────────
-      # Set these in .env; .env.example explains each one. A name without a
-      # value is passed on only when it is set: an empty address or origin
-      # list is a restriction, not "unset". NODE_EXTRA_CA_CERTS is a path
-      # inside the container, so mount the certificate there too.
+      # A name without a value is passed on only when .env sets it: an empty
+      # address or origin list is a restriction. NODE_EXTRA_CA_CERTS needs a mount.
       - DESIGN_CREDENTIALS_KEY
       - DESIGN_PLUGIN_OPENPENCIL_ENABLED
       - DESIGN_PLUGIN_OPENPENCIL_BASE_URL
