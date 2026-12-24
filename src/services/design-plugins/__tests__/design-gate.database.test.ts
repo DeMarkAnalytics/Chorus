@@ -144,10 +144,11 @@ describe("design submit check, waiver, project setting and UI mark", () => {
     });
 
     it("accepts a waiver, which does not replace the UI mark", async () => {
-      const idea = await w.newIdea();
+      const idea = await w.newIdea({ includesUi: true });
       const proposal = await w.newProposal([idea]);
       as(w.person);
       expect((await callRoute(waive, { uuid: proposal }, { reason: "Copy change" })).status).toBe(200);
+      await db.idea.update({ where: { uuid: idea }, data: { includesUi: null } });
       await refused(proposal, "E-UI-MARK", "I-DESIGN-WAIVED");
       await db.idea.update({ where: { uuid: idea }, data: { includesUi: true } });
       expect(await designIssues(proposal)).toEqual([{ id: "I-DESIGN-WAIVED", level: "info", field: undefined }]);
@@ -449,6 +450,35 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       expect(await waiverControls(proposal, agent)).toEqual(NO_CONTROLS);
       await db.proposal.update({ where: { uuid: proposal }, data: { status: "pending" } });
       expect(await waiverControls(proposal)).toEqual(NO_CONTROLS);
+    });
+
+    it("refuses to waive a design that nobody needs, and stores nothing", async () => {
+      const { uuid: document } = await db.document.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, type: "prd", title: "D", createdByUuid: w.person.actorUuid } });
+      const hiddenTitle = "Secret roadmap";
+      const drafts = {
+        "an idea marked No": await w.newProposal([await w.newIdea({ title: hiddenTitle, includesUi: false })]),
+        "an idea that is not marked": await w.newProposal([await w.newIdea({ title: hiddenTitle })]),
+        "a proposal made from a document": await w.newProposal([document], { inputType: "document" }),
+      };
+      const settingOff = await w.newProposal([await w.newIdea({ title: hiddenTitle, includesUi: true })]);
+      const refusedWaiver = async (proposal: string, why: string) => {
+        as(w.person);
+        const { status: code, body } = await callRoute(waive, { uuid: proposal }, { reason: "Copy change" });
+        expect({ code, message: body.error?.message }, why).toEqual({ code: 400, message: "This proposal needs no design, so there is nothing to waive" });
+        expect(JSON.stringify(body), why).not.toContain(hiddenTitle);
+        expect((await db.proposal.findUniqueOrThrow({ where: { uuid: proposal } })).designWaivedAt, why).toBeNull();
+        expect(await db.activity.count({ where: { targetUuid: proposal } }), why).toBe(0);
+      };
+      for (const [why, proposal] of Object.entries(drafts)) await refusedWaiver(proposal, why);
+
+      // With the setting off: nothing new can be waived, but a waiver given earlier can still be undone.
+      as(w.person);
+      expect((await callRoute(waive, { uuid: settingOff }, { reason: "Copy change" })).status).toBe(200);
+      const other = await w.newProposal([await w.newIdea({ title: hiddenTitle, includesUi: true })]);
+      await db.project.update({ where: { uuid: w.projectUuid }, data: { requireDesign: false } });
+      await refusedWaiver(other, "the setting is off");
+      as(w.person);
+      expect(await callRoute(unwaive, { uuid: settingOff }, undefined, "DELETE")).toMatchObject({ status: 200, body: { data: { designWaiver: null } } });
     });
 
     it("refuses a reason longer than the dialog allows", async () => {

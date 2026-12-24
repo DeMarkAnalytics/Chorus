@@ -96,10 +96,16 @@ async function loadGateInputs(proposal: GateProposalInputs, db: GateDb): Promise
   return { ideas, ideaDeleted: ideas.length < inputUuids.length };
 }
 
+/** A design can be waived when the project requires one and an input idea includes UI or was deleted. */
+async function designCanBeWaived(proposal: GateProposalInputs, db: GateDb): Promise<boolean> {
+  const inputs = await loadGateInputs(proposal, db);
+  return !!inputs && (inputs.ideaDeleted || inputs.ideas.some((idea) => idea.includesUi));
+}
+
 /**
- * The waiver controls the proposal page gives a caller; the waiver routes enforce the same rights. Both need a
- * person who can approve (`canEdit`: project editor) and a draft. "No design needed" also needs a project that
- * requires a design and an input idea that includes UI or was deleted.
+ * The waiver controls the proposal page gives a caller; the waiver routes enforce the same rules. Both need a
+ * person who can approve (`canEdit`: project editor) and a draft. "No design needed" also needs a design that
+ * can be waived.
  */
 export async function designWaiverControls(
   auth: AuthContext,
@@ -110,8 +116,8 @@ export async function designWaiverControls(
   const canChange = auth.type === "user" && canEdit && proposal.status === "draft";
   const waived = !!proposal.designWaiver;
   if (!canChange || waived || !project.requireDesign) return { canWaive: false, canUndo: canChange && waived };
-  const inputs = await loadGateInputs({ ...proposal, companyUuid: auth.companyUuid, projectUuid: project.uuid }, prisma);
-  return { canWaive: !!inputs && (inputs.ideaDeleted || inputs.ideas.some((idea) => idea.includesUi)), canUndo: false };
+  const canWaive = await designCanBeWaived({ ...proposal, companyUuid: auth.companyUuid, projectUuid: project.uuid }, prisma);
+  return { canWaive, canUndo: false };
 }
 
 /** Design issues for submission and approval. Reads the database only, never the design provider. */
@@ -201,12 +207,17 @@ async function updateWaiver(
         designWaiverReason: change?.reason ?? null,
       },
     });
-    const proposal = await tx.proposal.findFirst({ where, select: { projectUuid: true, status: true } });
+    const proposal = await tx.proposal.findFirst({ where, select: { projectUuid: true, status: true, inputType: true, inputUuids: true } });
     if (!proposal) throw new ApiError("NOT_FOUND", "Proposal not found", 404);
     if (!count) {
       throw new ApiError("BAD_REQUEST", proposal.status === "draft"
         ? "This proposal's design is not waived"
         : "The design waiver can only change on draft proposals", 400);
+    }
+    // A waiver nobody needed would still count once the setting is turned on or an idea is marked as UI.
+    // Throwing here undoes the update above. The message names no idea: the caller may not see them all.
+    if (change && !(await designCanBeWaived({ ...proposal, companyUuid }, tx))) {
+      throw new ApiError("BAD_REQUEST", "This proposal needs no design, so there is nothing to waive", 400);
     }
     const { publish } = await createActivityInTx(tx, {
       companyUuid, projectUuid: proposal.projectUuid, targetType: "proposal", targetUuid: proposalUuid,
