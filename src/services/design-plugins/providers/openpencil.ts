@@ -171,7 +171,7 @@ function renderDocument(ctx: ProviderContext, id: string) {
   return { baseUrl: config(ctx).baseUrl, token: ctx.credential, documentId: id };
 }
 
-// Frame names by saved revision, so linking several frames of one document reads it once.
+// Frame names by saved revision, so frames linked after the picker or one after another reuse one read.
 // On globalThis because Next bundles can load this module more than once (see the render pool).
 const state = globalThis as typeof globalThis & { chorusOpenPencilNames?: Map<string, Map<string, string>> };
 const frameNames = state.chorusOpenPencilNames ??= new Map();

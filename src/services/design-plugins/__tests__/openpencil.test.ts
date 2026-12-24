@@ -301,6 +301,16 @@ describe("OpenPencil snapshots and frame lists", () => {
     expect(await titleOf("88:8")).toBe(name + " · 88:8");
   });
 
+  it("links under the fallback name when the renderer takes longer than 15 seconds", async () => {
+    const limit = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort(new DOMException("late", "TimeoutError")));
+    try {
+      expect(await titleOf("55:5")).toBe(name + " · 55:5");
+      expect(limit).toHaveBeenCalledWith(15_000);
+    } finally {
+      limit.mockRestore();
+    }
+  });
+
   it("does not use a stored name for a caller who can't read the document", async () => {
     await provider.listAssets!(ctx, file);
     answer({ status: 403, body: {} });

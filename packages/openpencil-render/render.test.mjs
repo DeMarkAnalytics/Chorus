@@ -287,6 +287,23 @@ test("lists only frames placed on a page or in a section", async t => {
   for (const other of [ids.Screen, ids.Shape, "99:99"]) assert.deepEqual(await namesWith(other), ["Screen", "Screen in a section"]);
 });
 
+test("adds the layer ID to frames that share a name", async t => {
+  const { input } = await fixture(t, {
+    children: [
+      { type: "frame", id: "light", name: "Checkout", width: 40, height: 30 },
+      { type: "frame", id: "dark", name: " Checkout ", x: 50, width: 40, height: 30 },
+      { type: "frame", id: "other", name: "Confirmation", x: 100, width: 40, height: 30 },
+      { type: "rectangle", id: "shape", name: "Confirmation", x: 150, width: 10, height: 10 },
+    ],
+  });
+  const { assets } = await render({ ...input, want: "assets" });
+  const [light, dark, other] = assets;
+  assert.deepEqual(assets.map(frame => frame.title), [`Checkout · ${light.nodeId}`, `Checkout · ${dark.nodeId}`, "Confirmation"]);
+  const targets = [dark, other].map(({ nodeId }) => ({ nodeId, want: ["code"] }));
+  const reply = await render({ ...input, want: ["code"], targets });
+  assert.deepEqual(reply.results.map(item => item.title), [dark.title, "Confirmation"]);
+});
+
 test("snapshots a component the way it snapshots a frame", async t => {
   const { input, ids } = await fixture(t, { children: [
     twoFrames[0],

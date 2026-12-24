@@ -23,10 +23,26 @@ const transparentPixel = Buffer.from(
 // leaves memory for a document that is itself large.
 const reducedPixels = [MAX_RASTER_PIXELS / 4 + 1, 2048 * 2048, 1024 * 1024];
 const frameId = /^\d+:\d+$/;
-const layerName = node => node.name.trim().slice(0, 240);
 // A component is drawn and exported the way a frame is.
 const snapshotTypes = new Set(["FRAME", "COMPONENT", "COMPONENT_SET"]);
 const failure = (code, message) => ({ ok: false, code, message });
+
+// Names a layer. Layers that share a name also get their ID, which fits the client's 240 characters.
+function layerTitles(graph, pages) {
+  const nameOf = node => node.name.trim().slice(0, 200);
+  const uses = new Map();
+  const pending = pages.flatMap(page => page.childIds);
+  while (pending.length) {
+    const node = graph.getNode(pending.pop());
+    if (!node) continue;
+    if (snapshotTypes.has(node.type) && frameId.test(node.id)) uses.set(nameOf(node), (uses.get(nameOf(node)) ?? 0) + 1);
+    for (const childId of node.childIds) pending.push(childId);
+  }
+  return nodeId => {
+    const name = nameOf(graph.getNode(nodeId));
+    return name && uses.get(name) > 1 ? `${name} · ${nodeId}` : name;
+  };
+}
 const notSaved = () => failure("never_saved", "This document has no saved version yet");
 // Chorus logs the code of a failure, so each is a fixed word and never text from an error.
 const upstream = code => failure(code, "OpenPencil could not render the saved document");
@@ -248,7 +264,7 @@ function pageRenderer(graph, selections) {
   });
 }
 
-async function renderOne(graph, selection, { nodeId, want }, index, outDir, tokens, imageFor) {
+async function renderOne(graph, selection, { nodeId, want }, index, outDir, tokens, imageFor, titleOf) {
   if (!selection) {
     return failure(nodeId ? "frame_not_found" : "no_page", nodeId ? "OpenPencil frame not found in the saved document" : "OpenPencil document has no page");
   }
@@ -274,18 +290,19 @@ async function renderOne(graph, selection, { nodeId, want }, index, outDir, toke
       await writeFile(join(outDir, files.code), code);
     }
   }
-  return { ok: true, files, warnings, ...(nodeId && { title: layerName(graph.getNode(nodeId)) }) };
+  return { ok: true, files, warnings, ...(nodeId && { title: titleOf(nodeId) }) };
 }
 
 // Lists the frames placed on a page or in a section. A frame inside another frame is part of that design.
 // `nodeId` adds one other layer that can be linked: a nested frame or a component.
 function listFrames(graph, pages, nodeId) {
+  const titleOf = layerTitles(graph, pages);
   const assets = [];
   const pending = pages.toReversed();
   while (pending.length) {
     const node = pending.pop();
     if (node.type === "FRAME") {
-      if (frameId.test(node.id)) assets.push({ nodeId: node.id, title: layerName(node) || node.id });
+      if (frameId.test(node.id)) assets.push({ nodeId: node.id, title: titleOf(node.id) || node.id });
       continue;
     }
     for (const childId of node.childIds.toReversed()) {
@@ -294,7 +311,7 @@ function listFrames(graph, pages, nodeId) {
     }
   }
   if (nodeId && !assets.some(asset => asset.nodeId === nodeId) && renderTarget(graph, pages, nodeId)) {
-    assets.push({ nodeId, title: layerName(graph.getNode(nodeId)) || nodeId });
+    assets.push({ nodeId, title: titleOf(nodeId) || nodeId });
   }
   return { ok: true, assets };
 }
@@ -320,10 +337,11 @@ export async function render(input) {
 
   const selections = requests.map(({ nodeId }) => renderTarget(graph, pages, nodeId));
   const imageFor = pageRenderer(graph, selections.filter((_, index) => requests[index].want.includes("image")));
+  const titleOf = layerTitles(graph, pages);
   const results = [];
   for (const [index, request] of requests.entries()) {
     try {
-      results.push(await renderOne(graph, selections[index], request, index, input.outDir, tokens, imageFor));
+      results.push(await renderOne(graph, selections[index], request, index, input.outDir, tokens, imageFor, titleOf));
     } catch {
       results.push(upstream("render_failed"));
     }
