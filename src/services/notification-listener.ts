@@ -67,6 +67,11 @@ function resolveNotificationType(action: string, targetType: string): string | n
     "task:questions_answered": "questions_answered",
     "proposal:questions_answered": "questions_answered",
     "document:questions_answered": "questions_answered",
+    // The answer has no entry: answerRequest stores the agent's wake with the answer.
+    "idea:approval_requested": "approval_requested",
+    "task:approval_requested": "approval_requested",
+    "proposal:approval_requested": "approval_requested",
+    "document:approval_requested": "approval_requested",
   };
   return mapping[key] ?? null;
 }
@@ -87,6 +92,7 @@ const PREF_FIELD_MAP: Record<string, keyof notificationService.NotificationPrefe
   elaboration_answered: "elaborationAnswered",
   questions_requested: "questionsRequested",
   questions_answered: "questionsAnswered",
+  approval_requested: "approvalRequested",
   mentioned: "mentioned",
 };
 
@@ -246,6 +252,16 @@ async function resolveRecipients(
       const addressees = Array.isArray(round.addressees) ? (round.addressees as unknown as Recipient[]) : [];
       // Defensive: addressees are deduped at open time, but never notify the opener.
       return addressees.filter((a) => a.uuid !== round.createdByUuid);
+    }
+
+    case "approval_requested": {
+      const requestUuid = approvalRequestUuidOf(value);
+      if (!requestUuid) return [];
+      const request = await prisma.approvalRequest.findFirst({
+        where: { uuid: requestUuid, companyUuid, targetType, targetUuid },
+        select: { addressees: true },
+      });
+      return Array.isArray(request?.addressees) ? (request.addressees as unknown as Recipient[]) : [];
     }
 
     case "task_assigned": {
@@ -565,6 +581,11 @@ async function resolveActorType(uuid: string): Promise<string | null> {
   return null;
 }
 
+function approvalRequestUuidOf(value: unknown): string | undefined {
+  const uuid = (value as { requestUuid?: unknown } | null | undefined)?.requestUuid;
+  return typeof uuid === "string" ? uuid : undefined;
+}
+
 // Build a human-readable message for the notification
 function buildMessage(
   notificationType: string,
@@ -619,6 +640,8 @@ function buildMessage(
       return `${actorName} asked questions on ${targetType} "${entityTitle}" (round ${String(v.roundNumber)}, roundUuid ${String(v.roundUuid)})`;
     case "questions_answered":
       return `${actorName} answered your questions on ${targetType} "${entityTitle}" (round ${String(v.roundNumber)}, roundUuid ${String(v.roundUuid)})`;
+    case "approval_requested":
+      return `${actorName} asks for your decision on ${targetType} "${entityTitle}": ${String(v.question)}`;
     default:
       return `${actorName} performed an action on "${entityTitle}"`;
   }
@@ -822,6 +845,7 @@ async function prepareActivityNotifications(
     projectName,
     action: notificationType,
     message,
+    approvalRequestUuid: approvalRequestUuidOf(value),
     actorType: event.actorType,
     actorUuid: event.actorUuid,
     actorName,
@@ -911,7 +935,7 @@ async function deliverTaskAssignment(activityUuid: string, recovering: boolean):
       return result;
     });
 
-    if (notification) await notificationService.createAssignmentNotification(notification, commit, recovering);
+    if (notification) await notificationService.createNotificationInCommit(notification, commit, recovering);
     else await commit(async () => null);
   } catch (error) {
     nlLogger.error({ err: error, activityUuid }, "Failed to deliver task assignment");

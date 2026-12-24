@@ -314,6 +314,8 @@ export interface WakeNotificationContext {
   // `pinnedCwd` null = unknown-path instance.
   pinnedHost?: string | null;
   pinnedCwd?: string | null;
+  /** Wake a `mentioned` recipient where it already works on this item: its assignment pin, else its session's origin. */
+  resumeOwnSession?: boolean;
   temporaryHost?: string | null;
   temporaryRuntimeCwd?: string | null;
   resolvedCwdSource?: string | null;
@@ -402,7 +404,7 @@ function makePinnedTarget(
  *  1. mention pin (HARD, `soft:false`) — `trigger === "mentioned"`: a human typed an
  *     exact place in the mention markup, threaded onto the context
  *     (`ctx.pinnedHost`/`ctx.pinnedCwd`) by mention.service. No DB lookup: the registry
- *     match is on `(host, cwd)` directly.
+ *     match is on `(host, cwd)` directly. Skipped when `ctx.resumeOwnSession` is set.
  *  2. task override (HARD, `soft:false`) — the wake's TASK row is itself pinned
  *     (`assigneeType === "agent_instance"`) and that instance belongs to the wake's
  *     target agent (same-agent guard): resolve it to its place.
@@ -419,10 +421,11 @@ function makePinnedTarget(
  *     target agent (`ctx.recipientUuid`, the SAME-AGENT GUARD), inherit the idea's
  *     instance place. A child resource targeting a DIFFERENT agent than the idea's
  *     instance does NOT inherit — it resolves against its own agent (online-first).
+ *     With `ctx.resumeOwnSession` this reads the DIRECT idea instead of the root.
  *  4. else null → caller uses the unchanged online-first selection.
  *
- * Steps 2-3 apply to any non-mention wake whose entity is lineage-walkable (task /
- * document / proposal / idea). They are the mechanism behind both `task_assigned`
+ * Steps 2-3 apply to any non-mention wake, and to a mention with `ctx.resumeOwnSession`,
+ * whose entity is lineage-walkable (task / document / proposal / idea). They are the mechanism behind both `task_assigned`
  * inheritance and the `idea_claimed` / `elaboration_verified` idea-instance priority:
  * an idea-anchored wake reads the idea's own assignee (step 2.5), then falls back to
  * the lineage root (step 3).
@@ -458,7 +461,7 @@ async function resolvePinnedTarget(
   }
 
   // (1) Mention pin — HARD. A human typed an exact place; offline stays notify-only.
-  if (trigger === "mentioned") {
+  if (trigger === "mentioned" && !ctx.resumeOwnSession) {
     return makePinnedTarget(ctx.pinnedHost, ctx.pinnedCwd, false);
   }
 
@@ -519,8 +522,11 @@ async function resolvePinnedTarget(
   // root idea and read its assignee; inherit ONLY when the idea is instance-pinned AND
   // that instance belongs to the wake's TARGET agent. A cross-agent child does NOT
   // inherit (it resolves against its own agent → online-first).
-  const rootIdeaUuid = await resolveRootIdeaUuidForPin(ctx);
-  return resolveIdeaInstancePin(ctx, rootIdeaUuid);
+  // A resumed session belongs to the direct idea, as for a comment mention, so an ancestor's pin does not apply.
+  const pinIdeaUuid = ctx.resumeOwnSession
+    ? await resolveDirectIdeaUuid(ctx.companyUuid, ctx.entityType as LineageEntityType, ctx.entityUuid)
+    : await resolveRootIdeaUuidForPin(ctx);
+  return resolveIdeaInstancePin(ctx, pinIdeaUuid);
 }
 
 /**
@@ -929,12 +935,11 @@ export async function createTurnAndResolveTarget(
       RESIDUAL_CWD_UPGRADE_TRIGGERS.has(trigger) &&
       selection.kind === "online_first"
     ) {
-      const ideaTarget = await resolveIdeaSessionOriginTarget(
-        ctx.companyUuid,
-        ctx.recipientUuid,
-        directIdeaUuid,
-        connections,
-      );
+      const originOf = (sessionId: string | null) =>
+        resolveIdeaSessionOriginTarget(ctx.companyUuid, ctx.recipientUuid, sessionId, connections);
+      const ownTarget = ctx.resumeOwnSession
+        ? await originOf(await resolveWakeSessionAnchor(ctx, directIdeaUuid)) : null;
+      const ideaTarget = ownTarget ?? await originOf(directIdeaUuid);
       if (ideaTarget) {
         selection = { kind: "directed", connection: ideaTarget };
       }
@@ -1097,7 +1102,13 @@ export async function createTurnAndResolveTarget(
           select: { originConnectionUuid: true, runtimeCwd: true },
         }) : null;
     const inheritedCwd = ideaSession?.originConnectionUuid === origin.uuid ? ideaSession.runtimeCwd : null;
-    const directedRuntimeCwd = inheritedCwd ?? (directed ? runtimeCwd ?? origin.cwd ?? null : runtimeCwd);
+    const existing = directed ? await prisma.daemonSession.findFirst({
+      where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId },
+      select: { uuid: true, originConnectionUuid: true, runtimeCwd: true },
+    }) : null;
+    // A session resumed on its own origin keeps its directory, which can differ from the connection's.
+    const resumedCwd = ctx.resumeOwnSession && !pin && existing?.originConnectionUuid === origin.uuid ? existing.runtimeCwd : null;
+    const directedRuntimeCwd = resumedCwd ?? inheritedCwd ?? (directed ? runtimeCwd ?? origin.cwd ?? null : runtimeCwd);
     let title: string | undefined;
     if (anchor.kind === "task" || anchor.kind === "review") {
       const where = { companyUuid: ctx.companyUuid, uuid: anchor.entityUuid };
@@ -1135,11 +1146,6 @@ export async function createTurnAndResolveTarget(
     // Purpose-based business key; Idea origin selection above stays Idea-keyed.
     // Keep the originating entity key when there is no idea ancestor. Delivery
     // resolves this key to its current project; null lineage is not an access exemption.
-    const existing = directed ? await prisma.daemonSession.findFirst({
-      where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId },
-      select: { uuid: true, originConnectionUuid: true },
-    }) : null;
-
     if (!await canReceive()) return { ...empty, suppressWake: true };
 
     const writeWake = async (

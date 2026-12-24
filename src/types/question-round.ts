@@ -15,6 +15,13 @@ export function isQuestionTargetType(value: unknown): value is QuestionTargetTyp
   return typeof value === "string" && (QUESTION_TARGET_TYPES as readonly string[]).includes(value);
 }
 
+/** True when stored addressees name this user. */
+export function addressesUser(addressees: unknown, userUuid: string): boolean {
+  return Array.isArray(addressees) && addressees.some(
+    (a) => !!a && typeof a === "object" && (a as { type?: unknown }).type === "user" && (a as { uuid?: unknown }).uuid === userUuid,
+  );
+}
+
 export type QuestionRoundErrorCode =
   | "NOT_OWNER"
   | "ROUND_NOT_FOUND"

@@ -100,23 +100,32 @@ export async function authorizeToolProjectAccess(
   }
   if (toolName === "chorus_update_task" || toolName === "chorus_create_tasks") capability = "task:write";
   if (toolName === "chorus_answer_elaboration") capability = "idea:read";
-  // A named round's stored target is authorized too, so a visible target cannot carry a hidden round.
-  let questionRound: { targetType: string; targetUuid: string } | null = null;
+  // A named round's or request's stored target is authorized too, so a visible target cannot carry a hidden one.
+  let storedTarget: { targetType: string; targetUuid: string } | null = null;
   const questionAction = TOOL_TARGET_ACTIONS[toolName];
   if (questionAction) {
-    if (typeof params.roundUuid === "string") {
-      questionRound = await prisma.questionRound.findFirst({
+    const label = typeof params.requestUuid === "string" ? "approval request" : "question round";
+    if (typeof params.requestUuid === "string") {
+      storedTarget = await prisma.approvalRequest.findFirst({
+        where: { companyUuid: auth.companyUuid, uuid: params.requestUuid },
+        select: { targetType: true, targetUuid: true },
+      });
+      // The item's own project decides; a hidden or deleted item reads like a missing request.
+      const projectUuid = storedTarget && await resolveEntityProjectUuid(auth.companyUuid, storedTarget.targetType, storedTarget.targetUuid);
+      if (!projectUuid || !(await getProjectAccess(auth, projectUuid)).project) notFound(toolName, label, params.requestUuid);
+    } else if (typeof params.roundUuid === "string") {
+      storedTarget = await prisma.questionRound.findFirst({
         where: { companyUuid: auth.companyUuid, uuid: params.roundUuid },
         select: { targetType: true, targetUuid: true },
       });
       const named = { targetType: params.targetType, targetUuid: params.targetUuid };
-      if (!questionRound || (named.targetType !== undefined
-        && (named.targetType !== questionRound.targetType || named.targetUuid !== questionRound.targetUuid))) {
-        notFound(toolName, "question round", params.roundUuid);
+      if (!storedTarget || (named.targetType !== undefined
+        && (named.targetType !== storedTarget.targetType || named.targetUuid !== storedTarget.targetUuid))) {
+        notFound(toolName, label, params.roundUuid);
       }
     }
-    const target = params.targetType ?? questionRound?.targetType;
-    if (!isQuestionTargetType(target)) notFound(toolName, "question round", "");
+    const target = params.targetType ?? storedTarget?.targetType;
+    if (!isQuestionTargetType(target)) notFound(toolName, label, "");
     capability = `${target}:${questionAction}`;
   }
   if (capability && !auth.permissions.includes(capability)) {
@@ -178,8 +187,8 @@ export async function authorizeToolProjectAccess(
   if (isEntityType(params.targetType) && typeof params.targetUuid === "string") {
     add(params.targetType, params.targetUuid, true);
   }
-  if (questionRound && isQuestionTargetType(questionRound.targetType)) {
-    add(questionRound.targetType, questionRound.targetUuid);
+  if (storedTarget && isQuestionTargetType(storedTarget.targetType)) {
+    add(storedTarget.targetType, storedTarget.targetUuid);
   }
   if (typeof params.targetProjectUuid === "string") add("project", params.targetProjectUuid);
   if (typeof params.parentUuid === "string") add("idea", params.parentUuid, true);

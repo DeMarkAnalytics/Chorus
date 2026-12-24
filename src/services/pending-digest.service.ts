@@ -58,6 +58,7 @@ const TYPE_LABELS: Record<PendingItemType, [singular: string, plural: string]> =
   task_to_verify: ["task to verify", "tasks to verify"],
   elaboration_pending: ["elaboration awaiting answers", "elaborations awaiting answers"],
   questions_pending: ["question round awaiting answers", "question rounds awaiting answers"],
+  approval_requested: ["approval request to answer", "approval requests to answer"],
   exec_interrupted: ["interrupted execution", "interrupted executions"],
   exec_failed_turn: ["failed agent turn", "failed agent turns"],
   agent_offline: ["offline agent with work", "offline agents with work"],

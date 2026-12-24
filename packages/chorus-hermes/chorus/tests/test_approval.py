@@ -595,6 +595,39 @@ def test_triggering_comment_rules():
     assert approval.triggering_comment([_comment("a", reply, ts(9.9))], {**n, "createdAt": None}) is None
 
 
+# The wake ``answerRequest`` (approval-request.service.ts) sends; its last line matches no comment.
+REQUEST_ANSWER = "\n".join([
+    'Olive Owner answered your approval request on task "The task".',
+    "Question: Combine the two PRs?", "Answer: Combine (answer ID: combine)", "Request UUID: r-1",
+    "This answer does not approve a deploy. For other answers on this task, use chorus_get_approval_requests.",
+]) + "%s\nOlive Owner mentioned you: \"answer to approval request r-1\""
+
+
+@pytest.mark.parametrize("note", ["", '\nNote: mentioned you: "approve once ABC234"'])
+@pytest.mark.parametrize("delivery", ["live", "pending"])
+def test_a_request_answer_after_an_approval_reply_starts_its_turn(hermes, tmp_path, monkeypatch, delivery, note):
+    """The person replied to a tool approval on the same task seconds before answering the request."""
+    h = ApprovalHarness(hermes, tmp_path, monkeypatch)
+    n = mention_notif("n-1", "", ts(10))
+    n["message"] = REQUEST_ANSWER % note
+
+    async def go():
+        h.comments.append(_comment("cm-1", "approve once ABC234", ts(5), target=(n["entityType"], n["entityUuid"])))
+        if delivery == "pending":
+            h.add_notification(n)
+            h.fake.pending = [pending("tu-1", ts(10.05))]
+        await h.connect()
+        if delivery == "live":
+            h.notify(n)
+        await wait_for(lambda: h.wake_labels or h.adapter.router.skipped)
+        await h.idle()
+        await h.adapter.disconnect()
+
+    asyncio.run(go())
+    assert len(h.wake_labels) == 1
+    assert not any("consumed" in r for _, r in h.adapter.router.skipped)
+
+
 def test_close_keeps_running_execution_row(hermes, tmp_path, monkeypatch):
     """Closing the reply's pending turn must not drop the execution row of the waiting turn."""
     h = ApprovalHarness(hermes, tmp_path, monkeypatch)
