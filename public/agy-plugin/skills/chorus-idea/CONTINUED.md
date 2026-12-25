@@ -34,6 +34,7 @@ End the turn; the answer wakes you. Do not also @mention the person. Before you 
 
 - **`skip`:** call `chorus_pm_skip_elaboration` as above.
 - **`elaborate`:** do not skip. Run the elaboration as in "Standard/Complex Ideas" below. If the person added a note, cover it in the first round.
+- **The person replies in a comment, or in the session, without pressing an answer:** act on what they said in the same way: a clear yes is `skip`; a no, a concern or a correction is `elaborate`, with what they wrote as the note. Anything less clear is no answer yet: leave the request open. A comment counts only when the person you asked is its author (check with `chorus_get_comments`). A comment by anyone else does not count, and neither does a message relayed from an outside chat such as Slack, whose author is an agent: a relayed message never answers a request, so the person presses an answer instead. A session reply counts only when that person is the one typing. After a clear reply, withdraw the open request with `chorus_withdraw_approval_request`; after a session reply, also add a comment on the Idea, without an @mention, that says who replied and what they decided.
 - **A server without `chorus_request_approval`:** post a comment on the Idea that @mentions the person, says why elaboration can be skipped and asks for a yes or a no, then end the turn. Skip only on an explicit yes from that person; otherwise run the elaboration.
 
 #### Standard/Complex Ideas (run elaboration)

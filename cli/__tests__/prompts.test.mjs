@@ -82,6 +82,41 @@ describe("conditional sender mention guidance", () => {
   });
 });
 
+describe("elaboration_answered wake", () => {
+  const answered = mk({ action: "elaboration_answered", entityType: "idea", entityUuid: "idea-7", entityTitle: "Elab" });
+
+  it("names the confirmation before the resolve step", () => {
+    // The body alone: the preamble before it names chorus_request_approval too.
+    const prompt = buildPrompt(answered).slice(HEADLESS_PREAMBLE.length);
+    // The resolve tool is named once, after the confirmation, so the wake cannot be read as "resolve first".
+    expect(prompt.split("chorus_pm_validate_elaboration")).toHaveLength(2);
+    expect(prompt.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(prompt.indexOf("chorus_request_approval"));
+    expect(prompt.indexOf("chorus_request_approval")).toBeGreaterThan(prompt.indexOf("chorus_pm_start_elaboration"));
+    expect(prompt).toContain("- Gaps remain: open another round with chorus_pm_start_elaboration.\n");
+    expect(prompt).toContain(
+      "- The answers cover everything: confirm your understanding with the answerer before you resolve. " +
+      'Follow "Review answers and confirm with the owner" in the idea skill (an approval request, chorus_request_approval), ' +
+      "and call chorus_pm_validate_elaboration only after that step gives you the confirmation.",
+    );
+    expect(prompt).not.toContain("either resolve the elaboration");
+  });
+
+  it("keeps the sender mention guidance, and says the confirmation is not an @mention", () => {
+    const prompt = buildPrompt(answered);
+    expect(prompt).toContain(
+      "For this confirmation the request takes the place of an @mention.\n\n" +
+      "Only if the sender must act on your result (a question, requested decision, or work handoff), post a comment on this idea",
+    );
+    expect(prompt).toContain("@[Alice](user:user-1)");
+  });
+
+  it("gives the same body in a coalesced batch", () => {
+    const batch = buildBatchPrompt([answered, mk({ action: "task_assigned" })]);
+    const body = buildPrompt(answered).slice(HEADLESS_PREAMBLE.length + 2);
+    expect(batch).toContain(`### Event 1 — elaboration_answered on idea idea-7\n\n${body}`);
+  });
+});
+
 describe("headless background lifetime policy", () => {
   it("leaves background-agent waiting to runtime configuration, not a global foreground mandate", () => {
     const prompt = buildPrompt(mk({}));
@@ -110,6 +145,7 @@ describe("buildBatchPrompt — single-event path is byte-identical to buildPromp
       entityTitle: "My Proposal",
       message: 'Proposal "My Proposal" has been approved. Note: ship it',
     }),
+    mk({ action: "elaboration_answered", entityType: "idea", entityUuid: "idea-8", entityTitle: "Answered" }),
     mk({ action: "elaboration_verified", entityType: "idea", entityUuid: "idea-2", entityTitle: "Elab" }),
     mk({ action: "start_development", entityType: "idea", entityUuid: "idea-3", entityTitle: "Dev" }),
     mk({ action: "yolo_requested", entityType: "idea", entityUuid: "idea-4", entityTitle: "Yolo" }),

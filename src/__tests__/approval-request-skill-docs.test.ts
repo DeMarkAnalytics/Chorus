@@ -193,6 +193,26 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(confirm).toContain(`\`details\` holds ${number(APPROVAL_LIMITS.details)} characters`);
   });
 
+  it("gives the skip step the confirm step's rule for a reply without a pressed answer", () => {
+    const skip = oneLine(step(trees[0], "skip"));
+    expect(skip).toContain(
+      "- **The person replies in a comment, or in the session, without pressing an answer:** act on what they said in the same way: " +
+      "a clear yes is `skip`; a no, a concern or a correction is `elaborate`, with what they wrote as the note.",
+    );
+    // Who counts, a relayed message and withdrawing the request: the same sentences in both steps.
+    const rule = (kind: keyof typeof steps) => {
+      const match = oneLine(step(trees[0], kind)).match(/Anything less clear is no answer yet: .*? that says who replied and what they decided\./);
+      if (!match) throw new Error(`${kind} step: missing the rule for a reply without a pressed answer`);
+      return match[0].replace("a comment on the Idea,", "a comment on the idea,");
+    };
+    expect(rule("skip")).toBe(rule("confirm"));
+    expect(rule("skip")).toContain("A session reply counts only when that person is the one typing.");
+    // The rule comes before the fallback for a server without the tool, as in the confirm step.
+    expect(skip.indexOf("without pressing an answer")).toBeLessThan(skip.indexOf("- **A server without `chorus_request_approval`"));
+    // Hermes names the gateway case in its own lead-in, which must not limit the skip to a pressed answer.
+    expect(read(skill(hermes, "idea"))).toContain("Skip only on its `skip` answer, or on a reply that counts as one under the rule below; otherwise run elaboration.");
+  });
+
   it("keeps the @mention comment as the fallback for a server without the tool", () => {
     for (const kind of ["skip", "confirm"] as const) {
       expect(oneLine(step(trees[0], kind)), kind).toMatch(/- \*\*A server without `chorus_request_approval`(?::\*\*|\*\* —) [Pp]ost .*a comment on the [Ii]dea that @mentions the (?:person|answerer)/);
@@ -286,6 +306,47 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(wake.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(wake.indexOf("chorus_request_approval"));
     expect(wake).toContain("call chorus_pm_validate_elaboration only after that step gives you the confirmation");
     expect(wake).not.toContain("chorus_validate_elaboration");
+  });
+
+  it("has the daemon wake and its Hermes port confirm before they resolve, in the OpenClaw wake's words", () => {
+    const end = "For this confirmation the request takes the place of an @mention.\n\n";
+    /** The two outcomes of the wake: another round, or the confirmation and then the resolve. */
+    const outcomes = (text: string, label: string) => {
+      const from = text.indexOf("- Gaps remain: ");
+      const to = text.indexOf(end, from);
+      if (from < 0 || to < 0) throw new Error(`${label}: the elaboration_answered wake does not list the two outcomes`);
+      return text.slice(from, to + end.length);
+    };
+    /** The text of adjacent string literals in a source file, with the `\n` escapes resolved. */
+    const literals = (source: string) => source.replace(/[`"'](?: \+)?\n\s*f?[`"']/g, "").replaceAll("\\n", "\n");
+    const between = (file: string, start: string, stop: string) => {
+      const source = readFileSync(path.join(root, file), "utf8");
+      const from = source.indexOf(start);
+      const to = source.indexOf(stop, from);
+      if (from < 0 || to < 0) throw new Error(`${file}: missing the elaboration_answered wake`);
+      return source.slice(from, to);
+    };
+
+    const prompt = buildPrompt({
+      uuid: "n-1", projectUuid: "p-1", entityType: "idea", entityUuid: "i-1", entityTitle: "Alpha", action: "elaboration_answered",
+      message: "", actorType: "user", actorUuid: "u-1", actorName: "Olive",
+    });
+    if (!prompt) throw new Error("cli/prompts.mjs: no wake for elaboration_answered");
+    const daemon = outcomes(prompt, "cli/prompts.mjs");
+    // The old wake named the resolve first and never named the confirmation.
+    expect(prompt).not.toContain("either resolve the elaboration");
+    expect(daemon.split("chorus_pm_validate_elaboration")).toHaveLength(2);
+    expect(daemon.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(daemon.indexOf("chorus_request_approval"));
+    expect(daemon).toContain('Follow "Review answers and confirm with the owner" in the idea skill (an approval request, chorus_request_approval)');
+    expect(daemon).toContain("call chorus_pm_validate_elaboration only after that step gives you the confirmation");
+    // The general sender guidance follows the two outcomes.
+    expect(prompt).toContain(`${end}Only if the sender must act on your result`);
+
+    // The Hermes pytest suite compares the rendered prompts; this also catches drift where pytest is not installed.
+    const port = between("packages/chorus-hermes/chorus/chorus_hermes/prompts.py", 'if action == "elaboration_answered":', 'if action == "elaboration_verified":');
+    expect(outcomes(literals(port), "Hermes port")).toBe(daemon);
+    const openclaw = between("packages/openclaw-plugin/src/event-router.ts", "private handleElaborationAnswered(", "\n  }\n");
+    expect(outcomes(literals(openclaw), "OpenClaw wake")).toBe(daemon);
   });
 });
 
