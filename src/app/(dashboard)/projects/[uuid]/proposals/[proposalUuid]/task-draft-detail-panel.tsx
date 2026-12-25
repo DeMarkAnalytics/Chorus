@@ -215,7 +215,6 @@ export function TaskDraftDetailPanel({
 
     setError(null);
     startTransition(async () => {
-      // Filter out empty criteria items
       const validCriteriaItems = editCriteriaItems.filter((item) => item.description.trim().length > 0);
 
       const storyPoints = editStoryPoints ? parseFloat(editStoryPoints) : null;

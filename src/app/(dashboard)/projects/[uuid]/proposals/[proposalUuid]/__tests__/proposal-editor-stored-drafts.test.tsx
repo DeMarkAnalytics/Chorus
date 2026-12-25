@@ -443,7 +443,7 @@ describe("the realtime refresh", () => {
     for (const fade of ["first", "second", "third"]) {
       endFades(1);
       expect(screen.queryByText("Second"), `after the ${fade} fade-out`).toBeNull();
-      expect(within(card("First")).getByText("changed twice"), `after the ${fade} fade-out`).toBeTruthy();
+      expect(within(card("First")).queryByText("changed twice"), `after the ${fade} fade-out`).not.toBeNull();
     }
   });
 

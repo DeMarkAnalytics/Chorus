@@ -891,7 +891,6 @@ export function ProposalEditor({
           }}
           onSaved={(stored) => {
             showStoredDrafts(stored);
-            // After create, close the create panel
             if (showCreateTaskPanel) {
               setShowCreateTaskPanel(false);
             }

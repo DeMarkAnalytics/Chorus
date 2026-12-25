@@ -1,5 +1,4 @@
 // Pure functions that compare two lists of drafts (new/changed/deleted) and merge them for display
-// Extracted for unit testing
 
 interface DraftBase {
   uuid: string;
