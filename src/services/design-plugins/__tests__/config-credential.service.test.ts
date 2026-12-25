@@ -96,13 +96,15 @@ describe("credential.service", () => {
     }
   });
 
-  it("never sends a stored token to a different OpenPencil server, even across a concurrent switch", async () => {
+  // Points the workspace's OpenPencil configuration at a server.
+  const server = (baseUrl: string) => {
     vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    return updateProviderConfig(admin, "openpencil", { enabled: true, config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" } });
+  };
+
+  it("never sends a stored token to a different OpenPencil server, even across a concurrent switch", async () => {
     const providerId = "openpencil";
     const actor = { actorType: "user" as const, actorUuid: admin.actorUuid };
-    const server = (baseUrl: string) => updateProviderConfig(admin, providerId, {
-      enabled: true, config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" },
-    });
     const call = () => callDesignProvider({ companyUuid: company, providerId, actors: [actor] },
       (provider, ctx) => provider.resolve(ctx, "b68eb237-f651-40a7-92e3-4ec3eac8d24d"));
     const a = "https://pencil.example/a";
@@ -139,9 +141,8 @@ describe("credential.service", () => {
   });
 
   it("tells an agent and a person how to confirm the OpenPencil server, and names the configured address to neither", async () => {
-    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
     const baseUrl = "https://pencil.example/current";
-    await updateProviderConfig(admin, "openpencil", { enabled: true, config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" } });
+    await server(baseUrl);
     const refusal = async (auth: AuthContext, expectedBaseUrl?: string) => {
       const error = await setOwnCredential(auth, "openpencil", { token: TOKEN, scope: "write", expectedBaseUrl }).then(() => null, (e: Error) => e);
       expect(error).toMatchObject({ code: "CONFLICT", status: 409 });

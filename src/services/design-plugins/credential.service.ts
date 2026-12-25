@@ -46,20 +46,20 @@ export function credentialActorOf(auth: AuthContext): CredentialActor {
   return { actorType: auth.type, actorUuid: auth.actorUuid };
 }
 
+// An OpenPencil token belongs to one server, so the caller names that server (expectedBaseUrl) when saving it.
+export const credentialNeedsServerAddress = (providerId: string) => providerId === "openpencil";
+
 // OpenPencil tokens belong to the normalized server URL, including its path prefix.
 // The public prefix lets status reads detect server changes without decrypting tokens.
 // Authenticate it as well, preserving the existing format for other providers.
 function serverBinding(providerId: string, config: Record<string, unknown>): string | null {
-  if (providerId !== "openpencil") return "";
+  if (!credentialNeedsServerAddress(providerId)) return "";
   if (typeof config.baseUrl !== "string" || !config.baseUrl) return null;
   return createHash("sha256").update(config.baseUrl).digest("hex") + ":";
 }
 
-// An OpenPencil token belongs to one server, so the caller names that server (expectedBaseUrl) when saving it.
-export const credentialNeedsServerAddress = (providerId: string) => providerId === "openpencil";
-
 async function currentBinding(companyUuid: string, providerId: string) {
-  if (providerId !== "openpencil") return "";
+  if (!credentialNeedsServerAddress(providerId)) return "";
   return serverBinding(providerId, (await getProviderConfig(companyUuid, providerId)).config);
 }
 

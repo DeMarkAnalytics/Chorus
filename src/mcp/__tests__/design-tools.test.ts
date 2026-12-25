@@ -38,8 +38,7 @@ function tools(auth = agentAuth()) {
 
 const LINK_INPUT = { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" };
 const AUTH_ROUTE = "PUT /api/design/credentials/[providerId]";
-const AUTH_HINT = "Ask your workspace administrator to arrange credential setup for this same agent. " +
-  "PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller.";
+const AUTH_HINT = `Ask your workspace administrator to arrange credential setup for this same agent. ${AUTH_ROUTE} requires design:admin and only stores credentials for the caller.`;
 const ADDRESS_HINT = "For this provider it also needs expectedBaseUrl: the server address, which the administrator gives you along with the grant. " +
   "Don't take it from agentConnection.";
 const NO_TOKENS = "Never pass tokens through MCP.";
@@ -150,10 +149,6 @@ describe("credential handling", () => {
     customProvider({ resolve, createFile: resolve, snapshot: resolve, editorUrl: resolve });
     const { isError, body } = await tools().call(name, input());
     expect(isError).toBe(true);
-    expect(body).toMatchObject({ ok: false, code: "auth" });
-    expect(body.message).toContain(AUTH_ROUTE);
-    expect(body.message).toContain("design:admin");
-    expect(body.message).toContain("same agent");
     // The fake provider's token needs no server address, so its hint doesn't mention one.
     expect(body).toEqual({ ok: false, code: "auth", message: `No usable credential is stored for the fake design provider. ${AUTH_HINT} ${NO_TOKENS}` });
     expect(resolve).not.toHaveBeenCalled();
@@ -209,6 +204,7 @@ describe("credential handling", () => {
   describe("for OpenPencil, whose token belongs to one server", () => {
     const baseUrl = "https://pencil.example/cloud";
     const document = "b68eb237-f651-40a7-92e3-4ec3eac8d24d";
+    const linkInput = { providerId: "openpencil", urlOrId: document, proposalUuid: "p1" };
     const openPencilLink = () => seedLink({ providerId: "openpencil", externalId: document, url: `${baseUrl}/documents/${document}` }).uuid;
 
     beforeEach(() => {
@@ -221,7 +217,7 @@ describe("credential handling", () => {
     });
 
     it.each([
-      ["chorus_design_link", () => ({ providerId: "openpencil", urlOrId: document, proposalUuid: "p1" })],
+      ["chorus_design_link", () => linkInput],
       ["chorus_design_create", () => ({ providerId: "openpencil", title: "New", proposalUuid: "p1" })],
       ["chorus_design_snapshot", () => ({ linkUuid: openPencilLink() })],
       ["chorus_design_open_session", () => ({ linkUuid: openPencilLink() })],
@@ -237,7 +233,7 @@ describe("credential handling", () => {
     it("says the same when OpenPencil itself rejects the token", async () => {
       await setOwnCredential(asService(agentAuth(["design:admin"])), "openpencil", { token: "agent-secret-token", scope: "write", expectedBaseUrl: baseUrl });
       vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 401 }));
-      const { body } = await tools().call("chorus_design_link", { providerId: "openpencil", urlOrId: document, proposalUuid: "p1" });
+      const { body } = await tools().call("chorus_design_link", linkInput);
       expect(body).toEqual({ ok: false, code: "auth", message: `Check the OpenPencil token and document permissions. ${AUTH_HINT} ${ADDRESS_HINT} ${NO_TOKENS}` });
     });
   });

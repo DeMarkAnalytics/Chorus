@@ -83,11 +83,12 @@ const SERVER_ADDRESS_HINT =
 // Provider failures come back as results; `auth` also explains how the agent can store its own token.
 function present<T extends object>(result: DesignResult<T>) {
   if (result.ok) return jsonResult(scrubOutput(result));
-  const { providerId, ...rest } = result;
-  const failure: DesignFailure = rest.code === "auth"
-    ? { ...rest, message: `${rest.message.replace(/[.\s]*$/, "")}. Ask your workspace administrator to arrange credential setup for this same agent. PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller.${providerId && credentialNeedsServerAddress(providerId) ? SERVER_ADDRESS_HINT : ""} Never pass tokens through MCP.` }
-    : rest;
-  return jsonResult(failure, true);
+  // Only these fields go to the agent.
+  const { code, message, providerId } = result;
+  const failure = (text: string): DesignFailure => ({ ok: false, code, message: text });
+  if (code !== "auth") return jsonResult(failure(message), true);
+  const address = providerId && credentialNeedsServerAddress(providerId) ? SERVER_ADDRESS_HINT : "";
+  return jsonResult(failure(`${message.replace(/[.\s]*$/, "")}. Ask your workspace administrator to arrange credential setup for this same agent. PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller.${address} Never pass tokens through MCP.`), true);
 }
 
 export function registerDesignTools(server: McpServer, auth: AgentAuthContext): void {
