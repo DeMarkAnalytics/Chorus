@@ -862,7 +862,6 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await turnsOf(homer)).toEqual([]);
     });
 
-    // The ordinary assignment and release take a task that is assigned and not started. They follow the rules above.
     // A status change to open leaves the assignee on the task, so an open task can still name one. A claim takes nothing over from it.
     describe("of an open task that still names an assignee", () => {
       const openAndNamed = (pin: Owner) => startedTask(pin, { status: "open" });
@@ -902,6 +901,7 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       });
     });
 
+    // The ordinary assignment and release take a task that is assigned and not started. They follow the rules above.
     describe("of a task that is assigned and not started", () => {
       const moved = (to: { type: string; actorUuid: string }) => ({ by: `${to.type}:${to.actorUuid}`, withdrawn: false });
 
