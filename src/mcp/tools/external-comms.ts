@@ -76,7 +76,7 @@ export function registerExternalCommsTools(server: McpServer, auth: AgentAuthCon
         if (!input.success) throw new Error(`Invalid arguments for chorus_external_${action}: ${z.prettifyError(input.error)}`);
         await requireWorkspace("slack", auth.companyUuid);
         const targetChannel = channel.safeParse(input.data.channel).data;
-        if (targetChannel?.startsWith("D")) {
+        if (targetChannel && await provider.isDirectMessage(targetChannel)) {
           await requireSlackDmAccess(provider, auth, targetChannel, threadTs.safeParse(input.data.threadTs).data);
         }
         const result = await run(provider, audit, input.data);

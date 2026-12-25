@@ -16,6 +16,7 @@ import {
   type Subscription,
 } from "../../../provider";
 import { SlackProvider } from "../adapter";
+import { agentEmoji, slackPlatform } from "../platform";
 
 const channel = "C012";
 const dmChannel = "D012";
@@ -35,6 +36,7 @@ function message(destination: Conversation, ts: string, text: string, user = ali
     originalAt: new Date(Number(ts) * 1000),
     text,
     user,
+    directMessage: destination.channel === dmChannel,
     raw: {},
   };
 }
@@ -61,6 +63,7 @@ function inMemoryFixture(): ProviderFixture {
   let outbound: ExternalProviderHealth["lastOutbound"];
   return {
     provider: {
+      ...slackPlatform,
       id: "memory",
       async send({ destination, text }: SendRequest) {
         const conversation = "user" in destination ? { channel: dmChannel } : destination;
@@ -303,7 +306,7 @@ describe("Slack-specific behavior", () => {
     const missing = () => Promise.resolve(Response.json({ ok: false, error: "thread_not_found" }));
     fetch.mockImplementationOnce(missing);
     await expect(provider.send({ destination: subscription, text: "reply" })).rejects.toBeInstanceOf(ExternalThreadUnavailable);
-    const request = { ...subscription, after: root, relayUuid: "test-relay" };
+    const request = { ...subscription, after: root, sendId: "test-relay" };
     fetch.mockImplementationOnce(missing);
     await expect(provider.findRelayedMessage(request)).rejects.toBeInstanceOf(ExternalThreadUnavailable);
     fetch.mockImplementationOnce(() => Promise.resolve(Response.json({ ok: false, error: "internal_error" })));
@@ -317,32 +320,33 @@ describe("Slack-specific behavior", () => {
       text: "with identity",
       displayName: "Agent",
       iconUrl: "https://example.com/avatar.png",
-      metadata: { type: "chorus_post", payload: { agentUuid: "agent-1" } },
+      route: { agentUuid: "agent-1" },
+      sendId: "send-1",
     });
     const post = Object.fromEntries(calls.at(-1)!.params);
     expect(post).toMatchObject({ channel, thread_ts: root, username: "Agent", icon_url: "https://example.com/avatar.png" });
-    expect(JSON.parse(post.metadata)).toEqual({ event_type: "chorus_post", event_payload: { agentUuid: "agent-1" } });
+    expect(JSON.parse(post.metadata)).toEqual({ event_type: "chorus_post", event_payload: { agentUuid: "agent-1", entityType: "", entityUuid: "", relayUuid: "send-1" } });
   });
 
   it("recognizes its own user notice as a thread root and as a receipt", async () => {
     const { provider, messages, calls } = slackFixture();
-    await provider.send({ destination: { channel }, text: "notice", noticeUuid: "notice-1" });
+    await provider.send({ destination: { channel }, text: "notice", sendId: "notice-1" });
     const metadata = JSON.parse(Object.fromEntries(calls.at(-1)!.params).metadata);
     expect(metadata).toEqual({ event_type: "chorus_notice", event_payload: { relayUuid: "notice-1" } });
     messages.push({ channel, ts: root, user: alice, text: "forged", metadata });
     expect(await provider.ownThreadRoute({ channel, thread: root })).toBeUndefined();
     messages[0] = { channel, ts: root, user: botUser, text: "notice", metadata };
-    expect(await provider.ownThreadRoute({ channel, thread: root })).toEqual({ noticeUuid: "notice-1" });
-    expect(await provider.findRelayedMessage({ channel, after: "1", relayUuid: "notice-1" })).toEqual({ channel, ts: root });
+    expect(await provider.ownThreadRoute({ channel, thread: root })).toEqual({ sendId: "notice-1" });
+    expect(await provider.findRelayedMessage({ channel, after: "1", sendId: "notice-1" })).toEqual({ channel, ts: root });
     messages[0] = { ...messages[0], metadata: { ...metadata, event_type: "other_app" } };
     expect(await provider.ownThreadRoute({ channel, thread: root })).toBeUndefined();
   });
 
   it("sends an emoji icon when there is no image URL", async () => {
     const { provider, calls } = slackFixture();
-    await provider.send({ destination: subscription, text: "hello", displayName: "Agent", iconEmoji: ":owl:" });
+    await provider.send({ destination: subscription, text: "hello", displayName: "Agent" });
     const post = Object.fromEntries(calls.at(-1)!.params);
-    expect(post).toMatchObject({ username: "Agent", icon_emoji: ":owl:" });
+    expect(post).toMatchObject({ username: "Agent", icon_emoji: agentEmoji("Agent") });
     expect(post).not.toHaveProperty("icon_url");
   });
 

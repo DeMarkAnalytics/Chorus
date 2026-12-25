@@ -214,6 +214,21 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     expect(calls).toEqual([]);
   });
 
+  it("asks the provider what a direct message is, and refuses the call when the provider cannot tell", async () => {
+    const provider = externalProviders.get("slack")!;
+    const check = vi.spyOn(provider, "isDirectMessage");
+    onTestFinished(() => check.mockRestore());
+    check.mockResolvedValueOnce(true);
+    expect(await call(client, "read_channel", { channel }))
+      .toMatchObject({ error: true, data: "This Slack DM is outside the calling agent's access" });
+    check.mockRejectedValueOnce(new Error("Cannot tell whether this is a direct message"));
+    expect(await call(client, "post", { channel, text: "hello" }))
+      .toMatchObject({ error: true, data: "Cannot tell whether this is a direct message" });
+    expect(calls).toEqual([]);
+    check.mockResolvedValueOnce(false);
+    expect((await call(client, "read_channel", { channel: dmChannel })).error).toBeFalsy();
+  });
+
   it("keeps DM thread access scoped to thread operations", async () => {
     await prisma.externalPost.create({
       data: {
@@ -328,7 +343,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     const quietWindow = 14 * 86_400_000;
     const inboundTs = "1765850003.000004";
     const received = {
-      ts: inboundTs, originalAt: new Date(), user: slackUserId, text: "Reply while recording was unavailable", raw: {},
+      ts: inboundTs, originalAt: new Date(), user: slackUserId, text: "Reply while recording was unavailable", directMessage: false, raw: {},
     };
     await queue.persist({ ...received, channel, thread: root });
     await queue.persist({ ...received, channel: unrelatedChannel });
@@ -410,7 +425,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     } });
     await isolatedQueue.persist({
       channel, thread: root, ts: "1765850003.000004", originalAt: new Date(), user: slackUserId,
-      text: "A reply for the existing subscriber", raw: {},
+      text: "A reply for the existing subscriber", directMessage: false, raw: {},
     });
 
     postFailure = rejection;

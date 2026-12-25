@@ -16,7 +16,6 @@ import {
 import type { LineageEntityType } from "@/services/lineage.service";
 import type { AuthContext } from "@/types/auth";
 import * as notificationService from "@/services/notification.service";
-import { isLegacySlackMention } from "@/services/external-comms/legacy-mention";
 // Pure mention-markup codec, shared with the client editor so producer and
 // parser of the on-disk markup cannot drift (cwd-addressable instances, T3).
 import { decodePinSuffix, MENTION_MARKER_SOURCE } from "@/lib/mention-format";
@@ -42,7 +41,6 @@ import {
   resolveProjectAgentCwdTarget,
   type ResolvedProjectAgentCwdTarget,
 } from "@/services/project-agent-cwd.service";
-import { commonSettings } from "@/services/external-comms/registry";
 
 // ===== Constants =====
 
@@ -411,12 +409,9 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
   );
   if (filteredMentions.length === 0) return [];
 
-  const slackEnabled = commonSettings("slack").enabled;
   const existingMentions: MentionRef[] = [];
 
   for (const mention of filteredMentions) {
-    // The retired Slack alias addresses the relay and can outlive its agent record.
-    if (slackEnabled && isLegacySlackMention(mention)) continue;
     const exists = await validateMentionTarget(companyUuid, mention.type, mention.uuid);
     if (exists) {
       existingMentions.push(mention);

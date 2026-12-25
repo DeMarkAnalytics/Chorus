@@ -1,16 +1,13 @@
 import type { ExternalAdminThread } from "@/generated/prisma/client";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import type { InboundDelivery } from "./inbound";
+import { linkedUser, type Delivery } from "./delivery";
 import type { ExternalMessage, SubscriptionRoute } from "./provider";
 
 const THREAD_WINDOW_MS = 24 * 60 * 60_000;
 
-export function isDm(message: Pick<ExternalMessage, "directMessage" | "channel">) {
-  return message.directMessage ?? message.channel.startsWith("D");
-}
-
 /** The notice whose message started this thread. Replies there never approve, and comments never
- * continue there. Not limited to one company, so this also holds after Slack moves to another workspace. */
+ * continue there. Not limited to one company, so this also holds after the provider moves to another workspace. */
 export async function findNotice(
   db: ExtendedTransactionClient, { provider, channel, thread }: { provider: string; channel: string; thread: string },
 ) {
@@ -32,8 +29,8 @@ export async function retireThread(
       AND "attemptedAt" IS NULL AND "nextAttemptAt" IS NOT NULL`;
 }
 
-// Slack timestamps have microsecond precision. Compare them to each other, never to the
-// local delivery clock. Use the receipt time for the 24-hour activity window, even on replay.
+// Compare message IDs to each other, never to the local delivery clock. Use the receipt
+// time for the 24-hour activity window, even on replay.
 export async function recordQuestion(db: ExtendedTransactionClient, event: InboundDelivery, route: SubscriptionRoute) {
   const { provider, message, receivedAt } = event;
   const { channel, thread, ts, user } = message;
@@ -47,7 +44,7 @@ export async function recordQuestion(db: ExtendedTransactionClient, event: Inbou
     DO UPDATE SET "thread" = EXCLUDED."thread", "questionTs" = EXCLUDED."questionTs",
       "externalUser" = EXCLUDED."externalUser", "lastSentAt" = EXCLUDED."lastSentAt"
     WHERE "ExternalAdminThread"."questionTs" IS NULL
-       OR "ExternalAdminThread"."questionTs"::numeric < EXCLUDED."questionTs"::numeric
+       OR "ExternalAdminThread"."questionTs" < EXCLUDED."questionTs"
   `;
 }
 
@@ -66,34 +63,39 @@ export async function activeThread(db: ExtendedTransactionClient, existing: Exte
   return { channel, thread, questionTs };
 }
 
-export async function replyDestination(
-  db: ExtendedTransactionClient, route: SubscriptionRoute, externalUser: string, replyToCommentUuid?: string,
-) {
+interface Question extends Delivery {
+  /** Missing when an answer cannot continue there: in a channel, or under a notice. */
+  destination?: { channel: string; thread: string; questionTs: string };
+}
+
+/** Where this person asked the question that became the comment. */
+export async function questionConversation(
+  db: ExtendedTransactionClient, route: SubscriptionRoute, providers: string[], userUuid: string, commentUuid: string,
+): Promise<Question | undefined> {
   const { companyUuid, entityType: targetType, entityUuid: targetUuid } = route;
-  if (replyToCommentUuid) {
-    // Only the delivery transaction links comments to events. Never infer a DM from comment text.
-    const comment = await db.comment.findFirst({
-      where: { uuid: replyToCommentUuid, companyUuid, targetType, targetUuid },
-      select: { uuid: true },
-    });
-    const event = comment && await db.externalInboundEvent.findFirst({
-      where: {
-        provider: "slack", status: "delivered", commentUuids: { has: comment.uuid },
-        message: { path: ["user"], equals: externalUser },
-      },
-      select: { channel: true, thread: true, ts: true, message: true },
-    });
-    if (event && isDm(event.message as unknown as ExternalMessage)) {
-      const { channel } = event;
-      const thread = event.thread || event.ts;
-      if (!await findNotice(db, { provider: "slack", channel, thread })) {
-        return { destination: { channel, thread, questionTs: event.ts }, hintUsed: true };
-      }
-    }
-  }
-  const existing = await db.externalAdminThread.findFirst({
-    where: { provider: "slack", ...route, externalUser },
-    orderBy: { lastSentAt: "desc" },
+  // Only the delivery transaction links comments to events. Never infer a DM from comment text.
+  const comment = await db.comment.findFirst({
+    where: { uuid: commentUuid, companyUuid, targetType, targetUuid }, select: { uuid: true },
   });
-  return { destination: await activeThread(db, existing), hintUsed: false };
+  const event = comment && await db.externalInboundEvent.findFirst({
+    where: { provider: { in: providers }, status: "delivered", commentUuids: { has: comment.uuid } },
+    select: { provider: true, channel: true, thread: true, ts: true, message: true },
+  });
+  if (!event) return;
+  const { provider, channel, ts } = event;
+  const { user, directMessage } = event.message as unknown as ExternalMessage;
+  if (!user || await linkedUser(db, provider, companyUuid, userUuid) !== user) return;
+  const thread = event.thread || ts;
+  const delivery = { provider, externalUser: user };
+  if (!directMessage || await findNotice(db, { provider, channel, thread })) return delivery;
+  return { ...delivery, destination: { channel, thread, questionTs: ts } };
+}
+
+/** The thread in which the agent and this person last talked about the item, if it is still active. */
+export async function currentThread(
+  db: ExtendedTransactionClient, provider: string, route: SubscriptionRoute, externalUser: string,
+) {
+  return activeThread(db, await db.externalAdminThread.findFirst({
+    where: { provider, ...route, externalUser }, orderBy: { lastSentAt: "desc" },
+  }));
 }

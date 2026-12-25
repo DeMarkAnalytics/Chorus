@@ -16,6 +16,7 @@ import { recordNotice } from "../notice-thread";
 import { drainUserNotices } from "../user-notices";
 import { enqueuePendingSummaries } from "../user-notices-enqueue";
 import { InboundWorker } from "../worker";
+import { slackPlatform } from "../providers/slack/platform";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 const log = vi.hoisted(() => {
@@ -78,7 +79,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
       ts: timestamp(),
     }));
     provider = {
-      id: "slack", send,
+      ...slackPlatform, id: "slack", send,
       read: async () => ({ messages: [] }),
       readInbound: async () => ({ messages: [] }),
       connect: async () => {}, disconnect: async () => {}, configure: () => {},
@@ -138,7 +139,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
   async function receive(text: string, patch: Partial<ExternalMessage> = {}, late = false) {
     const message = {
       channel, ts: timestamp(), originalAt: new Date(), user: slackUser,
-      text, raw: {}, ...patch,
+      text, raw: {}, directMessage: (patch.channel ?? channel) === channel, ...patch,
     };
     // Slack retries the same channel + ts before and after delivery.
     await queue.persist(message, late);
@@ -213,7 +214,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
       host: "test", cwd: "/test",
     } });
     await queue.persist({ channel: groupChannel, thread: ts, ts: timestamp(),
-      originalAt: new Date(), user: slackUser, text: "A reply", raw: {} });
+      originalAt: new Date(), user: slackUser, text: "A reply", directMessage: false, raw: {} });
     const route = createInboundRouter(provider, 14 * 86_400_000);
     await queue.drain(async (event, tx) => {
       const result = await route(event, tx);
@@ -251,7 +252,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     provider.ownThreadRoute = vi.fn()
       .mockRejectedValueOnce(new Error("Slack unavailable"))
       .mockResolvedValue({ agentUuid: riker.uuid, entityType: "task", entityUuid: taskUuid });
-    await queue.persist({ channel, thread, ts: reply, originalAt: new Date(), user: slackUser, text: "Reply", raw: {} });
+    await queue.persist({ channel, thread, ts: reply, originalAt: new Date(), user: slackUser, text: "Reply", directMessage: true, raw: {} });
     const route = createInboundRouter(provider, 14 * 86_400_000);
 
     await queue.drain(route, [], () => true);
@@ -508,7 +509,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     const thread = timestamp();
     await receive("Riker: question", { ts: thread });
     await queue.persist({ channel, ts: timestamp(), thread, originalAt: new Date(), user: slackUser,
-      text: "Before the answer", raw: {} });
+      text: "Before the answer", directMessage: true, raw: {} });
     await answer(riker.uuid);
     await drainAdminRelays(provider, () => true);
     await queue.drain(createInboundRouter(provider, 14 * 86_400_000), [], () => true);
@@ -536,7 +537,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
   it("holds a live reply during DM history backoff and until older replies have been replayed", async () => {
     const thread = timestamp();
     const offline = timestamp();
-    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    const common = { channel, originalAt: new Date(), user: slackUser, directMessage: true, raw: {} };
     await queue.persist({ ...common, ts: timestamp(), thread, text: "Live" });
     let failed = false;
     const worker = new InboundWorker(queue, { user: slackUser, open: async () => ({ channel }) },
@@ -563,7 +564,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
 
   it("holds a follow-up while delivery of its named DM root is backing off", async () => {
     const thread = timestamp();
-    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    const common = { channel, originalAt: new Date(), user: slackUser, directMessage: true, raw: {} };
     await queue.persist({ ...common, ts: thread, text: "Riker: question" });
     await queue.persist({ ...common, ts: timestamp(), thread, text: "Follow-up" });
     const handle = createInboundRouter(provider, 14 * 86_400_000);
@@ -590,7 +591,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         const { thread } = request;
         if (request.channel !== channel || !thread || !roots.includes(thread)) return { messages: [] };
         return { messages: [{ channel, ts: timestamp(), thread, originalAt: new Date(),
-          text: "Offline " + thread, user: slackUser, raw: {} }] };
+          text: "Offline " + thread, user: slackUser, directMessage: true, raw: {} }] };
       }, 14 * 86_400_000, () => createInboundRouter(provider, 14 * 86_400_000), () => true);
     worker.setConnected(true);
     await worker.tick();
@@ -604,7 +605,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
 
   it("backfills a question and its follow-up from the same outage without a second reconnect", async () => {
     const thread = timestamp();
-    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    const common = { channel, originalAt: new Date(), user: slackUser, directMessage: true, raw: {} };
     const worker = new InboundWorker(queue, { user: slackUser, open: async () => ({ channel }) },
       async request => {
         if (request.channel !== channel) return { messages: [] };
@@ -649,25 +650,29 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     }
   });
 
-  it("relays both aliases to the mapped admin without an External comms feedback loop", async () => {
+  async function externalComms() {
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", slackUser);
+    return db.agent.upsert({
+      where: { companyUuid_builtInKind: { companyUuid, builtInKind: "external_comms" } },
+      create: { companyUuid, name: "External comms", builtInKind: "external_comms" }, update: {},
+    });
+  }
+
+  it("relays an External comms mention to the mapped admin without a feedback loop, and nothing for the retired Slack agent", async () => {
     const thread = timestamp();
     await receive("Hello", { ts: thread });
-    const [question] = await comments();
-    const actor = question.author.uuid;
-    const legacy = randomUUID();
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_LEGACY_AGENT_UUID", legacy);
-    for (const [name, uuid] of [["External comms", actor], ["Slack", legacy]]) {
+    const actor = await externalComms();
+    for (const [name, uuid] of [["External comms", actor.uuid], ["Slack", "779eb532-996c-41b8-880e-38a9014aed20"]]) {
       await createComment({
         companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: bob.uuid,
         content: "@[" + name + "](agent:" + uuid + ") Answer",
       });
       await drainAdminRelays(provider, () => true);
     }
-    await answer(actor);
-    expect(await db.externalAdminRelay.count({ where: { companyUuid } })).toBe(2);
-    expect(destinations()).toEqual([{ channel, thread }, { channel, thread }]);
+    await answer(actor.uuid);
+    expect(await db.externalAdminRelay.count({ where: { companyUuid } })).toBe(1);
+    expect(destinations()).toEqual([{ channel, thread }]);
   });
 
   it("starts a new thread after 24 hours and still warns about deploy items", async () => {
@@ -795,31 +800,24 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(marker(row.content)).toMatchObject({ adminMapped: true, approvalEligible: false });
   });
 
-  it("does not expose a private project to a mapped admin through the legacy alias", async () => {
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", slackUser);
+  it("does not expose a private project to a mapped admin through an External comms mention", async () => {
+    const actor = await externalComms();
     const member = await db.user.create({ data: { companyUuid, oidcSub: "private-member", name: "Member" } });
     await db.project.update({ where: { uuid: projectUuid }, data: { visibility: "private" } });
     await db.projectMember.create({ data: {
       companyUuid, projectUuid, userUuid: member.uuid, role: "admin", addedByUuid: member.uuid,
     } });
     await db.agent.update({ where: { uuid: bob.uuid }, data: { ownerUuid: member.uuid } });
-    const legacy = await db.agent.create({ data: { companyUuid, name: "Slack", ownerUuid: member.uuid } });
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_LEGACY_AGENT_UUID", legacy.uuid);
     await createComment({
       companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: bob.uuid,
-      content: "@[Slack](agent:" + legacy.uuid + ") Private",
+      content: "@[External comms](agent:" + actor.uuid + ") Private",
     });
     await drainAdminRelays(provider, () => true);
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("relays a private-project legacy mention after the Slack agent record is deleted", async () => {
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", slackUser);
-    const legacy = await db.agent.create({ data: { companyUuid, name: "Slack" } });
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_LEGACY_AGENT_UUID", legacy.uuid);
-    await db.agent.delete({ where: { uuid: legacy.uuid } });
+  it("relays an External comms mention in a private project the admin can see", async () => {
+    const actor = await externalComms();
     await db.project.update({ where: { uuid: projectUuid }, data: { visibility: "private" } });
     await db.projectMember.create({ data: {
       companyUuid, projectUuid, userUuid: adminUuid, role: "admin", addedByUuid: adminUuid,
@@ -827,30 +825,15 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
 
     await createComment({
       companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: bob.uuid,
-      content: "@[Slack](agent:" + legacy.uuid + ") Please confirm.",
+      content: "@[External comms](agent:" + actor.uuid + ") Please confirm.",
     });
 
     await drainAdminRelays(provider, () => true);
     await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      destination: { channel }, displayName: "Bob", text: expect.stringContaining("\n\n@Slack Please confirm.\n\n"),
+      destination: { channel }, displayName: "Bob", text: expect.stringContaining("\n\n@External comms Please confirm.\n\n"),
     }));
   }, 10_000);
-
-  it("relays an admin mention with an emoji icon when Chorus has no HTTPS URL", async () => {
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
-    vi.stubEnv("NEXTAUTH_URL", undefined);
-    await createComment({
-      companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: bob.uuid,
-      content: "@[Admin](user:" + adminUuid + ") Please confirm.",
-    });
-
-    await drainAdminRelays(provider, () => true);
-    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      displayName: "Bob", iconEmoji: expect.stringMatching(/^:[a-z_]+:$/),
-    }));
-    expect(send.mock.calls[0][0]).not.toHaveProperty("iconUrl");
-  });
 
   it("retries a failed admin recipient after restart without resending a successful recipient", async () => {
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
@@ -945,8 +928,8 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     });
     await drainAdminRelays(provider, () => true);
     expect(await db.externalPost.count({ where: { companyUuid } })).toBe(0);
-    const relayUuid = send.mock.calls[0][0].metadata?.payload.relayUuid;
-    expect(relayUuid).toEqual(expect.any(String));
+    const { sendId } = send.mock.calls[0][0];
+    expect(sendId).toEqual(expect.any(String));
 
     const restarted = { ...provider, findRelayedMessage: vi.fn(async () => receipt) };
     await db.externalAdminRelay.updateMany({
@@ -955,7 +938,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await drainAdminRelays(restarted, () => true);
     await drainAdminRelays(restarted, () => true);
     expect(restarted.findRelayedMessage).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ channel, relayUuid }),
+      expect.objectContaining({ channel, sendId }),
     );
     expect(send).toHaveBeenCalledTimes(1);
     expect(await db.externalPost.count({ where: { companyUuid, ts: receipt.ts } })).toBe(1);
@@ -1043,17 +1026,14 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
   });
 
   it("relays actual comment mentions to admin as the author and reuses the open DM thread", async () => {
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", slackUser);
+    const actor = await externalComms();
     const mention = (content: string) => createComment({
       targetType: "task", targetUuid: taskUuid, companyUuid, authorType: "agent", authorUuid: bob.uuid, content,
     });
-    const legacy = await db.agent.create({ data: { companyUuid, name: "Slack" } });
-    vi.stubEnv("EXTERNAL_COMMS_SLACK_LEGACY_AGENT_UUID", legacy.uuid);
     await mention("@[Admin](user:" + adminUuid + ") Please confirm.");
     await drainAdminRelays(provider, () => true);
     const root = await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
-    await mention("@[Slack](agent:" + legacy.uuid + ") Following up.");
+    await mention("@[External comms](agent:" + actor.uuid + ") Following up.");
     await drainAdminRelays(provider, () => true);
     expect(await db.externalPost.count({ where: { companyUuid } })).toBe(2);
     const taskUrl = "https://chorus.example.test/projects/" + projectUuid + "/tasks/" + taskUuid;
@@ -1062,9 +1042,8 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
       text: "*Bob* on task <" + taskUrl + "|External routing>:\n\n@Admin Please confirm.\n\n_Reply in this thread to answer Bob._",
     });
     expect(send.mock.calls[1][0]).toMatchObject({
-      destination: { channel, thread: root.thread }, displayName: "Bob", text: "@Slack Following up.",
+      destination: { channel, thread: root.thread }, displayName: "Bob", text: "@External comms Following up.",
     });
-    expect(await db.notification.count({ where: { companyUuid, recipientUuid: legacy.uuid } })).toBe(0);
     await receive("Yes", { thread: root.thread });
     const row = (await comments()).find(entry => entry.author.builtInKind === "external_comms")!;
     expect(row.content).toContain("> Yes");
@@ -1156,7 +1135,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
           destination: { channel: channel + slackUser }, displayName: "Riker", iconUrl: expect.stringContaining("seed=Riker"),
           text: "*Riker* needs a decision on task <https://chorus.example.test/projects/" + secret.uuid + "/tasks/" + taskUuid
             + "|External routing>:\n\n> Combine the PRs?\n\n" + link + "Answer on the Pending page>",
-          noticeUuid: first.uuid,
+          sendId: first.uuid,
         });
       });
 
@@ -1217,7 +1196,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         await retryNow();
         const findRelayedMessage = vi.fn(async () => receipt);
         await drain({ ...provider, findRelayedMessage });
-        expect(findRelayedMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ channel, relayUuid: pending.uuid }));
+        expect(findRelayedMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ channel, sendId: pending.uuid }));
         expect(send).toHaveBeenCalledTimes(1);
         expect(await notices()).toMatchObject([{ ts: receipt.ts, nextAttemptAt: null }]);
       });
@@ -1433,7 +1412,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
 
     it("never approves under a notice without a record", async () => {
       const thread = timestamp();
-      provider.ownThreadRoute = async () => ({ noticeUuid: randomUUID() });
+      provider.ownThreadRoute = async () => ({ sendId: randomUUID() });
       await provider.subscribe({ channel, thread, route: { companyUuid, agentUuid: bob.uuid, entityType: "task", entityUuid: taskUuid } });
       await receive("Approved", { thread });
       expect(marker((await replyWith("Approved")).content)).toMatchObject({ adminMapped: true, approvalEligible: false });
@@ -1476,7 +1455,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
           provider.ownThreadRoute = async root => {
             if (root.thread !== thread) return;
             if (recorded) await recordNotice(prisma, notice, { channel, ts: thread });
-            return { noticeUuid: notice.uuid };
+            return { sendId: notice.uuid };
           };
           await receive("Yes", { thread });
           return { channel, ts: thread };

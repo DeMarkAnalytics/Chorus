@@ -4,11 +4,11 @@ import { storeExternalCommentInTx } from "@/services/comment.service";
 import { storeNotificationInTx } from "@/services/notification.service";
 import { escapeMentions } from "@/lib/mention-format";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
-import { findNotice, isDm, recordQuestion } from "./admin-thread";
+import { findNotice, recordQuestion } from "./admin-thread";
 import { recordNotice } from "./notice-thread";
 import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
 import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
-import { noticeReplyFeedback } from "./relay-message";
+import { noticeReplyFeedback, withinLimit } from "./relay-message";
 import { providerCompanyUuid, providerModule } from "./registry";
 import { defaultDmTarget, findTarget, type Target } from "./targets";
 
@@ -146,7 +146,7 @@ async function threadRoutes(
   for (const subscription of subscriptions) {
     if (active(subscription.subscribedAt) || active(conversation?.lastActivityAt)) routes.push(subscription);
   }
-  const question = !root && isDm(message) && message.user
+  const question = !root && message.directMessage && message.user
     ? await db.externalInboundEvent.findUnique({
       where: {
         provider_channel_ts: { provider, channel, ts: thread }, status: "delivered", thread: "",
@@ -159,15 +159,15 @@ async function threadRoutes(
     routes.push(...await questionRoutes(db, companyUuid, question.commentUuids));
   }
   let routeLookupFailed = false;
-  if (!root && !notice && !question && adapter.ownThreadRoute && +event.receivedAt - Number(thread) * 1_000 <= quietWindowMs) {
+  if (!root && !notice && !question && adapter.ownThreadRoute && +event.receivedAt - +adapter.messageTime(thread) <= quietWindowMs) {
     const metadata = await adapter.ownThreadRoute({ channel, thread }).catch(error => {
       // Known subscriptions still receive the reply, but uncertain root metadata cannot authorize it.
       if (!routes.length) throw error;
       routeLookupFailed = true;
       return undefined;
     });
-    if (metadata && "noticeUuid" in metadata) {
-      notice = await db.externalUserNotice.findFirst({ where: { uuid: metadata.noticeUuid, provider, companyUuid } });
+    if (metadata && "sendId" in metadata) {
+      notice = await db.externalUserNotice.findFirst({ where: { uuid: metadata.sendId, provider, companyUuid } });
       // The reply proves that the message was sent. Record it unless the sender just did, and route from that record.
       if (notice) await recordNotice(db, notice, { channel, ts: thread });
       if (await findNotice(db, where)) return threadRoutes(db, event, quietWindowMs, adapter);
@@ -266,7 +266,7 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
   const mentions = agents.map(agent => '@[' + agent.name.replace(/[\]\r\n]/g, "") + '](agent:' + agent.uuid + ')').join(" ");
   const quote = externalText(info.text).split("\n").map(line => "> " + line).join("\n");
   const content = [
-    mentions, age, info.note, info.notice && noticeNote(info.notice), quote,
+    mentions, age, info.note, info.notice && noticeNote(info.notice, event.provider), quote,
     info.permalink ? '[View original message](' + info.permalink + ')' : "",
     isDeploy ? DEPLOY_REMINDER : "",
     "~~~external-comms\n" + JSON.stringify(marker).replace(/~/g, "\\u007e") + "\n~~~",
@@ -281,7 +281,7 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
     })) });
   }
   // A notice thread must not become the agent's comment thread: an approval given there would not count.
-  if (info.adminMapped && isDm(event.message) && agents.length && !info.inNotice) {
+  if (info.adminMapped && event.message.directMessage && agents.length && !info.inNotice) {
     if (!event.message.thread) {
       // Replay unanswered threads on reconnect without creating an approval-bearing route.
       await new InboundQueue(event.provider).subscribe({
@@ -308,19 +308,22 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
   };
 }
 
-function noticeNote({ kind, refKey }: ExternalUserNotice) {
-  const message = kind === "approval_request" ? "the Slack message for approval request " + refKey : "the daily Slack summary of approval requests";
+function noticeNote({ kind, refKey }: ExternalUserNotice, provider: string) {
+  const { displayName } = providerModule(provider);
+  const message = kind === "approval_request" ? "the " + displayName + " message for approval request " + refKey
+    : "the daily " + displayName + " summary of approval requests";
   return "Reply to " + message + ". It does not answer a request.";
 }
 
 export function createInboundRouter(provider: ExternalChannelProvider, quietWindow: number | (() => number)): InboundHandler {
   return async (event, db) => {
     const { message } = event;
-    const inDm = isDm(message);
+    const inDm = message.directMessage;
+    const threaded = !inDm || provider.capabilities.directMessageThreads;
     const windowMs = typeof quietWindow === "function" ? quietWindow() : quietWindow;
     const thread = message.thread ? await threadRoutes(db, event, windowMs, provider) : null;
-    const pointer = thread?.inNotice && noticeReplyFeedback();
-    const failure = { thread: message.thread, text: [":x: Couldn't send that to Chorus.", pointer].filter(Boolean).join(" ") };
+    const pointer = thread?.inNotice && noticeReplyFeedback(provider.text);
+    const failure = { thread: threaded ? message.thread : undefined, text: withinLimit(provider, [provider.text.errorMark + " Couldn't send that to Chorus.", pointer].filter(Boolean).join(" ")) };
     const direct = !thread?.matched && inDm ? await defaultRoute(db, event) : null;
     if (!thread?.groups.length && !direct) {
       return { countAsActivity: false, feedback: thread?.matched || inDm ? failure : undefined };
@@ -361,7 +364,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
         ? { channel: message.channel, thread: message.ts } : undefined,
       commentUuids: deliveries.map(delivery => delivery.uuid),
       publish: async () => { await Promise.all(deliveries.map(delivery => delivery.publish())); },
-      feedback: feedback ? { thread: message.thread ?? message.ts, text: feedback } : undefined,
+      feedback: feedback ? { thread: threaded ? message.thread ?? message.ts : undefined, text: withinLimit(provider, feedback) } : undefined,
     };
   };
 }

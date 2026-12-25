@@ -6,12 +6,12 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
 import { canActorAccessProject } from "@/services/project-access.service";
-import { linkedAdmins } from "./admin-relay-enqueue";
-import { agentIcon } from "./agent-icon";
+import { agentIconUrl } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
+import { activeAdmins, linkedUser } from "./delivery";
 import { recordNotice } from "./notice-thread";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
-import { ReplayRateLimited, type ExternalChannelProvider, type SendRequest, type SentMessage } from "./provider";
+import { ReplayRateLimited, findSent, wasRejected, type ExternalChannelProvider, type SendRequest, type SentMessage } from "./provider";
 import { approvalRequestMessage, pendingSummaryMessage } from "./relay-message";
 import { ageLabel, configuredCompany } from "./routing";
 import { waitingRequests, wantsDigest } from "./user-notices-enqueue";
@@ -31,14 +31,15 @@ function updateLeased({ uuid, nextAttemptAt }: Lease, set: Prisma.Sql) {
 }
 const finish = (lease: Lease) => updateLeased(lease, Prisma.sql`"nextAttemptAt" = NULL`);
 
-type NoticeMessage = { externalUser: string } & Pick<SendRequest, "text" | "displayName" | "iconUrl" | "iconEmoji">;
+type NoticeMessage = { externalUser: string } & Pick<SendRequest, "text" | "displayName" | "iconUrl">;
 
 /** The message as of now, or nothing if it is no longer due. */
-async function composeNotice(notice: ExternalUserNotice, request: ApprovalRequest | null): Promise<NoticeMessage | undefined> {
+async function composeNotice(
+  provider: ExternalChannelProvider, notice: ExternalUserNotice, request: ApprovalRequest | null,
+): Promise<NoticeMessage | undefined> {
   const { companyUuid, userUuid } = notice;
-  const [admin] = await linkedAdmins(prisma, companyUuid, { userUuid });
-  if (!admin) return;
-  const { externalUser } = admin;
+  const externalUser = await linkedUser(prisma, provider.id, companyUuid, userUuid);
+  if (!externalUser || !(await activeAdmins(prisma, companyUuid, [userUuid])).length) return;
 
   if (notice.kind === "pending_summary") {
     const now = new Date();
@@ -47,7 +48,7 @@ async function composeNotice(notice: ExternalUserNotice, request: ApprovalReques
     if (!requests.length) return;
     return {
       externalUser,
-      text: pendingSummaryMessage(requests.map(item => ({
+      text: pendingSummaryMessage(provider, requests.map(item => ({
         question: item.request?.question ?? item.entity.title,
         agentName: item.actor?.name,
         age: ageLabel(+now - Date.parse(item.waitingSince)),
@@ -66,8 +67,8 @@ async function composeNotice(notice: ExternalUserNotice, request: ApprovalReques
   if (!await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, target.projectUuid, "viewer")) return;
   const name = agent?.name ?? "An agent";
   return {
-    externalUser, displayName: name, ...agentIcon(name),
-    text: approvalRequestMessage(name, { type, uuid, projectUuid: target.projectUuid, title: target.title }, question),
+    externalUser, displayName: name, iconUrl: agentIconUrl(name),
+    text: approvalRequestMessage(provider, name, { type, uuid, projectUuid: target.projectUuid, title: target.title }, question),
   };
 }
 
@@ -81,11 +82,14 @@ async function deliverNotice(
   let sent: SentMessage | undefined;
   if (attemptedAt && notice.channel) {
     // An earlier send may have reached the person. Look for it first, even if the message is no longer due.
-    if (!provider.findRelayedMessage) throw new Error("Message recovery is unavailable");
-    const after = String(Math.floor(+attemptedAt / 1_000) - 60);
-    sent = await provider.findRelayedMessage({ channel: notice.channel, after, relayUuid: uuid });
+    if (!provider.capabilities.sendReceipts) {
+      await finish(lease);
+      log.warn({ provider: provider.id, noticeUuid: uuid }, "A user notice may not have arrived and is not sent again");
+      return;
+    }
+    sent = await findSent(provider, { channel: notice.channel, since: attemptedAt, sendId: uuid });
   }
-  const message = sent ? undefined : await composeNotice(notice, request);
+  const message = sent ? undefined : await composeNotice(provider, notice, request);
   if (!sent && !message) {
     await finish(lease);
     return;
@@ -104,11 +108,16 @@ async function deliverNotice(
       audit.channel = channel;
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       const prepared = await updateLeased(lease, Prisma.sql`"channel" = ${channel}, "attemptedAt" = ${new Date()}`);
-      if (!prepared || !current()) return;
+      if (!prepared) return;
+      if (!current()) {
+        // Nothing was sent, so this does not count as an attempt.
+        await updateLeased(lease, Prisma.sql`"channel" = ${notice.channel}, "attemptedAt" = ${attemptedAt}`);
+        return;
+      }
       sent = await provider.send({
-        destination: { channel }, ...content, noticeUuid: uuid,
+        destination: { channel }, ...content, sendId: uuid,
       }).catch(async error => {
-        if (provider.isDefinitiveSendRejection?.(error)) {
+        if (wasRejected(provider, error)) {
           await updateLeased(lease, Prisma.sql`"attemptedAt" = NULL`);
         }
         throw error;
@@ -150,7 +159,7 @@ export async function drainUserNotices(provider: ExternalChannelProvider, curren
       const delay = Math.max(RETRY_DELAY_MS, Math.min(MAX_RETRY_DELAY_MS, now - +notice.createdAt));
       const retryAt = new Date(error instanceof ReplayRateLimited ? error.retryAt : now + delay);
       await updateLeased(lease, Prisma.sql`"nextAttemptAt" = ${retryAt}`);
-      log.warn({ noticeUuid: notice.uuid }, "Could not send a user notice and will retry");
+      log.warn({ provider: provider.id, noticeUuid: notice.uuid }, "Could not send a user notice and will try again");
     }
   }
 }
