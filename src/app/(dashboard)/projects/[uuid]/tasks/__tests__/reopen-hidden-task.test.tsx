@@ -191,9 +191,10 @@ describe("a task outside the list's 1,000 rows", () => {
     mocks.isMobile = true;
     mocks.lookup.mockResolvedValue(refused(404));
     startAt("?panel=hidden");
-    render(view([]));
-    await waitFor(() => expect(window.location.search).toBe(""));
+    await act(async () => { render(view([])); });
+    expect(mocks.lookup).toHaveBeenCalledWith("/api/tasks/hidden", expect.any(Object));
     expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    expect(window.location.search).toBe("?panel=hidden");
   });
 
   it("gives way to a task selected while the New Task panel is open", async () => {
@@ -206,29 +207,93 @@ describe("a task outside the list's 1,000 rows", () => {
     expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
   });
 
+  it("keeps a refused board task closed when switching to DAG with a stale list copy", async () => {
+    const validation = Promise.withResolvers<ReturnType<typeof refused>>();
+    mocks.lookup.mockReturnValueOnce(validation.promise);
+    startAt("?panel=hidden");
+    render(view([hidden]));
+    await reopenButton();
+
+    await act(async () => { validation.resolve(refused(404)); });
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "DAG" }));
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    expect(window.location.search).toBe("?panel=hidden");
+  });
+
+  it("reopens a readable linked task when the board filter that excluded it is cleared", async () => {
+    mocks.fetchBoard.mockImplementation(async (_projectUuid, scope) => ({
+      success: true,
+      data: { tasks: scope ? [] : [hidden], hiddenDoneCount: 0, doneVisibleDays: 7 },
+    }));
+    startAt("?panel=hidden&proposalUuids=other");
+    await act(async () => { render(view([hidden])); });
+
+    expect(mocks.lookup).toHaveBeenCalledWith("/api/tasks/hidden", expect.any(Object));
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    expect(window.location.search).toBe("?panel=hidden&proposalUuids=other");
+
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=hidden"); });
+    expect(await reopenButton()).toBeTruthy();
+  });
+
+  it("keeps a refused linked task closed when clearing the board filter", async () => {
+    mocks.lookup.mockResolvedValue(refused(404));
+    startAt("?panel=hidden&proposalUuids=other");
+    await act(async () => { render(view([hidden])); });
+
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=hidden"); });
+    await userEvent.click(screen.getByRole("button", { name: "DAG" }));
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+  });
+
+  it("restores the create panel when a selected task link is refused", async () => {
+    const validation = Promise.withResolvers<ReturnType<typeof refused>>();
+    mocks.lookup.mockReturnValueOnce(validation.promise);
+    render(view([]));
+    await userEvent.click(screen.getByRole("button", { name: "New Task" }));
+    expect(screen.getByRole("button", { name: "Create" })).toBeTruthy();
+
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=hidden"); });
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    await act(async () => { validation.resolve(refused(404)); });
+    expect(screen.getByRole("button", { name: "Create" })).toBeTruthy();
+    expect(window.location.search).toBe("?panel=hidden");
+  });
+
   it.each([
     ["the viewer is signed out", refused(401)],
     ["the viewer may not access it", refused(403)],
     ["it is missing or in a project the viewer cannot see", refused(404)],
     ["it belongs to another project", found(hidden, "other")],
-  ])("does not open when %s, and drops it from the URL", async (_label, response) => {
+  ])("keeps the panel closed and preserves the URL when %s", async (_label, response) => {
     mocks.lookup.mockResolvedValue(response);
     startAt("?panel=hidden&tab=comments");
-    render(view(firstThousand));
-    await waitFor(() => expect(window.location.search).toBe(""));
+    await act(async () => { render(view(firstThousand)); });
+    expect(window.location.search).toBe("?panel=hidden&tab=comments");
     expect(mocks.lookup).toHaveBeenCalledExactlyOnceWith("/api/tasks/hidden", expect.any(Object));
     expect(screen.queryByText(hidden.title)).toBeNull();
     expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
   });
 
-  it("closes an open task that a later server render finds refused", async () => {
+  it("dismisses an open task after a delayed 404 without writing to history", async () => {
     const { rerender } = await renderList([]);
     await reopenButton();
 
-    mocks.lookup.mockResolvedValue(refused(404));
-    rerender(view([]));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull());
-    expect(window.location.search).toBe("");
+    const validation = Promise.withResolvers<ReturnType<typeof refused>>();
+    mocks.lookup.mockReturnValueOnce(validation.promise);
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    try {
+      rerender(view([]));
+      expect(screen.getByRole("button", { name: "Reopen" })).toBeTruthy();
+
+      // A pending App Router navigation still has the old URL until its response arrives.
+      await act(async () => { validation.resolve(refused(404)); });
+      expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+      expect(replaceState).not.toHaveBeenCalled();
+    } finally {
+      replaceState.mockRestore();
+    }
   });
 
   it("reads the task again after a server render", async () => {
