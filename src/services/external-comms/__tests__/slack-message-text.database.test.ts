@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PrismaClient } from "../../../generated/prisma/client";
+import type { PrismaClient } from "../../../generated/prisma/client";
 import { createRequest } from "@/services/approval-request.service";
 import { createComment } from "@/services/comment.service";
+import { startPostgresDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
 import { drainAdminRelays } from "../admin-relay";
 import { InboundQueue } from "../inbound";
 import { SlackProvider } from "../providers/slack/adapter";
@@ -29,6 +29,7 @@ const ORIGIN = "https://chorus.example.test";
 // What Slack's Web API receives, whichever part of Chorus builds it.
 describe.skipIf(!databaseUrl)("exact Slack messages", () => {
   let db: PrismaClient;
+  let database: ReturnType<typeof startPostgresDatabase> | undefined;
   let companyUuid: string;
   let projectUuid: string;
   let adminUuid: string;
@@ -40,8 +41,6 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
   let nextTs = 0;
   const queue = new InboundQueue("slack");
   const slackUser = "UEXACT";
-  const channels: string[] = [];
-  const companies: string[] = [];
 
   const timestamp = () => Math.floor(Date.now() / 1000) + "." + String(++nextTs).padStart(6, "0");
   const taskUrl = () => `${ORIGIN}/projects/${projectUuid}/tasks/${taskUuid}`;
@@ -49,17 +48,17 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     username: NAME, icon_url: `${ORIGIN}/api/external-comms/avatar.png?${new URLSearchParams({ seed: NAME })}`,
   });
 
-  beforeAll(() => {
-    db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }) });
+  // A database of its own: every workspace in a database shares the Slack queues.
+  beforeAll(async () => {
+    database = startPostgresDatabase(databaseUrl!, "exact_slack_text", `exact-slack-text-${process.pid}`);
+    ({ db } = await database);
     state.db = db;
-  });
+  }, 60_000);
 
   beforeEach(async () => {
     channel = "D" + randomUUID().replace(/-/g, "");
-    channels.push(channel);
     posts = [];
     companyUuid = (await db.company.create({ data: { name: "Exact Slack text" } })).uuid;
-    companies.push(companyUuid);
     adminUuid = (await db.user.create({ data: { companyUuid, oidcSub: "exact", name: "Admin", workspaceAdmin: true } })).uuid;
     await db.externalUserIdentity.create({ data: { provider: "slack", companyUuid, userUuid: adminUuid, externalUser: slackUser } });
     projectUuid = (await db.project.create({ data: { companyUuid, name: "Exact" } })).uuid;
@@ -94,29 +93,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
   });
 
   afterEach(() => vi.unstubAllEnvs());
-  afterAll(async () => {
-    const where = { companyUuid: { in: companies } };
-    const inChannels = { where: { provider: "slack", channel: { in: channels } } };
-    await db.externalInboundEvent.deleteMany(inChannels);
-    await db.externalConversation.deleteMany(inChannels);
-    await db.externalThreadSubscription.deleteMany({ where });
-    await db.externalAdminRelay.deleteMany({ where });
-    await db.externalAdminThread.deleteMany({ where });
-    await db.externalPost.deleteMany({ where });
-    await db.externalUserNotice.deleteMany({ where });
-    await db.approvalRequest.deleteMany({ where });
-    await db.externalUserIdentity.deleteMany({ where });
-    await db.mention.deleteMany({ where });
-    await db.activity.deleteMany({ where });
-    await db.notification.deleteMany({ where });
-    await db.comment.deleteMany({ where });
-    await db.task.deleteMany({ where });
-    await db.project.deleteMany({ where });
-    await db.agent.deleteMany({ where });
-    await db.user.deleteMany({ where });
-    await db.company.deleteMany({ where: { uuid: { in: companies } } });
-    await db.$disconnect();
-  });
+  afterAll(async () => { await (await database?.catch(() => undefined))?.stop(); }, 60_000);
 
   async function mention(text: string) {
     await createComment({
