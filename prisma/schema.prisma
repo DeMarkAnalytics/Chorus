@@ -1498,6 +1498,21 @@ model ExternalOutboundReceipt {
   @@index([provider, createdAt])
 }
 
+// The company's access token for a Git host. `secret` is secret-box ciphertext, bound to the company and host.
+model GitHostConnection {
+  companyUuid    String
+  hostId         String
+  secret         String
+  accountLogin   String?
+  tokenExpiresAt DateTime?
+  lastOkAt       DateTime?
+  lastError      String? // auth | no_access | rate_limited | timeout | upstream
+  updatedByUuid  String
+  updatedAt      DateTime  @updatedAt
+
+  @@id([companyUuid, hostId])
+}
+
 // Admin-edited external-comms provider settings. `values` holds non-secret fields; `secrets` maps
 // field key -> secret-box ciphertext (CHORUS_SECRETS_KEY). One row per provider (deployment-wide, like the env it overrides).
 model ExternalProviderConfig {

@@ -3387,9 +3387,9 @@
   "integrations": {
     "title": "連携",
     "navLabel": "連携",
-    "subtitle": "外部コミュニケーションのプロバイダーを設定します。環境変数で設定された項目はここでは読み取り専用です。",
+    "subtitle": "Chorus をメッセージサービスと Git ホストに接続します。環境変数で設定された項目はここでは読み取り専用です。",
     "manage": "連携を管理",
-    "manageDesc": "Chorus をメッセージサービスに接続します。ワークスペース管理者にのみ表示されます。",
+    "manageDesc": "Chorus をメッセージサービスと Git ホストに接続します。ワークスペース管理者にのみ表示されます。",
     "breadcrumbSettings": "Chorus / 設定",
     "backToSettings": "設定に戻る",
     "denied": "連携を表示・変更できるのはワークスペース管理者のみです。必要な場合はワークスペース管理者にお問い合わせください。",
@@ -3514,6 +3514,53 @@
         "unreachable": "トークンを確認するために Slack に接続できませんでした",
         "userMappedTwice": "各ユーザーに対応付けられる Slack ID は 1 つだけです",
         "userInactive": "ユーザー {user} はこのワークスペースの有効なユーザーではありません"
+      }
+    },
+    "messaging": "メッセージ",
+    "gitHosts": {
+      "title": "Git ホスト",
+      "help": "プルリクエストの実際のステータスを表示します。Chorus は Git ホストから読み取るだけです。",
+      "description": "プルリクエストのステータス",
+      "formHelp": "ワークスペース全体で 1 つの読み取り専用アクセストークンを使用します",
+      "loadFailed": "Git ホストの設定を読み込めませんでした。もう一度お試しください。",
+      "connected": "接続済み",
+      "notConnected": "未接続",
+      "problem": "対応が必要",
+      "connectedAs": "接続アカウント",
+      "lastRead": "最後に成功した読み取り",
+      "expires": "トークンの有効期限",
+      "token": "アクセストークン",
+      "newToken": "新しいアクセストークン",
+      "connect": "接続",
+      "checking": "確認中…",
+      "replace": "トークンを置き換え",
+      "disconnect": "接続を解除",
+      "disconnecting": "解除中…",
+      "disconnectTitle": "{name} との接続を解除しますか？",
+      "disconnectBody": "Chorus は保存済みのトークンを削除し、{name} からの読み取りを停止します。以後、アイデアにはエージェントが報告したステータスが表示されます。",
+      "saved": "{name} に接続しました",
+      "disconnected": "{name} との接続を解除しました",
+      "unchanged": "接続は変更されていません。",
+      "problemTitle": "Chorus は {name} から読み取れません",
+      "problems": {
+        "auth": "{name} がトークンを拒否しました。期限切れか、取り消された可能性があります。トークンを置き換えてください。",
+        "no_access": "このトークンではプルリクエストを読み取れません。{name} でリポジトリと権限を確認してください。",
+        "rate_limited": "{name} のレート制限に達しました。Chorus は後で再試行します。",
+        "timeout": "{name} から時間内に応答がありませんでした。Chorus は後で再試行します。",
+        "upstream": "{name} から予期しない応答がありました。Chorus は後で再試行します。",
+        "token_unreadable": "CHORUS_SECRETS_KEY がないか変更されたため、保存済みのトークンを復号できません。キーを元に戻すか、トークンを置き換えてください。"
+      },
+      "errors": {
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY が未設定か有効なキーではないため、Chorus はトークンを保存できません。サーバーで設定して再起動してください。",
+        "TOKEN_REQUIRED": "トークンを入力してください。",
+        "TOKEN_REJECTED": "{name} がトークンを拒否しました。全体をコピーしたか、期限切れでないかを確認してください。",
+        "RATE_LIMITED": "{name} のレート制限に達したため、トークンを確認できませんでした。後でもう一度お試しください。",
+        "TIMEOUT": "{name} から時間内に応答がなかったため、トークンを確認できませんでした。もう一度お試しください。",
+        "UPSTREAM": "{name} でトークンを確認できませんでした。もう一度お試しください。"
+      },
+      "github": {
+        "tokenHelp": "GitHub で fine-grained personal access token を作成します。リポジトリを選び、権限は Pull requests の読み取り専用だけを付与してください。組織による承認が先に必要な場合があります。",
+        "tokenFormat": "github_pat_ で始まる fine-grained トークンを使用してください。非公開リポジトリを読み取れる classic トークンは、書き込みもできてしまいます。"
       }
     },
     "teams": {

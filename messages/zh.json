@@ -3387,9 +3387,9 @@
   "integrations": {
     "title": "集成",
     "navLabel": "集成",
-    "subtitle": "配置外部通信提供方。由环境变量设置的字段在此为只读。",
+    "subtitle": "将 Chorus 连接到消息服务和 Git 托管平台。由环境变量设置的字段在此为只读。",
     "manage": "管理集成",
-    "manageDesc": "将 Chorus 连接到消息服务。仅工作区管理员可见。",
+    "manageDesc": "将 Chorus 连接到消息服务和 Git 托管平台。仅工作区管理员可见。",
     "breadcrumbSettings": "Chorus / 设置",
     "backToSettings": "返回设置",
     "denied": "只有工作区管理员可以查看和更改集成。如需访问，请联系工作区管理员。",
@@ -3514,6 +3514,53 @@
         "unreachable": "无法连接 Slack 以验证令牌",
         "userMappedTwice": "每个用户只能映射到一个 Slack ID",
         "userInactive": "用户 {user} 不是此工作区的活跃用户"
+      }
+    },
+    "messaging": "消息服务",
+    "gitHosts": {
+      "title": "Git 托管平台",
+      "help": "显示拉取请求的真实状态。Chorus 只从 Git 托管平台读取数据。",
+      "description": "拉取请求的状态",
+      "formHelp": "整个工作区共用一个只读访问令牌",
+      "loadFailed": "无法加载 Git 托管平台设置，请重试。",
+      "connected": "已连接",
+      "notConnected": "未连接",
+      "problem": "需要处理",
+      "connectedAs": "连接账号",
+      "lastRead": "上次成功读取",
+      "expires": "令牌到期时间",
+      "token": "访问令牌",
+      "newToken": "新的访问令牌",
+      "connect": "连接",
+      "checking": "正在检查…",
+      "replace": "替换令牌",
+      "disconnect": "断开连接",
+      "disconnecting": "正在断开…",
+      "disconnectTitle": "断开与 {name} 的连接？",
+      "disconnectBody": "Chorus 会删除已保存的令牌，并停止从 {name} 读取数据。之后想法将显示智能体报告的状态。",
+      "saved": "{name} 已连接",
+      "disconnected": "{name} 已断开连接",
+      "unchanged": "连接没有变化。",
+      "problemTitle": "Chorus 无法从 {name} 读取数据",
+      "problems": {
+        "auth": "{name} 拒绝了该令牌。令牌可能已过期或被撤销。请替换令牌。",
+        "no_access": "该令牌无法读取拉取请求。请在 {name} 上检查它的仓库和权限。",
+        "rate_limited": "已达到 {name} 的速率限制。Chorus 稍后会重试。",
+        "timeout": "{name} 未及时响应。Chorus 稍后会重试。",
+        "upstream": "{name} 返回了意外的响应。Chorus 稍后会重试。",
+        "token_unreadable": "无法解密已保存的令牌，因为 CHORUS_SECRETS_KEY 缺失或已更改。请恢复该密钥，或替换令牌。"
+      },
+      "errors": {
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY 未设置或不是有效密钥，因此 Chorus 无法保存令牌。请在服务器上设置该密钥并重启。",
+        "TOKEN_REQUIRED": "请输入令牌。",
+        "TOKEN_REJECTED": "{name} 拒绝了该令牌。请确认已完整复制，并且令牌没有过期。",
+        "RATE_LIMITED": "已达到 {name} 的速率限制，无法检查令牌。请稍后重试。",
+        "TIMEOUT": "{name} 未及时响应，无法检查令牌。请重试。",
+        "UPSTREAM": "{name} 无法检查该令牌。请重试。"
+      },
+      "github": {
+        "tokenHelp": "在 GitHub 上创建细粒度个人访问令牌（fine-grained token）。选择仓库，并只授予一项权限：Pull requests，只读。组织可能需要先批准该令牌。",
+        "tokenFormat": "请使用以 github_pat_ 开头的细粒度令牌。能够读取私有仓库的经典令牌同时也能写入这些仓库。"
       }
     },
     "teams": {

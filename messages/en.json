@@ -3387,9 +3387,9 @@
   "integrations": {
     "title": "Integrations",
     "navLabel": "Integrations",
-    "subtitle": "Configure external-communication providers. Fields set by environment variables are read-only here.",
+    "subtitle": "Connect Chorus to messaging services and Git hosts. Fields set by environment variables are read-only here.",
     "manage": "Manage integrations",
-    "manageDesc": "Connect Chorus to messaging services. Visible to workspace admins only.",
+    "manageDesc": "Connect Chorus to messaging services and Git hosts. Visible to workspace admins only.",
     "breadcrumbSettings": "Chorus / Settings",
     "backToSettings": "Back to Settings",
     "denied": "Only workspace admins can see and change integrations. Ask a workspace admin if you need access.",
@@ -3514,6 +3514,53 @@
         "unreachable": "Could not reach Slack to verify the tokens",
         "userMappedTwice": "Each user can map to only one Slack ID",
         "userInactive": "User {user} is not an active user in this workspace"
+      }
+    },
+    "messaging": "Messaging",
+    "gitHosts": {
+      "title": "Git hosts",
+      "help": "Show the real status of pull requests. Chorus only reads from a Git host.",
+      "description": "Status of pull requests",
+      "formHelp": "One read-only access token for the whole workspace",
+      "loadFailed": "Could not load the Git host settings. Try again.",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "problem": "Needs attention",
+      "connectedAs": "Connected as",
+      "lastRead": "Last successful read",
+      "expires": "Token expires",
+      "token": "Access token",
+      "newToken": "New access token",
+      "connect": "Connect",
+      "checking": "Checking…",
+      "replace": "Replace token",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting…",
+      "disconnectTitle": "Disconnect {name}?",
+      "disconnectBody": "Chorus deletes the stored token and stops reading from {name}. Ideas then show the status that agents reported.",
+      "saved": "{name} is connected",
+      "disconnected": "{name} is disconnected",
+      "unchanged": "The connection has not changed.",
+      "problemTitle": "Chorus can't read from {name}",
+      "problems": {
+        "auth": "{name} rejected the token. It may have expired or been revoked. Replace the token.",
+        "no_access": "The token can't read the pull requests. Check its repositories and permission on {name}.",
+        "rate_limited": "{name}'s rate limit is reached. Chorus tries again later.",
+        "timeout": "{name} did not answer in time. Chorus tries again later.",
+        "upstream": "{name} gave an unexpected answer. Chorus tries again later.",
+        "token_unreadable": "The stored token can't be decrypted, because CHORUS_SECRETS_KEY is missing or has changed. Restore the key, or replace the token."
+      },
+      "errors": {
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus can't store a token. Set it on the server and restart.",
+        "TOKEN_REQUIRED": "Enter a token.",
+        "TOKEN_REJECTED": "{name} rejected the token. Check that you copied all of it and that it has not expired.",
+        "RATE_LIMITED": "{name}'s rate limit is reached, so the token could not be checked. Try again later.",
+        "TIMEOUT": "{name} did not answer in time, so the token could not be checked. Try again.",
+        "UPSTREAM": "{name} could not check the token. Try again."
+      },
+      "github": {
+        "tokenHelp": "On GitHub, create a fine-grained personal access token. Choose the repositories, and give it one permission: Pull requests, read-only. An organization may have to approve the token first.",
+        "tokenFormat": "Use a fine-grained token, which starts with github_pat_. A classic token that can read private repositories can also write to them."
       }
     },
     "teams": {
