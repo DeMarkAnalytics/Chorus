@@ -506,6 +506,20 @@ describe("waiting agents: no walking through others (FR-12)", () => {
     }
   });
 
+  it("holds no stool back where the waiting area can be walked into from every side", () => {
+    // The same room without its walls: the two stools are no longer the only ways in.
+    const layout = buildLayout(0, 10);
+    const open = createNavGrid(new Set(layout.walkable), []);
+    const waiting = new Waiting(seeded(5));
+    const roster = everyone(5);
+    waiting.update({ now: 0, running: true, reducedMotion: false, layout, keep: layout, nav: open, waiting: roster, readers: new Set(), route: () => undefined });
+    expect(waiting.snapshot().map((s) => s.place)).toEqual(roster.map((a) => `waiting:${a.home}`));
+    // With the walls, the agents of stools 0 and 2 sit elsewhere.
+    const walled = new Waiting(seeded(5));
+    walled.update({ now: 0, running: true, reducedMotion: false, layout, keep: layout, nav: navGridFromLayout(layout), waiting: roster, readers: new Set(), route: () => undefined });
+    expect(walled.snapshot().filter((s) => s.place === `waiting:${s.key.slice(1)}`).map((s) => s.key)).toEqual(["a1", "a3", "a4"]);
+  });
+
   it("sends an agent that starts to wait to another seat when its own stool is in an entrance", () => {
     const sim = scene(13, [agent("w", "working", 0), agent("x", "waiting", 5)]);
     sim.become("w", "waiting");
