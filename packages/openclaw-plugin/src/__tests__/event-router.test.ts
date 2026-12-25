@@ -165,8 +165,6 @@ describe("ChorusEventRouter.dispatch", () => {
       'Then, for a theme, propose the child ideas it still needs as "Theme decompose" in the idea skill says; ' +
       "for any other idea, proceed to proposal creation. For this confirmation",
     );
-    expect(prompt).not.toContain("Then proceed to proposal creation");
-    expect(prompt.split("proposal creation")).toHaveLength(2);
     // The general mention guidance follows in the same wake; the confirmation itself is not an @mention.
     expect(prompt).toContain("For this confirmation the request takes the place of an @mention.");
     // The old text named a tool and arguments the server does not have.

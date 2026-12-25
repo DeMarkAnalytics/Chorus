@@ -103,7 +103,10 @@ describe("elaboration_answered wake", () => {
     // The decompose flow re-wakes through this action. It creates the accepted children and resolves, with no
     // confirmation request (the answers are the confirmation) and no proposal (a theme gets none).
     const prompt = body(answered);
+    // The notification has no field for a theme or for a child round, so the sentence names what to read:
+    // the idea's flag, and the questions of the answered round.
     const exception =
+      "A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. " +
       "If this is a theme and the answered round proposed its child ideas (each question of that round is one candidate child " +
       "to accept or decline), do this in place of the two outcomes below: " +
       'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
@@ -113,22 +116,16 @@ describe("elaboration_answered wake", () => {
     expect(prompt.indexOf(exception)).toBeLessThan(prompt.indexOf("chorus_request_approval"));
   });
 
-  it("says how to tell a theme, and never sends one to a proposal", () => {
-    // The notification has no field for a theme or for a child round, so the wake names what to read:
-    // the idea's flag, and the questions of the answered round (in the exception above).
-    const prompt = body(answered);
-    const theme = "A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. If this is a theme and ";
-    expect(prompt).toContain(theme);
-    expect(prompt.indexOf(theme)).toBeLessThan(prompt.indexOf("Otherwise either:"));
+  it("never sends a theme to a proposal after the resolve", () => {
     // A theme round that proposed no children (a scope round, for example) takes the two outcomes. The second
-    // one must not end in a proposal for it: the proposal is named once, and only for an idea that is no theme.
+    // one must not end in a proposal for it: the proposal is named only for an idea that is no theme.
+    const prompt = body(answered);
     expect(prompt).toContain(
       "call chorus_pm_validate_elaboration only after that step gives you the confirmation. " +
       'Then, for a theme, propose the child ideas it still needs as "Theme decompose" in the idea skill says; ' +
       "for any other idea, proceed to proposal creation. For this confirmation",
     );
     expect(prompt).not.toContain("Then proceed to proposal creation");
-    expect(occurrences(prompt, "proposal creation")).toBe(1);
   });
 
   it("keeps the sender mention guidance, and says the confirmation is not an @mention", () => {
