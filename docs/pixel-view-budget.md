@@ -6,11 +6,11 @@ The JavaScript ceiling applies to the additional gzip cost of the isometric scen
 
 | Metric | Measured | Ceiling |
 | --- | ---: | ---: |
-| JavaScript added by the isometric scene, gzip | 19,858 B | 150,000 B |
+| JavaScript added by the isometric scene, gzip | 19,825 B | 150,000 B |
 | Sprite PNGs at DPR 1 | 3,707,477 B | 4,200,000 B |
 | Sprite PNGs at DPR 2 | 9,655,272 B | 10,800,000 B |
 
-The production builds at `746756e3` emitted 1,096,086 B gzip for the project dashboard with the isometric scene and 1,076,228 B for the flat-only control. The difference is within the 150,000 B ceiling. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
+The production builds at `b57c864e` emitted 1,096,500 B gzip for the project dashboard with the isometric scene and 1,076,675 B for the flat-only control. The difference is within the 150,000 B ceiling. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
 
 The prop PNGs account for 2,669,261 B at DPR 1 and 8,617,056 B at DPR 2. The character PNGs total 1,038,216 B. The two manifests total 76,111 B uncompressed.
 
@@ -80,17 +80,47 @@ How often somebody walks, from the behaviour module run for an hour at 60 frames
 
 | Waiting agents | Frames in which somebody walks | Worst two minutes |
 | --- | --- | --- |
-| 1 | 8–9% | 16–20% |
-| 4 | 27–28% | 39–42% |
-| 9 | 51–52% | 65–68% |
-| 15 | 55% | 67–72% |
-| 20 | 56–57% | 70–71% |
+| 1 | 8–9% | 15–17% |
+| 4 | 27–28% | 38–44% |
+| 9 | 51–52% | 65–67% |
+| 15 | 56–58% | 67–72% |
+| 20 | 56–58% | 70–74% |
 
-Two rules bound this: at most three waiting agents are out of their seats at once, and in every two minutes there are ten seconds in which nobody wanders.
+Two rules bound this:
+
+- An agent starts a round only while fewer than three waiting agents are out of their seats. This holds back new rounds only. An agent that sits down after a status change, or that leaves a seat a researcher is given, walks at once, so for a moment more than three can be out of their seats.
+- In every two minutes there are ten seconds in which nobody wanders.
+
+### Walks go around other agents
+
+Since the same day a walk goes around an agent that sits or stands in its way, wherever the room has a way around (PRD FR-12). Waiting agents also leave free the two stools whose tiles are the only ways into the waiting area. The table above is from the code with this rule. The rule changed its figures by at most three points.
+
+How often a walker still passes through a settled agent, from the behaviour module run for an hour at 20 frames a second. A pass is a walker within 0.25 m of where another agent sits or stands. The room has 20 agents:
+
+| Scene | Passes in the hour before, seeds 7, 8, 9 | After |
+| --- | --- | --- |
+| 15 waiting, 5 researching | 662, 623, 641 | 0, 0, 1 |
+| 9 waiting, 11 working | 272, 234, 214 | 0, 0, 1 |
+
+Seeds 10, 11 and 12 gave no pass in either scene after the change. The two passes that are left have these causes:
+
+- **15 waiting, seed 9:** an agent took a library seat while the walker was already stepping onto that tile. A walker finishes the tile step it is on.
+- **9 waiting, seed 9:** two waiting agents stood in the two ways out of the waiting area, so the room had no way around.
+
+A path is planned when an agent sets off, when its place changes, and now also when another agent takes a place on the rest of its path. The time for one plan, measured in Node on the host described below, not in a browser:
+
+| Room | Before | Now, with a way around | Now, with no way around |
+| --- | --- | --- | --- |
+| 20 agents, 534 floor tiles | 13 µs | 28 µs | 0.3 ms |
+| 60 agents, 1,290 floor tiles | 14 µs | 33 µs | 0.9 ms |
+
+With no way around, the search covers the whole floor before it crosses the other agent's tile.
+
+### Frame rates with wandering agents
 
 Frame rates were measured on 2026-12-25 with the method of the tables above, in one session and one round:
 
-- **Build:** a local production build at `746756e3`.
+- **Build:** a local production build at `746756e3`. This is before walks went around other agents. The frame rates were not measured again after that change.
 - **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero).
 - **Host:** 32 cores. Other jobs ran at the same time: the 1-minute load average was between 4 and 16 during the first three rows, and between 2 and 8 during the last.
 - **Scene:** 20 agents, 9 of them waiting. "Seated" is 10 seconds before anyone has got up. "Wandering" is the two minutes that start 20 seconds after the window opens.
