@@ -29,11 +29,13 @@ import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
+  ACCEPTANCE_CRITERIA_SHAPE_MESSAGE,
   MAX_CRITERIA_PER_CREATE,
   MAX_CRITERIA_PER_WRITE,
   MAX_CRITERION_DESCRIPTION_LENGTH,
   MAX_CRITERION_EVIDENCE_LENGTH,
   MAX_TASKS_PER_CREATE,
+  areAcceptanceCriteriaItems,
   normalizeAcceptanceCriteria,
   type AcceptanceCriteriaItemInput,
   type NormalizedAcceptanceCriteriaItem,
@@ -930,6 +932,13 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
   return formatTaskResponse(task);
 }
 
+/** Refuses criteria that `normalizeAcceptanceCriteria` cannot read. The dashboard actions pass a caller's criteria on unparsed. */
+function assertAcceptanceCriteriaItems(items: unknown): void {
+  if (!areAcceptanceCriteriaItems(items)) {
+    throw new ApiError("VALIDATION_ERROR", ACCEPTANCE_CRITERIA_SHAPE_MESSAGE, 422, { acceptanceCriteriaItems: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE });
+  }
+}
+
 // Saves the batch in one transaction or not at all. Every task needs a criterion with a description,
 // and the size limits are checked before the transaction opens.
 export async function createTaskBatch(
@@ -938,7 +947,10 @@ export async function createTaskBatch(
   if (inputs.length > MAX_TASKS_PER_CREATE) {
     throw new ApiError("BAD_REQUEST", `Create at most ${MAX_TASKS_PER_CREATE} tasks in one call.`, 400);
   }
-  for (const input of inputs) assertTaskStoryPoints(input.storyPoints);
+  for (const input of inputs) {
+    assertTaskStoryPoints(input.storyPoints);
+    assertAcceptanceCriteriaItems(input.acceptanceCriteriaItems);
+  }
   const criteria = inputs.map((input) => normalizeAcceptanceCriteria(input.acceptanceCriteriaItems));
   if (criteria.some((items) => items.length === 0)) {
     throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
@@ -1552,6 +1564,7 @@ const isTooLong = ({ description }: { description: string }) => description.leng
 
 /** The checks of `assertReplacementCriteria` that read nothing: a criterion with a description, and at most 200 criteria. */
 function assertReplacementLimits(items: AcceptanceCriteriaItemInput[]): NormalizedAcceptanceCriteriaItem[] {
+  assertAcceptanceCriteriaItems(items);
   const normalized = normalizeAcceptanceCriteria(items);
   if (normalized.length === 0) {
     throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);

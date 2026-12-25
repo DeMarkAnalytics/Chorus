@@ -84,6 +84,7 @@ import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { changedText, isChangedSinceLoaded } from "@/lib/edit-form";
+import { TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-points";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import {
   isTaskPanelTab,
@@ -858,7 +859,8 @@ export function TaskDetailPanel({
         <Input
           id="edit-story-points"
           type="number"
-          min="0"
+          min={TASK_STORY_POINTS_MIN}
+          max={TASK_STORY_POINTS_MAX}
           step="0.5"
           value={editStoryPoints}
           onChange={(e) => setEditStoryPoints(e.target.value)}

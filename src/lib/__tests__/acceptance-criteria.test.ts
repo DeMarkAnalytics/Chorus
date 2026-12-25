@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  areAcceptanceCriteriaItems,
   normalizeAcceptanceCriteria,
   hasNonEmptyAcceptanceCriteria,
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
@@ -81,6 +82,37 @@ describe('hasNonEmptyAcceptanceCriteria', () => {
 
   it('returns true for a single non-blank item', () => {
     expect(hasNonEmptyAcceptanceCriteria([{ description: 'done' }])).toBe(true);
+  });
+});
+
+describe('areAcceptanceCriteriaItems', () => {
+  it.each<[string, unknown]>([
+    ['undefined', undefined],
+    ['null', null],
+    ['an empty array', []],
+    ['items with text, blank text and extra keys', [{ description: 'works' }, { description: ' ' }, { description: 'x', uuid: 'c-1' }]],
+    ['a required that is a boolean, null or left out', [{ description: 'a', required: false }, { description: 'b', required: null }, { description: 'c' }]],
+  ])('accepts %s, which normalizeAcceptanceCriteria can read', (_kind, items) => {
+    expect(areAcceptanceCriteriaItems(items)).toBe(true);
+    expect(() => normalizeAcceptanceCriteria(items as never)).not.toThrow();
+  });
+
+  it.each<[string, unknown]>([
+    ['a numeric description', [{ description: 5 }]],
+    ['a missing description', [{}]],
+    ['a null description', [{ description: null }]],
+    ['an item that is null', [null]],
+    ['an item that is text', ['works']],
+    ['an item that is a list', [[]]],
+    ['a wrong item after a good one', [{ description: 'works' }, { description: 5 }]],
+    ['a required that is text', [{ description: 'works', required: 'no' }]],
+    ['a required that is a number', [{ description: 'works', required: 0 }]],
+    ['text', 'works'],
+    ['an object', { description: 'works' }],
+    ['a number', 0],
+    ['false', false],
+  ])('refuses %s', (_kind, items) => {
+    expect(areAcceptanceCriteriaItems(items)).toBe(false);
   });
 });
 

@@ -53,6 +53,18 @@ export function storedDraftCriteria(items: AcceptanceCriteriaItemInput[] | undef
   }));
 }
 
+/** What a refused write is told when its criteria fail `areAcceptanceCriteriaItems`. */
+export const ACCEPTANCE_CRITERIA_SHAPE_MESSAGE =
+  "acceptanceCriteriaItems must be an array of objects with a text description and an optional boolean required";
+
+/** Whether `normalizeAcceptanceCriteria` can read the value: no criteria, or a list of objects with a text description and, if given, a boolean required. */
+export function areAcceptanceCriteriaItems(items: unknown): items is AcceptanceCriteriaItemInput[] | undefined | null {
+  if (items === undefined || items === null) return true;
+  return Array.isArray(items) && items.every((item) =>
+    typeof item === "object" && item !== null && typeof item.description === "string" &&
+    (item.required === undefined || item.required === null || typeof item.required === "boolean"));
+}
+
 /**
  * Drop items whose description is blank after trimming, trim the surviving
  * descriptions, and default `required` to `true`. Order is preserved.
