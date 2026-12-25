@@ -373,6 +373,26 @@ describe("IsoMotion and the places of other agents (FR-12)", () => {
     expect(of(both, "a", 20_000)).toMatchObject({ gx: 6.5, gy: 0.5, walking: false });
   });
 
+  it("counts an agent that has just appeared as settled, and one that is walking back to its place as on its way", () => {
+    // "b" appears in the near doorway in the update that sends "a" off; "c" is still on its way to the far one.
+    const fresh = new IsoMotion();
+    const doors = twoDoors();
+    fresh.update([at("a", 0, 0), at("c", 6, 2)], doors, 0, false);
+    fresh.update([at("a", 6, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    expect(route(fresh, "a")).toContain("3,2");
+    expect(route(fresh, "a")).not.toContain("3,0");
+
+    // "c" has left the far doorway and is two tiles off when it is sent back; "b" sits in the near one.
+    const back = new IsoMotion();
+    back.update([at("a", 0, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    back.update([at("a", 0, 0), at("b", 3, 0), at("c", 6, 2)], doors, 0, false);
+    expect(of(back, "c", 700).gx).toBeGreaterThan(5);
+    back.update([at("a", 6, 0), at("b", 3, 0), at("c", 3, 2)], doors, 700, false);
+    expect(back.route("c")!.settled).toBe(false);
+    expect(route(back, "a")).toContain("3,2");
+    expect(route(back, "a")).not.toContain("3,0");
+  });
+
   it("takes a way that opens while it is on a walk through a settled agent", () => {
     const m = new IsoMotion();
     const doors = twoDoors();

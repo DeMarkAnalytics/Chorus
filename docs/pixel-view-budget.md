@@ -10,7 +10,7 @@ The JavaScript ceiling applies to the additional gzip cost of the isometric scen
 | Sprite PNGs at DPR 1 | 3,707,477 B | 4,200,000 B |
 | Sprite PNGs at DPR 2 | 9,655,272 B | 10,800,000 B |
 
-The production builds at `b57c864e` emitted 1,096,500 B gzip for the project dashboard with the isometric scene and 1,076,675 B for the flat-only control. The difference is within the 150,000 B ceiling. The figure moves by about 100 B between builds of one commit: a second pair of builds of `b57c864e`, in another checkout, gave 19,916 B. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
+The production builds at `b57c864e` emitted 1,096,500 B gzip for the project dashboard with the isometric scene and 1,076,675 B for the flat-only control. The difference is within the 150,000 B ceiling. The figure moves by about 100 B between builds of one commit: a second pair of builds of `b57c864e`, made by a reviewer in another checkout, gave 19,916 B. Both outputs are in the run evidence linked below. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
 
 The prop PNGs account for 2,669,261 B at DPR 1 and 8,617,056 B at DPR 2. The character PNGs total 1,038,216 B. The two manifests total 76,111 B uncompressed.
 
@@ -93,7 +93,7 @@ Two rules bound this:
 
 ### Walks go around other agents
 
-Since the same day a walk goes around an agent that sits or stands in its way, wherever the room has a way around (PRD FR-12). One case is left out: a walker finishes the tile step it is on, also when another agent takes that tile in that moment. Waiting agents also leave free the two stools whose tiles are the only ways into the waiting area. The table above is from the code with this rule. The rule changed its figures by at most three points.
+Since the same day a walk goes around an agent that sits or stands in its way, wherever the room has a way around (PRD FR-12). Two cases are left out. A walker finishes the tile step it is on, also when another agent takes that tile in that moment. And where every way was taken when a walk set off, it is not planned again when an agent arrives at its place: a walk planned across a place whose agent was still on its way goes through that agent if it gets there first. The second case did not occur in the simulated hours below. Waiting agents also leave free the two stools whose tiles are the only ways into the waiting area. The table above is from the code with this rule. The rule changed its figures by at most three points.
 
 How often a walker still passes through a settled agent, from the behaviour module run for an hour at 20 frames a second. A pass is a walker within 0.25 m of where another agent sits or stands. The room has 20 agents:
 
@@ -107,7 +107,7 @@ Seeds 10, 11 and 12 gave no pass in either scene after the change. The two passe
 - **15 waiting, seed 9:** an agent took a library seat while the walker was already stepping onto that tile. A walker finishes the tile step it is on.
 - **9 waiting, seed 9:** two waiting agents had taken the two ways out of the waiting area, so the room had no way around. One stood in the first. The other was on its way to the second and arrived just before the walker did. Open spots in those ways are not held back; only the two stools are.
 
-A path is planned when an agent sets off or its place changes, and when the room changes under a walk. Now it is also planned again, each time places change, for a walk whose remaining path crosses another agent's place. A waiting agent that picks its next spot tries up to six paths as well, without the toll. None of this runs per frame. The time for one plan, measured in Node on the host described below, not in a browser:
+A path is planned when an agent sets off or its place changes, and when the room changes under a walk. Now it is also planned again for a walk whose remaining path crosses another agent's place, each time the places are given out: when a place changes, and when the roster is refreshed (every 30 seconds, and a second after an event). A waiting agent that picks its next spot tries up to six paths as well, without the toll. None of this runs per frame. The time for one plan, measured in Node on the host described below, not in a browser:
 
 | Room | Before | Now, with a way around | Now, with no way around |
 | --- | --- | --- | --- |
@@ -138,4 +138,4 @@ What it shows:
 - **At DPR 2 and full size,** the two minutes average 42 FPS. The scene is at its walking rate of about 30 FPS for about half the time. Before, it stayed at the rate of a scene with nobody walking (55.5 FPS in this run) until a status changed.
 - **Not measured:** the cost of building tinted character strips. Wandering agents use more of them: the walk in up to five views for each colour. By the strip sizes, a full size scene on a DPR 2 display with ten or more waiting agents can fill the 96 MiB strip cache, which then builds strips again as agents set off. This is an estimate from a simulation, not from a browser.
 
-See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/fb8e9caa55c34525011f87fb7aa431b0120ecc0e/evidence/pixel-wait), which has the scripts (`scripts/fps-wander.mjs` for the frame rates, `scripts/walking-share.test.ts` for the table of frames) and the raw results (`fps-wander.json`).
+See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/652bcd3db5dec1856ae3cc3ed5ef907e7240d1c9/evidence/pixel-wait), which has the scripts (`scripts/fps-wander.mjs` for the frame rates, `scripts/walking-share.test.ts` for the table of frames, `scripts/walk-through.test.ts` for the passes, `scripts/plan-cost.test.ts` for the plan times) and the raw results (`fps-wander.json`, `walk-through-before.txt`, `walk-through-after.txt`, `walk-through-left.txt`, `plan-cost.txt`, `js-size.json`, `js-size-second-build.json`).
