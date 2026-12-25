@@ -1817,6 +1817,7 @@
     "alreadyClosed": {
       "title": "This request is already closed",
       "answered": "Someone answered this request before you. Your answer was not saved.",
+      "answeredByYou": "You already answered this request. Only that first answer counts; this one was not saved.",
       "withdrawn": "This request was withdrawn before you answered. Your answer was not saved.",
       "unknown": "This request was answered or withdrawn before you answered. Your answer was not saved."
     },
@@ -2871,7 +2872,9 @@
     "docsAria": "Open the Chorus documentation site (opens in a new tab)"
   },
   "markdown": {
-    "frontmatterLabel": "Document metadata"
+    "frontmatterLabel": "Document metadata",
+    "imageNotLoaded": "Image not loaded: {name}",
+    "unnamedImageNotLoaded": "Image not loaded"
   },
   "research": {
     "button": "Research",

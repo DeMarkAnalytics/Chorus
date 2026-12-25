@@ -63,6 +63,7 @@ vi.mock("@/contexts/realtime-context", () => ({
 vi.mock("@/components/elaboration-panel", () => ({ ElaborationPanel: () => <div data-testid="elaboration-panel" /> }));
 vi.mock("@/components/unified-comments", () => ({ UnifiedComments: () => <div /> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
+vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({
@@ -127,6 +128,14 @@ beforeEach(() => {
     ok: true,
     json: async () => ({ success: true, data: { outcome: "direct", assigneeAgentUuid: null, onlineInstances: [] } }),
   })));
+});
+
+it("shows the idea's approval requests", async () => {
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  const { container, unmount } = render(panel());
+  await waitFor(() => expect(getIdeaActivitiesActionMock).toHaveBeenCalled());
+  expect(container.querySelector("[data-testid=approval-requests]")?.getAttribute("data-target")).toBe(`idea:${IDEA_UUID}`);
+  unmount();
 });
 
 describe("/ideas IdeaDetailPanel — saving the edit form", { timeout: 20_000 }, () => {

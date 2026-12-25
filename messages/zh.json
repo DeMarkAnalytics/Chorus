@@ -1817,6 +1817,7 @@
     "alreadyClosed": {
       "title": "此请求已关闭",
       "answered": "已有人在你之前回复了此请求。你的回复未保存。",
+      "answeredByYou": "你已回复过此请求。仅第一次的回复有效，这次的回复未保存。",
       "withdrawn": "此请求在你回复之前已被撤回。你的回复未保存。",
       "unknown": "此请求在你回复之前已被回复或撤回。你的回复未保存。"
     },
@@ -2871,7 +2872,9 @@
     "docsAria": "打开 Chorus 文档站（在新标签页打开）"
   },
   "markdown": {
-    "frontmatterLabel": "文档元信息"
+    "frontmatterLabel": "文档元信息",
+    "imageNotLoaded": "图片未加载：{name}",
+    "unnamedImageNotLoaded": "图片未加载"
   },
   "research": {
     "button": "调研",
