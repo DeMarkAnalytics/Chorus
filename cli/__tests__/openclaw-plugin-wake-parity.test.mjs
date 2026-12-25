@@ -12,8 +12,8 @@
 // root vitest.config.ts `include` covers `cli/**/__tests__/**/*.test.mjs` but its `exclude`
 // lists `packages` — so a guard here runs in the main CI and can read BOTH sources.
 //
-// It checks action coverage and that text from people adds no lines, never prompt-text equality: q4=c deliberately lets the two
-// hosts word their prompts differently (the plugin keeps its own voice; no headless preamble).
+// It checks action coverage, and that text from people adds no lines. It never checks prompt-text
+// equality: q4=c deliberately lets the two hosts word their prompts differently (the plugin keeps its own voice; no headless preamble).
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
