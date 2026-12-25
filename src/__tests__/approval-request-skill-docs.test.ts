@@ -274,10 +274,18 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(read(skill(hermes, "brainstorm"))).toContain("the `brainstorm` answer to the idea skill's approval request");
   });
 
-  it("does not send a woken OpenClaw agent back to a comment for the confirmation", () => {
-    // The plugin's own tests check the wake it builds; they do not run in this suite.
+  it("has the OpenClaw wake confirm through the request before it resolves", () => {
+    // CI does not run the plugin's own tests, which check the wake as it is built.
     const router = readFileSync(path.join(root, "packages/openclaw-plugin/src/event-router.ts"), "utf8");
     expect(router).not.toContain("@mention the answerer");
+    const from = router.indexOf("private handleElaborationAnswered(");
+    expect(from).toBeGreaterThan(-1);
+    const wake = router.slice(from, router.indexOf("\n  }\n", from));
+    // The resolve tool is named once, after the confirmation step, so the wake cannot be read as "resolve first".
+    expect(wake.split("chorus_pm_validate_elaboration")).toHaveLength(2);
+    expect(wake.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(wake.indexOf("chorus_request_approval"));
+    expect(wake).toContain("call chorus_pm_validate_elaboration only after that step gives you the confirmation");
+    expect(wake).not.toContain("chorus_validate_elaboration");
   });
 });
 

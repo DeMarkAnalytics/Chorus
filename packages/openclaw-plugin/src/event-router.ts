@@ -488,9 +488,8 @@ export class ChorusEventRouter {
     this.wakeWithHandoff(
       `[Chorus] Elaboration answers submitted for idea '${n.entityTitle}' (ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). ` +
       `Review the answers with chorus_get_elaboration, then either:\n` +
-      `- Call chorus_validate_elaboration with empty issues [] to resolve and proceed to proposal creation\n` +
-      `- Call chorus_validate_elaboration with issues + followUpQuestions for another round\n\n` +
-      `After reviewing, confirm your understanding with the answerer before you resolve: follow "Review answers and confirm with the owner" in the idea skill (an approval request, chorus_request_approval).\n` +
+      `- Gaps remain: open another round with chorus_pm_start_elaboration.\n` +
+      `- The answers cover everything: confirm your understanding with the answerer before you resolve. Follow "Review answers and confirm with the owner" in the idea skill (an approval request, chorus_request_approval), and call chorus_pm_validate_elaboration only after that step gives you the confirmation. Then proceed to proposal creation. For this confirmation the request takes the place of an @mention.\n\n` +
       mentionGuidance,
       this.contextKeyFor("elaboration_answered", n.entityUuid),
       n,
