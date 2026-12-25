@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SceneCanvas, slotsInUse } from "@/components/iso/scene-canvas";
+import { SceneCanvas } from "@/components/iso/scene-canvas";
 import { buildLayout } from "@/lib/iso/layout";
 import { settledAt } from "@/lib/iso/__tests__/settled";
 import { gridToScreen } from "@/lib/iso/projection";
@@ -224,14 +224,6 @@ describe("SceneCanvas clicks", () => {
     const there = feet("a", 0, "arcade");
     clickAt(there.sx, there.sy - 15);
     expect(onAgentsSelect).toHaveBeenCalledWith(["a"]);
-  });
-});
-
-describe("slotsInUse", () => {
-  it("is one past the highest home, even when fewer agents are online", () => {
-    expect(slotsInUse([])).toBe(0);
-    expect(slotsInUse([agent("a", 0), agent("b", 1)])).toBe(2);
-    expect(slotsInUse([agent("a", 40)])).toBe(41);
   });
 });
 

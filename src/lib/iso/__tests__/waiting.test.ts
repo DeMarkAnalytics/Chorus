@@ -1,25 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AgentActivity } from "@/lib/agent-activity";
-import { buildLayout, navGridFromLayout, roomCapacity, type IsoLayout } from "@/lib/iso/layout";
+import { buildLayout, navGridFromLayout, roomCapacity, slotsInUse, zoneAt, type IsoLayout } from "@/lib/iso/layout";
 import { IsoMotion, TILES_PER_SECOND, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
 import { createNavGrid, tileKey, type NavGrid } from "@/lib/iso/path";
-import { sceneTargets, type BoardCrew } from "@/lib/iso/targets";
-import { WAITING, Waiting } from "@/lib/iso/waiting";
-import { ACTIVITY_ZONE, type PlacedAgent } from "@/lib/pixel-scene-layout";
+import type { BoardCrew } from "@/lib/iso/targets";
+import { WAITING, Waiting, settleScene, waitersAndReaders, type WaitingInput } from "@/lib/iso/waiting";
+import { agent, seeded } from "@/lib/iso/__tests__/settled";
+import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
-// A small seeded generator (mulberry32), so every run of a test makes the same choices.
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const agent = (key: string, activity: AgentActivity, home: number): PlacedAgent => ({ key, name: key, activity, zone: ACTIVITY_ZONE[activity], home });
 const everyone = (count: number, activity: (i: number) => AgentActivity = () => "waiting") => Array.from({ length: count }, (_, i) => agent(`a${i}`, activity(i), i));
 const FRAME_MS = 100;
 // The furthest an agent walks in one frame, in tiles.
@@ -56,29 +44,26 @@ function scene(seed: number, roster: PlacedAgent[]) {
     waiting,
     motion,
     settle(always: boolean) {
-      const keepCapacity = roomCapacity(sim.agents.length, sim.agents.reduce((n, a) => Math.max(n, a.home + 1), 0));
+      const keepCapacity = roomCapacity(sim.agents.length, slotsInUse(sim.agents));
       sim.held = Math.max(sim.held, keepCapacity);
       const { layout, nav } = room(sim.held);
       const keep = room(keepCapacity).layout;
       sim.layout = layout;
-      const moved = waiting.update({
+      const step = settleScene(waiting, motion, {
         now: sim.now,
         running: sim.running,
         reducedMotion: sim.reducedMotion,
+        always,
+        agents: sim.agents,
+        ...waitersAndReaders(sim.agents),
         layout,
         keep,
         nav,
-        waiting: sim.agents.filter((a) => a.zone === "waiting"),
-        readers: new Set(sim.agents.filter((a) => a.zone === "library").map((a) => a.home)),
-        route: (key) => motion.route(key),
+        crew,
       });
-      if (always || moved.changed) {
-        const next = sceneTargets(sim.agents, layout, crew, moved.targets);
-        crew = next.crew;
-        motion.update(next.targets, nav, sim.now, sim.reducedMotion);
-        sim.targets = new Map(next.targets.map((t) => [t.key, t]));
-      }
-      if (layout !== keep && waiting.within(keep) && motion.within(keep.walkable)) {
+      crew = step.crew;
+      if (step.targets) sim.targets = new Map(step.targets.map((t) => [t.key, t]));
+      if (step.shrink) {
         sim.held = keepCapacity;
         sim.settle(true);
       }
@@ -124,6 +109,9 @@ function scene(seed: number, roster: PlacedAgent[]) {
 
 // A seat's id is its slot key; these read the zone and index back from it.
 const seatIndex = (place: string) => Number(place.split(":")[1]);
+// A waiting agent that sits in, or walks to, the library seat that is another agent's own, while that agent sits.
+const inAnothersSeat = (sim: ReturnType<typeof scene>, phase: "seated" | "walking") =>
+  sim.waiting.snapshot().find((s) => s.phase === phase && isLibrary(s.place) && seatIndex(s.place) < 20 && `a${seatIndex(s.place)}` !== s.key && sim.state(`a${seatIndex(s.place)}`)?.phase === "seated");
 const isLibrary = (place: string) => place.startsWith("library:");
 const isSpot = (place: string) => place.startsWith("spot:");
 
@@ -187,7 +175,8 @@ describe("waiting agents: a long run", () => {
   it("keeps them moving: many rounds, on stools and library seats, to spots in the waiting area, the library and the corridors (FR-6)", () => {
     expect(rounds).toBeGreaterThan(60);
     const { zones } = sim.layout;
-    const inZone = (id: "waiting" | "library", tx: number, ty: number) => tx >= zones[id].tx && tx < zones[id].tx + zones[id].w && ty >= zones[id].ty && ty < zones[id].ty + zones[id].d;
+    const all = Object.values(zones);
+    const inZone = (id: string, tx: number, ty: number) => zoneAt(all, tx, ty)?.id === id;
     const spots = [...used].filter(isSpot).map((p) => p.split(":").slice(1).map(Number));
     expect(spots.some(([tx, ty]) => inZone("waiting", tx, ty))).toBe(true);
     expect(spots.some(([tx, ty]) => inZone("library", tx, ty))).toBe(true);
@@ -197,10 +186,7 @@ describe("waiting agents: a long run", () => {
     for (const [tx, ty] of spots) {
       expect(sim.layout.walkable.has(tileKey(tx, ty))).toBe(true);
       expect(seatTiles.has(tileKey(tx, ty))).toBe(false);
-      for (const id of ["workstation", "whiteboard", "arcade"] as const) {
-        const z = zones[id];
-        expect(tx >= z.tx && tx < z.tx + z.w && ty >= z.ty && ty < z.ty + z.d, `${tx},${ty} in ${id}`).toBe(false);
-      }
+      for (const id of ["workstation", "whiteboard", "arcade"]) expect(inZone(id, tx, ty), `${tx},${ty} in ${id}`).toBe(false);
     }
     expect([...used].some((p) => p.startsWith("waiting:"))).toBe(true);
     expect([...used].some(isLibrary)).toBe(true);
@@ -350,9 +336,7 @@ describe("waiting agents: other agents and status changes", () => {
   for (const withThreeOut of [false, true]) {
     it(`gets a waiting agent up at once when a researcher is given its seat${withThreeOut ? ", also while three others wander" : ""}`, () => {
       const sim = scene(withThreeOut ? 21 : 20, everyone(20));
-      // A waiting agent sitting in the library seat that is another agent's own.
-      const sitter = () =>
-        sim.waiting.snapshot().find((s) => s.phase === "seated" && isLibrary(s.place) && seatIndex(s.place) < 20 && `a${seatIndex(s.place)}` !== s.key && sim.state(`a${seatIndex(s.place)}`)?.phase === "seated");
+      const sitter = () => inAnothersSeat(sim, "seated");
       expect(sim.until(() => sitter() !== undefined && (!withThreeOut || sim.out() === WAITING.maxOut), 4 * 60 * 60_000)).toBe(true);
       const { key, place } = sitter()!;
       const seat = sim.layout.zones.library.slots[seatIndex(place)];
@@ -379,7 +363,7 @@ describe("waiting agents: other agents and status changes", () => {
 
   it("redirects a waiting agent that is on its way to a seat a researcher is then given", () => {
     const sim = scene(22, everyone(20));
-    const heading = () => sim.waiting.snapshot().find((s) => s.phase === "walking" && isLibrary(s.place) && seatIndex(s.place) < 20 && `a${seatIndex(s.place)}` !== s.key && sim.state(`a${seatIndex(s.place)}`)?.phase === "seated");
+    const heading = () => inAnothersSeat(sim, "walking");
     expect(sim.until(() => heading() !== undefined, 4 * 60 * 60_000)).toBe(true);
     const { key, place } = heading()!;
     sim.become(`a${seatIndex(place)}`, "researching");
@@ -628,12 +612,13 @@ describe("waiting agents: nowhere to go", () => {
   const layout = buildLayout(0, 10);
   const stools = layout.zones.waiting.slots;
   const run = (waiting: Waiting, nav: NavGrid, roster: PlacedAgent[], readers: number[], now: number) => {
-    let result = waiting.update({ now, running: true, reducedMotion: false, layout, keep: layout, nav, waiting: roster, readers: new Set(readers), route: () => undefined });
+    const input: WaitingInput = { now, running: true, reducedMotion: false, layout, keep: layout, nav, waiting: roster, readers: new Set(readers), route: () => undefined };
+    let result = waiting.update(input);
     const arrived = (key: string) => {
       const t = result.targets.get(key);
       return t && { settled: true, tiles: [{ tx: t.tx, ty: t.ty }] };
     };
-    result = waiting.update({ now, running: true, reducedMotion: false, layout, keep: layout, nav, waiting: roster, readers: new Set(readers), route: arrived });
+    result = waiting.update({ ...input, route: arrived });
     return result;
   };
 

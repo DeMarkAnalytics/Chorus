@@ -330,6 +330,16 @@ export function layoutCapacity(onlineCount: number): number {
   return Math.max(MIN_CAPACITY, Math.ceil((count * 11) / 10));
 }
 
+/** One past the highest home index in use: the layout must have at least this many slots. */
+export function slotsInUse(agents: readonly { home: number }[]): number {
+  return agents.reduce((n, a) => Math.max(n, a.home + 1), 0);
+}
+
+/** The zone a tile is in; undefined in a corridor and outside the room. */
+export function zoneAt(zones: readonly IsoZone[], tx: number, ty: number): IsoZone | undefined {
+  return zones.find((z) => tx >= z.tx && tx < z.tx + z.w && ty >= z.ty && ty < z.ty + z.d);
+}
+
 /** Slots per zone of the layout for `onlineCount` agents that also keeps `minCapacity` slots (clamped like the count). */
 export function roomCapacity(onlineCount: number, minCapacity = 0): number {
   return Math.max(layoutCapacity(onlineCount), Math.min(minCapacity, layoutCapacity(MAX_AGENTS)));

@@ -6,20 +6,10 @@ import { gridToScreen } from "@/lib/iso/projection";
 import { hitTest } from "@/lib/iso/hit";
 import { agentHitBounds, agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
 import { sceneTargets } from "@/lib/iso/targets";
-import { settledPose, targetAt } from "@/lib/iso/__tests__/settled";
+import { seeded, settledPose, targetAt } from "@/lib/iso/__tests__/settled";
 import { ACTIVITY_ZONE, type PlacedAgent } from "@/lib/pixel-scene-layout";
 
 const pose = (key: string, gx: number, gy: number): AgentPose => ({ key, gx, gy, gz: 0, facing: "s", walking: false, step: 0 });
-
-function mulberry32(seed: number) {
-  return () => {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 describe("buildStatics", () => {
   it("lists every prop and wall of the layout once, turning wall edges to lie along their edge", () => {
@@ -280,7 +270,7 @@ describe("agents merged into the statics", () => {
   });
 
   it("honours every order the footprints force, between agents and statics and between agents, at random walkable positions", { timeout: 30_000 }, () => {
-    const rand = mulberry32(7);
+    const rand = seeded(7);
     const tiles = [...layout.walkable].map((k) => ({ tx: Math.floor(k / 65536), ty: k % 65536 }));
     for (let round = 0; round < 40; round++) {
       const agents = Array.from({ length: 20 }, (_, i) => {

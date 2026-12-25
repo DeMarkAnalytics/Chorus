@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sortDrawables } from "@/lib/iso/depth";
-import { MAX_AGENTS, MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
+import { MAX_AGENTS, MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, slotsInUse, tileCentre } from "@/lib/iso/layout";
 import { assignHomeSlots } from "@/lib/pixel-scene-layout";
 import { MOVES, findPath, tileKey, type Facing8 } from "@/lib/iso/path";
 
@@ -17,6 +17,12 @@ const inRect = (r: { tx: number; ty: number; w: number; d: number }, tx: number,
 const keys = (n: number, prefix = "agent") => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 
 describe("iso/layout minCapacity", () => {
+  it("counts the slots in use as one past the highest home, even when fewer agents are online", () => {
+    expect(slotsInUse([])).toBe(0);
+    expect(slotsInUse([{ home: 0 }, { home: 1 }])).toBe(2);
+    expect(slotsInUse([{ home: 40 }])).toBe(41);
+  });
+
   it("never seats fewer slots than a caller already handed out, and never moves a slot", () => {
     const small = buildLayout(5);
     const held = buildLayout(5, 40);

@@ -5,9 +5,9 @@ import { settledPosition, type MotionTarget } from "@/lib/iso/motion";
 import { FACING_VECTOR, PLACES, WAITING_PLACES, facesAway, placeFor, settledOffset, type PlaceSpec } from "@/lib/iso/places";
 import { sceneTargets, seatTarget, spotTarget, type BoardCrew } from "@/lib/iso/targets";
 import type { AgentActivity } from "@/lib/agent-activity";
+import { agent } from "@/lib/iso/__tests__/settled";
 import { ACTIVITY_ZONE, type PlacedAgent } from "@/lib/pixel-scene-layout";
 
-const agent = (key: string, activity: AgentActivity, home: number): PlacedAgent => ({ key, name: key, activity, zone: ACTIVITY_ZONE[activity], home });
 const planner = (key: string, home: number) => agent(key, "planning", home);
 const byKey = (targets: readonly MotionTarget[]) => new Map(targets.map((t) => [t.key, t]));
 const tile = (t: { tx: number; ty: number }) => `${t.tx},${t.ty}`;

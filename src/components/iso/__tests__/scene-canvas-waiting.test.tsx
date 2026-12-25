@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SceneCanvas, slotsInUse } from "@/components/iso/scene-canvas";
-import { buildLayout, roomCapacity } from "@/lib/iso/layout";
+import { SceneCanvas } from "@/components/iso/scene-canvas";
+import { buildLayout, roomCapacity, slotsInUse } from "@/lib/iso/layout";
 import { IsoMotion, type MotionTarget } from "@/lib/iso/motion";
 import { fitScene } from "@/lib/iso/scene";
 import { Waiting, type WaitingInput } from "@/lib/iso/waiting";
-import type { PlacedAgent } from "@/lib/pixel-scene-layout";
+import { ACTIVITY_ZONE, type PlacedAgent } from "@/lib/pixel-scene-layout";
 
 // The canvas hands the waiting agents to the `Waiting` module on every frame, gives its targets to the motion, and
 // keeps the room at its size until the module and the motion say nobody is left in the part that goes away. jsdom has
@@ -77,13 +77,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const agent = (key: string, home: number, activity: PlacedAgent["activity"] = "waiting"): PlacedAgent => ({
-  key,
-  name: key,
-  activity,
-  zone: activity === "waiting" ? "waiting" : activity === "researching" ? "library" : "workstation",
-  home,
-});
+const agent = (key: string, home: number, activity: PlacedAgent["activity"] = "waiting"): PlacedAgent => ({ key, name: key, activity, zone: ACTIVITY_ZONE[activity], home });
 const waiters = (count: number) => Array.from({ length: count }, (_, i) => agent(`w${i}`, i));
 const scene = (agents: PlacedAgent[], collapsed = false) => <SceneCanvas countText="" labels={labels} agents={agents} collapsed={collapsed} />;
 
@@ -100,7 +94,8 @@ const heightFor = (capacity: number) => {
   const layout = buildLayout(0, capacity);
   return `${fitScene(layout.bounds, box.width, layout.floors).height}px`;
 };
-const stool = (home: number) => buildLayout(20).zones.waiting.slots[home];
+const STOOLS = buildLayout(20).zones.waiting.slots;
+const stool = (home: number) => STOOLS[home];
 
 describe("SceneCanvas and the waiting agents", () => {
   it("asks the module on every frame, and gives it the waiting agents, the researchers' seats and the walks", () => {
@@ -129,7 +124,7 @@ describe("SceneCanvas and the waiting agents", () => {
     // Within the longest time an agent sits, somebody has got up: a target off its stool, standing.
     tick(100, 600);
     expect(moves.length).toBeGreaterThan(1);
-    const stools = new Set(buildLayout(20).zones.waiting.slots.map((s) => `${s.tx}:${s.ty}`));
+    const stools = new Set(STOOLS.map((s) => `${s.tx}:${s.ty}`));
     const standing = moves.flat().filter((t) => t.clip !== "sit-wait");
     expect(standing.length).toBeGreaterThan(0);
     for (const t of standing) expect(stools.has(`${t.tx}:${t.ty}`), `${t.key} at ${t.tx}:${t.ty}`).toBe(false);

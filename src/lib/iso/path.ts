@@ -25,6 +25,7 @@ export interface WallEdge extends Tile {
 
 // One number per tile (tx, ty in 0..65535), so sets and maps avoid building strings.
 export const tileKey = (tx: number, ty: number): number => tx * 65536 + ty;
+export const tileOfKey = (key: number): Tile => ({ tx: Math.floor(key / 65536), ty: key % 65536 });
 
 export interface NavGrid {
   isWalkable(tx: number, ty: number): boolean;

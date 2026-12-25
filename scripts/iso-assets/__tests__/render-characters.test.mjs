@@ -42,7 +42,6 @@ describe('render-characters helpers', () => {
       expect(json.render.sampling[name].shift, name).toEqual(c.shift);
       expect('shift' in json.render.sampling[name], name).toBe(c.shift !== undefined);
     }
-    expect(json.render.sampling['sit-wait'].shift).toEqual(cfg.clips['sit-wait'].shift);
   });
 
   it('samples one loop without repeating its first frame, and derives fps from it', () => {

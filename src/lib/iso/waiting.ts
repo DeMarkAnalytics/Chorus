@@ -2,10 +2,11 @@
 // then sits again, on a stool or in a library seat that no researcher has. Nothing here reads a clock or
 // Math.random: the caller passes the time and a random source, and gets back the targets IsoMotion walks the agents to.
 
-import type { IsoLayout, IsoProp, IsoSlot, IsoSpot, IsoZone } from "@/lib/iso/layout";
-import type { MotionTarget } from "@/lib/iso/motion";
-import { MOVES, findPath, tileKey, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
-import { seatTarget, spotTarget } from "@/lib/iso/targets";
+import { zoneAt, type IsoLayout, type IsoProp, type IsoSlot, type IsoSpot } from "@/lib/iso/layout";
+import type { IsoMotion, MotionTarget } from "@/lib/iso/motion";
+import { MOVES, findPath, tileKey, tileOfKey, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
+import { sceneTargets, seatTarget, spotTarget, type BoardCrew } from "@/lib/iso/targets";
+import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
 /** The starting values of FR-6 and NFR-1, and the limits that keep a round short. Times in ms. */
 export const WAITING = {
@@ -93,7 +94,10 @@ interface Room {
 const FACINGS: readonly Facing8[] = MOVES.map((m) => m.facing);
 const placeTile = (place: Place): Tile => ("seat" in place ? place.seat : place.spot);
 const sameTile = (a: Tile, b: Tile) => a.tx === b.tx && a.ty === b.ty;
-const inZone = (zone: IsoZone, t: Tile) => t.tx >= zone.tx && t.tx < zone.tx + zone.w && t.ty >= zone.ty && t.ty < zone.ty + zone.d;
+const spotId = (t: Tile) => `spot:${t.tx}:${t.ty}`;
+// Whether `keep` has the seat or the spot.
+const inRoom = (keep: IsoLayout, place: Place) =>
+  "seat" in place ? place.seat.index < keep.zones[place.seat.zone].slots.length : keep.walkable.has(tileKey(place.spot.tx, place.spot.ty));
 // Steps between two tiles with nothing in the way: diagonals count as one.
 const tilesApart = (a: Tile, b: Tile) => Math.max(Math.abs(a.tx - b.tx), Math.abs(a.ty - b.ty));
 
@@ -104,10 +108,10 @@ function openSpots(layout: IsoLayout, keep: IsoLayout): Tile[] {
   const spots: Tile[] = [];
   for (const key of keep.walkable) {
     if (seats.has(key)) continue;
-    const tile = { tx: Math.floor(key / 65536), ty: key % 65536 };
+    const tile = tileOfKey(key);
     // The floor outside every zone is the corridors. Desks, whiteboards and the arcade are left alone: an agent
     // standing there would look like it is working, planning or idle.
-    const zone = zones.find((z) => inZone(z, tile));
+    const zone = zoneAt(zones, tile.tx, tile.ty);
     if (!zone || zone.id === "waiting" || zone.id === "library") spots.push(tile);
   }
   return spots.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
@@ -116,13 +120,12 @@ function openSpots(layout: IsoLayout, keep: IsoLayout): Tile[] {
 /** Decides where each waiting agent of one scene sits and wanders. `random` returns numbers in [0, 1), like Math.random. */
 export class Waiting {
   private readonly states = new Map<string, State>();
-  // Who holds each seat and spot, by place id. Made when an agent sets off for it, and given up when it leaves.
-  private readonly claims = new Map<string, string>();
+  // The ids of the seats and spots that are held. Made when an agent sets off for one, and given up when it leaves.
+  private readonly claims = new Set<string>();
   private room?: Room;
   private targets: ReadonlyMap<string, MotionTarget> = new Map();
   private clock = 0;
   private last?: number;
-  private openUntil: number = WAITING.openMs;
   private quietUntil = 0;
   private nextStart = 0;
 
@@ -141,8 +144,9 @@ export class Waiting {
       if (changed) this.targets = new Map();
       return { targets: this.targets, changed };
     }
-    let changed = this.room?.layout !== input.layout || this.room.keep !== input.keep;
+    const before = this.room;
     const room = this.roomFor(input.layout, input.keep);
+    let changed = room !== before;
 
     const present = new Set(input.waiting.map((w) => w.key));
     for (const state of [...this.states.values()]) {
@@ -165,11 +169,13 @@ export class Waiting {
       const seat = own && !this.claims.has(own.key) ? own : this.freeSeat(room, input.readers, from);
       if (!seat) continue;
       this.states.set(waiter.key, { key: waiter.key, place: { id: seat.key, seat }, phase: "walking", until: 0, round: false, left: 0 });
-      this.claims.set(seat.key, waiter.key);
+      this.claims.add(seat.key);
       changed = true;
     }
 
-    const closing = this.clock >= this.openUntil;
+    // Rounds start from `quietUntil` for `openMs`.
+    const openUntil = this.quietUntil + WAITING.openMs;
+    const closing = this.clock >= openUntil;
     for (const state of this.states.values()) {
       if (state.phase === "walking") {
         const at = input.route(state.key);
@@ -195,14 +201,11 @@ export class Waiting {
     }
 
     const all = [...this.states.values()];
-    if (closing && !all.some((s) => s.round)) {
-      this.quietUntil = this.clock + WAITING.quietMs;
-      this.openUntil = this.quietUntil + WAITING.openMs;
-    }
+    if (closing && !all.some((s) => s.round)) this.quietUntil = this.clock + WAITING.quietMs;
     // One start per update at most, and only while fewer than the limit are out of their seats. Sitting down after a
     // status change, or after giving a seat up, is never held back and counts towards that number. While the timers
     // stand still nobody gets up, also not one whose time was up and who was only held back by that number.
-    const open = input.running && this.clock >= this.quietUntil && this.clock < this.openUntil && this.clock >= this.nextStart;
+    const open = input.running && this.clock >= this.quietUntil && this.clock < openUntil && this.clock >= this.nextStart;
     if (open && all.filter((s) => s.phase !== "seated").length < WAITING.maxOut) {
       const due = all.filter((s) => s.phase === "seated" && this.clock >= s.until);
       if (due.length > 0) {
@@ -233,9 +236,7 @@ export class Waiting {
 
   /** True when every seat and spot a waiting agent holds is also in `keep`. */
   within(keep: IsoLayout): boolean {
-    for (const { place } of this.states.values()) {
-      if ("seat" in place ? place.seat.index >= keep.zones[place.seat.zone].slots.length : !keep.walkable.has(tileKey(place.spot.tx, place.spot.ty))) return false;
-    }
+    for (const { place } of this.states.values()) if (!inRoom(keep, place)) return false;
     return true;
   }
 
@@ -260,12 +261,11 @@ export class Waiting {
 
   // Whether the room still has `place` for a waiting agent.
   private offers(room: Room, readers: ReadonlySet<number>, place: Place): boolean {
-    if ("spot" in place) return room.keep.walkable.has(tileKey(place.spot.tx, place.spot.ty));
-    const { zone, index } = place.seat;
-    return zone === "library" ? index < room.librarySeats.length && !readers.has(index) : index < room.stools.length;
+    return inRoom(room.keep, place) && !("seat" in place && place.seat.zone === "library" && readers.has(place.seat.index));
   }
 
-  // A free seat, picked among the few nearest `from`. There are at least as many stools as agents, so one is free.
+  // A free seat, picked among the few nearest `from`. Undefined when every seat is held: only with more waiting
+  // agents than the room has seats, which the layout does not build.
   private freeSeat(room: Room, readers: ReadonlySet<number>, from: Tile): IsoSlot | undefined {
     const free = [...room.stools, ...room.librarySeats.filter((s) => !readers.has(s.index))].filter((s) => !this.claims.has(s.key));
     if (free.length === 0) return undefined;
@@ -279,11 +279,11 @@ export class Waiting {
   // An open spot nobody holds, a short walk from where the agent is.
   private freeSpot(state: State, room: Room, input: WaitingInput): Place | undefined {
     const from = placeTile(state.place);
-    const near = room.spots.filter((t) => !sameTile(t, from) && tilesApart(t, from) <= WAITING.hopTiles && !this.claims.has(`spot:${t.tx}:${t.ty}`));
+    const near = room.spots.filter((t) => !sameTile(t, from) && tilesApart(t, from) <= WAITING.hopTiles && !this.claims.has(spotId(t)));
     for (let tries = 0; tries < 6 && near.length > 0; tries++) {
       const [tile] = near.splice(Math.floor(this.random() * near.length), 1);
       const path = findPath(input.nav, from, tile);
-      if (path && path.length <= WAITING.hopSteps) return { id: `spot:${tile.tx}:${tile.ty}`, spot: { ...tile, facing: this.pick(FACINGS) } };
+      if (path && path.length <= WAITING.hopSteps) return { id: spotId(tile), spot: { ...tile, facing: this.pick(FACINGS) } };
     }
     return undefined;
   }
@@ -298,7 +298,7 @@ export class Waiting {
 
   private move(state: State, place: Place): void {
     this.claims.delete(state.place.id);
-    this.claims.set(place.id, state.key);
+    this.claims.add(place.id);
     state.place = place;
     state.phase = "walking";
   }
@@ -310,4 +310,35 @@ export class Waiting {
   private pick<T>(from: readonly T[]): T {
     return from[Math.min(from.length - 1, Math.floor(this.random() * from.length))];
   }
+}
+
+/** The waiting agents of a roster, and the library seats its researchers have: a researcher's seat is its own index. */
+export function waitersAndReaders(agents: readonly PlacedAgent[]): { waiters: readonly Waiter[]; readers: ReadonlySet<number> } {
+  return { waiters: agents.filter((a) => a.zone === "waiting"), readers: new Set(agents.filter((a) => a.zone === "library").map((a) => a.home)) };
+}
+
+export interface SceneStep extends Omit<WaitingInput, "waiting" | "route"> {
+  agents: readonly PlacedAgent[];
+  waiters: readonly Waiter[];
+  // Give every agent its place whether or not a waiting agent moved: after a new roster or layout.
+  always: boolean;
+  // Who holds which spot at each whiteboard, from the last step.
+  crew: BoardCrew;
+}
+
+/**
+ * One step of a scene: lets the waiting agents arrive, get up and move on, and gives every agent its place.
+ * `targets` is set when the places were given out, and `shrink` when the room can be drawn as `keep`: every seat and
+ * spot in use, the tile each agent is on and the rest of its walk are in the smaller room.
+ */
+export function settleScene(waiting: Waiting, motion: IsoMotion, step: SceneStep): { crew: BoardCrew; targets?: readonly MotionTarget[]; shrink: boolean } {
+  const { agents, waiters, always, layout, keep, nav } = step;
+  const moved = waiting.update({ ...step, waiting: waiters, route: (key) => motion.route(key) });
+  let { crew } = step;
+  let targets: readonly MotionTarget[] | undefined;
+  if (always || moved.changed) {
+    ({ targets, crew } = sceneTargets(agents, layout, crew, moved.targets));
+    motion.update(targets, nav, step.now, step.reducedMotion);
+  }
+  return { crew, targets, shrink: layout !== keep && waiting.within(keep) && motion.within(keep.walkable) };
 }

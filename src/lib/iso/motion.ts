@@ -153,8 +153,13 @@ export class IsoMotion {
 
   /** True when every agent stands on, and has yet to cross, only tiles of `walkable`. */
   within(walkable: ReadonlySet<number>): boolean {
-    for (const key of this.states.keys()) {
-      if (!this.route(key)!.tiles.every((t) => walkable.has(tileKey(t.tx, t.ty)))) return false;
+    const has = ({ tx, ty }: Tile) => walkable.has(tileKey(tx, ty));
+    for (const { tile, walk, leg } of this.states.values()) {
+      if (!walk) {
+        if (!has(tile)) return false;
+      } else {
+        for (let i = leg - 1; i < walk.points.length; i++) if (!has(walk.points[i].tile)) return false;
+      }
     }
     return true;
   }
