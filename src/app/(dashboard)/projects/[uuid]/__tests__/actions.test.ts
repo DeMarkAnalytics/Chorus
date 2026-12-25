@@ -37,6 +37,8 @@ vi.mock("@/services/design-plugins/project-design.service", () => ({
   DESIGNER_NOT_ELIGIBLE: "designer_not_eligible",
   resolveProjectDesignUpdate: mocks.resolveDesign,
 }));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("@/lib/event-bus", () => ({ eventBus: {} }));
 vi.mock("@/lib/logger", () => ({
   default: { error: vi.fn() },
 }));
@@ -103,6 +105,24 @@ describe("updateProjectAction", () => {
     mocks.resolveDesign.mockRejectedValue(error);
     await expect(updateProjectAction("project-1", { requireDesign: true, agentCwds: { upserts: [], clears: [] } }))
       .resolves.toEqual({ success: false, error: { code: "INTERNAL_ERROR", message: "Failed to update project" } });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("stores the feature branch setting for a person", async () => {
+    mocks.auth.mockResolvedValue({ type: "user", companyUuid: "company-1", actorUuid: "user-1" });
+    mocks.update.mockResolvedValue({ uuid: "project-1" });
+    const agentCwds = { upserts: [], clears: [] };
+    expect((await updateProjectAction("project-1", { featureBranchPerIdea: true, agentCwds })).success).toBe(true);
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ featureBranchPerIdea: true }));
+  });
+
+  it.each([
+    ["an agent", "agent", true],
+    ["a value that is not a boolean", "user", "yes"],
+  ])("refuses the feature branch setting from %s", async (_label, type, value) => {
+    mocks.auth.mockResolvedValue({ type, companyUuid: "company-1", actorUuid: "actor-1" });
+    const result = await updateProjectAction("project-1", { featureBranchPerIdea: value as boolean, agentCwds: { upserts: [], clears: [] } });
+    expect(result.success).toBe(false);
     expect(mocks.update).not.toHaveBeenCalled();
   });
 

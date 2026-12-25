@@ -73,6 +73,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       parentUuid?: string | null;
       isContainer?: boolean;
       includesUi?: boolean | null;
+      useFeatureBranch?: boolean | null;
     }>(request);
 
     // Validate required fields
@@ -82,6 +83,10 @@ export const POST = withErrorHandler<{ uuid: string }>(
 
     if (body.includesUi != null && typeof body.includesUi !== "boolean") {
       return errors.validationError({ includesUi: "includesUi must be a boolean or null" });
+    }
+
+    if (body.useFeatureBranch != null && typeof body.useFeatureBranch !== "boolean") {
+      return errors.validationError({ useFeatureBranch: "useFeatureBranch must be a boolean or null" });
     }
 
     // A hidden private parent must be indistinguishable from a missing one
@@ -106,6 +111,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
         parentUuid: body.parentUuid ?? null,
         isContainer: body.isContainer,
         includesUi: body.includesUi,
+        useFeatureBranch: body.useFeatureBranch,
         createdByType: auth.type,
       });
 
