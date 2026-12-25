@@ -1,5 +1,5 @@
 // Every call that saves the story points of a task or a task draft refuses a value that is not null or a number from 0 to 1000.
-// Runs the real actions, route, tools and services on an in-memory database.
+// Runs the real actions, routes, tools and services on an in-memory database.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../../../generated/prisma/client";
@@ -88,7 +88,9 @@ const action = async (result: { success: boolean; error?: string }, stored: () =
   result.success ? { stored: await stored() } : { refusal: result.error ?? "" };
 const rest = async (handler: unknown, input: unknown, stored: (data: { uuid: string }) => Promise<unknown>) => {
   const { status, body } = await callRoute(handler, { uuid: world.projectUuid }, input);
-  return status === 200 ? { stored: await stored(body.data) } : { refusal: `${status} ${body.error.details?.storyPoints}` };
+  if (status === 200) return { stored: await stored(body.data) };
+  expect({ status, details: body.error.details }).toEqual({ status: 422, details: { storyPoints: TASK_STORY_POINTS_ERROR } });
+  return { refusal: body.error.details.storyPoints };
 };
 const tool = async (name: string, input: Record<string, unknown>, stored: () => Promise<unknown>) => {
   // The MCP server answers an error that a tool lets through as an error result with its message.
