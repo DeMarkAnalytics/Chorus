@@ -1,10 +1,9 @@
 import { identityMapping } from "../../config/identity";
 import { defineProblems, type FieldProblems } from "../../config/problems";
-import type { ConfigField, ProviderConfigDeclaration } from "../../config/schema";
+import { UUID_PATTERN, type ConfigField, type ProviderConfigDeclaration } from "../../config/schema";
 import { DAY_MS, DEFAULT_SUBSCRIPTION_WINDOW_MS, DEFAULT_WATCHDOG, type CommonSettings, type ConfigValues } from "../../settings";
 
-const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
-const ENTITY = new RegExp(`^(?:task|idea):${UUID}$`, "i");
+const ENTITY = new RegExp(`^(?:task|idea):${UUID_PATTERN}$`, "i");
 const HISTORY_START_ENV = "EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER";
 
 export const slackProblem = defineProblems("slack.", {
@@ -74,7 +73,6 @@ function validateSlack(values: ConfigValues): FieldProblems {
 }
 
 export const SLACK_DECLARATION: ProviderConfigDeclaration = {
-  id: "slack",
   fields: SLACK_FIELDS,
   tables: { identityMap: slackIdentity.table },
   validate: validateSlack,

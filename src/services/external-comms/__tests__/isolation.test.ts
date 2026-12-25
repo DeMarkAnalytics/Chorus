@@ -42,7 +42,7 @@ function stub(id: string, over: Partial<ExternalProviderModule> = {}) {
   let hooks!: ProviderHooks;
   const extension: ExternalProviderModule = {
     id, displayName: id, connectionName: id,
-    declaration: { id, fields: [field("enabled", "bool", true), field("admin", "string", "admin-" + id), field("token", "string", "t1")] },
+    declaration: { fields: [field("enabled", "bool", true), field("admin", "string", "admin-" + id), field("token", "string", "t1")] },
     commonSettings: ({ enabled, admin }) => ({
       enabled: enabled === true, adminUser: admin as string | undefined, subscriptionWindowMs: 1_000,
       watchdog: { errorWindowMs: 1, shortSessionMs: 1, retryMinMs: 1, retryMaxMs: 1, errorStormCount: 1, shortSessionLimit: 1 },
@@ -194,14 +194,13 @@ describe("provider isolation", () => {
     const { startExternalComms } = await boot(alpha, beta);
     await vi.waitFor(() => expect(beta.connect).toHaveBeenCalledOnce());
     const { applySettings, currentValues } = await import("../settings");
-    const { declaration } = alpha.extension;
     const { runners } = (globalThis as unknown as { chorusExternalComms: { runners: Map<string, { running?: unknown }> } }).chorusExternalComms;
 
-    applySettings("alpha", { ...currentValues(declaration), enabled: false });
+    applySettings("alpha", { ...currentValues(alpha.extension), enabled: false });
     startExternalComms(alpha.extension);
     locks.get("alpha")!.abort();
     await vi.waitFor(() => expect(runners.get("alpha")!.running).toBeUndefined());
-    const next = { ...currentValues(declaration), enabled: true, token: "t2" };
+    const next = { ...currentValues(alpha.extension), enabled: true, token: "t2" };
     applySettings("alpha", next);
     startExternalComms(alpha.extension);
     await vi.waitFor(() => expect(alpha.connect).toHaveBeenCalledTimes(2));

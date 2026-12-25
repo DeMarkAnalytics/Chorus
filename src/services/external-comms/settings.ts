@@ -1,4 +1,5 @@
 import { effectiveValues, resolveFields, type ProviderConfigDeclaration } from "./config/schema";
+import type { ExternalProviderModule } from "./provider";
 
 /** A provider's effective settings by field key, secrets included. Only the provider's own code reads individual fields. */
 export type ConfigValues = Record<string, unknown>;
@@ -56,12 +57,21 @@ export function envValues(declaration: ProviderConfigDeclaration): ConfigValues 
 }
 
 /** What the running code uses. Before any stored config is applied, this comes straight from env. */
-export function currentValues(declaration: ProviderConfigDeclaration): ConfigValues {
-  return applied.get(declaration.id)?.values ?? envValues(declaration);
+export function currentValues({ id, declaration }: ExternalProviderModule): ConfigValues {
+  return applied.get(id)?.values ?? envValues(declaration);
+}
+
+export function currentSettings(extension: ExternalProviderModule): CommonSettings {
+  return extension.commonSettings(currentValues(extension));
 }
 
 /** The workspace whose saved settings are applied, if any. */
 export const savedCompanyUuid = (provider: string) => applied.get(provider)?.companyUuid;
+
+/** The workspace a provider serves: the deployment's binding, else the one its saved settings belong to. */
+export function servedCompanyUuid(extension: ExternalProviderModule): string | undefined {
+  return currentSettings(extension).companyUuid || savedCompanyUuid(extension.id);
+}
 
 // Bumped on every apply, so a poll that read the database before a local save can tell its result is stale.
 export const settingsGeneration = (provider: string) => applied.get(provider)?.generation ?? 0;

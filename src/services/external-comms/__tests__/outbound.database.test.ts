@@ -85,7 +85,7 @@ describe("disabled external communications", () => {
 
 // Tests that rename the provider, to keep their rows apart, need its module under that ID too.
 function registerSlackAs(id: string) {
-  registerProviderModule({ ...slackModule, id, declaration: { ...slackModule.declaration, id } });
+  registerProviderModule({ ...slackModule, id });
 }
 
 describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and PostgreSQL", () => {

@@ -11,6 +11,7 @@ import { isProviderConnected } from "../health";
 import type { ExternalProviderModule } from "../provider";
 import { findProviderModule } from "../registry";
 import { applySettings, currentValues, savedCompanyUuid, type ConfigValues } from "../settings";
+import { boundCompany } from "../targets";
 import { mappableUsers } from "./identity";
 import { ConfigReloadError, configProblem, problemDetails, type FieldProblems, type Problem } from "./problems";
 import {
@@ -82,8 +83,8 @@ function readRow(provider: string, db: Db = prisma): Promise<Row | null> {
 
 // The company that owns a provider's config: the one it is bound to (env or already served), else the saved row's.
 // An unbound provider is claimed only in a single-company deployment, never by whichever admin saves first.
-async function assertCompany(decl: ProviderConfigDeclaration, auth: AuthContext, row: Row | null): Promise<void> {
-  const owner = (await decl.boundCompany?.()) ?? row?.companyUuid ?? await soleCompany();
+async function assertCompany(extension: ExternalProviderModule, auth: AuthContext, row: Row | null): Promise<void> {
+  const owner = (await boundCompany(extension)) ?? row?.companyUuid ?? await soleCompany();
   if (owner !== auth.companyUuid) {
     throw failure(403, "FORBIDDEN", configProblem("notAvailable"));
   }
@@ -107,16 +108,17 @@ function resolveWithTables(decl: ProviderConfigDeclaration, stored: StoredConfig
 // Admin view. Secrets expose only isSet and source; stored ciphertext is never read into the response.
 export async function getProviderConfigView(auth: AuthContext, provider: string): Promise<ProviderConfigView> {
   requireAdmin(auth);
-  const { declaration: decl } = requireProvider(provider);
+  const extension = requireProvider(provider);
+  const { declaration: decl } = extension;
   const row = await readRow(provider);
-  await assertCompany(decl, auth, row);
+  await assertCompany(extension, auth, row);
   const own = row && row.companyUuid === auth.companyUuid ? row : null;
   // The view only reports isSet, so stored secrets need no decrypting (and stay "set" even when the key is unavailable).
   const secrets = Object.fromEntries(Object.keys(asRecord(own?.secrets)).map(key => [key, ""]));
   const resolved = resolveWithTables(decl, { values: asRecord(own?.values), secrets }, await tableValues(decl, auth.companyUuid, prisma));
   const [updatedByName, connection] = await Promise.all([
     own ? userName(auth.companyUuid, own.updatedByUuid) : null,
-    connectionState(decl, resolved),
+    connectionState(extension, resolved),
   ]);
   return {
     provider,
@@ -132,7 +134,7 @@ export interface MappableUser { uuid: string; name: string | null; email: string
 
 export async function listMappableUsers(auth: AuthContext, provider: string): Promise<MappableUser[]> {
   requireAdmin(auth);
-  await assertCompany(requireProvider(provider).declaration, auth, await readRow(provider));
+  await assertCompany(requireProvider(provider), auth, await readRow(provider));
   const users = await prisma.user.findMany({
     where: mappableUsers(auth.companyUuid), select: { uuid: true, name: true, username: true, email: true, localEmail: true }, orderBy: [{ name: "asc" }, { uuid: "asc" }],
   });
@@ -143,9 +145,9 @@ async function userName(companyUuid: string, uuid: string): Promise<string | nul
   return (await batchResolveActorIdentities(companyUuid, [{ type: "user", uuid }])).get(`user:${uuid}`)?.name ?? null;
 }
 
-async function connectionState(decl: ProviderConfigDeclaration, resolved: ResolvedField[]): Promise<ProviderConfigView["connection"]> {
-  if (effectiveValues(resolved).enabled !== true) return "disabled";
-  return await isProviderConnected(decl.id) ? "connected" : "disconnected";
+async function connectionState(extension: ExternalProviderModule, resolved: ResolvedField[]): Promise<ProviderConfigView["connection"]> {
+  if (!extension.commonSettings(effectiveValues(resolved)).enabled) return "disabled";
+  return await isProviderConnected(extension.id) ? "connected" : "disconnected";
 }
 
 function serialize<T>(provider: string, task: () => Promise<T>): Promise<T> {
@@ -170,7 +172,7 @@ export function updateProviderConfig(auth: AuthContext, provider: string, input:
 async function applyUpdate(auth: AuthContext, extension: ExternalProviderModule, patch: Record<string, unknown>, readAt?: unknown) {
   const { id: provider, declaration: decl } = extension;
   const row = await readRow(provider);
-  await assertCompany(decl, auth, row);
+  await assertCompany(extension, auth, row);
   const { companyUuid } = auth;
   const savedAt = row?.companyUuid === companyUuid ? row.updatedAt.toISOString() : null;
   if (readAt !== undefined && readAt !== savedAt) throw conflict();
@@ -270,8 +272,8 @@ async function applyUpdate(auth: AuthContext, extension: ExternalProviderModule,
 }
 
 function applyAndStart(extension: ExternalProviderModule, values: ConfigValues, companyUuid: string): void {
-  const { id, declaration: decl } = extension;
-  const previous = { values: currentValues(decl), companyUuid: savedCompanyUuid(id) };
+  const { id } = extension;
+  const previous = { values: currentValues(extension), companyUuid: savedCompanyUuid(id) };
   applySettings(id, values, companyUuid);
   try {
     startExternalComms(extension);
@@ -288,10 +290,11 @@ export async function configUpdatedAt(provider: string, db: Db = prisma): Promis
 }
 
 // Effective settings (env > stored > default) for the running process; null when the config is unusable.
-export async function loadProviderSettings({ id: provider, declaration: decl }: ExternalProviderModule, db: Db = prisma) {
+export async function loadProviderSettings(extension: ExternalProviderModule, db: Db = prisma) {
+  const { id: provider, declaration: decl } = extension;
   const saved = await readRow(provider, db);
   // A row saved for a workspace the deployment is no longer bound to is not applied (nor shown to the new workspace's admins).
-  const bound = saved ? await decl.boundCompany?.() : undefined;
+  const bound = saved ? await boundCompany(extension) : undefined;
   const row = saved && bound && saved.companyUuid !== bound ? null : saved;
   if (saved && !row) log.warn({ provider, saved: saved.companyUuid }, "Stored provider configuration belongs to another workspace and is ignored");
   const stored = storedConfig(provider, row);

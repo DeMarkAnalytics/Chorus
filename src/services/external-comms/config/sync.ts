@@ -44,10 +44,9 @@ async function syncOnce(extension: ExternalProviderModule, state: ProviderSync):
 // Each provider has its own state, so a slow or failing read of one cannot hold up another.
 function sync(extension: ExternalProviderModule): Promise<void> {
   const { providers } = globalState.chorusExternalConfigSync!;
-  let state = providers.get(extension.id);
-  if (!state) providers.set(extension.id, state = { appliedAt: -1 });
-  const current = state;
-  return current.running ??= syncOnce(extension, current).finally(() => { current.running = undefined; });
+  const state: ProviderSync = providers.get(extension.id) ?? { appliedAt: -1 };
+  providers.set(extension.id, state);
+  return state.running ??= syncOnce(extension, state).finally(() => { state.running = undefined; });
 }
 
 async function boot(extension: ExternalProviderModule): Promise<void> {

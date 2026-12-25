@@ -5,7 +5,7 @@ import { HEALTH_HEARTBEAT_MS, flushHealthNotice, recordOutbound } from "./health
 import { SocketWatchdog, type HealthNotice } from "./watchdog";
 import { InboundQueue, type InboundHandler } from "./inbound";
 import { ProviderRegistry, type ExternalChannelProvider, type ExternalProviderModule } from "./provider";
-import { currentValues, type ConfigValues } from "./settings";
+import { currentSettings, currentValues, type ConfigValues } from "./settings";
 import { InboundWorker } from "./worker";
 import { configuredCompany, createInboundRouter } from "./routing";
 import { drainAdminRelays } from "./admin-relay";
@@ -19,9 +19,9 @@ const TICK_MS = 2_000;
 interface Runner {
   extension: ExternalProviderModule;
   queue: InboundQueue;
-  provider?: ExternalChannelProvider;
+  provider: ExternalChannelProvider;
   /** `connectionKey` of the credentials the provider holds. */
-  credentials?: string;
+  credentials: string;
   running?: Promise<void>;
   stop?: AbortController;
 }
@@ -48,12 +48,9 @@ export function registerExternalInboundHandler(provider: string, handler: Inboun
   };
 }
 
-const valuesOf = (extension: ExternalProviderModule) => currentValues(extension.declaration);
-const settingsOf = (extension: ExternalProviderModule) => extension.commonSettings(valuesOf(extension));
-
 // Settings that need a new socket (and worker) when they change; everything else is read live.
 function socketKey(extension: ExternalProviderModule): string {
-  const values = valuesOf(extension);
+  const values = currentValues(extension);
   return [extension.connectionKey(values), extension.commonSettings(values).adminUser].join("\0");
 }
 
@@ -64,46 +61,47 @@ function startProblem(extension: ExternalProviderModule, values: ConfigValues): 
   return extension.startProblem?.(values);
 }
 
+function createRunner(extension: ExternalProviderModule, values: ConfigValues): Runner {
+  const { id } = extension;
+  const queue = new InboundQueue(id);
+  const provider = extension.create(values, {
+    subscribe: request => queue.subscribe(request),
+    onOutbound: result => recordOutbound(id, result),
+  });
+  state.registry.register(provider);
+  const runner = { extension, queue, provider, credentials: extension.connectionKey(values) };
+  state.runners.set(id, runner);
+  return runner;
+}
+
 // Idempotent: starts the provider's runner when its current settings enable it, stops it when they do not.
 export function startExternalComms(extension: ExternalProviderModule): void {
   const { id, displayName } = extension;
-  let runner = state.runners.get(id);
-  const values = valuesOf(extension);
+  const existing = state.runners.get(id);
+  const values = currentValues(extension);
   if (!extension.commonSettings(values).enabled) {
-    runner?.stop?.abort();
+    existing?.stop?.abort();
     return;
   }
   const problem = startProblem(extension, values);
   if (problem) {
     log.error({ provider: id }, `${displayName} external communications cannot start: ${problem}`);
-    runner?.stop?.abort(); // Unusable settings must not leave a runner on the old credentials.
+    existing?.stop?.abort(); // Unusable settings must not leave a runner on the old credentials.
     return;
   }
-  if (runner?.running) return;
+  if (existing?.running) return;
   if (process.env.CHORUS_USE_PGLITE === "1") {
     log.error({ provider: id }, `${displayName} external communications requires a PostgreSQL server for its dedicated connection lock`);
     return;
   }
 
-  if (!runner) state.runners.set(id, runner = { extension, queue: new InboundQueue(id) });
-  const { queue } = runner;
-  let { provider } = runner;
-  if (!provider) {
-    provider = extension.create(values, {
-      subscribe: request => queue.subscribe(request),
-      onOutbound: result => recordOutbound(id, result),
-    });
-    state.registry.register(provider);
-    runner.provider = provider;
-    runner.credentials = extension.connectionKey(values);
-  }
-  const route = createInboundRouter(provider, () => settingsOf(extension).subscriptionWindowMs);
+  const runner = existing ?? createRunner(extension, values);
+  const route = createInboundRouter(runner.provider, () => currentSettings(extension).subscriptionWindowMs);
   const stop = runner.stop = new AbortController();
-  const current = runner;
-  runner.running = supervise(current, provider, { route, stop: stop.signal }).finally(() => {
-    if (current.stop !== stop) return;
-    current.running = undefined;
-    current.stop = undefined;
+  runner.running = supervise(runner, { route, stop: stop.signal }).finally(() => {
+    if (runner.stop !== stop) return;
+    runner.running = undefined;
+    runner.stop = undefined;
     // Re-enabled while this runner was still draining.
     if (!stop.signal.aborted) return;
     try {
@@ -119,11 +117,11 @@ interface ReplaySettings {
   stop: AbortSignal;
 }
 
-async function supervise(runner: Runner, provider: ExternalChannelProvider, replay: ReplaySettings) {
-  const { extension } = runner;
+async function supervise(runner: Runner, replay: ReplaySettings) {
+  const { extension, provider } = runner;
   while (!replay.stop.aborted) {
     try {
-      const values = valuesOf(extension);
+      const values = currentValues(extension);
       const credentials = extension.connectionKey(values);
       if (credentials !== runner.credentials && !startProblem(extension, values)) {
         provider.configure(values);
@@ -133,7 +131,7 @@ async function supervise(runner: Runner, provider: ExternalChannelProvider, repl
       if (lock) {
         log.info({ provider: provider.id, pid: process.pid }, "External socket ownership acquired");
         try {
-          await runOwnedSocket(lock, runner, provider, replay);
+          await runOwnedSocket(lock, runner, replay);
         } finally {
           await lock.close();
         }
@@ -147,14 +145,13 @@ async function supervise(runner: Runner, provider: ExternalChannelProvider, repl
 
 async function runOwnedSocket(
   lock: NonNullable<Awaited<ReturnType<typeof acquireExternalConnectionLock>>>,
-  { extension, queue }: Runner,
-  provider: ExternalChannelProvider,
+  { extension, queue, provider }: Runner,
   replay: ReplaySettings,
 ) {
   const startedKey = socketKey(extension);
-  const { adminUser, historyStart: after } = settingsOf(extension);
+  const { adminUser, historyStart: after } = currentSettings(extension);
   const admin = adminUser!;
-  const settings = () => settingsOf(extension);
+  const settings = () => currentSettings(extension);
   const worker = new InboundWorker(
     queue,
     { user: admin, open: async () => ({ channel: await provider.openDirectMessage(admin), after }) },

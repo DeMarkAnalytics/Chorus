@@ -89,15 +89,15 @@ export function validateField(field: ConfigField, value: unknown): Problem | und
   }
 }
 
+/** Source of a UUID pattern; use it with the `i` flag. */
+export const UUID_PATTERN = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
+
 export interface ProviderConfigDeclaration {
-  id: string;
   fields: ConfigField[];
   // Cross-field checks on the effective config (env + stored + defaults).
   validate?(values: Record<string, unknown>): FieldProblems;
   // Read/write hooks for `table` fields, so existing rows stay the single source of truth.
   tables?: Record<string, TableField>;
-  // Company the provider is bound to (env or what it already serves); undefined while unbound.
-  boundCompany?(): Promise<string | undefined>;
   // Async checks on the fields being written, e.g. that referenced entities belong to the saving company.
   checkWrites?(companyUuid: string, written: Record<string, unknown>, db: unknown): Promise<FieldProblems>;
   // Checks changed credentials with the live service before a save. Throws ConfigReloadError to refuse the save.

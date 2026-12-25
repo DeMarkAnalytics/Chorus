@@ -1,9 +1,9 @@
 import type { prisma } from "@/lib/prisma";
 import type { Problem } from "./problems";
-import type { ConfigField, TableField } from "./schema";
+import { UUID_PATTERN, type ConfigField, type TableField } from "./schema";
 
 type Db = Pick<typeof prisma, "externalUserIdentity" | "user">;
-const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const UUID = new RegExp(`^${UUID_PATTERN}$`, "i");
 
 // Shared by the user picker and the check on save, so the picker offers exactly what a save accepts.
 export const mappableUsers = (companyUuid: string) => ({ companyUuid, status: "active", deletedAt: null });

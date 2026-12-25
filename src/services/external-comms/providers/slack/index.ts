@@ -1,7 +1,7 @@
 import { ConfigReloadError, type FieldProblems } from "../../config/problems";
 import type { ExternalProviderModule } from "../../provider";
 import type { ConfigValues } from "../../settings";
-import { boundCompany, findTarget } from "../../targets";
+import { findTarget } from "../../targets";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { SlackProvider, SlackTokenRejected, verifySlackTokens } from "./adapter";
 import { SLACK_DECLARATION, slackCommonSettings, slackProblem, slackStartProblem, slackTokens } from "./settings";
@@ -39,7 +39,7 @@ export const slackModule: ExternalProviderModule = {
   id: "slack",
   displayName: "Slack",
   connectionName: "Slack Socket Mode",
-  declaration: { ...SLACK_DECLARATION, boundCompany: () => boundCompany(slackModule), checkWrites, prepare },
+  declaration: { ...SLACK_DECLARATION, checkWrites, prepare },
   commonSettings: slackCommonSettings,
   connectionKey(values) {
     const { appToken, botToken } = slackTokens(values);

@@ -84,7 +84,7 @@ import { validateField } from "../schema";
 import { SLACK_FIELDS, slackCommonSettings, slackProblem, slackTokens } from "../../providers/slack/settings";
 
 const slackSettings = () => {
-  const values = currentValues(slackModule.declaration);
+  const values = currentValues(slackModule);
   return { ...slackCommonSettings(values), ...slackTokens(values) };
 };
 
