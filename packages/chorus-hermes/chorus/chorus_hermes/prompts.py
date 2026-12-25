@@ -388,8 +388,16 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
         return (
             f"[Chorus] Elaboration answers were submitted for idea '{title}' "
             f"(ideaUuid: {uuid}, projectUuid: {project}). Use chorus_get_elaboration to review the "
-            "answers, then either resolve the elaboration (chorus_pm_validate_elaboration) and proceed to a proposal, "
-            f"or open another round (chorus_pm_start_elaboration) if gaps remain.\n{_mention_guidance(n, 'idea')}"
+            "answers. If this is a theme whose answered round proposed its child ideas, do this in place of the two "
+            'outcomes below: create each accepted child as "Theme decompose" in the idea skill says, then resolve '
+            "the elaboration if it is still open and no further child round is needed. Those answers are the "
+            "confirmation, so raise no request, and a theme gets no proposal. Otherwise either:\n"
+            "- Gaps remain: open another round with chorus_pm_start_elaboration.\n"
+            "- The answers cover everything: confirm your understanding with the answerer before you resolve. "
+            'Follow "Review answers and confirm with the owner" in the idea skill (an approval request, '
+            "chorus_request_approval), and call chorus_pm_validate_elaboration only after that step gives you the "
+            "confirmation. Then proceed to proposal creation. For this confirmation the request takes the place "
+            f"of an @mention.\n\n{_mention_guidance(n, 'idea')}"
         )
     if action == "elaboration_verified":
         return (
