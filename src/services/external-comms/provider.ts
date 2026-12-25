@@ -70,7 +70,7 @@ export interface ProviderCapabilities {
   directMessageThreads: boolean;
   /** A message can show an agent's name and icon as its author. */
   agentIdentity: boolean;
-  /** `findRelayedMessage` can tell whether an earlier send arrived. */
+  /** `findRelayedMessage` exists and can tell whether an earlier send arrived. */
   sendReceipts: boolean;
   /** The longest text the platform accepts, counted in its own markup. */
   maxTextLength: number;
@@ -137,7 +137,8 @@ export interface ExternalChannelProvider {
   /** Takes new credentials. Sends and reads use them at once, the live connection from the next `connect()`. */
   configure(values: ConfigValues): void;
   send(request: SendRequest): Promise<SentMessage>;
-  /** The platform certainly did not accept the message. See `wasRejected`. */
+  /** The platform certainly did not accept the message. Include your own `ReplayRateLimited` and
+   * `ExternalThreadUnavailable`: core can hold another copy of those classes. */
   isDefinitiveSendRejection?(error: unknown): boolean;
   read(request: ReadRequest): Promise<ReadPage>;
   /** Like `read`, for replay: only what people wrote, and only messages of the requested conversation. */

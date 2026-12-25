@@ -108,7 +108,12 @@ async function deliverNotice(
       audit.channel = channel;
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       const prepared = await updateLeased(lease, Prisma.sql`"channel" = ${channel}, "attemptedAt" = ${new Date()}`);
-      if (!prepared || !current()) return;
+      if (!prepared) return;
+      if (!current()) {
+        // Nothing was sent, so this does not count as an attempt.
+        await updateLeased(lease, Prisma.sql`"attemptedAt" = ${attemptedAt}`);
+        return;
+      }
       sent = await provider.send({
         destination: { channel }, ...content, sendId: uuid,
       }).catch(async error => {

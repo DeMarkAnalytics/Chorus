@@ -47,9 +47,9 @@ export async function enqueueAdminRelays(
     const question = replyToCommentUuid && await questionConversation(tx, route, providers, userUuid, replyToCommentUuid);
     const delivery = question || await deliveryProvider(tx, companyUuid, userUuid, providers);
     if (!delivery) continue;
-    hintUsed ||= Boolean(question);
+    hintUsed ||= Boolean(question && question.destination);
     const { provider, externalUser } = delivery;
-    const destination = question ? question.destination : await currentThread(tx, provider, route, externalUser);
+    const destination = (question && question.destination) || await currentThread(tx, provider, route, externalUser);
     rows.push({
       provider, ...route, commentUuid, userUuid, externalUser, ...destination,
       legacyAlias: !mentionedUsers.includes(userUuid),

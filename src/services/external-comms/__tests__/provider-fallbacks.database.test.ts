@@ -196,6 +196,29 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       expect(await relays()).toHaveLength(1);
     });
 
+    it("still sends a queued External comms mention when its provider is switched off during the run", async () => {
+      const actor = await db.agent.create({ data: { companyUuid, name: "External comms", builtInKind: "external_comms" } });
+      await mention("Hi", undefined, `[External comms](agent:${actor.uuid})`);
+      let checks = 0;
+      await drainAdminRelays(provider, () => {
+        if (++checks === 1) plainSettings.enabled = false;
+        return true;
+      });
+      expect(texts()).toEqual([expect.stringContaining("@External comms Hi")]);
+    });
+
+    it("is the provider of the question also when the answer cannot continue there", async () => {
+      await enableSlack();
+      await db.externalPost.create({ data: {
+        provider: PLAIN, channel, ts: "m0", companyUuid, agentUuid, entityType: "task", entityUuid: taskUuid,
+      } });
+      await queue.persist({ ...incoming("In a channel?", "m0"), directMessage: false });
+      await queue.drain(router(), [], () => true);
+      const [question] = await inboundComments();
+      expect(await mention("Fine", question.uuid)).toMatchObject({ replyToCommentUuidUsed: false });
+      expect(await relays()).toMatchObject([{ provider: PLAIN, externalUser: plainUser, channel: null, thread: null }]);
+    });
+
     it("is the provider of the question for an answer, while that provider is on", async () => {
       await enableSlack();
       await receive("How is it going?");
@@ -297,6 +320,24 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
         await drain();
       }
       expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["mention", () => mention("Hi"), drainAdminRelays], ["approval request", () => raise(), drainUserNotices],
+    ] as const)("sends a %s later when this worker lost its connection just before the send", async (_case, enqueue, drain) => {
+      await enqueue();
+      const attempted = async () => [...await relays(), ...await notices()].some(job => job.attemptedAt);
+      let lost = false;
+      const open = vi.spyOn(provider, "openDirectMessage").mockImplementationOnce(async () => { lost = true; return channel; });
+      // The connection is still there before the attempt is stored, and gone after it.
+      let checksAfterOpen = 0;
+      await drain(provider, () => !lost || ++checksAfterOpen === 1);
+      open.mockRestore();
+      expect(send).not.toHaveBeenCalled();
+      expect(await attempted()).toBe(false);
+      await makeDue();
+      await drain(provider, () => true);
+      expect(send).toHaveBeenCalledTimes(1);
     });
 
     it("takes a feedback message off the queue before it is sent, so a crash cannot repeat it", async () => {

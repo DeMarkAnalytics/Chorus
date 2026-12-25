@@ -23,7 +23,11 @@ type RelayLease = { uuid: string; nextAttemptAt: Date };
 
 async function authorizedComment(job: ExternalAdminRelay) {
   const { companyUuid, commentUuid, userUuid, externalUser, provider, agentUuid, entityType, entityUuid } = job;
-  if (job.legacyAlias && await defaultAdmin(prisma, companyUuid, await workspaceProviders(prisma, companyUuid)) !== userUuid) return;
+  if (job.legacyAlias) {
+    const providers = await workspaceProviders(prisma, companyUuid);
+    // A provider switched off during this run says nothing about who the admin is.
+    if (providers.includes(provider) && await defaultAdmin(prisma, companyUuid, providers) !== userUuid) return;
+  }
   const [linked, [admin], comment] = await Promise.all([
     linkedUser(prisma, provider, companyUuid, userUuid),
     activeAdmins(prisma, companyUuid, [userUuid]),
@@ -149,7 +153,12 @@ async function deliverAdminRelay(
           where: lease, data: { channel, thread: thread ?? null, questionTs, attemptedAt: new Date(Date.now()) },
           select: { uuid: true },
         }));
-        if (!prepared || !current()) return;
+        if (!prepared) return;
+        if (!current()) {
+          // Nothing was sent, so the next owner may send without looking for a receipt.
+          await didUpdate(prisma.externalAdminRelay.update({ where: lease, data: { attemptedAt: null }, select: { uuid: true } }));
+          return;
+        }
       }
       sent = await provider.send({
         destination: { channel, thread },

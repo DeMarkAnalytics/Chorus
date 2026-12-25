@@ -64,10 +64,11 @@ export async function activeThread(db: ExtendedTransactionClient, existing: Exte
 }
 
 interface Question extends Delivery {
-  destination: { channel: string; thread: string; questionTs: string };
+  /** Missing when an answer cannot continue there: in a channel, or under a notice. */
+  destination?: { channel: string; thread: string; questionTs: string };
 }
 
-/** The direct message conversation in which this person asked the question that became the comment. */
+/** Where this person asked the question that became the comment. */
 export async function questionConversation(
   db: ExtendedTransactionClient, route: SubscriptionRoute, providers: string[], userUuid: string, commentUuid: string,
 ): Promise<Question | undefined> {
@@ -83,10 +84,11 @@ export async function questionConversation(
   if (!event) return;
   const { provider, channel, ts } = event;
   const { user, directMessage } = event.message as unknown as ExternalMessage;
-  if (!user || !directMessage || await linkedUser(db, provider, companyUuid, userUuid) !== user) return;
+  if (!user || await linkedUser(db, provider, companyUuid, userUuid) !== user) return;
   const thread = event.thread || ts;
-  if (await findNotice(db, { provider, channel, thread })) return;
-  return { provider, externalUser: user, destination: { channel, thread, questionTs: ts } };
+  const delivery = { provider, externalUser: user };
+  if (!directMessage || await findNotice(db, { provider, channel, thread })) return delivery;
+  return { ...delivery, destination: { channel, thread, questionTs: ts } };
 }
 
 /** The thread in which the agent and this person last talked about the item, if it is still active. */
