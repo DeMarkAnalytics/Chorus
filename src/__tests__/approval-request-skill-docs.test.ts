@@ -187,7 +187,7 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(confirm).toContain("withdraw the open request with `chorus_withdraw_approval_request`");
     // A reply outside the request counts only from the person asked, and only when it is clear.
     expect(confirm).toContain("Anything less clear is no answer yet: leave the request open.");
-    expect(confirm).toContain("A comment counts only when the person you asked is its author (check with `chorus_get_comments`).");
+    expect(confirm).toContain("A comment counts only when the person you asked is its author and it is newer than your request.");
     expect(confirm).toContain("a relayed message never answers a request, so the person presses an answer instead");
     expect(confirm).toContain("that says who replied and what they decided");
     expect(confirm).toContain(`\`details\` holds ${number(APPROVAL_LIMITS.details)} characters`);
@@ -208,6 +208,19 @@ describe("approval requests in the idea skill's confirmations", () => {
     const skipRule = rule(skip, "skip");
     expect(skipRule).toBe(rule(oneLine(step(trees[0], "confirm")), "confirm"));
     expect(skipRule).toContain("A session reply counts only when that person is the one typing.");
+    // A pressed answer beats a comment, the author is matched by UUID, and an older comment is no reply to this request.
+    for (const tree of trees) {
+      for (const kind of ["skip", "confirm"] as const) {
+        const text = oneLine(step(tree, kind));
+        expect(text, `${tree.name} ${kind}`).toContain(
+          "A pressed answer wins over a comment: when your request is `answered`, act on that answer, whatever a comment says. " +
+          "A comment counts only when the person you asked is its author and it is newer than your request. " +
+          "Check both with `chorus_get_comments`: the author's `uuid` is one of the request's `addressees` " +
+          "(match the UUID, a matching name is not enough), and the comment's `createdAt` is later than the request's. " +
+          "A comment by anyone else does not count,",
+        );
+      }
+    }
     // The rule comes before the fallback for a server without the tool, as in the confirm step.
     expect(skip.indexOf("without pressing an answer")).toBeLessThan(skip.indexOf("- **A server without `chorus_request_approval`"));
     // Hermes names the gateway case in its own lead-in. It must not limit the skip to a pressed answer,
@@ -313,11 +326,20 @@ describe("approval requests in the idea skill's confirmations", () => {
     // Only a theme's answered child round goes to the decompose flow, as in the daemon wake. The whole sentence
     // is checked here, condition included, because CI does not run the plugin's own tests.
     expect(wake).toContain(
-      "If this is a theme whose answered round proposed its child ideas, do this in place of the two outcomes below: " +
+      "A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. " +
+      "If this is a theme and the answered round proposed its child ideas (each question of that round is one candidate child " +
+      "to accept or decline), do this in place of the two outcomes below: " +
       'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
-      "and no further child round is needed. Those answers are the confirmation, so raise no request, and a theme gets no proposal. " +
+      "and no further child round is needed. Those answers are the confirmation, so raise no request. " +
       "Otherwise either:\\n",
     );
+    // A theme round that proposed no children takes the two outcomes, and the second one must not end in a proposal for it.
+    expect(wake).toContain(
+      'Then, for a theme, propose the child ideas it still needs as "Theme decompose" in the idea skill says; ' +
+      "for any other idea, proceed to proposal creation. For this confirmation",
+    );
+    expect(wake).not.toContain("Then proceed to proposal creation");
+    expect(wake.split("proposal creation")).toHaveLength(2);
   });
 
   it("has the daemon wake's theme case and two outcomes word for word in the Hermes port", () => {
@@ -325,7 +347,7 @@ describe("approval requests in the idea skill's confirmations", () => {
     const end = "For this confirmation the request takes the place of an @mention.\n\n";
     /** What the wake tells the agent to do: the theme case, then another round, or the confirmation and then the resolve. */
     const outcomes = (text: string, label: string) => {
-      const from = text.indexOf("If this is a theme whose answered round proposed its child ideas, ");
+      const from = text.indexOf("A theme is an idea that chorus_get_idea shows with isContainer: true, ");
       const to = text.indexOf(end, from);
       if (from < 0 || to < 0 || !text.slice(from, to).includes("\n- Gaps remain: ")) {
         throw new Error(`${label}: the elaboration_answered wake does not give the theme case and the two outcomes`);
@@ -345,6 +367,10 @@ describe("approval requests in the idea skill's confirmations", () => {
     const theme = prompt.match(/as "([^"]+)" in the idea skill says/)?.[1];
     expect(theme).toBe("Theme decompose");
     for (const tree of trees) expect(read(skill(tree, "idea")), tree.name).toContain(`\n#### ${theme} (`);
+    // The ending for a theme names the same section, and the proposal only for an idea that is no theme.
+    const ending = `Then, for a theme, propose the child ideas it still needs as "${theme}" in the idea skill says; for any other idea, proceed to proposal creation. `;
+    expect(prompt).toContain(ending);
+    expect(prompt).not.toContain("Then proceed to proposal creation");
     const port = slice(
       "packages/chorus-hermes/chorus/chorus_hermes/prompts.py",
       { start: 'if action == "elaboration_answered":', end: 'if action == "elaboration_verified":' },
@@ -353,6 +379,19 @@ describe("approval requests in the idea skill's confirmations", () => {
     // Join the port's adjacent string literals and resolve their `\n` escapes.
     const text = port.replace(/["']\n\s*f?["']/g, "").replaceAll("\\n", "\n");
     expect(outcomes(text, "Hermes port")).toBe(outcomes(prompt, "cli/prompts.mjs"));
+    expect(outcomes(text, "Hermes port")).toContain(ending);
+  });
+
+  it("says in the Theme decompose section when to resolve, and that no request is needed", () => {
+    // The wake sends a theme's answered child round to this section, so the section carries the wake's two rules.
+    const added =
+      "(3) on the answer re-wake, create each accepted child with `chorus_pm_create_idea` (`parentUuid = <theme>`, left in `open`); " +
+      "(4) then resolve the theme's elaboration with `chorus_pm_validate_elaboration`, if it is still open and no further child round is needed. " +
+      "The answers to the child round are the confirmation for that resolve, so raise no approval request for it.\n";
+    for (const tree of trees) {
+      const text = slice(skill(tree, "idea"), { start: "#### Theme decompose (", end: "\n---\n" }, "Theme decompose section");
+      expect(text, tree.name).toContain(added);
+    }
   });
 });
 
