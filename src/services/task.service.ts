@@ -1160,6 +1160,10 @@ async function applyTaskUpdate(
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
       }
       if (data.status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
+      // Back to open is a release that leaves the assignee on the task: what that owner has open goes, as in releaseTask.
+      if (data.status === "open" && current?.status === "assigned") {
+        await withdrawOpenQuestions(tx, current, await liveAssigneeOf(current, tx));
+      }
       if (data.status === "in_progress" && current) {
         const { companyUuid, projectUuid } = anchor;
         const dependencies = await findUnresolvedDependencies(uuid, tx);
@@ -1358,8 +1362,9 @@ export async function claimTaskInTx(db: ResearchDb, {
         project: { select: { uuid: true, name: true } },
       },
     });
-    // An assigned task that goes to someone else, as in a hand-off. The previous owner is the agent behind a stored
-    // instance, and `accessActor` is the agent behind a new pin, so the same agent in another place keeps what it has.
+    // A task that goes to someone else, as in a hand-off. The previous owner is whoever the task names, also when it is
+    // open: a status change back to open keeps the assignee, who can still open a round there. It is the agent behind a
+    // stored instance, and `accessActor` is the agent behind a new pin, so the same agent in another place keeps its own.
     await moveOpenQuestions(db, task, await liveAssigneeOf(anchor, db), resolved.accessActor);
 
     return {
