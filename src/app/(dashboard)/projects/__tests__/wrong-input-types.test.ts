@@ -85,6 +85,22 @@ describe("POST /api/projects/[uuid]/proposals", () => {
     expect((await saved()).proposals).toEqual([]);
   });
 
+  it.each<[string, unknown[]]>([
+    ["a number", [5]], ["null", [null]], ["an object", [{ not: "x" }]], ["a list", [[]]], ["a number after the idea", ["idea", 5]],
+  ])("refuses an input that is %s and saves nothing", async (_kind, inputs) => {
+    const { status, body } = await create({ inputUuids: inputs.map((input) => input === "idea" ? ideaUuid : input) });
+    expect({ status, details: body.error.details }).toEqual({ status: 422, details: { inputUuids: "Input UUIDs must be strings" } });
+    expect((await saved()).proposals).toEqual([]);
+  });
+
+  it.each<[string, unknown]>([["missing", undefined], ["null", null], ["an empty list", []], ["text", "idea"], ["an object", {}]])(
+    "asks for inputs that are %s", async (_kind, inputUuids) => {
+      const { status, body } = await create({ inputUuids });
+      expect({ status, details: body.error.details }).toEqual({ status: 422, details: { inputUuids: "Input UUIDs are required" } });
+      expect((await saved()).proposals).toEqual([]);
+    },
+  );
+
   it.each<[string, object]>([["missing", { title: undefined }], ["null", { title: null }], ["empty", { title: "" }], ["blank", { title: " \n" }]])(
     "asks for a title that is %s", async (_kind, over) => {
       const { status, body } = await create(over);
