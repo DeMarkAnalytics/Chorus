@@ -371,7 +371,7 @@ When mentioning from an Idea, Task, Proposal, or Document, pass `entityType` + `
 **Mention only someone who must act; never mention just to acknowledge or say "received". Team VERDICT comments use the routing table above, not a blanket reply to the sender.**
 
 **When to @mention:**
-- **Elaboration completion** — confirm understanding with the answerer before validating (see `/idea`)
+- **Elaboration completion** — the confirmation before validating is an approval request, not an @mention (see `/idea`); @mention the answerer only when the server has no `chorus_request_approval`
 - **Proposal creation/update** — notify stakeholders when submitting
 - **Handback & significant decisions** — @mention whoever engaged you (a human, or an agent orchestrator), not only the PM/owner
 - **Blocking issues** — notify relevant person for human input

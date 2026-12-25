@@ -116,14 +116,15 @@ describe("approval request guidance in the shipped skills", () => {
   });
 
   it("keeps a step's own Chorus channel, and sends every other headless yes/no decision to a request", () => {
-    // The Hermes and dsh trees write their own headless routing into single steps (the idea
-    // skill's confirmations, for example). Their general rules must name both cases.
+    // The Hermes and dsh trees write their own headless routing into single steps (the design
+    // waiver question, for example). Their general rules must name both cases.
     const text = (file: string) => readFileSync(path.join(root, file), "utf8");
     expect(section(trees[0].overview, "overview").replace(/\s+/g, " "))
       .toContain("Where a skill step names a Chorus channel for its question or confirmation (an @mention comment, a round), follow that step.");
     const hermes = text("packages/chorus-hermes/chorus/skills/chorus/SKILL.md");
     expect(hermes).not.toContain("an @mention comment is how you reach the human");
     expect(hermes).toContain("a skill step that names a Chorus channel for its question keeps it");
+    expect(hermes).toContain("the idea skill's confirmations name an approval request");
     expect(hermes).toContain("Any other single decision goes in an approval request on the entity (`chorus_request_approval`, see Approval requests)");
     const persona = text("packages/chorus-dsh/cordis.patch.yml");
     expect(persona).not.toContain("mention the requester");
@@ -137,6 +138,164 @@ describe("approval request guidance in the shipped skills", () => {
       const hasApprovalRow = /^\| `chorus_request_approval` \/ `chorus_get_approval_requests` \/ `chorus_withdraw_approval_request` \| .*asker rule/m.test(text);
       expect(hasApprovalRow, tree.name).toBe(hasQuestionRow);
     }
+  });
+});
+
+// The idea skill's two confirmations, and the other steps that ask a person for one fixed answer,
+// raise an approval request. The steps a tree shares must read the same in all nine.
+describe("approval requests in the idea skill's confirmations", () => {
+  const idea: Record<(typeof trees)[number]["name"], string> = {
+    claude: "public/chorus-plugin/skills/idea/SKILL.md",
+    codex: "plugins/chorus/skills/idea/SKILL.md",
+    openclaw: "packages/openclaw-plugin/skills/idea/SKILL.md",
+    kiro: "public/kiro-plugin/.kiro/skills/chorus-idea/SKILL.md",
+    pi: "packages/chorus-pi/skills/idea/SKILL.md",
+    dsh: "packages/chorus-dsh/skills/idea-chorus/SKILL.md",
+    hermes: "packages/chorus-hermes/chorus/skills/idea/SKILL.md",
+    standalone: "public/skill/idea-chorus/SKILL.md",
+    agy: "public/agy-plugin/skills/chorus-idea/SKILL.md",
+  };
+  const yolo: typeof idea = {
+    claude: "public/chorus-plugin/skills/yolo/SKILL.md",
+    codex: "plugins/chorus/skills/yolo/SKILL.md",
+    openclaw: "packages/openclaw-plugin/skills/yolo/SKILL.md",
+    kiro: "public/kiro-plugin/.kiro/skills/chorus-yolo/SKILL.md",
+    pi: "packages/chorus-pi/skills/yolo/SKILL.md",
+    dsh: "packages/chorus-dsh/skills/yolo-chorus/SKILL.md",
+    hermes: "packages/chorus-hermes/chorus/skills/yolo/SKILL.md",
+    standalone: "public/skill/yolo-chorus/SKILL.md",
+    agy: "public/agy-plugin/skills/chorus-yolo/SKILL.md",
+  };
+  const steps = {
+    skip: { start: "**Asking through Chorus.**", end: "#### Standard/Complex Ideas (run elaboration)\n" },
+    confirm: { start: "5. **Review answers and confirm with the owner (approval request):**\n", end: "6. **Resolve the elaboration" },
+  } as const;
+  const names = Object.keys(idea) as (keyof typeof idea)[];
+
+  function step(tree: keyof typeof idea, kind: keyof typeof steps): string {
+    const text = read(idea[tree]);
+    const { start, end } = steps[kind];
+    const from = text.indexOf(start);
+    const to = text.indexOf(end, from);
+    if (from < 0 || to < 0) throw new Error(`${idea[tree]}: missing the ${kind} step`);
+    expect(text.indexOf(start, from + 1), `${idea[tree]}: the ${kind} step appears twice`).toBe(-1);
+    return text.slice(from, to);
+  }
+  /** The string values of `key: "..."` fields in the example calls of a step. */
+  const values = (text: string, key: string) => [...text.matchAll(new RegExp(`\\b${key}: "([^"]*)"`, "g"))].map((match) => match[1]);
+
+  it.each(Object.keys(steps) as (keyof typeof steps)[])("gives the %s step in the same words in every tree", (kind) => {
+    const reference = step("claude", kind);
+    for (const tree of names) expect(step(tree, kind), `${tree} ${kind}`).toBe(reference);
+  });
+
+  it("asks for permission to skip with named answers, and says what each one does", () => {
+    const text = step("claude", "skip");
+    expect(text).toContain('chorus_request_approval({\n  targetType: "idea",');
+    expect(values(text, "id")).toEqual(["skip", "elaborate"]);
+    expect(text).toContain("- **`skip`:** call `chorus_pm_skip_elaboration`");
+    // A "no" sends the person back to the questions, so the agent is never left without a next step.
+    expect(text).toContain('- **`elaborate`:** do not skip. Run the elaboration as in "Standard/Complex Ideas" below.');
+    expect(text).toContain("read the request with `chorus_get_approval_requests` and check that it is `answered` with that answer");
+    expect(text).toContain("Do not also @mention the person.");
+  });
+
+  it("confirms the understanding with named answers, and says what each one does", () => {
+    const text = step("claude", "confirm");
+    expect(text).toContain('chorus_request_approval({\n        targetType: "idea",');
+    expect(values(text, "id")).toEqual(["confirmed", "more_questions"]);
+    expect(text).toContain("- **`confirmed`** — Treat this as the human confirmation required to resolve; proceed to Step 6");
+    expect(text).toContain("- **`more_questions`** — Do **NOT** resolve. Loop back: open a **new round** with `chorus_pm_start_elaboration`.");
+    expect(text).toContain("when there is no note, ask which part of the summary is wrong");
+    expect(text).toContain("read the request with `chorus_get_approval_requests` and check that it is `answered` with that answer");
+    expect(text).toContain("Then withdraw the open request with `chorus_withdraw_approval_request`.");
+    expect(text).toContain(`\`details\` holds ${number(APPROVAL_LIMITS.details)} characters.`);
+  });
+
+  it("keeps the @mention comment as the fallback for a server without the tool", () => {
+    expect(step("claude", "skip")).toContain(
+      "- **A server without `chorus_request_approval`:** post a comment on the Idea that @mentions the person, " +
+      "says why elaboration can be skipped and asks for a yes or a no, then end the turn.",
+    );
+    expect(step("claude", "confirm")).toContain(
+      "- **A server without `chorus_request_approval`** — Post the summary in a comment on the idea that @mentions the answerer",
+    );
+  });
+
+  it("writes example questions and answers the service accepts", () => {
+    const hermes = read(idea.hermes);
+    const brainstorm = hermes.slice(hermes.indexOf("- **Gateway mode:** raise one approval request on the Idea"), hermes.indexOf('- **"Already clear"**'));
+    for (const text of [step("claude", "skip"), step("claude", "confirm"), brainstorm]) {
+      const questions = values(text, "question");
+      const labels = values(text, "label");
+      expect(questions).toHaveLength(1);
+      expect(questions[0].length).toBeLessThanOrEqual(APPROVAL_LIMITS.question);
+      expect(labels.length).toBeGreaterThanOrEqual(APPROVAL_LIMITS.optionsMin);
+      for (const label of labels) expect(label.length, label).toBeLessThanOrEqual(APPROVAL_LIMITS.optionLabel);
+    }
+  });
+
+  it("leaves no step in an idea skill that sends these two questions to a comment first", () => {
+    for (const tree of names) {
+      const text = read(idea[tree]);
+      expect(text, tree).not.toContain("@mention flow");
+      expect(text, tree).not.toContain("@mention the answerer");
+      expect(text, tree).not.toContain('The "Confirmed" reply');
+      expect(text, tree).not.toMatch(/@mention(?:ing)? the owner to confirm understanding/);
+      expect(text, tree).toMatch(/confirm(?:ing)? your understanding with an approval request before resolving/);
+      // A brainstorm that covers everything skips Step 5, so its return path names the request too.
+      expect(text, tree).toContain("→ obtain human confirmation (the approval request of Step 5, item 5), then call `chorus_pm_validate_elaboration`");
+    }
+    const dsh = read(idea.dsh);
+    expect(dsh).not.toMatch(/`@mention` comment requesting the decision|request confirmation via an `@mention` comment/);
+    expect(dsh).toContain("In daemon-headless mode, raise the approval request below and end the turn.");
+    expect(dsh).toContain("in daemon-headless mode raise the approval request of step 5 and end the turn");
+    const hermes = read(idea.hermes);
+    expect(hermes).not.toContain("asks for a yes/no; then END THE TURN");
+    expect(hermes).toContain("| Raise an approval request on the Idea (`chorus_request_approval`) with the answers the step names; **END THE TURN**; do not also @mention the owner.");
+    expect(hermes).toContain("On a server without that tool, post a `chorus_add_comment` on the Idea that @mentions the owner and states the question. |");
+  });
+
+  it("points at the request from the overview's list of when to @mention", () => {
+    for (const tree of trees) {
+      const text = read(tree.overview);
+      expect(text, tree.name).not.toContain("confirm understanding with the answerer before validating");
+      expect(text, tree.name).toMatch(
+        /^- \*\*Elaboration completion\*\* — the confirmation before validating is an approval request, not an @mention \(see .+\); @mention the answerer only when the server has no `chorus_request_approval`$/m,
+      );
+    }
+  });
+
+  it("asks whether a yolo idea includes UI with a request, in the same words in every tree", () => {
+    const mark = (tree: keyof typeof yolo) => {
+      const line = read(yolo[tree]).split("\n").find((candidate) => candidate.startsWith("1. **Mark the idea**: "));
+      if (!line) throw new Error(`${yolo[tree]}: missing the mark step`);
+      return line;
+    };
+    const reference = mark("claude");
+    expect(reference).toContain("raise an approval request on the idea (`chorus_request_approval`, with that person in `addressees`)");
+    expect(reference).toContain('`ui` ("Yes, it changes a screen") and `no_ui` ("No screen changes")');
+    expect(reference).toContain("On a server without `chorus_request_approval`, post a comment (`chorus_add_comment`) that @mentions that person instead.");
+    for (const tree of names) {
+      expect(mark(tree), tree).toBe(reference);
+      // Naming a designer and waiving a design stay a comment: an answer does neither.
+      expect(read(yolo[tree]), tree).toContain("This is not an approval request: only a person can name a designer or waive a design");
+    }
+  });
+
+  it("uses a request for the Hermes gateway questions that have fixed answers", () => {
+    const hermes = read(idea.hermes);
+    expect(hermes).not.toContain("Reply a or b.");
+    expect(hermes).toContain('{ id: "structured", label: "Already clear, ask the questions" }');
+    expect(hermes).toContain('{ id: "brainstorm", label: "Brainstorm first" }');
+    const develop = read("packages/chorus-hermes/chorus/skills/develop/SKILL.md");
+    expect(develop).toContain('with the answers `write` ("Write the report") and `skip` ("No report")');
+    expect(develop).not.toContain("asking whether to write the report, then end the turn and act on the reply when woken");
+    expect(read("packages/chorus-hermes/chorus/skills/brainstorm/SKILL.md")).toContain("as the answer to the idea skill's approval request");
+    // The OpenClaw wake for answered elaborations must not send the agent back to a comment.
+    const router = readFileSync(path.join(root, "packages/openclaw-plugin/src/event-router.ts"), "utf8");
+    expect(router).not.toContain("@mention the answerer");
+    expect(router).toContain("as Step 5 of the idea skill describes (an approval request)");
   });
 });
 

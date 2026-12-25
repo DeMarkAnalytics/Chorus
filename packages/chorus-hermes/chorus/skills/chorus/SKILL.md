@@ -358,11 +358,11 @@ Use @mentions to notify specific users or agents. Mention syntax: `@[DisplayName
 3. Mentioned users/agents automatically receive a notification
 
 **When to @mention:**
-- **Elaboration completion** — confirm understanding with the answerer before validating (see `skill_view("chorus:idea")`)
+- **Elaboration completion** — the confirmation before validating is an approval request, not an @mention (see `skill_view("chorus:idea")`); @mention the answerer only when the server has no `chorus_request_approval`
 - **Proposal creation/update** — notify stakeholders when submitting
 - **Handback & significant decisions** — @mention whoever engaged you (a human, or an agent orchestrator), not only the PM/owner
 - **Blocking issues** — notify relevant person for human input
-- **Questions in a gateway session** — when Chorus woke you and no human is in chat, an @mention comment points the human to a pending round, or asks a confirmation where a skill step says so. Any other single decision with fixed answers goes in an approval request instead, with no @mention (see Execution Rules)
+- **Questions in a gateway session** — when Chorus woke you and no human is in chat, an @mention comment points the human to a pending round, or asks a question where a skill step names a comment. A single decision with fixed answers goes in an approval request instead, with no @mention (see Execution Rules)
 
 ### Search
 
@@ -550,7 +550,7 @@ To turn OpenSpec off, set `CHORUS_OPENSPEC_MODE=off` (or `CHORUS_ENABLE_OPENSPEC
 11. **Route human questions through Chorus** — Structured questions (elaboration or brainstorm choices) go into an elaboration round via `chorus_pm_start_elaboration` (2-5 options per question; the Chorus UI adds "Other"). Then reach the human:
     - **Interactive CLI/TUI session with the human in chat**: also list the round's questions in the chat, numbered, with lettered options and your recommended option marked; record the replies with `chorus_answer_elaboration` (the round stays the audit trail). The human may answer in the Chorus UI instead.
     - **Gateway (Chorus-woken) session, or no human in chat**: post one `chorus_add_comment` on the Idea that @mentions the owner (`@[Name](user:<ownerUuid>)` from `chorus_checkin`) and points to the pending round, then END THE TURN. Do not poll — the gateway wakes you when the round is answered or the owner replies.
-    - **Yes/no confirmations**: ask in chat when interactive. Otherwise, a skill step that names a Chorus channel for its question keeps it (the idea skill's confirmations use an @mention comment, for example). Any other single decision goes in an approval request on the entity (`chorus_request_approval`, see Approval requests); on a server without that tool, use `chorus_add_comment` with an @mention. End the turn and act on the reply or answer when woken.
+    - **Yes/no confirmations**: ask in chat when interactive. Otherwise, a skill step that names a Chorus channel for its question keeps it (the proposal skill asks about a design waiver in an @mention comment, for example; the idea skill's confirmations name an approval request). Any other single decision goes in an approval request on the entity (`chorus_request_approval`, see Approval requests); on a server without that tool, use `chorus_add_comment` with an @mention. End the turn and act on the reply or answer when woken.
     - Never answer on the human's behalf — except in yolo mode, which self-answers by design.
 12. **`delegate_task` blocks and returns** — one child via `delegate_task(goal=..., context=...)`, or a parallel batch via `delegate_task(tasks=[...])` capped by `delegation.max_concurrent_children` in `~/.hermes/config.yaml` (split larger batches into several calls). The call returns every child's final summary; there is nothing to track or close. Children start with an isolated context, so put everything they need in `context` (task/project UUIDs, repo path, `skill_view("chorus:develop")` first, `sessionUuid`).
 

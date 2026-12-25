@@ -73,7 +73,7 @@ Then route each kind of question:
 | Question kind | Interactive mode | Gateway mode |
 |---|---|---|
 | **Structured questions** (elaboration rounds) | Create the round with `chorus_pm_start_elaboration`, then list its questions in chat — numbered, lettered options, your recommended option marked. Record the replies with `chorus_answer_elaboration`. The human may answer in the Chorus UI instead; check `chorus_get_elaboration` before re-asking. | Create the round, then post **one** `chorus_add_comment` on the Idea that @mentions the owner and points to the pending round. **END THE TURN.** Do not poll. The gateway wakes you when the round is answered or the owner replies. |
-| **Yes/no permission or confirmation** (brainstorm opt-in, permission to skip elaboration, confirming your understanding before resolving) | Ask in chat and wait for the reply. | Post a `chorus_add_comment` on the Idea that @mentions the owner and states the question; **END THE TURN**; act on the reply when woken. |
+| **Yes/no permission or confirmation** (brainstorm opt-in, permission to skip elaboration, confirming your understanding before resolving) | Ask in chat and wait for the reply. The confirmation before resolving also raises the approval request of Step 5, as the record of the confirmation; a chat reply counts, and you then withdraw the request. | Raise an approval request on the Idea (`chorus_request_approval`) with the answers the step names; **END THE TURN**; do not also @mention the owner. When woken, confirm the answer with `chorus_get_approval_requests`, then act on it. On a server without that tool, post a `chorus_add_comment` on the Idea that @mentions the owner and states the question. |
 
 **Owner mention:** take the owner from the `## Checkin` block that the Chorus Hermes plugin's `pre_llm_call` check-in injected (or call `chorus_checkin()`; the owner is `agent.owner`), and write it as `@[Owner Name](user:<ownerUuid>)`. If needed, look it up with `chorus_search_mentionables({ query: "owner-name" })`.
 
@@ -207,22 +207,26 @@ Consume useful findings by reusing existing References or attaching new sources 
 If the Idea is fuzzy and you'd struggle to enumerate concrete multi-choice questions, offer the user a brainstorm prelude before structured elaboration. Ask **once**, as a yes/no question with two choices: `"Already clear, run structured elaboration"` and `"Brainstorm first to explore directions"`.
 
 - **Interactive mode:** ask in chat, e.g. "This Idea is still fuzzy. (a) It's already clear, run structured elaboration, or (b) brainstorm first to explore directions?" and wait for the reply.
-- **Gateway mode:** post one comment on the Idea and end the turn:
+- **Gateway mode:** raise one approval request on the Idea and end the turn:
   ```
-  chorus_add_comment({
+  chorus_request_approval({
     targetType: "idea",
     targetUuid: "<idea-uuid>",
-    content: "@[Owner Name](user:<owner-uuid>) Before I elaborate this Idea: should I (a) run structured elaboration now — it's already clear — or (b) brainstorm first to explore directions? Reply a or b."
+    question: "Before I elaborate this idea: run the structured questions now, or brainstorm first?",
+    options: [
+      { id: "structured", label: "Already clear, ask the questions" },
+      { id: "brainstorm", label: "Brainstorm first" }
+    ]
   })
   ```
-  Act on the reply when the gateway wakes you. Do not start brainstorming or elaborating before the reply arrives.
+  Do not also @mention the owner. When the gateway wakes you, confirm the answer with `chorus_get_approval_requests`, then act on it. Do not start brainstorming or elaborating before the answer arrives. On a server without `chorus_request_approval`, post one comment on the Idea that @mentions the owner and asks the same question.
 
-- **"Already clear":** Skip to Step 5.
-- **"Brainstorm first":** Load the brainstorm skill (`skill_view("chorus:brainstorm")`) and follow it. See that skill for the dialogue cadence (one question at a time — a chat question, or a single-question round in gateway mode) and synthesis rules — do NOT re-implement them here.
+- **"Already clear"** (`structured`): Skip to Step 5.
+- **"Brainstorm first"** (`brainstorm`): Load the brainstorm skill (`skill_view("chorus:brainstorm")`) and follow it. See that skill for the dialogue cadence (one question at a time — a chat question, or a single-question round in gateway mode) and synthesis rules — do NOT re-implement them here.
 
 When the brainstorm skill returns, you own the lifecycle decision (the brainstorm skill deliberately leaves it to you):
 
-- If the synthesized round answers cover everything → obtain human confirmation (Step 5, item 5 confirmation flow), then call `chorus_pm_validate_elaboration` to resolve the elaboration. (Resolve needs `idea:admin` — see the permission note in Step 5, item 6 if your key is `pm_agent`-preset; a non-assignee `idea:admin` caller can also resolve as a gateway, which wakes the assignee.)
+- If the synthesized round answers cover everything → obtain human confirmation (the approval request of Step 5, item 5), then call `chorus_pm_validate_elaboration` to resolve the elaboration. (Resolve needs `idea:admin` — see the permission note in Step 5, item 6 if your key is `pm_agent`-preset; a non-assignee `idea:admin` caller can also resolve as a gateway, which wakes the assignee.)
 - If gaps remain → call `chorus_pm_start_elaboration` again to open a structured Round 2. Pick the depth yourself — do NOT re-prompt the user about depth.
 
 Either outcome ends Step 4.5; skip Step 5's first round (continue with the confirm/resolve loop of Step 5, items 3-6, for any Round 2).
@@ -306,7 +310,7 @@ List every new or changed screen, each with Light, Dark and the mobile, empty an
 You may skip elaboration, but **you MUST ask the user for permission first** before calling `chorus_pm_skip_elaboration`. Never skip on your own judgment alone.
 
 - **Interactive mode:** ask in chat ("This looks trivially clear because <reason>. May I skip elaboration?") and wait for an explicit yes.
-- **Gateway mode:** post a comment on the Idea that @mentions the owner, states why you think elaboration can be skipped, and asks for a yes/no; then END THE TURN. Skip only if the reply is an explicit yes; otherwise run elaboration.
+- **Gateway mode:** raise the approval request below ("Asking through Chorus"), then END THE TURN. Skip only on its `skip` answer; otherwise run elaboration.
 
 Once permission is granted:
 
@@ -316,6 +320,28 @@ chorus_pm_skip_elaboration({
   reason: "Bug fix with clear reproduction steps"
 })
 ```
+
+**Asking through Chorus.** When the person is not in the session with you (a daemon wake, a gateway session, a background run), ask with an approval request on the Idea, not a comment. It waits in their Pending list:
+
+```
+chorus_request_approval({
+  targetType: "idea",
+  targetUuid: "<idea-uuid>",
+  question: "Skip elaboration for this idea?",
+  details: "<why the requirements are already clear>",
+  options: [
+    { id: "skip", label: "Skip elaboration" },
+    { id: "elaborate", label: "Ask me the questions" }
+  ],
+  recommendedOptionId: "skip"
+})
+```
+
+End the turn; the answer wakes you. Do not also @mention the person. Before you act on the answer, read the request with `chorus_get_approval_requests` and check that it is `answered` with that answer.
+
+- **`skip`:** call `chorus_pm_skip_elaboration` as above.
+- **`elaborate`:** do not skip. Run the elaboration as in "Standard/Complex Ideas" below. If the person added a note, cover it in the first round.
+- **A server without `chorus_request_approval`:** post a comment on the Idea that @mentions the person, says why elaboration can be skipped and asks for a yes or a no, then end the turn. Skip only on an explicit yes; otherwise run the elaboration.
 
 #### Standard/Complex Ideas (run elaboration)
 
@@ -401,33 +427,35 @@ chorus_pm_skip_elaboration({
 
    > `roundUuid` is **optional** on `chorus_answer_elaboration`. Omit it and the service auto-locates the Idea's single active (`pending_answers`) round. Pass it explicitly only when you need to target a specific round.
 
-5. **Review answers and confirm with the owner (@mention flow):**
+5. **Review answers and confirm with the owner (approval request):**
 
-   After answers are submitted, **@mention the answerer** (typically the agent's owner) with a summary of your understanding. This prevents misinterpretation before you resolve.
+   After answers are submitted, ask the answerer (typically the agent's owner) to confirm a summary of your understanding. This prevents misinterpretation before you resolve. If the answers themselves raise new questions or a contradiction, do not ask yet: loop back to `chorus_pm_start_elaboration` for another round first.
 
-   a. **Get owner info** from the injected `## Checkin` / `chorus_checkin` response (`agent.owner`) or search:
+   a. **Raise an approval request** on the idea, with the summary in `details`:
       ```
-      chorus_search_mentionables({ query: "owner-name" })
-      ```
-
-   b. **Post a summary comment** on the idea (in both modes — it is the audit trail of the confirmation):
-      ```
-      chorus_add_comment({
+      chorus_request_approval({
         targetType: "idea",
         targetUuid: "<idea-uuid>",
-        content: "@[Owner Name](user:owner-uuid) I've reviewed the elaboration answers. Here's my understanding:\n\n- Key requirement 1: ...\n- Key requirement 2: ...\n\nDoes this match your intent?"
+        question: "Does this summary of the elaboration match your intent?",
+        details: "- Key requirement 1: ...\n- Key requirement 2: ...",
+        options: [
+          { id: "confirmed", label: "Yes, this is right" },
+          { id: "more_questions", label: "No, ask me more" }
+        ]
       })
       ```
+      - The request goes to your owner. When another person answered the round, name them: `addressees: [{ type: "user", uuid: "<user-uuid>" }]`.
+      - `details` holds 2,000 characters. Put a longer summary in a comment on the idea, without an @mention, and say in `details` that the full summary is in that comment.
 
-   c. **Wait for confirmation.**
-      - **Interactive mode:** also show the summary in chat and ask "Does this match your intent?"; a chat reply counts, as does a reply comment.
-      - **Gateway mode:** END THE TURN after posting the comment. Do not poll; the gateway wakes you when the owner replies.
+   b. **End the turn.** The request waits in the person's Pending list, and their answer wakes you. Do not also @mention them about it.
 
-   d. **Based on the response — this is the loop decision point:**
-      - **Confirmed, nothing left to discuss** — Treat this as the human confirmation required to resolve; proceed to Step 6 and call `chorus_pm_validate_elaboration`.
-      - **Human raises a new concern / correction / question** — Do **NOT** resolve. Loop back: open a **new round** with `chorus_pm_start_elaboration` capturing the new questions, collect answers (Steps 2–5 again), and re-confirm. Repeat until the human has no remaining concerns.
-      - **The answers themselves derived new questions or a contradiction** — Same as above: loop back to `chorus_pm_start_elaboration` for another round before resolving.
-      - **Unclear** — Ask clarifying questions (in chat when interactive, otherwise via another @mention comment and end the turn), then continue the loop.
+   c. **Confirm the answer** before you act on it: read the request with `chorus_get_approval_requests` and check that it is `answered` with that answer.
+
+   d. **Based on the answer — this is the loop decision point:**
+      - **`confirmed`** — Treat this as the human confirmation required to resolve; proceed to Step 6 and call `chorus_pm_validate_elaboration`.
+      - **`more_questions`** — Do **NOT** resolve. Loop back: open a **new round** with `chorus_pm_start_elaboration`. Take its questions from the answerer's note; when there is no note, ask which part of the summary is wrong. Collect answers (Steps 2–5 again) and raise a new request. Repeat until the answer is `confirmed`.
+      - **The person replies in a comment, or in the session, without pressing an answer** — Act on what they said in the same way: a clear yes is `confirmed`, a concern or a correction is `more_questions`. A comment counts only when that person wrote it. Then withdraw the open request with `chorus_withdraw_approval_request`.
+      - **A server without `chorus_request_approval`** — Post the summary in a comment on the idea that @mentions the answerer and ends with "Does this match your intent?", then end the turn. Their reply decides in the same way.
 
 6. **Resolve the elaboration (the single commit gate — only when the loop is done):**
 
@@ -435,7 +463,7 @@ chorus_pm_skip_elaboration({
 
    > **Precondition:** resolve requires the Idea to have at least one round and **every** round to be fully answered (none left in `pending_answers`). If a round still has open questions, answer it (or it'll be rejected).
 
-   > **⚠️ Human confirmation required.** Outside YOLO automation you MUST obtain explicit human confirmation before resolving. The "Confirmed" reply in step 5d above counts as that confirmation. Never resolve on your own judgment alone.
+   > **⚠️ Human confirmation required.** Outside YOLO automation you MUST obtain explicit human confirmation before resolving. The `confirmed` answer in step 5d above counts as that confirmation. Never resolve on your own judgment alone.
 
    > **Permission (N1): `chorus_pm_validate_elaboration` requires `idea:admin`.** The `pm_agent` preset only grants `idea:write`, so a PM-preset agent **cannot** resolve — it must hand off to an `admin_agent`-preset agent (or an admin-preset API key) to perform the resolve. If your key lacks `idea:admin`, surface this to the human (in chat, or via an @mention comment) and request the handoff instead of failing silently.
 
@@ -488,7 +516,7 @@ When a theme is created via the conversational "help me break this into child id
 - Elaboration improves Proposal quality — don't skip it unless the requirements are trivially clear, and never without the human's explicit permission
 - Every structured question goes through a Chorus elaboration round: list it in chat when the human is there, otherwise @mention the owner and end the turn — never poll
 - Record decisions made in conversation as elaboration rounds for auditability
-- Always @mention the owner to confirm understanding before resolving
+- Always confirm your understanding with an approval request before resolving
 
 ---
 
