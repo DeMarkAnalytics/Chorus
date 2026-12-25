@@ -15,6 +15,7 @@ import {
   DESIGN_PLUGIN_DISABLED,
   resolveProjectDesignUpdate,
 } from "@/services/design-plugins/project-design.service";
+import { resolveProjectFeatureBranchUpdate } from "@/services/idea-feature-branch.service";
 import logger from "@/lib/logger";
 import { areIds, INVALID_ARGS, isDirectoryDraft, isIdList } from "@/lib/action-args";
 import {
@@ -58,6 +59,7 @@ export async function updateProjectAction(
     doneVisibleDays?: number;
     requireDesign?: boolean;
     designerAgentUuid?: string | null;
+    featureBranchPerIdea?: boolean;
     agentCwds: ProjectAgentCwdMutations;
   },
 ): Promise<
@@ -92,6 +94,7 @@ export async function updateProjectAction(
       description: data.description,
       doneVisibleDays: data.doneVisibleDays,
       design,
+      ...resolveProjectFeatureBranchUpdate(auth, data),
       agentCwds: data.agentCwds,
       companyUuid: auth.companyUuid,
       userUuid: auth.actorUuid,

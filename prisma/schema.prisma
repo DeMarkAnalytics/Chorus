@@ -300,6 +300,7 @@ model Project {
   sortOrder   Int?
   requireDesign     Boolean @default(false) // Proposals for UI ideas need a captured design or a waiver
   designerAgentUuid String? // Agent that gets this project's design tasks
+  featureBranchPerIdea Boolean @default(false) // Default for ideas without their own choice
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -385,6 +386,10 @@ model Idea {
   repositories      IdeaRepository[]
   includesUi          Boolean? // null = not set
   includesUiSetByType String? // user | agent; an agent cannot change a person's choice
+  // Read these three through getIdeaFeatureBranch, never directly.
+  useFeatureBranch          Boolean? // Own choice; null = use the default
+  useFeatureBranchSetByType String? // user | agent; an agent cannot change a person's choice
+  featureBranchAtStart      Boolean? // Fixed when work started; null = not started
   isContainer       Boolean   @default(false) // Container idea: groups derived children; may elaborate but MUST NOT create a proposal. Orthogonal to parentUuid.
   createdByUuid     String // User UUID
   createdAt         DateTime  @default(now())

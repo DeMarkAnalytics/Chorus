@@ -31,6 +31,15 @@ import {
   loadIdeaTaskContexts,
   type IdeaTaskContext,
 } from "@/services/idea-task-context.service";
+import {
+  assertFeatureBranchEditable,
+  featureBranchChoiceData,
+  fixIdeasWithStartedWork,
+  getIdeaFeatureBranch,
+  inputUuidsOf,
+  type IdeaFeatureBranch,
+} from "@/services/idea-feature-branch.service";
+import { lockResearchProject } from "@/services/research-eligibility.service";
 
 // ===== Derived Status =====
 
@@ -64,7 +73,8 @@ export interface IdeaCreateParams {
   // children but MUST NOT create a proposal. Orthogonal to parentUuid.
   isContainer?: boolean;
   includesUi?: boolean | null;
-  createdByType?: string; // "user" | "agent"; recorded as who set includesUi
+  useFeatureBranch?: boolean | null;
+  createdByType?: string; // "user" | "agent"; recorded as who set includesUi and useFeatureBranch
 }
 
 // Lightweight lineage references emitted on single-idea reads.
@@ -152,6 +162,8 @@ export interface IdeaResponse {
   // Whether the idea includes UI work; null = not set. An agent cannot change a person's choice.
   includesUi: boolean | null;
   includesUiSetByType: string | null;
+  // Emitted by getIdea only.
+  featureBranch?: IdeaFeatureBranch | null;
   // Lineage (single-parent forest, weak read-only relation). parentUuid is the
   // stored edge; parent/children/descendantUuids are emitted by getIdea only.
   parentUuid?: string | null;
@@ -527,6 +539,7 @@ export async function getIdea(
 
   if (!idea) return null;
   const response = await formatIdeaResponse(idea, viewer);
+  response.featureBranch = await getIdeaFeatureBranch(companyUuid, uuid);
 
   // Lineage: stored edge + resolved parent + direct children (with derived
   // status) + this idea's transitive descendant set (for the set-parent picker).
@@ -631,6 +644,7 @@ export async function createIdea(params: IdeaCreateParams): Promise<IdeaResponse
       parentUuid: params.parentUuid ?? undefined,
       isContainer: params.isContainer ?? undefined,
       ...(params.includesUi != null && uiMarkData(params.includesUi, params.createdByType)),
+      ...(params.useFeatureBranch != null && featureBranchChoiceData(params.useFeatureBranch, params.createdByType)),
     },
     select: {
       uuid: true,
@@ -673,7 +687,10 @@ export interface LoadedIdea {
 export async function updateIdea(
   uuid: string,
   companyUuid: string,
-  { includesUi, ...data }: { title?: string; content?: string | null; status?: string; isContainer?: boolean; includesUi?: boolean | null },
+  { includesUi, useFeatureBranch, ...data }: {
+    title?: string; content?: string | null; status?: string; isContainer?: boolean;
+    includesUi?: boolean | null; useFeatureBranch?: boolean | null;
+  },
   // Without `auth`, a folder in a new mention is ignored and a pinned assignee is returned as a plain agent.
   actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext },
   loaded?: LoadedIdea,
@@ -690,6 +707,23 @@ export async function updateIdea(
   if (mark) assertUiMarkEditable(mark, includesUi, actorContext?.actorType);
   const markChanged = mark !== null && mark.includesUi !== includesUi;
 
+  const byPerson = actorContext?.actorType === "user";
+  /** Checks the choice against the idea as it is stored now, and as this call leaves its theme flag. */
+  const readBranchChoice = async () => {
+    const stored = await prisma.idea.findFirst({
+      where: { uuid, companyUuid },
+      select: { useFeatureBranch: true, useFeatureBranchSetByType: true, featureBranchAtStart: true, isContainer: true },
+    });
+    if (!stored) return null;
+    const idea = { ...stored, isContainer: data.isContainer ?? stored.isContainer };
+    assertFeatureBranchEditable(idea, useFeatureBranch, actorContext?.actorType);
+    return idea;
+  };
+  const branch = useFeatureBranch === undefined ? null : await readBranchChoice();
+  // A person who confirms an agent's choice takes it over, until work has started.
+  const writesBranch = branch !== null && (branch.useFeatureBranch !== useFeatureBranch
+    || (byPerson && (branch.isContainer || branch.featureBranchAtStart === null)));
+
   const update = {
     where: {
       uuid,
@@ -697,12 +731,21 @@ export async function updateIdea(
       ...(markChanged && actorContext?.actorType !== "user" && {
         OR: [{ includesUiSetByType: null }, { includesUiSetByType: { not: "user" } }],
       }),
+      // The same for the feature branch choice: a person or a start may have come first.
+      ...(writesBranch && { AND: [
+        ...(byPerson ? [] : [{ OR: [{ useFeatureBranchSetByType: null }, { useFeatureBranchSetByType: { not: "user" } }] }]),
+        ...(data.isContainer ? [] : [{ OR: [
+          { featureBranchAtStart: null },
+          ...(data.isContainer === undefined ? [{ isContainer: true }] : []),
+        ] }]),
+      ] }),
     },
     data: {
       ...data,
       // A person confirming an agent's mark takes it over; an agent repeating a person's mark does not.
       ...(includesUi !== undefined && (markChanged || actorContext?.actorType === "user")
         && uiMarkData(includesUi, actorContext?.actorType)),
+      ...(writesBranch && featureBranchChoiceData(useFeatureBranch!, actorContext?.actorType)),
     },
     include: {
       project: { select: { uuid: true, name: true } },
@@ -718,8 +761,12 @@ export async function updateIdea(
     // Mentions are compared with the text that this save replaces.
     oldContent = stored.content;
     return tx.idea.update(update);
-  }) : prisma.idea.update(update)).catch((error: unknown) => {
-    if (markChanged && isPrismaNotFound(error)) throw uiMarkLocked();
+  }) : prisma.idea.update(update)).catch(async (error: unknown) => {
+    if (!isPrismaNotFound(error)) throw error;
+    // Read again to refuse with the reason that applies now.
+    const changed = writesBranch && await readBranchChoice();
+    if (markChanged && !byPerson) throw uiMarkLocked();
+    if (changed) throw new ApiError("CONFLICT", "Idea changed during update. Refresh and try again.", 409);
     throw error;
   });
 
@@ -1279,7 +1326,10 @@ export async function moveIdea(
   // Transaction: cascade-update the moved Idea subtree + their linked Proposals
   // + those Proposals' Documents/Tasks + the Activity stream that targets any of
   // those rows. Counts are returned so REST/MCP/UI can render a summary.
+  let publishFixedIdeas = () => {};
   const moved = await prisma.$transaction(async (tx) => {
+    // Before every other lock, as a starting task takes it: a start in the target waits, or its result is seen below.
+    await lockResearchProject(tx, companyUuid, targetProjectUuid);
     // Resolve the proposal set for EVERY moved idea via JSON inputUuids match.
     // inputUuids is a Json column, so the only indexable operator is
     // `array_contains` (single-value containment); we OR one clause per moved
@@ -1302,12 +1352,14 @@ export async function moveIdea(
     // Approval and revocation also lock the proposal first. Wait for either to
     // finish before taking the snapshot of the rows that follow the proposal.
     const lockedProposals = proposals.length > 0
-      ? await tx.$queryRaw<{ uuid: string }[]>`SELECT "uuid" FROM "Proposal"
+      ? await tx.$queryRaw<{ uuid: string; inputUuids: unknown }[]>`SELECT "uuid", "inputUuids" FROM "Proposal"
           WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ${fromProjectUuid}
             AND "uuid" = ANY(${proposals.map((p) => p.uuid)}::text[])
           ORDER BY "uuid" FOR UPDATE`
       : [];
     const proposalUuids = lockedProposals.map((p) => p.uuid);
+    // An input that is in the target already can get its first started task from this move.
+    const affectedIdeaUuids = [...new Set([...movedIdeaUuids, ...lockedProposals.flatMap(inputUuidsOf)])];
 
     // Resolve Document UUIDs via proposalUuid (D2) — skipped when no proposals
     // are linked. Tasks = proposal tasks ∪ Quick Tasks linked to a moved Idea,
@@ -1343,8 +1395,8 @@ export async function moveIdea(
     // their parentUuid because their parents ARE in the moved set.
     // The lock keeps the ideas in place, so the count below is right when two moves overlap.
     await tx.$queryRaw`SELECT "uuid" FROM "Idea"
-      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ${fromProjectUuid}
-        AND "uuid" = ANY(${movedIdeaUuids}::text[])
+      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
+        AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
     const ideaUpdate = await tx.idea.updateMany({
       where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: movedIdeaUuids } },
@@ -1423,6 +1475,8 @@ export async function moveIdea(
       data: { projectUuid: targetProjectUuid },
     });
 
+    publishFixedIdeas = await fixIdeasWithStartedWork(tx, { companyUuid, projectUuid: targetProjectUuid }, affectedIdeaUuids);
+
     return {
       ideas: ideaCount,
       proposals: proposalCount,
@@ -1453,6 +1507,7 @@ export async function moveIdea(
   // Emit changes for both projects (the source loses the idea; the target gains it).
   eventBus.emitChange({ companyUuid, projectUuid: fromProjectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
   eventBus.emitChange({ companyUuid, projectUuid: targetProjectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
+  publishFixedIdeas();
 
   // Return updated idea + cascade counts.
   const updated = await prisma.idea.findFirst({

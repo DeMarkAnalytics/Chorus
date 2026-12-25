@@ -53,7 +53,7 @@ Each agent's **permission set** controls tool visibility. Chorus has 6 resources
 | `pm_agent` | All six reads plus `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` |
 | `admin_agent` | All 18 permissions |
 
-Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
+Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. An agent never has more design access than its owner. Actions on the other five resources are independent.
 
 Use `chorus_design_list_assets` with a file link UUID to list frames. It requires `design:read` and project viewer access. Linking a frame requires `design:write` and project editor access. Only callers with `design:admin` can store their own provider token.
 

@@ -7,7 +7,7 @@ import { NextRequest } from "next/server";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { isValidPermission, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { isValidPermission, computeAgentPermissions } from "@/lib/authz/permissions";
 import { deleteAgent, getAgent, updateAgent } from "@/services/agent.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
@@ -38,9 +38,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       name: agent.name,
       roles: agent.roles,
       permissions: agent.permissions,
-      effectivePermissions: Array.from(
-        computeEffectivePermissions(agent.roles, agent.permissions),
-      ),
+      effectivePermissions: Array.from(computeAgentPermissions(agent)),
       persona: agent.persona,
       systemPrompt: agent.systemPrompt,
       ownerUuid: agent.ownerUuid,
@@ -141,9 +139,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       name: updated.name,
       roles: updated.roles,
       permissions: updated.permissions,
-      effectivePermissions: Array.from(
-        computeEffectivePermissions(updated.roles, updated.permissions),
-      ),
+      effectivePermissions: Array.from(computeAgentPermissions(updated)),
       persona: updated.persona,
       systemPrompt: updated.systemPrompt,
       ownerUuid: updated.ownerUuid,

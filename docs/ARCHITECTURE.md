@@ -1318,7 +1318,7 @@ Developer agents always have `design:read`, including existing ones. Existing PM
 
 Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
-**Effective permission computation**: `computeEffectivePermissions(roles, customPermissions)` combines preset grants and stored permissions, then expands design inheritance. Developer always resolves `design:read`, while PM and Admin design defaults come only from stored grants (see `src/lib/authz/permissions.ts`). Both REST gating (`requireAgentPermission`) and MCP tool visibility (`permission-map.ts` + `registerPermissionedTool`) consult this effective set.
+**Effective permission computation**: `computeEffectivePermissions(roles, customPermissions)` combines preset grants and stored permissions, then expands design inheritance. Developer always resolves `design:read`, while PM and Admin design defaults come only from stored grants (see `src/lib/authz/permissions.ts`). Both REST gating (`requireAgentPermission`) and MCP tool visibility (`permission-map.ts` + `registerPermissionedTool`) consult this effective set. `computeAgentPermissions` then limits an agent's design access to what its owner has (see [PERMISSIONS.md](./PERMISSIONS.md)).
 
 Human design checks use the current `UserAuthContext`. Other human access checks remain unchanged.
 

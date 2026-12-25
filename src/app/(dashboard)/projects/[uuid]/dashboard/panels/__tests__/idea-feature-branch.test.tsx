@@ -1,0 +1,204 @@
+// @vitest-environment jsdom
+//
+// The "Feature branch" card on the dashboard idea panel: shown at once, put back on a failure, and fixed when work
+// starts in the meantime. Child views are stubbed; the card is real.
+
+import React from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../../../../../../../messages/en.json";
+
+const mocks = vi.hoisted(() => ({ getIdea: vi.fn(), updateIdea: vi.fn(), events: new Map<string, Set<() => void>>(), toast: { success: vi.fn(), error: vi.fn() } }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: mocks.toast }));
+vi.mock("../actions", () => ({
+  getIdeaAction: (...args: unknown[]) => mocks.getIdea(...args),
+  getProposalsForIdeaAction: async () => ({ success: true, data: [] }),
+  getTasksForProposalAction: async () => ({ success: true, data: [] }),
+  getTasksForIdeaAction: async () => ({ success: true, data: [] }),
+  getTaskAction: async () => ({ success: false }),
+}));
+vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/actions", () => ({
+  updateIdeaAction: (...args: unknown[]) => mocks.updateIdea(...args),
+  deleteIdeaAction: vi.fn(),
+}));
+vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions", () => ({
+  getElaborationAction: async () => ({ success: false }),
+  verifyElaborationAction: vi.fn(),
+}));
+vi.mock("@/contexts/realtime-context", () => ({
+  useRealtimeEntityTypeEvent: (type: string, callback: () => void) => {
+    React.useEffect(() => {
+      const callbacks = mocks.events.get(type) ?? new Set();
+      mocks.events.set(type, callbacks.add(callback));
+      return () => { callbacks.delete(callback); };
+    }, [type, callback]);
+  },
+  useRealtimeEntityEvent: () => {},
+}));
+vi.mock("../elaboration-view", () => ({ ElaborationView: () => <div /> }));
+vi.mock("../proposal-view", () => ({ ProposalView: () => <div /> }));
+vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <div data-testid="timeline" /> }));
+vi.mock("../reports-list", () => ({ ReportsList: () => <div /> }));
+vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
+vi.mock("../task-list-view", () => ({ TaskListView: () => <div /> }));
+vi.mock("../activity-comments-view", () => ({ ActivityCommentsView: () => <div /> }));
+vi.mock("../document-panel", () => ({ DocumentPanel: () => <div /> }));
+vi.mock("../move-idea-dialog", () => ({ MoveIdeaDialog: () => <div /> }));
+vi.mock("../set-parent-dialog", () => ({ SetParentDialog: () => <div /> }));
+vi.mock("../new-idea-dialog", () => ({ NewIdeaDialog: () => <div /> }));
+vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel", () => ({ TaskDetailPanel: () => <div /> }));
+vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({ AssignIdeaModal: () => <div /> }));
+
+(window as unknown as { matchMedia: unknown }).matchMedia = (query: string) => ({
+  matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), onchange: null, dispatchEvent: vi.fn(),
+});
+
+import { ProjectAccessProvider } from "@/contexts/project-access-context";
+import type { IdeaFeatureBranch } from "@/services/idea-feature-branch.service";
+import { IdeaDetailPanel } from "../idea-detail-panel";
+
+const IDEA = "00000000-0000-4000-8000-000000000111";
+const PROJECT = "00000000-0000-4000-8000-0000000000aa";
+const text = en.ideaTracker.featureBranch;
+
+const DEFAULT_OFF: IdeaFeatureBranch = { enabled: false, childDefault: null, source: "project", theme: null, choice: null, setByType: null, fixed: false };
+const AGENTS_ON: IdeaFeatureBranch = { ...DEFAULT_OFF, enabled: true, source: "idea", choice: true, setByType: "agent" };
+const FIXED_ON: IdeaFeatureBranch = { ...DEFAULT_OFF, enabled: true, source: "started", fixed: true };
+
+const ideaResponse = (featureBranch: IdeaFeatureBranch, over: Record<string, unknown> = {}) => ({
+  success: true as const,
+  requireDesign: false,
+  data: {
+    uuid: IDEA, title: "Export wizard", content: "body", status: "open", elaborationStatus: null, derivedStatus: "todo", badgeHint: null,
+    assignee: null, createdAt: "2026-06-20T00:00:00.000Z", parent: null, parentUuid: null, children: [], descendantUuids: [],
+    isContainer: false, includesUi: null, includesUiSetByType: null, featureBranch, ...over,
+  },
+});
+const renderPanel = (accessLevel: "viewer" | "editor" = "editor") => render(
+  <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <ProjectAccessProvider accessLevel={accessLevel}>
+      <IdeaDetailPanel ideaUuid={IDEA} projectUuid={PROJECT} currentUserUuid="user-1" onClose={vi.fn()} />
+    </ProjectAccessProvider>
+  </NextIntlClientProvider>,
+);
+const card = async () => within(await screen.findByTestId("feature-branch-card"));
+type Card = Awaited<ReturnType<typeof card>>;
+const selected = (inCard: Card) => inCard.getAllByRole("radio").filter((item) => item.getAttribute("aria-checked") === "true").map((item) => item.textContent);
+const press = (inCard: Card, name: string) => fireEvent.click(inCard.getByRole("radio", { name }));
+const emit = (type: string) => act(async () => { for (const callback of mocks.events.get(type) ?? []) callback(); });
+const expectFixed = async (inCard: Card, state: string) => {
+  expect(await inCard.findByText(text.fixed)).toBeTruthy();
+  expect(inCard.getByText(state).getAttribute("data-slot")).toBe("badge");
+  expect(inCard.queryByRole("radio")).toBeNull();
+};
+
+beforeEach(() => {
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  Element.prototype.scrollIntoView = () => {};
+  vi.clearAllMocks();
+  mocks.events.clear();
+  mocks.getIdea.mockReset().mockResolvedValue(ideaResponse(DEFAULT_OFF));
+  mocks.updateIdea.mockReset().mockResolvedValue({ success: true });
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ success: true, data: {} }) })));
+});
+
+describe("dashboard IdeaDetailPanel: feature branch", () => {
+  it.each([false, true])("shows the card on an idea and on a theme (theme: %s)", async (isContainer) => {
+    mocks.getIdea.mockResolvedValue(ideaResponse({ ...DEFAULT_OFF, childDefault: isContainer ? true : null }, { isContainer }));
+    renderPanel();
+    const inCard = await card();
+    expect(inCard.getByText(isContainer ? "On, from the project" : "Off, from the project")).toBeTruthy();
+    expect(inCard.getByText(en.featureBranch.notFollowedYet)).toBeTruthy();
+  });
+
+  it("shows a change at once, saves only the choice, then shows what was stored", async () => {
+    const save = Promise.withResolvers<{ success: boolean }>();
+    mocks.updateIdea.mockReturnValue(save.promise);
+    renderPanel();
+    const inCard = await card();
+    press(inCard, text.on);
+    expect(selected(inCard)).toEqual([text.on]);
+    expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, useFeatureBranch: true });
+    mocks.getIdea.mockResolvedValue(ideaResponse({ ...AGENTS_ON, setByType: "user" }));
+    await act(async () => save.resolve({ success: true }));
+    expect(selected(inCard)).toEqual([text.on]);
+    expect(inCard.getByText(text.setBy.person)).toBeTruthy();
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("sends Default as null", async () => {
+    mocks.getIdea.mockResolvedValue(ideaResponse(AGENTS_ON));
+    renderPanel();
+    press(await card(), text.default);
+    await waitFor(() => expect(mocks.updateIdea).toHaveBeenCalledWith(expect.objectContaining({ useFeatureBranch: null })));
+  });
+
+  it.each([
+    ["is refused", () => Promise.resolve({ success: false, error: "Failed to update idea" })],
+    ["gets no answer", () => Promise.reject(new Error("offline"))],
+  ])("puts the choice back and says so when the save %s", async (_label, answer) => {
+    mocks.getIdea.mockResolvedValue(ideaResponse(AGENTS_ON));
+    mocks.updateIdea.mockImplementation(answer);
+    renderPanel();
+    const inCard = await card();
+    press(inCard, text.off);
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(en.ideas.updateFailed));
+    expect(selected(inCard)).toEqual([text.on]);
+    expect(inCard.getByText(text.setBy.agent)).toBeTruthy();
+    press(inCard, text.off);
+    expect(mocks.updateIdea).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["featureBranchFixed", "changedDuringSave"])("says that work has started and shows the fixed value (%s)", async (reason) => {
+    renderPanel();
+    const inCard = await card();
+    mocks.updateIdea.mockResolvedValue({ success: false, error: "conflict", reason });
+    mocks.getIdea.mockResolvedValue(ideaResponse(FIXED_ON));
+    press(inCard, text.off);
+    await expectFixed(inCard, text.on);
+    expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(text.startedMeanwhile);
+  });
+
+  it("does not blame a start when the idea changed in another way", async () => {
+    renderPanel();
+    const inCard = await card();
+    mocks.updateIdea.mockResolvedValue({ success: false, error: "conflict", reason: "changedDuringSave" });
+    press(inCard, text.on);
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(en.ideas.updateFailed));
+    expect(selected(inCard)).toEqual([text.default]);
+  });
+
+  it("shows the fixed value when the first task starts, without a reload", async () => {
+    renderPanel();
+    const inCard = await card();
+    expect(selected(inCard)).toEqual([text.default]);
+    mocks.getIdea.mockResolvedValue(ideaResponse(FIXED_ON));
+    await emit("idea");
+    await expectFixed(inCard, text.on);
+  });
+
+  it("keeps a fixed value that arrives while a save fails", async () => {
+    const save = Promise.withResolvers<never>();
+    mocks.updateIdea.mockReturnValue(save.promise);
+    renderPanel();
+    const inCard = await card();
+    press(inCard, text.off);
+    mocks.getIdea.mockResolvedValue(ideaResponse(FIXED_ON));
+    await emit("idea");
+    await expectFixed(inCard, text.on);
+    await act(async () => save.reject(new Error("offline")));
+    await expectFixed(inCard, text.on);
+  });
+
+  it("is read-only for a viewer", async () => {
+    mocks.getIdea.mockResolvedValue(ideaResponse(AGENTS_ON));
+    renderPanel("viewer");
+    const inCard = await card();
+    expect(inCard.queryByRole("radio")).toBeNull();
+    expect(inCard.getByText(text.setByReadOnly.agent)).toBeTruthy();
+  });
+});

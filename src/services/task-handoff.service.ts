@@ -21,6 +21,7 @@ import {
   assertAssigneeProjectAccess,
   formatTaskResponse,
   liveAssigneeOf,
+  lockIdeasOfTask,
   recordTaskExecution,
   resolveAssigneeFields,
   type LiveAssignee,
@@ -82,13 +83,15 @@ function requireReason(reason: unknown): string {
 const plainParts = (parts: Array<string | null>) => neutralizeMentions(parts.filter((part) => part !== null).join("\n\n"));
 
 /**
- * Takes the project lock, then the task row, in the order `updateTask` uses, and returns the task as it is now.
+ * Takes the project lock, then the task's ideas, then the task row, in the order `updateTask` uses, and returns the task as it is now.
  * Everything a caller read before this may be out of date.
  */
 async function lockInProgressTask(tx: ResearchDb, companyUuid: string, taskUuid: string, verb: string): Promise<LockedTask> {
   const anchor = await tx.task.findFirst({ where: { uuid: taskUuid, companyUuid }, select: { projectUuid: true } });
   if (!anchor) throw new ApiError("NOT_FOUND", "Task not found", 404);
   await lockResearchProject(tx, companyUuid, anchor.projectUuid);
+  const unlocked = await tx.task.findUnique({ where: { uuid: taskUuid } });
+  if (unlocked) await lockIdeasOfTask(tx, unlocked);
   await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
   const task = await tx.task.findUnique({ where: { uuid: taskUuid } });
   if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
@@ -214,7 +217,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
       throw new ApiError("SAME_ASSIGNEE", `${agent.name} already owns this task`, 409);
     }
     await assertAssigneeProjectAccess(companyUuid, { type: "agent", uuid: agentUuid }, current.projectUuid, tx);
-    await recordTaskExecution(tx, current, "assigned", { actorType: actor.type, actorUuid: actor.uuid });
+    const publishFixedIdeas = await recordTaskExecution(tx, current, "assigned", { actorType: actor.type, actorUuid: actor.uuid });
 
     const assignee = await resolveAssigneeFields(companyUuid, "agent", agentUuid, instanceUuid, tx);
     // The same assignment fields as `claimTaskInTx`. Clearing `assignmentActivityUuid` stops a delivery of the
@@ -290,7 +293,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
         ...(movedRequests > 0 ? { approvalRequestsMoved: movedRequests, approvalRequestUuids: requestUuids } : {}),
       },
     });
-    return { task, comment: { ...comment, uuid: stored.uuid }, publishers: [stored.publish, activity.publish] };
+    return { task, comment: { ...comment, uuid: stored.uuid }, publishers: [publishFixedIdeas, stored.publish, activity.publish] };
   });
 
   publishTaskChange(task, publishers);
@@ -313,7 +316,7 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
   const { task, publishers } = await prisma.$transaction(async (tx) => {
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "released with a reason");
     const previous = await liveAssigneeOf(current, tx);
-    await recordTaskExecution(tx, current, "open", { actorType: actor.type, actorUuid: actor.uuid });
+    const publishFixedIdeas = await recordTaskExecution(tx, current, "open", { actorType: actor.type, actorUuid: actor.uuid });
 
     // The same fields as `releaseTask` clears.
     const task = await tx.task.update({
@@ -365,7 +368,7 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
         ...(withdrawnRequests > 0 ? { approvalRequestsWithdrawn: withdrawnRequests, approvalRequestUuids: requestUuids } : {}),
       },
     });
-    return { task, publishers: [stored.publish, activity.publish] };
+    return { task, publishers: [publishFixedIdeas, stored.publish, activity.publish] };
   });
 
   publishTaskChange(task, publishers);

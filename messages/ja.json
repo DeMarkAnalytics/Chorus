@@ -828,6 +828,11 @@
       "pluginDisabledOnSave": "保存されませんでした。このワークスペースではデザインプラグインが有効ではなくなっています。",
       "designerNotEligible": "保存されませんでした。選択した Agent はデザイナーにできなくなっています。別の Agent を選んでください。"
     },
+    "branches": {
+      "title": "ブランチ",
+      "label": "着想ごとに 1 つのフィーチャーブランチ",
+      "description": "各着想の作業を専用のフィーチャーブランチで行い、PR はリポジトリごとに 1 つにします。これはこのプロジェクトの着想の既定値で、作業が始まるまではテーマや着想ごとに変更できます。"
+    },
     "agentCwds": {
       "title": "Agent の作業ディレクトリ",
       "description": "このプロジェクトの Agent ごとにホストとディレクトリを固定します。",
@@ -2275,6 +2280,27 @@
         "person": "人が設定しました。"
       }
     },
+    "featureBranch": {
+      "label": "フィーチャーブランチ",
+      "default": "既定",
+      "on": "オン",
+      "off": "オフ",
+      "description": "オンにすると、この着想の作業を 1 つのフィーチャーブランチで行い、PR はリポジトリごとに 1 つにします。",
+      "themeDescription": "このテーマの子の着想の既定値です。テーマ自体はブランチを持ちません。",
+      "fromProject": "{state}（プロジェクトの設定）",
+      "fromTheme": "{state}（テーマ「{title}」の設定）",
+      "setBy": {
+        "agent": "Agent が設定しました。変更できます。",
+        "person": "人が設定しました。Agent は変更できません。"
+      },
+      "setByReadOnly": {
+        "agent": "Agent が設定しました。",
+        "person": "人が設定しました。"
+      },
+      "fixed": "この着想の作業が始まった時点で確定しました。",
+      "startedMeanwhile": "この着想の作業が始まったため、フィーチャーブランチの選択は変更できなくなりました。",
+      "saving": "保存中..."
+    },
     "lineage": {
       "derivedCount": "{count} 件の派生",
       "title": "系統",
@@ -2440,6 +2466,9 @@
         "comments": "コメント"
       }
     }
+  },
+  "featureBranch": {
+    "notFollowedYet": "Agent はまだこの設定に従いません。今は選択内容を記録するだけです。"
   },
   "search": {
     "placeholder": "課題・着想・提案・文書を検索...",

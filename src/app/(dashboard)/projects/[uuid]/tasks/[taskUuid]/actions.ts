@@ -11,7 +11,7 @@ import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
 import { listIdeas } from "@/services/idea.service";
-import { normalizeAcceptanceCriteria, type AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
+import { ACCEPTANCE_CRITERIA_SHAPE_MESSAGE, areAcceptanceCriteriaItems, normalizeAcceptanceCriteria, type AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
 import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
@@ -529,6 +529,7 @@ export async function createTaskAction(input: CreateTaskInput) {
       ideaUuid,
       createdByUuid: auth.actorUuid,
     };
+    if (!areAcceptanceCriteriaItems(input.acceptanceCriteriaItems)) return { success: false, error: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE };
     // A person may create a task without criteria; criteria they did enter are saved with it.
     const acceptanceCriteriaItems = normalizeAcceptanceCriteria(input.acceptanceCriteriaItems);
     const task = acceptanceCriteriaItems.length > 0

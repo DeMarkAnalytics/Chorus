@@ -67,11 +67,11 @@ const marvin = { uuid: "agent-marvin", name: "Marvin" };
 const designOn = { requireDesign: true, designerAgent: marvin, designerCandidates: [marvin], designPluginEnabled: true };
 const designOff = { requireDesign: false, designerAgent: null, designerCandidates: [marvin], designPluginEnabled: true };
 
-function stubProject(visibility: "public" | "private", accessLevel: "viewer" | "editor" | "admin", design: unknown = designOff) {
+function stubProject(visibility: "public" | "private", accessLevel: "viewer" | "editor" | "admin", design: unknown = designOff, project: Record<string, unknown> = {}) {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => (
     String(url).endsWith("/design-settings")
       ? design ? new Response(JSON.stringify({ success: true, data: design })) : new Response(JSON.stringify({ success: false }), { status: 500 })
-      : new Response(JSON.stringify({ success: true, data: { uuid: "project-1", name: "Project One", visibility, accessLevel, doneVisibleDays: 30 } }))
+      : new Response(JSON.stringify({ success: true, data: { uuid: "project-1", name: "Project One", visibility, accessLevel, doneVisibleDays: 30, featureBranchPerIdea: false, ...project } }))
   )));
 }
 
@@ -189,6 +189,39 @@ describe("ProjectSettingsModal", () => {
     expect(screen.queryByTestId("settings-locked-hint")).toBeNull();
     release(new Response(JSON.stringify({ success: true, data: { visibility: "public", accessLevel: "editor", doneVisibleDays: 7 } })));
     await waitFor(() => expect(save.disabled).toBe(false));
+  });
+
+  describe("feature branch default", () => {
+    const toggle = () => screen.getByRole("switch", { name: "label" });
+    const save = () => screen.getByRole("button", { name: "projectSettings.saveChanges" });
+    const sent = () => updateProjectAction.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+
+    it.each([true, false])("loads the stored value %s and sends only a changed one", async (stored) => {
+      stubProject("public", "editor", designOff, { featureBranchPerIdea: stored });
+      renderModal();
+      await waitFor(() => expect(save()).toBeEnabled());
+      expect(toggle()).toHaveAttribute("aria-checked", String(stored));
+      fireEvent.click(save());
+      await waitFor(() => expect(updateProjectAction).toHaveBeenCalledTimes(1));
+      expect(sent()).not.toHaveProperty("featureBranchPerIdea");
+      cleanup();
+
+      renderModal();
+      await waitFor(() => expect(save()).toBeEnabled());
+      fireEvent.click(toggle());
+      expect(toggle()).toHaveAttribute("aria-checked", String(!stored));
+      fireEvent.click(save());
+      await waitFor(() => expect(updateProjectAction).toHaveBeenCalledTimes(2));
+      expect(sent()).toMatchObject({ featureBranchPerIdea: !stored });
+    });
+
+    it("is disabled for someone who can't manage the project", async () => {
+      stubProject("private", "editor", designOff, { featureBranchPerIdea: true });
+      renderModal();
+      await screen.findByTestId("settings-locked-hint");
+      expect(toggle()).toBeDisabled();
+      expect(toggle()).toHaveAttribute("aria-checked", "true");
+    });
   });
 
   describe("design settings", () => {

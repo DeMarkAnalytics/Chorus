@@ -1,7 +1,7 @@
 import type { AuthContext, AgentAuthContext } from "@/types/auth";
 import { prisma } from "@/lib/prisma";
 import { getUserAccountState } from "@/services/local-user.service";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { computeAgentPermissions } from "@/lib/authz/permissions";
 
 export type StreamCredential =
   | { kind: "session"; sessionVersion?: number; authType?: string; expiresAt?: number }
@@ -25,12 +25,12 @@ export async function validateStreamCredential(auth: AuthContext, credential: St
     if (!key || key.revokedAt || (key.expiresAt && key.expiresAt.getTime() <= Date.now()) ||
         key.agent.uuid !== auth.actorUuid || key.agent.companyUuid !== auth.companyUuid ||
         (key.agent.ownerUuid ?? undefined) !== auth.ownerUuid) return false;
-    const effective = computeEffectivePermissions(key.agent.roles, key.agent.permissions);
+    const owner = auth.ownerUuid ? await getUserAccountState(auth.companyUuid, auth.ownerUuid) : null;
+    const effective = computeAgentPermissions({ ...key.agent, owner });
     if ((auth as AgentAuthContext).permissions.some(permission => !effective.has(permission))) return false;
     // Expiry may be shortened after this connection was established.
     credential.expiresAt = key.expiresAt?.getTime();
     if (!auth.ownerUuid) return true;
-    const owner = await getUserAccountState(auth.companyUuid, auth.ownerUuid);
     return !!owner && owner.companyUuid === auth.companyUuid && !owner.deletedAt && owner.status === "active" &&
       (owner.authType !== "local" || (owner.company.localAuthEnabled && !owner.company.oidcEnabled));
   }

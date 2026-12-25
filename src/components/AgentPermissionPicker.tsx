@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { computeEffectivePermissions, limitDesignPermissions } from "@/lib/authz/permissions";
 import { ROLE_PRESETS, type PresetKey } from "@/lib/authz/presets";
 import {
   ACTIONS,
@@ -55,6 +56,8 @@ export interface AgentPermissionPickerChange {
 export interface AgentPermissionPickerProps {
   preset: PresetKey | "custom" | null;
   permissions: Permission[];
+  /** The owner's design permissions. The agent can't use more, so the rest shows unchecked and disabled, but stays stored. */
+  ownerDesignPermissions: readonly Permission[];
   onChange: (next: AgentPermissionPickerChange) => void;
   readOnly?: boolean;
 }
@@ -66,26 +69,23 @@ function perm(resource: Resource, action: Action): Permission {
 export function AgentPermissionPicker({
   preset,
   permissions,
+  ownerDesignPermissions,
   onChange,
   readOnly = false,
 }: AgentPermissionPickerProps) {
   const t = useTranslations();
 
   const selectedPreset: SelectedPreset = preset ?? "custom";
-  // When a role preset is active, the checked state reflects that preset's
-  // permission set so users see the effect of their choice. In custom mode
-  // the checked state is the raw `permissions` prop.
-  const checked =
-    selectedPreset === "custom"
-      ? new Set<Permission>(permissions)
-      : new Set<Permission>(ROLE_PRESETS[selectedPreset]);
+  // What is stored, with the design levels it includes. `checked` is the part the owner can pass on.
+  const granted = computeEffectivePermissions([], selectedPreset === "custom" ? permissions : ROLE_PRESETS[selectedPreset]);
+  const checked = limitDesignPermissions(granted, ownerDesignPermissions);
 
   function handlePresetChange(value: string) {
     if (value === "custom") {
       onChange({
         preset: "custom",
         roles: [],
-        permissions: Array.from(checked),
+        permissions: Array.from(granted),
       });
       return;
     }
@@ -98,9 +98,12 @@ export function AgentPermissionPicker({
     });
   }
 
-  function handleToggle(p: Permission, next: boolean) {
-    const nextSet = new Set(checked);
+  function handleToggle(resource: Resource, action: Action, next: boolean) {
+    const p = perm(resource, action);
+    const nextSet = new Set(granted);
     if (next) nextSet.add(p);
+    // A design level includes the ones below it, so removing it removes those above it too.
+    else if (resource === "design") ACTIONS.slice(ACTIONS.indexOf(action)).forEach((a) => nextSet.delete(perm(resource, a)));
     else nextSet.delete(p);
     onChange({
       preset: "custom",
@@ -191,7 +194,8 @@ export function AgentPermissionPicker({
               {ACTIONS.map((action) => {
                 const p = perm(resource, action);
                 const inputId = `perm-${resource}-${action}`;
-                const disabled = readOnly;
+                const disabled = readOnly ||
+                  (resource === "design" && !ownerDesignPermissions.includes(p));
                 return (
                   <div
                     key={action}
@@ -207,7 +211,7 @@ export function AgentPermissionPicker({
                       )} ${t(`agent.permissions.actions.${action}`)}`}
                       onCheckedChange={(v) => {
                         if (disabled) return;
-                        handleToggle(p, v === true);
+                        handleToggle(resource, action, v === true);
                       }}
                     />
                   </div>

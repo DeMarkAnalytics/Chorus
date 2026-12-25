@@ -1266,7 +1266,7 @@ Agent 的授权是一个 **18 位权限矩阵** —— 6 类资源 × 3 种动�
 
 只有 `design` 权限会包含更低级别：`design:admin` 包含 `design:write`，`design:write` 包含 `design:read`。Developer 始终拥有 `design:read`，已有的 Agent 也不例外。PM 和 Admin 的 `design` 权限在分配预设时写入，已有的 PM 和 Admin Agent 需要重新分配预设或单独授予。
 
-**有效权限计算**：`computeEffectivePermissions(roles, customPermissions)` 返回所有预设展开和 Agent 身上自定义权限位的**并集**（见 `src/lib/authz/permissions.ts`）。REST 门禁（`requireAgentPermission`）和 MCP 工具可见性（`permission-map.ts` + `registerPermissionedTool`）都是基于这个有效集合。
+**有效权限计算**：`computeEffectivePermissions(roles, customPermissions)` 返回所有预设展开和 Agent 身上自定义权限位的**并集**（见 `src/lib/authz/permissions.ts`）。REST 门禁（`requireAgentPermission`）和 MCP 工具可见性（`permission-map.ts` + `registerPermissionedTool`）都是基于这个有效集合。`computeAgentPermissions` 再把 Agent 的 `design` 权限限制在其所有者拥有的范围内（见 [PERMISSIONS.md](./PERMISSIONS.md)）。
 
 **人类用户**不走 Agent 权限矩阵 —— REST 路由通过标准的 UserAuthContext 处理。SuperAdmin 绕过所有权限检查。
 
