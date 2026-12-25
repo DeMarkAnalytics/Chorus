@@ -12,6 +12,8 @@ import {
   Send,
   RefreshCw,
   AtSign,
+  ArrowRightLeft,
+  Undo2,
   Flag,
   Lightbulb,
   Search,
@@ -95,6 +97,10 @@ function getTypeIcon(action: string) {
       return { Icon: Send, color: "text-blue-500" };
     case "task_status_changed":
       return { Icon: RefreshCw, color: "text-blue-500" };
+    case "task_handed_off":
+      return { Icon: ArrowRightLeft, color: "text-primary" };
+    case "task_released":
+      return { Icon: Undo2, color: "text-muted-foreground" };
     case "report_created":
       return { Icon: Flag, color: "text-emerald-600" };
     case "pending_digest":

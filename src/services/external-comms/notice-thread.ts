@@ -15,9 +15,12 @@ export async function recordNotice(
   if (!unrecorded.length) return false;
   await tx.externalUserNotice.update({ where: { uuid }, data: { channel, ts, nextAttemptAt: null } });
 
-  const request = kind === "approval_request" && await tx.approvalRequest.findFirst({
-    where: { companyUuid, uuid: refKey }, select: { createdByUuid: true, targetType: true, targetUuid: true },
-  });
+  // Locked, so a hand-off of the task that gives the request to another agent is either read here or finds this route.
+  const [request] = kind === "approval_request"
+    ? await tx.$queryRaw<{ createdByUuid: string; targetType: string; targetUuid: string }[]>`
+      SELECT "createdByUuid", "targetType", "targetUuid" FROM "ApprovalRequest"
+      WHERE "companyUuid" = ${companyUuid} AND "uuid" = ${refKey} FOR SHARE`
+    : [];
   if (request) {
     // Routes replies to the asking agent.
     await tx.externalPost.createMany({
@@ -34,4 +37,29 @@ export async function recordNotice(
   // A reply handled before this could have made the thread an agent's comment thread.
   await retireThread(tx, { provider, companyUuid, channel, thread: ts });
   return true;
+}
+
+/**
+ * Routes replies in the sent notices of these approval requests to the agent that has the requests now.
+ * For a hand-off of the task: call it in the same transaction, after the requests are updated.
+ */
+export async function moveNoticeRoutes(
+  tx: ExtendedTransactionClient,
+  { companyUuid, requestUuids, fromAgentUuid, toAgentUuid }: {
+    companyUuid: string; requestUuids: string[]; fromAgentUuid: string; toAgentUuid: string;
+  },
+): Promise<void> {
+  if (requestUuids.length === 0) return;
+  const sent = await tx.externalUserNotice.findMany({
+    where: { companyUuid, kind: "approval_request", refKey: { in: requestUuids }, channel: { not: null }, ts: { not: null } },
+    select: { provider: true, channel: true, ts: true },
+  });
+  if (sent.length === 0) return;
+  await tx.externalPost.updateMany({
+    where: {
+      companyUuid, agentUuid: fromAgentUuid,
+      OR: sent.map(({ provider, channel, ts }) => ({ provider, channel: channel!, ts: ts! })),
+    },
+    data: { agentUuid: toAgentUuid },
+  });
 }

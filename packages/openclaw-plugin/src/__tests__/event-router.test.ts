@@ -117,6 +117,8 @@ describe("ChorusEventRouter.dispatch", () => {
     ["task_reopened", "task", "reopened"],
     ["elaboration_requested", "idea", "Elaboration requested"],
     ["elaboration_answered", "idea", "Elaboration answers submitted"],
+    // The confirmation before resolving is an approval request (the idea skill's step), not an @mention.
+    ["elaboration_answered", "idea", '"Review answers and confirm with the owner" in the idea skill (an approval request, chorus_request_approval)'],
     // Stage-advance wakes (sync-openclaw-plugin-wake-events): mirror the daemon's
     // cli/prompts.mjs contracts. The needle is the distinctive instruction of each.
     ["elaboration_verified", "idea", "WRITE THE PROPOSAL"],
@@ -133,6 +135,27 @@ describe("ChorusEventRouter.dispatch", () => {
     expect(wake).toHaveBeenCalledOnce();
     expect(wake.mock.calls[0][0]).toContain(needle);
     expect(wake.mock.calls[0][1]).toBe(`chorus:${action}:task-1`);
+  });
+
+  it("elaboration_answered: the wake resolves only after the confirmation, with tools the server has", async () => {
+    const { router } = build({
+      chorus_get_notifications: {
+        notifications: [makeNotification({ action: "elaboration_answered", entityType: "idea", uuid: "n1" })],
+      },
+    });
+    router.dispatch({ type: "new_notification", notificationUuid: "n1" } as SseNotificationEvent);
+    await flush();
+    const prompt = wake.mock.calls[0][0] as string;
+    // One mention of the resolve tool, and it comes after the confirmation step.
+    expect(prompt.split("chorus_pm_validate_elaboration")).toHaveLength(2);
+    expect(prompt.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(prompt.indexOf("chorus_request_approval"));
+    expect(prompt).toContain("call chorus_pm_validate_elaboration only after that step gives you the confirmation");
+    expect(prompt).toContain("open another round with chorus_pm_start_elaboration");
+    // The general mention guidance follows in the same wake; the confirmation itself is not an @mention.
+    expect(prompt).toContain("For this confirmation the request takes the place of an @mention.");
+    // The old text named a tool and arguments the server does not have.
+    expect(prompt).not.toContain("chorus_validate_elaboration");
+    expect(prompt).not.toContain("followUpQuestions");
   });
 
   it.each(["proposal", "task", "idea"])("direct %s review mention loads the matching protocol without depending on the excerpt", async (entityType) => {

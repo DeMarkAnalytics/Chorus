@@ -57,6 +57,7 @@ Elaboration resolved --> Create Proposal --> Add drafts --> Validate --> Submit 
 |------|---------|
 | `chorus_create_tasks` | Batch create tasks (supports intra-batch dependencies via draftUuid) |
 | `chorus_pm_assign_task` | Assign a task to a Developer Agent |
+| `chorus_pm_handoff_task` | Move an in-progress task to another agent, with a reason (see the orchestrate skill) |
 | `chorus_pm_create_document` | Create standalone document |
 | `chorus_pm_update_document` | Update document content (increments version) |
 | `chorus_update_task` (with `addDependsOn` / `removeDependsOn`) | Add or remove dependencies on existing tasks (with cycle detection) |

@@ -651,12 +651,14 @@
     "sch00272": {
       "name": "Modal - Create Schedule — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch00441": {
       "name": "Modal - Edit Schedule — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch00580": {
       "name": "Drawer - Schedule Run History — Light",
@@ -676,12 +678,14 @@
     "sch00863": {
       "name": "Modal - Create Schedule — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrDark000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch01032": {
       "name": "Modal - Edit Schedule — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrDark000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch01171": {
       "name": "Drawer - Schedule Run History — Dark",
@@ -703,7 +707,7 @@
       "name": "Pixel Workspace Iso Scene — 20 agents, all five states",
       "area": "pixel-view",
       "action": "archive",
-      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the iso scene from before #103; isowsLI00 and isowsDI00 replace it."
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the iso scene from before #103. isowsLI00 and isowsDI00 replaced it, and pvfsLN00 and pvfsDN00 replaced those (Chorus#173)."
     },
     "pxa101": {
       "name": "Dialog - Pixel Workspace Agent Details — Light",
@@ -943,7 +947,7 @@
       "name": "Iso art direction — sample zone",
       "area": "pixel-view",
       "action": "archive",
-      "reason": "A style mock made for the 2026-12-17 art-direction approval, not a screen. Its own text says it stays preview-only; the shipped scene is isowsLI00 and isowsDI00."
+      "reason": "A style mock made for the 2026-12-17 art-direction approval, not a screen. Its own text says it stays preview-only; the shipped scene is drawn in pvfsLN00 and pvfsDN00."
     },
     "intgnote01": {
       "name": "NOTE Settings → Integrations (task 0418d670)",
@@ -1119,7 +1123,8 @@
     "isowsLI00": {
       "name": "Dialog - Pixel Workspace Iso (shipped) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by pvfsLN00 and pvfsDN00, as the file's own note pvfsnote01 says: the fixed 896 px window no longer exists (Chorus#173)."
     },
     "isowsLF00": {
       "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Light",
@@ -1144,7 +1149,8 @@
     "isowsDI00": {
       "name": "Dialog - Pixel Workspace Iso (shipped) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by pvfsLN00 and pvfsDN00, as the file's own note pvfsnote01 says: the fixed 896 px window no longer exists (Chorus#173)."
     },
     "isowsDF00": {
       "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Dark",
@@ -1299,6 +1305,41 @@
     "atiD0000": {
       "name": "Dialog — Assign Task, working directory of the task's idea (states) — Dark",
       "area": "tasks",
+      "action": "move"
+    },
+    "hndnote01": {
+      "name": "NOTE Hand-off and release of an in-progress task — dialog, activity rows, notification rows (Chorus#205)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hndL000": {
+      "name": "Dialog — Hand off task (states) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hndD000": {
+      "name": "Dialog — Hand off task (states) — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnaL000": {
+      "name": "Task Detail Panel — Activity rows for hand-off and release — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnaD000": {
+      "name": "Task Detail Panel — Activity rows for hand-off and release — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnnL000": {
+      "name": "Notification rows — Task handed off, Task released — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "hnnD000": {
+      "name": "Notification rows — Task handed off, Task released — Dark",
+      "area": "notifications-questions",
       "action": "move"
     },
     "schFoldLight000": {

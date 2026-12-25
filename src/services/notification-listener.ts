@@ -153,6 +153,17 @@ async function resolveAgentOwner(
   return null;
 }
 
+/** The types that go to a task's previous owner, which only the activity names. */
+const PREVIOUS_OWNER_NOTIFICATION_TYPES = new Set(["task_handed_off", "task_released"]);
+
+/** The previous owner a hand-off or an in-progress release stored. A release of an assigned task stores none. */
+function previousOwnerOf(value: unknown): { type: string; uuid: string } | null {
+  const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  return typeof v.previousAssigneeType === "string" && typeof v.previousAssigneeUuid === "string"
+    ? { type: v.previousAssigneeType, uuid: v.previousAssigneeUuid }
+    : null;
+}
+
 // Resolve an entity's polymorphic assignee into a wake/notification recipient.
 // For `agent_instance` the recipient MUST be the owning AGENT, never the instance
 // uuid — a daemon wake targets the agent, and the instance's assigneeUuid is an
@@ -270,6 +281,16 @@ async function resolveRecipients(
         select: { assigneeType: true, assigneeUuid: true },
       });
       const recipient = await resolveAssigneeRecipient(companyUuid, task?.assigneeType ?? null, task?.assigneeUuid ?? null);
+      return recipient ? [recipient] : [];
+    }
+
+    case "task_handed_off":
+    case "task_released": {
+      // The previous owner, as the activity stored it: the task no longer names it. A release of an
+      // assigned task stores no previous owner, so it notifies nobody, as before.
+      const previous = previousOwnerOf(value);
+      if (!previous) return [];
+      const recipient = await resolveAssigneeRecipient(companyUuid, previous.type, previous.uuid);
       return recipient ? [recipient] : [];
     }
 
@@ -531,6 +552,8 @@ function approvalRequestUuidOf(value: unknown): string | undefined {
   return typeof uuid === "string" ? uuid : undefined;
 }
 
+const reasonSuffix = (reason: unknown) => (typeof reason === "string" && reason.trim() ? ` Reason: ${reason.trim()}` : "");
+
 // Build a human-readable message for the notification
 function buildMessage(
   notificationType: string,
@@ -551,6 +574,12 @@ function buildMessage(
       return `Task "${entityTitle}" has been verified`;
     case "task_reopened":
       return `Task "${entityTitle}" has been reopened`;
+    case "task_handed_off": {
+      const to = typeof v.assigneeName === "string" && v.assigneeName ? ` to ${v.assigneeName}` : "";
+      return `${actorName} handed task "${entityTitle}" over${to}. It is no longer yours.${reasonSuffix(v.reason)}`;
+    }
+    case "task_released":
+      return `${actorName} released task "${entityTitle}". It is open again and no longer yours.${reasonSuffix(v.reason)}`;
     case "proposal_submitted":
       return `${actorName} submitted proposal "${entityTitle}" for review`;
     case "proposal_approved": {
@@ -828,6 +857,8 @@ export async function handleActivity(event: ActivityEvent): Promise<void> {
   await notifyIdeaTeamHandoff(event);
   const notificationType = resolveNotificationType(event.action, event.targetType);
   if (!notificationType) return;
+  // A release of an assigned task stores no previous owner, so nobody is told and nothing needs reading.
+  if (PREVIOUS_OWNER_NOTIFICATION_TYPES.has(notificationType) && !previousOwnerOf(event.value)) return;
   try {
     const notifications = await prepareActivityNotifications(event, notificationType);
     if (notifications.length) await notificationService.createBatch(notifications);
