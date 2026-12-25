@@ -120,7 +120,9 @@ const entryPoints: Record<string, EntryPoint> = {
   "REST: create a proposal with a task draft": {
     save: async (storyPoints) => {
       const { status, body } = await callRoute(createProposalRoute, { uuid: world.projectUuid }, newProposal(storyPoints));
-      return status === 200 ? { stored: await draft(0, body.data.uuid) } : { refusal: `${status} ${body.error.message}` };
+      if (status === 200) return { stored: await draft(0, body.data.uuid) };
+      expect(body.error.details).toEqual({ storyPoints: TASK_STORY_POINTS_ERROR });
+      return { refusal: `${status} ${body.error.message}` };
     },
   },
   "MCP: chorus_create_tasks": {

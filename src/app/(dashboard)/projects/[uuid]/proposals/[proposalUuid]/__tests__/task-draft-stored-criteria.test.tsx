@@ -62,10 +62,11 @@ it("saves a stored criterion whose required is not a boolean as required", async
 
 // Story points stored before the limits were checked: the server refuses the value when it is sent again.
 it.each([
-  ["leaves out story points that were not changed", undefined, {}],
-  ["sends story points that were changed", "8", { storyPoints: 8 }],
-])("%s", async (_name, typed, expected) => {
-  const draft = { uuid: "d1", title: "Draft", storyPoints: 5000, acceptanceCriteriaItems: [{ description: "works" }] };
+  ["leaves out story points that were not changed", 5000, undefined, {}],
+  ["leaves out story points stored as text that were not changed", "5000", undefined, {}],
+  ["sends story points that were changed", 5000, "8", { storyPoints: 8 }],
+])("%s", async (_name, stored, typed, expected) => {
+  const draft = { uuid: "d1", title: "Draft", storyPoints: stored as number, acceptanceCriteriaItems: [{ description: "works" }] };
   render(<TaskDraftDetailPanel taskDraft={draft} allTaskDrafts={[draft]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
   const user = userEvent.setup();
 
