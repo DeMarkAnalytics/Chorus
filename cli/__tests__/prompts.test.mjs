@@ -104,7 +104,7 @@ describe("elaboration_answered wake", () => {
     // confirmation request (the answers are the confirmation) and no proposal (a theme gets none).
     const prompt = body(answered);
     const exception =
-      "If this is a theme whose answered round proposed its child ideas, do this in place of what follows: " +
+      "If this is a theme whose answered round proposed its child ideas, do this in place of the two outcomes below: " +
       'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
       "and no further child round is needed. Those answers are the confirmation, so raise no request, and a theme gets no proposal. " +
       "Otherwise either:\n- Gaps remain: ";
@@ -435,7 +435,6 @@ describe("an approval answer is told apart from a comment by the server's field"
     ...item, uuid: "a1", approvalRequestUuid: "req-1", actorName: "Olive",
     message: 'Olive answered your approval request on task "Alpha".\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1',
   });
-  /** The event text without the preamble. */
   const linesWith = (text, start) => text.split(/[\n\v\f\r\u0085\u2028\u2029]/).filter((line) => line.startsWith(start));
 
   it("opens a real answer with the mark and the request UUID, and asks to confirm it", () => {
