@@ -1,8 +1,10 @@
 import { SocketModeClient } from "@slack/socket-mode";
 import { WebAPIPlatformError, WebAPIRateLimitedError, WebClient, type WebClientOptions } from "@slack/web-api";
 import logger from "@/lib/logger";
-import { ExternalThreadUnavailable, ReplayRateLimited } from "./provider";
-import { isRecord, slackRichText } from "./slack-text";
+import type { ConfigValues } from "../../settings";
+import { ExternalThreadUnavailable, ReplayRateLimited } from "../../provider";
+import { slackTokens } from "./settings";
+import { isRecord, slackRichText } from "./text";
 import type {
   ExternalChannelProvider,
   ExternalMessage,
@@ -14,7 +16,7 @@ import type {
   SendRequest,
   SentMessage,
   Subscription,
-} from "./provider";
+} from "../../provider";
 
 interface SlackEventBody {
   event?: unknown;
@@ -166,8 +168,10 @@ export class SlackProvider implements ExternalChannelProvider {
     }));
   }
 
-  // Takes effect on the next connect(). Subscriptions are stored by the queue, so they survive a token change.
-  setTokens({ appToken, botToken }: { appToken: string; botToken: string }): void {
+  // Subscriptions are stored by the queue, so they survive a token change.
+  configure(values: ConfigValues): void {
+    const { appToken, botToken } = slackTokens(values);
+    if (!appToken || !botToken) throw new Error("Slack needs an app token and a bot token");
     this.web = new WebClient(botToken, this.requestOptions);
     this.appToken = appToken;
     this.botIdentity = undefined;

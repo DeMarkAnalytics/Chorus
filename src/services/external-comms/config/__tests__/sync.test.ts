@@ -8,8 +8,13 @@ vi.mock("@/lib/logger", async importOriginal => {
 });
 vi.mock("@/lib/prisma", () => ({ prisma: { externalProviderConfig: { findUnique: mocks.findUnique } } }));
 vi.mock("../../index", () => ({ startExternalComms: mocks.start }));
-vi.mock("../../routing", () => ({ boundSlackCompany: vi.fn(), findTarget: vi.fn() }));
-vi.mock("../../slack", async importOriginal => ({ ...(await importOriginal<typeof import("../../slack")>()), verifySlackTokens: vi.fn() }));
+vi.mock("../../targets", () => ({ boundCompany: vi.fn(), findTarget: vi.fn() }));
+vi.mock("../../providers/slack/adapter", async importOriginal => ({ ...(await importOriginal<typeof import("../../providers/slack/adapter")>()), verifySlackTokens: vi.fn() }));
+
+async function slackSettingsReader() {
+  const { commonSettings } = await import("../../registry");
+  return () => commonSettings("slack");
+}
 
 beforeEach(() => {
   vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", undefined);
@@ -20,7 +25,8 @@ afterEach(() => {
   const state = (globalThis as { chorusExternalConfigSync?: { timer: NodeJS.Timeout } }).chorusExternalConfigSync;
   if (state) clearInterval(state.timer);
   Reflect.deleteProperty(globalThis, "chorusExternalConfigSync");
-  Reflect.deleteProperty(globalThis, "chorusSlackSettings");
+  Reflect.deleteProperty(globalThis, "chorusExternalSettings");
+  Reflect.deleteProperty(globalThis, "chorusExternalModules");
   vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
@@ -28,7 +34,7 @@ afterEach(() => {
 it("applies stored settings at boot and starts the runner without the env flag", async () => {
   mocks.findUnique.mockResolvedValue({ provider: "slack", values: { watchdogErrorStorm: 4 }, secrets: {}, updatedAt: new Date(1) });
   const { startExternalCommsConfigSync } = await import("../sync");
-  const { slackSettings } = await import("../../slack-settings");
+  const slackSettings = await slackSettingsReader();
   await startExternalCommsConfigSync();
   expect(slackSettings().watchdog.errorStormCount).toBe(4);
   expect(mocks.start).toHaveBeenCalled();
@@ -37,7 +43,7 @@ it("applies stored settings at boot and starts the runner without the env flag",
 it("falls back to env settings when the database cannot be read", async () => {
   mocks.findUnique.mockRejectedValue(new Error("no table"));
   const { startExternalCommsConfigSync } = await import("../sync");
-  const { slackSettings } = await import("../../slack-settings");
+  const slackSettings = await slackSettingsReader();
   await startExternalCommsConfigSync();
   expect(slackSettings().enabled).toBe(false);
   expect(mocks.start).toHaveBeenCalled();
@@ -46,15 +52,15 @@ it("falls back to env settings when the database cannot be read", async () => {
 it("ignores a stored config that fails validation", async () => {
   mocks.findUnique.mockResolvedValue({ provider: "slack", values: { watchdogErrorStorm: -1 }, secrets: {}, updatedAt: new Date(2) });
   const { startExternalCommsConfigSync } = await import("../sync");
-  const { slackSettings } = await import("../../slack-settings");
+  const slackSettings = await slackSettingsReader();
   await startExternalCommsConfigSync();
   expect(slackSettings().watchdog.errorStormCount).toBe(20);
 });
 
 it("drops a poll result that a local save overtook", async () => {
   const { startExternalCommsConfigSync } = await import("../sync");
-  const { slackSettings, applySlackSettings } = await import("../../slack-settings");
-  const { slackSettingsFromValues } = await import("../slack-config");
+  const slackSettings = await slackSettingsReader();
+  const { applySettings } = await import("../../settings");
   const read = Promise.withResolvers<void>();
   mocks.findUnique.mockImplementation(async (args: { select?: unknown }) => {
     if (!args.select) await read.promise;
@@ -63,7 +69,7 @@ it("drops a poll result that a local save overtook", async () => {
   const booting = startExternalCommsConfigSync();
   await vi.waitFor(() => expect(mocks.findUnique).toHaveBeenCalledTimes(2));
   // A PUT through this instance commits while the poll is still reading.
-  applySlackSettings(slackSettingsFromValues({ watchdogErrorStorm: 9 }));
+  applySettings("slack", { watchdogErrorStorm: 9 });
   read.resolve();
   await booting;
   expect(slackSettings().watchdog.errorStormCount).toBe(9);
@@ -79,7 +85,7 @@ it("does not stall boot on a slow database read", async () => {
 it("falls back to env settings when a stored row becomes unusable, instead of keeping earlier ones", async () => {
   mocks.findUnique.mockResolvedValue(ROW(4, 1));
   const { startExternalCommsConfigSync } = await import("../sync");
-  const { slackSettings } = await import("../../slack-settings");
+  const slackSettings = await slackSettingsReader();
   await startExternalCommsConfigSync();
   expect(slackSettings().watchdog.errorStormCount).toBe(4);
 

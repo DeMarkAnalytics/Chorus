@@ -9,53 +9,14 @@ import { recordNotice } from "./notice-thread";
 import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
 import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
 import { noticeReplyFeedback } from "./relay-message";
-import { slackCompanyUuid, slackSettings } from "./slack-settings";
+import { providerCompanyUuid, providerModule } from "./registry";
+import { defaultDmTarget, findTarget, type Target } from "./targets";
 
 const EXTERNAL_ACTOR_KIND = "external_comms";
 const actorName = "External comms";
 export const DEPLOY_REMINDER = "Not a deploy approval. Use the designated deployment approval process.";
-const entityTypes = ["task", "idea", "proposal", "document", "schedule"] as const;
-type EntityType = typeof entityTypes[number];
 type Db = ExtendedTransactionClient;
-type Target = {
-  type: EntityType;
-  uuid: string;
-  companyUuid: string;
-  projectUuid: string;
-  title: string;
-  isDeploy: boolean;
-  assigneeUuid?: string | null;
-  assigneeType?: string | null;
-};
 type Agent = { uuid: string; name: string };
-
-function isEntityType(value: string): value is EntityType {
-  return entityTypes.some(type => type === value);
-}
-
-export async function findTarget(db: Db, type: string, uuid: string, companyUuid?: string): Promise<Target | null> {
-  if (!isEntityType(type)) return null;
-  const where = { uuid, companyUuid };
-  const select = { uuid: true, title: true, companyUuid: true, projectUuid: true } as const;
-  switch (type) {
-    case "task": {
-      const row = await db.task.findFirst({ where, select: { ...select, isDeploy: true, assigneeUuid: true, assigneeType: true } });
-      return row && { ...row, type };
-    }
-    case "schedule": {
-      const row = await db.schedule.findFirst({
-        where, select: { uuid: true, name: true, companyUuid: true, projectUuid: true, isDeploy: true, assigneeUuid: true },
-      });
-      return row && { ...row, title: row.name, type, assigneeType: "agent" };
-    }
-    default: {
-      const row = type === "idea" ? await db.idea.findFirst({ where, select: { ...select, assigneeUuid: true, assigneeType: true } })
-        : type === "proposal" ? await db.proposal.findFirst({ where, select })
-        : await db.document.findFirst({ where, select });
-      return row && { ...row, type, isDeploy: false };
-    }
-  }
-}
 
 async function resolveIdentity(db: Db, provider: string, companyUuid: string, user: string | undefined) {
   if (!user) return null;
@@ -73,35 +34,25 @@ async function canReceive(db: Db, target: Target, uuid: string) {
   return canActorAccessProject(target.companyUuid, { type: "agent", uuid }, target.projectUuid, "viewer", db);
 }
 
-function configuredDmTarget(db: Db) {
-  const [type, uuid, extra] = (slackSettings().defaultDmEntity ?? "").split(":");
-  const companyUuid = slackCompanyUuid();
-  return uuid && extra === undefined ? findTarget(db, type, uuid, companyUuid) : Promise.resolve(null);
+/** The workspace a provider serves, also when only its default DM entity says which one. */
+export async function configuredCompany(provider: string, db: Db = prisma) {
+  return providerCompanyUuid(provider) || (await defaultDmTarget(providerModule(provider), db))?.companyUuid;
 }
 
-export async function configuredSlackCompany(db: Db = prisma) {
-  return slackCompanyUuid() || (await configuredDmTarget(db))?.companyUuid;
+export async function servesWorkspace(provider: string, companyUuid: string, db: Db = prisma) {
+  return await configuredCompany(provider, db) === companyUuid;
 }
 
-// The workspace the deployment binds to apart from the saved row: the env company, else the company of the default DM entity (env or saved). Ownership checks use it.
-export async function boundSlackCompany(db: Db = prisma) {
-  return process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || (await configuredDmTarget(db))?.companyUuid;
-}
-
-export async function hasSlackWorkspace(companyUuid: string, db: Db = prisma) {
-  return await configuredSlackCompany(db) === companyUuid;
-}
-
-export async function requireSlackWorkspace(companyUuid: string) {
-  if (!await hasSlackWorkspace(companyUuid)) {
-    throw new Error("Slack external communications is unavailable in this workspace");
+export async function requireWorkspace(provider: string, companyUuid: string) {
+  if (!await servesWorkspace(provider, companyUuid)) {
+    throw new Error(`${providerModule(provider).displayName} external communications is unavailable in this workspace`);
   }
 }
 
 async function defaultRoute(db: Db, event: InboundDelivery) {
-  const target = await configuredDmTarget(db);
-  if (!target) return null;
   const { provider, message } = event;
+  const target = await defaultDmTarget(providerModule(provider), db);
+  if (!target) return null;
   const identity = await resolveIdentity(db, provider, target.companyUuid, message.user);
   const prefix = /^([\p{L}\p{N}_. -]{1,60}):\s*/u.exec(message.text);
   const text = message.text;
@@ -163,7 +114,7 @@ async function threadRoutes(
   db: Db, event: InboundDelivery, quietWindowMs: number, adapter: ExternalChannelProvider,
 ): Promise<ThreadRoutes> {
   const { provider, message } = event;
-  const companyUuid = await configuredSlackCompany(db);
+  const companyUuid = await configuredCompany(provider, db);
   const thread = message.thread!;
   const { channel } = message;
   const where = { provider, channel, thread };

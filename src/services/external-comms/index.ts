@@ -1,36 +1,42 @@
 import { setTimeout as delay } from "node:timers/promises";
 import logger from "@/lib/logger";
-import { slackSettings } from "./slack-settings";
-import type { SlackSettings } from "./config/slack-config";
 import { acquireExternalConnectionLock } from "./connection-lock";
-import { HEALTH_HEARTBEAT_MS, flushSlackHealthNotice, recordSlackOutbound } from "./health";
+import { HEALTH_HEARTBEAT_MS, flushHealthNotice, recordOutbound } from "./health";
 import { SocketWatchdog, type HealthNotice } from "./watchdog";
 import { InboundQueue, type InboundHandler } from "./inbound";
-import { ProviderRegistry } from "./provider";
-import { SlackProvider } from "./slack";
+import { ProviderRegistry, type ExternalChannelProvider, type ExternalProviderModule } from "./provider";
+import { currentValues, type ConfigValues } from "./settings";
 import { InboundWorker } from "./worker";
-import { configuredSlackCompany, createInboundRouter } from "./routing";
+import { configuredCompany, createInboundRouter } from "./routing";
 import { drainAdminRelays } from "./admin-relay";
 import { reconcileOutboundReceipts } from "./outbound-receipts";
 import { drainUserNotices } from "./user-notices";
 
 const log = logger.child({ module: "external-comms" });
-const SLACK = "slack";
 const TICK_MS = 2_000;
+
+/** What one provider needs to run. Nothing in it is shared with another provider. */
+interface Runner {
+  extension: ExternalProviderModule;
+  queue: InboundQueue;
+  provider?: ExternalChannelProvider;
+  /** `connectionKey` of the credentials the provider holds. */
+  credentials?: string;
+  running?: Promise<void>;
+  stop?: AbortController;
+}
+
 const globalState = globalThis as typeof globalThis & {
   chorusExternalComms?: {
     registry: ProviderRegistry;
     handlers: Map<string, InboundHandler>;
-    slack?: Promise<void>;
-    stop?: AbortController;
-    provider?: SlackProvider;
-    queue?: InboundQueue;
-    tokens?: string;
+    runners: Map<string, Runner>;
   };
 };
 const state: NonNullable<typeof globalState.chorusExternalComms> = globalState.chorusExternalComms ??= {
   registry: new ProviderRegistry(),
   handlers: new Map(),
+  runners: new Map(),
 };
 
 export const externalProviders = state.registry;
@@ -42,83 +48,92 @@ export function registerExternalInboundHandler(provider: string, handler: Inboun
   };
 }
 
+const valuesOf = (extension: ExternalProviderModule) => currentValues(extension.declaration);
+const settingsOf = (extension: ExternalProviderModule) => extension.commonSettings(valuesOf(extension));
+
 // Settings that need a new socket (and worker) when they change; everything else is read live.
-const tokenKey = ({ appToken, botToken }: SlackSettings) => [appToken, botToken].join("\0");
-const connectionKey = (settings: SlackSettings) => [tokenKey(settings), settings.adminUserId].join("\0");
+function socketKey(extension: ExternalProviderModule): string {
+  const values = valuesOf(extension);
+  return [extension.connectionKey(values), extension.commonSettings(values).adminUser].join("\0");
+}
 
-// Idempotent: starts the Slack runner when the current settings enable it, stops it when they do not.
-export function startExternalComms(): void {
-  const settings = slackSettings();
-  if (!settings.enabled) {
-    state.stop?.abort();
+function startProblem(extension: ExternalProviderModule, values: ConfigValues): string | undefined {
+  const { adminUser, subscriptionWindowMs } = extension.commonSettings(values);
+  if (!adminUser) return "an admin user ID is required";
+  if (!Number.isFinite(subscriptionWindowMs) || subscriptionWindowMs <= 0) return "the subscription quiet window must be positive";
+  return extension.startProblem?.(values);
+}
+
+// Idempotent: starts the provider's runner when its current settings enable it, stops it when they do not.
+export function startExternalComms(extension: ExternalProviderModule): void {
+  const { id, displayName } = extension;
+  let runner = state.runners.get(id);
+  const values = valuesOf(extension);
+  if (!extension.commonSettings(values).enabled) {
+    runner?.stop?.abort();
     return;
   }
-  const { appToken, botToken, adminUserId } = settings;
-  const quietWindowMs = settings.subscriptionWindowMs;
-  if (!appToken || !botToken || !adminUserId || !Number.isFinite(quietWindowMs) || quietWindowMs <= 0) {
-    log.error("Slack external communications requires app and bot tokens, an admin user ID, and a positive subscription quiet window");
-    state.stop?.abort(); // Unusable settings must not leave a runner on the old credentials.
+  const problem = startProblem(extension, values);
+  if (problem) {
+    log.error({ provider: id }, `${displayName} external communications cannot start: ${problem}`);
+    runner?.stop?.abort(); // Unusable settings must not leave a runner on the old credentials.
     return;
   }
-  if (state.slack) return;
+  if (runner?.running) return;
   if (process.env.CHORUS_USE_PGLITE === "1") {
-    log.error("Slack external communications requires a PostgreSQL server for its dedicated connection lock");
+    log.error({ provider: id }, `${displayName} external communications requires a PostgreSQL server for its dedicated connection lock`);
     return;
   }
 
-  const after = process.env.EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER || undefined;
-  if (after && !/^\d{1,13}(?:\.\d{1,6})?$/.test(after)) {
-    log.error("EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER must be a Slack timestamp");
-    return;
-  }
-
-  const queue = state.queue ??= new InboundQueue(SLACK);
-  let provider = state.provider;
+  if (!runner) state.runners.set(id, runner = { extension, queue: new InboundQueue(id) });
+  const { queue } = runner;
+  let { provider } = runner;
   if (!provider) {
-    provider = state.provider = new SlackProvider({
-      appToken, botToken,
+    provider = extension.create(values, {
       subscribe: request => queue.subscribe(request),
-      onOutbound: recordSlackOutbound,
+      onOutbound: result => recordOutbound(id, result),
     });
-    state.tokens = tokenKey(settings);
     state.registry.register(provider);
+    runner.provider = provider;
+    runner.credentials = extension.connectionKey(values);
   }
-  const route = createInboundRouter(provider, () => slackSettings().subscriptionWindowMs);
-  const stop = state.stop = new AbortController();
-  state.slack = supervise(provider, queue, { route, after, stop: stop.signal }).finally(() => {
-    if (state.stop !== stop) return;
-    state.slack = undefined;
-    state.stop = undefined;
+  const route = createInboundRouter(provider, () => settingsOf(extension).subscriptionWindowMs);
+  const stop = runner.stop = new AbortController();
+  const current = runner;
+  runner.running = supervise(current, provider, { route, stop: stop.signal }).finally(() => {
+    if (current.stop !== stop) return;
+    current.running = undefined;
+    current.stop = undefined;
     // Re-enabled while this runner was still draining.
     if (!stop.signal.aborted) return;
     try {
-      startExternalComms();
+      startExternalComms(extension);
     } catch {
-      log.error("Could not restart Slack external communications");
+      log.error({ provider: id }, "Could not restart external communications");
     }
   });
 }
 
 interface ReplaySettings {
   route: InboundHandler;
-  after?: string;
   stop: AbortSignal;
 }
 
-async function supervise(provider: SlackProvider, queue: InboundQueue, replay: ReplaySettings) {
+async function supervise(runner: Runner, provider: ExternalChannelProvider, replay: ReplaySettings) {
+  const { extension } = runner;
   while (!replay.stop.aborted) {
     try {
-      const settings = slackSettings();
-      const tokens = tokenKey(settings);
-      if (settings.appToken && settings.botToken && tokens !== state.tokens) {
-        provider.setTokens({ appToken: settings.appToken, botToken: settings.botToken });
-        state.tokens = tokens;
+      const values = valuesOf(extension);
+      const credentials = extension.connectionKey(values);
+      if (credentials !== runner.credentials && !startProblem(extension, values)) {
+        provider.configure(values);
+        runner.credentials = credentials;
       }
       const lock = await acquireExternalConnectionLock(provider.id);
       if (lock) {
         log.info({ provider: provider.id, pid: process.pid }, "External socket ownership acquired");
         try {
-          await runOwnedSocket(lock, provider, queue, replay);
+          await runOwnedSocket(lock, runner, provider, replay);
         } finally {
           await lock.close();
         }
@@ -132,18 +147,19 @@ async function supervise(provider: SlackProvider, queue: InboundQueue, replay: R
 
 async function runOwnedSocket(
   lock: NonNullable<Awaited<ReturnType<typeof acquireExternalConnectionLock>>>,
-  provider: SlackProvider,
-  queue: InboundQueue,
+  { extension, queue }: Runner,
+  provider: ExternalChannelProvider,
   replay: ReplaySettings,
 ) {
-  const started = slackSettings();
-  const startedKey = connectionKey(started);
-  const admin = started.adminUserId!;
+  const startedKey = socketKey(extension);
+  const { adminUser, historyStart: after } = settingsOf(extension);
+  const admin = adminUser!;
+  const settings = () => settingsOf(extension);
   const worker = new InboundWorker(
     queue,
-    { user: admin, open: async () => ({ channel: await provider.openDirectMessage(admin), after: replay.after }) },
+    { user: admin, open: async () => ({ channel: await provider.openDirectMessage(admin), after }) },
     request => provider.readInbound(request),
-    () => slackSettings().subscriptionWindowMs,
+    () => settings().subscriptionWindowMs,
     () => state.handlers.get(provider.id) ?? replay.route,
     () => !lock.signal.aborted,
     request => provider.send(request),
@@ -168,13 +184,13 @@ async function runOwnedSocket(
     socketGeneration++;
     readyGeneration = undefined;
     if (!connected) worker.setConnected(false);
-  }, notice => { notices.push(notice); }, lock.initialHealth, () => slackSettings().watchdog);
+  }, notice => { notices.push(notice); }, lock.initialHealth, () => settings().watchdog);
 
   let lastPublished = "";
   let publishAt = 0;
   try {
-    // Leaving the loop releases the lock; supervise() then reconnects with the new tokens or admin.
-    const owned = () => !lock.signal.aborted && !replay.stop.aborted && connectionKey(slackSettings()) === startedKey;
+    // Leaving the loop releases the lock; supervise() then reconnects with the new credentials or admin.
+    const owned = () => !lock.signal.aborted && !replay.stop.aborted && socketKey(extension) === startedKey;
     while (owned()) {
       await lock.check();
       if (!owned()) break;
@@ -199,29 +215,29 @@ async function runOwnedSocket(
       if (!processingInbound && isReady(generation)) {
         const current = () => isReady(generation);
         processingInbound = (async () => {
-          const receiptCompanyUuid = await configuredSlackCompany();
-          const recovered = await reconcileOutboundReceipts(provider, slackSettings().subscriptionWindowMs, current).catch(() => {
-            log.warn("Could not reconcile Slack outbound receipts and will retry");
+          const receiptCompanyUuid = await configuredCompany(provider.id);
+          const recovered = await reconcileOutboundReceipts(provider, settings().subscriptionWindowMs, current).catch(() => {
+            log.warn({ provider: provider.id }, "Could not reconcile outbound receipts and will retry");
             return undefined;
           });
           if (current()) await worker.tick({ receiptCompanyUuid, recovered });
         })().catch(() => {
-          log.warn("Could not process Slack inbound replies and will retry");
+          log.warn({ provider: provider.id }, "Could not process inbound replies and will retry");
         }).finally(() => { processingInbound = undefined; });
       }
       if (!lock.signal.aborted && !publishingAdminRelays) {
         publishingAdminRelays = drainAdminRelays(provider, () => !lock.signal.aborted).catch(() => {
-          log.warn("Could not drain Slack admin relays and will retry");
+          log.warn({ provider: provider.id }, "Could not drain admin relays and will retry");
         }).finally(() => { publishingAdminRelays = undefined; });
       }
       if (!lock.signal.aborted && !publishingUserNotices) {
         publishingUserNotices = drainUserNotices(provider, () => !lock.signal.aborted).catch(() => {
-          log.warn("Could not drain Slack user notices and will retry");
+          log.warn({ provider: provider.id }, "Could not drain user notices and will retry");
         }).finally(() => { publishingUserNotices = undefined; });
       }
       if (!lock.signal.aborted && !publishingNotices) {
-        publishingNotices = flushSlackHealthNotice(() => !lock.signal.aborted).catch(() => {
-          log.warn("Could not send Slack health notifications and will retry");
+        publishingNotices = flushHealthNotice(provider.id, () => !lock.signal.aborted).catch(() => {
+          log.warn({ provider: provider.id }, "Could not send health notifications and will retry");
         }).finally(() => { publishingNotices = undefined; });
       }
       await delay(TICK_MS, undefined, { ref: false, signal: lock.signal }).catch(() => {});

@@ -5,11 +5,11 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../../generated/prisma/client";
 import { acquireExternalConnectionLock } from "../connection-lock";
-import { flushSlackHealthNotice, recordSlackOutbound } from "../health";
+import { flushHealthNotice, recordOutbound } from "../health";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { InboundQueue, type InboundDelivery } from "../inbound";
 import { ReplayRateLimited } from "../provider";
-import { SlackProvider } from "../slack";
+import { SlackProvider } from "../providers/slack/adapter";
 import { SocketWatchdog, type HealthNotice } from "../watchdog";
 import { InboundWorker } from "../worker";
 
@@ -163,8 +163,8 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       await vi.waitFor(() => expect(lock.signal.aborted).toBe(true));
       await lock.close();
       lock = (await acquireExternalConnectionLock("slack", dedicatedClient()))!;
-      await recordSlackOutbound({ at: now, ok: true });
-      await recordSlackOutbound({ at: new Date(+now - 1), ok: false });
+      await recordOutbound("slack", { at: now, ok: true });
+      await recordOutbound("slack", { at: new Date(+now - 1), ok: false });
 
       type Handler = () => Promise<{ isError: boolean; content: [{ text: string }] }>;
       const callHealth = (companyUuid = company.uuid) => {
@@ -194,9 +194,9 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       expect(watchdog.snapshot().state).toBe("unhealthy");
       await watchdog.tick(startedAt + 31_000);
       await lock.publishHealth(watchdog.snapshot(startedAt + 31_000), recovery);
-      await flushSlackHealthNotice(() => true);
+      await flushHealthNotice("slack", () => true);
       expect(await db.notification.count({ where: { entityUuid: ops.uuid, action: "external_inbound_recovered" } })).toBe(0);
-      await Promise.all([flushSlackHealthNotice(() => true), flushSlackHealthNotice(() => true)]);
+      await Promise.all([flushHealthNotice("slack", () => true), flushHealthNotice("slack", () => true)]);
       await watchdog.stop();
       const notifications = await db.notification.findMany({
         where: { entityUuid: ops.uuid },
@@ -212,7 +212,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
 
       async function notifySlackHealth(notice: HealthNotice) {
         await lock.publishHealth(watchdog.snapshot(), [notice]);
-        await flushSlackHealthNotice(() => true);
+        await flushHealthNotice("slack", () => true);
       }
 
       const otherProject = await db.project.create({ data: { companyUuid: otherCompany.uuid, name: "Other ops" } });
@@ -306,7 +306,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
 
       const notices: HealthNotice[] = ["unhealthy", "recovered", "rebuild_failed"];
       await lock.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined }, notices);
-      for (const _ of notices) await flushSlackHealthNotice(() => true);
+      for (const _ of notices) await flushHealthNotice("slack", () => true);
       const sent = await db.notification.findMany({
         where: { companyUuid }, orderBy: { id: "asc" },
         select: { action: true, message: true, actorType: true, actorUuid: true, actorName: true },
@@ -317,8 +317,8 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
         { ...actor, action: "external_inbound_recovered", message: "Slack inbound recovered." },
         { ...actor, action: "external_inbound_rebuild_failed", message: "Slack Socket Mode failed to rebuild three times. Retries are continuing." },
       ]);
-      const { requireSlackWorkspace } = await import("../routing");
-      await expect(requireSlackWorkspace("other")).rejects.toThrow(/^Slack external communications is unavailable in this workspace$/);
+      const { requireWorkspace } = await import("../routing");
+      await expect(requireWorkspace("slack", "other")).rejects.toThrow(/^Slack external communications is unavailable in this workspace$/);
     } finally {
       vi.unstubAllEnvs();
       await lock.close();

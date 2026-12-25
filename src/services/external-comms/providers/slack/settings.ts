@@ -1,11 +1,11 @@
-import { defineProblems, type FieldProblems } from "./problems";
-import type { ConfigField, ProviderConfigDeclaration } from "./schema";
-import { effectiveValues, resolveFields } from "./schema";
+import { identityMapping } from "../../config/identity";
+import { defineProblems, type FieldProblems } from "../../config/problems";
+import type { ConfigField, ProviderConfigDeclaration } from "../../config/schema";
+import { DAY_MS, DEFAULT_SUBSCRIPTION_WINDOW_MS, DEFAULT_WATCHDOG, type CommonSettings, type ConfigValues } from "../../settings";
 
-export const DAY_MS = 24 * 60 * 60 * 1_000;
 const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const ENTITY = new RegExp(`^(?:task|idea):${UUID}$`, "i");
-export const DEFAULT_SUBSCRIPTION_WINDOW_MS = 14 * DAY_MS;
+const HISTORY_START_ENV = "EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER";
 
 export const slackProblem = defineProblems("slack.", {
   required: "Required while Slack is enabled",
@@ -22,36 +22,15 @@ export const slackProblem = defineProblems("slack.", {
   userInactive: "User {user} is not an active user in this workspace",
 });
 
-export interface WatchdogThresholds {
-  errorWindowMs: number;
-  shortSessionMs: number;
-  retryMinMs: number;
-  retryMaxMs: number;
-  errorStormCount: number;
-  shortSessionLimit: number;
-}
-
-export interface SlackSettings {
-  // The workspace the saved settings are bound to (the row's company); env and the default DM entity still take precedence.
-  companyUuid?: string;
-  enabled: boolean;
-  appToken?: string;
-  botToken?: string;
-  adminUserId?: string;
-  defaultDmEntity?: string;
-  opsEntity?: string;
-  subscriptionWindowMs: number;
-  watchdog: WatchdogThresholds;
-}
-
-export const DEFAULT_WATCHDOG: WatchdogThresholds = {
-  errorWindowMs: 300_000,
-  shortSessionMs: 30_000,
-  retryMinMs: 5_000,
-  retryMaxMs: 60_000,
-  errorStormCount: 20,
-  shortSessionLimit: 3,
-};
+/** Slack member ID -> Chorus user UUID. */
+export const slackIdentity = identityMapping("slack", {
+  pattern: /^[UW][A-Z0-9]{2,32}$/,
+  problems: {
+    format: slackProblem("memberFormat"),
+    mappedTwice: slackProblem("userMappedTwice"),
+    inactive: user => slackProblem("userInactive", { user }),
+  },
+});
 
 const field = (section: string, key: string, type: ConfigField["type"], extra: Partial<ConfigField> = {}): ConfigField => ({
   key, type, section: `integrations.slack.sections.${section}`, labelKey: `integrations.slack.${key}.label`, helpKey: `integrations.slack.${key}.help`, ...extra,
@@ -73,17 +52,13 @@ export const SLACK_FIELDS: ConfigField[] = [
   field("watchdog", "watchdogShortSessionLimit", "number", { default: DEFAULT_WATCHDOG.shortSessionLimit, min: 1, max: 100, integer: true }),
   field("watchdog", "watchdogRetryMin", "duration", { default: DEFAULT_WATCHDOG.retryMinMs, min: 1_000, max: 600_000 }),
   field("watchdog", "watchdogRetryMax", "duration", { default: DEFAULT_WATCHDOG.retryMaxMs, min: 1_000, max: 3_600_000 }),
-  // Slack member ID -> Chorus user UUID. Backed by ExternalUserIdentity.
-  field("identity", "identityMap", "map", {
-    table: true, default: {}, mapValue: "user",
-    keyPattern: /^[UW][A-Z0-9]{2,32}$/, patternProblem: slackProblem("memberFormat"), valuePattern: new RegExp(`^${UUID}$`, "i"),
-  }),
+  field("identity", "identityMap", "map", slackIdentity.field),
   // Printable ASCII only: the Slack client logs the whole token when it is not a valid header value.
   field("tokens", "botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-[\x21-\x7e]+$/, patternProblem: slackProblem("botTokenFormat") }),
   field("tokens", "appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-[\x21-\x7e]+$/, patternProblem: slackProblem("appTokenFormat") }),
 ];
 
-function validateSlack(values: Record<string, unknown>): FieldProblems {
+function validateSlack(values: ConfigValues): FieldProblems {
   const problems: FieldProblems = {};
   if (typeof values.watchdogRetryMin === "number" && typeof values.watchdogRetryMax === "number" &&
       values.watchdogRetryMin > values.watchdogRetryMax) {
@@ -101,21 +76,26 @@ function validateSlack(values: Record<string, unknown>): FieldProblems {
 export const SLACK_DECLARATION: ProviderConfigDeclaration = {
   id: "slack",
   fields: SLACK_FIELDS,
+  tables: { identityMap: slackIdentity.table },
   validate: validateSlack,
 };
 
 const optionalString = (value: unknown) => typeof value === "string" && value !== "" ? value : undefined;
 
-export function slackSettingsFromValues(values: Record<string, unknown>): SlackSettings {
+export function slackTokens(values: ConfigValues) {
+  return { appToken: optionalString(values.appToken), botToken: optionalString(values.botToken) };
+}
+
+export function slackCommonSettings(values: ConfigValues): CommonSettings {
   const number = (key: string, fallback: number) => typeof values[key] === "number" ? values[key] as number : fallback;
   return {
     enabled: values.enabled === true,
-    appToken: optionalString(values.appToken),
-    botToken: optionalString(values.botToken),
-    adminUserId: optionalString(values.adminUserId),
+    companyUuid: process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || undefined,
+    adminUser: optionalString(values.adminUserId),
     defaultDmEntity: optionalString(values.defaultDmEntity),
     opsEntity: optionalString(values.opsEntity),
     subscriptionWindowMs: number("subscriptionWindow", DEFAULT_SUBSCRIPTION_WINDOW_MS),
+    historyStart: process.env[HISTORY_START_ENV] || undefined,
     watchdog: {
       errorWindowMs: number("watchdogErrorWindow", DEFAULT_WATCHDOG.errorWindowMs),
       shortSessionMs: number("watchdogShortSession", DEFAULT_WATCHDOG.shortSessionMs),
@@ -127,6 +107,9 @@ export function slackSettingsFromValues(values: Record<string, unknown>): SlackS
   };
 }
 
-export function slackSettingsFromEnv(env: NodeJS.ProcessEnv = process.env): SlackSettings {
-  return slackSettingsFromValues(effectiveValues(resolveFields(SLACK_DECLARATION, { values: {}, secrets: {} }, env)));
+export function slackStartProblem(values: ConfigValues): string | undefined {
+  const { appToken, botToken } = slackTokens(values);
+  if (!appToken || !botToken) return "app and bot tokens are required";
+  const { historyStart } = slackCommonSettings(values);
+  if (historyStart && !/^\d{1,13}(?:\.\d{1,6})?$/.test(historyStart)) return `${HISTORY_START_ENV} must be a Slack timestamp`;
 }

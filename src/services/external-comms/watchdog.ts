@@ -1,6 +1,6 @@
 import logger from "@/lib/logger";
-import { DEFAULT_WATCHDOG, type WatchdogThresholds } from "./config/slack-config";
 import type { ProviderLifecycle } from "./provider";
+import { DEFAULT_WATCHDOG, type WatchdogThresholds } from "./settings";
 
 const log = logger.child({ module: "external-comms.watchdog" });
 
@@ -8,6 +8,7 @@ export type InboundState = "starting" | "healthy" | "unhealthy";
 export type HealthNotice = "unhealthy" | "recovered" | "rebuild_failed";
 
 interface SocketConnection {
+  readonly id?: string;
   connect(lifecycle: ProviderLifecycle): Promise<void>;
   disconnect(): Promise<void>;
 }
@@ -87,7 +88,7 @@ export class SocketWatchdog {
       this.retryAt = now + this.thresholds().retryMinMs;
       this.markUnhealthy();
       if (this.shortSessions >= this.thresholds().shortSessionLimit) {
-        log.warn("Repeated short Socket Mode sessions triggered a rebuild");
+        log.warn({ provider: this.connection.id }, "Repeated short sessions triggered a rebuild");
         this.shortSessions = 0;
         this.retryAt = now;
       }
@@ -102,7 +103,7 @@ export class SocketWatchdog {
       this.replace = true;
       this.retryAt = now;
       this.markUnhealthy();
-      log.warn("Socket Mode error storm triggered a rebuild");
+      log.warn({ provider: this.connection.id }, "Connection error storm triggered a rebuild");
     },
   };
 
@@ -133,7 +134,7 @@ export class SocketWatchdog {
       if (rebuilding && ++this.failedRebuilds === 3) this.notify("rebuild_failed");
       const { retryMinMs, retryMaxMs } = this.thresholds();
       this.retryAt = Date.now() + Math.min(retryMaxMs, retryMinMs * 2 ** (this.failures - 1));
-      log.warn({ failures: this.failures }, "Socket Mode connection failed and will retry");
+      log.warn({ provider: this.connection.id, failures: this.failures }, "Connection failed and will retry");
     }
   }
 }

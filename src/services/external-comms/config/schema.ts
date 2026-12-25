@@ -98,10 +98,10 @@ export interface ProviderConfigDeclaration {
   tables?: Record<string, TableField>;
   // Company the provider is bound to (env or what it already serves); undefined while unbound.
   boundCompany?(): Promise<string | undefined>;
-  // Whether the running provider has a live connection. Only asked while its `enabled` bool field is true.
-  isConnected?(): Promise<boolean>;
   // Async checks on the fields being written, e.g. that referenced entities belong to the saving company.
   checkWrites?(companyUuid: string, written: Record<string, unknown>, db: unknown): Promise<FieldProblems>;
+  // Checks changed credentials with the live service before a save. Throws ConfigReloadError to refuse the save.
+  prepare?(next: Record<string, unknown>, previous: Record<string, unknown>): Promise<void>;
 }
 
 export interface TableField {

@@ -79,6 +79,8 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     provider = {
       id: "slack", send,
       read: async () => ({ messages: [] }),
+      readInbound: async () => ({ messages: [] }),
+      connect: async () => {}, disconnect: async () => {}, configure: () => {},
       openDirectMessage: async () => channel,
       permalink: async (destination, ts) => "https://work.slack.com/archives/" + destination + "/p" + ts.replace(".", ""),
       userDisplayName: async () => "Slack sender",

@@ -11,7 +11,9 @@ import { externalProviders } from "../index";
 import { InboundQueue } from "../inbound";
 import { reconcileOutboundReceipts } from "../outbound-receipts";
 import { createInboundRouter } from "../routing";
-import { SlackProvider } from "../slack";
+import { slackModule } from "../providers/slack";
+import { SlackProvider } from "../providers/slack/adapter";
+import { registerProviderModule } from "../registry";
 
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 const database = vi.hoisted(() => ({ client: null as PrismaClient | null }));
@@ -80,6 +82,11 @@ describe("disabled external communications", () => {
     }
   });
 });
+
+// Tests that rename the provider, to keep their rows apart, need its module under that ID too.
+function registerSlackAs(id: string) {
+  registerProviderModule({ ...slackModule, id, declaration: { ...slackModule.declaration, id } });
+}
 
 describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and PostgreSQL", () => {
   let prisma: PrismaClient;
@@ -305,6 +312,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     const originalId = provider.id;
     // Other PostgreSQL suites drain their own Slack events in parallel.
     Object.defineProperty(provider, "id", { value: "slack-receipt-test" });
+    registerSlackAs("slack-receipt-test");
     onTestFinished(() => { Object.defineProperty(provider, "id", { value: originalId }); });
     const queue = new InboundQueue(provider.id);
     const store = vi.spyOn(prisma, "$transaction");
@@ -396,6 +404,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     const provider = externalProviders.get("slack")!;
     const originalId = provider.id;
     Object.defineProperty(provider, "id", { value: "slack-rejected-send-test" });
+    registerSlackAs("slack-rejected-send-test");
     onTestFinished(() => { Object.defineProperty(provider, "id", { value: originalId }); });
     const isolatedQueue = new InboundQueue(provider.id);
     const entity = { type: "task", uuid: taskUuid };
