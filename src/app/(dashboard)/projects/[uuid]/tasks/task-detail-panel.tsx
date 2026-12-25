@@ -1047,7 +1047,7 @@ export function TaskDetailPanel({
                     {t(`priority.${priorityI18nKeys[task.priority] || task.priority}`)}
                   </Badge>
                   {task.isDeploy && <DeploymentBadge />}
-                  {task.storyPoints && (
+                  {task.storyPoints != null && task.storyPoints > 0 && (
                     <span className="rounded bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
                       {task.storyPoints}h
                     </span>
