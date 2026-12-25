@@ -3585,7 +3585,6 @@
       "problemTitle": "Chorus can't read from {name}",
       "problems": {
         "auth": "{name} rejected the token. It may have expired or been revoked. Replace the token.",
-        "no_access": "The token can't read the pull requests. Check its repositories and permission on {name}.",
         "rate_limited": "{name}'s rate limit is reached. Chorus tries again later.",
         "timeout": "{name} did not answer in time. Chorus tries again later.",
         "upstream": "{name} gave an unexpected answer. Chorus tries again later.",

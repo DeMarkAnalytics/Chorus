@@ -9,7 +9,8 @@ import { checkGitHostConnection, GIT_HOST_ERROR_CODES, type GitHostErrorCode, ty
 import { getGitHost } from "./registry";
 
 // token_unreadable: the stored token can't be decrypted, because CHORUS_SECRETS_KEY is missing or was changed.
-export type GitHostConnectionProblem = GitHostErrorCode | "token_unreadable";
+// no_access is a problem of one repository or pull request, so its record shows it.
+export type GitHostConnectionProblem = Exclude<GitHostErrorCode, "no_access"> | "token_unreadable";
 
 export interface GitHostConnectionView {
   hostId: string;
@@ -47,7 +48,7 @@ function readToken(row: { companyUuid: string; hostId: string; secret: string })
 
 async function view(companyUuid: string, hostId: string): Promise<GitHostConnectionView> {
   const row = await findRow(companyUuid, hostId);
-  const lastError = GIT_HOST_ERROR_CODES.find(code => code === row?.lastError) ?? null;
+  const lastError = GIT_HOST_ERROR_CODES.filter(code => code !== "no_access").find(code => code === row?.lastError) ?? null;
   return {
     hostId,
     connected: !!row,
@@ -147,9 +148,19 @@ export async function noteReadResults(companyUuid: string, hostId: string, secre
     }));
     return;
   }
+  // The host answered when it says that it has no access to one pull request.
+  const lastError = worked || failures.some(({ code }) => code === "no_access") ? null : failures[0].code;
   // A read that started before a pause doesn't end it.
   await didUpdate(prisma.gitHostConnection.update({
     where: { ...where, OR: [{ pausedUntil: null }, { pausedUntil: { lte: now } }] },
-    data: { pausedUntil: null, ...(worked ? { lastOkAt: now, lastError: null } : { lastError: failures[0].code }) }, select,
+    data: { pausedUntil: null, lastError, ...(worked && { lastOkAt: now }) }, select,
   }));
+}
+
+/** Without a pull request to read, no read would clear an old error. This asks the host again, unless it is still paused. */
+export async function recheckConnection(companyUuid: string, hostId: string, signal: AbortSignal): Promise<void> {
+  const row = await findRow(companyUuid, hostId);
+  const context = row?.lastError && await getConnectionContext(companyUuid, hostId);
+  if (!context || !context.ok) return;
+  await noteReadResults(companyUuid, hostId, context.secret, [await checkGitHostConnection(context.provider, { token: context.token, signal })]);
 }

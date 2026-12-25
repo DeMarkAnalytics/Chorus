@@ -136,7 +136,7 @@ describe("Git host settings", () => {
 
   it.each(["en", "zh", "ja", "ko"] as const)("has a text for every problem in %s", async locale => {
     const { problems } = messages[locale].integrations.gitHosts;
-    for (const problem of ["auth", "no_access", "rate_limited", "timeout", "upstream", "token_unreadable"] as const) {
+    for (const problem of ["auth", "rate_limited", "timeout", "upstream", "token_unreadable"] as const) {
       mount({ ...connected, problem }, locale);
       await waitFor(() => expect(screen.getByRole("note")).toHaveTextContent(problems[problem].replaceAll("{name}", "GitHub")));
       cleanup();

@@ -3585,7 +3585,6 @@
       "problemTitle": "Chorus가 {name}에서 읽을 수 없습니다",
       "problems": {
         "auth": "{name}에서 토큰을 거부했습니다. 만료되었거나 취소되었을 수 있습니다. 토큰을 교체하세요.",
-        "no_access": "이 토큰으로는 풀 리퀘스트를 읽을 수 없습니다. {name}에서 저장소와 권한을 확인하세요.",
         "rate_limited": "{name}의 속도 제한에 도달했습니다. Chorus가 나중에 다시 시도합니다.",
         "timeout": "{name}이(가) 제시간에 응답하지 않았습니다. Chorus가 나중에 다시 시도합니다.",
         "upstream": "{name}에서 예기치 않은 응답을 보냈습니다. Chorus가 나중에 다시 시도합니다.",

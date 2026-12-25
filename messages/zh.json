@@ -3585,7 +3585,6 @@
       "problemTitle": "Chorus 无法从 {name} 读取数据",
       "problems": {
         "auth": "{name} 拒绝了该令牌。令牌可能已过期或被撤销。请替换令牌。",
-        "no_access": "该令牌无法读取拉取请求。请在 {name} 上检查它的仓库和权限。",
         "rate_limited": "已达到 {name} 的速率限制。Chorus 稍后会重试。",
         "timeout": "{name} 未及时响应。Chorus 稍后会重试。",
         "upstream": "{name} 返回了意外的响应。Chorus 稍后会重试。",

@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { didUpdate } from "@/lib/conditional-update";
 import logger from "@/lib/logger";
 import { createDedicatedDatabaseClient, prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import { connectedGitHosts, getConnectionContext, noteReadResults } from "@/services/git-hosts/connection.service";
+import { connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection } from "@/services/git-hosts/connection.service";
 import { readGitHostPullRequests, type GitHostErrorCode, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
 import { lockIdea, noteChange, pageUpdate, withTasks } from "./change";
 import { isFinished } from "./shown-status";
@@ -76,16 +76,19 @@ async function markUnread(uuids: string[], code: GitHostErrorCode): Promise<void
 
 type ReadOptions = { signal?: AbortSignal; checkedBefore?: Date };
 
-/** Reads the matching pull requests of one connection. */
-async function readFromHost(companyUuid: string, hostId: string, matching: Prisma.IdeaBranchWhereInput, { signal, checkedBefore }: ReadOptions = {}) {
+/** Reads the matching pull requests of one connection. Returns false when there are none. */
+async function readFromHost(companyUuid: string, hostId: string, matching: Prisma.IdeaBranchWhereInput, { signal, checkedBefore }: ReadOptions = {}): Promise<boolean> {
   const found = await prisma.ideaBranch.findMany({
     where: { AND: [matching, { companyUuid, prNumber: { not: null }, repository: { hostId } }] }, select: { uuid: true },
   });
-  if (!found.length) return;
+  if (!found.length) return false;
   const uuids = found.map(({ uuid }) => uuid);
   const context = await getConnectionContext(companyUuid, hostId);
-  if (!context) return;
-  if (!context.ok) return markUnread(uuids, context.code);
+  if (!context) return true;
+  if (!context.ok) {
+    await markUnread(uuids, context.code);
+    return true;
+  }
 
   // Marks the records as being read, so that pages that open meanwhile don't read them again.
   const readAt = new Date();
@@ -95,7 +98,7 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
     if (await didUpdate(prisma.ideaBranch.update({ where, data: { hostCheckedAt: readAt }, select: { uuid: true } }))) mine.push(uuid);
   }
   const rows = await prisma.ideaBranch.findMany({ where: { uuid: { in: mine }, prNumber: { not: null }, hostCheckedAt: readAt }, include: inRepository });
-  if (!rows.length) return;
+  if (!rows.length) return true;
   const limit = AbortSignal.timeout(READ_LIMIT_MS);
   const results = await readGitHostPullRequests(
     context.provider,
@@ -107,6 +110,7 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
     // For example an idea that was moved or deleted during the read. The next check reads the record again.
     await store(row, readAt, results[index]).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
   }
+  return true;
 }
 
 async function readFromHosts(companyUuid: string, matching: Prisma.IdeaBranchWhereInput, options?: ReadOptions) {
@@ -167,6 +171,7 @@ export async function runPullRequestRefresh(): Promise<boolean> {
       for (const { companyUuid, hostId } of connections) {
         if (signal.aborted) return;
         await readFromHost(companyUuid, hostId, UNFINISHED, { signal })
+          .then((hadWork) => hadWork ? undefined : recheckConnection(companyUuid, hostId, signal))
           .catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the pull requests of a company"));
       }
     });

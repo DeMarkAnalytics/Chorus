@@ -399,6 +399,38 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(host.asked).toHaveLength(2);
     });
 
+    it("a pull request without access is no problem of the connection", async () => {
+      await connect();
+      await db.gitHostConnection.updateMany({ where: { companyUuid: w.companyUuid }, data: { lastError: "timeout", lastOkAt: null } });
+      await seed(1);
+      host.answers.set(1, failed("no_access"));
+      await refresh.runPullRequestRefresh();
+      expect(await shown()).toEqual({ 1: ["open", "report", "no_access"] });
+      expect(await connection()).toMatchObject({ lastError: null, lastOkAt: null });
+    });
+
+    it.each([
+      ["works again", { ok: true as const, account: "reader", tokenExpiresAt: null }, null],
+      ["is still refused", failed("auth"), "auth"],
+    ])("without a pull request left to read, a connection that %s says so once its pause has ended", async (_name, answer, problem) => {
+      await connect();
+      await seed(1, { hostStatus: "merged" });
+      const check = vi.spyOn(forge, "checkConnection").mockResolvedValue(answer);
+      const settings = async () => (await connections.getGitHostConnection({ ...w.person, workspaceAdmin: true } as AuthContext, "forge")).problem;
+      const pause = (pausedUntil: Date) => db.gitHostConnection.updateMany({ where: { companyUuid: w.companyUuid }, data: { lastError: "auth", pausedUntil } });
+      await pause(minutes(5));
+      await refresh.runPullRequestRefresh();
+      expect(check).not.toHaveBeenCalled();
+      expect(await settings()).toBe("auth");
+      await pause(minutes(-1));
+      await refresh.runPullRequestRefresh();
+      expect(await settings()).toBe(problem);
+      // Now the connection is fine, or paused again.
+      await refresh.runPullRequestRefresh();
+      expect(check).toHaveBeenCalledOnce();
+      expect(host.asked).toEqual([]);
+    });
+
     it("the longer of two pauses counts", async () => {
       await connect();
       const { secret } = await connection();
