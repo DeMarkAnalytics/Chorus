@@ -635,6 +635,8 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       const [turn] = await resumeTurns(sessionUuid);
       expect(await report("running", { sessionId: ideaUuid, entityUuid: await newTask() })).toMatchObject({ ok: false, reason: "not_found" });
       expect(await report("running", { sessionId: ideaUuid })).toMatchObject({ ok: true, turn: { uuid: turn.uuid } });
+      // Older daemons end a turn without its uuid.
+      expect(await report("ended", { sessionId: ideaUuid })).toMatchObject({ ok: true, turn: { uuid: turn.uuid, status: "ended" } });
     });
   });
 
@@ -664,6 +666,8 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       await actions.dismissFromPending(key, seen);
       await goOnline();
       await poll();
+      // A poll that had read the wake before it was dismissed.
+      await wakes.sendStopWake((await decision(key)).uuid, new Date(now));
       expect(commands).toEqual([]);
       await goOffline();
       expect(await actions.undoDismissFromPending(key, seen)).toEqual({ success: true });
