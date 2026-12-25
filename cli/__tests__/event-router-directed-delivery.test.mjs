@@ -318,6 +318,29 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+describe("event-router — the approval answer marker reaches the queue", () => {
+  // buildBatchPrompt keeps an answer out of a mention group only when it sees this field.
+  const answer = () => mentionNotif({ approvalRequestUuid: "req-1" });
+
+  it("keeps it on the legacy notification lookup path", async () => {
+    const { router, enqueued } = wire([answer()]);
+    await router.dispatch({ type: "new_notification", notificationUuid: "ni-mention" });
+    expect(enqueued[0].task.notification.approvalRequestUuid).toBe("req-1");
+  });
+
+  it("keeps it on the live wake-context path", async () => {
+    const { router, enqueued } = wire([]);
+    expect(await router.dispatch(broadcast(precise(answer())))).toEqual({ status: "accepted" });
+    expect(enqueued[0].task.notification.approvalRequestUuid).toBe("req-1");
+  });
+
+  it("keeps it on the pending-turn backfill path", async () => {
+    const { router, enqueued } = wire([]);
+    expect(await router.dispatchPendingTurn(precise(answer()))).toEqual({ status: "accepted" });
+    expect(enqueued[0].task.notification.approvalRequestUuid).toBe("req-1");
+  });
+});
+
 describe("event-router exact durable identity", () => {
   it.each(["mentioned", "task_assigned", "elaboration_verified", "start_development", "yolo_requested", "questions_answered"])(
     "reconstructs %s without unread notification lookup", async (action) => {

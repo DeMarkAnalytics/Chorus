@@ -144,8 +144,12 @@ HEADLESS_PREAMBLE = "\n".join([
     "",
     "Do NOT call AskUserQuestion or any interactive / blocking terminal prompt — it reaches",
     "no one and will hang or be silently dropped. Whenever you would ask the human something,",
-    "route it through Chorus instead: post a comment with chorus_add_comment and @mention the",
-    "requester, and/or open an elaboration round the human answers in the Chorus UI panel.",
+    "route it through Chorus instead: for one decision with fixed answers, raise an approval",
+    "request (chorus_request_approval) and do not also @mention the human about it; for several",
+    "questions or a free-text answer, open a question or elaboration round the human answers in",
+    "the Chorus UI panel. Proposal approval, task verification and deploys never use a request.",
+    "If chorus_request_approval is missing, post a comment with chorus_add_comment and @mention",
+    "the requester.",
     "",
     "A few examples (not exhaustive): when a skill says to present elaboration questions via",
     "AskUserQuestion, open an elaboration round and @mention the requester in a comment so they",
@@ -159,8 +163,8 @@ HEADLESS_PREAMBLE = "\n".join([
     "chorus_add_reference. Make it a reflex, not an afterthought.",
     "",
     "After you post something that needs a human decision, END THE TURN and leave the work",
-    "pending — do not poll or wait for a synchronous reply. The human's later comment or",
-    "elaboration answer wakes a fresh turn that continues the work.",
+    "pending — do not poll or wait for a synchronous reply. The human's later comment, request",
+    "answer or elaboration answer wakes a fresh turn that continues the work.",
 ])
 
 
@@ -472,6 +476,12 @@ def build_prompt(n: Mapping[str, Any]) -> Optional[str]:
     )
 
 
+def _is_approval_answer(n: Mapping[str, Any]) -> bool:
+    """``isApprovalAnswer``: the server marks the wake; the message text is never inspected."""
+    request_uuid = _g(n, "approvalRequestUuid")
+    return _g(n, "action") == "mentioned" and isinstance(request_uuid, str) and request_uuid != ""
+
+
 def build_batch_prompt(notifications: Iterable[Mapping[str, Any]]) -> Optional[str]:
     """One combined prompt for a coalesced same-session batch (``buildBatchPrompt``)."""
     if not isinstance(notifications, (list, tuple)) or not notifications:
@@ -489,11 +499,14 @@ def build_batch_prompt(notifications: Iterable[Mapping[str, Any]]) -> Optional[s
     blocks: list[dict] = []
     collapse_index: dict[str, int] = {}
     for n, body in items:
-        if _g(n, "action") == "human_instruction":
-            blocks.append({"notif": n, "body": body, "count": 1})
-            continue
         entity_uuid = _g(n, "entityUuid")
         group_key = f"{_f(n, 'action')}::{'' if entity_uuid is _MISSING or entity_uuid is None else _s(entity_uuid)}"
+        if _g(n, "action") == "human_instruction" or _is_approval_answer(n):
+            blocks.append({"notif": n, "body": body, "count": 1})
+            # A mention after an answer starts a new group, so it renders after the answer.
+            if _g(n, "action") == "mentioned":
+                collapse_index.pop(group_key, None)
+            continue
         existing = collapse_index.get(group_key)
         if existing is not None:
             g = blocks[existing]
