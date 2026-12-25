@@ -1,0 +1,16 @@
+{
+  "dashboardJsGzip": {
+    "iso": 1096500,
+    "flat": 1076675,
+    "added": 19825
+  },
+  "spritePng": {
+    "sharedCharacterAtlas": 1038216,
+    "propsDpr1": 2669261,
+    "propsDpr2": 8617056,
+    "dpr1": 3707477,
+    "dpr2": 9655272,
+    "bothScales": 12324533
+  },
+  "manifestsUncompressed": 76111
+}
