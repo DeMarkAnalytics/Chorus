@@ -1,8 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createConnection } from "node:net";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chromePath, privateDir } from "../design-tab/browser.mjs";
 import { exportFile, layerName, layers } from "../design-tab/layers.mjs";
@@ -20,6 +22,16 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 const url = "https://design.test/documents/80000000-1111-4222-8333-444444444444";
+
+describe("design tab arguments", () => {
+  it("takes the IDs OpenPencil gives layers, inside instances too", () => {
+    const save = id => spawnSync(process.execPath,
+      [fileURLToPath(new URL("../../chorus.mjs", import.meta.url)), "design-tab", "save", "--url", url, "--expect", id],
+      { env: { ...process.env, HOME: temp() }, encoding: "utf8" }).stderr;
+    for (const id of ["12:34", "I16:25;16:19", "I16:25;16:23;16:19"]) expect(save(id)).not.toMatch(/Use --expect/);
+    for (const id of ["12", "I16:25", "16:25;16:19", "I16:25;x"]) expect(save(id)).toMatch(/Use --expect/);
+  });
+});
 
 describe("design tab credentials", () => {
   it("fails clearly before opening files without POSIX ownership support", () => {
@@ -485,12 +497,14 @@ it("keeps the live editing and submission sequence on every published skill surf
       const content = await readFile(path, "utf8");
       let cursor = content.indexOf("#### Live editing in OpenPencil Cloud");
       expect(cursor, path).toBeGreaterThan(0);
-      for (const step of ["design:admin", "`expectedBaseUrl` (the token's server; must match `config.baseUrl` in `GET /api/design/providers`) to `PUT /api/design/credentials/openpencil`", "remove the grant", "/mcp",
+      for (const step of ["workspace admin", "`design:admin`", "OpenPencil server address", "Don't take it from `agentConnection`", "`expectedBaseUrl`", "`PUT /api/design/credentials/openpencil`", "remove the grant", "/mcp",
         "design-tab start", "Edit", "design-tab save", "design_list_assets", "design_snapshot",
         "sourceSavedAt", "designer_agent", "proposal:write", "design-tab stop"]) {
         cursor = content.indexOf(step, cursor + 1);
         expect(cursor, path + " missing " + step).toBeGreaterThan(0);
       }
+      // Only a workspace admin can read it, so an agent can't follow a step that points there.
+      expect(content, path).not.toContain("config.baseUrl");
     }
   }
 });

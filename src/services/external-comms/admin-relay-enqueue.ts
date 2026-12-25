@@ -3,8 +3,8 @@ import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { replyDestination } from "./admin-thread";
 import { isLegacySlackMention } from "./legacy-mention";
-import { hasSlackWorkspace } from "./routing";
-import { slackSettings } from "./slack-settings";
+import { commonSettings } from "./registry";
+import { servesWorkspace } from "./routing";
 
 interface SlackMention {
   type: string;
@@ -48,7 +48,7 @@ export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment:
   if (actor?.uuid === authorUuid) return;
   const alias = mentions.some(mention => isLegacySlackMention(mention) ||
     (mention.type === "agent" && mention.uuid === actor?.uuid));
-  const defaultAdmin = alias && slackSettings().adminUserId;
+  const defaultAdmin = alias && commonSettings("slack").adminUser;
   if (!candidateUsers.length && !defaultAdmin) return;
 
   const admins = await linkedAdmins(tx, companyUuid, {
@@ -57,7 +57,7 @@ export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment:
       ...(defaultAdmin ? [{ externalUser: defaultAdmin }] : []),
     ],
   });
-  if (!admins.length || !await hasSlackWorkspace(companyUuid, tx)) return;
+  if (!admins.length || !await servesWorkspace("slack", companyUuid, tx)) return;
   const projectUuid = await resolveEntityProjectUuid(companyUuid, targetType, targetUuid, tx);
   if (!projectUuid || !await canActorAccessProject(companyUuid, { type: "agent", uuid: authorUuid }, projectUuid, "viewer", tx)) return;
 

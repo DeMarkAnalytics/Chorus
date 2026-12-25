@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import en from "../../../../../../messages/en.json";
 import zh from "../../../../../../messages/zh.json";
 import { resolveFields, toFieldView, type FieldView } from "@/services/external-comms/config/schema";
-import { SLACK_DECLARATION, SLACK_FIELDS } from "@/services/external-comms/config/slack-config";
+import { SLACK_DECLARATION, SLACK_FIELDS } from "@/services/external-comms/providers/slack/settings";
 
 const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));

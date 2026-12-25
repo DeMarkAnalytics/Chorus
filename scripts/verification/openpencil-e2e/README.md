@@ -12,7 +12,7 @@ a private authority. Never point it at a shared server.
 You need Docker, `openssl`, Chrome, `certutil` (`libnss3-tools`) on Linux, and the design-tab packages:
 
 ```sh
-npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.18.0
+npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.19.0
 ```
 
 From the repository root, after `pnpm install`:
@@ -30,7 +30,7 @@ node scripts/verification/openpencil-e2e/run.mjs down    # remove containers, da
 |---|---|---|
 | `OPENPENCIL_VERSION` | the renderer's version | Server version to test. Set it for `up`. |
 | `CHORUS_IMAGE` | built from this checkout | Reuse an image instead of building one. |
-| `E2E_HOST` | `127.0.0.1` | Address the containers publish on. Use the Docker bridge address when Docker runs outside your machine. Anyone who can reach it can sign up and read the test mail. |
+| `E2E_HOST` | Docker's bridge address on Linux | Address the containers publish on. With Docker Desktop or rootless Docker, set it to an address of the machine. On `127.0.0.1` or `localhost` the preview check always fails, because Chrome lets OpenPencil's service worker answer the frame there. Anyone who can reach the address can sign up and read the test mail. |
 | `E2E_PORT` | `18840` | First of four consecutive ports. |
 | `E2E_SUFFIX` | none | Added to `chorus-openpencil-e2e` to name the containers and the directory in `~/.cache` that holds the secrets. |
 | `E2E_OUT` | `openpencil-e2e-results` | Where results go. |

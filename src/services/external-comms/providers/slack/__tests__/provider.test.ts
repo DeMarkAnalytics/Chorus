@@ -14,8 +14,8 @@ import {
   type ReadRequest,
   type SendRequest,
   type Subscription,
-} from "../provider";
-import { SlackProvider } from "../slack";
+} from "../../../provider";
+import { SlackProvider } from "../adapter";
 
 const channel = "C012";
 const dmChannel = "D012";
@@ -78,6 +78,10 @@ function inMemoryFixture(): ProviderFixture {
         outbound = { at: new Date(), ok: true };
         return { messages: page, cursor: next < filtered.length ? String(next) : undefined };
       },
+      readInbound(request) { return this.read(request); },
+      async connect() {},
+      async disconnect() {},
+      configure() {},
       async openDirectMessage() { return dmChannel; },
       async permalink(channel, ts) { return `https://test.invalid/${channel}/${ts}`; },
       subscribe,
@@ -670,10 +674,10 @@ describe("Slack-specific behavior", () => {
 });
 
 it("keeps Slack SDK imports within the adapter", () => {
-  const sourceRoot = fileURLToPath(new URL("../../../", import.meta.url));
+  const sourceRoot = fileURLToPath(new URL("../../../../../", import.meta.url));
   const sdkSpecifier = /["']@slack\/(?:socket-mode|web-api)(?:\/|["'])/;
   const locations = readdirSync(sourceRoot, { recursive: true, encoding: "utf8" })
     .filter(file => /\.[cm]?[jt]sx?$/.test(file) && !file.startsWith("generated/"))
     .filter(file => sdkSpecifier.test(readFileSync(join(sourceRoot, file), "utf8")));
-  expect(locations).toEqual(["services/external-comms/slack.ts"]);
+  expect(locations).toEqual(["services/external-comms/providers/slack/adapter.ts"]);
 });

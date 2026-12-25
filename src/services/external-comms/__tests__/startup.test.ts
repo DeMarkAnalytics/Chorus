@@ -25,11 +25,11 @@ vi.mock("@/lib/logger", () => ({
 vi.mock("../connection-lock", () => ({ acquireExternalConnectionLock: mocks.acquire }));
 vi.mock("../health", () => ({
   HEALTH_HEARTBEAT_MS: 10_000,
-  flushSlackHealthNotice: vi.fn().mockResolvedValue(undefined),
-  recordSlackOutbound: vi.fn().mockResolvedValue(undefined),
+  flushHealthNotice: vi.fn().mockResolvedValue(undefined),
+  recordOutbound: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../inbound", () => ({ InboundQueue: class { persist = mocks.persist; } }));
-vi.mock("../routing", () => ({ configuredSlackCompany: vi.fn(), createInboundRouter: vi.fn() }));
+vi.mock("../routing", () => ({ configuredCompany: vi.fn(), createInboundRouter: vi.fn() }));
 vi.mock("../outbound-receipts", () => ({ reconcileOutboundReceipts: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../user-notices", () => ({ drainUserNotices: mocks.drainUserNotices }));
 vi.mock("../worker", () => ({
@@ -38,7 +38,7 @@ vi.mock("../worker", () => ({
     tick = mocks.workerTick;
   },
 }));
-vi.mock("../slack", () => ({
+vi.mock("../providers/slack/adapter", () => ({
   SlackProvider: class {
     id = "slack";
     connect = mocks.connect;
@@ -50,7 +50,7 @@ vi.mock("../slack", () => ({
 }));
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, "chorusExternalComms");
+  for (const key of ["chorusExternalComms", "chorusExternalSettings"]) Reflect.deleteProperty(globalThis, key);
   vi.unstubAllEnvs();
   vi.resetModules();
   vi.clearAllMocks();
@@ -59,10 +59,14 @@ afterEach(() => {
 it("leaves the socket and owner election idle when disabled", async () => {
   vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false");
   const { startExternalComms } = await import("../index");
-  startExternalComms();
+  const { slackModule } = await import("../providers/slack");
+  startExternalComms(slackModule);
   expect(mocks.acquire).not.toHaveBeenCalled();
   expect(mocks.construct).not.toHaveBeenCalled();
 });
+
+const runner = () => (globalThis as { chorusExternalComms?: { runners: Map<string, { running?: unknown; stop?: AbortController }> } })
+  .chorusExternalComms?.runners.get("slack");
 
 function enableSlack() {
   vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
@@ -83,11 +87,12 @@ it("keeps one connection across startup calls and a module reload", async () => 
   mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
 
   const first = await import("../index");
-  first.startExternalComms();
-  first.startExternalComms();
+  const { slackModule } = await import("../providers/slack");
+  first.startExternalComms(slackModule);
+  first.startExternalComms(slackModule);
   vi.resetModules();
   const reloaded = await import("../index");
-  reloaded.startExternalComms();
+  reloaded.startExternalComms(slackModule);
 
   expect(reloaded.externalProviders).toBe(first.externalProviders);
   expect(mocks.acquire).toHaveBeenCalledOnce();
@@ -115,7 +120,8 @@ it("queues a non-admin DM without acknowledging it when the initial health publi
   mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
 
   const { startExternalComms } = await import("../index");
-  startExternalComms();
+  const { slackModule } = await import("../providers/slack");
+  startExternalComms(slackModule);
   await publishStarted.promise;
   const receive = mocks.onInbound.mock.calls[0][0] as (message: ExternalMessage) => Promise<void>;
   const message = {
@@ -147,23 +153,22 @@ it("stops the runner when stored settings disable Slack, and keeps the provider 
   mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
 
   const { startExternalComms, externalProviders } = await import("../index");
-  const { applySlackSettings, resetSlackSettings } = await import("../slack-settings");
-  const { slackSettingsFromEnv } = await import("../config/slack-config");
-  startExternalComms();
+  const { slackModule } = await import("../providers/slack");
+  const { applySettings, envValues } = await import("../settings");
+  startExternalComms(slackModule);
   await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
   const provider = externalProviders.get("slack");
 
-  applySlackSettings({ ...slackSettingsFromEnv(), enabled: false });
-  startExternalComms();
+  applySettings("slack", { ...envValues(slackModule.declaration), enabled: false });
+  startExternalComms(slackModule);
   owner.abort();
-  await vi.waitFor(() => expect((globalThis as { chorusExternalComms?: { slack?: unknown } }).chorusExternalComms?.slack).toBeUndefined());
+  await vi.waitFor(() => expect(runner()?.running).toBeUndefined());
   expect(externalProviders.get("slack")).toBe(provider);
 
-  applySlackSettings({ ...slackSettingsFromEnv() });
+  applySettings("slack", envValues(slackModule.declaration));
   mocks.acquire.mockResolvedValue(null);
-  startExternalComms();
+  startExternalComms(slackModule);
   expect(mocks.construct).toHaveBeenCalledOnce();
-  resetSlackSettings();
 });
 
 it("restarts the runner when Slack is re-enabled while the previous runner is still draining", async () => {
@@ -178,20 +183,19 @@ it("restarts the runner when Slack is re-enabled while the previous runner is st
   mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
 
   const { startExternalComms } = await import("../index");
-  const { applySlackSettings, resetSlackSettings } = await import("../slack-settings");
-  const { slackSettingsFromEnv } = await import("../config/slack-config");
-  startExternalComms();
+  const { slackModule } = await import("../providers/slack");
+  const { applySettings, envValues } = await import("../settings");
+  startExternalComms(slackModule);
   await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
 
-  applySlackSettings({ ...slackSettingsFromEnv(), enabled: false });
-  startExternalComms();
-  applySlackSettings(slackSettingsFromEnv());
-  startExternalComms(); // the old runner is still draining, so this one is a no-op
+  applySettings("slack", { ...envValues(slackModule.declaration), enabled: false });
+  startExternalComms(slackModule);
+  applySettings("slack", envValues(slackModule.declaration));
+  startExternalComms(slackModule); // the old runner is still draining, so this one is a no-op
   expect(mocks.acquire).toHaveBeenCalledOnce();
 
   owner.abort();
   await vi.waitFor(() => expect(mocks.acquire).toHaveBeenCalledTimes(2));
-  resetSlackSettings();
 });
 
 it("stops the running socket when the settings that replace it are unusable", async () => {
@@ -206,17 +210,15 @@ it("stops the running socket when the settings that replace it are unusable", as
   mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
 
   const { startExternalComms } = await import("../index");
-  const { applySlackSettings, resetSlackSettings } = await import("../slack-settings");
-  const { slackSettingsFromEnv } = await import("../config/slack-config");
-  startExternalComms();
+  const { slackModule } = await import("../providers/slack");
+  const { applySettings, envValues } = await import("../settings");
+  startExternalComms(slackModule);
   await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
-  const state = (globalThis as { chorusExternalComms?: { slack?: unknown; stop?: AbortController } }).chorusExternalComms!;
-  const stop = state.stop!;
+  const stop = runner()!.stop!;
 
-  applySlackSettings({ ...slackSettingsFromEnv(), appToken: undefined });
-  startExternalComms();
+  applySettings("slack", { ...envValues(slackModule.declaration), appToken: undefined });
+  startExternalComms(slackModule);
   expect(stop.signal.aborted).toBe(true);
   owner.abort();
-  await vi.waitFor(() => expect(state.slack).toBeUndefined());
-  resetSlackSettings();
+  await vi.waitFor(() => expect(runner()?.running).toBeUndefined());
 });

@@ -11,7 +11,9 @@ import { externalProviders } from "../index";
 import { InboundQueue } from "../inbound";
 import { reconcileOutboundReceipts } from "../outbound-receipts";
 import { createInboundRouter } from "../routing";
-import { SlackProvider } from "../slack";
+import { slackModule } from "../providers/slack";
+import { SlackProvider } from "../providers/slack/adapter";
+import { registerProviderModule } from "../registry";
 
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 const database = vi.hoisted(() => ({ client: null as PrismaClient | null }));
@@ -80,6 +82,9 @@ describe("disabled external communications", () => {
     }
   });
 });
+
+// Tests that rename the provider, to keep their rows apart, need its module under that ID too.
+for (const id of ["slack-receipt-test", "slack-rejected-send-test"]) registerProviderModule({ ...slackModule, id });
 
 describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and PostgreSQL", () => {
   let prisma: PrismaClient;
