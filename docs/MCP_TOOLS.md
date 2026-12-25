@@ -70,6 +70,8 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_submit_for_verify` | `task:write` |
 | `chorus_report_criteria_self_check` | `task:write` |
 | `chorus_report_work` | `task:write` |
+| `chorus_record_branch` | `task:write` |
+| `chorus_remove_branch_record` | `task:write` |
 | `chorus_admin_create_project` | `project:write` |
 | `chorus_admin_create_project_group` | `project:write` |
 | `chorus_admin_update_project_group` | `project:write` |
@@ -460,7 +462,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 |-----------|------|----------|-------------|
 | ideaUuid | string | Yes | Idea UUID |
 
-**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person. A pinned `assignee` (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent.
+**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person. A pinned `assignee` (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent. `repositories[]` holds the recorded branches and pull requests: each repository has `uuid`, `hostId`, `repo`, `url` and `branches[]`, where each record is a [branch record](#chorus_record_branch) with the `tasks` (`uuid`, `title`, `status`) it is linked to.
 
 > Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
 
@@ -563,6 +565,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 - `isDesign`: `true` for a design task of a proposal
 - `dependsOn` / `dependedBy`: Linked tasks, each with `uuid`, `title` and `status`. A linked task in a project you can't access is `{ "hidden": true }`
 - `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
+- `branches`: The [branch records](#chorus_record_branch) linked to this task, oldest first, each with its `repository`. Only records of the task's current Idea, in the task's own project
 
 ### chorus_get_activity
 
@@ -2287,6 +2290,55 @@ Three distinct edit modes can be combined in a single call:
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
 **Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
+
+### chorus_record_branch
+
+**Description**: Record the branch you work on, and its pull request once you open one. Records belong to an Idea: a Task's record is stored on the Task's direct Idea and linked to the Task. Call it when you create the branch, when you open the pull request, and when its status changes.
+
+**Required Permission**: `task:write`, and Editor on the project
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| taskUuid | string | One of the two | Task UUID. Refused when the Task has no Idea in its own project |
+| ideaUuid | string | One of the two | Idea UUID, for a branch without a Task |
+| repository | string | Yes | `Owner/Name`, or a link to the repository |
+| branch | string | Yes | Branch name, valid for git, up to 200 characters |
+| pullRequestUrl | string | No | Link to the pull request, in the same repository. Needs `status` |
+| status | enum | No | `draft` \| `open` \| `approved` \| `merged` \| `closed` |
+
+**Behavior**: Recording the same thing again updates one record.
+
+| Given | Existing record | Result |
+|---|---|---|
+| `pullRequestUrl` | Same pull request | Updated |
+| `pullRequestUrl` | Same branch without a pull request | The pull request is filled in |
+| `pullRequestUrl` | Otherwise | New record |
+| `status` only | Newest record of the branch has a pull request | Its status is updated |
+| `status` only | Newest record of the branch has no pull request, or there is none | Refused: give the link too |
+| Neither | Finished (merged or closed) record linked to this Task, and no current one | Returned unchanged |
+| Neither | Current record of the branch | Linked to the Task |
+| Neither | None, or only finished ones | New record |
+
+**Output**: The branch record:
+- `uuid`, `branch`, `branchUrl`, `createdAt`, `repository` (`uuid`, `hostId`, `repo`, `url`)
+- `pullRequest`: `null`, or `number`, `url`, `headSha`, `additions`, `deletions`, `changedFiles`, `mergedAt` and `canMerge`. What only the Git host knows is `null` until it was read
+- `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed)
+- `finished`: Whether the shown status is `merged` or `closed`
+
+### chorus_remove_branch_record
+
+**Description**: Remove a wrong record from an Idea. The branch and the pull request themselves are not touched.
+
+**Required Permission**: `task:write`, and Editor on the project
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| ideaUuid | string | Yes | Idea UUID |
+| branchUuid | string | Yes | Record UUID |
+
+**Output**: `{ "removed": "<branchUuid>" }`
 
 ---
 

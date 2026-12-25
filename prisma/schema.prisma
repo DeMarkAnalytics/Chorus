@@ -382,6 +382,7 @@ model Idea {
   parentUuid        String? // Single parent Idea UUID (nullable = top-level). One undifferentiated edge; semantics by context.
   parent            Idea?     @relation("IdeaLineage", fields: [parentUuid], references: [uuid], onDelete: Restrict, onUpdate: Restrict)
   children          Idea[]    @relation("IdeaLineage")
+  repositories      IdeaRepository[]
   includesUi          Boolean? // null = not set
   includesUiSetByType String? // user | agent; an agent cannot change a person's choice
   isContainer       Boolean   @default(false) // Container idea: groups derived children; may elaborate but MUST NOT create a proposal. Orthogonal to parentUuid.
@@ -464,6 +465,7 @@ model Task {
   sessionCheckins         SessionTaskCheckin[]
   // Structured acceptance criteria (independent table)
   acceptanceCriteriaItems AcceptanceCriterion[]
+  branches                IdeaBranchTask[]
 
   @@index([companyUuid])
   @@index([projectUuid])
@@ -1496,6 +1498,68 @@ model ExternalOutboundReceipt {
   @@index([provider, companyUuid, nextAttemptAt], map: "ExternalOutboundReceipt_due_idx")
   @@index([provider, companyUuid, channel, thread], map: "ExternalOutboundReceipt_thread_idx")
   @@index([provider, createdAt])
+}
+
+// A repository that an idea's work goes to. Every write locks the project, the idea and then the task.
+model IdeaRepository {
+  uuid         String       @id @default(uuid())
+  companyUuid  String
+  ideaUuid     String
+  idea         Idea         @relation(fields: [ideaUuid], references: [uuid], onDelete: Cascade)
+  hostId       String // Git host plugin, e.g. "github"
+  repo         String // "Owner/Name" as written
+  repoKey      String // Lower case, for matching
+  url          String
+  proposalUuid String? // Set when an approval added it
+  addedByType  String // user | agent
+  addedByUuid  String
+  createdAt    DateTime     @default(now())
+  branches     IdeaBranch[]
+
+  @@unique([ideaUuid, hostId, repoKey])
+  @@index([companyUuid])
+}
+
+// One branch with at most one pull request. Show its status through shownStatus, never from one column.
+// The migration also has a unique index on (repositoryUuid, branch) for rows without a pull request.
+model IdeaBranch {
+  uuid           String           @id @default(uuid())
+  companyUuid    String
+  repositoryUuid String
+  repository     IdeaRepository   @relation(fields: [repositoryUuid], references: [uuid], onDelete: Cascade)
+  branch         String
+  prNumber       Int?
+  prUrl          String?
+  reportedStatus String? // draft | open | approved | merged | closed
+  reportedByType String? // user | agent
+  reportedByUuid String?
+  reportedAt     DateTime?
+  hostStatus     String? // Same values as reportedStatus
+  hostReadAt     DateTime? // Last successful read
+  hostCheckedAt  DateTime? // Last attempt
+  hostError      String? // auth | no_access | rate_limited | timeout | upstream; null = the last check succeeded
+  headSha        String?
+  additions      Int?
+  deletions      Int?
+  changedFiles   Int?
+  mergedAt       DateTime?
+  canMerge       Boolean? // Would the host allow the merge; null = not known
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  tasks          IdeaBranchTask[]
+
+  @@unique([repositoryUuid, prNumber])
+  @@index([companyUuid])
+}
+
+model IdeaBranchTask {
+  branchUuid String
+  branch     IdeaBranch @relation(fields: [branchUuid], references: [uuid], onDelete: Cascade)
+  taskUuid   String
+  task       Task       @relation(fields: [taskUuid], references: [uuid], onDelete: Cascade)
+
+  @@id([branchUuid, taskUuid])
+  @@index([taskUuid])
 }
 
 // The company's access token for a Git host. `secret` is secret-box ciphertext, bound to the company and host.

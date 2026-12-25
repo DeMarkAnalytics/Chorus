@@ -504,6 +504,8 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_reopen_session: "non-collection",
   chorus_report_criteria_self_check: "non-collection",
   chorus_report_work: "non-collection",
+  chorus_record_branch: "non-collection",
+  chorus_remove_branch_record: "non-collection",
   chorus_resolve_question_round: "non-collection",
   chorus_search: "collection",
   chorus_search_mentionables: "collection",

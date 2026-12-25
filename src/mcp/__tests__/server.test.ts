@@ -244,6 +244,8 @@ const OLD_DEVELOPER_TOOLS = [
   "chorus_submit_for_verify",
   "chorus_report_criteria_self_check",
   "chorus_report_work",
+  "chorus_record_branch",
+  "chorus_remove_branch_record",
 ];
 
 const OLD_ADMIN_TOOLS = [

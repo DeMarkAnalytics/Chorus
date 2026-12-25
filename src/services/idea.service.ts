@@ -1066,6 +1066,10 @@ export async function deleteIdea(uuid: string) {
     // the Restrict referential action on the self-relation never fires, since no
     // child references the parent by delete time.
     if (target) {
+      // Ideas by uuid before tasks, as a starting task locks them.
+      await tx.$queryRaw`SELECT "uuid" FROM "Idea"
+        WHERE "companyUuid" = ${target.companyUuid} AND ("uuid" = ${uuid} OR "parentUuid" = ${uuid})
+        ORDER BY "uuid" FOR UPDATE`;
       await tx.idea.updateMany({
         where: { companyUuid: target.companyUuid, parentUuid: uuid },
         data: { parentUuid: null },

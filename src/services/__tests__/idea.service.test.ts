@@ -53,7 +53,7 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
       findFirst: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
     },
-    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[]) => Promise.resolve(uuids.map((uuid) => ({ uuid })))),
+    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[] | string) => Promise.resolve([uuids].flat().map((uuid) => ({ uuid })))),
     $transaction: vi.fn(),
   },
   mockEventBus: { emitChange: vi.fn() },

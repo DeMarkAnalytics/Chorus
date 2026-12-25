@@ -98,6 +98,12 @@ export async function deleteGitHostConnection(auth: AuthContext, hostId: string)
   return view(auth.companyUuid, hostId);
 }
 
+/** The Git hosts this company has a connection to, whether or not it works now. */
+export async function connectedGitHosts(companyUuid: string, db: Pick<typeof prisma, "gitHostConnection"> = prisma): Promise<Set<string>> {
+  const rows = await db.gitHostConnection.findMany({ where: { companyUuid }, select: { hostId: true } });
+  return new Set(rows.map(row => row.hostId));
+}
+
 // For server code that reads from the host. null means not connected; a stored token that can't be read is an `auth` failure.
 export async function getConnectionContext(companyUuid: string, hostId: string): Promise<GitHostResult<{ provider: GitHostProvider; token: string }> | null> {
   const provider = getGitHost(hostId);

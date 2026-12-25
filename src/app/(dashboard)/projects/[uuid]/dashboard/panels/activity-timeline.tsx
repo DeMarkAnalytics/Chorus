@@ -50,6 +50,14 @@ function formatActivityMessage(activity: ActivityResponse, t: TranslateFn): stri
       return t("activity.approvalAnswered", { actor: actorName });
     case "approval_withdrawn":
       return t("activity.approvalWithdrawn", { actor: actorName });
+    case "branch_recorded":
+      return t("activity.branchRecorded", { actor: actorName });
+    case "branch_record_changed":
+      return t("activity.branchRecordChanged", { actor: actorName });
+    case "branch_record_removed":
+      return t("activity.branchRecordRemoved", { actor: actorName });
+    case "repository_removed":
+      return t("activity.repositoryRemoved", { actor: actorName });
     default:
       return t("activity.genericAction", { actor: actorName, action });
   }

@@ -1011,6 +1011,10 @@ model Task {
 | POST | /api/ideas/:uuid/claim | 认领 Idea | PM Agent |
 | POST | /api/ideas/:uuid/release | 放弃认领 Idea | PM Agent |
 | DELETE | /api/ideas/:uuid | 删除 Idea | User |
+| GET | /api/ideas/:uuid/branches | 已记录的仓库、分支和拉取请求 | User、拥有 `idea:read` 的 Agent |
+| POST | /api/ideas/:uuid/branches | 记录分支或拉取请求 | User、拥有 `task:write` 的 Agent |
+| PATCH / DELETE | /api/ideas/:uuid/branches/:branchUuid | 更正或移除记录 | User、拥有 `task:write` 的 Agent |
+| DELETE | /api/ideas/:uuid/repositories/:repositoryUuid | 移除没有记录的仓库 | User、拥有 `task:write` 的 Agent |
 | **Documents** |
 | GET | /api/projects/:uuid/documents | 项目 Documents 列表 | User, Agent |
 | GET | /api/documents/:uuid | Document 详情 | User, Agent |
@@ -1104,7 +1108,7 @@ Header: Authorization: Bearer {api_key}
 | `idea:write` | `chorus_claim_idea`、`chorus_release_idea`、`chorus_move_idea`、`chorus_pm_create_idea`、`chorus_pm_start_elaboration`、`chorus_pm_skip_elaboration` |
 | `proposal:write` | `chorus_pm_create_proposal`、`chorus_pm_submit_proposal`、`chorus_pm_validate_proposal`、`chorus_pm_{add,update,remove}_document_draft`、`chorus_pm_{add,update,remove}_task_draft`、`chorus_pm_assign_task`、`chorus_pm_handoff_task`、`chorus_pm_{reject,revoke}_proposal` |
 | `document:write` | `chorus_pm_create_document`、`chorus_pm_update_document` |
-| `task:write` | `chorus_claim_task`、`chorus_release_task`、`chorus_submit_for_verify`、`chorus_report_work`、`chorus_report_criteria_self_check` |
+| `task:write` | `chorus_claim_task`、`chorus_release_task`、`chorus_submit_for_verify`、`chorus_report_work`、`chorus_report_criteria_self_check`、`chorus_record_branch`、`chorus_remove_branch_record` |
 | `project:write` | `chorus_admin_create_project`、`chorus_admin_{create,update,delete}_project_group`、`chorus_admin_move_project_to_group` |
 | `proposal:admin` | `chorus_admin_approve_proposal`、`chorus_admin_close_proposal` |
 | `task:admin` | `chorus_admin_verify_task`、`chorus_admin_reopen_task`、`chorus_admin_release_task`、`chorus_admin_close_task`、`chorus_mark_acceptance_criteria`、`chorus_admin_delete_task` |

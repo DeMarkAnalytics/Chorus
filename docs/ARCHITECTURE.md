@@ -1011,6 +1011,10 @@ model Task {
 | POST | /api/ideas/:uuid/claim | Claim Idea | PM Agent |
 | POST | /api/ideas/:uuid/release | Release claimed Idea | PM Agent |
 | DELETE | /api/ideas/:uuid | Delete Idea | User |
+| GET | /api/ideas/:uuid/branches | Recorded repositories, branches and pull requests | User, agent with `idea:read` |
+| POST | /api/ideas/:uuid/branches | Record a branch or pull request | User, agent with `task:write` |
+| PATCH / DELETE | /api/ideas/:uuid/branches/:branchUuid | Correct or remove a record | User, agent with `task:write` |
+| DELETE | /api/ideas/:uuid/repositories/:repositoryUuid | Remove a repository without records | User, agent with `task:write` |
 | **Documents** |
 | GET | /api/projects/:uuid/documents | Project Documents list | User, Agent |
 | GET | /api/documents/:uuid | Document details | User, Agent |
@@ -1148,7 +1152,7 @@ Gated tools are grouped below by the permission they require. An agent sees a to
 | `idea:write` | `chorus_claim_idea`, `chorus_release_idea`, `chorus_move_idea`, `chorus_pm_create_idea`, `chorus_pm_start_elaboration`, `chorus_pm_skip_elaboration` |
 | `proposal:write` | `chorus_pm_create_proposal`, `chorus_pm_submit_proposal`, `chorus_pm_validate_proposal`, `chorus_pm_{add,update,remove}_document_draft`, `chorus_pm_{add,update,remove}_task_draft`, `chorus_pm_assign_task`, `chorus_pm_handoff_task`, `chorus_pm_{reject,revoke}_proposal` |
 | `document:write` | `chorus_pm_create_document`, `chorus_pm_update_document` |
-| `task:write` | `chorus_claim_task`, `chorus_release_task`, `chorus_submit_for_verify`, `chorus_report_work`, `chorus_report_criteria_self_check` |
+| `task:write` | `chorus_claim_task`, `chorus_release_task`, `chorus_submit_for_verify`, `chorus_report_work`, `chorus_report_criteria_self_check`, `chorus_record_branch`, `chorus_remove_branch_record` |
 | `project:write` | `chorus_admin_create_project`, `chorus_admin_{create,update,delete}_project_group`, `chorus_admin_move_project_to_group` |
 | `proposal:admin` | `chorus_admin_approve_proposal`, `chorus_admin_close_proposal` |
 | `task:admin` | `chorus_admin_verify_task`, `chorus_admin_reopen_task`, `chorus_admin_release_task`, `chorus_admin_close_task`, `chorus_mark_acceptance_criteria`, `chorus_admin_delete_task` |

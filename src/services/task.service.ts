@@ -1442,6 +1442,8 @@ export async function deleteTask(uuid: string) {
           await preserveIdeaExecution(tx, current);
         }
       }
+      // A branch record that links this task commits first, so the delete also removes its link.
+      await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
     }
     return tx.task.delete({ where: { uuid } });
   });

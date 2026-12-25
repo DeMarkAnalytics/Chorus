@@ -75,6 +75,8 @@ export const TOOL_PERMISSIONS = {
   chorus_submit_for_verify: "task:write",
   chorus_report_criteria_self_check: "task:write",
   chorus_report_work: "task:write",
+  chorus_record_branch: "task:write",
+  chorus_remove_branch_record: "task:write",
 
   // ===== admin.ts =====
   // Project write (includes Project and ProjectGroup mutations per §2.3)

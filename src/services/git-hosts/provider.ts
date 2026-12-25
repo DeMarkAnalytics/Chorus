@@ -19,7 +19,8 @@ export interface PullRequestRef {
   number: number;
 }
 
-export type PullRequestStatus = "draft" | "open" | "approved" | "merged" | "closed";
+export const PULL_REQUEST_STATUSES = ["draft", "open", "approved", "merged", "closed"] as const;
+export type PullRequestStatus = (typeof PULL_REQUEST_STATUSES)[number];
 
 export interface PullRequestFacts {
   status: PullRequestStatus;

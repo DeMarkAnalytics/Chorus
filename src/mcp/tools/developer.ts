@@ -17,6 +17,7 @@ import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
 import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
+import { recordBranch, recordBranchSchema, removeBranchRecord } from "@/services/idea-branches/record.service";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 
@@ -315,6 +316,57 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       return {
         content: [{ type: "text", text: `Work report recorded: ${report}` }],
       };
+    }
+  );
+
+  const refusal = (error: unknown) => {
+    if (!(error instanceof ApiError)) throw error;
+    return { content: [{ type: "text" as const, text: `${error.code}: ${error.message}` }], isError: true };
+  };
+
+  // chorus_record_branch - Record the branch and pull request of a Task or Idea
+  registerPermissionedTool(
+    server,
+    auth,
+    "task:write",
+    "chorus_record_branch",
+    {
+      description: "Record the branch you work on, and its pull request once you open one, so that people see them on the Idea and the Task. Call it when you create the branch, when you open the pull request, and when its status changes. Recording the same branch or pull request again updates its record. Give either `taskUuid` (the record is stored on the Task's Idea and linked to the Task) or `ideaUuid`.",
+      inputSchema: recordBranchSchema.extend({
+        taskUuid: z.string().optional().describe("Task UUID. Give this or `ideaUuid`"),
+        ideaUuid: z.string().optional().describe("Idea UUID, for a branch without a Task"),
+      }).refine(({ taskUuid, ideaUuid }) => !taskUuid !== !ideaUuid, "Give either taskUuid or ideaUuid"),
+    },
+    async ({ taskUuid, ideaUuid, ...input }) => {
+      try {
+        const record = await recordBranch(auth, { taskUuid, ideaUuid }, input);
+        return { content: [{ type: "text", text: JSON.stringify(record, null, 2) }] };
+      } catch (error) {
+        return refusal(error);
+      }
+    }
+  );
+
+  // chorus_remove_branch_record - Remove a wrong branch record
+  registerPermissionedTool(
+    server,
+    auth,
+    "task:write",
+    "chorus_remove_branch_record",
+    {
+      description: "Remove a wrong branch or pull request record from an Idea. This changes only the record, never the branch or the pull request itself.",
+      inputSchema: z.object({
+        ideaUuid: z.string().describe("Idea UUID"),
+        branchUuid: z.string().describe("Record UUID, from `repositories[].branches[]` of chorus_get_idea or `branches[]` of chorus_get_task"),
+      }),
+    },
+    async ({ ideaUuid, branchUuid }) => {
+      try {
+        await removeBranchRecord(auth, ideaUuid, branchUuid);
+        return { content: [{ type: "text", text: JSON.stringify({ removed: branchUuid }) }] };
+      } catch (error) {
+        return refusal(error);
+      }
     }
   );
 }
