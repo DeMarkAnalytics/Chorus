@@ -233,6 +233,11 @@ describe("stops in the Pending list", { timeout: 20_000 }, () => {
       expect((await list())[0]).toMatchObject({ key: turnKey(turn), reasonParams: { agentName: "Riker", errorText: LIMIT.message } });
     });
 
+    it("stays when it has no end time, so its own start isn't newer work", async () => {
+      const turn = await failedTurn(await newSession(ideaUuid), { endedAt: null });
+      expect(await keys()).toEqual([turnKey(turn)]);
+    });
+
     it("about a task or review leaves for newer work on that item only", async () => {
       const review = `review:task:${taskUuid}`;
       const [task, reviewed] = [await failedTurn(await newSession(`task:${taskUuid}`)), await failedTurn(await newSession(review))];

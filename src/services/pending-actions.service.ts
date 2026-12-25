@@ -682,7 +682,7 @@ export async function buildPendingItems(
               const { agentUuid, sessionId } = failed.session;
               const stop = turnStoppedAt(failed);
               const newer = [{ startedAt: { gt: stop } }, { status: "pending", createdAt: { gt: stop } }];
-              return { agentUuid, directIdeaUuid: sessionId, turns: { some: { OR: newer } } };
+              return { agentUuid, directIdeaUuid: sessionId, turns: { some: { uuid: { not: failed.uuid }, OR: newer } } };
             }),
           },
           select: { agentUuid: true, directIdeaUuid: true },
