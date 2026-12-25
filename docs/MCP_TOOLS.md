@@ -1377,7 +1377,9 @@ Agents reach people on a messaging service through a **provider**. Slack is the 
 - **IDs** are in the provider's own format: `channel` is a conversation, and `thread` is the `messageId` of the message
   that starts the thread. An ID in another format is refused, and the error names the expected one.
 - **`text`** is Markdown, up to 4,000 characters or the provider's own limit if that is lower. Mention a person with
-  `@[Name](external:<externalUserId>)`. The provider's own markup is not interpreted: it arrives as plain text.
+  `@[Name](external:<externalUserId>)`. Bold, links, headings and code are converted. Mentions and links in the provider's own
+  markup arrive as plain text. Other formatting characters, such as single asterisks, are sent as typed, and the provider may
+  format them. Mentions in fenced code and backticks stay text.
 - **Unknown inputs are refused** before anything is sent. That includes the earlier names `threadTs` and `slackUserId`.
 - **`entity`** is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules
   require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a
@@ -1392,7 +1394,7 @@ the provider supplies it, `author` (`userId`, `botId`, `displayName`), `text` an
 provider's own markup, so it stays a true record. Read pages default to 15 messages, with an allowed limit of 1–50. Pages above
 the MCP response limit return a preview with `textTruncated: true` on shortened messages. Use the permalink to view the
 full message. A send or subscription can succeed with a null permalink if the lookup of the permalink fails. Server audit
-events named `external_comms_audit` record the agent UUID, action, channel, message ID, permalink, entity, UTC time and outcome
+events named `external_comms_audit` record the agent UUID, action, provider, channel, message ID, permalink, entity, UTC time and outcome
 without the message body.
 
 The tools are available to authenticated agents of the workspace the provider serves, and return an error while the
@@ -1435,7 +1437,7 @@ env var first. Default DM and ops entities must be a task or idea in the saving 
 
 ### Slack
 
-Slack runs when `EXTERNAL_COMMS_SLACK_ENABLED=true` or it is switched on in Settings → Integrations. It serves the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. `EXTERNAL_COMMS_SLACK_OPS_ENTITY` names the ops entity. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if neither Chorus setting identifies a company.
+Slack runs when `EXTERNAL_COMMS_SLACK_ENABLED=true` or it is switched on in Settings → Integrations. It serves the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`, else the workspace whose admin saved its settings. `EXTERNAL_COMMS_SLACK_OPS_ENTITY` names the ops entity. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if none of these identifies a company.
 
 - **IDs**: `channel` is a conversation ID such as `C0123ABCD`, `messageId` and `thread` are Slack message timestamps such as `1765850000.000001`, and `externalUserId` is a member ID such as `U0123ABCD`.
 - **Reads**: when a post has no text of its own, as with many bot posts, `text` holds the text of its blocks and attachments, with links as `<url|label>`.

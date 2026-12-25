@@ -34,7 +34,7 @@ const channel = id.describe("Conversation ID, in the provider's own format");
 const thread = id.describe("ID of the message that starts the thread");
 const entity = z.strictObject({ type: z.enum(externalEntityTypes), uuid: z.uuid() });
 const text = z.string().min(1).max(4_000)
-  .describe("Markdown. Mention a person with @[Name](external:<externalUserId>).");
+  .describe("Markdown: bold, links, headings and code. Mention a person with @[Name](external:<externalUserId>).");
 const readPage = {
   cursor: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(COLLECTION_TOOL_INVENTORY.chorus_external_read_channel.maximumRows).default(15),
@@ -76,11 +76,13 @@ export function registerExternalCommsTools(server: McpServer, auth: AgentAuthCon
       inputSchema: z.looseObject({}).meta(advertised),
     }, async raw => {
       const audit: ExternalAudit = {
-        channel: null, ts: null, permalink: null, entity: entity.safeParse(raw.entity).data ?? null,
+        provider: null, channel: null, ts: null, permalink: null, entity: entity.safeParse(raw.entity).data ?? null,
       };
       let ok = false;
       try {
-        const running = runningProvider(await chooseProvider(auth.companyUuid, typeof raw.provider === "string" ? raw.provider : undefined));
+        const chosen = await chooseProvider(auth.companyUuid, typeof raw.provider === "string" ? raw.provider : undefined);
+        audit.provider = chosen.id;
+        const running = runningProvider(chosen);
         // The audit holds only well-formed IDs, because a wrong input can be private text.
         const wellFormed = (kind: "conversation" | "message", value: unknown) =>
           typeof value === "string" && !running.idProblem(kind, value) ? value : null;

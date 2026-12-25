@@ -82,7 +82,7 @@ export type ExternalIdKind = "conversation" | "message" | "user";
 /** Builds the platform's markup. Every argument named `markup` or `label` is markup already. */
 export interface ProviderText {
   /** Converts Markdown. A mention of a Chorus person or agent becomes "@" and the name, and never pings.
-   * With `mentions`, `@[Name](external:<user ID>)` outside code pings that user of the platform, and an ID in another
+   * With `mentions`, `@[Name](external:<user ID>)` outside fenced code and backticks pings that user of the platform, and an ID in another
    * format throws. Without it, that form stays as typed. */
   body(markdown: string, options?: { mentions?: boolean }): string;
   /** Shows text as it was typed. */
@@ -122,9 +122,13 @@ export interface ExternalProviderHealth {
 
 export type InboundReceiver = (message: ExternalMessage) => Promise<void>;
 
+/** What a live connection reports to core. */
 export interface ProviderLifecycle {
+  /** Inbound messages are processed only after this call. */
   connected(): void;
+  /** The connection was lost. Not for a `disconnect()` that core asked for. */
   disconnected(): void;
+  /** A connection error. Many in a short time make core reconnect. */
   error(error: unknown): void;
 }
 
@@ -139,7 +143,9 @@ export interface ExternalChannelProvider {
   messageTime(id: string): Date;
   /** A position for `after` that comes before every message sent from this time on. */
   positionAt(date: Date): string;
+  /** Opens one live connection, and rejects when it cannot. Core does all reconnecting, so switch off the SDK's own. */
   connect(lifecycle: ProviderLifecycle): Promise<void>;
+  /** Also called when nothing is connected. */
   disconnect(): Promise<void>;
   /** Takes new credentials. Sends and reads use them at once, the live connection from the next `connect()`. */
   configure(values: ConfigValues): void;

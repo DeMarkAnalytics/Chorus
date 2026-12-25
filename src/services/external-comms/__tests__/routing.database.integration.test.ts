@@ -132,7 +132,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
       type: "agent", companyUuid, actorUuid: bob.uuid, agentName: bob.name, ownerUuid: adminUuid,
       roles: [], permissions: ["task:read"],
     }, { channel: groupChannel }, "Root message", {
-      entity: { type: "task", uuid: taskUuid }, channel: groupChannel, ts: null, permalink: null,
+      provider: "slack", entity: { type: "task", uuid: taskUuid }, channel: groupChannel, ts: null, permalink: null,
     });
     return { ts: messageId };
   }

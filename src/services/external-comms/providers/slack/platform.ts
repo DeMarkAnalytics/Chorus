@@ -32,21 +32,37 @@ function userMention(id: string): string {
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+// A fence at the start of a line, closed by a fence that is at least as long or by the end of the text,
+// or a span between two equally long runs of backticks.
+const CODE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:\1[`~]*|(?![\s\S]))|(?<!`)(`{3,})(?!`)[\s\S]*?(?<!`)\2(?!`)|(?<!`)(`{1,2})(?!`)[^\n]*?(?<!`)\3(?!`)/gm;
+
+// The text in brackets can hold one more pair of brackets. No pattern here may take quadratic time: a comment has no length limit.
+const BRACKETS = String.raw`\[((?:[^[\]\r\n]|\[[^[\]\r\n]*\])*)\]`;
+const CHORUS_MENTION = new RegExp(String.raw`@${BRACKETS}\((?:agent|user):[^)]{1,200}\)`, "g");
+const USER_MENTION = new RegExp(String.raw`@${BRACKETS}\(external:([^)\r\n]{0,200})\)`, "g");
+const LINK = new RegExp(String.raw`${BRACKETS}\((https?:\/\/(?:[^\s()|]|\([^\s()|]*\))+)\)`, "g");
+
+function proseToSlack(text: string, mentions: boolean): string {
+  return (mentions ? text.replace(USER_MENTION, (_, _name, id: string) => userMention(id)) : text)
+    // Bold inside a heading would nest, because Slack shows both as single asterisks.
+    .replace(/^#{1,6}[ \t]+(\S.*)$/gm, (_, heading: string) => {
+      const title = heading.replace(/\*\*/g, "").trimEnd();
+      return "*" + title + "*" + (heading.endsWith(" ") ? " " : "");
+    })
+    .replace(/\*\*(?=\S)((?:[^*\n]|\*(?!\*))+?)(?<=\S)\*\*/g, "*$1*")
+    .replace(LINK, (match, label: string, url: string) => label ? "<" + url + "|" + label + ">" : match);
+}
+
 /** Convert Markdown to Slack mrkdwn: Chorus mentions become names, and code keeps its own Markdown. */
 export function slackText(content: string, { mentions = false } = {}): string {
-  const text = escape(content.replace(/@\[([^\]\r\n]*)\]\((?:agent|user):[^)]+\)/g, "@$1"));
-  return text.split(/(```[\s\S]*?```|`[^`\n]+`)/).map((part, index) => {
-    if (index % 2) return part; // code
-    const prose = mentions ? part.replace(/@\[[^\]\r\n]*\]\(external:([^)\r\n]*)\)/g, (_, id: string) => userMention(id)) : part;
-    return prose
-      // Bold inside a heading would nest, because Slack shows both as single asterisks.
-      .replace(/^#{1,6}[ \t]+(\S.*)$/gm, (_, heading: string) => {
-        const title = heading.replace(/\*\*/g, "").trimEnd();
-        return "*" + title + "*" + (heading.endsWith(" ") ? " " : "");
-      })
-      .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "*$1*")
-      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)|]+)\)/g, "<$2|$1>");
-  }).join("");
+  const text = escape(content.replace(CHORUS_MENTION, "@$1"));
+  let converted = "";
+  let end = 0;
+  for (const code of text.matchAll(CODE)) {
+    converted += proseToSlack(text.slice(end, code.index), mentions) + code[0];
+    end = code.index + code[0].length;
+  }
+  return converted + proseToSlack(text.slice(end), mentions);
 }
 
 const AGENT_EMOJI = [

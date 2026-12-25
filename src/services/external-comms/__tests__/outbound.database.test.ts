@@ -76,6 +76,9 @@ describe("disabled external communications", () => {
       expect(Object.keys(post?.inputSchema.properties ?? {}).sort()).toEqual(["channel", "entity", "provider", "text", "thread"]);
       expect(out.lines.every(line => line.ok === false && line.agentUuid === "agent")).toBe(true);
       expect(JSON.stringify(out.lines)).not.toContain("private text");
+      expect(await call(client, "post", { provider: "slack", channel, text: "private text" }))
+        .toMatchObject({ error: true, data: "Slack external communications is disabled" });
+      expect(out.lines.at(-1)).toMatchObject({ provider: "slack", ok: false });
     } finally {
       await client.close();
       out.restore();
@@ -320,9 +323,20 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
       expect(await queue.subscriptions(new Date(0))).toContainEqual({ channel, thread: root });
       expect(await prisma.externalOutboundReceipt.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
       expect(audit.lines).toEqual([{
-        event: "external_comms_audit", agentUuid: auth.actorUuid, action: "post",
+        event: "external_comms_audit", agentUuid: auth.actorUuid, action: "post", provider: "slack",
         channel, ts: sentTs, permalink: slackPermalink(sentTs), entity, time: expect.stringMatching(/Z$/), ok: true,
       }]);
+    } finally {
+      audit.restore();
+    }
+  });
+
+  it("keeps a malformed ID out of the audit, because it can be private text", async () => {
+    const audit = captureAudit();
+    try {
+      expect(await call(client, "post", { channel: "private text", thread: root, text: "x" }))
+        .toMatchObject({ error: true, data: expect.stringContaining("Invalid channel") });
+      expect(audit.lines).toEqual([expect.objectContaining({ provider: "slack", channel: null, ts: root, ok: false })]);
     } finally {
       audit.restore();
     }

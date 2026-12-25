@@ -53,11 +53,51 @@ describe("a mention of a Slack user", () => {
     expect(body(text)).toBe("*@[Bill &amp; W](external:U012)* hi");
   });
 
-  it("stays text in code", () => {
-    expect(body("`@[Bill](external:U012)`", { mentions: true })).toBe("`@[Bill](external:U012)`");
+  it.each([
+    ["one backtick", "`@[Bill](external:U012)`"],
+    ["two backticks around one", "``a ` @[Bill](external:U012)``"],
+    ["a fence", "```\n@[Bill](external:U012)\n```"],
+    ["a longer fence around a fence", "````\n```\n@[Bill](external:U012)\n```\n@[Bill](external:U012)\n````"],
+    ["a tilde fence", "~~~md\n@[Bill](external:U012)\n~~~"],
+    ["a fence that is never closed", "```\n@[Bill](external:<externalUserId>)\n\nmore"],
+  ])("stays text in %s, and pings before it", (_, code) => {
+    const shown = code.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    expect(body(`@[Bill](external:U012)\n${code}`, { mentions: true })).toBe(`<@U012>\n${shown}`);
+  });
+
+  it("pings after code, and beside a backtick that opens nothing", () => {
+    expect(body("```\na\n```\n`b` @[Bill](external:U012)", { mentions: true })).toBe("```\na\n```\n`b` <@U012>");
+    expect(body("```a``` @[Bill](external:U012)", { mentions: true })).toBe("```a``` <@U012>");
+    expect(body("it` @[Bill](external:U012)", { mentions: true })).toBe("it` <@U012>");
+  });
+
+  it("works for a name with brackets", () => {
+    expect(body("@[Bill [Ops]](external:U012)", { mentions: true })).toBe("<@U012>");
+    expect(body("@[Bill [Ops]](user:22222222-2222-4222-8222-222222222222)")).toBe("@Bill [Ops]");
   });
 
   it.each(["!channel", "", "u012", "U012|x> <!here"])("refuses the ID %j", id => {
     expect(() => body(`@[Bill](external:${id})`, { mentions: true })).toThrow("Invalid mention: use a Slack member ID such as U0123ABCD");
+  });
+});
+
+describe("Markdown for Slack", () => {
+  const { body } = slackPlatform.text;
+
+  it.each([
+    ["[Foo](https://a.test/Foo_(bar)) (see)", "<https://a.test/Foo_(bar)|Foo> (see)"],
+    ["([Foo](https://a.test/x))", "(<https://a.test/x|Foo>)"],
+    ["[see [1]](https://a.test/x)", "<https://a.test/x|see [1]>"],
+    ["**a*b** and **c**", "*a*b* and *c*"],
+    ["[](https://a.test/x)", "[](https://a.test/x)"],
+  ])("converts %s", (markdown, markup) => {
+    expect(body(markdown)).toBe(markup);
+  });
+
+  // A comment has no length limit, so no pattern may take quadratic time.
+  it.each(["@[", "[", "@[a](user:", "@[a](external:", "[a](https://a.test/(", "**a ", "`` ` ", "~~~~ ", "[[a]"])("converts a long run of %j quickly", unit => {
+    const started = performance.now();
+    body(unit.repeat(200_000 / unit.length));
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

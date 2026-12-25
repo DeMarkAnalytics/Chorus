@@ -425,7 +425,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
     const auth = (): AgentAuthContext => ({
       type: "agent", companyUuid, actorUuid: agentUuid, agentName: "Bob", ownerUuid: adminUuid, roles: [], permissions: [],
     });
-    const audit = () => ({ entity: null, channel: null, ts: null, permalink: null });
+    const audit = () => ({ provider: null, entity: null, channel: null, ts: null, permalink: null });
 
     it("shortens a mention, with a link, the deploy reminder and a closed code block", async () => {
       await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true, title: "T".repeat(3_000) } });

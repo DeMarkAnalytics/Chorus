@@ -36,11 +36,14 @@ SDK only in the provider's own folder.
    | `create(values, hooks)` | Returns the running provider. Call `hooks.onOutbound` after each send or read, for the health status, and pass subscriptions to `hooks.subscribe`. |
 
 2. **Add one line to `providers/index.ts`.** The order of the list is the order in which Chorus prefers providers.
-3. **Map people.** Use `identityMapping(<id>, …)` from `config/identity.ts` for the field that links user IDs of the service
-   to Chorus users. Messages reach only linked people, and only a linked workspace admin can approve something.
+3. **Map people.** `identityMapping(<id>, …)` from `config/identity.ts` returns two parts for the setting that links user IDs of
+   the service to Chorus users. Spread `field` into that setting's entry in `declaration.fields`, and put `table` in
+   `declaration.tables` under the same key. Without `table`, a save succeeds but stores no links. Mentions, approval requests and
+   summaries reach only linked people, and only a linked workspace admin can approve something.
 4. **Add the texts** to all four files in `messages/`, under `integrations.<id>`: `description`, `connected` (the badge of a
-   live connection), `unavailable`, and the label and help of each field and section. Each error code from
-   `defineProblems("<id>.", …)` needs a text under `integrations.serverErrors.<id>`.
+   live connection), `unavailable`, `title` and `help` of each section, and `label` and `help` of each field. A map field also
+   needs `keyLabel` and `valueLabel`, and a secret field needs `placeholder`. Each error code from `defineProblems("<id>.", …)`
+   needs a text under `integrations.serverErrors.<id>`.
 5. **Add an icon** to `src/components/integrations/provider-icon.ts`. Without one, a general icon is shown. Use
    the ID `teams` or `email` for those services, so that the provider replaces their "Not available" card.
 6. **Document it**: its variables in `.env.example`, and its ID formats and permissions in `MCP_TOOLS.md`.
@@ -59,11 +62,23 @@ to several enabled providers gets messages from the first one only. An answer to
   compares them only as text. If the service's IDs do not sort that way, pad them, for example numbers to a fixed length, and
   remove the padding before calling the service.
 - An ID never changes, and is unique in its conversation.
+- The agent tools accept IDs of up to 200 characters.
 - `messageTime(id)` gives the time of a message. `positionAt(date)` gives a position that sorts before every message sent from
   that time on. Core uses these two instead of arithmetic on IDs.
 - `thread` is the ID of the message that starts the thread. That first message has no `thread` itself.
 - `idProblem(kind, id)` returns the expected format, in words that follow "use", when an ID has another one. The agent tools
   call it before anything is sent, and `text.body` applies the same check to mentions.
+
+### Connection
+
+- `connect(lifecycle)` opens one live connection and rejects when it cannot. Call `lifecycle.connected()` when it is up. Without
+  that call, Chorus processes no inbound messages and keeps reconnecting.
+- Call `lifecycle.disconnected()` when the connection is lost, but not after `disconnect()`. Pass connection errors to
+  `lifecycle.error(error)`.
+- Core does all reconnecting, with the delays from the settings. Switch off the reconnecting of the service's SDK.
+- `disconnect()` can be called when nothing is connected.
+- `configure(values)` brings new credentials. Sends and reads use them at once, the live connection from the next `connect()`.
+- `health().lastInboundAt` is the time of the last event from the service. Health notices and `chorus_external_health` use it.
 
 ### Direct messages
 
@@ -95,9 +110,13 @@ Never return `false` as a guess. Every `ExternalMessage` also carries `directMes
 | Helper | Input |
 |---|---|
 | `body(markdown)` | A Chorus comment. A mention of a Chorus user or agent becomes `@` and the name, and pings nobody. |
-| `body(markdown, { mentions: true })` | The text of an agent tool. `@[Name](external:<user ID>)` outside code pings that user. An ID in another format throws. |
+| `body(markdown, { mentions: true })` | The text of an agent tool. `@[Name](external:<user ID>)` outside fenced code and backticks pings that user. An ID in another format throws. |
 | `literal(text)`, `literalWithoutLinks(text)` | Titles, names and questions, shown as they were typed. |
-| `bold`, `italic`, `quote`, `link`, `errorMark` | Text that is markup already. |
+| `bold`, `italic`, `quote` | Text that is markup already. |
+| `link(url, label)` | A plain address, which the helper escapes, and a label that is markup already. |
+| `errorMark` | No input. The sign in front of an error. |
+
+`body` must not take quadratic time, because a comment has no length limit.
 
 ## Declared features and their fallbacks
 
@@ -105,18 +124,17 @@ Never return `false` as a guess. Every `ExternalMessage` also carries `directMes
 
 | Feature | Meaning | Without it |
 |---|---|---|
-| `directMessageThreads` | Direct messages have threads. | Every message starts its own conversation: it is sent without a `thread`, names its item, and ends with a line that says to reply to this message. The provider reports a quoted reply with `thread` set to the quoted message, and `readInbound` for that `thread` returns the replies that quote it. A plain message goes to the default DM entity and approves nothing. |
+| `directMessageThreads` | Direct messages have threads. | Every message starts its own conversation: it is sent without a `thread`. A relayed comment names its item and ends with a line that says to reply to this message. The provider reports a quoted reply with `thread` set to the quoted message, and `readInbound` for that `thread` returns the replies that quote it. A plain message goes to the default DM entity and approves nothing. |
 | `agentIdentity` | A message can show the agent's name and icon as its author. | The text starts with the agent's name in bold. |
 | `sendReceipts` | `findRelayedMessage` can tell whether an earlier send arrived, and `ownThreadRoute` what one of our messages was about. Both find the message by the `sendId` and `route` it was sent with. | Chorus does not repeat a send that may have arrived. It ends the job and logs it, so a message can be missing on the service but is never doubled, and the person still has the notification in Chorus. A certain rejection is still retried. Replies are routed only from the database record. |
 | `maxTextLength` | The longest text the service accepts, counted in its own markup. State the hard limit, not a style choice. | Messages from Chorus are shortened and link to the item. An agent's own text over the limit is refused before it is sent. The agent tools allow 4,000 characters or this limit, whichever is lower. |
 
 ## Known limits
 
-Slack is not affected by these. Check them for a new service:
-
-- **Lost replies without direct message threads.** A reply sent while Chorus is offline is lost when it quotes a message that
-  is not linked to a Chorus item. The replay reads only conversations that Chorus knows.
-- **Name and icon are always passed.** `outbound.ts` gives `send` the agent's name and icon for every service. A provider
-  without `agentIdentity` must ignore `displayName` and `iconUrl`.
-- **Very short text limits.** Below about 144 characters of `maxTextLength`, the feedback on a failed reply no longer says that
-  the reply failed. It only points to Chorus.
+- **Lost replies.** A reply sent while Chorus is offline is lost when it answers a message that is not linked to a Chorus item,
+  because the replay reads only the threads that Chorus knows. In Slack this needs a reply in the thread of such a message.
+  Without direct message threads it is more common: there every reply quotes a message.
+- **Name and icon are always passed.** Core gives `send` the agent's name and icon for every service. A provider without
+  `agentIdentity` must ignore `displayName` and `iconUrl`.
+- **Very short text limits.** When `maxTextLength` is below about 110 to 170 characters, depending on the length of
+  `NEXTAUTH_URL`, the feedback on a failed reply no longer says that the reply failed. It only points to Chorus.

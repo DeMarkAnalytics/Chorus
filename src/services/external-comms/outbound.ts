@@ -21,6 +21,7 @@ export interface ExternalEntity {
 }
 
 export interface ExternalAudit {
+  provider: string | null;
   channel: string | null;
   ts: string | null;
   permalink: string | null;

@@ -87,15 +87,17 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [selectedId, setSelectedId] = useState(providers[0]?.id);
 
+  // The IDs as text, so that a refresh of the server page does not load again and drop edits.
+  const ids = providers.map(({ id }) => id).join();
   const fetchViews = useCallback(async () => {
     setLoad({ state: "loading" });
     try {
-      const views = await Promise.all(providers.map(async ({ id }) => [id, await loadView(id)] as const));
+      const views = await Promise.all(ids.split(",").map(async id => [id, await loadView(id)] as const));
       setLoad({ state: "ready", views: Object.fromEntries(views) });
     } catch (error) {
       setLoad({ state: error instanceof SignedOut ? "denied" : "failed" });
     }
-  }, [providers]);
+  }, [ids]);
   useEffect(() => { if (access === "allowed") void fetchViews(); }, [access, fetchViews]);
 
   const updateView = useCallback((id: string, change: (view: ProviderConfigView) => ProviderConfigView) => {
@@ -107,7 +109,7 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
 
   // A provider connects after a save returns, so its badge follows the live state. Only `connection` is replaced: edits stay.
   // A provider without a view has no badge to update.
-  const liveIds = load.state === "ready" ? providers.map(({ id }) => id).filter(id => load.views[id]).join() : "";
+  const liveIds = load.state === "ready" ? ids.split(",").filter(id => load.views[id]).join() : "";
   useEffect(() => {
     if (!liveIds) return;
     const timer = setInterval(async () => {
