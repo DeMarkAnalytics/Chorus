@@ -186,7 +186,7 @@ describe("the idea opened from a proposal: Includes UI", () => {
     await waitFor(() => expect(checks()).toBe(2));
     await waitFor(() => expect(screen.queryByText(unmarked)).toBeNull());
     expect(screen.getByText(/^Idea "Export wizard" includes UI, but no design frame is linked\./)).toBeTruthy();
-    // The page reloads its data in place, for "No design needed" on the Designs card.
+    // The page reloads its data in place, for "No design needed" in the Designs section.
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
     expect(mocks.toast.error).not.toHaveBeenCalled();
     view.rerender(page({ ideas: [idea({ includesUi: true, includesUiSetByType: "user" })] }));

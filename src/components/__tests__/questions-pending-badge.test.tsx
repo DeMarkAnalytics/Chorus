@@ -82,7 +82,7 @@ describe("task kanban", () => {
   });
 
   it("badges only the tasks in the open-round set", () => {
-    wrap(<KanbanBoard projectUuid="p" initialBoard={{ tasks: [task("t1", "Asked"), task("t2", "Quiet")], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set(["t1"])} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />);
+    wrap(<KanbanBoard projectUuid="p" initialBoard={{ tasks: [task("t1", "Asked"), task("t2", "Quiet")], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set(["t1"])} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />);
     expect(within(card("Asked")).queryByText(BADGE)).toBeTruthy();
     expect(within(card("Quiet")).queryByText(BADGE)).toBeNull();
   });
