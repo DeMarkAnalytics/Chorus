@@ -7,6 +7,7 @@ vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () =
 import type { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
 import { setOwnCredential } from "@/services/design-plugins/credential.service";
+import { resetDesignProvidersForTests } from "@/services/design-plugins/registry";
 import { memoryPrisma } from "@/services/design-plugins/__tests__/memory-prisma";
 import { access, COMPANY, customProvider, fakeProvider, PROJECT, resetWorld, seedLink } from "@/services/design-plugins/__tests__/design-test-kit";
 import { registerDesignTools } from "../tools/design";
@@ -37,6 +38,11 @@ function tools(auth = agentAuth()) {
 
 const LINK_INPUT = { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" };
 const AUTH_ROUTE = "PUT /api/design/credentials/[providerId]";
+const AUTH_HINT = "Ask your workspace administrator to arrange credential setup for this same agent. " +
+  "PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller.";
+const ADDRESS_HINT = "For this provider it also needs expectedBaseUrl: the server address, which the administrator gives you along with the grant. " +
+  "Don't take it from agentConnection.";
+const NO_TOKENS = "Never pass tokens through MCP.";
 const linkCredential = () => setOwnCredential(asService(agentAuth(["design:admin"])), "fake", { token: "agent-secret-token", scope: "write" });
 
 beforeEach(() => {
@@ -148,6 +154,8 @@ describe("credential handling", () => {
     expect(body.message).toContain(AUTH_ROUTE);
     expect(body.message).toContain("design:admin");
     expect(body.message).toContain("same agent");
+    // The fake provider's token needs no server address, so its hint doesn't mention one.
+    expect(body).toEqual({ ok: false, code: "auth", message: `No usable credential is stored for the fake design provider. ${AUTH_HINT} ${NO_TOKENS}` });
     expect(resolve).not.toHaveBeenCalled();
   });
 
@@ -196,6 +204,42 @@ describe("credential handling", () => {
     expect(body.code).toBe("auth");
     expect(body.message).toContain(AUTH_ROUTE);
     expect(JSON.stringify(body)).not.toContain("agent-secret-token");
+  });
+
+  describe("for OpenPencil, whose token belongs to one server", () => {
+    const baseUrl = "https://pencil.example/cloud";
+    const document = "b68eb237-f651-40a7-92e3-4ec3eac8d24d";
+    const openPencilLink = () => seedLink({ providerId: "openpencil", externalId: document, url: `${baseUrl}/documents/${document}` }).uuid;
+
+    beforeEach(() => {
+      vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+      resetDesignProvidersForTests();
+      memoryPrisma.designPluginConfig.seed({
+        companyUuid: COMPANY, providerId: "openpencil", enabled: true, updatedByUuid: "admin",
+        config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" },
+      });
+    });
+
+    it.each([
+      ["chorus_design_link", () => ({ providerId: "openpencil", urlOrId: document, proposalUuid: "p1" })],
+      ["chorus_design_create", () => ({ providerId: "openpencil", title: "New", proposalUuid: "p1" })],
+      ["chorus_design_snapshot", () => ({ linkUuid: openPencilLink() })],
+      ["chorus_design_open_session", () => ({ linkUuid: openPencilLink() })],
+    ])("%s without a credential says the administrator gives the server address with the grant, and never names it", async (name, input) => {
+      const fetch = vi.spyOn(globalThis, "fetch");
+      const { isError, body } = await tools().call(name, input());
+      expect(isError).toBe(true);
+      expect(body).toEqual({ ok: false, code: "auth", message: `No usable credential is stored for the openpencil design provider. ${AUTH_HINT} ${ADDRESS_HINT} ${NO_TOKENS}` });
+      expect(JSON.stringify(body)).not.toContain("pencil.example");
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("says the same when OpenPencil itself rejects the token", async () => {
+      await setOwnCredential(asService(agentAuth(["design:admin"])), "openpencil", { token: "agent-secret-token", scope: "write", expectedBaseUrl: baseUrl });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 401 }));
+      const { body } = await tools().call("chorus_design_link", { providerId: "openpencil", urlOrId: document, proposalUuid: "p1" });
+      expect(body).toEqual({ ok: false, code: "auth", message: `Check the OpenPencil token and document permissions. ${AUTH_HINT} ${ADDRESS_HINT} ${NO_TOKENS}` });
+    });
   });
 
   it("reports an unknown provider as not_found rather than a credential problem", async () => {

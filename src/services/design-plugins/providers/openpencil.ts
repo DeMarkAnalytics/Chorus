@@ -3,7 +3,7 @@ import { DesignProviderError, type DesignAssetRef, type DesignProvider, type Pro
 import { renderAssets, renderSnapshot, renderSnapshotBatch } from "../openpencil/render-client";
 import { safeUrl } from "./safe-url";
 
-// OpenPencil Cloud 0.18.0, packages/cloud/src/contract/{api/,}{documents,sharing}.ts
+// OpenPencil Cloud 0.19.0, packages/cloud/src/contract/{api/,}{documents,sharing}.ts
 const url = z.string().transform(safeUrl).pipe(z.string());
 const configSchema = z.strictObject({ baseUrl: url, workspaceId: z.uuid(), mcpUrl: url.optional() })
   .refine(({ baseUrl }) => {

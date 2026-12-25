@@ -141,7 +141,8 @@ describe("link routes", () => {
     fakeProvider().setFailureMode("auth");
     const auth = await postLink(req("/api/design/links", "POST", { proposalUuid: "p1", providerId: "fake", url: "x" }), noCtx);
     expect(auth.status).toBe(403);
-    expect((await auth.json()).error).toMatchObject({ code: "DESIGN_AUTH" });
+    // The failure's providerId is for the MCP hint; a REST reply carries the code and message only.
+    expect((await auth.json()).error).toEqual({ code: "DESIGN_AUTH", message: expect.any(String) });
     fakeProvider().setFailureMode("timeout");
     expect((await postLink(req("/api/design/links", "POST", { proposalUuid: "p1", providerId: "fake", url: "x" }), noCtx)).status).toBe(504);
     fakeProvider().setFailureMode(null);

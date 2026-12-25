@@ -55,6 +55,9 @@ function serverBinding(providerId: string, config: Record<string, unknown>): str
   return createHash("sha256").update(config.baseUrl).digest("hex") + ":";
 }
 
+// An OpenPencil token belongs to one server, so the caller names that server (expectedBaseUrl) when saving it.
+export const credentialNeedsServerAddress = (providerId: string) => providerId === "openpencil";
+
 async function currentBinding(companyUuid: string, providerId: string) {
   if (providerId !== "openpencil") return "";
   return serverBinding(providerId, (await getProviderConfig(companyUuid, providerId)).config);
@@ -130,8 +133,13 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
     throw new ApiError("CONFLICT", "This design provider is not enabled for the workspace", 409);
   }
 
-  if (providerId === "openpencil" && input.expectedBaseUrl !== config.baseUrl) {
-    throw new ApiError("CONFLICT", "Confirm the current OpenPencil server before saving a token. Reload Settings or supply its baseUrl as expectedBaseUrl.", 409);
+  if (credentialNeedsServerAddress(providerId) && input.expectedBaseUrl !== config.baseUrl) {
+    // Never name the configured address: only workspace admins may read it. A person with design:admin
+    // is one and reads it in Settings; an agent can't, so the admin gives it the address.
+    const next = auth.type === "agent"
+      ? "Send its address as expectedBaseUrl. The workspace administrator gives you that address along with the design:admin grant; don't take it from agentConnection."
+      : "Reload Settings and save again, or send the address shown there as expectedBaseUrl.";
+    throw new ApiError("CONFLICT", `Confirm the current OpenPencil server before saving a token. ${next}`, 409);
   }
 
   const token = typeof input.token === "string" ? input.token.trim() : "";

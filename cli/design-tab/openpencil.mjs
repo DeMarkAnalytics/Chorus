@@ -78,7 +78,7 @@ export async function openPencil(page, { url, email, passwordFile }) {
     const relay = new URL(socket.url());
     if (relay.pathname !== "/api/collaboration/relay" || relay.searchParams.get("document") !== id) return;
     socket.on("framereceived", ({ payload }) => {
-      // OpenPencil 0.18 relay SERVER_WELCOME, after the ticket is admitted.
+      // OpenPencil 0.19 relay SERVER_WELCOME, after the ticket is admitted.
       if (payload[0] === 0) rooms.add(socket);
     });
     socket.on("close", () => rooms.delete(socket));

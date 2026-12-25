@@ -4,7 +4,7 @@ import type { AgentAuthContext } from "@/types/auth";
 import { listAssets } from "@/services/design-plugins/assets.service";
 import { listProviderConfigs } from "@/services/design-plugins/config.service";
 import { connectionHintFor } from "@/services/design-plugins/connection.service";
-import { UNLINKED, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
+import { UNLINKED, credentialNeedsServerAddress, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
 import { createAndLink, linkDesign, listLinks, unlinkDesign, type DesignLinkDto } from "@/services/design-plugins/link.service";
 import { DESIGN_PERMISSIONS, requireDesignPermission } from "@/services/design-plugins/permissions";
 import type { DesignFailure, DesignResult } from "@/services/design-plugins/provider";
@@ -76,12 +76,17 @@ function scrubOutput(result: Record<string, unknown>) {
   return out;
 }
 
+// The agent can't read the configured address, so the hint says who has it and never names it.
+const SERVER_ADDRESS_HINT =
+  " For this provider it also needs expectedBaseUrl: the server address, which the administrator gives you along with the grant. Don't take it from agentConnection.";
+
 // Provider failures come back as results; `auth` also explains how the agent can store its own token.
 function present<T extends object>(result: DesignResult<T>) {
   if (result.ok) return jsonResult(scrubOutput(result));
-  const failure: DesignFailure = result.code === "auth"
-    ? { ...result, message: `${result.message.replace(/[.\s]*$/, "")}. Ask your workspace administrator to arrange credential setup for this same agent. PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller. Never pass tokens through MCP.` }
-    : result;
+  const { providerId, ...rest } = result;
+  const failure: DesignFailure = rest.code === "auth"
+    ? { ...rest, message: `${rest.message.replace(/[.\s]*$/, "")}. Ask your workspace administrator to arrange credential setup for this same agent. PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller.${providerId && credentialNeedsServerAddress(providerId) ? SERVER_ADDRESS_HINT : ""} Never pass tokens through MCP.` }
+    : rest;
   return jsonResult(failure, true);
 }
 
