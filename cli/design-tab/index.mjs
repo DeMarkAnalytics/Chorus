@@ -28,7 +28,8 @@ function parse(args) {
   try {
     ({ values } = parseArgs({ args: rest, options: Object.fromEntries(flags.map(k => [k, { type: "string" }])) }));
   } catch { throw new TabError(usage); }
-  if (values.expect !== undefined && !/^\d+:\d+$/.test(values.expect)) {
+  // Since OpenPencil 0.19, a layer inside an instance is I<instance>;<layer>.
+  if (values.expect !== undefined && !/^(\d+:\d+|I\d+:\d+(;\d+:\d+)+)$/.test(values.expect)) {
     throw new TabError("Use --expect with a layer ID such as 12:34.");
   }
   const url = documentURL(values.url);

@@ -90,7 +90,9 @@ export async function start() {
   }
   mkdirSync(join(process.env.HOME, ".cache"), { recursive: true });
   mkdirSync(workDir, { mode: 0o700 });
-  const host = process.env.E2E_HOST ?? "127.0.0.1";
+  // Not loopback. Chrome counts a loopback page as secure, so OpenPencil's service worker answers
+  // the embedded preview, with the editor's page, which can't be framed.
+  const host = process.env.E2E_HOST ?? "172.17.0.1";
   const port = Number(process.env.E2E_PORT ?? 18840);
   const rootPassword = randomBytes(18).toString("hex");
   const env = {
