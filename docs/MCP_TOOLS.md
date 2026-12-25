@@ -23,7 +23,7 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 `chorus_list_schedules`, `chorus_get_schedule`, `chorus_list_at_jobs`, `chorus_get_at_job` and `chorus_preview_at_time` are also permission-gated. They require `project:admin`. The list and get tools respect project access.
 
-The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing Developer, PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
+The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Developer agents always have `design:read`. Existing PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
 
 > Note: `chorus_create_tasks` and `chorus_update_task` are public for discovery. The project access wrapper checks `task:write` and project Editor access at call time. Only the assignee can request operational status transitions (`in_progress`, `to_verify`).
 
@@ -117,7 +117,7 @@ For agents that rely on the preset alone (no custom permissions), this is the re
 
 | Role | Tool Set |
 |------|----------|
-| Developer Agent | Public + Session + Developer (`task:write` tools) |
+| Developer Agent | Public + Session + design list tools + Developer (`task:write` tools) |
 | Designer Agent | Public + Session + design tools and the tools granted by `document:write` |
 | PM Agent | Public + Session + design list tools + PM (`idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` tools — includes Developer's `task:write` tools and `project:write` project-management tools) |
 | Admin Agent | Public + Session + PM + Developer + Admin (all 18 permissions) |

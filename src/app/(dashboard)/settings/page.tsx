@@ -35,7 +35,7 @@ import { NotificationPreferencesForm } from "@/components/notification-preferenc
 import { clientLogger } from "@/lib/logger-client";
 import { formatDateTime } from "@/lib/format-date";
 import { ROLE_PRESETS, type PresetKey } from "@/lib/authz/presets";
-import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { assignedPermissions, computeEffectivePermissions, presetForRole } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 
 interface ApiKey {
@@ -58,22 +58,19 @@ function agentLabel(key: ApiKey): string {
   return key.name || `${key.keyPrefix}...`;
 }
 
-// Custom unless the agent has one preset role with exactly its default stored
-// permissions, so saving in the edit modal keeps any others.
+// Custom unless the agent has one role and can do exactly what its preset gives,
+// so the edit modal never hides a missing or extra permission.
 function deriveEditPreset(
   roles: string[],
-  customPermissions: string[],
+  effectivePermissions: string[],
 ): EditPreset {
-  const defaults = assignedPermissions(roles);
-  if (
-    roles.length === 1 &&
-    roles[0] in ROLE_PRESETS &&
-    defaults.length === customPermissions.length &&
-    defaults.every(p => customPermissions.includes(p))
-  ) {
-    return roles[0] as PresetKey;
-  }
-  return "custom";
+  const preset = roles.length === 1 ? presetForRole(roles[0]) : undefined;
+  if (!preset) return "custom";
+  const expected = computeEffectivePermissions([], ROLE_PRESETS[preset]);
+  const matches =
+    expected.size === effectivePermissions.length &&
+    effectivePermissions.every(p => expected.has(p as Permission));
+  return matches ? preset : "custom";
 }
 
 export default function SettingsPage() {
@@ -184,7 +181,7 @@ export default function SettingsPage() {
 
   // Edit modal helpers
   const openEditModal = (key: ApiKey) => {
-    const preset = deriveEditPreset(key.roles, key.permissions);
+    const preset = deriveEditPreset(key.roles, key.effectivePermissions);
     const effective = key.effectivePermissions as Permission[];
     const pickerPermissions: Permission[] =
       preset === "custom" ? effective : [];

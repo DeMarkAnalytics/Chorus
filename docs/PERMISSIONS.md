@@ -36,7 +36,7 @@ The UI offers four named presets and a Custom option. Counts include inherited g
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Existing Developer, PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for Developer and PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
 Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
@@ -76,7 +76,7 @@ computeEffectivePermissions(
 
 The function returns the **union** of:
 
-1. Every preset named in `roles[]`, excluding the Developer, PM and Admin design defaults. Those defaults are persisted in `permissions[]` at assignment.
+1. Every preset named in `roles[]`, excluding the PM and Admin design defaults. Those apply only when stored in `permissions[]`, which happens at assignment.
 2. Every entry in `customPermissions[]` that passes `isValidPermission` (invalid strings are silently dropped — see `src/lib/authz/permissions.ts`).
 
 Chorus then expands inherited design permissions. Legacy role names (`pm`, `developer`, `designer`, `admin`) are normalized to their `_agent` form and resolve to the same presets.
