@@ -128,6 +128,32 @@ describe("REST task PATCH ideaUuid", () => {
   });
 });
 
+describe("REST task PATCH storyPoints", () => {
+  it.each([
+    ["object", { value: 5 }],
+    ["array", [5]],
+    ["string", "5"],
+    ["boolean", true],
+  ])("rejects a story points %s without applying the update", async (_type, storyPoints) => {
+    const response = await patch({ storyPoints, title: "New title" });
+    expect(response.status).toBe(422);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+    expect(mocks.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([-1, 1001])("rejects a story points value of %s", async (storyPoints) => {
+    expect((await patch({ storyPoints })).status).toBe(422);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 2.5, 1000, null])("accepts a story points value of %s", async (storyPoints) => {
+    expect((await patch({ storyPoints })).status).toBe(200);
+    expect(mocks.updateTask).toHaveBeenCalledWith("task", { storyPoints }, {
+      actorType: "user", actorUuid: "actor", auth,
+    }, "assigned");
+  });
+});
+
 describe("REST task PATCH isDeploy", () => {
   it("preserves an explicit false when clearing the deploy flag", async () => {
     expect((await patch({ isDeploy: false })).status).toBe(200);
