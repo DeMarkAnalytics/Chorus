@@ -1636,7 +1636,7 @@ describe("revokeProposal", () => {
     const proposal = dbProposal({ status: "approved" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
     const txMock = {
-      $queryRaw: vi.fn().mockResolvedValue([
+      $queryRaw: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([
         { uuid: "task-uuid-1", title: "Task 1", status: "open" },
         { uuid: "task-uuid-2", title: "Task 2", status: "done" },
       ]),
@@ -1725,7 +1725,7 @@ describe("revokeProposal", () => {
     const proposal = dbProposal({ status: "approved" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
     const txMock = {
-      $queryRaw: vi.fn().mockResolvedValue([{ uuid: "task-a", title: "Alpha Task", status: "open" }]),
+      $queryRaw: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([{ uuid: "task-a", title: "Alpha Task", status: "open" }]),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },

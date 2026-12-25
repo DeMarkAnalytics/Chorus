@@ -183,6 +183,26 @@ describe.skipIf(!databaseUrl)("branch records at the same moment as other writes
       expect(await orphans()).toBe(0);
     });
 
+    it.each(["approve", "revoke"])("%s locks the new project when the proposal moved while it waited", async (action) => {
+      if (action === "revoke") await approve();
+      const other = await w.newProject("other");
+      let acted: Promise<unknown> | undefined;
+      await db.$transaction(async (held) => {
+        await held.$queryRaw`SELECT 1 AS locked FROM "Project" WHERE "uuid" = ${other} FOR UPDATE`;
+        await db.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 AS locked FROM "Proposal" WHERE "uuid" = ${proposalUuid} FOR UPDATE`;
+          acted = Promise.allSettled([action === "approve" ? approve() : revoke()]);
+          await waiters(1);
+          await tx.proposal.update({ where: { uuid: proposalUuid }, data: { projectUuid: other } });
+          await tx.idea.update({ where: { uuid: ideaUuid }, data: { projectUuid: other } });
+        }, { timeout: 15_000 });
+        await waiters(1);
+        expect(await db.proposal.findUnique({ where: { uuid: proposalUuid } })).toMatchObject({ status: action === "approve" ? "pending" : "approved" });
+      }, { timeout: 15_000 });
+      expect(await acted).toMatchObject([{ status: "fulfilled" }]);
+      expect(await repositories()).toHaveLength(action === "approve" ? 2 : 0);
+    });
+
     it.each([true, false])("approving and recording leave one repository, with the origin of the first (record first: %s)", async (recordFirst) => {
       const results = await together("Idea", ideaUuid, recordFirst ? [record, approve] : [approve, record]);
       expect(results).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);

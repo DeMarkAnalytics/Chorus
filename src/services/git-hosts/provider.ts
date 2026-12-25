@@ -42,6 +42,8 @@ export interface GitHostAccount {
 export interface GitHostProvider {
   id: string;
   displayName: string;
+  /** The domain of its links, such as "github.com". */
+  domain: string;
   // "Owner/Name" or a link to the repository. null for anything that is not on this host.
   parseRepository(input: string): { repo: string; url: string } | null;
   parsePullRequestUrl(url: string): { repo: string; number: number; url: string } | null;

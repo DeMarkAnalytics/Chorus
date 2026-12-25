@@ -44,7 +44,7 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
   const host = { answers: new Map<number, Partial<PullRequestFacts> | GitHostFailure>(), asked: [] as number[][], gate: Promise.resolve(), release: () => {} };
   const link = /^https:\/\/forge\.test\/(\w+\/\w+)(?:\/pull\/(\d+))?$/;
   const forge: GitHostProvider = {
-    id: "forge", displayName: "Forge",
+    id: "forge", displayName: "Forge", domain: "forge.test",
     parseRepository: (input) => { const found = link.exec(input); return found && { repo: found[1], url: `https://forge.test/${found[1]}` }; },
     parsePullRequestUrl: (url) => { const found = link.exec(url); return found?.[2] ? { repo: found[1], number: Number(found[2]), url } : null; },
     branchUrl: (repo, branch) => `https://forge.test/${repo}/${branch}`,

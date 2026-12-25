@@ -201,7 +201,7 @@ describe("access", () => {
 
 describe("a provider that only a test registers", () => {
   const forge: GitHostProvider = {
-    id: "forge", displayName: "Forge",
+    id: "forge", displayName: "Forge", domain: "forge.test",
     parseRepository: repo => ({ repo, url: `https://forge.test/${repo}` }),
     parsePullRequestUrl: () => null,
     branchUrl: (repo, branch) => `https://forge.test/${repo}/${branch}`,

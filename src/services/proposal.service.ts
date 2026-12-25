@@ -1040,6 +1040,26 @@ function pendingProposalConflict(error: unknown): never {
   throw new ApiError("CONFLICT", "Proposal is no longer pending review. Refresh and try again.", 409);
 }
 
+// Locks the project, then the proposal, as moving and deleting do. If the proposal moved meanwhile, it starts over with the new project.
+async function withProposalLock<T>(
+  { uuid, companyUuid, projectUuid }: { uuid: string; companyUuid: string; projectUuid: string },
+  change: (tx: ExtendedTransactionClient) => Promise<T>,
+): Promise<T> {
+  for (;;) {
+    const lockedProject = projectUuid;
+    const done = await prisma.$transaction(async (tx) => {
+      await lockResearchProject(tx, companyUuid, lockedProject);
+      const [row] = await tx.$queryRaw<{ projectUuid: string }[]>`SELECT "projectUuid" FROM "Proposal" WHERE "uuid" = ${uuid} FOR UPDATE`;
+      if (row && row.projectUuid !== lockedProject) {
+        projectUuid = row.projectUuid;
+        return null;
+      }
+      return { value: await change(tx) };
+    }, { timeout: 15000 });
+    if (done) return done.value;
+  }
+}
+
 export async function approveProposal(
   proposalUuid: string,
   companyUuid: string,
@@ -1057,9 +1077,7 @@ export async function approveProposal(
   }
 
   // Start transaction
-  const { updatedProposal, materializedTasks, materializedDocuments, changedIdeaUuid } = await prisma.$transaction(async (tx) => {
-    // Project first, as moving and deleting take it, so neither can deadlock with this or miss a row it adds.
-    await lockResearchProject(tx, companyUuid, proposal.projectUuid);
+  const { updatedProposal, materializedTasks, materializedDocuments, changedIdeaUuid } = await withProposalLock(proposal, async (tx) => {
     // 1. Update Proposal status. Callers check for pending before this lock, so the row must still be pending.
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, status: "pending" },
@@ -1184,7 +1202,7 @@ export async function approveProposal(
     }
 
     return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs, changedIdeaUuid };
-  }, { timeout: 15000 });
+  });
 
   eventBus.emitChange({ companyUuid: updatedProposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
@@ -1244,8 +1262,7 @@ export async function revokeProposal(
     throw new Error("Only approved proposals can be revoked");
   }
 
-  const { projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid } = await prisma.$transaction(async (tx) => {
-    await lockResearchProject(tx, companyUuid, proposal.projectUuid);
+  const { projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid } = await withProposalLock(proposal, async (tx) => {
     // Like move and approval, lock the proposal before touching its tasks or documents.
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, companyUuid, status: "approved" },
@@ -1328,7 +1345,7 @@ export async function revokeProposal(
     });
 
     return { projectUuid: updated.projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid };
-  }, { timeout: 15000 });
+  });
 
   eventBus.emitChange({ companyUuid, projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });

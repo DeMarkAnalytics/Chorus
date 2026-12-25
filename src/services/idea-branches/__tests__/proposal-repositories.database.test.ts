@@ -156,7 +156,11 @@ describe.each(backends)("proposal repositories on $name", { timeout: 30_000 }, (
 
     it.each([
       ["gitlab.com/acme/tools", "Only repositories on GitHub can be listed."],
+      ["git@gitlab.com:acme/tools.git", "Only repositories on GitHub can be listed."],
       ["web", "Enter a repository as owner/name, or its link."],
+      ["acme/web/tree/main", "Enter a repository as owner/name, or its link."],
+      ["git@github.com:acme/web.git", "Enter a repository as owner/name, or its link."],
+      ["https://www.github.com/acme/web/pull/3", "Enter a repository as owner/name, or its link."],
       ["ACME/web", "This repository is in the list already."],
     ])("explain why %s is refused", async (value, error) => {
       await set(["acme/web"]);

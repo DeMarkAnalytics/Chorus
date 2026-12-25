@@ -541,7 +541,7 @@ The value is fixed in the transaction that starts the idea's first task: a task 
 
 **Usage**: Start with `basic` to see what exists cheaply, then drill into `documents` or `tasks` using the same `proposalUuid`.
 
-**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field) `repositories[]` (`{ hostId, repo, url }`, the repositories the proposal changes) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
+**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field), `repositories[]` (`{ hostId, repo, url }`, the repositories the proposal changes) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
 
 ### chorus_list_tasks
 

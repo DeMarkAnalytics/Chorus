@@ -20,14 +20,18 @@ const refusal = (reason: RepositoryRefusal, message: string) => new ApiError("VA
 
 export const gitHostNames = () => listGitHosts().map((host) => host.displayName);
 
+// "gitlab.com/a/b" and "git@gitlab.com:a/b" name another host. "web", "a/b/c" and a link to a pull request on GitHub don't.
+function namesOtherHost(input: string): boolean {
+  const [domain] = input.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^[^@/]*@/, "").split(/[/:]/);
+  return domain.includes(".") && !listGitHosts().some((host) => domain === host.domain || domain.endsWith(`.${host.domain}`));
+}
+
 export function parseRepository(input: string) {
   for (const host of listGitHosts()) {
     const found = host.parseRepository(input);
     if (found) return { host, ...found, repoKey: found.repo.toLowerCase() };
   }
-  // "gitlab.com/a/b" and "https://…" name a host. "web" and "a/b/c" don't.
-  const namesHost = /[.:]/.test(input.trim().split("/")[0]);
-  throw refusal(namesHost ? "unknown_host" : "invalid", `Unknown repository. Give it as Owner/Name, or as a link on ${gitHostNames().join(" or ")}.`);
+  throw refusal(namesOtherHost(input) ? "unknown_host" : "invalid", `Unknown repository. Give it as Owner/Name, or as a link on ${gitHostNames().join(" or ")}.`);
 }
 
 /** The stored list. The column is unchecked JSON, and null until a list is set. */
