@@ -4,12 +4,11 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { computeEffectivePermissions, humanDesignPermissions, limitDesignPermissions } from "@/lib/authz/permissions";
+import { humanDesignPermissions } from "@/lib/authz/permissions";
 import en from "../../../../../messages/en.json";
 
 const actions = vi.hoisted(() => ({
   getApiKeysAction: vi.fn(),
-  getOwnDesignPermissionsAction: vi.fn(),
   createAgentAndKeyAction: vi.fn(),
   deleteApiKeyAction: vi.fn(),
   getAgentSessionsAction: vi.fn(),
@@ -37,14 +36,13 @@ Element.prototype.scrollIntoView ??= () => {};
 type Person = { workspaceAdmin?: boolean; designer?: boolean };
 
 async function openEditor(roles: string[], permissions: string[], person: Person = { workspaceAdmin: true }) {
-  const own = humanDesignPermissions(person);
-  actions.getOwnDesignPermissionsAction.mockResolvedValue([...own]);
   actions.getApiKeysAction.mockResolvedValue({
     success: true,
+    ownDesignPermissions: [...humanDesignPermissions(person)],
     data: [{
       uuid: "key-1", agentUuid: "agent-1", name: "Scout", keyPrefix: "cho_1", lastUsed: null, expiresAt: null,
       createdAt: "2026-12-01T00:00:00Z", roles, permissions,
-      effectivePermissions: [...limitDesignPermissions(computeEffectivePermissions(roles, permissions), own)], persona: "Careful",
+      persona: "Careful",
     }],
   });
   actions.updateAgentAction.mockResolvedValue({ success: true });
@@ -121,6 +119,17 @@ describe("editing an agent's role in settings", () => {
     expect(preset()).toHaveTextContent(label);
     expect(ticked()).toEqual(shown);
     expect(enabled()).toEqual(usable);
+  });
+
+  it("keeps the stored design permissions the owner can't use when another box changes", async () => {
+    const user = await openEditor(["developer_agent"], ["design:admin"], {});
+    expect(preset()).toHaveTextContent(en.agent.permissions.presetCustom);
+    expect(ticked()).toEqual(["read"]);
+    await user.click(screen.getByRole("checkbox", { name: `${en.agent.permissions.resources.task} ${en.agent.permissions.actions.admin}` }));
+    await user.click(screen.getByRole("button", { name: en.settings.saveChanges }));
+    await waitFor(() => expect(actions.updateAgentAction).toHaveBeenCalledWith(expect.objectContaining({
+      roles: [], permissions: expect.arrayContaining(["design:admin", "task:admin"]),
+    })));
   });
 
   it("keeps showing the owner's design access after a role is saved", async () => {

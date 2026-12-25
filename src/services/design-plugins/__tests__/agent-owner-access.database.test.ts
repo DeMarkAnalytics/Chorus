@@ -199,10 +199,7 @@ describe("an agent's design access follows its owner's", () => {
       const owner = await w.editor();
       const { key } = await w.storedAgent(owner.actorUuid, ["admin_agent"]);
       state.user = owner;
-      const design = (permissions: string[]) => permissions.filter((p) => p.startsWith("design:"));
-      const shown = (await getApiKeysAction()).data![0];
-      expect(design(shown.effectivePermissions)).toEqual(["design:read"]);
-      expect(shown.effectivePermissions).toHaveLength(16);
+      expect((await getApiKeysAction()).ownDesignPermissions).toEqual(["design:read"]);
       expect(await getOwnDesignPermissionsAction()).toEqual(["design:read"]);
 
       const auth = (await getAuthContext(request(key, "GET")))!;

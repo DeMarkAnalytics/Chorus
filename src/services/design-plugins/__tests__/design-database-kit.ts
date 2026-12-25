@@ -9,7 +9,7 @@ import { NextRequest } from "next/server";
 import pg from "pg";
 import { expect, vi } from "vitest";
 import type { z } from "zod";
-import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { assignedPermissions, computeAgentPermissions } from "@/lib/authz/permissions";
 import { ALL_PERMISSIONS } from "@/lib/authz/types";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
 import { PrismaClient } from "../../../generated/prisma/client";
@@ -93,7 +93,7 @@ export async function createWorld(db: PrismaClient) {
     const { uuid } = await db.agent.create({ data: { companyUuid, ownerUuid: person.actorUuid, name, roles, permissions: stored } });
     return {
       type: "agent", companyUuid, actorUuid: uuid, ownerUuid: person.actorUuid, agentName: name,
-      roles: roles as AgentAuthContext["roles"], permissions: [...computeEffectivePermissions(roles, stored)],
+      roles: roles as AgentAuthContext["roles"], permissions: [...computeAgentPermissions({ roles, permissions: stored, owner: { authType: "oidc", workspaceAdmin: false, designer: true } })],
     };
   };
   const newIdea = async (over: { includesUi?: boolean | null; includesUiSetByType?: string; title?: string } = {}) =>
@@ -111,7 +111,7 @@ export async function createWorld(db: PrismaClient) {
 }
 export type World = Awaited<ReturnType<typeof createWorld>>;
 
-/** An agent with every permission there is. */
+/** An agent with every permission its owner, a designer, lets it have. */
 export const adminAgent = (world: World) => world.newAgent("Admin", ["admin_agent"], [...ALL_PERMISSIONS]);
 
 type RouteHandler = (request: NextRequest, context: { params: Promise<never> }) => Promise<Response>;

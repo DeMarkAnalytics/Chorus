@@ -227,7 +227,7 @@ export async function listApiKeys(companyUuid: string, skip: number, take: numbe
       take,
       orderBy: { createdAt: "desc" },
       include: {
-        agent: { select: { uuid: true, name: true, roles: true, permissions: true, persona: true, owner: AGENT_OWNER_ACCESS } },
+        agent: { select: { uuid: true, name: true, roles: true, permissions: true, persona: true } },
       },
     }),
     prisma.apiKey.count({ where }),

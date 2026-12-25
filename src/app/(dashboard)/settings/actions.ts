@@ -23,7 +23,6 @@ import logger from "@/lib/logger";
 import { manageableAgents } from "@/lib/agent-management";
 import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import {
-  computeAgentPermissions,
   humanDesignPermissions,
   isValidPermission,
 } from "@/lib/authz/permissions";
@@ -38,12 +37,11 @@ interface ApiKeyResponse {
   createdAt: string;
   roles: string[];
   permissions: string[];
-  effectivePermissions: string[];
   agentUuid: string;
   persona: string | null;
 }
 
-// The most design access the signed-in user's agents can have.
+// The most design access the signed-in user's agents can have, for onboarding.
 export async function getOwnDesignPermissionsAction(): Promise<Permission[]> {
   const auth = await getServerAuthContext();
   if (!auth) {
@@ -55,6 +53,8 @@ export async function getOwnDesignPermissionsAction(): Promise<Permission[]> {
 export async function getApiKeysAction(): Promise<{
   success: boolean;
   data?: ApiKeyResponse[];
+  /** The most design access the signed-in user's agents can have. */
+  ownDesignPermissions?: Permission[];
   error?: string;
 }> {
   const auth = await getServerAuthContext();
@@ -77,15 +77,12 @@ export async function getApiKeysAction(): Promise<{
         createdAt: key.createdAt.toISOString(),
         roles,
         permissions,
-        effectivePermissions: Array.from(
-          computeAgentPermissions({ roles, permissions, owner: key.agent?.owner ?? null }),
-        ),
         agentUuid: key.agent?.uuid || "",
         persona: key.agent?.persona || null,
       };
     });
 
-    return { success: true, data };
+    return { success: true, data, ownDesignPermissions: Array.from(humanDesignPermissions(auth)) };
   } catch (error) {
     logger.error({ err: error }, "Failed to fetch API keys");
     return { success: false, error: "Failed to fetch API keys" };

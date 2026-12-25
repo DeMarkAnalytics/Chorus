@@ -56,7 +56,7 @@ export interface AgentPermissionPickerChange {
 export interface AgentPermissionPickerProps {
   preset: PresetKey | "custom" | null;
   permissions: Permission[];
-  /** The owner's design permissions. The agent can't use more, so the rest is unchecked and disabled. */
+  /** The owner's design permissions. The agent can't use more, so the rest shows unchecked and disabled, but stays stored. */
   ownerDesignPermissions: readonly Permission[];
   onChange: (next: AgentPermissionPickerChange) => void;
   readOnly?: boolean;
@@ -78,20 +78,19 @@ export function AgentPermissionPicker({
   const selectedPreset: SelectedPreset = preset ?? "custom";
   // When a role preset is active, the checked state reflects that preset's
   // permission set so users see the effect of their choice. In custom mode
-  // the checked state is the raw `permissions` prop.
-  const checked = limitDesignPermissions(
+  // it comes from the raw `permissions` prop.
+  const granted =
     selectedPreset === "custom"
-      ? permissions
-      : computeEffectivePermissions([], ROLE_PRESETS[selectedPreset]),
-    ownerDesignPermissions,
-  );
+      ? new Set<Permission>(permissions)
+      : computeEffectivePermissions([], ROLE_PRESETS[selectedPreset]);
+  const checked = limitDesignPermissions(granted, ownerDesignPermissions);
 
   function handlePresetChange(value: string) {
     if (value === "custom") {
       onChange({
         preset: "custom",
         roles: [],
-        permissions: Array.from(checked),
+        permissions: Array.from(granted),
       });
       return;
     }
@@ -104,9 +103,12 @@ export function AgentPermissionPicker({
     });
   }
 
-  function handleToggle(p: Permission, next: boolean) {
-    const nextSet = new Set(checked);
+  function handleToggle(resource: Resource, action: Action, next: boolean) {
+    const p = perm(resource, action);
+    const nextSet = new Set(granted);
     if (next) nextSet.add(p);
+    // A design level includes the ones below it, so removing it removes those above it too.
+    else if (resource === "design") ACTIONS.slice(ACTIONS.indexOf(action)).forEach((a) => nextSet.delete(perm(resource, a)));
     else nextSet.delete(p);
     onChange({
       preset: "custom",
@@ -214,7 +216,7 @@ export function AgentPermissionPicker({
                       )} ${t(`agent.permissions.actions.${action}`)}`}
                       onCheckedChange={(v) => {
                         if (disabled) return;
-                        handleToggle(p, v === true);
+                        handleToggle(resource, action, v === true);
                       }}
                     />
                   </div>

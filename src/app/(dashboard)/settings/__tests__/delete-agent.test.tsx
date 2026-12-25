@@ -11,7 +11,6 @@ import zh from "../../../../../messages/zh.json";
 
 const actions = vi.hoisted(() => ({
   getApiKeysAction: vi.fn(),
-  getOwnDesignPermissionsAction: vi.fn(),
   createAgentAndKeyAction: vi.fn(),
   deleteApiKeyAction: vi.fn(),
   getAgentSessionsAction: vi.fn(),
@@ -35,7 +34,7 @@ const messages = { en, ja, ko, zh };
 function apiKey(uuid: string, agentUuid: string, name: string) {
   return {
     uuid, agentUuid, name, keyPrefix: `cho_${uuid}`, lastUsed: null, expiresAt: null,
-    createdAt: "2026-12-01T00:00:00Z", roles: ["developer_agent"], permissions: [], effectivePermissions: [], persona: null,
+    createdAt: "2026-12-01T00:00:00Z", roles: ["developer_agent"], permissions: [], persona: null,
   };
 }
 
@@ -55,7 +54,6 @@ beforeEach(() => {
     success: true,
     data: [apiKey("key-1", "agent-1", "Scout"), apiKey("key-2", "agent-2", "Ranger"), apiKey("key-3", "agent-1", "Scout")],
   });
-  actions.getOwnDesignPermissionsAction.mockResolvedValue(["design:read"]);
   actions.deleteApiKeyAction.mockResolvedValue({ success: true });
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
