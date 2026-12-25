@@ -1,0 +1,38 @@
+// What the proposal page shows after a draft save, while the panel stays open, after it is closed, and after a reload.
+import pw from "/home/dev/worktrees/input-types-story-points/node_modules/.pnpm/playwright@1.66.0/node_modules/playwright/index.js";
+import pg from "/home/dev/worktrees/input-types-story-points/node_modules/.pnpm/pg@8.18.0/node_modules/pg/lib/index.js";
+const [label, port, typed] = process.argv.slice(2);
+const base = `http://localhost:${port}`;
+const db = new pg.Client({ connectionString: process.env.DBURL }); await db.connect();
+const row = (await db.query(`SELECT p.uuid, p."projectUuid" FROM "Proposal" p JOIN "Project" j ON j.uuid = p."projectUuid" WHERE j.name = $1 ORDER BY p.id DESC LIMIT 1`, [`Story points (${label})`])).rows[0];
+const stored = async () => (await db.query('SELECT "taskDrafts" FROM "Proposal" WHERE uuid = $1', [row.uuid])).rows[0].taskDrafts[0].storyPoints;
+const browser = await pw.chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true });
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
+await page.goto(base + "/login");
+await page.getByRole("textbox").first().fill("dev@chorus.local");
+await page.getByRole("button", { name: /continue/i }).click();
+await page.getByLabel(/password/i).fill("chorus123");
+await page.getByRole("button", { name: /sign in/i }).click();
+await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 120000 });
+const badges = async () => (await page.getByText(/^\s*[\d.]+\s*SP\s*$/).allTextContents()).map((s) => s.replace(/\s+/g, " ").trim());
+const url = `${base}/projects/${row.projectUuid}/proposals/${row.uuid}`;
+await page.goto(url);
+await page.getByText(/Build the importer/).first().waitFor({ timeout: 120000 });
+console.log(label, "stored at start:", await stored(), "| shown:", JSON.stringify(await badges()));
+await page.getByText(/Build the importer/).first().click();
+await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+const field = page.getByLabel("Story Points (hours)");
+await field.waitFor({ timeout: 60000 });
+await field.fill(typed === "clear" ? "" : typed);
+await page.getByRole("button", { name: "Save", exact: true }).click();
+await field.waitFor({ state: "detached", timeout: 60000 });
+for (const wait of [1000, 5000, 10000]) { await page.waitForTimeout(wait); console.log(label, `typed ${typed}; +${wait}ms panel open: stored`, await stored(), "| shown:", JSON.stringify(await badges())); }
+await page.keyboard.press("Escape");
+await page.locator("button:has(svg.lucide-x)").first().click().catch(() => {});
+await page.waitForTimeout(5000);
+console.log(label, "panel closed +5s: shown:", JSON.stringify(await badges()));
+await page.reload();
+await page.getByText(/Build the importer/).first().waitFor({ timeout: 120000 });
+await page.waitForTimeout(1500);
+console.log(label, "after reload: shown:", JSON.stringify(await badges()));
+await browser.close(); await db.end();
