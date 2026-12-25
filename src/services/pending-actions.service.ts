@@ -15,12 +15,10 @@
 //                       its item is not closed, deleted or a deployment
 //   exec_interrupted    DaemonExecution.status = interrupted, target not terminal
 //   exec_failed_turn    latest DaemonSessionTurn of a session carries wakeError,
-//                       session idea not terminal, and its run isn't interrupted
-//                       (one stop is one item)
-//                       Both leave once the agent has newer work there, or the
-//                       task or idea went to someone else (pending-stops.ts)
+//                       session idea not terminal
 //                       (terminal: task done/closed; proposal past draft/pending;
 //                       idea closed or derivedStatus done; documents never)
+//                       When both leave before that: pending-stops.ts
 //   agent_offline       agent has connection history, none effectively online,
 //                       and unfinished assigned work (agent OR agent_instance)
 //

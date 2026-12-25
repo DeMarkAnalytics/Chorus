@@ -226,6 +226,12 @@ describe("stops in the Pending list", { timeout: 20_000 }, () => {
       for (const item of items) expect(item.reasonParams).not.toHaveProperty("errorText");
     });
 
+    it("shows the error text of a fast crash when the agent's clock is ahead", async () => {
+      const run = await newRun({ startedAt: at(STOP + 5), updatedAt: at(STOP + 0.05) });
+      await failedTurn(await newSession(ideaUuid), { executionUuid: run });
+      expect((await list())[0]).toMatchObject({ key: runKey(run), reasonParams: { errorText: LIMIT.message } });
+    });
+
     it("shows the error text of a failed turn without an end time", async () => {
       const run = await newRun();
       await failedTurn(await newSession(`task:${taskUuid}`), { executionUuid: run, createdAt: at(STOP - 1), endedAt: null });
@@ -242,6 +248,32 @@ describe("stops in the Pending list", { timeout: 20_000 }, () => {
     it("stays when it has no end time, so its own start isn't newer work", async () => {
       const turn = await failedTurn(await newSession(ideaUuid), { endedAt: null });
       expect(await keys()).toEqual([turnKey(turn)]);
+    });
+
+    it("stays when its own run only looks newer because the agent's clock is ahead", async () => {
+      const kept = [];
+      for (const linked of [true, false]) {
+        for (const task of [false, true]) {
+          const [idea, entityUuid] = [await w.newIdea(), await newTask()];
+          // A wake that failed during setup: its run was never interrupted, and a snapshot ended it.
+          const run = await newRun({
+            entityUuid, directIdeaUuid: idea, sessionId: task ? `task:${entityUuid}` : "",
+            status: "ended", interruptedReason: null, startedAt: at(STOP + 5), updatedAt: at(STOP + 0.05),
+          });
+          const session = await newSession(task ? `task:${entityUuid}` : idea, { directIdeaUuid: idea });
+          kept.push(turnKey(await failedTurn(session, linked ? { executionUuid: run } : {})));
+        }
+      }
+      expect(await keys()).toEqual(kept.sort());
+    });
+
+    it("leaves when its run was resumed seconds after the stop, still going or finished", async () => {
+      for (const resumed of [{ status: "running", updatedAt: at(STOP + 0.1) }, { status: "ended", updatedAt: at(STOP + 0.5) }]) {
+        const entityUuid = await newTask();
+        const run = await newRun({ entityUuid, interruptedReason: null, startedAt: at(STOP + 0.1), ...resumed });
+        await failedTurn(await newSession(`task:${entityUuid}`), { executionUuid: run });
+      }
+      expect(await keys()).toEqual([]);
     });
 
     it("about a task or review leaves for newer work on that item only", async () => {
