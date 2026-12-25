@@ -3,6 +3,7 @@ import { WebAPIPlatformError, WebAPIRateLimitedError, WebClient, type WebClientO
 import logger from "@/lib/logger";
 import type { ConfigValues } from "../../settings";
 import { ExternalThreadUnavailable, ReplayRateLimited } from "../../provider";
+import { agentEmoji, isSlackDm, slackPlatform, slackTime } from "./platform";
 import { slackTokens } from "./settings";
 import { isRecord, slackRichText } from "./text";
 import type {
@@ -10,6 +11,7 @@ import type {
   ExternalMessage,
   ExternalProviderHealth,
   InboundReceiver,
+  MessageRoute,
   ProviderLifecycle,
   ReadPage,
   ReadRequest,
@@ -55,7 +57,6 @@ interface SlackProviderOptions {
 }
 
 const log = logger.child({ module: "external-comms.slack" });
-const timestampPattern = /^(\d{1,13})(?:\.(\d{1,6}))?$/;
 const messageSubtypes = new Set(["file_share", "me_message", "thread_broadcast", "reply_broadcast"]);
 const timeCursorPrefix = "time:";
 const requestTimeoutMs = 10_000;
@@ -101,11 +102,7 @@ function messageFromSlack(raw: Record<string, unknown>, channel: string, root?: 
   const ts = raw.ts;
   if (typeof ts !== "string") return;
 
-  const time = timestampPattern.exec(ts);
-  if (!time) return;
-
-  const [, seconds, fraction = ""] = time;
-  const originalAt = new Date(Number(seconds) * 1000 + Number(fraction.padEnd(3, "0").slice(0, 3)));
+  const originalAt = slackTime(ts);
   if (!Number.isFinite(originalAt.getTime())) return;
 
   const thread = typeof raw.thread_ts === "string" ? raw.thread_ts : root;
@@ -117,8 +114,11 @@ function messageFromSlack(raw: Record<string, unknown>, channel: string, root?: 
     channel, ts, originalAt,
     thread: thread === ts ? undefined : thread,
     user,
-    directMessage: raw.channel_type === "im" || channel.startsWith("D"),
+    directMessage: raw.channel_type === "im" || isSlackDm(channel),
     text: [text, ...links].filter(Boolean).join("\n"),
+    replyCount: typeof raw.reply_count === "number" ? raw.reply_count : undefined,
+    authorName: typeof raw.username === "string" ? raw.username : undefined,
+    botId: typeof raw.bot_id === "string" ? raw.bot_id : undefined,
     raw,
   };
 }
@@ -134,8 +134,21 @@ function isInbound(raw: Record<string, unknown>, botUser: string): boolean {
   return raw.subtype === undefined || (typeof raw.subtype === "string" && messageSubtypes.has(raw.subtype));
 }
 
+/** Messages that were already sent carry these names, so they cannot change. A notice has no route. */
+function messageMetadata(sendId: string | undefined, route: MessageRoute | undefined) {
+  const receipt: Record<string, string> = sendId === undefined ? {} : { relayUuid: sendId };
+  if (!route) return sendId === undefined ? undefined : { event_type: "chorus_notice", event_payload: receipt };
+  const { agentUuid, entityType = "", entityUuid = "" } = route;
+  return { event_type: "chorus_post", event_payload: { agentUuid, entityType, entityUuid, ...receipt } };
+}
+
 export class SlackProvider implements ExternalChannelProvider {
   readonly id = "slack";
+  readonly capabilities = slackPlatform.capabilities;
+  readonly text = slackPlatform.text;
+  readonly isDirectMessage = slackPlatform.isDirectMessage;
+  readonly messageTime = slackPlatform.messageTime;
+  readonly positionAt = slackPlatform.positionAt;
   private web: WebClient;
   private appToken: string;
   private readonly requestOptions: WebClientOptions;
@@ -257,7 +270,7 @@ export class SlackProvider implements ExternalChannelProvider {
     return this.saveSubscription(request);
   }
 
-  send({ destination, text, displayName, iconUrl, iconEmoji, metadata, noticeUuid }: SendRequest): Promise<SentMessage> {
+  send({ destination, text, displayName, iconUrl, sendId, route }: SendRequest): Promise<SentMessage> {
     return this.recordOutbound(async () => {
       const conversation = "user" in destination
         ? { channel: await this.resolveDirectMessage(destination.user) }
@@ -267,10 +280,8 @@ export class SlackProvider implements ExternalChannelProvider {
         thread_ts: conversation.thread,
         text,
         username: displayName,
-        ...(iconUrl ? { icon_url: iconUrl } : { icon_emoji: iconEmoji }),
-        metadata: noticeUuid
-          ? { event_type: "chorus_notice", event_payload: { relayUuid: noticeUuid } }
-          : metadata && { event_type: metadata.type, event_payload: metadata.payload },
+        ...(iconUrl ? { icon_url: iconUrl } : { icon_emoji: displayName === undefined ? undefined : agentEmoji(displayName) }),
+        metadata: messageMetadata(sendId, route),
       })).catch(error => throwThreadError(conversation.channel, conversation.thread, error));
       if (!sent.channel || !sent.ts) throw new Error("Slack did not return a posted message ID");
       return { channel: sent.channel, ts: sent.ts };
@@ -297,14 +308,14 @@ export class SlackProvider implements ExternalChannelProvider {
     const payload: unknown = root.metadata?.event_payload;
     if (!isRecord(payload)) return;
     const { agentUuid, entityType, entityUuid, relayUuid } = payload;
-    if (root.metadata?.event_type === "chorus_notice" && typeof relayUuid === "string") return { noticeUuid: relayUuid };
+    if (root.metadata?.event_type === "chorus_notice" && typeof relayUuid === "string") return { sendId: relayUuid };
     if (root.metadata?.event_type !== "chorus_post") return;
     if (typeof agentUuid === "string" && typeof entityType === "string" && typeof entityUuid === "string") {
       return { agentUuid, entityType, entityUuid };
     }
   }
 
-  async findRelayedMessage({ channel, thread, after, relayUuid }: ReadRequest & { relayUuid: string }) {
+  async findRelayedMessage({ channel, thread, after, sendId }: ReadRequest & { sendId: string }) {
     const bot = await this.getBotIdentity();
     const method = thread ? "conversations.replies" : "conversations.history";
     const seen = new Set<string>();
@@ -316,7 +327,7 @@ export class SlackProvider implements ExternalChannelProvider {
         const metadata = message.raw.metadata;
         return isBotAuthor(message.raw, bot) && isRecord(metadata) &&
           (metadata.event_type === "chorus_post" || metadata.event_type === "chorus_notice") &&
-          isRecord(metadata.event_payload) && metadata.event_payload.relayUuid === relayUuid;
+          isRecord(metadata.event_payload) && metadata.event_payload.relayUuid === sendId;
       });
       if (receipt) return { channel: receipt.channel, ts: receipt.ts };
       cursor = page.cursor;
@@ -406,7 +417,7 @@ export class SlackProvider implements ExternalChannelProvider {
 
   private async resolveDirectMessage(user: string): Promise<string> {
     const opened = await this.web.conversations.open({ users: user });
-    if (!opened.channel?.id?.startsWith("D")) throw new Error("Slack did not return a direct message channel");
+    if (!opened.channel?.id || !isSlackDm(opened.channel.id)) throw new Error("Slack did not return a direct message channel");
     return opened.channel.id;
   }
 

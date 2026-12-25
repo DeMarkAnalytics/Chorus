@@ -4,7 +4,7 @@ import { acquireExternalConnectionLock } from "./connection-lock";
 import { HEALTH_HEARTBEAT_MS, flushHealthNotice, recordOutbound } from "./health";
 import { SocketWatchdog, type HealthNotice } from "./watchdog";
 import { InboundQueue, type InboundHandler } from "./inbound";
-import { ProviderRegistry, type ExternalChannelProvider, type ExternalProviderModule } from "./provider";
+import { ProviderRegistry, wasRejected, type ExternalChannelProvider, type ExternalProviderModule } from "./provider";
 import { currentSettings, currentValues, type ConfigValues } from "./settings";
 import { InboundWorker } from "./worker";
 import { configuredCompany, createInboundRouter } from "./routing";
@@ -160,6 +160,7 @@ async function runOwnedSocket(
     () => state.handlers.get(provider.id) ?? replay.route,
     () => !lock.signal.aborted,
     request => provider.send(request),
+    provider.capabilities.sendReceipts ? undefined : error => wasRejected(provider, error),
   );
   let socketGeneration = 0;
   let readyGeneration: number | undefined;

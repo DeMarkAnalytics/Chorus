@@ -151,6 +151,13 @@ describe("ChorusEventRouter.dispatch", () => {
     expect(prompt.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(prompt.indexOf("chorus_request_approval"));
     expect(prompt).toContain("call chorus_pm_validate_elaboration only after that step gives you the confirmation");
     expect(prompt).toContain("open another round with chorus_pm_start_elaboration");
+    // Only a theme's answered child round goes to the decompose flow, named before the two outcomes.
+    expect(prompt).toContain(
+      "If this is a theme whose answered round proposed its child ideas, do this in place of the two outcomes below: " +
+      'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
+      "and no further child round is needed. Those answers are the confirmation, so raise no request, and a theme gets no proposal. " +
+      "Otherwise either:\n- Gaps remain: ",
+    );
     // The general mention guidance follows in the same wake; the confirmation itself is not an @mention.
     expect(prompt).toContain("For this confirmation the request takes the place of an @mention.");
     // The old text named a tool and arguments the server does not have.

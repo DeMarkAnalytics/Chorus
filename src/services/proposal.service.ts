@@ -18,6 +18,7 @@ import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
 import { ApiError } from "@/lib/api-handler";
 import { isPrismaNotFound } from "@/lib/errors";
+import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
 import {
@@ -59,6 +60,7 @@ function assertDraftList(field: string, value: unknown, isItem: (item: unknown) 
 function pickTaskDraftFields<T extends Partial<TaskDraftInput>>(input: T) {
   assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, isCriterion, "objects with a description and an optional boolean required");
   assertDraftList("dependsOnDraftUuids", input.dependsOnDraftUuids, (item) => typeof item === "string", "strings");
+  assertTaskStoryPoints(input.storyPoints);
   const fields = pickFields(input, TASK_DRAFT_FIELDS);
   if (input.dependsOnDraftUuids) return { ...fields, dependsOnDraftUuids: [...new Set(input.dependsOnDraftUuids)] };
   return fields;
@@ -1097,7 +1099,8 @@ export async function approveProposal(
           description: draft.description || null,
           status: "open",
           priority: draft.priority || "medium",
-          storyPoints: draft.storyPoints || null,
+          // A stored draft is unchecked JSON: 0 is an estimate, any other empty value is none.
+          storyPoints: draft.storyPoints === 0 ? 0 : draft.storyPoints || null,
           isDeploy: draft.isDeploy === true,
           acceptanceCriteria: draft.acceptanceCriteria || null,
           proposalUuid: updated.uuid,

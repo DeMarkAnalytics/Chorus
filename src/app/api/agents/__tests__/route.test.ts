@@ -100,8 +100,8 @@ describe("POST /api/agents", () => {
     expect(body.success).toBe(true);
     expect(body.data.roles).toEqual(["developer_agent"]);
     expect(body.data.permissions).toEqual([]);
-    // developer_agent preset has 6 permissions
-    expect(body.data.effectivePermissions).toHaveLength(6);
+    // developer_agent preset has 7 permissions
+    expect(body.data.effectivePermissions).toHaveLength(7);
     expect(new Set(body.data.effectivePermissions)).toEqual(
       new Set([
         "idea:read",
@@ -110,6 +110,7 @@ describe("POST /api/agents", () => {
         "project:read",
         "task:read",
         "task:write",
+        "design:read",
       ]),
     );
   });

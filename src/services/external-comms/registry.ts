@@ -16,6 +16,11 @@ export function listProviderModules(): ExternalProviderModule[] {
   return [...modules.values()];
 }
 
+/** The providers that are switched on, in registration order. */
+export function enabledProviders(): ExternalProviderModule[] {
+  return listProviderModules().filter(extension => currentSettings(extension).enabled);
+}
+
 export function findProviderModule(id: string): ExternalProviderModule | undefined {
   return modules.get(id);
 }

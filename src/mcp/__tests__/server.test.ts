@@ -28,7 +28,7 @@ vi.mock("@/services/agent.service", () => ({ getAgentByUuid: vi.fn() }));
 
 import type { AgentAuthContext } from "@/types/auth";
 import type { Permission } from "@/lib/authz/types";
-import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { ROLE_PRESETS } from "@/lib/authz/presets";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
@@ -311,11 +311,10 @@ describe("MCP tool permission wiring", () => {
   });
 
   describe("backward-compat: developer_agent preset (AC4)", () => {
-    it("developer_agent sees the 0.6.x developer tool set, plus the design reads once it stores design:read", () => {
-      const without = computeEffectivePermissions(["developer_agent"], []);
-      expect(registeredFor([...without])).toEqual(new Set(OLD_DEVELOPER_TOOLS));
-      const assigned = computeEffectivePermissions(["developer_agent"], assignedPermissions(["developer_agent"]));
-      expect(registeredFor([...assigned])).toEqual(new Set([...OLD_DEVELOPER_TOOLS, ...DESIGN_READ_TOOLS]));
+    it.each(["developer", "developer_agent"])("%s with nothing stored sees the 0.6.x developer tool set plus the design reads", (role) => {
+      const registered = registeredFor([...computeEffectivePermissions([role], [])]);
+      expect(registered).toContain("chorus_design_list_links");
+      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, ...DESIGN_READ_TOOLS]));
     });
 
     it("designer_agent can claim, report and submit tasks and use every design tool, but not write proposals", () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider, ExternalProviderModule, ProviderHooks, ProviderLifecycle } from "../provider";
+import { slackPlatform } from "../providers/slack/platform";
 
 const mocks = vi.hoisted(() => ({
   acquire: vi.fn(),
@@ -56,6 +57,7 @@ function stub(id: string, over: Partial<ExternalProviderModule> = {}) {
     create: (_values, given) => {
       hooks = given;
       const provider: ExternalChannelProvider = {
+        ...slackPlatform,
         id, connect, configure, disconnect: async () => {}, health: () => ({ connected: true }), onInbound: () => () => {},
         send: unused, read: unused, readInbound: unused, openDirectMessage: unused, permalink: unused, subscribe: unused,
       };

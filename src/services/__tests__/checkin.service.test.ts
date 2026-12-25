@@ -125,13 +125,14 @@ describe("buildCheckinResponse — agent info", () => {
 
     expect(result.agent.uuid).toBe(AGENT_UUID);
     expect(result.agent.name).toBe("Dev Agent");
-    // developer preset → idea/proposal/document/project read, task read+write
+    // developer preset → idea/proposal/document/project/design read, task read+write
     expect(result.agent.permissions).toEqual({
       idea: ["read"],
       proposal: ["read"],
       document: ["read"],
       task: ["read", "write"],
       project: ["read"],
+      design: ["read"],
     });
     expect(result.agent.owner).toEqual({
       uuid: OWNER_UUID,
@@ -438,6 +439,7 @@ describe("buildCheckinResponse — empty state", () => {
           document: ["read"],
           task: ["read", "write"],
           project: ["read"],
+          design: ["read"],
         },
         persona: null,
         systemPrompt: null,

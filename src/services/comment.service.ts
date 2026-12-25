@@ -15,7 +15,7 @@ import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import type { AuthContext } from "@/types/auth";
 import { enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
-import { commonSettings } from "@/services/external-comms/registry";
+import { enabledProviders } from "@/services/external-comms/registry";
 
 export interface CommentListParams {
   companyUuid: string;
@@ -126,7 +126,7 @@ export interface CommentResponse {
   };
   createdAt: string;
   updatedAt: string;
-  /** Returned only on creation when the caller supplied a Slack reply hint. */
+  /** Returned only on creation when the caller supplied `replyToCommentUuid`. */
   replyToCommentUuidUsed?: boolean;
   /**
    * Present only for structured review requests: the named reviewer's notification
@@ -288,13 +288,13 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
-  const slackMentions = authorType === "agent" && commonSettings("slack").enabled
+  const relayedMentions = authorType === "agent" && enabledProviders().length
     ? mentionService.parseMentions(content) : [];
-  const { comment, hintUsed } = slackMentions.length ? await prisma.$transaction(async tx => {
+  const { comment, hintUsed } = relayedMentions.length ? await prisma.$transaction(async tx => {
     const row = await insertComment(tx, params);
     const hintUsed = await enqueueAdminRelays(tx, {
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
-    }, slackMentions);
+    }, relayedMentions);
     return { comment: row, hintUsed };
   }) : { comment: await insertComment(prisma, params), hintUsed: false };
   const [response] = await toCommentResponses([comment], companyUuid);

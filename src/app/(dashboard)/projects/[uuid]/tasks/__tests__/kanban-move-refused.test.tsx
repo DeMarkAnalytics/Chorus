@@ -533,3 +533,22 @@ describe("KanbanBoard — scoped Done window", () => {
   });
 
 });
+
+describe("KanbanBoard — story points on a card", () => {
+  afterEach(cleanup);
+  const cardText = (storyPoints: number | null) => {
+    render(
+      <KanbanBoard projectUuid="p" initialBoard={{ tasks: [{ ...task, storyPoints }], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />,
+    );
+    const text = screen.getByRole("heading", { name: "T" }).parentElement!.textContent;
+    cleanup();
+    return text;
+  };
+
+  it("shows the hours for an estimate above 0, and nothing for 0 or none", () => {
+    const none = cardText(null);
+    expect(cardText(5)).toContain("5h");
+    expect(none).not.toContain("5h");
+    expect(cardText(0)).toBe(none);
+  });
+});

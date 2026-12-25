@@ -139,6 +139,11 @@ function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
   };
 }
 
+/** The approval requests in one status that the agent raised on the task. */
+const approvalRequestsOf = (task: LockedTask, agent: LiveAssignee, status: "open" | "answered") => ({
+  companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status, createdByUuid: agent.uuid,
+});
+
 /**
  * The open approval requests on the task that the previous owner raised. Only an agent raises one. Every other
  * change to a request first takes a lock on the task that waits for this transaction, so the rows read here are
@@ -147,11 +152,20 @@ function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
 async function openApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<string[]> {
   if (previous?.type !== "agent") return [];
   const requests = await tx.approvalRequest.findMany({
-    where: { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status: "open", createdByUuid: previous.uuid },
+    where: approvalRequestsOf(task, previous, "open"),
     select: { uuid: true },
     orderBy: { id: "asc" },
   });
   return requests.map((request) => request.uuid);
+}
+
+/**
+ * How many approval requests the previous owner raised on the task that already have an answer. They stay as
+ * they are; the new owner is told, so that it reads the answers instead of asking again.
+ */
+async function answeredApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<number> {
+  if (previous?.type !== "agent") return 0;
+  return tx.approvalRequest.count({ where: approvalRequestsOf(task, previous, "answered") });
 }
 
 // A lone carriage return ends a Markdown line too, so it must not end the quote.
@@ -275,6 +289,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
       // A reply in the Slack thread of a request's notice goes to the agent that has the request.
       await moveNoticeRoutes(tx, { companyUuid, requestUuids, fromAgentUuid: previous.uuid, toAgentUuid: agentUuid });
     }
+    const answeredRequests = await answeredApprovalRequestsOf(tx, current, previous);
 
     // Only the marker at the start is a mention.
     const content = `${marker} ${plainParts([
@@ -290,6 +305,11 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
         ? "1 open approval request on this task is now yours. Read it with chorus_get_approval_requests, and withdraw it if you don't need it."
         : movedRequests > 1
           ? `${movedRequests} open approval requests on this task are now yours. Read them with chorus_get_approval_requests, and withdraw any you don't need.`
+          : null,
+      answeredRequests === 1
+        ? `1 approval request from ${ownerName(previous)} on this task was already answered. Read the answer with chorus_get_approval_requests before you ask again.`
+        : answeredRequests > 1
+          ? `${answeredRequests} approval requests from ${ownerName(previous)} on this task were already answered. Read the answers with chorus_get_approval_requests before you ask again.`
           : null,
       "Look for an existing branch or PR before you start, then set the task to in_progress.",
     ])}`;

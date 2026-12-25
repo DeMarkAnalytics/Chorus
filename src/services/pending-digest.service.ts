@@ -147,9 +147,9 @@ export async function runPendingDigest(options: RunPendingDigestOptions = {}): P
   try {
     const lock = options.lock ?? withPendingDigestLock;
     const outcome = await lock(async () => {
-      // The Slack summary is separate: neither it nor the in-app digest depends on the other.
+      // The summary sent as a direct message is separate: neither it nor the in-app digest depends on the other.
       await enqueuePendingSummaries(now).catch((err) => {
-        digestLogger.error({ err }, "Could not queue Slack pending summaries");
+        digestLogger.error({ err }, "Could not queue pending summaries for direct messages");
       });
       return digestPass(now);
     });

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider, ExternalMessage } from "../provider";
+import { slackPlatform } from "../providers/slack/platform";
 
 const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -44,6 +45,11 @@ vi.mock("../worker", () => ({
 vi.mock("../providers/slack/adapter", () => ({
   SlackProvider: class implements ExternalChannelProvider {
     id = "slack";
+    capabilities = slackPlatform.capabilities;
+    text = slackPlatform.text;
+    isDirectMessage = slackPlatform.isDirectMessage;
+    messageTime = slackPlatform.messageTime;
+    positionAt = slackPlatform.positionAt;
     connect = mocks.connect;
     async disconnect() {}
     configure() {}

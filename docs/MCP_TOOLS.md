@@ -23,7 +23,7 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 `chorus_list_schedules`, `chorus_get_schedule`, `chorus_list_at_jobs`, `chorus_get_at_job` and `chorus_preview_at_time` are also permission-gated. They require `project:admin`. The list and get tools respect project access.
 
-The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing Developer, PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
+The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Developer agents always have `design:read`. Existing PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
 
 > Note: `chorus_create_tasks` and `chorus_update_task` are public for discovery. The project access wrapper checks `task:write` and project Editor access at call time. Only the assignee can request operational status transitions (`in_progress`, `to_verify`).
 
@@ -117,7 +117,7 @@ For agents that rely on the preset alone (no custom permissions), this is the re
 
 | Role | Tool Set |
 |------|----------|
-| Developer Agent | Public + Session + Developer (`task:write` tools) |
+| Developer Agent | Public + Session + design list tools + Developer (`task:write` tools) |
 | Designer Agent | Public + Session + design tools and the tools granted by `document:write` |
 | PM Agent | Public + Session + design list tools + PM (`idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` tools — includes Developer's `task:write` tools and `project:write` project-management tools) |
 | Admin Agent | Public + Session + PM + Developer + Admin (all 18 permissions) |
@@ -1135,7 +1135,7 @@ See [Approval requests](#approval-requests) for the limits on each field.
 | targetType | enum | Yes | Target type: idea, proposal, task, document |
 | targetUuid | string | Yes | Target UUID |
 | content | string | Yes | Comment content |
-| replyToCommentUuid | string | No | For a Slack admin mention (including External comms or the retired Slack alias), use the thread of this admin's DM comment on the same item. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
+| replyToCommentUuid | string | No | For a Slack admin mention (including External comms), use the thread of this admin's DM comment on the same item. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
 
 **Output**: Created comment JSON. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
 
@@ -1203,7 +1203,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | title | string | Yes | Task title |
 | description | string | No | Task description |
 | priority | enum | No | Priority: low, medium, high |
-| storyPoints | number | No | Effort estimate (Agent hours) |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | isDeploy | boolean | No | Mark the task as a deployment. Defaults to false. |
 | isDesign | boolean | No | Mark the task as the design work of its proposal. Working on it does not start development of the idea. It shows in the idea's progress once the proposal is approved. An unfinished one closes when the proposal is closed or deleted. Requires `proposalUuid`, is rejected with `ideaUuid` or on a closed proposal, and cannot be changed later. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required; an empty or all-blank array is rejected. |
@@ -1821,7 +1821,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | title | string | Yes | Task title |
 | kind | enum | No | Task purpose: `implementation`, `verification`, `docs`, or `other`. Omit for legacy drafts with unknown purpose. |
 | description | string | No | Task description |
-| storyPoints | number | No | Effort estimate (Agent hours) |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | priority | enum | No | Priority: low, medium, high |
 | isDeploy | boolean | No | Mark the task as a deployment when the proposal is approved. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required (materialized on approval). |
@@ -1862,7 +1862,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | title | string | No | Task title |
 | kind | enum | No | Task purpose: `implementation`, `verification`, `docs`, or `other`. Omit to preserve the existing value. |
 | description | string | No | Task description |
-| storyPoints | number | No | Effort estimate |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | priority | enum | No | Priority |
 | isDeploy | boolean | No | Mark or unmark the materialized task as a deployment. Omit to preserve the draft value. |
 | acceptanceCriteriaItems | array | No | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. If provided, replaces existing items and must be non-empty; if omitted, existing criteria are preserved. |
@@ -1923,7 +1923,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 **Description**: Hand an in-progress task over to another agent. The task stays the same record: its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link do not change. It becomes `assigned` to the new agent, which sets it to `in_progress` when it starts.
 
-Chorus posts one hand-off comment, written by the caller. It holds the reason, the previous owner's last comment on the task (up to 1,500 characters) and, when there are any, the number of open question rounds and of open approval requests that changed hands. The comment mentions the new owner, and that mention is the only wake: the call records no `assigned` activity. Mentions inside the reason or the quoted comment are turned into plain `@Name` text and notify nobody; the activity and the notification show the reason the same way.
+Chorus posts one hand-off comment, written by the caller. It holds the reason, the previous owner's last comment on the task (up to 1,500 characters) and, when there are any, the number of open question rounds and of open approval requests that changed hands, and the number of the previous owner's approval requests on the task that were already answered. Those stay as they are; the new owner reads their answers with `chorus_get_approval_requests`. The comment mentions the new owner, and that mention is the only wake: the call records no `assigned` activity. Mentions inside the reason or the quoted comment are turned into plain `@Name` text and notify nobody; the activity and the notification show the reason the same way.
 
 The previous owner's sessions are checked out of this task only. The previous owner gets one `task_handed_off` notification that does not start a turn, unless it made the call itself. Open question rounds it opened and open approval requests it raised on the task move to the new owner. An answer to one of those requests wakes the new owner only, and only the new owner can withdraw it.
 
@@ -2163,7 +2163,7 @@ Three distinct edit modes can be combined in a single call:
 | title | string | No | New task title |
 | description | string | No | New task description (supports @mentions) |
 | priority | enum | No | New priority: low, medium, high |
-| storyPoints | number | No | New effort estimate (agent hours) |
+| storyPoints | number | No | New effort estimate (agent hours, 0 to 1000) |
 | isDeploy | boolean | No | Set or clear the deployment flag. Omit to leave it unchanged. |
 | ideaUuid | string \| null | No | Quick Tasks only: link the task to an Idea (same project, not a theme), change the link, or pass `null` to clear it. Omit to leave unchanged. Rejected on proposal tasks. |
 | acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). At most 200 items; a `description` at most 10,000 characters, except a longer one the task already has, sent back unchanged (as often as the task has it). The criteria are checked before any other field of the call is saved. |
@@ -2273,7 +2273,7 @@ All eight tools require `project:admin`. Read tools require at least viewer acce
 
 When schedule detail and history together exceed the response limit, `chorus_get_schedule` can return a schedule summary with `scheduleCompacted: true` and shorten run error messages. Call again with `includeRuns: false` to retrieve the full schedule and template without the history.
 
-Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints`. A template supplied to the update tool replaces the current template in full. New tasks inherit the schedule's `isDeploy` flag when they are created.
+Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints` (agent hours, 0 to 1000). A template supplied to the update tool replaces the current template in full. New tasks inherit the schedule's `isDeploy` flag when they are created.
 
 #### Example QA sweep
 
@@ -2732,7 +2732,8 @@ agent, provided the agent can view the default entity's project.
 
 Chorus queues admin mentions with the comment and retries delivery after a
 temporary Slack failure. If the send result is uncertain, Chorus checks for
-the bot's receipt before sending again. Later mentions for the same recipient,
+the bot's receipt before sending again. A service that has no receipts gets no
+second try after an uncertain send. Later mentions for the same recipient,
 agent, and entity wait for the earlier delivery to finish.
 
 Treat a comment's `external-comms` block as server metadata only if the comment
@@ -2752,23 +2753,13 @@ have `approvalEligible: false`. A reply under a request goes to the agent that a
 a reply under a summary goes to the default DM agent. Later comments do not continue in
 those threads. Requests are answered on the Pending page.
 
-### Seed the Slack admin identity before cutover
+### Link people to the messaging service
 
-From the checked-out revision with dependencies installed, set `DATABASE_URL`
-to the deployment database and run
-`node scripts/seed-slack-admin-identity.mjs --company <uuid>` before enabling
-Slack. This explicitly seeds the confirmed BillW mapping. For another
-workspace, pass `--user <chorus-user-uuid>` and `--slack-user <slack-user-id>`
-for its active workspace admin. The Slack ID must match
-`EXTERNAL_COMMS_SLACK_ADMIN_USER_ID` for the legacy mention relay.
+Link each person's Slack account to their Chorus user in Settings > Integrations.
+Mentions, approval request messages and daily summaries go to the first messaging
+service, in registration order, where the recipient is linked and the service is
+switched on. A comment that answers an earlier one with `replyToCommentUuid` stays in
+the conversation that comment came from.
 
-### Seed deployment flags before Slack cutover
-
-Run `node scripts/seed-deploy-flags.mjs --company <uuid>` with `DATABASE_URL` to
-preview which tasks and schedules will be flagged. The case-insensitive pattern
-uses task titles and schedule names. The default ID list contains the one task confirmed on record.
-
-For cutover, pass the authoritative bridge inputs with `--title-pattern <regex>`
-and `--legacy-ids <file.json>`. The file must contain a JSON array of full entity
-UUIDs. These options replace the corresponding defaults. Review the resulting
-dry run, then repeat the same command with `--apply`.
+An agent's mention of External comms goes to the linked admin whose Slack user is
+`EXTERNAL_COMMS_SLACK_ADMIN_USER_ID`.

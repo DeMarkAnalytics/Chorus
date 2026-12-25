@@ -11,6 +11,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
+import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
@@ -912,6 +913,7 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "
 }
 
 export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
+  assertTaskStoryPoints(params.storyPoints);
   const { task, publish } = params.proposalUuid
     ? await prisma.$transaction((tx) => createTaskInTx(tx, params))
     : await createTaskInTx(prisma, params);
@@ -927,6 +929,7 @@ export async function createTaskBatch(
   if (inputs.length > MAX_TASKS_PER_CREATE) {
     throw new ApiError("BAD_REQUEST", `Create at most ${MAX_TASKS_PER_CREATE} tasks in one call.`, 400);
   }
+  for (const input of inputs) assertTaskStoryPoints(input.storyPoints);
   const criteria = inputs.map((input) => normalizeAcceptanceCriteria(input.acceptanceCriteriaItems));
   if (criteria.some((items) => items.length === 0)) {
     throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
@@ -1068,6 +1071,7 @@ async function applyTaskUpdate(
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
   }
+  assertTaskStoryPoints(data.storyPoints);
   // New criteria have no marks, and a task is done only with its required criteria passed.
   if (criteria && data.status === "done") {
     throw new ApiError("BAD_REQUEST", "Acceptance criteria can't be replaced in the call that marks a task done.", 400);
@@ -1438,7 +1442,7 @@ export async function createTasksFromProposal(
         description: task.description || null,
         status: "open",
         priority: task.priority || "medium",
-        storyPoints: task.storyPoints || null,
+        storyPoints: task.storyPoints ?? null,
         isDeploy: task.isDeploy === true,
         acceptanceCriteria: task.acceptanceCriteria || null,
         proposalUuid,

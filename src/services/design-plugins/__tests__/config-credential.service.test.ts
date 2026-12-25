@@ -96,13 +96,15 @@ describe("credential.service", () => {
     }
   });
 
-  it("never sends a stored token to a different OpenPencil server, even across a concurrent switch", async () => {
+  // Points the workspace's OpenPencil configuration at a server.
+  const server = (baseUrl: string) => {
     vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    return updateProviderConfig(admin, "openpencil", { enabled: true, config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" } });
+  };
+
+  it("never sends a stored token to a different OpenPencil server, even across a concurrent switch", async () => {
     const providerId = "openpencil";
     const actor = { actorType: "user" as const, actorUuid: admin.actorUuid };
-    const server = (baseUrl: string) => updateProviderConfig(admin, providerId, {
-      enabled: true, config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" },
-    });
     const call = () => callDesignProvider({ companyUuid: company, providerId, actors: [actor] },
       (provider, ctx) => provider.resolve(ctx, "b68eb237-f651-40a7-92e3-4ec3eac8d24d"));
     const a = "https://pencil.example/a";
@@ -136,6 +138,27 @@ describe("credential.service", () => {
       fetch.mockRestore();
       vi.restoreAllMocks();
     }
+  });
+
+  it("tells an agent and a person how to confirm the OpenPencil server, and names the configured address to neither", async () => {
+    const baseUrl = "https://pencil.example/current";
+    await server(baseUrl);
+    const refusal = async (auth: AuthContext, expectedBaseUrl?: string) => {
+      const error = await setOwnCredential(auth, "openpencil", { token: TOKEN, scope: "write", expectedBaseUrl }).then(() => null, (e: Error) => e);
+      expect(error).toMatchObject({ code: "CONFLICT", status: 409 });
+      expect(error!.message).not.toContain("pencil.example");
+      return error!.message;
+    };
+    // Missing, different, the MCP address an agent can read but must not use, and a trailing slash Settings doesn't show.
+    for (const expected of [undefined, "https://pencil.example/old", baseUrl + "/mcp", baseUrl + "/"]) {
+      expect(await refusal(agent, expected)).toBe(
+        "Confirm the current OpenPencil server before saving a token. Send its address as expectedBaseUrl, exactly as Settings shows it. " +
+        "The workspace administrator gives you that address along with the design:admin grant; don't take it from agentConnection.");
+      expect(await refusal(admin, expected)).toBe(
+        "Confirm the current OpenPencil server before saving a token. Reload Settings and save again, or send the address shown there as expectedBaseUrl.");
+    }
+    expect(memoryPrisma.designCredential.all()).toEqual([]);
+    expect(await setOwnCredential(agent, "openpencil", { token: TOKEN, scope: "write", expectedBaseUrl: baseUrl })).toMatchObject({ linked: true });
   });
 
   it("stores ciphertext only and decrypts for the owning actor", async () => {

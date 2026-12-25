@@ -59,3 +59,29 @@ it("saves a stored criterion whose required is not a boolean as required", async
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(save.mock.calls[0][2].acceptanceCriteriaItems).toEqual([{ description: "works", required: true }]);
 });
+
+// Story points stored before the limits were checked: the server refuses the value when it is sent again.
+it.each([
+  ["leaves out story points that were not changed", 5000, undefined, {}],
+  ["leaves out story points stored as text that were not changed", "5000", undefined, {}],
+  ["sends story points that were changed", 5000, "8", { storyPoints: 8 }],
+])("%s", async (_name, stored, typed, expected) => {
+  const draft = { uuid: "d1", title: "Draft", storyPoints: stored as number, acceptanceCriteriaItems: [{ description: "works" }] };
+  render(<TaskDraftDetailPanel taskDraft={draft} allTaskDrafts={[draft]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+  const user = userEvent.setup();
+
+  await user.click(screen.getAllByRole("button", { name: /common\.edit/ })[0]);
+  const title = screen.getByDisplayValue("Draft");
+  await user.clear(title);
+  await user.type(title, "Renamed");
+  if (typed) {
+    const points = screen.getByDisplayValue("5000");
+    await user.clear(points);
+    await user.type(points, typed);
+  }
+  await user.click(screen.getByRole("button", { name: /common\.save/ }));
+
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  const { acceptanceCriteriaItems: _criteria, description: _description, priority: _priority, ...sent } = save.mock.calls[0][2];
+  expect(sent).toEqual({ title: "Renamed", ...expected });
+});

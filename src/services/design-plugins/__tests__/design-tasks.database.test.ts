@@ -309,7 +309,7 @@ describe("design tasks and role presets", () => {
       expect((await task(design)).status).toBe("to_verify");
     });
 
-    it("a new developer lists links and reads image, tokens and code; an existing one only after design:read is granted", async () => {
+    it("a developer lists links and reads image, tokens and code, with or without a stored design:read; a PM without one cannot", async () => {
       const proposal = await w.newProposal([await w.newIdea()]);
       const linked = await linkDesign(w.person, { proposalUuid: proposal, providerId: "fake", urlOrId: "https://fake-design.example/frame/f1/edit" });
       if (!linked.ok) throw new Error("link failed");
@@ -327,12 +327,13 @@ describe("design tasks and role presets", () => {
       };
       await read(await w.newAgent("New", ["developer_agent"]));
 
-      const existing = await w.newAgent("Existing", ["developer_agent"], []);
-      expect(existing.permissions.filter((permission) => permission.startsWith("design:"))).toEqual([]);
-      expect(mcpTools((server) => registerDesignTools(server, existing)).names).toEqual([]);
-      await expect(getSnapshot(existing, captured.snapshot.uuid)).rejects.toMatchObject({ status: 403 });
-      await expect(getSnapshotImage(existing, captured.snapshot.uuid)).rejects.toMatchObject({ status: 403 });
-      await read(await w.newAgent("Granted", ["developer_agent"], ["design:read"]));
+      await read(await w.newAgent("Existing", ["developer_agent"], []));
+
+      const pm = await w.newAgent("Existing PM", ["pm_agent"], []);
+      expect(pm.permissions.filter((permission) => permission.startsWith("design:"))).toEqual([]);
+      expect(mcpTools((server) => registerDesignTools(server, pm)).names).toEqual([]);
+      await expect(getSnapshot(pm, captured.snapshot.uuid)).rejects.toMatchObject({ status: 403 });
+      await expect(getSnapshotImage(pm, captured.snapshot.uuid)).rejects.toMatchObject({ status: 403 });
     });
   });
 });

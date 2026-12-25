@@ -2,11 +2,12 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, requireEntityAccess, resolveEntityProjectUuid } from "@/services/project-access.service";
 import type { AgentAuthContext } from "@/types/auth";
-import { agentIcon } from "./agent-icon";
+import { agentIconUrl } from "./agent-icon";
 import { externalProviders } from "./index";
 import { storeOutboundPost } from "./outbound-receipts";
-import type { ExternalChannelProvider, ReadRequest, SendRequest } from "./provider";
-import { commonSettings } from "./registry";
+import { wasRejected, type ExternalChannelProvider, type ReadRequest, type SendRequest } from "./provider";
+import { commonSettings, providerModule } from "./registry";
+import { withAuthor } from "./relay-message";
 
 const log = logger.child({ module: "external-comms.outbound" });
 
@@ -94,13 +95,22 @@ export async function postExternal(
 ) {
   const { entity } = audit;
   if (entity) await requireRoutingAccess(auth, entity);
+  const { directMessageThreads, sendReceipts, maxTextLength } = provider.capabilities;
+  const text = withAuthor(provider, auth.agentName, message);
+  if (text.length > maxTextLength) {
+    const limit = maxTextLength - (text.length - message.length);
+    throw new Error(`The text is too long. ${providerModule(provider.id).displayName} accepts at most ${limit} characters here.`);
+  }
+  if ("thread" in destination && destination.thread && !directMessageThreads && await provider.isDirectMessage(destination.channel)) {
+    destination = { channel: destination.channel };
+  }
   const thread = "thread" in destination ? destination.thread : undefined;
   if ("user" in destination) {
     destination = { channel: await provider.openDirectMessage(destination.user, { reportOutboundFailure: true }) };
     audit.channel = destination.channel;
   }
-  // Persist the recovery key before Slack can accept a linked reply.
-  const receipt = entity && thread && "channel" in destination && provider.findRelayedMessage
+  // Persist the recovery key before the platform can accept a linked reply.
+  const receipt = entity && thread && "channel" in destination && sendReceipts
     ? await prisma.externalOutboundReceipt.create({
       data: {
         provider: provider.id, channel: destination.channel, thread,
@@ -111,20 +121,13 @@ export async function postExternal(
     : undefined;
   const sent = await provider.send({
     destination,
-    text: message,
+    text,
     displayName: auth.agentName,
-    ...agentIcon(auth.agentName),
-    metadata: {
-      type: "chorus_post",
-      payload: {
-        agentUuid: auth.actorUuid,
-        entityType: entity?.type ?? "",
-        entityUuid: entity?.uuid ?? "",
-        ...(receipt && { relayUuid: receipt.uuid }),
-      },
-    },
+    iconUrl: agentIconUrl(auth.agentName),
+    sendId: receipt?.uuid,
+    route: { agentUuid: auth.actorUuid, entityType: entity?.type, entityUuid: entity?.uuid },
   }).catch(async error => {
-    if (receipt && provider.isDefinitiveSendRejection?.(error)) {
+    if (receipt && wasRejected(provider, error)) {
       await prisma.externalOutboundReceipt.deleteMany({
         where: { uuid: receipt.uuid, provider: provider.id, companyUuid: auth.companyUuid },
       }).catch(() => log.warn({ receiptUuid: receipt.uuid }, "Could not clear the rejected outbound receipt"));
@@ -159,16 +162,15 @@ export async function readExternal(provider: ExternalChannelProvider, request: R
   const messages = await Promise.all(page.messages.map(async message => {
     const permalink = await provider.permalink(message.channel, message.ts);
     if (message.ts === audit.ts) audit.permalink = permalink;
-    const { raw } = message;
     return {
       channel: message.channel,
       ts: message.ts,
       threadTs: message.thread ?? null,
-      replyCount: typeof raw.reply_count === "number" ? raw.reply_count : null,
+      replyCount: message.replyCount ?? null,
       author: {
         userId: message.user ?? null,
-        botId: typeof raw.bot_id === "string" ? raw.bot_id : null,
-        displayName: typeof raw.username === "string" ? raw.username : null,
+        botId: message.botId ?? null,
+        displayName: message.authorName ?? null,
       },
       text: message.text,
       permalink,

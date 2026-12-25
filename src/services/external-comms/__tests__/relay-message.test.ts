@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { approvalRequestMessage, noticeReplyFeedback, pendingSummaryMessage, relayMessage, slackText } from "../relay-message";
+import { slackPlatform, slackText } from "../providers/slack/platform";
+import * as messages from "../relay-message";
+
+type Target = Parameters<typeof messages.approvalRequestMessage>[2];
+const relayMessage = (agentName: string, target: Target, content: string) =>
+  messages.relayMessage(slackPlatform, { agentName, target, content, inThread: false });
+const approvalRequestMessage = messages.approvalRequestMessage.bind(null, slackPlatform);
+const pendingSummaryMessage = messages.pendingSummaryMessage.bind(null, slackPlatform);
+const noticeReplyFeedback = messages.noticeReplyFeedback.bind(null, slackPlatform.text);
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -74,5 +82,34 @@ describe("user notices", () => {
     );
     expect(pendingSummaryMessage([{ question: "Go?", agentName: "<Bob>", age: "1 day ago" }], 1))
       .toContain("• Go? (&lt;Bob&gt;, 1 day ago)\nAlso waiting: 1 other item\n");
+  });
+});
+
+describe("the platform's text limit", () => {
+  const target = { type: "task", uuid: "t1", projectUuid: "p1", title: "T".repeat(300) };
+  const name = "N".repeat(300);
+  const write = (platform: Parameters<typeof messages.relayMessage>[0]): [string, string][] => [
+    ["first mention", messages.relayMessage(platform, { agentName: name, target, content: "```\n" + "& ".repeat(900), inThread: false, note: "Note" })],
+    ["next mention", messages.relayMessage(platform, { agentName: name, target, content: "Text ".repeat(900), inThread: true })],
+    ["request", messages.approvalRequestMessage(platform, name, target, "Q".repeat(300))],
+    ["summary", messages.pendingSummaryMessage(platform, Array(12).fill({ question: "Q".repeat(300), agentName: name, age: "2 days" }), 1)],
+  ];
+
+  it.each([1, 30, 60, 100, 200, 400, 800, 1_500])("holds for every message at %i characters", (maxTextLength) => {
+    vi.stubEnv("NEXTAUTH_URL", "https://chorus.example.test");
+    for (const agentIdentity of [true, false]) {
+      for (const [message, text] of write({ ...slackPlatform, capabilities: { ...slackPlatform.capabilities, agentIdentity, maxTextLength } })) {
+        expect(text.length, message).toBeLessThanOrEqual(maxTextLength);
+        expect(text.length, message).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("keeps the links when only the agent's name is too long, and points to Chorus when nothing else fits", () => {
+    vi.stubEnv("NEXTAUTH_URL", "https://chorus.example.test");
+    const request = (maxTextLength: number) => messages.approvalRequestMessage(
+      { ...slackPlatform, capabilities: { ...slackPlatform.capabilities, maxTextLength } }, name, { ...target, title: "Item" }, "Go?");
+    expect(request(250)).toMatch(/^\*N+…\* needs a decision on task [^]*> Go\?[^]*\/pending\|/);
+    expect(request(100)).toBe("Open Chorus to read a message that is too long to show here");
   });
 });

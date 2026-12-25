@@ -34,13 +34,12 @@ export async function callDesignProvider<T extends object>(
     if (credential) break;
   }
 
-  if (scope.requireCredential && !credential) {
-    return { ok: false, code: "auth", message: `No usable credential is stored for the ${scope.providerId} design provider` };
-  }
-
-  return toDesignResult(() => withProviderTimeout((signal) => run(provider, {
-    companyUuid: scope.companyUuid, config, credential: credential?.token, credentialScope: credential?.scope, signal,
-  }), scope.timeoutMs));
+  const result: DesignResult<T> = scope.requireCredential && !credential
+    ? { ok: false, code: "auth", message: `No usable credential is stored for the ${scope.providerId} design provider` }
+    : await toDesignResult(() => withProviderTimeout((signal) => run(provider, {
+      companyUuid: scope.companyUuid, config, credential: credential?.token, credentialScope: credential?.scope, signal,
+    }), scope.timeoutMs));
+  return !result.ok && result.code === "auth" ? { ...result, providerId: scope.providerId } : result;
 }
 
 export async function withProviderTimeout<T>(run: (signal: AbortSignal) => Promise<T>, timeoutMs = DESIGN_PROVIDER_TIMEOUT_MS): Promise<T> {
