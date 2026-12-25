@@ -89,6 +89,7 @@ const HANDOFF_ERROR_KEYS: Record<string, string> = {
   AGENT_AT_PLAN_LIMIT: "handoff.errorAtLimit",
   CONFLICT: "handoff.errorConflict",
   FORBIDDEN: "handoff.errorForbidden",
+  NO_ACCESS: "handoff.errorNoAccess",
   NOT_FOUND: "handoff.errorNotFound",
 };
 

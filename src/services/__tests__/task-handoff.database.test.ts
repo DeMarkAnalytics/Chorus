@@ -19,6 +19,7 @@ import { registerPmTools } from "@/mcp/tools/pm";
 import { enablePresence } from "@/mcp/tools/presence";
 import * as activityService from "@/services/activity.service";
 import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
+import { recordNotice } from "@/services/external-comms/notice-thread";
 import { parseMentions } from "@/services/mention.service";
 import { handleActivity } from "@/services/notification-listener";
 import { NOTIFICATION_ACTION_TO_TURN_TRIGGER } from "@/services/notification-turn";
@@ -684,9 +685,12 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       return { uuids, read, before: await read() };
     }
 
-    it("a hand-off moves its open approval requests to the new owner, and says so", async () => {
-      const taskUuid = await startedTask();
-      const { read, before } = await requests(taskUuid);
+    // Only an agent raises a request, itself or through one of its instances.
+    const askers = Object.entries(previousOwners).filter(([who]) => who !== "a person");
+
+    it.each(askers)("a hand-off from %s moves its open approval requests to the new owner, and says so", async (_who, make) => {
+      const taskUuid = await startedTask((await make()).pin);
+      const { uuids, read, before } = await requests(taskUuid);
 
       await handoff(taskUuid);
 
@@ -695,12 +699,12 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect((await lastComment(taskUuid)).content).toContain(
         "\n\n2 open approval requests on this task are now yours. Read them with chorus_get_approval_requests, and withdraw any you don't need.\n\n",
       );
-      expect((await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: "handed_off" } })).value)
-        .toMatchObject({ approvalRequestsMoved: 2 });
+      const { value } = await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: "handed_off" } });
+      expect(value).toMatchObject({ approvalRequestsMoved: 2, approvalRequestUuids: [uuids.first, uuids.second] });
     });
 
-    it("a release withdraws its open approval requests, and says so", async () => {
-      const taskUuid = await startedTask();
+    it.each(askers)("a release from %s withdraws its open approval requests, and says so", async (_who, make) => {
+      const taskUuid = await startedTask((await make()).pin);
       const { uuids, read, before } = await requests(taskUuid);
 
       await release(taskUuid);
@@ -708,8 +712,8 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       const withdrawn = { status: "withdrawn", by: homer.actorUuid, withdrawn: true };
       expect(await read()).toEqual({ first: withdrawn, second: withdrawn, answered: before.answered, foreign: before.foreign });
       expect((await lastComment(taskUuid)).content).toMatch(/\n\n2 open approval requests were withdrawn\.$/);
-      expect((await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: "released" } })).value)
-        .toMatchObject({ approvalRequestsWithdrawn: 2 });
+      const { value } = await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: "released" } });
+      expect(value).toMatchObject({ approvalRequestsWithdrawn: 2, approvalRequestUuids: [uuids.first, uuids.second] });
       // Nobody is left to hear an answer.
       await expect(answer(uuids.first)).rejects.toMatchObject({ code: "ALREADY_CLOSED" });
     });
@@ -751,6 +755,35 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       await expect(withdraw(requestUuid, homer)).rejects.toMatchObject({ code: "NOT_ALLOWED" });
       expect(await requestRow(requestUuid)).toMatchObject({ status: "open", createdByUuid: riker.actorUuid });
       expect(await withdraw(requestUuid, riker)).toMatchObject({ status: "withdrawn", createdByUuid: riker.actorUuid, createdByName: "Riker" });
+    });
+
+    /** The Slack message that told the owner about a request, and where a reply in its thread goes. */
+    async function slackNotice(requestUuid: string, ts: string) {
+      const notice = await db.externalUserNotice.create({
+        data: { provider: "slack", companyUuid, userUuid: owner.actorUuid, kind: "approval_request", refKey: requestUuid },
+      });
+      const channel = `D-${companyUuid}`;
+      const send = () => db.$transaction((tx) => recordNotice(tx as never, notice, { channel, ts }));
+      const route = () => db.externalPost.findUnique({ where: { provider_channel_ts: { provider: "slack", channel, ts } } });
+      return { send, route };
+    }
+
+    it("a reply in the Slack thread of a moved request goes to the new owner", async () => {
+      const taskUuid = await startedTask();
+      const sent = await slackNotice(await ask(taskUuid, homer, "Merge it?"), "1.1");
+      const unsent = await slackNotice(await ask(taskUuid, homer, "Deploy it?"), "1.2");
+      const foreign = await slackNotice(await ask(taskUuid, bystander, "Merge it?"), "1.3");
+      await sent.send();
+      await foreign.send();
+      expect(await sent.route()).toMatchObject({ agentUuid: homer.actorUuid, entityType: "task", entityUuid: taskUuid });
+
+      await handoff(taskUuid);
+      // This one reaches Slack only after the hand-off.
+      await unsent.send();
+
+      expect(await sent.route()).toMatchObject({ agentUuid: riker.actorUuid, entityType: "task", entityUuid: taskUuid });
+      expect(await unsent.route()).toMatchObject({ agentUuid: riker.actorUuid });
+      expect(await foreign.route()).toMatchObject({ agentUuid: bystander.actorUuid });
     });
 
     it("an answer after a hand-off starts the new owner and tells the previous owner nothing", async () => {

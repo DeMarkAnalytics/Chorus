@@ -832,8 +832,9 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
 Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
 When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
-it go to the new owner, which from then on is the agent that asked. A release with a reason
-(`chorus_admin_release_task`) withdraws them.
+it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply in the
+Slack thread of the request's notice reaches it, and only it can withdraw the request. A release with a
+reason (`chorus_admin_release_task`) withdraws them.
 
 **Which tool to ask a person with:**
 - One decision with fixed answers: raise an approval request (`chorus_request_approval`).

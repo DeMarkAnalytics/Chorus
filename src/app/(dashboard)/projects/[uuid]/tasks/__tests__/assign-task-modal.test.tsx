@@ -201,6 +201,7 @@ describe("an in-progress task", () => {
     ["the task is no longer in progress", { success: false, error: "server text", code: "TASK_NOT_IN_PROGRESS" }, texts.errorNotInProgress],
     ["the agent may not work on the task", { success: false, error: "Assignee does not have access to this project", code: "FORBIDDEN" }, texts.errorForbidden.replace("{agent}", "Riker")],
     ["the task or the agent is gone", { success: false, error: "Agent not found", code: "NOT_FOUND" }, texts.errorNotFound],
+    ["the viewer can no longer edit the project", { success: false, error: "Insufficient project access", code: "NO_ACCESS" }, texts.errorNoAccess],
     ["the server gives a reason the dialog has no words for", { success: false, error: "The server's own words", code: "SOMETHING_NEW" }, "The server's own words"],
     ["the server fails without a code", { success: false, error: "Failed to hand off task" }, texts.handOffFailed],
     ["the server gives no reason", { success: false }, texts.handOffFailed],

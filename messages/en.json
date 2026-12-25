@@ -492,7 +492,8 @@
     "errorAtLimit": "{agent} has reached its plan limit and can't take the task now. Choose another agent, or try again after the limit resets.",
     "errorConflict": "The task changed while this dialog was open. Close it, refresh the page and try again.",
     "errorForbidden": "{agent} is not allowed to work on this task. Choose another agent.",
-    "errorNotFound": "The task, the agent or its working directory is no longer available. Close this dialog, refresh the page and try again."
+    "errorNotFound": "The task, the agent or its working directory is no longer available. Close this dialog, refresh the page and try again.",
+    "errorNoAccess": "You can't hand off or release this task. That needs Editor access to its project."
   },
   "time": {
     "justNow": "Just now",

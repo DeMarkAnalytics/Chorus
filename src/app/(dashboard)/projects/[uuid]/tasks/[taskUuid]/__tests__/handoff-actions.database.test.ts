@@ -222,9 +222,10 @@ describe("a direct call by someone who can't edit the project", () => {
     const taskUuid = await startedTask();
 
     as(viewer);
-    expect(await act(taskUuid)).toEqual({ success: false, error: "Insufficient project access" });
+    // The code lets the dialog say why in the reader's language.
+    expect(await act(taskUuid)).toEqual({ success: false, error: "Insufficient project access", code: "NO_ACCESS" });
     as(outsider);
-    expect(await act(taskUuid)).toEqual({ success: false, error: "Task not found" });
+    expect(await act(taskUuid)).toEqual({ success: false, error: "Task not found", code: "NO_ACCESS" });
 
     expect(await taskRow(taskUuid)).toMatchObject(stillHomers());
     expect(await db.comment.count({ where: { targetUuid: taskUuid } })).toBe(0);
@@ -245,7 +246,7 @@ describe("a direct call by someone who can't edit the project", () => {
     const elsewhere = (await db.company.create({ data: { name: "elsewhere" } })).uuid;
     const stranger = (await db.user.create({ data: { companyUuid: elsewhere, name: "Stranger", oidcSub: `stranger-${elsewhere}` } })).uuid;
     as({ type: "user", companyUuid: elsewhere, actorUuid: stranger });
-    expect(await act(taskUuid)).toEqual({ success: false, error: "Task not found" });
+    expect(await act(taskUuid)).toEqual({ success: false, error: "Task not found", code: "NO_ACCESS" });
     expect(await taskRow(taskUuid)).toMatchObject(stillHomers());
   });
 });

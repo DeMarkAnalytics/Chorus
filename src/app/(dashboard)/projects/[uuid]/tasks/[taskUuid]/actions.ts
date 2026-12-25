@@ -259,6 +259,9 @@ export async function getHandoffAgentsAction(taskUuid: string): Promise<{ agents
   }
 }
 
+/** The caller cannot edit the task's project, or cannot see it. The dialog has its own text for this. */
+const NO_ACCESS = "NO_ACCESS" as const;
+
 /** A refusal keeps its code, so the dialog can say why in the reader's language. */
 function handoffRefusal(error: unknown, fallback: string) {
   if (error instanceof ApiError) return { success: false as const, error: error.message, code: error.code };
@@ -279,7 +282,7 @@ export async function handoffTaskAction(
   }
   if (!areIds(agentUuid) || !areOptionalIds(instanceUuid) || typeof reason !== "string") return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
-  if (denied) return denied;
+  if (denied) return { ...denied, code: NO_ACCESS };
 
   try {
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);
@@ -316,7 +319,7 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   }
   if (typeof reason !== "string") return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
-  if (denied) return denied;
+  if (denied) return { ...denied, code: NO_ACCESS };
 
   try {
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);

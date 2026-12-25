@@ -15,6 +15,7 @@ import * as activityService from "@/services/activity.service";
 import { getAgentByUuid } from "@/services/agent.service";
 import { createGeneratedTaskCommentInTx, dispatchCommentMentions } from "@/services/comment.service";
 import { mayReadConnections } from "@/services/daemon-connection.service";
+import { moveNoticeRoutes } from "@/services/external-comms/notice-thread";
 import { agentLimitStates } from "@/services/plan-limit.service";
 import { lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
 import {
@@ -34,6 +35,8 @@ import { MAX_HANDOFF_REASON_LENGTH } from "@/lib/task-handoff";
 export { MAX_HANDOFF_REASON_LENGTH };
 /** How much of the previous owner's last comment the hand-off comment quotes. */
 export const MAX_QUOTED_COMMENT_LENGTH = 1500;
+/** How much of that comment is read and cleaned to find the part to quote. */
+const MAX_READ_COMMENT_LENGTH = 4 * MAX_QUOTED_COMMENT_LENGTH;
 
 export interface TaskHandoffActor {
   type: "user" | "agent";
@@ -138,11 +141,17 @@ function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
 
 /**
  * The open approval requests on the task that the previous owner raised. Only an agent raises one. Every other
- * change to a request first takes a lock on the task that waits for this transaction, so no row is taken twice.
+ * change to a request first takes a lock on the task that waits for this transaction, so the rows read here are
+ * the rows the caller then changes.
  */
-function openApprovalRequestsOf(task: LockedTask, previous: LiveAssignee | null) {
-  if (previous?.type !== "agent") return null;
-  return { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status: "open", createdByUuid: previous.uuid };
+async function openApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<string[]> {
+  if (previous?.type !== "agent") return [];
+  const requests = await tx.approvalRequest.findMany({
+    where: { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status: "open", createdByUuid: previous.uuid },
+    select: { uuid: true },
+    orderBy: { id: "asc" },
+  });
+  return requests.map((request) => request.uuid);
 }
 
 // A lone carriage return ends a Markdown line too, so it must not end the quote.
@@ -159,8 +168,8 @@ async function lastCommentBlock(tx: ResearchDb, task: LockedTask, previous: Live
   if (!comment) return null;
   // A comment has no length limit and this runs under the task's locks, so only the part that can be shown is
   // cleaned. A marker cut in half here is plain text, and the whole comment is cleaned once more when it is built.
-  const text = neutralizeMentions(comment.content.slice(0, 4 * MAX_QUOTED_COMMENT_LENGTH)).trim();
-  const cut = text.length > MAX_QUOTED_COMMENT_LENGTH || comment.content.length > 4 * MAX_QUOTED_COMMENT_LENGTH;
+  const text = neutralizeMentions(comment.content.slice(0, MAX_READ_COMMENT_LENGTH)).trim();
+  const cut = text.length > MAX_QUOTED_COMMENT_LENGTH || comment.content.length > MAX_READ_COMMENT_LENGTH;
   const shown = cut ? `${text.slice(0, MAX_QUOTED_COMMENT_LENGTH).trimEnd()}…` : text;
   return `**Last comment from ${ownerName(previous)}** (${comment.createdAt.toISOString()}):\n${quote(shown)}`;
 }
@@ -215,7 +224,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
   // that folder. A chosen instance is an exact place. Otherwise the mention finds the place as any mention does.
   const fixedFolder = Boolean(runtimeCwd && cwdSource?.trim());
   // The comment names the place only for a caller who may see where the agent runs. The mention of anyone else
-  // has its place dropped before the wake, which then follows the task's own assignment.
+  // has its place dropped before the wake, which then starts where any mention of the agent does.
   const mayNamePlace = Boolean(auth) && (await mayReadConnections(auth!, agentUuid));
   const marker = !mayNamePlace
     ? buildMentionMarker(agent.name, "agent", agentUuid)
@@ -259,10 +268,13 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
     const moved = rounds
       ? (await tx.questionRound.updateMany({ where: rounds, data: { createdByType: "agent", createdByUuid: agentUuid } })).count
       : 0;
-    const requests = openApprovalRequestsOf(current, previous);
-    const movedRequests = requests
-      ? (await tx.approvalRequest.updateMany({ where: requests, data: { createdByUuid: agentUuid } })).count
-      : 0;
+    const requestUuids = await openApprovalRequestsOf(tx, current, previous);
+    const movedRequests = requestUuids.length;
+    if (previous && movedRequests > 0) {
+      await tx.approvalRequest.updateMany({ where: { uuid: { in: requestUuids } }, data: { createdByUuid: agentUuid } });
+      // A reply in the Slack thread of a request's notice goes to the agent that has the request.
+      await moveNoticeRoutes(tx, { companyUuid, requestUuids, fromAgentUuid: previous.uuid, toAgentUuid: agentUuid });
+    }
 
     // Only the marker at the start is a mention.
     const content = `${marker} ${plainParts([
@@ -305,7 +317,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
         reason,
         commentUuid: stored.uuid,
         ...(moved > 0 ? { questionRoundsMoved: moved } : {}),
-        ...(movedRequests > 0 ? { approvalRequestsMoved: movedRequests } : {}),
+        ...(movedRequests > 0 ? { approvalRequestsMoved: movedRequests, approvalRequestUuids: requestUuids } : {}),
       },
     });
     return { task, comment: { ...comment, uuid: stored.uuid }, publishers: [stored.publish, activity.publish] };
@@ -356,10 +368,11 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
     const withdrawn = rounds
       ? (await tx.questionRound.updateMany({ where: rounds, data: { status: "withdrawn", withdrawnAt: new Date() } })).count
       : 0;
-    const requests = openApprovalRequestsOf(current, previous);
-    const withdrawnRequests = requests
-      ? (await tx.approvalRequest.updateMany({ where: requests, data: { status: "withdrawn", withdrawnAt: new Date() } })).count
-      : 0;
+    const requestUuids = await openApprovalRequestsOf(tx, current, previous);
+    const withdrawnRequests = requestUuids.length;
+    if (withdrawnRequests > 0) {
+      await tx.approvalRequest.updateMany({ where: { uuid: { in: requestUuids } }, data: { status: "withdrawn", withdrawnAt: new Date() } });
+    }
 
     const content = plainParts([
       `${actorName} released this task${previous ? ` from ${ownerName(previous)}` : ""}. It is open again.`,
@@ -386,7 +399,7 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
         ...previousOwnerValue(previous),
         reason,
         ...(withdrawn > 0 ? { questionRoundsWithdrawn: withdrawn } : {}),
-        ...(withdrawnRequests > 0 ? { approvalRequestsWithdrawn: withdrawnRequests } : {}),
+        ...(withdrawnRequests > 0 ? { approvalRequestsWithdrawn: withdrawnRequests, approvalRequestUuids: requestUuids } : {}),
       },
     });
     return { task, publishers: [stored.publish, activity.publish] };
