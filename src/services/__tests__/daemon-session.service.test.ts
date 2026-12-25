@@ -335,10 +335,16 @@ describe("resolveOrCreateSession", () => {
 
   it("runs the upsert again when another first wake created the session at the same moment", async () => {
     const taken = Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
-    const params = { companyUuid, agentUuid, sessionId, directIdeaUuid: sessionId, originConnectionUuid: connectionUuid };
+    const params = { companyUuid, agentUuid, sessionId, directIdeaUuid: sessionId, originConnectionUuid: connectionUuid, runtimeCwd: "/mine" };
     mockPrisma.daemonSession.upsert.mockRejectedValueOnce(taken).mockResolvedValueOnce(sessionRow({ uuid: sessionUuid }));
     expect((await resolveOrCreateSession(params)).uuid).toBe(sessionUuid);
     expect(mockPrisma.daemonSession.upsert).toHaveBeenCalledTimes(2);
+    // The row belongs to the wake that created it: the second try leaves its folder alone, as it leaves its connection.
+    const [first, again] = mockPrisma.daemonSession.upsert.mock.calls.map((call: unknown[]) => call[0] as Record<"where" | "create" | "update", unknown>);
+    expect(first.update).toEqual({ companyUuid, runtimeCwd: "/mine" });
+    expect(again.update).toEqual({ companyUuid });
+    expect(again.where).toEqual(first.where);
+    expect(again.create).toEqual(first.create);
 
     // Inside a transaction the database has aborted it: the caller has to repeat the whole transaction.
     const tx = { daemonSession: { upsert: vi.fn().mockRejectedValue(taken) } };

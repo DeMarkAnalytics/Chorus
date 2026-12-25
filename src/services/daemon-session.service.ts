@@ -560,7 +560,10 @@ export async function resolveOrCreateSession(params: {
   runtimeCwd?: string | null;
   title?: string;
 }, db: SessionTransactionClient = prisma): Promise<SessionView> {
-  const upsert = () => db.daemonSession.upsert({
+  // Re-affirm companyUuid from the authenticated context. originConnectionUuid
+  // and directIdeaUuid are write-once — intentionally NOT updated here.
+  const reaffirm = { companyUuid: params.companyUuid };
+  const upsert = (update: { companyUuid: string; runtimeCwd?: string | null }) => db.daemonSession.upsert({
     where: {
       agentUuid_sessionId: {
         agentUuid: params.agentUuid,
@@ -577,22 +580,19 @@ export async function resolveOrCreateSession(params: {
       ...(params.title ? { title: params.title } : {}),
       status: "active",
     },
-    update: {
-      // Re-affirm companyUuid from the authenticated context. originConnectionUuid
-      // and directIdeaUuid are write-once — intentionally NOT updated here.
-      companyUuid: params.companyUuid,
-      ...(params.runtimeCwd !== undefined ? { runtimeCwd: params.runtimeCwd } : {}),
-    },
+    update,
   });
   try {
-    return toSessionView(await upsert());
+    return toSessionView(await upsert({ ...reaffirm, ...(params.runtimeCwd !== undefined ? { runtimeCwd: params.runtimeCwd } : {}) }));
   } catch (error) {
     // Two first wakes of one session at the same moment: the other one created the row and the database refused
     // this one. Outside a transaction the upsert runs again and finds the row. Inside one, PostgreSQL has aborted
     // the transaction, so the caller repeats it.
     const taken = typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
     if (!taken || db !== prisma) throw error;
-    return toSessionView(await upsert());
+    // The row keeps the folder of the wake that created it. This caller never saw the row, so it has not moved
+    // the row's connection either, and a folder from here would not belong to that connection.
+    return toSessionView(await upsert(reaffirm));
   }
 }
 
