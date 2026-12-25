@@ -310,7 +310,7 @@ List every new or changed screen, each with Light, Dark and the mobile, empty an
 You may skip elaboration, but **you MUST ask the user for permission first** before calling `chorus_pm_skip_elaboration`. Never skip on your own judgment alone.
 
 - **Interactive mode:** ask in chat ("This looks trivially clear because <reason>. May I skip elaboration?") and wait for an explicit yes.
-- **Gateway mode:** raise the approval request below ("Asking through Chorus"), then END THE TURN. Skip only on its `skip` answer, or on a reply that counts as one under the rule below; otherwise run elaboration.
+- **Gateway mode:** raise the approval request below ("Asking through Chorus"), then END THE TURN. Skip only on its `skip` answer, or on a reply that counts as one under the rule below. On `elaborate`, or a reply that counts as it, run elaboration.
 
 Once permission is granted:
 

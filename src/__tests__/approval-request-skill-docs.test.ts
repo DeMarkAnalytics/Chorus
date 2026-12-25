@@ -210,8 +210,11 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(skipRule).toContain("A session reply counts only when that person is the one typing.");
     // The rule comes before the fallback for a server without the tool, as in the confirm step.
     expect(skip.indexOf("without pressing an answer")).toBeLessThan(skip.indexOf("- **A server without `chorus_request_approval`"));
-    // Hermes names the gateway case in its own lead-in, which must not limit the skip to a pressed answer.
-    expect(read(skill(hermes, "idea"))).toContain("Skip only on its `skip` answer, or on a reply that counts as one under the rule below; otherwise run elaboration.");
+    // Hermes names the gateway case in its own lead-in. It must not limit the skip to a pressed answer,
+    // and it must not send an unclear reply to the elaboration: the rule leaves the request open for that.
+    expect(read(skill(hermes, "idea"))).toContain(
+      "Skip only on its `skip` answer, or on a reply that counts as one under the rule below. On `elaborate`, or a reply that counts as it, run elaboration.",
+    );
   });
 
   it("keeps the @mention comment as the fallback for a server without the tool", () => {
@@ -324,6 +327,10 @@ describe("approval requests in the idea skill's confirmations", () => {
       message: "", actorType: "user", actorUuid: "u-1", actorName: "Olive",
     });
     if (!prompt) throw new Error("cli/prompts.mjs: no wake for elaboration_answered");
+    // The wake names the confirm step by its title, so the title in the skills must stay the one it quotes.
+    const title = prompt.match(/Follow "([^"]+)" in the idea skill/)?.[1];
+    expect(title).toBe("Review answers and confirm with the owner");
+    expect(steps.confirm.start).toContain(`**${title} (`);
     const port = slice(
       "packages/chorus-hermes/chorus/chorus_hermes/prompts.py",
       { start: 'if action == "elaboration_answered":', end: 'if action == "elaboration_verified":' },

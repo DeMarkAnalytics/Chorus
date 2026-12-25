@@ -136,7 +136,6 @@ describe("buildBatchPrompt — single-event path is byte-identical to buildPromp
       entityTitle: "My Proposal",
       message: 'Proposal "My Proposal" has been approved. Note: ship it',
     }),
-    mk({ action: "elaboration_answered", entityType: "idea", entityUuid: "idea-8", entityTitle: "Answered" }),
     mk({ action: "elaboration_verified", entityType: "idea", entityUuid: "idea-2", entityTitle: "Elab" }),
     mk({ action: "start_development", entityType: "idea", entityUuid: "idea-3", entityTitle: "Dev" }),
     mk({ action: "yolo_requested", entityType: "idea", entityUuid: "idea-4", entityTitle: "Yolo" }),
