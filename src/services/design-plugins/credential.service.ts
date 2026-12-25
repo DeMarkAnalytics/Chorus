@@ -46,17 +46,19 @@ export function credentialActorOf(auth: AuthContext): CredentialActor {
   return { actorType: auth.type, actorUuid: auth.actorUuid };
 }
 
-// OpenPencil tokens belong to the normalized server URL, including its path prefix.
-// The public prefix lets status reads detect server changes without decrypting tokens.
-// Authenticate it as well, preserving the existing format for other providers.
+// An OpenPencil token belongs to one server, so the caller names that server (expectedBaseUrl) when saving it.
+export const credentialNeedsServerAddress = (providerId: string) => providerId === "openpencil";
+
+// A public prefix made from the normalized server URL, path prefix included: status reads detect a server
+// change without decrypting. It is authenticated too. Other providers keep the existing format, with no prefix.
 function serverBinding(providerId: string, config: Record<string, unknown>): string | null {
-  if (providerId !== "openpencil") return "";
+  if (!credentialNeedsServerAddress(providerId)) return "";
   if (typeof config.baseUrl !== "string" || !config.baseUrl) return null;
   return createHash("sha256").update(config.baseUrl).digest("hex") + ":";
 }
 
 async function currentBinding(companyUuid: string, providerId: string) {
-  if (providerId !== "openpencil") return "";
+  if (!credentialNeedsServerAddress(providerId)) return "";
   return serverBinding(providerId, (await getProviderConfig(companyUuid, providerId)).config);
 }
 
@@ -123,15 +125,20 @@ export interface SetCredentialInput { expectedBaseUrl?: unknown; token?: unknown
 export async function setOwnCredential(auth: AuthContext, providerId: string, input: SetCredentialInput): Promise<CredentialStatus> {
   requireDesignPermission(auth, "admin");
   const actor = credentialActorOf(auth);
-  requireProvider(providerId);
+  const { displayName } = requireProvider(providerId);
   const { enabled, config } = await getProviderConfig(auth.companyUuid, providerId);
   const binding = serverBinding(providerId, config);
   if (!enabled || binding === null) {
     throw new ApiError("CONFLICT", "This design provider is not enabled for the workspace", 409);
   }
 
-  if (providerId === "openpencil" && input.expectedBaseUrl !== config.baseUrl) {
-    throw new ApiError("CONFLICT", "Confirm the current OpenPencil server before saving a token. Reload Settings or supply its baseUrl as expectedBaseUrl.", 409);
+  if (credentialNeedsServerAddress(providerId) && input.expectedBaseUrl !== config.baseUrl) {
+    // The caller confirms which server its token is for, so the reply never names the configured address.
+    // A person with design:admin is a workspace admin and reads it in Settings; the admin gives it to an agent.
+    const next = auth.type === "agent"
+      ? "Send its address as expectedBaseUrl, exactly as Settings shows it. The workspace administrator gives you that address along with the design:admin grant; don't take it from agentConnection."
+      : "Reload Settings and save again, or send the address shown there as expectedBaseUrl.";
+    throw new ApiError("CONFLICT", `Confirm the current ${displayName} server before saving a token. ${next}`, 409);
   }
 
   const token = typeof input.token === "string" ? input.token.trim() : "";

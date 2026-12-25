@@ -105,7 +105,8 @@ export interface DesignProvider {
   agentConnection?(ctx: Omit<ProviderContext, "credential">): AgentConnectionHint | null;
 }
 
-export type DesignFailure = { ok: false; code: DesignProviderErrorCode; message: string };
+// providerId is set on auth failures of a provider call, for hints about that provider's credential setup. REST replies leave it out.
+export type DesignFailure = { ok: false; code: DesignProviderErrorCode; message: string; providerId?: string };
 export type DesignResult<T extends object = object> = ({ ok: true } & T) | DesignFailure;
 
 const MAX_MESSAGE_LENGTH = 300;
