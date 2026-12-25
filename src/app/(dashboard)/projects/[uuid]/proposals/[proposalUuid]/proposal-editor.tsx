@@ -242,17 +242,30 @@ export function ProposalEditor({
   const [error, setError] = useState<string | null>(null);
   const [dagError, setDagError] = useState<string | null>(null);
 
-  // The drafts as they are stored now. The realtime refresh below is skipped while the panel or the dialog is open,
-  // so a draft action hands its answer to this, or the page would keep the values from before the save.
+  // Shows the drafts as they are stored now; a draft that is gone fades out first. The realtime refresh below is skipped
+  // while the panel or the dialog is open, so a draft action hands its answer to this as well. Without that, a save in
+  // the open panel would not reach the page, and the next change in the panel would be built on the old draft.
   const showStoredDrafts = useCallback((stored: StoredDrafts | undefined) => {
     if (!stored) return;
     const storedDocs = stored.documentDrafts ?? [];
     const storedTasks = stored.taskDrafts ?? [];
-    // A delete animation that is still running applies these refs when it ends.
+    const gone = [...findDeleted(docsRef.current ?? [], storedDocs), ...findDeleted(tasksRef.current ?? [], storedTasks)];
+    // A fade-out that is still running applies these refs when it ends, so it never shows older drafts.
     pendingDocsRef.current = storedDocs;
     pendingTasksRef.current = storedTasks;
-    setDocs(storedDocs);
-    setTasks(storedTasks);
+    if (gone.length === 0) {
+      setDocs(storedDocs);
+      setTasks(storedTasks);
+      return;
+    }
+    setDeletingIds(new Set(gone));
+    setTimeout(() => {
+      setDocs(pendingDocsRef.current ?? storedDocs);
+      setTasks(pendingTasksRef.current ?? storedTasks);
+      pendingDocsRef.current = null;
+      pendingTasksRef.current = null;
+      setDeletingIds(new Set());
+    }, 500);
   }, []);
 
   // Only allow editing for draft proposals
@@ -293,23 +306,7 @@ export function ProposalEditor({
         }
       }
 
-      // Delete animation: mark deleting, then remove after fade-out
-      const allDeleted = [...findDeleted(oldDocs, latestDocs), ...findDeleted(oldTasks, latestTasks)];
-      if (allDeleted.length > 0) {
-        // Store latest data in refs so the timeout always applies the most recent fetch
-        pendingDocsRef.current = latestDocs;
-        pendingTasksRef.current = latestTasks;
-        setDeletingIds(new Set(allDeleted));
-        setTimeout(() => {
-          setDocs(pendingDocsRef.current ?? latestDocs);
-          setTasks(pendingTasksRef.current ?? latestTasks);
-          pendingDocsRef.current = null;
-          pendingTasksRef.current = null;
-          setDeletingIds(new Set());
-        }, 500);
-      } else {
-        showStoredDrafts({ documentDrafts: latestDocs, taskDrafts: latestTasks });
-      }
+      showStoredDrafts({ documentDrafts: latestDocs, taskDrafts: latestTasks });
 
       // Refresh server components when status changes or draft count changes in draft status
       if (shouldRefresh(status, latest.status, oldDocs.length, latestDocs.length, oldTasks.length, latestTasks.length)) {

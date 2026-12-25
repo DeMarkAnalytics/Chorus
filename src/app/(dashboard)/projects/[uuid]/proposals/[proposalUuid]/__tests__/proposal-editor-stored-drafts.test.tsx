@@ -270,8 +270,10 @@ describe("a draft that is created or deleted", () => {
     await user.click(panel().querySelector('[aria-haspopup="dialog"]')!);
     await user.click(await screen.findByRole("button", { name: "common.delete" }));
 
+    // The card fades out first, as it does when the realtime refresh finds a draft gone.
+    await waitFor(() => expect(panel()).toBeNull());
+    expect(card("Second").className).toContain("opacity-0");
     await waitFor(() => expect(screen.queryByText("Second")).toBeNull());
-    expect(panel()).toBeNull();
     expect(card("First")).toBeTruthy();
     expect(card("Third")).toBeTruthy();
   });
