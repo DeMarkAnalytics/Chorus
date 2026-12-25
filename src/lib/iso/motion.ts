@@ -197,6 +197,8 @@ export class IsoMotion {
   private replan(state: State, nav: NavGrid, now: number, cover?: string): void {
     const { target } = state;
     const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, under: cover };
+    // The agent has not moved: a second change of place before the next frame starts from the same cover.
+    state.cover = cover;
     const points: Point[] = [here];
     let from = state.tile;
     const ahead = state.walk?.points[state.leg];

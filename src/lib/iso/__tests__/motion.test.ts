@@ -301,6 +301,12 @@ describe("IsoMotion with places", () => {
     m.update([place("arcade", 4)], nav, 1500, false);
     expect(pose(m, 1516)).toMatchObject({ walking: true });
     expect(pose(m, 1516).under).toBeUndefined();
+    // Two changes of place before a frame is drawn: the walk still starts under the desk.
+    const twice = new IsoMotion();
+    twice.update([behindDesk], nav, 0, false);
+    twice.update([place("arcade", 4)], nav, 0, false);
+    twice.update([place("library", 0)], nav, 0, false);
+    expect(pose(twice, 16)).toMatchObject({ walking: true, under: desk });
     // A chair with its back to the viewer covers only the agent that sits in it.
     const hidden = place("workstation", 4);
     expect(hidden.under).toBe("workstation:4:chair");
