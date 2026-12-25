@@ -1360,7 +1360,7 @@ export async function claimTaskInTx(db: ResearchDb, {
     });
     // An assigned task that goes to someone else, as in a hand-off. The previous owner is the agent behind a stored
     // instance, and `accessActor` is the agent behind a new pin, so the same agent in another place keeps what it has.
-    // An open task has no owner, also when a status change left an assignee on it: what that one has open stays with it.
+    // Nothing is taken over on an open task, also when a status change left an assignee on it: what that one has open stays.
     const previous = anchor.status === "assigned" ? await liveAssigneeOf(anchor, db) : null;
     await moveOpenQuestions(db, task, previous, resolved.accessActor);
 
