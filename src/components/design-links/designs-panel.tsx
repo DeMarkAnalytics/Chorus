@@ -24,9 +24,11 @@ interface DesignsPanelProps extends DesignTargetRef {
   onLinksChanged?: () => void;
   /** A new value makes the panel load its list again. The first value loads nothing extra. */
   reloadSignal?: number;
+  /** The caller has closed the panel and shows it only until its closing animation ends. A closed panel loads no list, and its rows ask for no preview or session. */
+  closed?: boolean;
 }
 
-export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoaded, onLinksChanged, reloadSignal }: DesignsPanelProps) {
+export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoaded, onLinksChanged, reloadSignal, closed = false }: DesignsPanelProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [links, setLinks] = useState<DesignLinkDto[] | null>(null);
@@ -39,12 +41,12 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoad
   // Read through a ref, so a caller's new callbacks never reload the list.
   const callbacks = useRef({ onLinksLoaded, onLinksChanged });
   useEffect(() => { callbacks.current = { onLinksLoaded, onLinksChanged }; });
-  // Once the panel is gone it loads nothing and a list still on its way is dropped, so it reports to nobody.
+  // Once the panel is closed or gone it loads no list, and a list still on its way is dropped: it reports to nobody and draws no new row.
   const gone = useRef(false);
   useEffect(() => {
-    gone.current = false;
+    gone.current = closed;
     return () => { gone.current = true; };
-  }, []);
+  }, [closed]);
 
   const target: DesignTargetRef = { proposalUuid, documentUuid };
 
@@ -134,6 +136,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoad
                 embeddable={link.kind !== "frame" && canEmbed(provider)}
                 onChanged={reloadAfterChange}
                 onAddFrames={canList ? () => setFrameFile(link) : undefined}
+                closed={closed}
               />
             );
           })}

@@ -48,9 +48,8 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
     if (!(open && listLoaded)) setCount(serverCount);
   }
 
+  // Only an open panel reports its list. While the closing animation still shows it, the panel is told that it is closed, so a late list never reaches a closed header.
   function onLinksLoaded(linked: number) {
-    // The panel stays on screen while the closing animation plays. A list that arrives then is too late: a closed header keeps its number.
-    if (!open) return;
     setCount(linked);
     setListLoaded(true);
     setChangePending(false);
@@ -99,7 +98,7 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
           </span>
           <Arrow className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         </CollapsibleTrigger>
-        {/* Closed, nothing inside is rendered: no preview loads and no design tool is contacted. */}
+        {/* Closed, nothing inside is rendered once the closing animation ends. Until then the panel is told that it is closed: it loads no list, no preview and no session. */}
         <CollapsibleContent className={animated ? undefined : "data-[state=open]:animate-none"}>
           <div className="space-y-4 border-t border-secondary px-6 py-5">
             {waiver && <DesignWaiverNotice proposalUuid={proposalUuid} waiver={waiver} canUndo={canUndoWaiver} />}
@@ -107,6 +106,7 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
               key={panel.opening}
               proposalUuid={proposalUuid}
               canWrite={canWrite}
+              closed={!open}
               reloadSignal={panel.reload}
               onLinksLoaded={onLinksLoaded}
               onLinksChanged={() => onLinksChanged(panel.opening)}

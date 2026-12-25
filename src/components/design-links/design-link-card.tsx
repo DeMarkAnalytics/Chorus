@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ExternalLink, Frame, ImageOff, Loader2, Pin, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,8 @@ interface DesignLinkCardProps {
   // Reloads the link list; called after a refresh (a failed one adds an error snapshot) and after an unlink.
   onChanged: () => unknown;
   onAddFrames?: () => void;
+  // The panel is closed and shows the card only until its closing animation ends: the card asks for no preview or session.
+  closed?: boolean;
 }
 
 const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal_submit: "triggerSubmit", proposal_approve: "triggerApprove" };
@@ -41,7 +43,7 @@ function SavedTime({ savedAt }: { savedAt: string | null }) {
   return <time dateTime={savedAt}>{t("designSaved", { time })}</time>;
 }
 
-export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embeddable, onChanged, onAddFrames }: DesignLinkCardProps) {
+export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embeddable, onChanged, onAddFrames, closed = false }: DesignLinkCardProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [session, setSession] = useState<DesignPreviewData | null>(null);
@@ -50,6 +52,9 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
   const [busy, setBusy] = useState<"refresh" | "unlink" | "editor" | null>(null);
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const title = link.title || link.externalId;
+  // Read through a ref, so closing neither clears the preview on screen nor loads it again.
+  const closedNow = useRef(closed);
+  useEffect(() => { closedNow.current = closed; });
 
   // Readers can reuse a live preview without starting a session. A new snapshot retries either path.
   const latestSnapshotUuid = link.latestSnapshot?.uuid;
@@ -60,6 +65,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
     let cancelled = false;
     let retry: ReturnType<typeof setTimeout>;
     async function load(attempt: number) {
+      if (closedNow.current) return;
       try {
         const data: DesignPreviewData = await (canWrite ? designApi.session(link.uuid) : designApi.preview(link.uuid));
         if (cancelled) return;

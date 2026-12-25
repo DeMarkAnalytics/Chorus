@@ -45,6 +45,12 @@ interface World {
   links: unknown[] | null; listError?: [code: string, status: number]; hold?: Promise<void>; answers?: ((links: unknown[]) => void)[];
   /** An unlink waits here before the server removes the link. */
   holdUnlink?: Promise<void>;
+  /** The same, for the unlink of one link only, by uuid. */
+  holdUnlinkOf?: Record<string, Promise<void>>;
+  /** The provider list waits here. */
+  holdProviders?: Promise<void>;
+  /** The list is refused although there are links. */
+  listFails?: boolean;
 }
 let world: World;
 function serve(next: World) {
@@ -55,6 +61,7 @@ function serve(next: World) {
     if (path === WAIVER_URL) return ok({});
     if (method === "DELETE" && path.startsWith("/api/design/links/")) {
       await world.holdUnlink;
+      await world.holdUnlinkOf?.[path.split("/").pop()!];
       world.links = (world.links ?? []).filter((item) => (item as { uuid: string }).uuid !== path.split("/").pop());
       return ok({ uuid: path.split("/").pop() });
     }
@@ -65,12 +72,13 @@ function serve(next: World) {
     }
     if (method === "POST" && path.endsWith("/session")) return ok({ editorUrl: null, embedUrl: null });
     if (path.endsWith("/preview")) return ok({ embedUrl: null });
+    if (path.startsWith("/api/design/providers")) await world.holdProviders;
     if (path.startsWith("/api/design/providers")) return ok({ canConfigure: false, credentialStorage: true, providers: [provider] });
     if (path.startsWith("/api/design/links?")) {
       const { answers } = world;
       if (answers) return new Promise<Response>((resolve) => answers.push((links) => resolve(ok({ links }))));
       await world.hold;
-      return world.links ? ok({ links: world.links }) : fail(...(world.listError ?? ["FORBIDDEN", 403]));
+      return world.links && !world.listFails ? ok({ links: world.links }) : fail(...(world.listError ?? ["FORBIDDEN", 403]));
     }
     throw new Error(`unexpected request ${method} ${path}`);
   });
@@ -109,6 +117,30 @@ const held = () => {
 };
 const rows = () => within(section()).queryAllByTestId("design-link");
 const listRequests = () => authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?")).length;
+/** Requests that reach a design tool: a session or a preview of one design. */
+const designToolRequests = () => authFetch.mock.calls.filter(([url]) => /\/(session|preview)$/.test(String(url))).length;
+/** A browser keeps the content on screen while it animates out. jsdom has no animations, so this names them for the test. */
+const closingAnimationPlays = () => {
+  const computed = window.getComputedStyle.bind(window);
+  const animating = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const style = computed(element, pseudo);
+    if (element.getAttribute("data-slot") !== "collapsible-content") return style;
+    return new Proxy(style, {
+      get(target, key) {
+        if (key === "animationName") return element.getAttribute("data-state") === "open" ? "collapsible-down" : "collapsible-up";
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  });
+  onTestFinished(() => animating.mockRestore());
+};
+const unlinkRow = async (user: ReturnType<typeof userEvent.setup>, index = 0) => {
+  await user.click(within(rows()[index]).getByRole("button", { name: "Unlink" }));
+  await user.click(within(rows()[index]).getByRole("button", { name: "Confirm unlink" }));
+};
+/** Long enough for a request the panel should not make to show up. */
+const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 30)); });
 const OPENING = "data-[state=open]:animate-[collapsible-down_250ms_ease-in-out]";
 
 beforeEach(() => {
@@ -439,6 +471,57 @@ describe("DesignsSection", () => {
       expect(rows()).toHaveLength(1);
     });
 
+    it("loads the list again for each unlink of an earlier opening that ends, also with two of them", async () => {
+      const first = held();
+      const second = held();
+      const user = serve({ links: [link("a"), link("b"), link("c")], holdUnlinkOf: { a: first.hold, b: second.hold } });
+      mount({ initialOpen: true, count: 3, countReadAt: 1 });
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      await unlinkRow(user, 0);
+      await user.click(header());
+      await user.click(header());
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      await unlinkRow(user, 1);
+      await user.click(header());
+      await user.click(header());
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      expect(listRequests()).toBe(3);
+
+      await act(async () => first.release());
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      expect(number()).toBe("2");
+      await act(async () => second.release());
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(number()).toBe("1");
+      expect(listRequests()).toBe(5);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(isOpen()).toBe(true);
+    });
+
+    it("keeps the rows and their number when that reload fails, and shows the page's number once closed", async () => {
+      const { hold: holdUnlink, release: finishUnlink } = held();
+      const user = serve({ links: [link("a"), link("b")], holdUnlink });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      await unlinkRow(user);
+      await user.click(header());
+      await user.click(header());
+      await waitFor(() => expect(rows()).toHaveLength(2));
+
+      world.listFails = true;
+      await act(async () => finishUnlink());
+      expect(await within(section()).findByRole("alert")).toBeInTheDocument();
+      expect(listRequests()).toBe(3);
+      refreshed({ initialOpen: true, count: 1, countReadAt: 2 });
+      // The two old rows are still on screen, so the header still counts them.
+      expect(rows()).toHaveLength(2);
+      expect(number()).toBe("2");
+      expect(isOpen()).toBe(true);
+
+      await user.click(header());
+      expect(number()).toBe("1");
+    });
+
     it("asks no panel for its list when the unlink ends while the section is closed: the next opening loads it", async () => {
       const { hold: holdUnlink, release: finishUnlink } = held();
       const user = serve({ links: [link("a"), link("b")], holdUnlink });
@@ -508,20 +591,7 @@ describe("DesignsSection", () => {
     });
 
     it("ignores a list that arrives while the closing animation still shows the panel, and loads a new list when reopened then", async () => {
-      // A browser keeps the content on screen while it animates out. jsdom has no animations, so name them here.
-      const computed = window.getComputedStyle.bind(window);
-      const animating = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
-        const style = computed(element, pseudo);
-        if (element.getAttribute("data-slot") !== "collapsible-content") return style;
-        return new Proxy(style, {
-          get(target, key) {
-            if (key === "animationName") return element.getAttribute("data-state") === "open" ? "collapsible-down" : "collapsible-up";
-            const value = Reflect.get(target, key);
-            return typeof value === "function" ? value.bind(target) : value;
-          },
-        });
-      });
-      onTestFinished(() => animating.mockRestore());
+      closingAnimationPlays();
       const answers: ((links: unknown[]) => void)[] = [];
       const user = serve({ links: [], answers });
       const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
@@ -532,7 +602,11 @@ describe("DesignsSection", () => {
       expect(within(section()).getByRole("status")).toHaveTextContent(en.designLinks.loading);
       refreshed({ count: 3, countReadAt: 2 });
       await act(async () => answers[0]([link("a"), link("b")]));
+      await settle();
       expect(number()).toBe("3");
+      // The late list draws no rows, so no row asks a design tool for its preview.
+      expect(rows()).toHaveLength(0);
+      expect(designToolRequests()).toBe(0);
 
       // Reopened before the animation ended: the panel is drawn anew, so the list on screen is this opening's.
       await user.click(header());
@@ -541,6 +615,67 @@ describe("DesignsSection", () => {
       await waitFor(() => expect(rows()).toHaveLength(1));
       expect(number()).toBe("1");
       refreshed({ count: 7, countReadAt: 3 });
+      expect(number()).toBe("1");
+    });
+
+    it("starts no design session when the provider list arrives while the closing animation still shows the rows", async () => {
+      closingAnimationPlays();
+      const { hold: holdProviders, release: sendProviders } = held();
+      const user = serve({ links: [link("a"), link("b")], holdProviders });
+      mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      expect(designToolRequests()).toBe(0);
+
+      await user.click(header());
+      expect(isOpen()).toBe(false);
+      expect(rows()).toHaveLength(2);
+      await act(async () => sendProviders());
+      await settle();
+      expect(designToolRequests()).toBe(0);
+    });
+
+    it("asks for no list when the person's unlink ends while the closing animation still shows its panel", async () => {
+      closingAnimationPlays();
+      const { hold: holdUnlink, release: finishUnlink } = held();
+      const user = serve({ links: [link("a"), link("b")], holdUnlink });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      await unlinkRow(user);
+      await user.click(header());
+      expect(rows()).toHaveLength(2);
+
+      await act(async () => finishUnlink());
+      await settle();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(listRequests()).toBe(1);
+      refreshed({ initialOpen: true, count: 1, countReadAt: 2 });
+      expect(number()).toBe("1");
+      expect(isOpen()).toBe(false);
+
+      await user.click(header());
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(listRequests()).toBe(2);
+      expect(number()).toBe("1");
+    });
+
+    it("asks for no list when an earlier opening's unlink ends while the closing animation shows a later panel", async () => {
+      closingAnimationPlays();
+      const { hold: holdUnlink, release: finishUnlink } = held();
+      const user = serve({ links: [link("a"), link("b")], holdUnlink });
+      const { refreshed } = mount({ initialOpen: true, count: 2, countReadAt: 1 });
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      await unlinkRow(user);
+      await user.click(header());
+      await user.click(header());
+      await waitFor(() => expect(listRequests()).toBe(2));
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      await user.click(header());
+      expect(rows()).toHaveLength(2);
+
+      await act(async () => finishUnlink());
+      await settle();
+      expect(listRequests()).toBe(2);
+      refreshed({ initialOpen: true, count: 1, countReadAt: 2 });
       expect(number()).toBe("1");
     });
 
