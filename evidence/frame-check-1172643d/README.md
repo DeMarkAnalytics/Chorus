@@ -4,7 +4,8 @@ Task [1172643d](http://aluminum-falcon:8637/projects/e24293cd-260a-42f2-8bd4-5e3
 
 - **Design file:** `docs/design.pen` at `demark/main` `5971ece8`, last changed by `ac0ade06` (Chorus#205; git blob `f75a8ac3`, SHA-256 `13ba809d…d9714c94`). This task does not change the file.
 - **Frame list:** `scripts/design/frame-map.json` on `demark/main`, with Chorus#199 and Chorus#205 merged. **251 items move** and 25 are archived. The task text says 234 of 259; the file has grown to 276 items since.
-- **Code:** `23663c45` (Chorus#222, OpenPencil 0.19.0, with the repairs from this task). UI Kit version `84a4fbe5…`.
+- **Code:** the pictures were drawn with `23663c45` (Chorus#222, OpenPencil 0.19.0, with the repairs from this task). UI Kit version `84a4fbe5…`.
+- **Head of the PR:** `8968e56d`, four commits later. It writes the same nine area files, byte for byte, and the same UI Kit version, so the pictures and the result stand for the head.
 - **Result:** 242 ok, 9 flagged. The full list is in [frames.md](frames.md).
 - **Added by Chorus#205:** six frames and one note. I looked at them after it merged; all seven are ok. See "New from Chorus#205" below.
 
