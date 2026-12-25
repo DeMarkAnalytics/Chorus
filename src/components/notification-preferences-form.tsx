@@ -5,25 +5,10 @@ import { useTranslations } from "next-intl";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { clientLogger } from "@/lib/logger-client";
+import type { NotificationPreferenceKey } from "@/services/notification.service";
 
-interface NotificationPreferences {
-  taskAssigned: boolean;
-  taskStatusChanged: boolean;
-  taskVerified: boolean;
-  taskReopened: boolean;
-  proposalSubmitted: boolean;
-  proposalApproved: boolean;
-  proposalRejected: boolean;
-  ideaClaimed: boolean;
-  commentAdded: boolean;
-  elaborationRequested: boolean;
-  elaborationAnswered: boolean;
-  questionsRequested: boolean;
-  questionsAnswered: boolean;
-  approvalRequested: boolean;
-  mentioned: boolean;
-  pendingDigest: boolean;
-}
+// The server's list of settings: a setting missing here, or unknown to the server, fails the type check.
+type NotificationPreferences = Record<NotificationPreferenceKey, boolean>;
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   taskAssigned: true,
