@@ -19,9 +19,9 @@ The earlier recording and pictures: [wander.webp](https://raw.githubusercontent.
 | `clip-idle-wait-*.gif`, `clip-type-*.gif`, `clip-read-*.gif` | The three clips that gave up one frame each, before (left) and after (right). |
 | `fps-wander.json` | Frame rates with wandering agents, from a build of `746756e3` (software rendering), so from before walkers went around other agents. The table is in `docs/pixel-view-budget.md`. |
 | `walk-through-before.txt`, `walk-through-after.txt` | How often a walker passes through a settled agent in an hour, at `adb22bbd` and at `95e6c354`. The counts at `b57c864e` were the same. |
-| `walk-through-left.txt` | The two passes that are left in twelve simulated hours (seeds 7 to 12, both scenes), with where each agent was. |
+| `walk-through-left.txt` | The two passes that are left in twelve simulated hours (seeds 7 to 12, both scenes), with where each agent was, and whether a path planned from the walker's tile at that moment has a way around. |
 | `plan-cost.txt` | The time one path plan takes, before and after. |
-| `js-size.json` | The output of `scripts/measure-pixel-view-budget.mjs` for the two builds of `b57c864e`. |
+| `js-size.json`, `js-size-second-build.json` | The output of `scripts/measure-pixel-view-budget.mjs` for the two builds of `b57c864e`: mine (19,825 B added), and a reviewer's own builds in another checkout (19,916 B). |
 | `where.txt` | Where waiting agents spend their time: on a stool, in a library seat, or out of their seats. |
 
 ## Walking through other agents, before and after

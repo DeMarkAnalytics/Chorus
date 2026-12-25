@@ -27,8 +27,10 @@ describe("detail", () => {
           const wr = sim.motion.route(w.key)!; const sr = sim.motion.route(s.key)!; const wt = sim.targets.get(w.key)!;
           const held = new Set([...sim.targets.values()].map((t) => tileKey(t.tx, t.ty)));
           const alt = findPath(nav, wr.tiles[0], { tx: wt.tx, ty: wt.ty }, (x, y) => (held.has(tileKey(x, y)) ? 1000 : 0));
+          const last = alt?.at(-1);
+          const others = (alt ?? []).filter((p) => p !== last && held.has(tileKey(p.tx, p.ty))).map((p) => `${p.tx},${p.ty}`);
           const st = sr.tiles[0];
-          log(`${label} seed ${seed} frame ${i}: walker ${w.key} (${snap.get(w.key)?.place ?? sim.agents.find((a) => a.key === w.key)!.activity}, walking since ${i - walkSince.get(w.key)!} frames, target since ${i - targetSince.get(w.key)!.at}) at ${w.gx.toFixed(2)},${w.gy.toFixed(2)} route ${wr.tiles.map((t) => `${t.tx},${t.ty}`).join(" ")} | settled ${s.key} (${snap.get(s.key)?.place ?? "other"}/${snap.get(s.key)?.phase}) tile ${st.tx},${st.ty} pos ${s.gx.toFixed(2)},${s.gy.toFixed(2)} settled since ${i - settledSince.get(s.key)!} frames, target since ${i - targetSince.get(s.key)!.at} | a planned path from here now ${alt?.some((p) => p.tx === st.tx && p.ty === st.ty) ? "also crosses" : "goes around"}`);
+          log(`${label} seed ${seed} frame ${i}: walker ${w.key} (${snap.get(w.key)?.place ?? sim.agents.find((a) => a.key === w.key)!.activity}, walking since ${i - walkSince.get(w.key)!} frames, target since ${i - targetSince.get(w.key)!.at}) at ${w.gx.toFixed(2)},${w.gy.toFixed(2)} route ${wr.tiles.map((t) => `${t.tx},${t.ty}`).join(" ")} | settled ${s.key} (${snap.get(s.key)?.place ?? "other"}/${snap.get(s.key)?.phase}) tile ${st.tx},${st.ty} pos ${s.gx.toFixed(2)},${s.gy.toFixed(2)} settled since ${i - settledSince.get(s.key)!} frames, target since ${i - targetSince.get(s.key)!.at} | a path planned from here now crosses ${others.length ? "the place of another agent at " + others.join(" and ") + ": no way around" : "no other agent's place: there is a way around"}`);
         }
         inEvent = now;
       }
