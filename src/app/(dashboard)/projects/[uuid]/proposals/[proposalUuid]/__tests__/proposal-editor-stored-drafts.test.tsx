@@ -53,17 +53,28 @@ vi.mock("@xyflow/react", async () => {
     useEdgesState: (initial: unknown[]) => [...React.useState(initial), vi.fn()],
   };
 });
-// A plain list: the Radix menu does not open in jsdom.
-vi.mock("@/components/ui/select", () => {
+// A plain list: the Radix menu does not open in jsdom. The trigger is the part that takes the focus; here it hands it to the list.
+vi.mock("@/components/ui/select", async () => {
+  const React = await import("react");
   type Kids = { children?: React.ReactNode };
+  const List = React.createContext<React.RefObject<HTMLSelectElement | null> | null>(null);
   return {
-    Select: ({ value, disabled, onValueChange, children }: Kids & { value?: string; disabled?: boolean; onValueChange: (value: string) => void }) => (
-      <select value={value ?? ""} disabled={disabled} onChange={(event) => onValueChange(event.target.value)}>
-        <option value="" />
-        {children}
-      </select>
-    ),
-    SelectTrigger: () => null,
+    Select: ({ value, disabled, onValueChange, children }: Kids & { value?: string; disabled?: boolean; onValueChange: (value: string) => void }) => {
+      const list = React.useRef<HTMLSelectElement>(null);
+      return (
+        <List.Provider value={list}>
+          <select ref={list} value={value ?? ""} disabled={disabled} onChange={(event) => onValueChange(event.target.value)}>
+            <option value="" />
+            {children}
+          </select>
+        </List.Provider>
+      );
+    },
+    SelectTrigger: ({ ref }: { ref?: React.Ref<{ focus: () => void }> }) => {
+      const list = React.useContext(List);
+      React.useImperativeHandle(ref, () => ({ focus: () => list?.current?.focus() }));
+      return null;
+    },
     SelectValue: () => null,
     SelectContent: ({ children }: Kids) => <>{children}</>,
     SelectItem: ({ value }: { value: string }) => <option value={value}>{value}</option>,
@@ -280,6 +291,15 @@ describe("a dependency change", () => {
     expect(stored("c")?.dependsOnDraftUuids).toEqual(["a", "b"]);
     expect(dependencyRow("First")).toBeTruthy();
     expect(within(card("Third")).getByText("proposals.depCount 2")).toBeTruthy();
+  });
+
+  it("gives the focus back to the picker after a dependency was added", async () => {
+    open();
+    await openPanel("First");
+    await choose("b");
+    await waitFor(() => expect(stored("a")?.dependsOnDraftUuids).toEqual(["b"]));
+
+    await waitFor(() => expect(document.activeElement).toBe(list("c")));
   });
 
   it("keeps the other dependency when one is removed in the panel", async () => {

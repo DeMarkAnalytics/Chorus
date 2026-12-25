@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo, useId, type TransitionStartFunction } from "react";
+import { useState, useEffect, useRef, useTransition, useMemo, useId, type TransitionStartFunction } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -123,6 +123,16 @@ export function TaskDraftDetailPanel({
 
   const isCreateMode = taskDraft === null;
   const [isEditing, setIsEditing] = useState(isCreateMode);
+
+  // The dependency picker is off while its change is on its way, and a longer list mounts a new picker.
+  // Both drop the focus the picker had, so it gets the focus back when the change has settled.
+  const dependencyPickerRef = useRef<HTMLButtonElement>(null);
+  const addsDependency = useRef(false);
+  useEffect(() => {
+    if (isPending || !addsDependency.current) return;
+    addsDependency.current = false;
+    if (document.activeElement === document.body) dependencyPickerRef.current?.focus();
+  }, [isPending]);
 
   // Form state. `loaded` holds the values the form was filled with: a save compares with them and not with
   // `taskDraft`, which can change while the form is open.
@@ -272,6 +282,7 @@ export function TaskDraftDetailPanel({
     }
 
     setError(null);
+    addsDependency.current = true;
     const newDeps = [...(taskDraft.dependsOnDraftUuids || []), depUuid];
     startTransition(async () => {
       const result = await updateTaskDraftAction(proposalUuid, taskDraft.uuid, {
@@ -361,7 +372,7 @@ export function TaskDraftDetailPanel({
             disabled={isPending}
             onValueChange={(uuid) => handleAddDependency(uuid)}
           >
-            <SelectTrigger className="h-8 border-border text-xs text-muted-foreground focus:ring-primary">
+            <SelectTrigger ref={dependencyPickerRef} className="h-8 border-border text-xs text-muted-foreground focus:ring-primary">
               <div className="flex items-center gap-1.5">
                 <Plus className="h-3 w-3" />
                 <SelectValue placeholder={t("proposals.selectDependency")} />
