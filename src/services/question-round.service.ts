@@ -11,7 +11,6 @@ import { normalizeUuidArray } from "./lineage.service";
 import * as elaborationService from "./elaboration.service";
 import { findOpenRoundUuid } from "./question-round-gate";
 import { createActivity } from "./activity.service";
-import { lockProjectThenTask } from "./task-lock";
 import type {
   AnswerInput,
   ElaborationDepth,
@@ -85,13 +84,15 @@ function ideaUuidsOf(proposal: { inputType: string; inputUuids: unknown } | null
   return proposal?.inputType === "idea" ? normalizeUuidArray(proposal.inputUuids) : [];
 }
 
+const targetNotFound = (targetType: QuestionTargetType, targetUuid: string) =>
+  new QuestionRoundError("INVALID_PARAM", `${targetType} '${targetUuid}' not found`);
+
 export async function loadTarget(
   companyUuid: string,
   targetType: QuestionTargetType,
   targetUuid: string
 ): Promise<LoadedTarget> {
-  const notFound = () =>
-    new QuestionRoundError("INVALID_PARAM", `${targetType} '${targetUuid}' not found`);
+  const notFound = () => targetNotFound(targetType, targetUuid);
   switch (targetType) {
     case "idea": {
       const idea = await prisma.idea.findFirst({ where: { uuid: targetUuid, companyUuid } });
@@ -160,28 +161,31 @@ type AssigneeColumns = { assigneeType: string | null; assigneeUuid: string | nul
 export async function isAssignedToActor(
   companyUuid: string,
   target: AssigneeColumns,
-  actorUuid: string,
-  db: ExtendedTransactionClient = prisma
+  actorUuid: string
 ): Promise<boolean> {
   if (target.assigneeUuid === actorUuid) return true;
   if (target.assigneeType === "agent_instance") {
-    const ownerAgentUuid = await resolveAssigneeAgentUuid(companyUuid, target.assigneeType, target.assigneeUuid, db);
+    const ownerAgentUuid = await resolveAssigneeAgentUuid(companyUuid, target.assigneeType, target.assigneeUuid);
     return ownerAgentUuid !== null && ownerAgentUuid === actorUuid;
   }
   return false;
 }
 
-/** Whether the actor owns the task: it is the assignee, or the person who owns the assigned agent. */
+/**
+ * Whether the actor owns the task: it is the assignee, the agent behind an assigned instance, or the person who
+ * owns the assigned agent.
+ */
 async function ownsTask(
   companyUuid: string,
   task: AssigneeColumns,
   actor: QuestionActor,
   db: ExtendedTransactionClient = prisma
 ): Promise<boolean> {
-  if (await isAssignedToActor(companyUuid, task, actor.uuid, db)) return true;
-  if (actor.type !== "user") return false;
+  if (task.assigneeUuid === actor.uuid) return true;
   const agentUuid = await resolveAssigneeAgentUuid(companyUuid, task.assigneeType, task.assigneeUuid, db);
   if (!agentUuid) return false;
+  if (agentUuid === actor.uuid) return true;
+  if (actor.type !== "user") return false;
   const agent = await db.agent.findFirst({ where: { uuid: agentUuid, companyUuid }, select: { ownerUuid: true } });
   return agent?.ownerUuid === actor.uuid;
 }
@@ -411,19 +415,18 @@ const notOwner = (targetType: QuestionTargetType) =>
   new QuestionRoundError("NOT_OWNER", `Only the owner of this ${targetType} can open a question round`);
 
 /**
- * Saves a round on a task under the task's locks, after checking the owner again. A hand-off or a release takes
- * the same locks in the same order. One that was saved after the caller's own check is seen here, so the round is
- * refused and does not stay with the previous owner. One that starts now waits, and then finds the round.
+ * Saves a round on a task while it holds the task row, after checking the owner again. A hand-off or a release
+ * locks the same row before it reads the owner and the open rounds. One that was saved after the caller's own
+ * check is seen here, so the round is refused and does not stay with the previous owner. One that starts now
+ * waits, and then finds the round. The round changes neither status nor criteria, so, as in `updateTask`, the
+ * task row is the only lock; a transaction with one lock cannot be part of a deadlock.
  */
 async function createTaskRound(round: Omit<Parameters<typeof createRound>[0], "db" | "targetType">): Promise<RoundRow> {
   const { companyUuid, targetUuid, actor } = round;
   return prisma.$transaction(async (tx) => {
-    await lockProjectThenTask(tx, companyUuid, targetUuid);
-    const task = await tx.task.findFirst({
-      where: { uuid: targetUuid, companyUuid },
-      select: { assigneeType: true, assigneeUuid: true },
-    });
-    if (!task) throw new QuestionRoundError("INVALID_PARAM", `task '${targetUuid}' not found`);
+    const [task] = await tx.$queryRaw<AssigneeColumns[]>`SELECT "assigneeType", "assigneeUuid" FROM "Task"
+      WHERE "uuid" = ${targetUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    if (!task) throw targetNotFound("task", targetUuid);
     if (!(await ownsTask(companyUuid, task, actor, tx))) throw notOwner("task");
     return createRound({ ...round, targetType: "task", db: tx });
   });

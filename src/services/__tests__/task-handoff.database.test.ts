@@ -736,13 +736,13 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect((await lastComment(released)).content).toMatch(/\n\n1 open question round was withdrawn\.\n\n1 open approval request was withdrawn\.$/);
     });
 
-    const answeredLine = (count: number, from = "Homer") => count === 1
-      ? `\n\n1 approval request from ${from} on this task was already answered. Read the answer with chorus_get_approval_requests before you ask again.\n\n`
-      : `\n\n${count} approval requests from ${from} on this task were already answered. Read the answers with chorus_get_approval_requests before you ask again.\n\n`;
+    const answeredLine = (count: number) => count === 1
+      ? "\n\n1 approval request from Homer on this task was already answered. Read the answer with chorus_get_approval_requests before you ask again.\n\n"
+      : `\n\n${count} approval requests from Homer on this task were already answered. Read the answers with chorus_get_approval_requests before you ask again.\n\n`;
 
     it.each(askers)("a hand-off from %s says how many of its requests were already answered, after the open ones, and leaves them alone", async (_who, make) => {
       const taskUuid = await startedTask((await make()).pin);
-      const { uuids, read, before } = await requests(taskUuid);
+      const { read, before } = await requests(taskUuid);
       const also = await ask(taskUuid, homer, "Ship it?");
       await answer(also);
       // Neither of these is an answered request of the previous owner on this task.
@@ -757,7 +757,6 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(parseMentions(content)).toEqual([{ type: "agent", uuid: riker.actorUuid, displayName: "Riker" }]);
       expect((await read()).answered).toEqual(before.answered);
       expect(await requestRow(also)).toMatchObject({ status: "answered", createdByUuid: homer.actorUuid });
-      expect(uuids.answered).not.toBe(also);
     });
 
     it("names a single answered request as one request, and says nothing when there is none", async () => {
@@ -1089,10 +1088,12 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await db.activity.count({ where: { targetUuid: taskUuid, action: { in: ["handed_off", "released"] } } })).toBe(1);
     });
 
-    it.each([
+    const changes = [
       ["hand-off", (taskUuid: string) => handoff(taskUuid)],
       ["release", (taskUuid: string) => release(taskUuid)],
-    ])("a %s of a task that moves to another project during the call is refused", async (_name, run) => {
+    ] as const;
+
+    it.each(changes)("a %s of a task that moves to another project during the call is refused", async (_name, run) => {
       const taskUuid = await startedTask();
       const elsewhere = (await db.project.create({ data: { companyUuid, name: "elsewhere", createdByUuid: owner.actorUuid } })).uuid;
       const lock = researchEligibility.lockResearchProject;
@@ -1109,10 +1110,7 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(bus.emitChange).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ["hand-off", (taskUuid: string) => handoff(taskUuid)],
-      ["release", (taskUuid: string) => release(taskUuid)],
-    ])("a %s that fails while it records the activity changes nothing", async (_name, run) => {
+    it.each(changes)("a %s that fails while it records the activity changes nothing", async (_name, run) => {
       const taskUuid = await startedTask();
       const session = (await db.agentSession.create({ data: { companyUuid, agentUuid: homer.actorUuid, name: "worker" } })).uuid;
       await db.sessionTaskCheckin.create({ data: { sessionUuid: session, taskUuid } });
@@ -1220,11 +1218,6 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       openRound({ companyUuid, targetType: "task", targetUuid: taskUuid, questions: QUESTIONS, actor: actorOf(by) });
     const roundsOf = (taskUuid: string) =>
       db.questionRound.findMany({ where: { companyUuid, targetType: "task", targetUuid: taskUuid }, include: { questions: true } });
-    const changes = [
-      ["hand-off", (taskUuid: string) => handoff(taskUuid)],
-      ["release", (taskUuid: string) => release(taskUuid)],
-    ] as const;
-
     /**
      * Runs `change` whole after `open` has checked who owns the task and before it saves the round: when it
      * counts the task's rounds, which it does between the two with no transaction open.
@@ -1258,7 +1251,8 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await db.activity.count({ where: { targetUuid: taskUuid, action: "questions_opened" } })).toBe(0);
     });
 
-    it.each(changes)("a question round that waits for a %s of the task is refused when it gets its turn", async (_name, run) => {
+    // With one connection this is the interleaving of the test above, so it runs where two calls really overlap.
+    it.runIf(overlaps).each(changes)("a question round that waits for a %s of the task is refused when it gets its turn", async (_name, run) => {
       const taskUuid = await startedTask();
 
       const opened = await overtakenBy(() => run(taskUuid), () => openRoundAs(taskUuid, homer));
@@ -1269,21 +1263,24 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
     });
 
     /**
-     * Runs `late` while `early` holds the task's locks. On PostgreSQL `early` stops with the project locked until
-     * `late` waits for that lock. With one connection `late` runs when `early` is done.
+     * Runs `late` while `early` still holds the locks of its transaction. On PostgreSQL `early` stops when its
+     * transaction has done its work, and commits once `late` waits for one of its locks. With one connection
+     * `late` runs when `early` is done.
      */
     async function whileLocked<T>(early: () => Promise<unknown>, late: () => Promise<T>): Promise<T> {
       if (!overlaps) {
         await early();
         return late();
       }
-      const lock = researchEligibility.lockResearchProject;
+      const transaction = db.$transaction.bind(db) as (run: (tx: unknown) => Promise<unknown>, options?: unknown) => Promise<unknown>;
       let waiting: Promise<PromiseSettledResult<T>[]> | undefined;
-      vi.spyOn(researchEligibility, "lockResearchProject").mockImplementationOnce(async (tx, company, project) => {
-        await lock(tx, company, project);
-        waiting = Promise.allSettled([late()]);
-        await waiters(1);
-      });
+      vi.spyOn(db, "$transaction").mockImplementationOnce(((run: (tx: unknown) => Promise<unknown>, options: unknown) =>
+        transaction(async (tx) => {
+          const result = await run(tx);
+          waiting = Promise.allSettled([late()]);
+          await waiters(1);
+          return result;
+        }, options)) as never);
       await early();
       const [result] = await waiting!;
       if (result.status === "rejected") throw result.reason;

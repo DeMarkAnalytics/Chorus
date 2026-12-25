@@ -17,8 +17,7 @@ import { createGeneratedTaskCommentInTx, dispatchCommentMentions } from "@/servi
 import { mayReadConnections } from "@/services/daemon-connection.service";
 import { moveNoticeRoutes } from "@/services/external-comms/notice-thread";
 import { agentLimitStates } from "@/services/plan-limit.service";
-import type { ResearchDb } from "@/services/research-eligibility.service";
-import { lockProjectThenTask } from "@/services/task-lock";
+import { lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
 import {
   assertAssigneeProjectAccess,
   formatTaskResponse,
@@ -84,16 +83,18 @@ function requireReason(reason: unknown): string {
 const plainParts = (parts: Array<string | null>) => neutralizeMentions(parts.filter((part) => part !== null).join("\n\n"));
 
 /**
- * Takes the project lock, then the task row, and returns the task as it is now. Everything a caller read before
- * this may be out of date.
+ * Takes the project lock, then the task row, in the order `updateTask` uses, and returns the task as it is now.
+ * Everything a caller read before this may be out of date.
  */
 async function lockInProgressTask(tx: ResearchDb, companyUuid: string, taskUuid: string, verb: string): Promise<LockedTask> {
-  const lockedProjectUuid = await lockProjectThenTask(tx, companyUuid, taskUuid);
-  if (!lockedProjectUuid) throw new ApiError("NOT_FOUND", "Task not found", 404);
+  const anchor = await tx.task.findFirst({ where: { uuid: taskUuid, companyUuid }, select: { projectUuid: true } });
+  if (!anchor) throw new ApiError("NOT_FOUND", "Task not found", 404);
+  await lockResearchProject(tx, companyUuid, anchor.projectUuid);
+  await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
   const task = await tx.task.findUnique({ where: { uuid: taskUuid } });
   if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
   // A move to another project puts the task under a lock this transaction does not hold.
-  if (task.projectUuid !== lockedProjectUuid) {
+  if (task.projectUuid !== anchor.projectUuid) {
     throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
   }
   if (task.status !== "in_progress") {
@@ -138,6 +139,11 @@ function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
   };
 }
 
+/** The approval requests in one status that the agent raised on the task. */
+const approvalRequestsOf = (task: LockedTask, agent: LiveAssignee, status: "open" | "answered") => ({
+  companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status, createdByUuid: agent.uuid,
+});
+
 /**
  * The open approval requests on the task that the previous owner raised. Only an agent raises one. Every other
  * change to a request first takes a lock on the task that waits for this transaction, so the rows read here are
@@ -146,7 +152,7 @@ function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
 async function openApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<string[]> {
   if (previous?.type !== "agent") return [];
   const requests = await tx.approvalRequest.findMany({
-    where: { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status: "open", createdByUuid: previous.uuid },
+    where: approvalRequestsOf(task, previous, "open"),
     select: { uuid: true },
     orderBy: { id: "asc" },
   });
@@ -159,9 +165,7 @@ async function openApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous
  */
 async function answeredApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<number> {
   if (previous?.type !== "agent") return 0;
-  return tx.approvalRequest.count({
-    where: { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status: "answered", createdByUuid: previous.uuid },
-  });
+  return tx.approvalRequest.count({ where: approvalRequestsOf(task, previous, "answered") });
 }
 
 // A lone carriage return ends a Markdown line too, so it must not end the quote.
