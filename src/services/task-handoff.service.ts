@@ -135,7 +135,8 @@ function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
   };
 }
 
-const quote = (text: string) => text.split(/\r?\n/).map((line) => `> ${line}`.trimEnd()).join("\n");
+// A lone carriage return ends a Markdown line too, so it must not end the quote.
+const quote = (text: string) => text.split(/\r\n|\r|\n/).map((line) => `> ${line}`.trimEnd()).join("\n");
 
 /** The previous owner's newest comment on the task as a quoted block, or null when it wrote none. */
 async function lastCommentBlock(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<string | null> {
@@ -146,8 +147,11 @@ async function lastCommentBlock(tx: ResearchDb, task: LockedTask, previous: Live
     select: { content: true, createdAt: true },
   });
   if (!comment) return null;
-  const text = neutralizeMentions(comment.content).trim();
-  const shown = text.length > MAX_QUOTED_COMMENT_LENGTH ? `${text.slice(0, MAX_QUOTED_COMMENT_LENGTH).trimEnd()}…` : text;
+  // A comment has no length limit and this runs under the task's locks, so only the part that can be shown is
+  // cleaned. A marker cut in half here is plain text, and the whole comment is cleaned once more when it is built.
+  const text = neutralizeMentions(comment.content.slice(0, 4 * MAX_QUOTED_COMMENT_LENGTH)).trim();
+  const cut = text.length > MAX_QUOTED_COMMENT_LENGTH || comment.content.length > 4 * MAX_QUOTED_COMMENT_LENGTH;
+  const shown = cut ? `${text.slice(0, MAX_QUOTED_COMMENT_LENGTH).trimEnd()}…` : text;
   return `**Last comment from ${ownerName(previous)}** (${comment.createdAt.toISOString()}):\n${quote(shown)}`;
 }
 

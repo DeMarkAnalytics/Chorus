@@ -490,7 +490,9 @@
     "errorNotInProgress": "This task is no longer in progress, so it can't be handed off or released here. Close this dialog to see where it is now.",
     "errorSameAssignee": "{agent} already owns this task. Choose another agent.",
     "errorAtLimit": "{agent} has reached its plan limit and can't take the task now. Choose another agent, or try again after the limit resets.",
-    "errorConflict": "The task changed while this dialog was open. Close it, refresh the page and try again."
+    "errorConflict": "The task changed while this dialog was open. Close it, refresh the page and try again.",
+    "errorForbidden": "{agent} is not allowed to work on this task. Choose another agent.",
+    "errorNotFound": "The task, the agent or its working directory is no longer available. Close this dialog, refresh the page and try again."
   },
   "time": {
     "justNow": "Just now",

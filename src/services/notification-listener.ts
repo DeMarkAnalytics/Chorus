@@ -153,11 +153,6 @@ async function resolveAgentOwner(
   return null;
 }
 
-// Resolve an entity's polymorphic assignee into a wake/notification recipient.
-// For `agent_instance` the recipient MUST be the owning AGENT, never the instance
-// uuid — a daemon wake targets the agent, and the instance's assigneeUuid is an
-// AgentInstance.uuid that no agent recipient would ever match. Returns null when
-// the assignment is absent or an instance fails to resolve.
 /** The types that go to a task's previous owner, which only the activity names. */
 const PREVIOUS_OWNER_NOTIFICATION_TYPES = new Set(["task_handed_off", "task_released"]);
 
@@ -169,6 +164,11 @@ function previousOwnerOf(value: unknown): { type: string; uuid: string } | null 
     : null;
 }
 
+// Resolve an entity's polymorphic assignee into a wake/notification recipient.
+// For `agent_instance` the recipient MUST be the owning AGENT, never the instance
+// uuid — a daemon wake targets the agent, and the instance's assigneeUuid is an
+// AgentInstance.uuid that no agent recipient would ever match. Returns null when
+// the assignment is absent or an instance fails to resolve.
 async function resolveAssigneeRecipient(
   companyUuid: string,
   assigneeType: string | null,

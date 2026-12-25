@@ -239,10 +239,10 @@ function getActivityDotColor(action: string): string {
     case "task_verified":
       return "bg-[#00796B]";
     case "handed_off":
-      return "bg-[#1976D2]";
+      return "bg-[#1976D2] dark:bg-[#5AA9F0]";
     case "released":
     case "task_released":
-      return "bg-[#E65100]";
+      return "bg-[#E65100] dark:bg-[#F0A050]";
     default:
       return "bg-muted-foreground";
   }

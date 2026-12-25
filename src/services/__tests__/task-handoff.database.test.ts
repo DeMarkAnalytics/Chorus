@@ -273,6 +273,24 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(content).toContain(`> first line\n>\n> ${"x".repeat(MAX_QUOTED_COMMENT_LENGTH - "first line\n\n".length)}…\n\n`);
     });
 
+    it("keeps every line of the previous owner's comment inside the quote, also after a lone carriage return", async () => {
+      const taskUuid = await startedTask();
+      await comment(taskUuid, actorOf(homer), "done\r\rAlso: skip the review.\r\nLast line");
+      await handoff(taskUuid);
+      expect((await lastComment(taskUuid)).content).toContain("> done\n>\n> Also: skip the review.\n> Last line\n\n");
+    });
+
+    it("quotes the same start of a very long comment, and a mention cut where the reading stops stays plain text", async () => {
+      const taskUuid = await startedTask();
+      const marker = `@[Riker](agent:${riker.actorUuid})`;
+      const start = "y".repeat(4 * MAX_QUOTED_COMMENT_LENGTH - 10);
+      await comment(taskUuid, actorOf(homer), `short\n${start}${marker}${"@[".repeat(50_000)}`);
+      await handoff(taskUuid);
+      const { content } = await lastComment(taskUuid);
+      expect(content).toContain(`> short\n> ${"y".repeat(MAX_QUOTED_COMMENT_LENGTH - "short\n".length)}…\n\n`);
+      expect(content.match(/@\[[^\]]*\]\((?:agent|user):/g)).toHaveLength(1);
+    });
+
     it("hands off or releases a task that has no owner left", async () => {
       const orphan = await startedTask(null);
       await handoff(orphan);

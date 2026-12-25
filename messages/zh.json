@@ -490,7 +490,9 @@
     "errorNotInProgress": "此任务已不在进行中，无法在这里移交或释放。请关闭此对话框查看任务的当前状态。",
     "errorSameAssignee": "{agent} 已是此任务的负责人。请选择其他智能体。",
     "errorAtLimit": "{agent} 已达到套餐限额，现在无法接手此任务。请选择其他智能体，或在限额重置后重试。",
-    "errorConflict": "此对话框打开期间任务发生了变化。请关闭对话框，刷新页面后重试。"
+    "errorConflict": "此对话框打开期间任务发生了变化。请关闭对话框，刷新页面后重试。",
+    "errorForbidden": "{agent} 无权处理此任务。请选择其他智能体。",
+    "errorNotFound": "任务、智能体或其工作目录已不可用。请关闭对话框，刷新页面后重试。"
   },
   "time": {
     "justNow": "刚刚",

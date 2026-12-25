@@ -199,7 +199,10 @@ describe("an in-progress task", () => {
   it.each([
     ["the agent reached its limit", { success: false, error: "server text", code: "AGENT_AT_PLAN_LIMIT" }, texts.errorAtLimit.replace("{agent}", "Riker")],
     ["the task is no longer in progress", { success: false, error: "server text", code: "TASK_NOT_IN_PROGRESS" }, texts.errorNotInProgress],
-    ["the server gives a reason of its own", { success: false, error: "Assignee does not have access to this project", code: "FORBIDDEN" }, "Assignee does not have access to this project"],
+    ["the agent may not work on the task", { success: false, error: "Assignee does not have access to this project", code: "FORBIDDEN" }, texts.errorForbidden.replace("{agent}", "Riker")],
+    ["the task or the agent is gone", { success: false, error: "Agent not found", code: "NOT_FOUND" }, texts.errorNotFound],
+    ["the server gives a reason the dialog has no words for", { success: false, error: "The server's own words", code: "SOMETHING_NEW" }, "The server's own words"],
+    ["the server fails without a code", { success: false, error: "Failed to hand off task" }, texts.handOffFailed],
     ["the server gives no reason", { success: false }, texts.handOffFailed],
   ])("stays open with the reason when %s, and says why", async (_name, answer, message) => {
     const user = userEvent.setup();

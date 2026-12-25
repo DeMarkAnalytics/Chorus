@@ -81,13 +81,15 @@ interface AssignTaskModalProps {
 
 type AssignOption = "self" | "agent" | "user" | "release";
 
-/** Refusals the dialog words itself. Any other code shows the server's text. */
+/** Refusals the dialog words itself. A code it does not know shows the server's text; no code shows the fallback. */
 const HANDOFF_ERROR_KEYS: Record<string, string> = {
   VALIDATION_ERROR: "handoff.errorReason",
   TASK_NOT_IN_PROGRESS: "handoff.errorNotInProgress",
   SAME_ASSIGNEE: "handoff.errorSameAssignee",
   AGENT_AT_PLAN_LIMIT: "handoff.errorAtLimit",
   CONFLICT: "handoff.errorConflict",
+  FORBIDDEN: "handoff.errorForbidden",
+  NOT_FOUND: "handoff.errorNotFound",
 };
 
 export function AssignTaskModal({
@@ -258,7 +260,7 @@ export function AssignTaskModal({
     setError(
       key
         ? t(key, { agent: agentName, max: MAX_HANDOFF_REASON_LENGTH })
-        : result?.error || t(selectedOption === "release" ? "handoff.releaseFailed" : "handoff.handOffFailed"),
+        : (code && result?.error) || t(selectedOption === "release" ? "handoff.releaseFailed" : "handoff.handOffFailed"),
     );
     // The list was read before the agent reached its limit; read it again so the agent shows as unavailable.
     if (code === "AGENT_AT_PLAN_LIMIT") await loadHandoffAgents();
