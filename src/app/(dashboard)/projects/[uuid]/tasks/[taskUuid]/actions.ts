@@ -280,7 +280,7 @@ export async function handoffTaskAction(
   if (!auth || auth.type !== "user") {
     return { success: false as const, error: "Unauthorized" };
   }
-  if (!areIds(agentUuid) || !areOptionalIds(instanceUuid) || typeof reason !== "string") return INVALID_ARGS;
+  if (!areIds(taskUuid, agentUuid) || !areOptionalIds(instanceUuid) || typeof reason !== "string") return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return { ...denied, code: NO_ACCESS };
 
@@ -317,7 +317,7 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   if (!auth || auth.type !== "user") {
     return { success: false as const, error: "Unauthorized" };
   }
-  if (typeof reason !== "string") return INVALID_ARGS;
+  if (!areIds(taskUuid) || typeof reason !== "string") return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return { ...denied, code: NO_ACCESS };
 
