@@ -20,12 +20,16 @@
     "projectTeamLight": {
       "name": "Personal Project Team — Light",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:2"
     },
     "projectTeamDark": {
       "name": "Personal Project Team — Dark",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:34"
     },
     "XlN0Q": {
       "name": "Chorus - Project Proposals",
@@ -36,7 +40,9 @@
     "511Kf": {
       "name": "Chorus - Project Tasks (Kanban)",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:3"
     },
     "rNq1h": {
       "name": "Chorus - Project Ideas",
@@ -47,122 +53,170 @@
     "1wqLo": {
       "name": "Task Detail Panel",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:167"
     },
     "q2i2n": {
       "name": "Chorus - Documents List",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:3"
     },
     "B1x5H": {
       "name": "Chorus - Document Preview",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:102"
     },
     "VobiB": {
       "name": "Modal - Assign Idea",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:3"
     },
     "QAR54": {
       "name": "Modal - Claim Task",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:263"
     },
     "9KawK": {
       "name": "Idea Detail Panel",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:44"
     },
     "ngF3a": {
       "name": "Idea Detail Panel - Edit Mode",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:104"
     },
     "vij2t": {
       "name": "Chorus - Proposal Kanban",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:186"
     },
     "SSZxp": {
       "name": "Task Detail Panel (with Dependencies)",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:308"
     },
     "3UHVK": {
       "name": "Chorus - Project Tasks (DAG View)",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:409"
     },
     "wQEqV": {
       "name": "Chorus - Proposal Detail (v2)",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:292"
     },
     "TeeML": {
       "name": "Chorus - Project Overview",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:66"
     },
     "QPZoL": {
       "name": "Modal - Project Settings",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:223"
     },
     "nNgBL": {
       "name": "Notification - Sidebar Bell Placement",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:3"
     },
     "bH79n": {
       "name": "Notification - Panel Dropdown",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:39"
     },
     "B1wOt": {
       "name": "Notification - Preferences",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:86"
     },
     "tOQ05": {
       "name": "Notification - Panel Open (Full Screen)",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:127"
     },
     "vJtrO": {
       "name": "Idea Detail - Elaboration",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:126"
     },
     "0tGWE": {
       "name": "Chorus - Projects (Grouped)",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:257"
     },
     "R5Nfg": {
       "name": "Chorus - Project Group Dashboard",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:458"
     },
     "X51eI": {
       "name": "Modal - New Project Group",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:588"
     },
     "sQbVK": {
       "name": "Modal - New Project",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:609"
     },
     "ZVQkc": {
       "name": "Modal - Move Project Confirm",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:630"
     },
     "dDaNm": {
       "name": "Mobile - Login",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:3"
     },
     "pShOQ": {
       "name": "Mobile - Projects",
@@ -173,7 +227,9 @@
     "kZzPd": {
       "name": "Mobile - Project Overview",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:642"
     },
     "t3m23": {
       "name": "Mobile - Projects",
@@ -196,37 +252,51 @@
     "9xgE4": {
       "name": "Mobile - Idea Detail",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:266"
     },
     "kdCz2": {
       "name": "Mobile - Tasks",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:532"
     },
     "Oc1gJ": {
       "name": "Mobile - Proposals",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:587"
     },
     "kkcnk": {
       "name": "Mobile - Task Detail",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:574"
     },
     "KeZHQ": {
       "name": "Mobile - Documents",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:617"
     },
     "0Ye3y": {
       "name": "Mobile - Document Preview",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:652"
     },
     "wf0Ha": {
       "name": "Mobile - Settings",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:16"
     },
     "uwUUU": {
       "name": "Mobile - Agents",
@@ -237,37 +307,51 @@
     "mwViO": {
       "name": "Mobile - Notifications",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:254"
     },
     "UeGyW": {
       "name": "Mobile - Group Dashboard",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:697"
     },
     "e0Ddo": {
       "name": "Mobile - Hamburger Drawer",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:732"
     },
     "OghRP": {
       "name": "Mobile - Tasks DAG",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:596"
     },
     "6YthZ": {
       "name": "Mobile - Drawer Open",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:758"
     },
     "y9a0O": {
       "name": "Mobile - Proposal Detail",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:666"
     },
     "z7zoo": {
       "name": "Mobile - Proposal Task DAG",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:711"
     },
     "bboBS": {
       "name": "Mobile - Pixel Workspace",
@@ -278,87 +362,121 @@
     "Impnz": {
       "name": "Modal - Move Idea to Project",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:289"
     },
     "2RDCC": {
       "name": "Mobile - Move Idea",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:312"
     },
     "qfhar": {
       "name": "Desktop - Kanban Blocked Tasks",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:635"
     },
     "Ex1If": {
       "name": "Desktop - Force Move Modal",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:818"
     },
     "hAjqM": {
       "name": "Mobile - Tasks Blocked",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1015"
     },
     "aqOxn": {
       "name": "Mobile - Force Move Modal",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1063"
     },
     "i1Pnf": {
       "name": "Task Detail Panel — Acceptance Criteria",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1141"
     },
     "9jqTL": {
       "name": "Mobile - Task Detail (AC)",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1298"
     },
     "CF7vp": {
       "name": "Dialog — AC Gate Blocked",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1391"
     },
     "UFoMk": {
       "name": "Chorus - Tasks (Kanban) with Proposal Filter",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1428"
     },
     "ZzMh5": {
       "name": "Chorus - Tasks (DAG) with Proposal Filter",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1603"
     },
     "DrPAJ": {
       "name": "Proposal Filter Dropdown (Open State)",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1738"
     },
     "DIpir": {
       "name": "Chorus - Global Search",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:807"
     },
     "6TTmg": {
       "name": "Super Admin - New Company",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:43"
     },
     "3K9jb": {
       "name": "Super Admin - Companies",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:106"
     },
     "vmMeP": {
       "name": "Login - Email Input",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:181"
     },
     "hTYLA": {
       "name": "Super Admin - Password Login",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:195"
     },
     "3xsuC": {
       "name": "Chorus - All Agents",
@@ -369,7 +487,9 @@
     "WU9KX": {
       "name": "Chorus - Settings",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:212"
     },
     "BjBrG": {
       "name": "Modal - Create API Key",
@@ -386,267 +506,373 @@
     "pmc5L": {
       "name": "Chorus - Projects (List View)",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:915"
     },
     "dtZLz": {
       "name": "Idea Tracker - Main List",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:336"
     },
     "AdMPm": {
       "name": "Idea Tracker - Elaboration Panel",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:479"
     },
     "qP1Ku": {
       "name": "Idea Tracker - Proposal Panel",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:663"
     },
     "dz0pd": {
       "name": "Idea Tracker - Verify Panel",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:863"
     },
     "Dl2RB": {
       "name": "Idea Tracker - PRD Expanded",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:1137"
     },
     "jziY2": {
       "name": "Chorus - Projects (Grid View)",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:1147"
     },
     "2ROTz": {
       "name": "Chorus - Projects List (Mobile)",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:1387"
     },
     "rHUWU": {
       "name": "Proposal Detail B — Drawer Closed",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:746"
     },
     "BX3LB": {
       "name": "Proposal Detail B — Drawer Open",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:965"
     },
     "l5X47": {
       "name": "Unified Comment Component",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:1252"
     },
     "e8jrXt": {
       "name": "Login - Workspace Picker (2 matches)",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:317"
     },
     "GzE00": {
       "name": "Modal - Create Agent (v0.7.0 Permissions)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2"
     },
     "g9xEOQ": {
       "name": "Modal - Edit Agent (v0.7.0 Permissions)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:128"
     },
     "SEU2G": {
       "name": "Onboarding - Create Admin Agent (v0.7.0)",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:349"
     },
     "gKGZ6": {
       "name": "Onboarding - Install Guide (OpenCode tab) (v0.7.0)",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:475"
     },
     "whWtH": {
       "name": "Idea Tracker - Overview Tab with Reports List",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:1275"
     },
     "rODtO": {
       "name": "Modal - Create API Key (Success + Install Guide)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:249"
     },
     "rRjfZ": {
       "name": "Login - Role Picker (email collision)",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:510"
     },
     "u3lvU": {
       "name": "Idea Tracker - Lineage (Tree) View",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:1542"
     },
     "v79rd0": {
       "name": "Idea Detail - Lineage Section",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:1676"
     },
     "A1ry8": {
       "name": "Modal - Set Idea Parent",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:1771"
     },
     "iVp8a": {
       "name": "Chorus - Daemon Conversations (Modal)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:294"
     },
     "a3aZRC": {
       "name": "Mobile - Daemon Conversations (List)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:510"
     },
     "OYbTA": {
       "name": "Mobile - Daemon Transcript (Drill-down)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:579"
     },
     "O1m13A": {
       "name": "Chorus - Agent Presence Popover",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:663"
     },
     "d5BN6F": {
       "name": "Component - Daemon Connect CTA (Prominent)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:765"
     },
     "Moiwv": {
       "name": "Idea Tracker - Verify Elaborate (ready)",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:1800"
     },
     "rJSQr": {
       "name": "Path Chip",
       "area": "ui-kit",
-      "action": "move"
+      "action": "move",
+      "documentId": "613374fe-23ac-4258-a6ca-820e918e72b8",
+      "frameId": "4243:1204536232"
     },
     "Gy5au": {
       "name": "Chorus - Presence Popover (cwd drill-down)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:782"
     },
     "zMQTC": {
       "name": "Chorus - @mention cwd Picker",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:909"
     },
     "vdnY0": {
       "name": "Chorus - Assign Task (pin cwd)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:967"
     },
     "DRY0i": {
       "name": "Chorus - Ad-hoc Send (pick path, live)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1026"
     },
     "zQ0hK": {
       "name": "NOTE Screen 1 — Presence popover, cwd drill-down (idea A · Q1=a, Q5, Q6)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1081"
     },
     "KJWat": {
       "name": "NOTE Screen 2 — @mention secondary cwd picker (idea A · Q3=b, Q4, Q7=c)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1083"
     },
     "UXwtz": {
       "name": "NOTE Screen 3 — Assign task, pin a cwd (idea A · Q2=c, Q4 durable, Q7=c)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1085"
     },
     "hmFUH": {
       "name": "NOTE Screen 4 — Ad-hoc send, live (idea A · Q4 live gate)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1087"
     },
     "U3JQ0L": {
       "name": "NOTE R2 host decision",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1089"
     },
     "WbKBY": {
       "name": "Chorus - Path & Host Truncation (spec)",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1091"
     },
     "vD6et": {
       "name": "Chorus - Project Graph View",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:1511"
     },
     "BvDss": {
       "name": "NOTE Graph View — main",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:1636"
     },
     "l2z5H": {
       "name": "Graph Node",
       "area": "ui-kit",
-      "action": "move"
+      "action": "move",
+      "documentId": "613374fe-23ac-4258-a6ca-820e918e72b8",
+      "frameId": "4243:1520288201"
     },
     "x6xsNh": {
       "name": "Chorus - Project Graph View (Node Selected)",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:1638"
     },
     "raIag": {
       "name": "NOTE Graph View — node selected",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:1859"
     },
     "I2Cn9V": {
       "name": "NOTE Theme (Container Idea) — full chain",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:1986"
     },
     "Tda4j": {
       "name": "Theme — New Idea Dialog (form tab)",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:1988"
     },
     "Vz82G": {
       "name": "Theme — Detail Panel",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:2032"
     },
     "CMb57": {
       "name": "Theme — Tracker Rows",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:2087"
     },
     "FZlHP": {
       "name": "Theme — Describe to Agent (decompose)",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:2149"
     },
     "Qrxqj": {
       "name": "NOTE Theme — decompose round reuse",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:2186"
     },
     "teamsUi71": {
       "name": "Settings Teams — Light",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:551"
     },
     "teamsUi142": {
       "name": "Settings Teams — Dark",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:622"
     },
     "sch00102": {
       "name": "Chorus - Schedules — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:5"
     },
     "sch00272": {
       "name": "Modal - Create Schedule — Light",
@@ -663,17 +889,23 @@
     "sch00580": {
       "name": "Drawer - Schedule Run History — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:110"
     },
     "sch00591": {
       "name": "Nav - Schedules — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:249"
     },
     "sch00693": {
       "name": "Chorus - Schedules — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:260"
     },
     "sch00863": {
       "name": "Modal - Create Schedule — Dark",
@@ -690,12 +922,16 @@
     "sch01171": {
       "name": "Drawer - Schedule Run History — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:365"
     },
     "sch01182": {
       "name": "Nav - Schedules — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:504"
     },
     "pxa301": {
       "name": "Dialog - Pixel Workspace Walking — Dark",
@@ -736,42 +972,58 @@
     "sfbal0033": {
       "name": "Schedule form - Advanced cron — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:515"
     },
     "sfbad0033": {
       "name": "Schedule form - Advanced cron — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:527"
     },
     "agg0137": {
       "name": "Chorus - Agents Dashboard (List View) — Light",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1135"
     },
     "agg0290": {
       "name": "Chorus - Agents Dashboard (Grid View) — Light",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1272"
     },
     "agg0427": {
       "name": "Chorus - Agents Dashboard (List View) — Dark",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1425"
     },
     "agg0580": {
       "name": "Chorus - Agents Dashboard (Grid View) — Dark",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1562"
     },
     "alo10194": {
       "name": "Agents Dashboard - List overflow — Light",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1715"
     },
     "alo20194": {
       "name": "Agents Dashboard - List overflow — Dark",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:1909"
     },
     "aguL0304": {
       "name": "Chorus - Agents Dashboard (Usage) — Light",
@@ -788,162 +1040,226 @@
     "qpL0031": {
       "name": "Chorus - Questions Task Detail Questions — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:280"
     },
     "qpD0031": {
       "name": "Chorus - Questions Task Detail Questions — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:311"
     },
     "qcL0018": {
       "name": "Chorus - Questions Task Cards (Questions pending) — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:342"
     },
     "qcD0018": {
       "name": "Chorus - Questions Task Cards (Questions pending) — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:360"
     },
     "qsL0007": {
       "name": "Chorus - Questions Submit Blocked Tooltip — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:378"
     },
     "qsD0007": {
       "name": "Chorus - Questions Submit Blocked Tooltip — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:385"
     },
     "qdL0010": {
       "name": "Chorus - Questions Withdraw Confirm Dialog — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:392"
     },
     "qdD0010": {
       "name": "Chorus - Questions Withdraw Confirm Dialog — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:402"
     },
     "sgdL0001": {
       "name": "Chorus - Schedules Dashboard (Grid View) — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:539"
     },
     "sgdD0001": {
       "name": "Chorus - Schedules Dashboard (Grid View) — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:755"
     },
     "qrL0067": {
       "name": "Chorus - Questions Proposal & Document Detail Questions — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:412"
     },
     "qrD0067": {
       "name": "Chorus - Questions Proposal & Document Detail Questions — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:479"
     },
     "qkL0036": {
       "name": "Chorus - Questions Proposal & Document Cards (Questions pending) — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:546"
     },
     "qkD0036": {
       "name": "Chorus - Questions Proposal & Document Cards (Questions pending) — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:582"
     },
     "qmL0017": {
       "name": "Chorus - Questions Proposal Submit Blocked Menu — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:618"
     },
     "qmD0017": {
       "name": "Chorus - Questions Proposal Submit Blocked Menu — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:635"
     },
     "aprnote01": {
       "name": "NOTE Approval requests — answering on the Pending page and the item pages (task 24a2ac9d)",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:652"
     },
     "apgL000": {
       "name": "Pending — Approval requests — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:654"
     },
     "apgD000": {
       "name": "Pending — Approval requests — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:861"
     },
     "apdL000": {
       "name": "Dialog — Confirm an approval request answer (states) — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:1068"
     },
     "apdD000": {
       "name": "Dialog — Confirm an approval request answer (states) — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:1280"
     },
     "apsL000": {
       "name": "Item pages — Approval requests section (states) — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:1492"
     },
     "apsD000": {
       "name": "Item pages — Approval requests section (states) — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:1691"
     },
     "A47dCK": {
       "name": "Schedule builder",
       "area": "ui-kit",
-      "action": "move"
+      "action": "move",
+      "documentId": "613374fe-23ac-4258-a6ca-820e918e72b8",
+      "frameId": "4243:948105907"
     },
     "lKWiI": {
       "name": "Schedule builder states — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:971"
     },
     "slhl0001": {
       "name": "Notification - Slack Inbound Health",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:1890"
     },
     "slhl0100": {
       "name": "Notification - Slack Inbound Health — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:1937"
     },
     "dpf0029": {
       "name": "NOTE Deployment flag (T4 099ff76a)",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1764"
     },
     "dpf0069": {
       "name": "Task Detail Panel — Edit task, Deployment switch — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1766"
     },
     "dpf0121": {
       "name": "Task Detail Panel — Edit task, Deployment switch — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1818"
     },
     "dpf0147": {
       "name": "Task Detail Panel — header with Deployment badge — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1870"
     },
     "dpf0176": {
       "name": "Task Detail Panel — header with Deployment badge — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1899"
     },
     "isoz000": {
       "name": "Iso art direction — sample zone",
@@ -954,167 +1270,233 @@
     "intgnote01": {
       "name": "NOTE Settings → Integrations (task 0418d670)",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:693"
     },
     "intgL232": {
       "name": "Settings - Integrations (env override, write-only token, validation error) — Light",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:695"
     },
     "intgD232": {
       "name": "Settings - Integrations (env override, write-only token, validation error) — Dark",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:925"
     },
     "intgKL215": {
       "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Light",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:1155"
     },
     "intgKD215": {
       "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Dark",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:1368"
     },
     "rmtnote01": {
       "name": "NOTE Settings → Integrations: remove a stored token (task 7311b783)",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:1581"
     },
     "rmtL0000": {
       "name": "Settings - Integrations: remove a stored token (states) — Light",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:1583"
     },
     "rmtD0000": {
       "name": "Settings - Integrations: remove a stored token (states) — Dark",
       "area": "settings-admin",
-      "action": "move"
+      "action": "move",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "frameId": "1:1769"
     },
     "dsgnnote01": {
       "name": "NOTE Designs panel + Link design and Add frames dialogs (tasks a4931029, 1e74c3b1)",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:1332"
     },
     "dsgnL000": {
       "name": "Designs panel — proposal & document sidebar states — Light",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:1334"
     },
     "dsgnD000": {
       "name": "Designs panel — proposal & document sidebar states — Dark",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:2012"
     },
     "dsgdL000": {
       "name": "Link design dialog — Light",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:2690"
     },
     "dsgdD000": {
       "name": "Link design dialog — Dark",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:2758"
     },
     "dsgfL000": {
       "name": "Add frames dialog — Light",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:2826"
     },
     "dsgfD000": {
       "name": "Add frames dialog — Dark",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:3046"
     },
     "rdsnote01": {
       "name": "NOTE Design for UI ideas — project setting, Includes UI, design check and waiver (task 259cb737)",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:3266"
     },
     "rdsL000": {
       "name": "Project settings — Design section (Require a design for UI ideas) — Light",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:1861"
     },
     "rdsD000": {
       "name": "Project settings — Design section (Require a design for UI ideas) — Dark",
       "area": "projects",
-      "action": "move"
+      "action": "move",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "frameId": "1:2296"
     },
     "iuiL000": {
       "name": "Idea panel — Includes UI (Not set / Yes / No, read-only) — Light",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:2188"
     },
     "iuiD000": {
       "name": "Idea panel — Includes UI (Not set / Yes / No, read-only) — Dark",
       "area": "ideas",
-      "action": "move"
+      "action": "move",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "frameId": "1:2439"
     },
     "pdwL000": {
       "name": "Proposal page — design check and “No design needed” waiver — Light",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:3268"
     },
     "pdwD000": {
       "name": "Proposal page — design check and “No design needed” waiver — Dark",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:3891"
     },
     "pdsnote01": {
       "name": "NOTE Proposal page — Designs as a collapsible section (task 77b022fb)",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:4514"
     },
     "pdsL000": {
       "name": "Proposal page — Designs section (collapsible, main column) — Light",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:4516"
     },
     "pdsD000": {
       "name": "Proposal page — Designs section (collapsible, main column) — Dark",
       "area": "proposals-documents",
-      "action": "move"
+      "action": "move",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "frameId": "1:5117"
     },
     "capInv061": {
       "name": "Agent capability inventory — Light",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2103"
     },
     "capInv123": {
       "name": "Agent capability inventory — Dark",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2165"
     },
     "slbL0000": {
       "name": "Agents dashboard session limit bars — Light",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2227"
     },
     "slbD0000": {
       "name": "Agents dashboard session limit bars — Dark",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2329"
     },
     "pxi110": {
       "name": "Pixel Workspace Iso Characters — Meshy atlases, per-agent tint, 8 headings, name tags",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:21"
     },
     "ofbL0000": {
       "name": "Iso office layout option B mock — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:3"
     },
     "ofbD0000": {
       "name": "Iso office layout option B mock — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:12"
     },
     "isowsnote01": {
       "name": "NOTE Pixel View shipped iso workspace (task e75617ee)",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:22"
     },
     "isowsnote02": {
       "name": "NOTE superseded Pixel Workspace frames (see isowsnote01)",
@@ -1131,22 +1513,30 @@
     "isowsLF00": {
       "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:24"
     },
     "isowsLN00": {
       "name": "Dialog - Pixel Workspace automatic fallback notice (canvas) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:172"
     },
     "isowsLV00": {
       "name": "Fallback notice — reason variants — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:326"
     },
     "isowsLS00": {
       "name": "Settings - Pixel View card (Flat 2D toggle) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:346"
     },
     "isowsDI00": {
       "name": "Dialog - Pixel Workspace Iso (shipped) — Dark",
@@ -1157,272 +1547,380 @@
     "isowsDF00": {
       "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:411"
     },
     "isowsDN00": {
       "name": "Dialog - Pixel Workspace automatic fallback notice (canvas) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:559"
     },
     "isowsDV00": {
       "name": "Fallback notice — reason variants — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:713"
     },
     "isowsDS00": {
       "name": "Settings - Pixel View card (Flat 2D toggle) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:733"
     },
     "pvfsnote01": {
       "name": "NOTE Pixel View window sizes, full size toggle and details panel (task c7d190e5)",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:798"
     },
     "pvfsLN00": {
       "name": "Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:800"
     },
     "pvfsLND0": {
       "name": "Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:818"
     },
     "pvfsLF00": {
       "name": "Dialog - Pixel Workspace full size (1440 × 900 browser) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:848"
     },
     "pvfsLFD0": {
       "name": "Dialog - Pixel Workspace full size, details panel over the scene — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:866"
     },
     "pvfsLP00": {
       "name": "Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:903"
     },
     "pvfsLPW0": {
       "name": "Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:936"
     },
     "pvfsDN00": {
       "name": "Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:969"
     },
     "pvfsDND0": {
       "name": "Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:987"
     },
     "pvfsDF00": {
       "name": "Dialog - Pixel Workspace full size (1440 × 900 browser) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:1017"
     },
     "pvfsDFD0": {
       "name": "Dialog - Pixel Workspace full size, details panel over the scene — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:1035"
     },
     "pvfsDP00": {
       "name": "Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:1072"
     },
     "pvfsDPW0": {
       "name": "Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:1105"
     },
     "ppanote01": {
       "name": "NOTE Pixel View scope picker lists only projects with an agent at work (task b2bedc2e)",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:1138"
     },
     "ppaLN00": {
       "name": "Dialog - Pixel Workspace scope picker open (only projects with an agent at work) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:1140"
     },
     "ppaDN00": {
       "name": "Dialog - Pixel Workspace scope picker open (only projects with an agent at work) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "move",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "frameId": "1:1178"
     },
     "agentPageCapLight": {
       "name": "Agent detail - Capabilities — Light",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2431"
     },
     "agentPageSesLight": {
       "name": "Agent detail - Session limits — Light",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2525"
     },
     "agentPageCapDark": {
       "name": "Agent detail - Capabilities — Dark",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2608"
     },
     "agentPageSesDark": {
       "name": "Agent detail - Session limits — Dark",
       "area": "agents",
-      "action": "move"
+      "action": "move",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "frameId": "1:2702"
     },
     "reopenDoneLight": {
       "name": "Task Detail Panel — footer of a done task with Reopen — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1928"
     },
     "reopenDoneDark": {
       "name": "Task Detail Panel — footer of a done task with Reopen — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1936"
     },
     "ltanote01": {
       "name": "NOTE Linked task without details, and Assign Task with the folder of the task's idea (Chorus#178)",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1944"
     },
     "ltdL0000": {
       "name": "Task Detail Panel — Dependencies with a linked task without details — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1946"
     },
     "ltdD0000": {
       "name": "Task Detail Panel — Dependencies with a linked task without details — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:1976"
     },
     "atiL0000": {
       "name": "Dialog — Assign Task, working directory of the task's idea (states) — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2006"
     },
     "atiD0000": {
       "name": "Dialog — Assign Task, working directory of the task's idea (states) — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2131"
     },
     "hndnote01": {
       "name": "NOTE Hand-off and release of an in-progress task — dialog, activity rows, notification rows (Chorus#205)",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2256"
     },
     "hndL000": {
       "name": "Dialog — Hand off task (states) — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2258"
     },
     "hndD000": {
       "name": "Dialog — Hand off task (states) — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2559"
     },
     "hnaL000": {
       "name": "Task Detail Panel — Activity rows for hand-off and release — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2860"
     },
     "hnaD000": {
       "name": "Task Detail Panel — Activity rows for hand-off and release — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2911"
     },
     "hnnL000": {
       "name": "Notification rows — Task handed off, Task released — Light",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:1984"
     },
     "hnnD000": {
       "name": "Notification rows — Task handed off, Task released — Dark",
       "area": "notifications-questions",
-      "action": "move"
+      "action": "move",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "frameId": "1:2018"
     },
     "schFoldLight000": {
       "name": "Chorus - Schedules (folded table, 768px) — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:979"
     },
     "schFoldDark000": {
       "name": "Chorus - Schedules (folded table, 768px) — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1103"
     },
     "schStackLight000": {
       "name": "Mobile - Schedules (stacked list) — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1227"
     },
     "schStackDark000": {
       "name": "Mobile - Schedules (stacked list) — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1311"
     },
     "schTabOvrLight000": {
       "name": "Modal - Edit Schedule (Overview tab) — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1395"
     },
     "schTabCalLight000": {
       "name": "Modal - Edit Schedule (Calendar tab) — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1455"
     },
     "schTabCronLight000": {
       "name": "Modal - Edit Schedule (Cron schedule tab) — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1571"
     },
     "schTabOvrDark000": {
       "name": "Modal - Edit Schedule (Overview tab) — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1702"
     },
     "schTabCalDark000": {
       "name": "Modal - Edit Schedule (Calendar tab) — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1762"
     },
     "schTabCronDark000": {
       "name": "Modal - Edit Schedule (Cron schedule tab) — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "move",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "frameId": "1:1878"
     },
     "blockedStartLight": {
       "name": "Dialog — Start blocked by dependencies (board and task panel) — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2962"
     },
     "blockedStartDark": {
       "name": "Dialog — Start blocked by dependencies (board and task panel) — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:2990"
     },
     "blockedReopenLight": {
       "name": "Pending — Reopen refused by dependencies — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:3018"
     },
     "blockedReopenDark": {
       "name": "Pending — Reopen refused by dependencies — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:3054"
     },
     "leaveUnsentLight": {
       "name": "Dialog — Leave without sending (Chorus link with unsent text) — Light",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:3090"
     },
     "leaveUnsentDark": {
       "name": "Dialog — Leave without sending (Chorus link with unsent text) — Dark",
       "area": "tasks",
-      "action": "move"
+      "action": "move",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "frameId": "1:3099"
     }
   }
 }

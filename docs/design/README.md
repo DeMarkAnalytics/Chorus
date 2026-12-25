@@ -7,20 +7,21 @@ It used to be one Pencil file, `docs/design.pen`, which is now a read-only archi
 
 | Area | What it holds |
 |---|---|
-| UI Kit | The color variables with their Light and Dark modes, and the shared components: Path Chip, Graph Node and the Schedule builder set. Published as the library `chorus-ui-kit`. |
-| Projects | Project lists and groups, project overview, the graph view, global search, the mobile drawer, and the project dialogs. |
-| Ideas | The idea tracker and its panels, elaboration, lineage, themes, and the idea dialogs. |
-| Proposals and Documents | Proposal board and detail, document list and preview, the Designs panel and its dialogs, and the comment component. |
-| Tasks | Kanban and DAG views, the task detail panel, acceptance criteria, and the task dialogs. |
-| Agents | The agents dashboard and agent detail, presence, daemon conversations, and the path pickers. |
-| Schedules | The schedules dashboard, the create and edit dialogs, run history, and the schedule builder states. |
-| Settings and Admin | Settings, Integrations, teams, login, onboarding and the Super Admin pages. |
-| Pixel View | The pixel workspace, its settings card and its fallback notice. |
-| Notifications and Questions | The notification panel and the question cards, details and dialogs. |
+| [UI Kit](https://aluminum-falcon.netbird.cloud:8640/documents/613374fe-23ac-4258-a6ca-820e918e72b8) | The color variables with their Light and Dark modes, and the shared components: Path Chip, Graph Node and the Schedule builder set. Published as the library `chorus-ui-kit`. |
+| [Projects](https://aluminum-falcon.netbird.cloud:8640/documents/4a653762-0902-4dfd-8b5e-deab4865e73b) | Project lists and groups, project overview, the graph view, global search, the mobile drawer, and the project dialogs. |
+| [Ideas](https://aluminum-falcon.netbird.cloud:8640/documents/2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b) | The idea tracker and its panels, elaboration, lineage, themes, and the idea dialogs. |
+| [Proposals and Documents](https://aluminum-falcon.netbird.cloud:8640/documents/67cc7f83-d451-4e3f-846a-4f6aecf39dbd) | Proposal board and detail, document list and preview, the Designs panel and its dialogs, and the comment component. |
+| [Tasks](https://aluminum-falcon.netbird.cloud:8640/documents/928f6e13-5ce9-485a-9889-c99b884a6c21) | Kanban and DAG views, the task detail panel, acceptance criteria, and the task dialogs. |
+| [Agents](https://aluminum-falcon.netbird.cloud:8640/documents/c0fa545a-f48f-4805-b2a8-4192a8213790) | The agents dashboard and agent detail, presence, daemon conversations, and the path pickers. |
+| [Schedules](https://aluminum-falcon.netbird.cloud:8640/documents/843c8453-b266-4f05-8398-a31b7b430c7d) | The schedules dashboard, the create and edit dialogs, run history, and the schedule builder states. |
+| [Settings and Admin](https://aluminum-falcon.netbird.cloud:8640/documents/21b5deca-385d-4d2d-8c81-bfa905bffbba) | Settings, Integrations, teams, login, onboarding and the Super Admin pages. |
+| [Pixel View](https://aluminum-falcon.netbird.cloud:8640/documents/0c13f332-4701-4cf2-86f1-7fc39218c0b5) | The pixel workspace, its settings card and its fallback notice. |
+| [Notifications and Questions](https://aluminum-falcon.netbird.cloud:8640/documents/33f80c75-cee4-44d1-867e-c7971703182d) | The notification panel and the question cards, details and dialogs. |
 
 Mobile screens are in the document of their area. A screen that has a Light and a Dark frame keeps both.
 
-The addresses of the documents are added here when the move from Pencil is signed off. Until then, ask a designer.
+Each area name links to its document on the Chorus OpenPencil server. `docs/design/documents.json` lists the same
+documents for the export, and `docs/design/<area>.fig` is the copy of each document from the last release.
 
 ## Who edits
 
@@ -63,7 +64,8 @@ If the test fails on a checkout where you changed nothing, the file's line endin
 made before this rule does. Delete the file and check it out again to get the recorded bytes back:
 `rm docs/design.pen && git checkout -- docs/design.pen`.
 
-`scripts/design/frame-map.json` records which area each Pencil frame went to. Frames marked `archive` there were out
+`scripts/design/frame-map.json` records which area each Pencil frame went to. For a frame that moved, `documentId` and
+`frameId` say where it is now: `<server>/documents/<documentId>#node=<frameId>`. Frames marked `archive` there were out
 of date and did not move, so the archive is the only place they exist.
 
 ## Upstream merges
