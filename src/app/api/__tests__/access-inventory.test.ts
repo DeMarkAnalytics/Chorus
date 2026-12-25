@@ -80,7 +80,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/agents/[uuid]/route.ts": "agent management (owner or workspace admin)",
   "src/app/api/agents/[uuid]/capabilities/route.ts": "company agent inventory (dashboard allow-listed users only)",
   "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner or workspace admin)",
-  "src/app/api/agents/dashboard/route.ts": "company agent dashboard (env allow-listed user UUIDs; titles from projects the caller cannot see are redacted, task/project UUIDs are returned)",
+  "src/app/api/agents/dashboard/route.ts": "company agent list with presence, busy time and limits (env allow-listed user UUIDs; no project data)",
   "src/app/api/agents/route.ts": "company agent list; create for the caller",
   "src/app/api/session-limits/activity/route.ts": "company-level session limit audit entries (no project); workspace admin or allow-listed user only",
   "src/app/api/api-keys/[uuid]/route.ts": "API key revocation (agent owner or workspace admin)",

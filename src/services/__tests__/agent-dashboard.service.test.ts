@@ -621,6 +621,7 @@ describe("GET /api/agents/dashboard with the real service", () => {
 
   it("gives the shown fields the same values as the full dashboard", async () => {
     mockLatestSamples.mockResolvedValue([sample]);
+    mockClientTypes.mockResolvedValue(new Map([["agent-a", new Set(["claude_code"])], ["agent-b", new Set(["codex"])]]));
 
     const list = await getList();
     const full = await getAgentDashboard(auth, now);
@@ -632,10 +633,11 @@ describe("GET /api/agents/dashboard with the real service", () => {
     });
   });
 
-  it("skips the token usage, active session, check-in and idea queries", async () => {
+  it("skips the token usage, login type, active session, check-in and idea queries", async () => {
     await getList();
 
     expect(mockTokenUsage).not.toHaveBeenCalled();
+    expect(mockClientTypes).not.toHaveBeenCalled();
     expect(mockPrisma.agentSession.findMany).not.toHaveBeenCalled();
     expect(mockPrisma.proposal.findMany).not.toHaveBeenCalled();
     expect(mockPrisma.idea.findMany).not.toHaveBeenCalled();

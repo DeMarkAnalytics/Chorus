@@ -121,19 +121,25 @@ export async function getAgentDashboard(
   if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [] };
   const agentUuids = agents.map((a) => a.uuid);
 
-  const [rows, sessionsByAgent, tokensByAgent] = await Promise.all([
+  const [rows, sessionsByAgent, tokensByAgent, clientTypes] = await Promise.all([
     readListRows(companyUuid, agents, now),
     readActiveSessions(auth, agentUuids, now),
     getAgentTokenUsage(companyUuid, agentUuids, now),
+    recentClientTypes(companyUuid, agentUuids, now),
   ]);
 
   return {
     generatedAt: now.toISOString(),
-    agents: rows.map(({ agent, planLimits }) => ({
+    agents: rows.map(({ agent, limitSamples }) => ({
       ...agent,
       activeSessions: sessionsByAgent.get(agent.uuid) ?? [],
       tokens: tokensByAgent.get(agent.uuid) ?? emptyAgentTokens(),
-      planLimits,
+      planLimits: buildPlanLimits({
+        agentName: agent.name,
+        samples: limitSamples,
+        clientTypes: clientTypes.get(agent.uuid),
+        now,
+      }),
     })),
   };
 }
@@ -150,13 +156,13 @@ async function readListRows(
   companyUuid: string,
   agents: Awaited<ReturnType<typeof findAgents>>,
   now: Date,
-): Promise<Array<{ agent: DashboardListAgent; planLimits: PlanLimitEntry[] }>> {
+): Promise<Array<{ agent: DashboardListAgent; limitSamples: PlanLimitSampleRow[] }>> {
   const agentUuids = agents.map((a) => a.uuid);
   const windowStart = new Date(now.getTime() - BUSY_WINDOWS_MS["7d"]);
 
   const mentionables: Mentionable[] = agents.map((a) => ({ type: "agent", uuid: a.uuid, name: a.name }));
 
-  const [, connectionMax, sessionMax, intervals, turns, historyStart, limitSamples, clientTypes, limitsByAgent] = await Promise.all([
+  const [, connectionMax, sessionMax, intervals, turns, historyStart, limitSamples, limitsByAgent] = await Promise.all([
     enrichAgentLiveness(companyUuid, mentionables),
     prisma.daemonConnection.groupBy({
       by: ["agentUuid"],
@@ -202,7 +208,6 @@ async function readListRows(
     }),
     getSessionIntervalHistoryStart(),
     latestPlanLimitSamples(companyUuid, agentUuids, now),
-    recentClientTypes(companyUuid, agentUuids, now),
     getEffectiveLimits(companyUuid, agentUuids),
   ]);
 
@@ -236,12 +241,9 @@ async function readListRows(
   for (const s of limitSamples) pushTo(samplesByAgent, s.agentUuid, s);
 
   return agents.map((a) => {
-    const planLimits = buildPlanLimits({
-      agentName: a.name,
-      samples: samplesByAgent.get(a.uuid) ?? [],
-      clientTypes: clientTypes.get(a.uuid),
-      now,
-    });
+    const agentSamples = samplesByAgent.get(a.uuid) ?? [];
+    // Client types only add no_data placeholders, which never affect the limit state.
+    const readings = buildPlanLimits({ agentName: a.name, samples: agentSamples, clientTypes: undefined, now });
     return {
       agent: {
         uuid: a.uuid,
@@ -254,9 +256,9 @@ async function readListRows(
         lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
         busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
         historyComplete: { ...historyComplete },
-        limits: agentLimitState(planLimits, limitsByAgent.get(a.uuid)!, now),
+        limits: agentLimitState(readings, limitsByAgent.get(a.uuid)!, now),
       },
-      planLimits,
+      limitSamples: agentSamples,
     };
   });
 }
