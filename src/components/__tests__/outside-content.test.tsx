@@ -83,7 +83,7 @@ describe("guarded Markdown links", () => {
     const pairs = [...root.querySelectorAll("bdi[dir=ltr]")];
     expect(pairs.map((pair) => pair.textContent)).toEqual(["(evil.example) github.com/a", "(github.com) x"]);
     for (const pair of pairs) {
-      expect(pair.className).toContain("[data-streamdown=link]]:align-top");
+      expect(pair.className).toMatch(/^inline-block max-w-full align-top .*\[data-streamdown=link\]\]:align-top$/);
       expect(pair.querySelector("[data-testid=outside-host]")?.className).toContain("align-top");
     }
   });
