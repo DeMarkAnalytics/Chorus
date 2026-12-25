@@ -113,6 +113,14 @@ describe("provider registry", () => {
     expect(() => commonSettings("gamma")).toThrow("Unknown external provider: gamma");
   });
 
+  it("refuses a second provider with an ID that is taken", async () => {
+    const { registerProviderModule, providerModule } = await import("../registry");
+    const first = stub("alpha");
+    registerProviderModule(first.extension);
+    expect(() => registerProviderModule(stub("alpha").extension)).toThrow("External provider already registered: alpha");
+    expect(providerModule("alpha")).toBe(first.extension);
+  });
+
   it("keeps its modules when another bundle loads its own copy", async () => {
     const registry = await import("../registry");
     const [own, other] = [stub("alpha"), stub("alpha")];

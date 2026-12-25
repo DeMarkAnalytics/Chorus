@@ -7,6 +7,7 @@ const modules = new Map<string, ExternalProviderModule>();
 for (const extension of providerModules) registerProviderModule(extension);
 
 export function registerProviderModule(extension: ExternalProviderModule): void {
+  if (modules.has(extension.id)) throw new Error(`External provider already registered: ${extension.id}`);
   modules.set(extension.id, extension);
 }
 
