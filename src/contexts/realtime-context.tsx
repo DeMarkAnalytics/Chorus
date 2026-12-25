@@ -406,11 +406,8 @@ export function useExecutionSubscription(
 }
 
 /**
- * Subscribe to SSE events for a specific entity. The callback fires only when
- * events match the given entityType and entityUuid, and once after the stream
- * reconnects (with an empty `entityUuid`), because an event for the entity can
- * have been missed. Does NOT fire on mount.
- * No-ops gracefully outside RealtimeProvider.
+ * Calls back for each event of one entity, and once after a reconnect (with an empty `entityUuid`).
+ * Not on mount; does nothing outside RealtimeProvider.
  */
 export function useRealtimeEntityEvent(
   entityType: string,

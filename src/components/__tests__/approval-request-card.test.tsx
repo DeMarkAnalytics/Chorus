@@ -123,7 +123,10 @@ describe("ApprovalRequestCard", () => {
       ["(example.com) First PR", "https://example.com/pr/1"],
       ["(example.com) http://example.com/pr/2", "http://example.com/pr/2"],
     ]);
+    // The host's box cuts off the underline of the link, so the label has its own.
+    expect(screen.getByText("First PR").className).toBe("group-hover:underline");
     for (const link of links) {
+      expect(link.classList.contains("group")).toBe(true);
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     }

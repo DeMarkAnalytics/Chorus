@@ -179,10 +179,11 @@ function RequestLink({ url, label }: { url: string; label: string }) {
     );
   }
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
+    <a href={url} target="_blank" rel="noopener noreferrer" className={`group ${className}`}>
       <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
       <span className="min-w-0">
-        <WithOutsideHost url={url}>{label}</WithOutsideHost>
+        {/* The underline of the link does not reach into the box that holds the host. */}
+        <WithOutsideHost url={url}><span className="group-hover:underline">{label}</span></WithOutsideHost>
       </span>
     </a>
   );

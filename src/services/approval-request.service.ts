@@ -269,11 +269,8 @@ export async function countForTarget({ companyUuid, targetType, targetUuid }: Ta
 export const VIEWER_LIST_MAX = 100;
 
 /**
- * The requests on one item for its page, newest first, with what this viewer may do. Every open
- * request is in it, also one older than the newest VIEWER_LIST_MAX.
- * NOT_FOUND when the item is missing or in a project the viewer cannot see. That is decided on
- * the read of the item made here, so an item moved to a hidden project after the caller's own
- * access check does not show its requests.
+ * One item's requests for its page, newest first, every open one included, with what this viewer may do.
+ * NOT_FOUND when the viewer cannot see the item, decided on the read made here and not on an earlier check.
  */
 export async function listForViewer(
   auth: AuthContext,
@@ -437,10 +434,8 @@ interface AnswerParams {
 }
 
 /**
- * Records the final answer and wakes the agent that has the request. The answer and its notification commit
- * together. Who is woken, and where, is worked out before the transaction, so an answer that waited for a
- * hand-off of the task reads the request again: it must wake the new owner and never the previous one. An
- * attempt that fails this way has written nothing, so it can start again.
+ * Records the final answer and wakes the agent that has the request, in one commit. Starts again when the
+ * task was handed off meanwhile, so that the new owner is woken and never the previous one.
  */
 export async function answerRequest(params: AnswerParams): Promise<ApprovalRequestForPage> {
   for (let attempt = 1; ; attempt++) {

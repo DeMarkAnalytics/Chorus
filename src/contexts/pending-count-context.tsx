@@ -1,12 +1,7 @@
 "use client";
 
-// Pending-actions count for the sidebar badge (openspec add-pending-actions-view D10).
-// Mounted once in the dashboard shell under DashboardEventProvider. The count is
-// re-fetched from GET /api/pending whenever a notification SSE event arrives —
-// resource transitions that open or close a wait already emit notifications —
-// when the event stream reconnects, and when the tab becomes visible again.
-// `generation` bumps on each such event so the Pending page can re-fetch its list
-// in step with the badge.
+// The count of pending actions for the sidebar badge (openspec add-pending-actions-view D10).
+// `generation` changes on every refresh event, so the Pending page reloads its list in step.
 
 import {
   createContext,
