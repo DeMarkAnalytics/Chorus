@@ -1,18 +1,29 @@
 [
  {
-  "at": "2026-12-24T23:53:42.710Z",
+  "at": "2026-12-25T03:33:45.849Z",
   "agent": "Riker",
   "cwd": "<run>/home-Riker/work/reports-app",
   "resumed": false,
   "promptStart": "[Headless daemon session] You are a headless `claude -p` ses",
-  "promptMentionsTask": true
+  "promptMentionsTask": true,
+  "promptIsApprovalAnswer": false
  },
  {
-  "at": "2026-12-24T23:54:42.375Z",
+  "at": "2026-12-25T03:34:16.862Z",
   "agent": "Riker",
   "cwd": "<run>/home-Riker/work/reports-app",
   "resumed": false,
   "promptStart": "[Headless daemon session] You are a headless `claude -p` ses",
-  "promptMentionsTask": true
+  "promptMentionsTask": true,
+  "promptIsApprovalAnswer": true
+ },
+ {
+  "at": "2026-12-25T03:35:13.527Z",
+  "agent": "Riker",
+  "cwd": "<run>/home-Riker/work/reports-app",
+  "resumed": false,
+  "promptStart": "[Headless daemon session] You are a headless `claude -p` ses",
+  "promptMentionsTask": true,
+  "promptIsApprovalAnswer": false
  }
 ]

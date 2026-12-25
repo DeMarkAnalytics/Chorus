@@ -1,33 +1,46 @@
+approval requests before: [{"question":"Send the PDF as an attachment or as a link?","status":"open","heldBy":"Homer","answer":null}] [{"question":"Send the PDF as an attachment or as a link?","status":"open","heldBy":"Homer","answer":null}]
 
 == 1. Hand-off from the task panel
 task: {"status":"in_progress","owner":"Homer"} -> {"status":"assigned","owner":"Riker"}
 new wakes: {"Homer":0,"Riker":1} new turns: {"Homer":0,"Riker":1}
 notifications: [{"recipient":"Homer","action":"task_handed_off"},{"recipient":"Riker","action":"mentioned"}]
+approval requests: [{"question":"Send the PDF as an attachment or as a link?","status":"open","heldBy":"Riker","answer":null}]
+
+== 1b. BillW answers the approval request that moved with the hand-off (task panel)
+task: {"status":"assigned","owner":"Riker"} -> {"status":"assigned","owner":"Riker"}
+new wakes: {"Homer":0,"Riker":1} new turns: {"Homer":0,"Riker":1}
+notifications: [{"recipient":"Homer","action":"task_handed_off"},{"recipient":"Riker","action":"mentioned"},{"recipient":"Riker","action":"mentioned"}]
+approval requests: [{"question":"Send the PDF as an attachment or as a link?","status":"answered","heldBy":"Riker","answer":"attach"}]
 
 == 2. Release from the task panel
 task: {"status":"in_progress","owner":"Homer"} -> {"status":"open","owner":null}
 new wakes: {"Homer":0,"Riker":0} new turns: {"Homer":0,"Riker":0}
 notifications: [{"recipient":"Homer","action":"task_released"}]
+approval requests: [{"question":"Send the PDF as an attachment or as a link?","status":"withdrawn","heldBy":"Homer","answer":null}]
 
 == 3. Hand-off over MCP (chorus_pm_handoff_task, as Bob)
 task: {"status":"in_progress","owner":"Homer"} -> {"status":"assigned","owner":"Riker"}
 new wakes: {"Homer":0,"Riker":1} new turns: {"Homer":0,"Riker":1}
 notifications: [{"recipient":"Homer","action":"task_handed_off"},{"recipient":"Riker","action":"mentioned"}]
+approval requests: []
 
 == 4. Release over MCP (chorus_admin_release_task, as Bob)
 task: {"status":"in_progress","owner":"Homer"} -> {"status":"open","owner":null}
 new wakes: {"Homer":0,"Riker":0} new turns: {"Homer":0,"Riker":0}
 notifications: [{"recipient":"Homer","action":"task_released"}]
+approval requests: []
 
 daemon log wake lines: {
  "Homer": [],
  "Riker": [
-  "[Chorus] ▶ wake: mentioned → task:b032e714-da6f-48da-b453-f6a9a21e0ec8",
-  "[Chorus] ▶ wake: mentioned → task:23747a1b-8407-4e45-8db3-d3c194ef274c"
+  "[Chorus] ▶ wake: mentioned → task:55f8f880-3e22-44c5-b16d-d120b8cf83a3",
+  "[Chorus] ▶ wake: mentioned → task:55f8f880-3e22-44c5-b16d-d120b8cf83a3",
+  "[Chorus] ▶ wake: mentioned → task:25ca924a-b6de-4f03-939c-c65d46bd9dd2"
  ]
 }
 
 wake log: [
+  'Riker @ <run>/home-Riker/work/reports-app',
   'Riker @ <run>/home-Riker/work/reports-app',
   'Riker @ <run>/home-Riker/work/reports-app'
 ]
