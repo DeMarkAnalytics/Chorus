@@ -29,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { hasNonEmptyAcceptanceCriteria } from "@/lib/acceptance-criteria";
 import { isValidCron, isValidTimezone, MAX_CRON_LENGTH } from "@/lib/cron";
 import { cronError, parseCronModel, sameRunTimes, serializeCronModel, type CronModel } from "@/lib/cron-model";
+import { isValidTaskStoryPoints, TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-points";
 import { cn } from "@/lib/utils";
 import type { CreateScheduleInput, ScheduleTemplate } from "@/services/schedule.service";
 import { detectPreset, type SchedulePreset } from "@/lib/cron-presets";
@@ -291,9 +292,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     cronIssue !== null ? "cron" : !timezoneValid ? "timezone" : cronPreview.rejected ? "refused" : null;
   // The builder's own text can fail too (February 30), and then the pickers are the way out.
   const builderUsable = cronIssue === null || (view.mode !== "text" && serializeCronModel(view.model) === previewCron);
-  const points = Number(storyPoints);
   const needsAttention: Record<EditorTab, boolean> = {
-    overview: missingField || Boolean(options && !eligibleAssignee) || points < 0 || points > 1000,
+    overview: missingField || Boolean(options && !eligibleAssignee) || !isValidTaskStoryPoints(Number(storyPoints)),
     calendar: cronPreview.status === "error" && !cronPreview.rejected,
     cron: problem !== null,
   };
@@ -440,8 +440,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
           <Input
             id={`${formId}-story-points`}
             type="number"
-            min={0}
-            max={1000}
+            min={TASK_STORY_POINTS_MIN}
+            max={TASK_STORY_POINTS_MAX}
             step="any"
             value={storyPoints}
             onChange={(event) => setStoryPoints(event.target.value)}

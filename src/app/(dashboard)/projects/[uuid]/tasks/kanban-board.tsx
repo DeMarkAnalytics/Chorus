@@ -467,7 +467,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                     {t(`status.${STATUS_I18N[task.status] || task.status}`)}
                                   </Badge>
                                   <div className="flex items-center gap-1.5">
-                                    {task.storyPoints && (
+                                    {task.storyPoints != null && task.storyPoints > 0 && (
                                     <span className="flex items-center gap-1 rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
                                       <svg
                                         xmlns="http://www.w3.org/2000/svg"

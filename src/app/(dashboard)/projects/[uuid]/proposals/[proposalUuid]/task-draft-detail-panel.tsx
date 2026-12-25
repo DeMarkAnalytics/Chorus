@@ -187,11 +187,13 @@ export function TaskDraftDetailPanel({
       // Filter out empty criteria items
       const validCriteriaItems = editCriteriaItems.filter((item) => item.description.trim().length > 0);
 
+      const storyPointsChanged = editStoryPoints !== (taskDraft?.storyPoints?.toString() || "");
       const taskData = {
         title: editTitle.trim(),
         description: editDescription.trim() || undefined,
         priority: editPriority,
-        storyPoints: editStoryPoints ? parseFloat(editStoryPoints) : undefined,
+        // Sent only when the field was changed, so a draft keeps story points that were stored before the limits were checked.
+        ...(storyPointsChanged && { storyPoints: editStoryPoints ? parseFloat(editStoryPoints) : undefined }),
         ...(validCriteriaItems.length > 0 && {
           acceptanceCriteriaItems: validCriteriaItems.map((item) => ({ description: item.description.trim(), required: item.required ?? true })),
         }),

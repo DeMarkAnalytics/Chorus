@@ -189,3 +189,19 @@ describe("TaskDetailPanel — saving the edit form", { timeout: 20_000 }, () => 
     expect(screen.getByRole("button", { name: en.common.edit })).toBeTruthy();
   });
 });
+
+describe("TaskDetailPanel — story points in the header", () => {
+  const headerText = (storyPoints: number | null) => {
+    render(panel({ ...task, storyPoints } as typeof task));
+    const text = screen.getByRole("heading", { name: "Fix login" }).parentElement!.textContent;
+    cleanup();
+    return text;
+  };
+
+  it("shows the hours for an estimate above 0, and nothing for 0 or none", () => {
+    const none = headerText(null);
+    expect(headerText(3)).toContain("3h");
+    expect(none).not.toContain("3h");
+    expect(headerText(0)).toBe(none);
+  });
+});
