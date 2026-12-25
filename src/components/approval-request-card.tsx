@@ -47,8 +47,6 @@ type Outcome = Pick<
 
 /** Long words and URLs wrap instead of widening the card. */
 export const WRAP_ANYWHERE = "break-words [overflow-wrap:anywhere]";
-// The renderer's own list classes are not always generated, and the collapsed box clips markers outside it.
-const BACKGROUND = "[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5";
 // A 40-character answer wraps inside its button on a narrow screen.
 const ANSWER_BUTTON = "h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left";
 
@@ -94,7 +92,7 @@ export function ApprovalRequestCard({ request, onChoose, meta, children }: Appro
       {meta}
 
       {request.details && (
-        <CollapsibleMarkdown guardOutside content={request.details} className={`text-sm text-muted-foreground ${BACKGROUND} ${WRAP_ANYWHERE}`} />
+        <CollapsibleMarkdown guardOutside content={request.details} className={`text-sm text-muted-foreground ${WRAP_ANYWHERE}`} />
       )}
 
       {links.length > 0 && (
