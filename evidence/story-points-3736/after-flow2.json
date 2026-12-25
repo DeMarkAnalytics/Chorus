@@ -1,0 +1,27 @@
+{
+  "label": "after",
+  "documentTitleStored": "Importer PRD, second version",
+  "documentTitleShown": {
+    "old": 0,
+    "new": 1
+  },
+  "shownAtStart": {
+    "5 SP": 2,
+    "oldDescription": 2,
+    "newDescription": 0
+  },
+  "storedAfterFirstSave": "{\"uuid\":\"t1\",\"title\":\"Build the importer\",\"priority\":\"medium\",\"description\":\"Reads the export file and the index.\"}",
+  "shownAfterFirstSave": {
+    "5 SP": 0,
+    "oldDescription": 0,
+    "newDescription": 2
+  },
+  "formOnSecondEdit": {
+    "description": "Reads the export file and the index.",
+    "storyPoints": ""
+  },
+  "storedAfterPriorityOnly": "{\"uuid\":\"t1\",\"title\":\"Build the importer\",\"priority\":\"high\",\"description\":\"Reads the export file and the index.\"}",
+  "storedAfterTyping5Again": "{\"uuid\":\"t1\",\"title\":\"Build the importer\",\"priority\":\"high\",\"description\":\"Reads the export file and the index.\",\"storyPoints\":5}",
+  "storedAfterClearingDescription": "{\"uuid\":\"t1\",\"title\":\"Build the importer\",\"priority\":\"high\",\"storyPoints\":5}",
+  "storedAfterTwoDependencies": "{\"uuid\":\"t1\",\"title\":\"Build the importer\",\"priority\":\"high\",\"storyPoints\":5,\"dependsOnDraftUuids\":[\"t2\",\"t3\"]}"
+}
