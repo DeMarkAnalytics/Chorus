@@ -23,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { CollapsibleMarkdown } from "@/components/collapsible-markdown";
-import { OutsideHost } from "@/components/outside-host";
+import { WithOutsideHost } from "@/components/outside-host";
 import { formatDateTime } from "@/lib/format-date";
 import { safeReferenceUrl } from "@/lib/reference-citations";
 import { answerApprovalRequestAction } from "@/app/(dashboard)/pending/approval-request-actions";
@@ -182,8 +182,7 @@ function RequestLink({ url, label }: { url: string; label: string }) {
     <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
       <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
       <span className="min-w-0">
-        <bdi>{label}</bdi>
-        <OutsideHost url={url} label={label} />
+        <WithOutsideHost url={url} label={label}>{label}</WithOutsideHost>
       </span>
     </a>
   );

@@ -22,37 +22,24 @@ function namesHost(label: string, host: string): boolean {
   return /^[\x21-\x7e]+$/.test(text) && text.startsWith(host) && /^(?:$|[/?#])/.test(text.slice(host.length));
 }
 
-interface OutsideHostProps {
-  url: string | undefined;
-  label: string;
-  /** Goes before the label instead of after it. */
-  before?: boolean;
-}
+const HOST_SHOWN = 60;
 
-/** The host beside a link that leaves Chorus, so its label cannot pass for another site. */
-export function OutsideHost({ url, label, before = false }: OutsideHostProps) {
-  const host = hostOf(url);
-  if (!host || namesHost(label, host)) return null;
-  return (
-    <span className="font-normal text-muted-foreground" data-testid="outside-host">
-      {before ? "(" : " ("}
-      {/* Kept apart from the label, which can hold characters that turn the text around it. */}
-      <bdi>{host}</bdi>
-      {before ? ") " : ")"}
-    </span>
-  );
-}
-
-const SHORT_LABEL = 60;
-
-/** A link in text that can be collapsed. A long label, or one with line breaks, would push the host out of view. */
+/**
+ * A link that leaves Chorus, with its host first, so its label cannot pass for another site. After
+ * the label, the edge of a collapsed box could hide the host. No host is added when `url` has none.
+ */
 export function WithOutsideHost({ url, label, children }: { url: string | undefined; label: string; children: ReactNode }) {
-  const before = !label || label.length > SHORT_LABEL;
+  const host = hostOf(url);
   return (
     <>
-      {before && <OutsideHost url={url} label={label} before />}
-      {children}
-      {!before && <OutsideHost url={url} label={label} />}
+      {host && !namesHost(label, host) && (
+        <span className="font-normal text-muted-foreground" data-testid="outside-host">
+          {/* The end of a host says whose it is. */}
+          (<bdi>{host.length > HOST_SHOWN ? `…${host.slice(-HOST_SHOWN)}` : host}</bdi>){" "}
+        </span>
+      )}
+      {/* Characters around the label must not turn it, nor the label the text around it. */}
+      <bdi>{children}</bdi>
     </>
   );
 }

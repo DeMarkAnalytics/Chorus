@@ -7,7 +7,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../messages/en.json";
 import { CollapsibleMarkdown } from "@/components/collapsible-markdown";
-import { hostOf, OutsideHost } from "@/components/outside-host";
+import { hostOf, WithOutsideHost } from "@/components/outside-host";
 
 vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 
@@ -27,24 +27,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("OutsideHost", () => {
+describe("WithOutsideHost", () => {
   it.each([
-    ["Pull request", "https://github.com/a/b/pull/1", " (github.com)"],
-    ["github.com/a/b", "https://evil.example/x", " (evil.example)"],
-    ["https://github.com", "https://github.com.evil.example/", " (github.com.evil.example)"],
-    ["https://github.com@evil.example/", "https://github.com@evil.example/", " (evil.example)"],
-    ["https://g\u0456thub.com/", "https://g\u0456thub.com/", " (xn--gthub-n2e.com)"],
-    ["Local", "http://localhost:3000/x", " (localhost:3000)"],
+    ["Pull request", "https://github.com/a/b/pull/1", "(github.com) "],
+    ["github.com/a/b", "https://evil.example/x", "(evil.example) "],
+    ["https://github.com", "https://github.com.evil.example/", "(github.com.evil.example) "],
+    ["https://github.com@evil.example/", "https://github.com@evil.example/", "(evil.example) "],
+    ["https://g\u0456thub.com/", "https://g\u0456thub.com/", "(xn--gthub-n2e.com) "],
+    ["Local", "http://localhost:3000/x", "(localhost:3000) "],
     ["https://github.com/a", "https://github.com/a", null],
     ["www.example.com", "http://www.example.com", null],
-    ["github.com/a", "//evil.example/x", " (evil.example)"],
-    ["github.com/a", "irc://evil.example/x", " (evil.example)"],
-    ["evil.example/\u200f/github.com/a", "https://evil.example/x", " (evil.example)"],
+    ["github.com/a", "//evil.example/x", "(evil.example) "],
+    ["github.com/a", "irc://evil.example/x", "(evil.example) "],
+    ["evil.example/\u200f/github.com/a", "https://evil.example/x", "(evil.example) "],
     ["Mail", "mailto:a@example.com", null],
     ["Broken", "http://", null],
   ])("%s -> %s", (label, url, expected) => {
-    render(<OutsideHost url={url} label={label} />);
+    render(<WithOutsideHost url={url} label={label}>{label}</WithOutsideHost>);
     expect(screen.queryByTestId("outside-host")?.textContent ?? null).toBe(expected);
+  });
+
+  it("shows the end of a long host, and keeps the label apart from the text around it", () => {
+    const { container } = render(<WithOutsideHost url={`https://github.com.${"a".repeat(60)}.evil.example/`} label="x">x</WithOutsideHost>);
+    expect(container.textContent).toMatch(/^\(…a+\.evil\.example\) x$/);
+    expect(container.querySelector(":scope > bdi")?.textContent).toBe("x");
   });
 
   it("has no host for an address without one", () => {
@@ -55,24 +61,21 @@ describe("OutsideHost", () => {
 describe("guarded Markdown links", () => {
   it("names the host of each link that leaves Chorus, and of none that stays", () => {
     show("[Pull request](https://github.com/a/b) and [**bold**](https://evil.example/x), [a task](/projects/p/tasks/t), https://example.com/y");
-    expect(hosts()).toEqual([" (github.com)", "(evil.example) "]);
+    expect(hosts()).toEqual(["(github.com) ", "(evil.example) "]);
   });
 
   it("covers a link written as HTML", () => {
     show('<a href="https://one.example/">one</a>');
-    expect(hosts()).toEqual([" (one.example)"]);
+    expect(hosts()).toEqual(["(one.example) "]);
   });
 
   it.each(["/.//evil.example/x", ".//evil.example/x"])("names the host of %s, which leaves Chorus without a scheme", (url) => {
     show(`[github.com/a](${url})`);
-    expect(hosts()).toEqual([" (evil.example)"]);
+    expect(hosts()).toEqual(["(evil.example) "]);
   });
 
-  it.each([
-    ["line breaks", `[github.com/a${"<br>".repeat(6)}](https://evil.example/x)`],
-    ["many characters", `[github.com/a${"\u00a0".repeat(60)}](https://evil.example/x)`],
-  ])("puts the host first when a label with %s could push it out of the collapsed box", (_name, text) => {
-    expect(show(text).textContent?.trim()).toMatch(/^\(evil\.example\) github\.com\/a/);
+  it("puts the host before the label, so the edge of the collapsed box cannot hide only the host", () => {
+    expect(show("See [github.com/a](https://evil.example/x).").textContent?.trim()).toBe("See (evil.example) github.com/a.");
   });
 
   describe("citations", () => {
@@ -84,16 +87,20 @@ describe("guarded Markdown links", () => {
     const ready = (root: ParentNode) => waitFor(() => expect(root.querySelector("[data-citation-state=ready]")).not.toBeNull());
 
     it("names the host of the page a citation opens", async () => {
-      await ready(cite("https://evil.example/x"));
-      expect(hosts()).toEqual([" (evil.example)"]);
+      const root = cite("https://evil.example/x");
+      await ready(root);
+      expect(hosts()).toEqual(["(evil.example) "]);
+      expect(root.querySelector("[data-citation-state]")?.closest("bdi")).not.toBeNull();
     });
 
     it("names none for a citation of a Chorus page, or in other text", async () => {
       await ready(cite(`${window.location.origin}/projects/p`));
       expect(hosts()).toEqual([]);
       cleanup();
-      await ready(cite("https://evil.example/x", false));
+      const plain = cite("https://evil.example/x", false);
+      await ready(plain);
       expect(hosts()).toEqual([]);
+      expect(plain.querySelector("bdi")).toBeNull();
     });
   });
 
@@ -116,7 +123,7 @@ describe("guarded Markdown images", () => {
 
   it("names the host of an image and works without a description", () => {
     const root = show("![](https://img.example/a.png)");
-    expect(root.textContent).toContain("Image not loaded (img.example)");
+    expect(root.textContent).toContain("(img.example) Image not loaded");
     expect(loads(root)).toEqual([]);
   });
 

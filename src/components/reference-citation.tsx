@@ -109,9 +109,6 @@ export function ReferenceCitation({
       </TooltipContent>
     </Tooltip>
   );
-  return (
-    <WithOutsideHost url={guardOutside && !sameTab ? href : undefined} label={plainText(children)}>
-      {citation}
-    </WithOutsideHost>
-  );
+  if (!guardOutside) return citation;
+  return <WithOutsideHost url={sameTab ? undefined : href} label={plainText(children)}>{citation}</WithOutsideHost>;
 }
