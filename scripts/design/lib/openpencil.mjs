@@ -11,7 +11,7 @@ import { DEFAULT_FONT_FAMILY } from "@open-pencil/core/constants";
 import { fallbackDrawsCharacter, fontManager, textFontFace } from "@open-pencil/core/text";
 import { writeFileAtomic } from "@open-pencil/core/node/fs";
 import { isDataURL, isDocumentAssetPath } from "@open-pencil/pen";
-import { hasLayerOverride, recordInstanceOverride } from "@open-pencil/scene-graph/instances";
+import { findInstanceAncestor, hasLayerOverride, recordInstanceOverride } from "@open-pencil/scene-graph/instances";
 
 import { imageUrls, walk } from "./pen.mjs";
 
@@ -150,6 +150,24 @@ function giveSymbolFont(graph) {
   return given;
 }
 
+/**
+ * A layer that stretches across a frame, where the frame takes that size from its other children, keeps
+ * the size the first layout gave it, before any text was measured. The frame then takes that stale size
+ * too. Starting the layer from nothing lets the frame take the size of the others, as the design says.
+ */
+function resetStretched(graph) {
+  for (const frame of graph.nodes.values()) {
+    if (frame.layoutMode !== "HORIZONTAL" && frame.layoutMode !== "VERTICAL") continue;
+    if (frame.counterAxisSizing !== "HUG" || findInstanceAncestor(graph, frame.id)) continue;
+    const inFlow = graph.getChildren(frame.id).filter((child) => child.visible && child.layoutPositioning !== "ABSOLUTE");
+    const stretched = inFlow.filter((child) => child.layoutAlignSelf === "STRETCH" && child.type !== "TEXT");
+    // With nothing else in the frame, the stretched layers' own size is the only one there is.
+    if (stretched.length === inFlow.length) continue;
+    const across = frame.layoutMode === "HORIZONTAL" ? "height" : "width";
+    for (const child of stretched) graph.updateNode(child.id, { [across]: 0 });
+  }
+}
+
 /** On Windows the way to another drive is an absolute path, not one with "..". */
 const isInside = (folder, file) => {
   const path = relative(folder, file);
@@ -178,6 +196,7 @@ export async function readPen(doc, assetRoot) {
   // Loads the symbol font. One that does not load is among the missing fonts below.
   if (symbols.size > 0) status = await measureDocumentText(graph);
   const characters = [...symbols].filter((character) => !draws(SYMBOL_FONT, "Regular", character));
+  resetStretched(graph);
   layOut(graph);
   // The .pen reader leaves the index empty, and without it components look unused.
   graph.reindexInstances();

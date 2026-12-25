@@ -205,11 +205,14 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     await expect(convertChanged((doc) => doc.children[0].children.push(edge))).rejects.toThrow(/line edge is in a component/);
   });
 
-  it("lays out a panel that fills a frame with no height by its content", async () => {
+  it("sizes a panel that fills a frame with no height, and a bar stretched along a row, by the content beside them", async () => {
     const { readFig } = await import("../lib/openpencil.mjs");
-    const body = { type: "frame", id: "body", name: "body", width: "fill_container", height: "fill_container", layout: "vertical", children: [
-      { type: "rectangle", id: "tall", name: "tall", width: 50, height: 260, fill: "#000000" },
-    ] };
+    const words = { type: "text", id: "words", name: "words", width: "fill_container", textGrowth: "fixed-width", content: "Several words that wrap over a few lines here.", fontFamily: "Inter", fontSize: 12, fill: "#000000" };
+    const bar = { type: "frame", id: "bar2", name: "bar", width: 3, height: "fill_container", fill: "#C67A52" };
+    const column = { type: "frame", id: "column", name: "column", width: "fill_container", layout: "vertical", children: [words] };
+    const row = { type: "frame", id: "row", name: "row", width: "fill_container", gap: 8, children: [bar, column] };
+    const tall = { type: "rectangle", id: "tall", name: "tall", width: 50, height: 260, fill: "#000000" };
+    const body = { type: "frame", id: "body", name: "body", width: "fill_container", height: "fill_container", layout: "vertical", children: [tall, row] };
     const panel = { type: "frame", id: "panel", name: "Panel", x: 900, y: 200, width: 120, layout: "vertical", fill: "#FFFFFF", children: [body] };
     const change = (doc, { frames }) => {
       doc.children.push(panel);
@@ -217,7 +220,11 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     };
     const { mapping } = await convertChanged(change, { name: "panel" });
     const graph = await readFig(join(root, "panel/screens.fig"));
-    expect(graph.getNode(mapping.frames.panel.frameId).height).toBe(260);
+    const { frameId } = mapping.frames.panel;
+    const height = Object.fromEntries(graph.flattenTree(frameId).map(({ node }) => [node.name, node.height]));
+    expect(height.words).toBeGreaterThan(20);
+    expect(height).toMatchObject({ column: height.words, bar: height.words, row: height.words, body: 260 + height.words });
+    expect(graph.getNode(frameId).height).toBe(height.body);
   });
 
   it("fails when a frame is missing from the map", async () => {

@@ -31,7 +31,8 @@ It repairs what OpenPencil would read differently from what the design says:
 - text marked `underline` or `strikethrough` is drawn that way;
 - a character no font has, such as ▸ ▾ ◉, is drawn in Cascadia Code, which doesn't make the line taller;
 - a layer that fills a frame along the axis the frame takes from its children gets the size of its content, not 100 px;
-- a row with `space_between` and a gap keeps the gap when one child fills the row.
+- a row with `space_between` and a gap keeps the gap when one child fills the row;
+- a layer stretched across a frame that takes that size from its other children follows them, not a stale size.
 
 It needs the network, for icons and Google fonts. It stops when:
 
