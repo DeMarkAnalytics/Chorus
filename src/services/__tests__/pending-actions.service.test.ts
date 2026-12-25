@@ -24,6 +24,10 @@ function matches(row: Row, where: Row | undefined): boolean {
         if (row[key] === c.not) return false;
         continue;
       }
+      if ("gt" in c) {
+        if (!(row[key] instanceof Date) || (row[key] as Date) <= (c.gt as Date)) return false;
+        continue;
+      }
       if ("array_contains" in c) {
         // Postgres jsonb @>: every wanted element is a subset of some stored element.
         const stored = Array.isArray(row[key]) ? (row[key] as Row[]) : [];
@@ -47,6 +51,8 @@ const tableFind = vi.hoisted(() => (name: string) => async (args: { where?: Row;
 
 function findIn(name: string, args: { where?: Row; orderBy?: Row }): Row[] {
   const db = state.db as Db;
+  // Newer turns and error texts filter through relations: pending-stops.database.test.ts runs those for real.
+  if (name === "daemonSessionTurn" || (name === "daemonSession" && args.where?.OR)) return [];
   let rows = (db[name] ?? []).filter((r) => matches(r, args.where));
   if (name === "taskDependency") {
     const statusOf = (uuid: unknown) => (db.task ?? []).find((t) => t.uuid === uuid)?.status as string;
@@ -70,7 +76,7 @@ function findIn(name: string, args: { where?: Row; orderBy?: Row }): Row[] {
 }
 
 const MODELS = vi.hoisted(() => [
-  "proposal", "task", "questionRound", "agent", "daemonExecution", "daemonSession",
+  "proposal", "task", "questionRound", "agent", "daemonExecution", "daemonSession", "daemonSessionTurn",
   "daemonConnection", "agentInstance", "idea", "document", "taskDependency", "activity",
   "acceptanceCriterion", "user", "project", "approvalRequest",
 ]);
@@ -570,8 +576,8 @@ describe("questions_pending", () => {
 
 describe("exec_interrupted", () => {
   const exec = (uuid: string, extra: Row = {}): Row => ({
-    uuid, companyUuid: C, agentUuid: AGENT, entityType: "task", entityUuid: "T", directIdeaUuid: "idea-1",
-    interruptedReason: "user", status: "interrupted", updatedAt: t("2026-11-22T00:00:00Z"), ...extra,
+    uuid, companyUuid: C, agentUuid: AGENT, connectionUuid: "conn-1", entityType: "task", entityUuid: "T", sessionId: "",
+    directIdeaUuid: "idea-1", startedAt: null, interruptedReason: "user", status: "interrupted", updatedAt: t("2026-11-22T00:00:00Z"), ...extra,
   });
 
   it("is shown to the agent owner with stalledItems = 1 + open dependents", async () => {
@@ -690,7 +696,8 @@ describe("exec_interrupted", () => {
 
 describe("exec_failed_turn", () => {
   const session = (uuid: string, extra: Row = {}): Row => ({
-    uuid, companyUuid: C, agentUuid: AGENT, directIdeaUuid: "idea-1", title: "Chat", ...extra,
+    uuid, companyUuid: C, agentUuid: AGENT, sessionId: extra.directIdeaUuid ?? "idea-1", directIdeaUuid: "idea-1",
+    originConnectionUuid: "conn-1", title: "Chat", ...extra,
   });
   const turn = (uuid: string, sessionUuid: string, seq: number, wakeError: unknown, extra: Row = {}): Row => ({
     uuid, sessionUuid, seq, wakeError, endedAt: null, createdAt: t(`2026-11-1${seq}T00:00:00Z`), ...extra,
@@ -702,7 +709,7 @@ describe("exec_failed_turn", () => {
       daemonSession: [session("s1")],
       daemonSessionTurn: [
         turn("turn-1", "s1", 1, null),
-        turn("turn-2", "s1", 2, { code: "invalid_path" }, { endedAt: t("2026-11-12T05:00:00Z") }),
+        turn("turn-2", "s1", 2, { kind: "startup", source: "claude", message: "Folder is missing" }, { endedAt: t("2026-11-12T05:00:00Z") }),
       ],
     });
     const [item] = await buildPendingItems(auth, { now: NOW });
@@ -711,14 +718,14 @@ describe("exec_failed_turn", () => {
       type: "exec_failed_turn",
       category: "execution",
       entity: { type: "idea", uuid: "idea-1", title: "Chat" },
-      reasonParams: { agentName: "Clay", errorCode: "invalid_path" },
+      reasonParams: { agentName: "Clay", errorText: "Folder is missing" },
       waitingSince: "2026-11-12T05:00:00.000Z",
       impact: { stalledItems: 1 },
       actions: ["open_session", "open"],
     });
   });
 
-  it("uses createdAt and the idea title when endedAt/title/code are absent", async () => {
+  it("uses createdAt and the idea title when endedAt/title are absent and the error is unreadable", async () => {
     setDb({
       idea: [idea("idea-1")],
       daemonSession: [session("s1", { title: null })],
@@ -899,6 +906,7 @@ describe("scoping, filtering and ordering", () => {
     for (const m of MODELS) {
       for (const [args] of mockPrisma[m].findMany.mock.calls) {
         if (m === "taskDependency" || m === "acceptanceCriterion") continue; // keyed by company-scoped task uuids
+        if (m === "daemonSessionTurn") { expect(args.where.session.companyUuid).toBe(C); continue; }
         expect(args.where.companyUuid).toBe(C);
       }
     }
@@ -929,8 +937,17 @@ describe("scoping, filtering and ordering", () => {
           createdByType: "agent", createdByUuid: AGENT, createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-11-01T00:00:00Z"),
         })),
         daemonExecution: Array.from({ length: n }, (_, i) => ({
-          uuid: `ex-${i}`, companyUuid: C, agentUuid: AGENT, entityType: "task", entityUuid: `T${i}`, directIdeaUuid: `idea-${i}`,
+          uuid: `ex-${i}`, companyUuid: C, agentUuid: AGENT, connectionUuid: "conn-1", entityType: "task", entityUuid: `T${i}`,
+          sessionId: "", directIdeaUuid: `idea-${i}`, startedAt: null,
           interruptedReason: "crash", status: "interrupted", updatedAt: t("2026-11-02T00:00:00Z"),
+        })),
+        // Hours after the runs stopped, so each is a stop of its own.
+        daemonSession: ideas.map((_, i) => ({
+          uuid: `s-${i}`, companyUuid: C, agentUuid: AGENT, sessionId: `idea-${i}`, directIdeaUuid: `idea-${i}`, originConnectionUuid: "conn-1", title: null,
+        })),
+        daemonSessionTurn: ideas.map((_, i) => ({
+          uuid: `turn-${i}`, sessionUuid: `s-${i}`, seq: 1, wakeError: { kind: "startup", source: "claude", message: "x" },
+          endedAt: t("2026-11-02T06:00:00Z"), createdAt: t("2026-11-02T05:00:00Z"),
         })),
         daemonConnection: [{ companyUuid: C, agentUuid: AGENT, status: "offline", lastSeenAt: t("2026-11-01T00:00:00Z") }],
         approvalRequest: Array.from({ length: n }, (_, i) => ({
@@ -953,7 +970,8 @@ describe("scoping, filtering and ordering", () => {
     expect(large.length).toBeGreaterThan(small.length);
     expect(totalCalls()).toBe(smallCalls);
     expect(large.filter((i) => i.type === "approval_requested")).toHaveLength(25);
-    expect(totalCalls()).toBeLessThanOrEqual(22);
+    for (const type of ["exec_interrupted", "exec_failed_turn"]) expect(large.filter((i) => i.type === type)).toHaveLength(25);
+    expect(totalCalls()).toBeLessThanOrEqual(28);
     // One access lookup per distinct project with mutating actions.
     expect(mockGetProjectAccess).toHaveBeenCalledTimes(1);
   });

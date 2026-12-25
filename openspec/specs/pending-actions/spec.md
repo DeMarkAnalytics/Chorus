@@ -47,7 +47,7 @@ Each item SHALL carry a `category` of `human_wait` (proposal_pending, task_to_ve
 - **THEN** no `agent_offline` item is produced for it
 
 #### Scenario: Failed wake superseded by a later turn
-- **WHEN** a DaemonSessionTurn has a `wakeError` but a later turn exists in the same session
+- **WHEN** a DaemonSessionTurn has a `wakeError` but a later turn that was not merged exists in the same session
 - **THEN** no `exec_failed_turn` item is produced for the earlier turn
 
 ### Requirement: Items show evidence, waiting duration and impact

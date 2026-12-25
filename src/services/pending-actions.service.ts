@@ -18,6 +18,7 @@
 //                       session idea not terminal
 //                       (terminal: task done/closed; proposal past draft/pending;
 //                       idea closed or derivedStatus done; documents never)
+//                       When both leave before that: pending-stops.ts
 //   agent_offline       agent has connection history, none effectively online,
 //                       and unfinished assigned work (agent OR agent_instance)
 //
@@ -42,6 +43,10 @@ import { isEffectivelyOnline } from "@/services/daemon-connection.service";
 import { loadIdeaTaskContexts } from "@/services/idea-task-context.service";
 import { computeIdeaDerivedStatus } from "@/services/idea.service";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
+import {
+  SAME_STOP_WINDOW_MS, conversationTarget, interruptedRunOf, isGivenAway, runContinuesRun, runContinuesTurn,
+  runErrorText, turnStoppedAt, wakeErrorText, type AgentRun, type Assignment,
+} from "@/services/pending-stops";
 import { addressesUser } from "@/types/question-round";
 import type { ApprovalLink, ApprovalOption, ApprovalRequestView, ApprovalTargetType } from "@/types/approval-request";
 
@@ -184,6 +189,16 @@ type QuestionItemTarget = (typeof QUESTION_ITEM_TARGETS)[number];
 
 const AGENT_HREF = "/settings";
 
+const RUN_SELECT = {
+  uuid: true, agentUuid: true, connectionUuid: true, entityType: true, entityUuid: true, sessionId: true,
+  directIdeaUuid: true, status: true, startedAt: true, updatedAt: true,
+} as const;
+const FAILED_TURN_SELECT = {
+  executionUuid: true, admissionConnectionUuid: true, wakeTargetConnectionUuid: true,
+  wakeError: true, endedAt: true, createdAt: true,
+} as const;
+const SESSION_SELECT = { agentUuid: true, sessionId: true, directIdeaUuid: true, originConnectionUuid: true } as const;
+
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
@@ -221,7 +236,7 @@ export function countPendingItems(items: PendingItem[]): PendingCounts {
   return { total: items.length, byType, byProject };
 }
 
-interface IdeaRow {
+interface IdeaRow extends Assignment {
   uuid: string;
   projectUuid: string;
   title: string;
@@ -410,7 +425,7 @@ export async function buildPendingItems(
   const documentInputUuids = [...new Set(proposals.filter((p) => p.inputType === "document").flatMap((p) => stringArray(p.inputUuids)))];
 
   // ---- Phase 2: handler inputs + execution sources ----
-  const [taskProposals, allRounds, executions, failedSessions, connections, instances, qTasks, qProposals, qDocuments, approvalTargets] = await Promise.all([
+  const [taskProposals, allRounds, interruptedRuns, failedSessions, connections, instances, qTasks, qProposals, qDocuments, approvalTargets] = await Promise.all([
     taskProposalUuids.length > 0
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: taskProposalUuids } },
@@ -428,13 +443,11 @@ export async function buildPendingItems(
           })
           .then((rows) => rows.map(({ targetUuid, ...r }) => ({ ...r, ideaUuid: targetUuid })))
       : Promise.resolve([]),
-    hasAgents && want.has("exec_interrupted")
+    // Failed turns need these too: a stop whose run is interrupted must not come back as a failed turn.
+    hasAgents && (want.has("exec_interrupted") || want.has("exec_failed_turn"))
       ? prisma.daemonExecution.findMany({
           where: { companyUuid, agentUuid: { in: ownedAgentUuids }, status: "interrupted" },
-          select: {
-            uuid: true, agentUuid: true, entityType: true, entityUuid: true, directIdeaUuid: true,
-            interruptedReason: true, updatedAt: true,
-          },
+          select: { ...RUN_SELECT, interruptedReason: true },
         })
       : Promise.resolve([]),
     hasAgents && want.has("exec_failed_turn")
@@ -445,11 +458,13 @@ export async function buildPendingItems(
             turns: { some: { wakeError: { not: Prisma.DbNull } } },
           },
           select: {
-            uuid: true, agentUuid: true, directIdeaUuid: true, title: true,
+            ...SESSION_SELECT, uuid: true, title: true,
             turns: {
+              // A merged turn never ran; the batch it joined is an earlier turn.
+              where: { status: { not: "merged" } },
               orderBy: { seq: "desc" },
               take: 1,
-              select: { uuid: true, seq: true, wakeError: true, endedAt: true, createdAt: true },
+              select: { ...FAILED_TURN_SELECT, uuid: true, seq: true },
             },
           },
         })
@@ -517,10 +532,13 @@ export async function buildPendingItems(
     }))
     .filter(({ latest }) => latest.status === "pending_answers");
 
-  // Turn sessions: keep only those whose LATEST turn carries a wakeError.
+  // Turn sessions: keep only those whose LATEST turn carries a wakeError, and
+  // whose run isn't interrupted: that run stands for the stop, listed or not.
   const failedTurns = failedSessions
-    .map((s) => ({ session: s, turn: s.turns[0] }))
-    .filter((x) => x.turn && x.turn.wakeError !== null && x.turn.wakeError !== undefined);
+    .filter((s) => s.turns[0] && s.turns[0].wakeError !== null && s.turns[0].wakeError !== undefined)
+    .map((session) => ({ ...session.turns[0], session }))
+    .filter((turn) => !interruptedRunOf(turn, interruptedRuns));
+  const executions = want.has("exec_interrupted") ? interruptedRuns : [];
 
   // Entities referenced by executions.
   const execTaskUuids = new Set<string>();
@@ -534,25 +552,40 @@ export async function buildPendingItems(
     else if (e.entityType === "idea") ideaUuids.add(e.entityUuid);
     if (e.directIdeaUuid) ideaUuids.add(e.directIdeaUuid);
   }
-  for (const { session } of failedTurns) if (session.directIdeaUuid) ideaUuids.add(session.directIdeaUuid);
+  for (const { session } of failedTurns) {
+    if (session.directIdeaUuid) ideaUuids.add(session.directIdeaUuid);
+    const target = conversationTarget(session);
+    if (target?.entityType === "task") execTaskUuids.add(target.entityUuid);
+    else if (target?.entityType === "idea") ideaUuids.add(target.entityUuid);
+  }
   for (const p of proposals) if (p.inputType === "idea") for (const u of stringArray(p.inputUuids)) ideaUuids.add(u);
   for (const p of taskProposals) if (p.inputType === "idea") for (const u of stringArray(p.inputUuids)) ideaUuids.add(u);
   const taskProposalDocUuids = taskProposals.filter((p) => p.inputType === "document").flatMap((p) => stringArray(p.inputUuids));
   for (const t of tasks) if (!t.proposalUuid && t.ideaUuid) ideaUuids.add(t.ideaUuid);
   for (const { latest } of latestPendingRounds) ideaUuids.add(latest.ideaUuid);
   const docUuids = [...new Set([...documentInputUuids, ...taskProposalDocUuids, ...execDocumentUuids])];
+  // Where newer work of a stopped agent can be: the items its runs and conversations are about.
+  const stops = [...executions.map((e) => e.updatedAt), ...failedTurns.map(turnStoppedAt)];
+  const firstStop = new Date(Math.min(...stops.map((at) => at.getTime())));
+  const stopTargetUuids = [
+    ...executions.map((e) => e.entityUuid),
+    ...failedTurns.flatMap(({ session }) => conversationTarget(session)?.entityUuid ?? []),
+  ];
+  const linkedRunUuids = failedTurns.map((turn) => turn.executionUuid).filter((u): u is string => !!u);
+  const failedIdeaTurns = failedTurns.filter(({ session }) => conversationTarget(session)?.kind === "idea");
+  const failedIdeaUuids = failedIdeaTurns.map(({ session }) => session.sessionId);
   const dependencyRoots = [...new Set([...tasks.map((t) => t.uuid), ...execTaskUuids])];
   const proposalTaskUuids = tasks.map((t) => t.uuid);
   const instanceAssignees = [...new Set(tasks.filter((t) => t.assigneeType === "agent_instance" && t.assigneeUuid).map((t) => t.assigneeUuid!))];
 
   // ---- Phase 3: referenced entities, impact, waitingSince ----
-  const [ideas, documents, execTasks, execProposals, dependents, activities, criteria, stalledTasks, stalledIdeas, assigneeInstances] = await Promise.all([
+  const [ideas, documents, execTasks, execProposals, dependents, activities, criteria, stalledTasks, stalledIdeas, assigneeInstances, laterRuns, continuedIdeaSessions] = await Promise.all([
     ideaUuids.size > 0
       ? prisma.idea.findMany({
           where: { companyUuid, uuid: { in: [...ideaUuids] } },
           select: {
             uuid: true, projectUuid: true, title: true, createdByUuid: true, assignedByType: true, assignedByUuid: true,
-            status: true, elaborationStatus: true,
+            status: true, elaborationStatus: true, assigneeType: true, assigneeUuid: true, assignedAt: true,
           },
         })
       : Promise.resolve([] as IdeaRow[]),
@@ -565,7 +598,10 @@ export async function buildPendingItems(
     execTaskUuids.size > 0
       ? prisma.task.findMany({
           where: { companyUuid, uuid: { in: [...execTaskUuids] } },
-          select: { uuid: true, projectUuid: true, title: true, status: true },
+          select: {
+            uuid: true, projectUuid: true, title: true, status: true,
+            assigneeType: true, assigneeUuid: true, assignedAt: true,
+          },
         })
       : Promise.resolve([]),
     execProposalUuids.size > 0
@@ -621,6 +657,35 @@ export async function buildPendingItems(
           select: { uuid: true, agentUuid: true },
         })
       : Promise.resolve([]),
+    stops.length > 0
+      ? prisma.daemonExecution.findMany({
+          where: {
+            companyUuid,
+            agentUuid: { in: ownedAgentUuids },
+            updatedAt: { gt: firstStop },
+            OR: [
+              { entityUuid: { in: stopTargetUuids } },
+              { directIdeaUuid: { in: failedIdeaUuids } },
+              { uuid: { in: linkedRunUuids } },
+            ],
+          },
+          select: RUN_SELECT,
+        })
+      : Promise.resolve([] as AgentRun[]),
+    failedIdeaTurns.length > 0
+      ? prisma.daemonSession.findMany({
+          where: {
+            companyUuid,
+            OR: failedIdeaTurns.map((failed) => {
+              const { agentUuid, sessionId } = failed.session;
+              const stop = turnStoppedAt(failed);
+              const newer = [{ startedAt: { gt: stop } }, { status: "pending", createdAt: { gt: stop } }];
+              return { agentUuid, directIdeaUuid: sessionId, turns: { some: { uuid: { not: failed.uuid }, OR: newer } } };
+            }),
+          },
+          select: { agentUuid: true, directIdeaUuid: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const ideaByUuid = new Map(ideas.map((i) => [i.uuid, i]));
@@ -664,6 +729,9 @@ export async function buildPendingItems(
   const execTargetIdeaUuids = new Set<string>();
   for (const e of executions) if (e.entityType === "idea") execTargetIdeaUuids.add(e.entityUuid);
   for (const { session } of failedTurns) if (session.directIdeaUuid) execTargetIdeaUuids.add(session.directIdeaUuid);
+  const stopItemInstances = [...execTasks, ...ideas]
+    .filter((i) => stops.length > 0 && i.assigneeType === "agent_instance" && i.assigneeUuid)
+    .map((i) => i.assigneeUuid!);
   const contextInputByUuid = new Map<string, { uuid: string; projectUuid: string }>();
   for (const i of stalledIdeas) contextInputByUuid.set(i.uuid, { uuid: i.uuid, projectUuid: i.projectUuid });
   for (const i of ideas) {
@@ -672,7 +740,7 @@ export async function buildPendingItems(
   const stalledIdeaContextsInput = [...contextInputByUuid.values()];
 
   // ---- Phase 4: identity + dependency closure + idea contexts ----
-  const [users, actorAgents, dependentDeps, ideaContexts] = await Promise.all([
+  const [users, actorAgents, dependentDeps, ideaContexts, stopInstances] = await Promise.all([
     maybeUserUuids.size > 0
       ? prisma.user.findMany({
           where: { companyUuid, uuid: { in: [...maybeUserUuids] } },
@@ -694,6 +762,12 @@ export async function buildPendingItems(
     stalledIdeaContextsInput.length > 0
       ? loadIdeaTaskContexts(prisma, companyUuid, stalledIdeaContextsInput)
       : Promise.resolve(new Map()),
+    stopItemInstances.length > 0
+      ? prisma.agentInstance.findMany({
+          where: { companyUuid, uuid: { in: stopItemInstances } },
+          select: { uuid: true, agentUuid: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const userName = new Map(users.map((u) => [u.uuid, u.name || u.email || ""]));
@@ -932,13 +1006,27 @@ export async function buildPendingItems(
     return false;
   };
 
+  // Given to someone else after the stop. Only tasks and ideas have an assignee.
+  const execTaskByUuid = new Map(execTasks.map((t) => [t.uuid, t]));
+  const agentOfInstance = new Map(stopInstances.map((i) => [i.uuid, i.agentUuid]));
+  const givenAway = (entityType: string, entityUuid: string, agentUuid: string, stop: Date): boolean => {
+    const item = entityType === "task" ? execTaskByUuid.get(entityUuid)
+      : entityType === "idea" ? ideaByUuid.get(entityUuid) : undefined;
+    return isGivenAway(item, agentUuid, stop, agentOfInstance);
+  };
+  const continuedIdeas = new Set(continuedIdeaSessions.map((s) => `${s.agentUuid}:${s.directIdeaUuid}`));
+
+  const openRuns: typeof executions = [];
   for (const e of executions) {
     if (execTargetIsTerminal(e.entityType, e.entityUuid)) continue;
+    if (laterRuns.some((run) => runContinuesRun(run, e))) continue;
+    if (givenAway(e.entityType, e.entityUuid, e.agentUuid, e.updatedAt)) continue;
     const entity = execEntity.get(`${e.entityType}:${e.entityUuid}`)
       ?? (e.directIdeaUuid ? execEntity.get(`idea:${e.directIdeaUuid}`) : undefined);
     if (!entity || !projectSet.has(entity.projectUuid)) continue;
     const sessionIdea = e.directIdeaUuid ? ideaByUuid.get(e.directIdeaUuid) : undefined;
     const sessionHref = sessionIdea ? ideaHref(sessionIdea.projectUuid, sessionIdea.uuid) : undefined;
+    openRuns.push(e);
     drafts.push({
       key: `exec_interrupted:${e.uuid}`,
       type: "exec_interrupted",
@@ -959,14 +1047,19 @@ export async function buildPendingItems(
     });
   }
 
-  for (const { session, turn } of failedTurns) {
+  for (const turn of failedTurns) {
+    const { session } = turn;
     // Ad-hoc sessions have no idea → no project to scope access by; skipped.
     const idea = session.directIdeaUuid ? ideaByUuid.get(session.directIdeaUuid) : undefined;
     if (!idea || !projectSet.has(idea.projectUuid)) continue;
     if (ideaIsTerminal(idea.uuid)) continue;
     const href = ideaHref(idea.projectUuid, idea.uuid);
-    const at = turn.endedAt ?? turn.createdAt;
-    const wakeError = turn.wakeError as { code?: unknown } | null;
+    const at = turnStoppedAt(turn);
+    const target = conversationTarget(session);
+    if (laterRuns.some((run) => runContinuesTurn(run, turn))) continue;
+    if (target?.kind === "idea" && continuedIdeas.has(`${session.agentUuid}:${target.entityUuid}`)) continue;
+    if (target && givenAway(target.entityType, target.entityUuid, session.agentUuid, at)) continue;
+    const errorText = wakeErrorText(turn.wakeError);
     drafts.push({
       key: `exec_failed_turn:${turn.uuid}`,
       type: "exec_failed_turn",
@@ -975,7 +1068,7 @@ export async function buildPendingItems(
       reason: "pending.reason.execFailedTurn",
       reasonParams: {
         agentName: agentName.get(session.agentUuid) ?? "",
-        ...(typeof wakeError?.code === "string" ? { errorCode: wakeError.code } : {}),
+        ...(errorText ? { errorText } : {}),
       },
       waitingSince: at.toISOString(),
       version: at.toISOString(),
@@ -1036,10 +1129,11 @@ export async function buildPendingItems(
 
   if (drafts.length === 0) return [];
 
-  // ---- Phase 5: project names + editor gating (D5b) ----
+  // ---- Phase 5: project names, editor gating (D5b), error texts ----
   const itemProjects = [...new Set(drafts.map((d) => d.projectUuid))];
   const mutatingProjects = [...new Set(drafts.filter((d) => d.mutating.length > 0).map((d) => d.projectUuid))];
-  const [projectRows, editorFlags] = await Promise.all([
+  const crashedRuns = openRuns.filter((run) => run.interruptedReason !== "user");
+  const [projectRows, editorFlags, crashTurns] = await Promise.all([
     prisma.project.findMany({
       where: { companyUuid, uuid: { in: itemProjects } },
       select: { uuid: true, name: true },
@@ -1050,12 +1144,38 @@ export async function buildPendingItems(
         return [p, !!project && levelAtLeast(level, "editor")] as const;
       }),
     ),
+    crashedRuns.length > 0
+      ? prisma.daemonSessionTurn.findMany({
+          where: {
+            wakeError: { not: Prisma.DbNull },
+            session: { companyUuid, agentUuid: { in: ownedAgentUuids } },
+            OR: crashedRuns.map((run) => {
+              const sameStop = {
+                gte: new Date(run.updatedAt.getTime() - SAME_STOP_WINDOW_MS),
+                lte: new Date(run.updatedAt.getTime() + SAME_STOP_WINDOW_MS),
+              };
+              return { AND: [
+                { OR: [{ endedAt: sameStop }, { endedAt: null, createdAt: sameStop }] },
+                { OR: [{ executionUuid: run.uuid }, { executionUuid: null, session: { agentUuid: run.agentUuid } }] },
+              ] };
+            }),
+          },
+          select: { ...FAILED_TURN_SELECT, session: { select: SESSION_SELECT } },
+        })
+      : Promise.resolve([]),
   ]);
+  const errorTextByKey = new Map<string, string>(crashedRuns.flatMap((run) => {
+    const text = runErrorText(run, crashTurns, interruptedRuns);
+    return text ? [[`exec_interrupted:${run.uuid}`, text]] : [];
+  }));
   const projectName = new Map(projectRows.map((p) => [p.uuid, p.name]));
   const canEdit = new Map(editorFlags);
 
   const items: PendingItem[] = drafts.map(({ mutating, passive, ...rest }) => ({
     ...rest,
+    ...(errorTextByKey.has(rest.key)
+      ? { reasonParams: { ...rest.reasonParams, errorText: errorTextByKey.get(rest.key)! } }
+      : {}),
     category: CATEGORY[rest.type],
     projectName: projectName.get(rest.projectUuid) ?? "",
     actions: [...(canEdit.get(rest.projectUuid) ? mutating : []), ...passive],

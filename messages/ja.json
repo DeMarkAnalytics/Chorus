@@ -3177,7 +3177,7 @@
       "questionsPending": "この{targetType, select, task {タスク} proposal {提案} other {ドキュメント}}のラウンド {roundNumber} の質問があなたの回答を待っています{targetType, select, document {} other {（解決されるまで提出できません）}}",
       "approvalRequested": "判断が必要です：{question}",
       "execInterrupted": "{agentName} の実行が中断されました（{interruptedReason, select, user {ユーザーが停止} crash {エージェントがクラッシュ} other {原因不明}}）",
-      "execFailedTurn": "{agentName} の起動に失敗しました{errorCode, select, none {} other {（{errorCode}）}}",
+      "execFailedTurn": "{agentName} の起動に失敗しました",
       "agentOffline": "{agentName} はオフラインで、割り当て済みの未完了作業が {stalledItems} 件あります"
     },
     "evidence": {
