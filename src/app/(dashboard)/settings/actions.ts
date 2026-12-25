@@ -23,9 +23,11 @@ import logger from "@/lib/logger";
 import { manageableAgents } from "@/lib/agent-management";
 import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import {
-  computeEffectivePermissions,
+  computeAgentPermissions,
+  humanDesignPermissions,
   isValidPermission,
 } from "@/lib/authz/permissions";
+import type { Permission } from "@/lib/authz/types";
 
 interface ApiKeyResponse {
   uuid: string;
@@ -39,6 +41,15 @@ interface ApiKeyResponse {
   effectivePermissions: string[];
   agentUuid: string;
   persona: string | null;
+}
+
+// The most design access the signed-in user's agents can have.
+export async function getOwnDesignPermissionsAction(): Promise<Permission[]> {
+  const auth = await getServerAuthContext();
+  if (!auth) {
+    redirect("/login");
+  }
+  return Array.from(humanDesignPermissions(auth));
 }
 
 export async function getApiKeysAction(): Promise<{
@@ -67,7 +78,7 @@ export async function getApiKeysAction(): Promise<{
         roles,
         permissions,
         effectivePermissions: Array.from(
-          computeEffectivePermissions(roles, permissions),
+          computeAgentPermissions({ roles, permissions, owner: key.agent?.owner ?? null }),
         ),
         agentUuid: key.agent?.uuid || "",
         persona: key.agent?.persona || null,

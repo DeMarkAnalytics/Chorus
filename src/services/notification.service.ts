@@ -4,7 +4,7 @@
 
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permissions";
 import { RESOURCES } from "@/lib/authz/types";
 import type { Notification, Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
@@ -418,7 +418,7 @@ async function recipientAuth(
   if (recipientType === "agent") {
     const agent = await prisma.agent.findFirst({
       where: { companyUuid, uuid: recipientUuid },
-      select: { ownerUuid: true, roles: true, permissions: true },
+      select: { ownerUuid: true, roles: true, permissions: true, owner: AGENT_OWNER_ACCESS },
     });
     if (agent) {
       const context: AgentAuthContext = {
@@ -427,7 +427,7 @@ async function recipientAuth(
         actorUuid: recipientUuid,
         ownerUuid: agent.ownerUuid ?? undefined,
         roles: agent.roles as AgentAuthContext["roles"],
-        permissions: [...computeEffectivePermissions(agent.roles, agent.permissions)],
+        permissions: [...computeAgentPermissions(agent)],
         agentName: "",
       };
       return context;

@@ -4,11 +4,12 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { computeEffectivePermissions, humanDesignPermissions, limitDesignPermissions } from "@/lib/authz/permissions";
 import en from "../../../../../messages/en.json";
 
 const actions = vi.hoisted(() => ({
   getApiKeysAction: vi.fn(),
+  getOwnDesignPermissionsAction: vi.fn(),
   createAgentAndKeyAction: vi.fn(),
   deleteApiKeyAction: vi.fn(),
   getAgentSessionsAction: vi.fn(),
@@ -29,14 +30,21 @@ import SettingsPage from "../page";
 
 // jsdom has no ResizeObserver, which the permission checkboxes need.
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+// The role menu needs these two.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.scrollIntoView ??= () => {};
 
-async function openEditor(roles: string[], permissions: string[]) {
+type Person = { workspaceAdmin?: boolean; designer?: boolean };
+
+async function openEditor(roles: string[], permissions: string[], person: Person = { workspaceAdmin: true }) {
+  const own = humanDesignPermissions(person);
+  actions.getOwnDesignPermissionsAction.mockResolvedValue([...own]);
   actions.getApiKeysAction.mockResolvedValue({
     success: true,
     data: [{
       uuid: "key-1", agentUuid: "agent-1", name: "Scout", keyPrefix: "cho_1", lastUsed: null, expiresAt: null,
       createdAt: "2026-12-01T00:00:00Z", roles, permissions,
-      effectivePermissions: [...computeEffectivePermissions(roles, permissions)], persona: "Careful",
+      effectivePermissions: [...limitDesignPermissions(computeEffectivePermissions(roles, permissions), own)], persona: "Careful",
     }],
   });
   actions.updateAgentAction.mockResolvedValue({ success: true });
@@ -98,5 +106,33 @@ describe("editing an agent's role in settings", () => {
     await waitFor(() => expect(actions.updateAgentAction).toHaveBeenCalledExactlyOnceWith({
       agentUuid: "agent-1", name: "Ranger", persona: "Bold",
     }));
+  });
+
+  const ticked = () => (["read", "write", "admin"] as const).filter((action) => designBox(action).getAttribute("data-state") === "checked");
+  const enabled = () => (["read", "write", "admin"] as const).filter((action) => !designBox(action).hasAttribute("disabled"));
+
+  it.each([
+    ["admin_agent", ["design:admin"], {}, ["read"], ["read"], en.agent.permissions.presetAdmin],
+    ["designer_agent", [], {}, ["read"], ["read"], en.agent.permissions.presetDesigner],
+    ["admin_agent", ["design:admin"], { designer: true }, ["read", "write"], ["read", "write"], en.agent.permissions.presetAdmin],
+    ["admin_agent", ["design:admin"], { workspaceAdmin: true }, ["read", "write", "admin"], ["read", "write", "admin"], en.agent.permissions.presetAdmin],
+  ])("shows a %s that stores %j with the design access of its owner (%j)", async (role, stored, person, shown, usable, label) => {
+    await openEditor([role], stored, person);
+    expect(preset()).toHaveTextContent(label);
+    expect(ticked()).toEqual(shown);
+    expect(enabled()).toEqual(usable);
+  });
+
+  it("keeps showing the owner's design access after a role is saved", async () => {
+    const user = await openEditor(["developer_agent"], [], {});
+    await user.click(preset());
+    await user.click(await screen.findByText(en.agent.permissions.presetAdmin, { selector: "span" }));
+    expect(ticked()).toEqual(["read"]);
+    await user.click(screen.getByRole("button", { name: en.settings.saveChanges }));
+    await waitFor(() => expect(actions.updateAgentAction).toHaveBeenCalledWith(expect.objectContaining({ roles: ["admin_agent"], permissions: ["design:admin"] })));
+
+    await user.click(await screen.findByRole("button", { name: en.settings.editAgent }));
+    expect(preset()).toHaveTextContent(en.agent.permissions.presetAdmin);
+    expect(ticked()).toEqual(["read"]);
   });
 });

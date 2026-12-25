@@ -75,7 +75,7 @@ const LONG_TEXT = "Build the linked design; the builder follows the pinned snaps
 export async function createWorld(db: PrismaClient) {
   const { uuid: companyUuid } = await db.company.create({ data: { name: "design" } });
   const newUser = async (name: string): Promise<UserAuthContext> => {
-    const { uuid } = await db.user.create({ data: { companyUuid, oidcSub: `${name}-${companyUuid}`, name } });
+    const { uuid } = await db.user.create({ data: { companyUuid, oidcSub: `${name}-${companyUuid}`, name, designer: true } });
     return { type: "user", companyUuid, actorUuid: uuid, designer: true } as UserAuthContext;
   };
   const person = await newUser("person");

@@ -2,6 +2,7 @@
 // Authentication related type definitions (ARCHITECTURE.md §6)
 // UUID-Based Architecture: All IDs are UUIDs
 
+import type { AgentOwnerAccess } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 
 export const AGENT_DASHBOARD_ACCESS_HEADER = "X-Chorus-Agent-Dashboard";
@@ -33,7 +34,7 @@ export interface UserAuthContext extends AuthContext {
 export interface AgentAuthContext extends AuthContext {
   type: "agent";
   roles: AgentRole[];
-  // Effective permissions = expandRoles(roles) ∪ custom permissions.
+  // Effective permissions = expandRoles(roles) ∪ custom permissions, with design limited to the owner's.
   // Plain string array (not Set) so the context survives JSON serialization across hook / RSC boundaries.
   permissions: Permission[];
   ownerUuid?: string;
@@ -57,6 +58,7 @@ export interface ApiKeyValidationResult {
     roles: string[];
     permissions: string[];
     ownerUuid: string | null;
+    owner: AgentOwnerAccess | null;
   };
   apiKey?: {
     uuid: string;

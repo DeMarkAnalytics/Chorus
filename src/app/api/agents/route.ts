@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { isValidPermission, assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { isValidPermission, assignedPermissions, AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permissions";
 
 // GET /api/agents - List Agents
 export const GET = withErrorHandler(async (request: NextRequest) => {
@@ -42,6 +42,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         permissions: true,
         persona: true,
         ownerUuid: true,
+        owner: AGENT_OWNER_ACCESS,
         lastActiveAt: true,
         createdAt: true,
         _count: {
@@ -57,9 +58,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     name: a.name,
     roles: a.roles,
     permissions: a.permissions,
-    effectivePermissions: Array.from(
-      computeEffectivePermissions(a.roles, a.permissions),
-    ),
+    effectivePermissions: Array.from(computeAgentPermissions(a)),
     persona: a.persona,
     ownerUuid: a.ownerUuid,
     lastActiveAt: a.lastActiveAt?.toISOString() || null,
@@ -131,6 +130,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       persona: true,
       systemPrompt: true,
       ownerUuid: true,
+      owner: AGENT_OWNER_ACCESS,
       createdAt: true,
     },
   });
@@ -140,9 +140,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     name: agent.name,
     roles: agent.roles,
     permissions: agent.permissions,
-    effectivePermissions: Array.from(
-      computeEffectivePermissions(agent.roles, agent.permissions),
-    ),
+    effectivePermissions: Array.from(computeAgentPermissions(agent)),
     persona: agent.persona,
     systemPrompt: agent.systemPrompt,
     ownerUuid: agent.ownerUuid,

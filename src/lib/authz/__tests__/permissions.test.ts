@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   assignedPermissions,
+  computeAgentPermissions,
   computeEffectivePermissions,
   isValidPermission,
 } from "../permissions";
@@ -214,5 +215,39 @@ describe("isValidPermission", () => {
     expect(isValidPermission("task")).toBe(false);
     expect(isValidPermission("")).toBe(false);
     expect(isValidPermission("TASK:READ")).toBe(false);
+  });
+});
+
+describe("computeAgentPermissions", () => {
+  const owner = (over: { authType?: string; workspaceAdmin?: boolean; designer?: boolean } = {}) =>
+    ({ authType: "local", workspaceAdmin: false, designer: false, ...over });
+  const design = (roles: string[], permissions: string[], who: ReturnType<typeof owner> | null) =>
+    [...computeAgentPermissions({ roles, permissions, owner: who })].filter((p) => p.startsWith("design:")).sort();
+  const READ = ["design:read"];
+  const WRITE = ["design:read", "design:write"];
+  const ALL = ["design:admin", "design:read", "design:write"];
+
+  it.each([
+    ["a workspace admin", owner({ workspaceAdmin: true }), ALL],
+    ["a designer", owner({ designer: true }), WRITE],
+    ["a member", owner(), READ],
+    ["nobody", null, READ],
+    ["a designer without a local account", owner({ authType: "oidc", designer: true }), WRITE],
+    ["an account that is not local, whatever its admin mark", owner({ authType: "oidc", workspaceAdmin: true }), READ],
+  ])("limits the design access of an agent owned by %s", (_, who, expected) => {
+    expect(design(["admin_agent"], ["design:admin"], who)).toEqual(expected);
+  });
+
+  it("adds no design access the agent does not have", () => {
+    const admin = owner({ workspaceAdmin: true, designer: true });
+    expect(design(["pm_agent"], [], admin)).toEqual([]);
+    expect(design(["developer_agent"], [], admin)).toEqual(READ);
+    expect(design(["designer_agent"], [], admin)).toEqual(WRITE);
+  });
+
+  it.each([null, owner(), owner({ designer: true }), owner({ workspaceAdmin: true })])("leaves the other permissions alone (%j)", (who) => {
+    const others = ALL_PERMISSIONS.filter((p) => !p.startsWith("design:"));
+    const granted = [...computeAgentPermissions({ roles: [], permissions: [...ALL_PERMISSIONS], owner: who })];
+    expect(granted.filter((p) => !p.startsWith("design:"))).toEqual(others);
   });
 });

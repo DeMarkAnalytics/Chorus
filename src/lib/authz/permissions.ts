@@ -47,6 +47,7 @@ export function reassignedPermissions(
   return assignedPermissions(roles, custom ?? previous.filter(p => !p.startsWith("design:")));
 }
 
+// What the roles and stored grants add up to. For what an agent may do, use computeAgentPermissions.
 export function computeEffectivePermissions(
   roles: readonly string[] | null | undefined,
   customPermissions: readonly string[] | null | undefined,
@@ -106,4 +107,33 @@ export function humanDesignPermissions(user: { workspaceAdmin?: boolean; designe
   if (user.workspaceAdmin) return computeEffectivePermissions([], ["design:admin"]);
   if (user.designer) return computeEffectivePermissions(["designer_agent"], []);
   return computeEffectivePermissions([], ["design:read"]);
+}
+
+/** Keeps the design permissions that are also in `allowed`, and every other permission. */
+export function limitDesignPermissions(
+  permissions: Iterable<Permission>,
+  allowed: Iterable<Permission>,
+): Set<Permission> {
+  const design = new Set(allowed);
+  return new Set([...permissions].filter((p) => !p.startsWith("design:") || design.has(p)));
+}
+
+export interface AgentOwnerAccess { authType: string; workspaceAdmin: boolean; designer: boolean }
+
+// Prisma selection of the owner fields that computeAgentPermissions needs.
+export const AGENT_OWNER_ACCESS = { select: { authType: true, workspaceAdmin: true, designer: true } } as const;
+
+/** What an agent may do: its own permissions, with design access limited to what its owner has. */
+export function computeAgentPermissions(agent: {
+  roles: readonly string[] | null | undefined;
+  permissions: readonly string[] | null | undefined;
+  owner: AgentOwnerAccess | null;
+}): Set<Permission> {
+  const { owner } = agent;
+  // Only local accounts can be workspace admins. Without an owner, designs are read-only.
+  const allowed = humanDesignPermissions({
+    workspaceAdmin: owner?.authType === "local" && owner.workspaceAdmin,
+    designer: owner?.designer,
+  });
+  return limitDesignPermissions(computeEffectivePermissions(agent.roles, agent.permissions), allowed);
 }

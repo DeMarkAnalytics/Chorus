@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { computeEffectivePermissions, limitDesignPermissions } from "@/lib/authz/permissions";
 import { ROLE_PRESETS, type PresetKey } from "@/lib/authz/presets";
 import {
   ACTIONS,
@@ -55,6 +56,8 @@ export interface AgentPermissionPickerChange {
 export interface AgentPermissionPickerProps {
   preset: PresetKey | "custom" | null;
   permissions: Permission[];
+  /** The owner's design permissions. The agent can't use more, so the rest is unchecked and disabled. */
+  ownerDesignPermissions: readonly Permission[];
   onChange: (next: AgentPermissionPickerChange) => void;
   readOnly?: boolean;
 }
@@ -66,6 +69,7 @@ function perm(resource: Resource, action: Action): Permission {
 export function AgentPermissionPicker({
   preset,
   permissions,
+  ownerDesignPermissions,
   onChange,
   readOnly = false,
 }: AgentPermissionPickerProps) {
@@ -75,10 +79,12 @@ export function AgentPermissionPicker({
   // When a role preset is active, the checked state reflects that preset's
   // permission set so users see the effect of their choice. In custom mode
   // the checked state is the raw `permissions` prop.
-  const checked =
+  const checked = limitDesignPermissions(
     selectedPreset === "custom"
-      ? new Set<Permission>(permissions)
-      : new Set<Permission>(ROLE_PRESETS[selectedPreset]);
+      ? permissions
+      : computeEffectivePermissions([], ROLE_PRESETS[selectedPreset]),
+    ownerDesignPermissions,
+  );
 
   function handlePresetChange(value: string) {
     if (value === "custom") {
@@ -191,7 +197,8 @@ export function AgentPermissionPicker({
               {ACTIONS.map((action) => {
                 const p = perm(resource, action);
                 const inputId = `perm-${resource}-${action}`;
-                const disabled = readOnly;
+                const disabled = readOnly ||
+                  (resource === "design" && !ownerDesignPermissions.includes(p));
                 return (
                   <div
                     key={action}

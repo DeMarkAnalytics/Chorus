@@ -13,7 +13,7 @@ import type {
   AgentRole,
 } from "@/types/auth";
 import type { Permission } from "@/lib/authz/types";
-import { computeEffectivePermissions, humanDesignPermissions } from "@/lib/authz/permissions";
+import { computeAgentPermissions, computeEffectivePermissions, humanDesignPermissions } from "@/lib/authz/permissions";
 import { getSuperAdminFromRequest } from "./super-admin";
 import { getUserSessionFromRequest } from "./user-session";
 import { verifyOidcAccessToken, isOidcToken } from "./oidc-auth";
@@ -35,10 +35,7 @@ export async function getAuthContext(
     if (token.startsWith("cho_")) {
       const result = await (options ? validateApiKey(token, options) : validateApiKey(token));
       if (result.valid && result.agent) {
-        const effective = computeEffectivePermissions(
-          result.agent.roles,
-          result.agent.permissions,
-        );
+        const effective = computeAgentPermissions(result.agent);
         const agentContext: AgentAuthContext = {
           type: "agent",
           companyUuid: result.agent.companyUuid,

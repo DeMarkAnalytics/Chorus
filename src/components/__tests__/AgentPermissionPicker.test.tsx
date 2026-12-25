@@ -48,10 +48,12 @@ function Harness({
   initial,
   onChange,
   readOnly,
+  ownerDesignPermissions = ["design:read", "design:write", "design:admin"],
 }: {
   initial: { preset: AgentPermissionPickerProps["preset"]; permissions: Permission[] };
   onChange?: (c: AgentPermissionPickerChange) => void;
   readOnly?: boolean;
+  ownerDesignPermissions?: Permission[];
 }) {
   const [state, setState] = useState<{
     preset: AgentPermissionPickerProps["preset"];
@@ -61,6 +63,7 @@ function Harness({
     <AgentPermissionPicker
       preset={state.preset}
       permissions={state.permissions}
+      ownerDesignPermissions={ownerDesignPermissions}
       readOnly={readOnly}
       onChange={(next) => {
         onChange?.(next);
@@ -102,8 +105,22 @@ describe("AgentPermissionPicker", () => {
     expect(change).toHaveBeenLastCalledWith({ preset: "designer_agent", roles: ["designer_agent"], permissions: [] });
     expect(cellCheckbox("Design", "Write").getAttribute("data-state")).toBe("checked");
     expect(cellCheckbox("Design", "Admin").getAttribute("data-state")).toBe("unchecked");
-    await user.click(cellCheckbox("Design", "Read"));
-    expect(change.mock.lastCall?.[0].permissions).toContain("design:read");
+    // Editing includes viewing.
+    expect(cellCheckbox("Design", "Read").getAttribute("data-state")).toBe("checked");
+    await user.click(cellCheckbox("Design", "Admin"));
+    expect(change.mock.lastCall?.[0]).toMatchObject({ preset: "custom", permissions: expect.arrayContaining(["design:read", "design:write", "design:admin"]) });
+  });
+
+  it("leaves out design access the owner does not have, also after switching to Custom", async () => {
+    const change = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "admin_agent", permissions: [] }} onChange={change} ownerDesignPermissions={["design:read"]} />);
+    expect(checkedCount()).toBe(16);
+    expect(cellCheckbox("Design", "Read").getAttribute("data-state")).toBe("checked");
+    for (const action of ["Write", "Admin"]) expect(cellCheckbox("Design", action)).toHaveProperty("disabled", true);
+    await user.click(cellCheckbox("Task", "Admin"));
+    expect(change.mock.lastCall?.[0]).toMatchObject({ preset: "custom" });
+    expect(change.mock.lastCall?.[0].permissions.filter((p: string) => p.startsWith("design:"))).toEqual(["design:read"]);
   });
 
   it("renders all 18 checkboxes with a Card + Select scaffold", () => {

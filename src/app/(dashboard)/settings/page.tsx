@@ -27,7 +27,7 @@ import { AgentFormFields } from "@/components/AgentFormFields";
 import type { AgentPermissionPickerChange } from "@/components/AgentPermissionPicker";
 import { Badge } from "@/components/ui/badge";
 import { useLocale } from "@/contexts/locale-context";
-import { getApiKeysAction, createAgentAndKeyAction, deleteApiKeyAction, getAgentSessionsAction, closeSessionAction, reopenSessionAction, updateAgentAction } from "./actions";
+import { getApiKeysAction, getOwnDesignPermissionsAction, createAgentAndKeyAction, deleteApiKeyAction, getAgentSessionsAction, closeSessionAction, reopenSessionAction, updateAgentAction } from "./actions";
 import type { SessionResponse } from "@/services/session.service";
 import { locales, localeNames, type Locale } from "@/i18n/config";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +35,7 @@ import { NotificationPreferencesForm } from "@/components/notification-preferenc
 import { clientLogger } from "@/lib/logger-client";
 import { formatDateTime } from "@/lib/format-date";
 import { ROLE_PRESETS, type PresetKey } from "@/lib/authz/presets";
-import { assignedPermissions, computeEffectivePermissions, presetForRole } from "@/lib/authz/permissions";
+import { assignedPermissions, computeEffectivePermissions, limitDesignPermissions, presetForRole } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 
 interface ApiKey {
@@ -63,10 +63,11 @@ function agentLabel(key: ApiKey): string {
 function deriveEditPreset(
   roles: string[],
   effectivePermissions: string[],
+  ownDesign: Permission[],
 ): EditPreset {
   const preset = roles.length === 1 ? presetForRole(roles[0]) : undefined;
   if (!preset) return "custom";
-  const expected = computeEffectivePermissions([], ROLE_PRESETS[preset]);
+  const expected = limitDesignPermissions(computeEffectivePermissions([], ROLE_PRESETS[preset]), ownDesign);
   const matches =
     expected.size === effectivePermissions.length &&
     effectivePermissions.every(p => expected.has(p as Permission));
@@ -77,6 +78,8 @@ export default function SettingsPage() {
   const t = useTranslations();
   const { locale, setLocale } = useLocale();
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  // What the signed-in user may do with designs, which limits every agent they own.
+  const [ownDesign, setOwnDesign] = useState<Permission[]>(["design:read"]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -103,7 +106,8 @@ export default function SettingsPage() {
 
   const fetchApiKeys = async () => {
     try {
-      const result = await getApiKeysAction();
+      const [result, design] = await Promise.all([getApiKeysAction(), getOwnDesignPermissionsAction()]);
+      setOwnDesign(design);
       if (result.success && result.data) {
         setApiKeys(result.data);
       }
@@ -181,7 +185,7 @@ export default function SettingsPage() {
 
   // Edit modal helpers
   const openEditModal = (key: ApiKey) => {
-    const preset = deriveEditPreset(key.roles, key.effectivePermissions);
+    const preset = deriveEditPreset(key.roles, key.effectivePermissions, ownDesign);
     const effective = key.effectivePermissions as Permission[];
     const pickerPermissions: Permission[] =
       preset === "custom" ? effective : [];
@@ -230,7 +234,7 @@ export default function SettingsPage() {
 
       if (result.success) {
         const nextEffective = Array.from(
-          computeEffectivePermissions(saveRoles, savePermissions),
+          limitDesignPermissions(computeEffectivePermissions(saveRoles, savePermissions), ownDesign),
         );
         setApiKeys((prev) =>
           prev.map((k) =>
@@ -562,6 +566,7 @@ export default function SettingsPage() {
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-card shadow-xl">
             <AgentCreateForm
               createAgentAndKey={createAgentAndKeyAction}
+              ownerDesignPermissions={ownDesign}
               onAgentCreated={() => {
                 fetchApiKeys();
               }}
@@ -599,6 +604,7 @@ export default function SettingsPage() {
                   onNameChange={setEditName}
                   preset={editPreset}
                   permissions={editPermissions}
+                  ownerDesignPermissions={ownDesign}
                   onPermissionsChange={handlePickerChange}
                   persona={editPersona}
                   onPersonaChange={setEditPersona}
