@@ -34,7 +34,7 @@ from typing import Any, Callable, Deque, Dict, List, Mapping, Optional
 
 from . import config as chorus_config
 from .mcp_client import ChorusMcpClient
-from .prompts import HEADLESS_PREAMBLE
+from .prompts import HEADLESS_PREAMBLE, one_line
 from .rest import ChorusRest
 from .router import EventRouter, LineageResolver, WakeRequest, entity_for_chat_id, spawn
 from .sse import Registration, SseClient
@@ -191,7 +191,7 @@ class ChorusAdapterCore:
             self._set_fatal_error("chorus_no_owner", "Chorus agent has no owner", retryable=False)
             return False
         self.owner_uuid = owner["uuid"]
-        self.owner_name = owner.get("name") if isinstance(owner.get("name"), str) else None
+        self.owner_name = one_line(owner["name"]) if isinstance(owner.get("name"), str) else None
         self.agent_uuid = agent.get("uuid") if isinstance(agent.get("uuid"), str) else None
         self._seed_allowlist()
         _ADAPTERS.add(self)
@@ -336,7 +336,7 @@ class ChorusAdapterCore:
         h = self._h
         title = wake.notification.get("entityTitle") if isinstance(wake.notification, Mapping) else None
         source = self.build_source(
-            chat_id=wake.chat_id, chat_name=title if isinstance(title, str) and title else wake.chat_id,
+            chat_id=wake.chat_id, chat_name=one_line(title) if isinstance(title, str) and title else wake.chat_id,
             chat_type="dm", user_id=self.owner_uuid, user_name=self.owner_name or self.owner_uuid,
             message_id=message_id or None)
         # No ``metadata``: Hermes >= 0.22.1 native admission (gateway/session_envelope.py) refuses any

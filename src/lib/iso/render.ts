@@ -2,11 +2,11 @@
 
 import { drawContactShadow, floorAssetId, propArtId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
 import { FLAT_KINDS, propDrawable, type IsoLayout } from "@/lib/iso/layout";
-import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
+import { AGENT_HEIGHT_M, PX_PER_M_HEIGHT, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { getAgentColor } from "@/lib/agent-color";
-import { CLIP_HEAD_M, clipFor } from "@/lib/iso/characters";
+import { CLIP_HEAD_M, clipFor, seatedHipRow } from "@/lib/iso/characters";
 import { hashKey } from "@/lib/pixel-scene-layout";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 
@@ -79,6 +79,30 @@ function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, s
   const r = spriteDrawRect(sprite, 0, 0, scale);
   const src = sprite.src ?? { x: 0, y: 0 };
   ctx.drawImage(sprite.image, src.x, src.y, sprite.w, sprite.h, r.x, r.y, r.w, r.h);
+  ctx.restore();
+}
+
+/**
+ * Draw a seated character lowered `sit` metres onto its seat, feet where they are: the frame above the hip line moves
+ * down whole, the legs between the hip line and the floor are drawn shorter, and what lies below the anchor stays.
+ */
+function drawSeated(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, sy: number, scale: number, sit: number): void {
+  ctx.save();
+  ctx.translate(sx, sy);
+  if (sprite.flip) ctx.scale(-1, 1);
+  const r = spriteDrawRect(sprite, 0, 0, scale);
+  const src = sprite.src ?? { x: 0, y: 0 };
+  // CSS px per bitmap px, and bitmap px per metre of height.
+  const k = r.h / sprite.h;
+  const perM = PX_PER_M_HEIGHT * sprite.dpr;
+  const hip = seatedHipRow(sprite.anchor.y, perM);
+  const drop = sit * perM * k;
+  const legs = sprite.anchor.y - hip;
+  // Feet first, then the legs, then the body: each part starts a bitmap row early and the next one covers it, so no
+  // seam shows where two parts meet on a fraction of a pixel.
+  ctx.drawImage(sprite.image, src.x, src.y + sprite.anchor.y - 1, sprite.w, sprite.h - sprite.anchor.y + 1, r.x, -k, r.w, (sprite.h - sprite.anchor.y + 1) * k);
+  ctx.drawImage(sprite.image, src.x, src.y + hip - 1, sprite.w, legs + 1, r.x, r.y + (hip - 1) * k + drop, r.w, (legs + 1) * k - drop);
+  ctx.drawImage(sprite.image, src.x, src.y, sprite.w, hip, r.x, r.y + drop, r.w, hip * k);
   ctx.restore();
 }
 
@@ -302,14 +326,28 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   const scale = sceneScale(view);
   const spriteDpr = sceneSpriteDpr(view, dpr);
   const heads = new Map<string, number>();
+  // Furniture drawn over something else: a seat over its occupant, a desk over the chair and the agent pulled up to it.
+  // It casts its shadow before what it covers is drawn, or the shadow would lie across the occupant's legs.
+  const props = new Map<string, StaticItem>();
+  for (const item of order) if (item.kind !== "agent") props.set(item.id, item);
+  const shadowed = new Set<string>();
+  // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
+  const shadow = (item: StaticItem) => {
+    if (item.kind !== "prop" || item.mounted || !item.w || !item.d || shadowed.has(item.id)) return;
+    const at = gridToScreen(item.gx, item.gy, 0, view.camera);
+    drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
+    // Once only: not again when its own turn comes, over what it covers.
+    shadowed.add(item.id);
+  };
   for (const item of order) {
+    const cover = item.under === undefined ? undefined : props.get(item.under);
+    if (cover) shadow(cover);
     if (item.kind === "agent") {
       heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
       continue;
     }
+    shadow(item);
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
-    // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
-    if (item.kind === "prop" && !item.mounted && item.w && item.d) drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
     drawSprite(ctx, assets.props.get(item.assetId, item.facing, spriteDpr), at.sx, at.sy, scale);
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
@@ -332,12 +370,14 @@ function drawAgent(
   now: number | undefined,
 ): number {
   const { pose } = agent;
-  const clip = clipFor(agent.activity, pose.walking);
+  // A place can name its own clip (a watcher at a whiteboard stands); otherwise the activity picks it.
+  const clip = (!pose.walking && pose.clip) || clipFor(agent.activity, pose.walking);
   const timeMs = now === undefined ? 0 : now + (hashKey(agent.id) % CLIP_PHASE_MS);
   const sprite = actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name), clip, timeMs });
   const atlas = sprite.source === "character";
   // The atlas walk cycle carries its own bob; the placeholder block hops instead.
   const bob = !atlas && pose.walking && pose.step === 1 ? 0.04 : 0;
+  // The shadow and the ring lie on the floor under the agent, also when the body is sunk into a seat.
   const foot = gridToScreen(pose.gx, pose.gy, 0, view.camera);
   drawContactShadow(ctx, 0.5, 0.5, view.camera, foot.sx, foot.sy);
   if (selected) {
@@ -350,7 +390,10 @@ function drawAgent(
     ctx.stroke();
     ctx.restore();
   }
-  const at = gridToScreen(pose.gx, pose.gy, bob, view.camera);
-  drawSprite(ctx, sprite, at.sx, at.sy, scale);
-  return atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M;
+  const at = gridToScreen(pose.gx, pose.gy, pose.gz + bob, view.camera);
+  // Lowered onto its seat: only the atlas has a seated body; the placeholder block is drawn as it is.
+  const sit = atlas && !pose.walking ? (pose.sit ?? 0) : 0;
+  if (sit) drawSeated(ctx, sprite, at.sx, at.sy, scale, sit);
+  else drawSprite(ctx, sprite, at.sx, at.sy, scale);
+  return (atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M) + pose.gz - sit;
 }

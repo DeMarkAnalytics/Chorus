@@ -15,7 +15,7 @@ const WIDEST_TAG: Sprite = { image: {} as CanvasImageSource, w: 130, h: 20, anch
 const actors: AssetProvider = { get: () => WIDEST_TAG };
 
 const overlaps = (a: ScreenRect, b: ScreenRect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-const pose = (key: string, gx: number, gy: number) => ({ key, gx, gy, facing: "s" as Facing8, walking: false, step: 0 as const });
+const pose = (key: string, gx: number, gy: number) => ({ key, gx, gy, gz: 0, facing: "s" as Facing8, walking: false, step: 0 as const });
 
 describe("iso/render zone labels", () => {
   it("labels all five zones, the waiting zone included: the wall zones on their walls, the centre zones along their back edge", () => {

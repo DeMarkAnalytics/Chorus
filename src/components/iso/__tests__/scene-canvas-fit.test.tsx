@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneCanvas } from "@/components/iso/scene-canvas";
-import { buildLayout, tileCentre } from "@/lib/iso/layout";
+import { buildLayout } from "@/lib/iso/layout";
+import { settledAt } from "@/lib/iso/__tests__/settled";
 import { gridToScreen } from "@/lib/iso/projection";
 import { AGENT_HEIGHT_M, fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -85,8 +86,7 @@ const fit = (maxHeight?: number) => fitScene(layout.bounds, box.width, layout.fl
 
 // Where agent `home` stands on screen under `view`, and a click there (the canvas's own top-left is at 30, 10).
 function feet(home: number, view: ReturnType<typeof fit>) {
-  const slot = layout.zones.workstation.slots[home];
-  const c = tileCentre(slot.tx, slot.ty);
+  const c = settledAt(layout, "workstation", home);
   return gridToScreen(c.gx, c.gy, 0, view.camera);
 }
 function clickAt(sx: number, sy: number, view: ReturnType<typeof fit>) {
@@ -184,9 +184,8 @@ describe("SceneCanvas height fit", () => {
     // One agent, so its tag sits in place above its head and never steps aside for another.
     const one = buildLayout(1);
     const head = (view: ReturnType<typeof fit>) => {
-      const slot = one.zones.workstation.slots[0];
-      const c = tileCentre(slot.tx, slot.ty);
-      return gridToScreen(c.gx, c.gy, AGENT_HEIGHT_M, view.camera);
+      const c = settledAt(one, "workstation", 0);
+      return gridToScreen(c.gx, c.gy, AGENT_HEIGHT_M + c.gz, view.camera);
     };
     box.height = 2000;
     render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} fill onAgentsSelect={onAgentsSelect} />);

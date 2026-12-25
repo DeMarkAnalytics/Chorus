@@ -11,6 +11,10 @@ export interface Drawable {
   // Footprint extent along gx and gy, centred on the base centre. Absent means a point.
   w?: number;
   d?: number;
+  // Id of a drawable that is drawn over this one whatever their footprints say: the seat of an agent that sits with
+  // its back to the viewer. Only this pair is affected; each still takes its order against everything else from its
+  // footprint.
+  under?: string;
 }
 
 interface Box {
@@ -22,6 +26,7 @@ interface Box {
   depth: number;
   area: number;
   id: string;
+  under?: string;
 }
 
 /** Half the footprint along gx and gy; a drawable without one is a point. */
@@ -40,6 +45,7 @@ function toBox(d: Drawable): Box {
     depth: d.gx + d.gy,
     area: 4 * hw * hd,
     id: d.id,
+    under: d.under,
   };
 }
 
@@ -48,6 +54,9 @@ const byKey = (a: Box, b: Box) => a.depth - b.depth || a.z - b.z || (a.id < b.id
 
 /** -1 when `a` must be drawn before `b`, 1 when after, 0 when footprints give no verdict (the key decides). */
 function drawOrder(a: Box, b: Box): -1 | 0 | 1 {
+  // An occupant and the seat that hides it: stated, because the footprint rule below would put the occupant in front.
+  if (a.under !== undefined && a.under === b.id) return -1;
+  if (b.under !== undefined && b.under === a.id) return 1;
   const xBefore = a.maxX <= b.minX;
   const xAfter = b.maxX <= a.minX;
   const yBefore = a.maxY <= b.minY;
@@ -58,7 +67,8 @@ function drawOrder(a: Box, b: Box): -1 | 0 | 1 {
     return first === last ? 0 : first ? -1 : 1;
   }
   // Footprints overlap: the lower one is behind; at one height the smaller footprint (an occupant, so it must be
-  // smaller than its seat) is in front.
+  // smaller than its seat) is in front. An occupant sunk into its seat keeps `gz` unset, or it would count as lower
+  // and be drawn behind the seat in every direction.
   if (a.z !== b.z) return a.z < b.z ? -1 : 1;
   return a.area === b.area ? 0 : a.area > b.area ? -1 : 1;
 }
