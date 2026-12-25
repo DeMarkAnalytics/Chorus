@@ -512,7 +512,10 @@ describe("createTask", () => {
 
 describe("claimTask", () => {
   beforeEach(() => {
-    mockPrisma.task.findFirst.mockResolvedValue({ projectUuid: PROJECT_UUID });
+    // The claim reads the task from the row it locks.
+    mockPrisma.$queryRaw.mockResolvedValue([
+      { companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, status: "open", assigneeType: null, assigneeUuid: null },
+    ]);
     mockProjectAccess.canActorAccessProject.mockResolvedValue(true);
   });
 
@@ -531,16 +534,21 @@ describe("claimTask", () => {
       assignedByUuid: "user-123",
     });
 
-    expect(mockPrisma.task.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { uuid: TASK_UUID, companyUuid: COMPANY_UUID } }),
-    );
+    // One transaction: the task row is locked in the company, and every read after it uses the same client.
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    const [sql, ...values] = mockPrisma.$queryRaw.mock.calls[0];
+    expect(sql.join("?")).toMatch(/FROM "Task"\s+WHERE "uuid" = \? AND "companyUuid" = \? FOR UPDATE/);
+    expect(values).toEqual([TASK_UUID, COMPANY_UUID]);
+    expect(mockPrisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.task.update.mock.invocationCallOrder[0]);
     expect(mockProjectAccess.canActorAccessProject).toHaveBeenCalledWith(
       COMPANY_UUID,
       { type: "agent", uuid: "a1" },
       PROJECT_UUID,
       "editor",
-      mockPrisma,
+      expect.anything(),
     );
+    const client = mockProjectAccess.canActorAccessProject.mock.calls[0][4] as typeof mockPrisma;
+    expect(client.task).toBe(mockPrisma.task);
   });
 
   it("rejects with AssigneeAccessError when the assignee lacks project access", async () => {
@@ -561,7 +569,7 @@ describe("claimTask", () => {
   });
 
   it("throws AlreadyClaimedError when the task is not in the company", async () => {
-    mockPrisma.task.findFirst.mockResolvedValue(null);
+    mockPrisma.$queryRaw.mockResolvedValue([]);
 
     await expect(
       claimTask({

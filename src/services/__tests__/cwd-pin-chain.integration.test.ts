@@ -306,7 +306,12 @@ function buildPrismaFake(store: Store) {
     return store.data[model].filter((r) => matchWhere(store, model, r, (args.where as Row) ?? {})).length;
   }
 
-  return {
+  const fake = {
+    // claimTask runs in a transaction and first reads the task from the row it locks:
+    // SELECT ... FROM "Task" WHERE "uuid" = $1 AND "companyUuid" = $2 FOR UPDATE.
+    $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(fake)),
+    $queryRaw: vi.fn(async (_sql: TemplateStringsArray, taskUuid: string, companyUuid: string) =>
+      store.data.task.filter((t) => t.uuid === taskUuid && t.companyUuid === companyUuid).map((t) => ({ ...t }))),
     // --- Task: the WRITE side (claimTask) AND the READ side (wake's findFirst) ---
     task: {
       // claimTask issues prisma.task.update({ where: { uuid, status: { in } }, data, include }).
@@ -515,6 +520,7 @@ function buildPrismaFake(store: Store) {
       }),
     },
   };
+  return fake;
 }
 
 // ===== Module mocks =====

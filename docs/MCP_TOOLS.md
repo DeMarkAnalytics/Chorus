@@ -834,7 +834,9 @@ Task or Document. It waits in that person's Pending list. The answer wakes the a
 When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
 it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply to
 the request's notice on a messaging service reaches it, and only it can withdraw the request. A release with a
-reason (`chorus_admin_release_task`) withdraws them.
+reason (`chorus_admin_release_task`) withdraws them. The same holds for a task that is assigned and not
+started: an assignment to a different agent (`chorus_pm_assign_task`, or `chorus_claim_task` by another
+agent) moves the previous owner's open requests, and `chorus_release_task` withdraws them.
 
 **Which tool to ask a person with:**
 - One decision with fixed answers: raise an approval request (`chorus_request_approval`).
@@ -1936,7 +1938,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 ### chorus_pm_assign_task
 
-**Description**: Assign a task to an agent that has `task:write` permission (task must be in open or assigned status). Optionally pin the task to a specific **AgentInstance** by passing its `instanceUuid` — the durable `(agent, host, cwd)` identity surfaced by the presence/daemon tools.
+**Description**: Assign a task to an agent that has `task:write` permission (task must be in open or assigned status). When the task was assigned to someone else, the open question rounds that owner opened and the open approval requests it raised on the task move to the new agent, as in `chorus_pm_handoff_task`; rounds and requests of anyone else stay as they are, and assigning the task again to the agent that has it changes none. Optionally pin the task to a specific **AgentInstance** by passing its `instanceUuid` — the durable `(agent, host, cwd)` identity surfaced by the presence/daemon tools.
 
 **Required Permission**: `proposal:write`
 
@@ -2156,7 +2158,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_claim_task
 
-**Description**: Claim a Task (open → assigned)
+**Description**: Claim a Task (open → assigned). A task that is assigned to someone else can be claimed too: the open question rounds that owner opened and the open approval requests it raised on the task then move to you, as in `chorus_pm_assign_task`.
 
 **Required Permission**: `task:write`
 
@@ -2169,7 +2171,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_release_task
 
-**Description**: Release a claimed Task (assigned → open)
+**Description**: Release a claimed Task (assigned → open). The open question rounds the owner opened and the open approval requests it raised on the task are withdrawn, as in `chorus_admin_release_task`; rounds and requests of anyone else stay as they are.
 
 **Required Permission**: `task:write`
 
