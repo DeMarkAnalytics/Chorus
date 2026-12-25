@@ -412,11 +412,14 @@ describe("integrations settings page", () => {
     expect(authFetch.mock.calls.some(([url]) => url === URL)).toBe(false);
   });
 
-  it("explains the owner env var when the integration is not bound to this workspace", async () => {
+  it("explains the owner env var when the integration is not bound to this workspace, and does not poll it", async () => {
+    const intervals = vi.spyOn(globalThis, "setInterval");
     setup(slackView(), { [URL]: () => fail(403, "FORBIDDEN", "notAvailable") });
     mount();
     expect(await screen.findByRole("alert")).toHaveTextContent("EXTERNAL_COMMS_SLACK_COMPANY_UUID");
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(intervals.mock.calls.filter(([, delay]) => delay === 10_000)).toEqual([]);
+    intervals.mockRestore();
   });
 
   it("offers a retry when loading fails", async () => {
@@ -438,6 +441,14 @@ describe("integrations settings page", () => {
     mount();
     await screen.findByRole("form", { name: "Slack settings" });
     expect(screen.getAllByRole("listitem").map(card => card.querySelector("p")!.textContent)).toEqual(["Slack", "Microsoft Teams", "Email (SMTP)"]);
+  });
+
+  it("replaces a card for a service that is not available with its registered provider", async () => {
+    setup(slackView(), { "/api/external-comms/config/teams": () => ok({ ...slackView({ connection: "disabled" }), provider: "teams" }) });
+    const withTeams = { ...en, integrations: { ...en.integrations, teams: { ...en.integrations.slack, ...en.integrations.teams } } };
+    render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withTeams}><IntegrationsSettings providers={[{ id: "teams", displayName: "Teams" }]} /></NextIntlClientProvider>);
+    await screen.findByRole("form", { name: "Teams settings" });
+    expect(screen.getAllByRole("listitem").map(card => card.querySelector("p")!.textContent)).toEqual(["Teams", "Email (SMTP)"]);
   });
 
   it("shows the settings of the provider that is chosen", async () => {

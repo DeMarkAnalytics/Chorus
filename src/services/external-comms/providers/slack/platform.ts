@@ -11,10 +11,12 @@ export function slackTime(ts: string): Date {
 
 export const isSlackDm = (channel: string) => channel.startsWith("D");
 
+export const SLACK_MEMBER_ID = /^[UW][A-Z0-9]+$/;
+
 const ID_FORMATS: Record<ExternalIdKind, [RegExp, string]> = {
   conversation: [/^[CGD][A-Z0-9]+$/, "a Slack conversation ID such as C0123ABCD"],
   message: [/^\d{1,13}\.\d{6}$/, "a Slack message timestamp such as 1765850000.000001"],
-  user: [/^[UW][A-Z0-9]+$/, "a Slack member ID such as U0123ABCD"],
+  user: [SLACK_MEMBER_ID, "a Slack member ID such as U0123ABCD"],
 };
 
 function idProblem(kind: ExternalIdKind, id: string): string | undefined {
@@ -33,15 +35,18 @@ const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;
 /** Convert Markdown to Slack mrkdwn: Chorus mentions become names, and code keeps its own Markdown. */
 export function slackText(content: string, { mentions = false } = {}): string {
   const text = escape(content.replace(/@\[([^\]\r\n]*)\]\((?:agent|user):[^)]+\)/g, "@$1"));
-  return text.split(/(```[\s\S]*?```|`[^`\n]+`)/).map((part, index) => index % 2 ? part : (mentions
-    ? part.replace(/@\[[^\]\r\n]*\]\(external:([^)\r\n]*)\)/g, (_, id: string) => userMention(id)) : part)
-    // Bold inside a heading would nest, because Slack shows both as single asterisks.
-    .replace(/^#{1,6}[ \t]+(\S.*)$/gm, (_, heading: string) => {
-      const title = heading.replace(/\*\*/g, "").trimEnd();
-      return "*" + title + "*" + (heading.endsWith(" ") ? " " : "");
-    })
-    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "*$1*")
-    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)|]+)\)/g, "<$2|$1>")).join("");
+  return text.split(/(```[\s\S]*?```|`[^`\n]+`)/).map((part, index) => {
+    if (index % 2) return part; // code
+    const prose = mentions ? part.replace(/@\[[^\]\r\n]*\]\(external:([^)\r\n]*)\)/g, (_, id: string) => userMention(id)) : part;
+    return prose
+      // Bold inside a heading would nest, because Slack shows both as single asterisks.
+      .replace(/^#{1,6}[ \t]+(\S.*)$/gm, (_, heading: string) => {
+        const title = heading.replace(/\*\*/g, "").trimEnd();
+        return "*" + title + "*" + (heading.endsWith(" ") ? " " : "");
+      })
+      .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "*$1*")
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)|]+)\)/g, "<$2|$1>");
+  }).join("");
 }
 
 const AGENT_EMOJI = [

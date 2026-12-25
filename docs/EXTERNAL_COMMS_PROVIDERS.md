@@ -41,8 +41,8 @@ SDK only in the provider's own folder.
 4. **Add the texts** to all four files in `messages/`, under `integrations.<id>`: `description`, `connected` (the badge of a
    live connection), `unavailable`, and the label and help of each field and section. Each error code from
    `defineProblems("<id>.", …)` needs a text under `integrations.serverErrors.<id>`.
-5. **Add an icon** to `src/components/integrations/provider-icon.ts`. Without one, a general icon is shown. If the service has
-   a "Not available" card in `integrations-settings.tsx`, remove that card.
+5. **Add an icon** to `src/components/integrations/provider-icon.ts`. Without one, a general icon is shown. Use
+   the ID `teams` or `email` for those services, so that the provider replaces their "Not available" card.
 6. **Document it**: its variables in `.env.example`, and its ID formats and permissions in `MCP_TOOLS.md`.
 7. **Test it** against the contracts below. `__tests__/provider-fallbacks.database.test.ts` shows how a provider without the
    optional features behaves.

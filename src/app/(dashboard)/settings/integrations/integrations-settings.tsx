@@ -69,7 +69,10 @@ function ProviderCard({ icon: Icon, name, description, selected = false, childre
   );
 }
 
-function MissingProviderCard({ id, icon }: { id: "teams" | "email"; icon: LucideIcon }) {
+/** Shown as not available until a provider with the same ID is registered. */
+const PLANNED_PROVIDERS = [{ id: "teams", icon: MessagesSquare }, { id: "email", icon: Mail }] as const;
+
+function MissingProviderCard({ id, icon }: (typeof PLANNED_PROVIDERS)[number]) {
   const t = useTranslations("integrations");
   return (
     <ProviderCard icon={icon} name={t(`${id}.name`)} description={t("noSchema")}>
@@ -103,18 +106,19 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
   }, []);
 
   // A provider connects after a save returns, so its badge follows the live state. Only `connection` is replaced: edits stay.
-  const ready = load.state === "ready";
+  // A provider without a view has no badge to update.
+  const liveIds = load.state === "ready" ? providers.map(({ id }) => id).filter(id => load.views[id]).join() : "";
   useEffect(() => {
-    if (!ready) return;
+    if (!liveIds) return;
     const timer = setInterval(async () => {
       if (document.hidden) return;
-      await Promise.all(providers.map(async ({ id }) => {
+      await Promise.all(liveIds.split(",").map(async id => {
         const live = await loadView(id).catch(() => undefined); // keep the last known state
         if (live) updateView(id, view => ({ ...view, connection: live.connection }));
       }));
     }, CONNECTION_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [ready, providers, updateView]);
+  }, [liveIds, updateView]);
 
   if (access === "denied" || load.state === "denied") return (
     <div className="space-y-4 p-4 md:p-8">
@@ -155,8 +159,8 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
                 </ProviderCard>
               );
             })}
-            <MissingProviderCard id="teams" icon={MessagesSquare} />
-            <MissingProviderCard id="email" icon={Mail} />
+            {PLANNED_PROVIDERS.filter(planned => !providers.some(({ id }) => id === planned.id))
+              .map(planned => <MissingProviderCard key={planned.id} {...planned} />)}
           </ul>
           {selected && <div id="integration-config" className="scroll-mt-4">
             {view ? <ProviderConfigForm key={selected.id} name={selected.displayName} view={view} onSaved={saved => updateView(selected.id, () => saved)} /> : (
