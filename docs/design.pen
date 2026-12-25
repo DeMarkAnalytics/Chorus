@@ -169474,6 +169474,329 @@
         },
         {
           "type": "frame",
+          "id": "apdL232",
+          "name": "Row — own earlier answer, outside image",
+          "gap": 40,
+          "width": "fill_container",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "frame",
+              "id": "apdL185",
+              "name": "State — 4b. The person answered it earlier, for example in another tab.",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 512,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "apdL186",
+                  "name": "State caption",
+                  "content": "4b. The person answered it earlier, for example in another tab.",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 512,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "apdL187",
+                  "name": "DialogContent (sm:max-w-lg)",
+                  "layout": "vertical",
+                  "width": 512,
+                  "gap": 16,
+                  "padding": 24,
+                  "cornerRadius": 8,
+                  "fill": "#FAF8F4",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "color": "#0000001F",
+                    "offset": {
+                      "x": 0,
+                      "y": 10
+                    },
+                    "blur": 24
+                  },
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "apdL188",
+                      "name": "DialogHeader",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "start",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "apdL189",
+                          "name": "Title and question",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "apdL190",
+                              "name": "DialogTitle",
+                              "content": "This request is already closed",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 18,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "apdL191",
+                              "name": "DialogDescription — the question",
+                              "content": "Merge the screens pull request now, or wait for the Slack change?",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "apdL192",
+                          "name": "icon-x",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "x",
+                          "library": "lucide",
+                          "fill": "$chorus-muted-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "apdL193",
+                      "name": "Result (role=status, rounded-lg border bg-secondary/60 p-3 — not an error)",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 12,
+                      "cornerRadius": 8,
+                      "fill": "#F5F2EC99",
+                      "stroke": "#E5E0D8",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "apdL194",
+                          "name": "What happened",
+                          "gap": 6,
+                          "alignItems": "start",
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "apdL195",
+                              "name": "icon-info",
+                              "width": 16,
+                              "height": 16,
+                              "icon": "info",
+                              "library": "lucide",
+                              "fill": "$chorus-muted-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "apdL196",
+                              "name": "Message (role=status)",
+                              "content": "You already answered this request. Only that first answer counts; this one was not saved.",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.43
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "apdL197",
+                          "name": "ApprovalRequestOutcome — answered",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "apdL198",
+                              "name": "Answer line",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "apdL199",
+                                  "name": "icon-circle-check",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "circle-check",
+                                  "library": "lucide",
+                                  "fill": "#2E7D32"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "apdL200",
+                                  "name": "Chosen answer",
+                                  "content": "Wait for Slack",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 14,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "apdL201",
+                                  "name": "Who answered and when",
+                                  "content": "· Olive Owner · 2026-12-24 17:40",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "apdL202",
+                              "name": "Note (rounded-md border bg-background px-3 py-2 text-xs)",
+                              "width": "fill_container",
+                              "padding": [
+                                8,
+                                12
+                              ],
+                              "cornerRadius": 6,
+                              "fill": "#FAF8F4",
+                              "stroke": "#E5E0D8",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "apdL203",
+                                  "name": "Note text (label in text-foreground font-medium)",
+                                  "content": "Note: The Slack change is one day away.",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.45
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "apdL204",
+                      "name": "DialogFooter",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "apdL205",
+                          "name": "Button primary — Close",
+                          "height": 36,
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            16
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "$chorus-primary",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "apdL206",
+                              "name": "Close",
+                              "content": "Close",
+                              "fill": "$chorus-primary-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "apdL207",
+              "name": "State — outside image in the background",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 512,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "apdL208",
+                  "name": "State caption",
+                  "content": "Background text: an outside image is not loaded. It is a link with its host, like every link that leaves Chorus.",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 512,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "apdL229",
+                  "name": "Outside image as a link",
+                  "gap": 4,
+                  "alignItems": "start",
+                  "width": "fill_container",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "apdL231",
+                      "name": "Link label",
+                      "content": "(img.example) Image not loaded: Build status",
+                      "fill": "$chorus-primary",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "lineHeight": 1.45
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
           "id": "apdL183",
           "name": "Row — errors",
           "gap": 40,
@@ -171789,6 +172112,329 @@
                           ]
                         }
                       ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "apdD232",
+          "name": "Row — own earlier answer, outside image",
+          "gap": 40,
+          "width": "fill_container",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "frame",
+              "id": "apdD185",
+              "name": "State — 4b. The person answered it earlier, for example in another tab.",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 512,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "apdD186",
+                  "name": "State caption",
+                  "content": "4b. The person answered it earlier, for example in another tab.",
+                  "fill": "#B7ADA3",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 512,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "apdD187",
+                  "name": "DialogContent (sm:max-w-lg)",
+                  "layout": "vertical",
+                  "width": 512,
+                  "gap": 16,
+                  "padding": 24,
+                  "cornerRadius": 8,
+                  "fill": "#211E1C",
+                  "stroke": "#443D37",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "color": "#0000001F",
+                    "offset": {
+                      "x": 0,
+                      "y": 10
+                    },
+                    "blur": 24
+                  },
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "apdD188",
+                      "name": "DialogHeader",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "start",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "apdD189",
+                          "name": "Title and question",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "apdD190",
+                              "name": "DialogTitle",
+                              "content": "This request is already closed",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 18,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "apdD191",
+                              "name": "DialogDescription — the question",
+                              "content": "Merge the screens pull request now, or wait for the Slack change?",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "apdD192",
+                          "name": "icon-x",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "x",
+                          "library": "lucide",
+                          "fill": "$chorus-muted-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "apdD193",
+                      "name": "Result (role=status, rounded-lg border bg-secondary/60 p-3 — not an error)",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 12,
+                      "cornerRadius": 8,
+                      "fill": "#332E2999",
+                      "stroke": "#443D37",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "apdD194",
+                          "name": "What happened",
+                          "gap": 6,
+                          "alignItems": "start",
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "apdD195",
+                              "name": "icon-info",
+                              "width": 16,
+                              "height": 16,
+                              "icon": "info",
+                              "library": "lucide",
+                              "fill": "$chorus-muted-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "apdD196",
+                              "name": "Message (role=status)",
+                              "content": "You already answered this request. Only that first answer counts; this one was not saved.",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.43
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "apdD197",
+                          "name": "ApprovalRequestOutcome — answered",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "apdD198",
+                              "name": "Answer line",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "apdD199",
+                                  "name": "icon-circle-check",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "circle-check",
+                                  "library": "lucide",
+                                  "fill": "#6FD19A"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "apdD200",
+                                  "name": "Chosen answer",
+                                  "content": "Wait for Slack",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 14,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "apdD201",
+                                  "name": "Who answered and when",
+                                  "content": "· Olive Owner · 2026-12-24 17:40",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "apdD202",
+                              "name": "Note (rounded-md border bg-background px-3 py-2 text-xs)",
+                              "width": "fill_container",
+                              "padding": [
+                                8,
+                                12
+                              ],
+                              "cornerRadius": 6,
+                              "fill": "#211E1C",
+                              "stroke": "#443D37",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "apdD203",
+                                  "name": "Note text (label in text-foreground font-medium)",
+                                  "content": "Note: The Slack change is one day away.",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.45
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "apdD204",
+                      "name": "DialogFooter",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "apdD205",
+                          "name": "Button primary — Close",
+                          "height": 36,
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            16
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "$chorus-primary",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "apdD206",
+                              "name": "Close",
+                              "content": "Close",
+                              "fill": "$chorus-primary-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "apdD207",
+              "name": "State — outside image in the background",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 512,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "apdD208",
+                  "name": "State caption",
+                  "content": "Background text: an outside image is not loaded. It is a link with its host, like every link that leaves Chorus.",
+                  "fill": "#B7ADA3",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 512,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "apdD229",
+                  "name": "Outside image as a link",
+                  "gap": 4,
+                  "alignItems": "start",
+                  "width": "fill_container",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "apdD231",
+                      "name": "Link label",
+                      "content": "(img.example) Image not loaded: Build status",
+                      "fill": "$chorus-primary",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "lineHeight": 1.45
                     }
                   ]
                 }
