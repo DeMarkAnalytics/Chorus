@@ -38,6 +38,8 @@ vi.mock("../worker", () => ({ InboundWorker: class { setConnected() {} async tic
 
 const field = (key: string, type: "bool" | "string", value?: unknown) => ({ key, type, labelKey: "", helpKey: "", default: value });
 
+const unused = async (): Promise<never> => { throw new Error("Not used by these tests"); };
+
 function stub(id: string, over: Partial<ExternalProviderModule> = {}) {
   const connect = vi.fn(async (lifecycle: ProviderLifecycle) => { lifecycle.connected(); });
   const configure = vi.fn();
@@ -53,7 +55,11 @@ function stub(id: string, over: Partial<ExternalProviderModule> = {}) {
     startProblem: ({ token }) => token ? undefined : "a token is required",
     create: (_values, given) => {
       hooks = given;
-      return { id, connect, configure, disconnect: async () => {}, health: () => ({ connected: true }), onInbound: () => () => {} } as unknown as ExternalChannelProvider;
+      const provider: ExternalChannelProvider = {
+        id, connect, configure, disconnect: async () => {}, health: () => ({ connected: true }), onInbound: () => () => {},
+        send: unused, read: unused, readInbound: unused, openDirectMessage: unused, permalink: unused, subscribe: unused,
+      };
+      return provider;
     },
     ...over,
   };
