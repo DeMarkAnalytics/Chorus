@@ -1,6 +1,6 @@
 # Pixel View: waiting agents sit and wander
 
-Evidence for Chorus task `535f8b70`, taken from a local production build of `11c5a396` (the code of the PR). Not for merge.
+Evidence for Chorus task `535f8b70`. The pictures and the recording are from a local production build of `11c5a396`; the later commits of the PR change nothing that they show. Not for merge.
 
 ## What to look at
 
@@ -13,6 +13,7 @@ Evidence for Chorus task `535f8b70`, taken from a local production build of `11c
 | `scene-full-light.png`, `scene-full-dark.png` | The same at full size. |
 | `clip-sit-wait.gif` | The new seated clip, 3 frames, in the five views that are drawn. |
 | `clip-idle-wait-*.gif`, `clip-type-*.gif`, `clip-read-*.gif` | The three clips that gave up one frame each, before (left) and after (right). |
+| `fps-wander.json` | Frame rates with wandering agents, from a build of `746756e3` (software rendering). The table is in `docs/pixel-view-budget.md`. |
 
 ## What the scene pictures show
 
