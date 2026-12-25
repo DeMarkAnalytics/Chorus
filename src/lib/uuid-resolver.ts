@@ -2,7 +2,7 @@
 // UUID Resolver - Simplified (UUID-Based Architecture)
 // Most conversion functions are no longer needed; only formatting display utilities remain
 
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AuthContext } from "@/types/auth";
 
 export type TargetType = "idea" | "proposal" | "task" | "document";
@@ -134,12 +134,13 @@ export async function getActorName(
 export async function resolveAssigneeAgentUuid(
   companyUuid: string,
   assigneeType: string | null,
-  assigneeUuid: string | null
+  assigneeUuid: string | null,
+  db: Pick<ExtendedTransactionClient, "agentInstance"> = prisma
 ): Promise<string | null> {
   if (!assigneeType || !assigneeUuid) return null;
   if (assigneeType === "agent") return assigneeUuid;
   if (assigneeType === "agent_instance") {
-    const instance = await prisma.agentInstance.findFirst({
+    const instance = await db.agentInstance.findFirst({
       where: { uuid: assigneeUuid, companyUuid },
       select: { agentUuid: true },
     });

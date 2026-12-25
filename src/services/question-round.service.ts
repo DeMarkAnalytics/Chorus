@@ -3,7 +3,7 @@
 // QuestionRound/Question rows. Idea rounds keep their elaboration semantics.
 
 import { didUpdate } from "@/lib/conditional-update";
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { isIdeaTeamProductDelegate } from "./idea-team.service";
@@ -84,13 +84,15 @@ function ideaUuidsOf(proposal: { inputType: string; inputUuids: unknown } | null
   return proposal?.inputType === "idea" ? normalizeUuidArray(proposal.inputUuids) : [];
 }
 
+const targetNotFound = (targetType: QuestionTargetType, targetUuid: string) =>
+  new QuestionRoundError("INVALID_PARAM", `${targetType} '${targetUuid}' not found`);
+
 export async function loadTarget(
   companyUuid: string,
   targetType: QuestionTargetType,
   targetUuid: string
 ): Promise<LoadedTarget> {
-  const notFound = () =>
-    new QuestionRoundError("INVALID_PARAM", `${targetType} '${targetUuid}' not found`);
+  const notFound = () => targetNotFound(targetType, targetUuid);
   switch (targetType) {
     case "idea": {
       const idea = await prisma.idea.findFirst({ where: { uuid: targetUuid, companyUuid } });
@@ -153,10 +155,12 @@ export async function loadTarget(
   }
 }
 
+type AssigneeColumns = { assigneeType: string | null; assigneeUuid: string | null };
+
 // An agent_instance assignee resolves to its owning agent before comparing.
 export async function isAssignedToActor(
   companyUuid: string,
-  target: { assigneeType: string | null; assigneeUuid: string | null },
+  target: AssigneeColumns,
   actorUuid: string
 ): Promise<boolean> {
   if (target.assigneeUuid === actorUuid) return true;
@@ -165,6 +169,25 @@ export async function isAssignedToActor(
     return ownerAgentUuid !== null && ownerAgentUuid === actorUuid;
   }
   return false;
+}
+
+/**
+ * Whether the actor owns the task: it is the assignee, the agent behind an assigned instance, or the person who
+ * owns the assigned agent.
+ */
+async function ownsTask(
+  companyUuid: string,
+  task: AssigneeColumns,
+  actor: QuestionActor,
+  db: ExtendedTransactionClient = prisma
+): Promise<boolean> {
+  if (task.assigneeUuid === actor.uuid) return true;
+  const agentUuid = await resolveAssigneeAgentUuid(companyUuid, task.assigneeType, task.assigneeUuid, db);
+  if (!agentUuid) return false;
+  if (agentUuid === actor.uuid) return true;
+  if (actor.type !== "user") return false;
+  const agent = await db.agent.findFirst({ where: { uuid: agentUuid, companyUuid }, select: { ownerUuid: true } });
+  return agent?.ownerUuid === actor.uuid;
 }
 
 /**
@@ -194,14 +217,8 @@ async function canOpenLoaded(
       if (await isAssignedToActor(companyUuid, loaded, actor.uuid)) return true;
       if (actor.type === "agent" && (await isIdeaTeamProductDelegate(companyUuid, loaded.uuid, actor.uuid))) return true;
       return options.action === "close" && options.actorIsIdeaAdmin === true;
-    case "task": {
-      if (await isAssignedToActor(companyUuid, loaded, actor.uuid)) return true;
-      if (actor.type !== "user") return false;
-      const agentUuid = await resolveAssigneeAgentUuid(companyUuid, loaded.assigneeType, loaded.assigneeUuid);
-      if (!agentUuid) return false;
-      const agent = await prisma.agent.findFirst({ where: { uuid: agentUuid, companyUuid }, select: { ownerUuid: true } });
-      return agent?.ownerUuid === actor.uuid;
-    }
+    case "task":
+      return ownsTask(companyUuid, loaded, actor);
     case "proposal":
     case "document":
       return loaded.creator.uuid === actor.uuid;
@@ -351,6 +368,7 @@ export async function createRound({
   isAppended = false,
   actor,
   addressees,
+  db = prisma,
 }: {
   companyUuid: string;
   targetType: QuestionTargetType;
@@ -360,8 +378,10 @@ export async function createRound({
   isAppended?: boolean;
   actor: QuestionActor;
   addressees?: Addressee[];
+  /** The caller's transaction, when the round must be saved together with something else. */
+  db?: ExtendedTransactionClient;
 }): Promise<RoundRow> {
-  const created = await prisma.questionRound.create({
+  const created = await db.questionRound.create({
     data: {
       companyUuid,
       targetType,
@@ -388,7 +408,28 @@ export async function createRound({
     }
     throw error;
   });
-  return prisma.questionRound.findUniqueOrThrow({ where: { uuid: created.uuid }, include: { questions: true } });
+  return db.questionRound.findUniqueOrThrow({ where: { uuid: created.uuid }, include: { questions: true } });
+}
+
+const notOwner = (targetType: QuestionTargetType) =>
+  new QuestionRoundError("NOT_OWNER", `Only the owner of this ${targetType} can open a question round`);
+
+/**
+ * Saves a round on a task while it holds the task row, after checking the owner again. A hand-off or a release
+ * locks the same row before it reads the owner and the open rounds. One that was saved after the caller's own
+ * check is seen here, so the round is refused and does not stay with the previous owner. One that starts now
+ * waits, and then finds the round. The round changes neither status nor criteria, so, as in `updateTask`, the
+ * task row is the only lock; a transaction with one lock cannot be part of a deadlock.
+ */
+async function createTaskRound(round: Omit<Parameters<typeof createRound>[0], "db" | "targetType">): Promise<RoundRow> {
+  const { companyUuid, targetUuid, actor } = round;
+  return prisma.$transaction(async (tx) => {
+    const [task] = await tx.$queryRaw<AssigneeColumns[]>`SELECT "assigneeType", "assigneeUuid" FROM "Task"
+      WHERE "uuid" = ${targetUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    if (!task) throw targetNotFound("task", targetUuid);
+    if (!(await ownsTask(companyUuid, task, actor, tx))) throw notOwner("task");
+    return createRound({ ...round, targetType: "task", db: tx });
+  });
 }
 
 /** The target's open round for answers that omit roundUuid: a pending round first, else an answered one. */
@@ -650,9 +691,7 @@ export async function openRound({
   }
 
   const target = await loadTarget(companyUuid, targetType, targetUuid);
-  if (!(await canOpenLoaded(companyUuid, target, actor))) {
-    throw new QuestionRoundError("NOT_OWNER", `Only the owner of this ${targetType} can open a question round`);
-  }
+  if (!(await canOpenLoaded(companyUuid, target, actor))) throw notOwner(targetType);
   if (named) await assertAddresseesExist(companyUuid, named);
   const effectiveAddressees = named
     ? dedupeAddressees(named, actor.uuid)
@@ -680,15 +719,9 @@ export async function openRound({
     return formatQuestionRound(await loadRoundOrThrow(companyUuid, started.uuid));
   }
 
-  const round = await createRound({
-    companyUuid,
-    targetType,
-    targetUuid,
-    roundNumber: existing + 1,
-    questions,
-    actor,
-    addressees: effectiveAddressees,
-  });
+  const fields = { companyUuid, targetUuid, roundNumber: existing + 1, questions, actor, addressees: effectiveAddressees };
+  // Only a task changes hands with its rounds, so only a task needs its owner checked again when the round is saved.
+  const round = targetType === "task" ? await createTaskRound(fields) : await createRound({ ...fields, targetType });
   await recordRoundActivity(companyUuid, round, "questions_opened", actor, target.projectUuid, {
     addressees: effectiveAddressees,
   });
