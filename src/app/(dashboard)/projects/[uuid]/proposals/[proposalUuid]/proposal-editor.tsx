@@ -264,10 +264,10 @@ export function ProposalEditor({
     // The drafts that stay show their stored values at once. Those that are gone keep their places until they have faded out.
     setDocs(withGone(shownDocs, storedDocs));
     setTasks(withGone(shownTasks, storedTasks));
+    setDeletingIds(new Set(gone));
     const ending = new Set(gone.filter((uuid) => !fadingIdsRef.current.has(uuid)));
     if (ending.size === 0) return;
     ending.forEach((uuid) => fadingIdsRef.current.add(uuid));
-    setDeletingIds(new Set(gone));
     setTimeout(() => {
       ending.forEach((uuid) => fadingIdsRef.current.delete(uuid));
       const isLeft = (draft: { uuid: string }) => !ending.has(draft.uuid);
