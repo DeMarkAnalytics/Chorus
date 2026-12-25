@@ -132,6 +132,8 @@ describe("sceneTargets", () => {
       expect(Math.sign(at.gy - desk.gy)).toBe(slot.facing === "sw" ? -1 : 1);
       expect([t.tx, t.ty]).toEqual([slot.tx, slot.ty]);
       expect(t.under).toBe(slot.facing === "sw" ? desk.id : slot.prop);
+      // The desk also stays in front on the way in and out. The chair's own back does not.
+      expect(t.walkUnder).toBe(slot.facing === "sw" ? desk.id : undefined);
     }
   });
 
@@ -148,6 +150,7 @@ describe("sceneTargets", () => {
       expect(at.gz).toBe(0);
       // The stool stands between the viewer and an agent of the front row.
       expect(t.under).toBe(slot.facing === "ne" ? slot.prop : undefined);
+      expect(t.walkUnder).toBeUndefined();
     }
   });
 

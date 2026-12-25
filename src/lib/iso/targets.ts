@@ -32,6 +32,7 @@ function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: IsoProp): 
   if (offset.sit) t.sit = offset.sit;
   const under = offset.hidden ? prop?.id : prop?.under;
   if (under) t.under = under;
+  if (!offset.hidden && prop?.under) t.walkUnder = prop.under;
   return t;
 }
 

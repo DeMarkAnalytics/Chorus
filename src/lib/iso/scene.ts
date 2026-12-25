@@ -96,7 +96,8 @@ export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: Agen
   const item: AgentItem = { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
   if (pose.gz) item.lift = pose.gz;
   if (pose.under) item.under = pose.under;
-  if (pose.sit) item.sit = pose.sit;
+  // Only the atlas has a seated body: the placeholder block is drawn at its full height, and is clicked there.
+  if (pose.sit && atlas) item.sit = pose.sit;
   return item;
 }
 

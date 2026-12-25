@@ -119,7 +119,9 @@ describe("agents merged into the statics", () => {
       const desk = `workstation:${slot.index}:desk`;
       // The body is lowered onto the seat with its feet on the floor, and that stays out of the sort.
       expect(agent.pose.sit, slot.key).toBeGreaterThan(0);
-      expect(agent.sit).toBe(agent.pose.sit);
+      expect(agentItem(agent.pose, "", 1, undefined, true).sit).toBe(agent.pose.sit);
+      // The placeholder block has no seated body: it is drawn, and clicked, at its full height.
+      expect(agent.sit).toBeUndefined();
       expect(agent.lift).toBeUndefined();
       expect(agent.gz).toBeUndefined();
       if (slot.facing === "sw") {

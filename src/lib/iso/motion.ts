@@ -21,6 +21,9 @@ export interface MotionTarget {
   clip?: ClipId;
   // The prop drawn over the settled agent: a seat with its back to the viewer.
   under?: string;
+  // The prop that also stays in front of the agent on the walk leg into and out of the place: a desk between its
+  // chair and the viewer. A seat with its back to the viewer is not one: the walker steps out in front of it.
+  walkUnder?: string;
 }
 
 export interface AgentPose {
@@ -33,10 +36,12 @@ export interface AgentPose {
   walking: boolean;
   // Alternates 0/1 while walking, for the step bob.
   step: 0 | 1;
-  // Settled only: the target's clip, the prop drawn over the agent, and how far it is lowered onto its seat.
+  // Settled only: the target's clip, and how far it is lowered onto its seat.
   clip?: ClipId;
-  under?: string;
   sit?: number;
+  // The prop drawn over the agent: its place's `under` while settled, and the `walkUnder` of the place it leaves or
+  // enters on that leg of a walk.
+  under?: string;
 }
 
 export const TILES_PER_SECOND = 3;
@@ -49,6 +54,8 @@ interface Point {
   // Facing of the move that arrives here.
   facing: Facing8;
   tile?: Tile;
+  // The first and last points only: the prop that stays in front of the agent on the leg from or to its place.
+  under?: string;
 }
 
 interface Walk {
@@ -70,6 +77,8 @@ interface State {
   walk?: Walk;
   // Index in walk.points of the point the agent is heading to.
   leg: number;
+  // While walking: the prop drawn over the agent on the leg it is on.
+  cover?: string;
 }
 
 /** Where a target settles: its tile centre plus the place's offset. */
@@ -114,9 +123,11 @@ export class IsoMotion {
       const was = settledPosition(state.target);
       const to = settledPosition(target);
       const moved = was.gx !== to.gx || was.gy !== to.gy || was.gz !== to.gz || state.target.tx !== target.tx || state.target.ty !== target.ty;
+      // What is drawn over the agent where it is now: decided by the leg it is on, or by the place it is settled in.
+      const cover = state.walk ? state.cover : state.target.walkUnder;
       state.target = target;
       if (reducedMotion) this.snap(state);
-      else if (moved || (navChanged && state.walk)) this.replan(state, nav, now);
+      else if (moved || (navChanged && state.walk)) this.replan(state, nav, now, cover);
       next.set(target.key, state);
     }
     this.states = next;
@@ -150,7 +161,10 @@ export class IsoMotion {
           const facing = headingFromGrid(b.gx - a.gx, b.gy - a.gy) ?? b.facing;
           state.heading = facing;
           state.leg = leg;
-          poses.push({
+          // Only the leg out of a place and the leg into one: a desk in front of the chair stays in front until the
+          // walker is on the floor, or the two would swap for the length of that leg.
+          state.cover = a.under ?? b.under;
+          const pose: AgentPose = {
             key: state.target.key,
             gx: state.gx,
             gy: state.gy,
@@ -158,7 +172,9 @@ export class IsoMotion {
             facing,
             walking: true,
             step: Math.floor(Math.max(0, now - walk.start) / STEP_MS) % 2 === 0 ? 0 : 1,
-          });
+          };
+          if (state.cover) pose.under = state.cover;
+          poses.push(pose);
           continue;
         }
       }
@@ -172,14 +188,15 @@ export class IsoMotion {
     state.tile = { tx: state.target.tx, ty: state.target.ty };
     state.heading = state.target.facing;
     state.walk = undefined;
+    state.cover = undefined;
     state.leg = 0;
   }
 
   // Walk to the target from the agent's current position, finishing the tile step it is on first. The walk runs
   // between tile centres on the floor; its first leg leaves the old place and its last leg ends in the new one.
-  private replan(state: State, nav: NavGrid, now: number): void {
+  private replan(state: State, nav: NavGrid, now: number, cover?: string): void {
     const { target } = state;
-    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading };
+    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, under: cover };
     const points: Point[] = [here];
     let from = state.tile;
     const ahead = state.walk?.points[state.leg];
@@ -195,7 +212,7 @@ export class IsoMotion {
       points.push({ ...tileCentre(step.tx, step.ty), gz: 0, facing: step.facing, tile });
     }
     // The walk ends in the place: in place of the target tile's centre, or straight from here when already on that tile.
-    const end: Point = { ...settledPosition(target), facing: points[points.length - 1].facing, tile: { tx: target.tx, ty: target.ty } };
+    const end: Point = { ...settledPosition(target), facing: points[points.length - 1].facing, tile: { tx: target.tx, ty: target.ty }, under: target.walkUnder };
     if (points.length > 1) points[points.length - 1] = end;
     else points.push(end);
     const walk = toWalk(points, now);

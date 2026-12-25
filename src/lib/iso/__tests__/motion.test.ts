@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildLayout, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
 import { IsoMotion, STEP_MS, TILES_PER_SECOND, settledPosition, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
 import { PLACES } from "@/lib/iso/places";
+import { mergeDrawables } from "@/lib/iso/depth";
+import { agentItem, buildStatics } from "@/lib/iso/scene";
 import { settledPose, targetAt } from "@/lib/iso/__tests__/settled";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 import { MOVES, createNavGrid, headingFromGrid, tileKey } from "@/lib/iso/path";
@@ -239,9 +241,14 @@ describe("IsoMotion with places", () => {
         const a = settledPosition(from);
         const b = settledPosition(to);
         const end = run(m, 0, start, (p) => {
-          // A walking agent has no place: no clip of its own and no seat drawn over it.
+          // A walking agent has no place: no clip of its own and no seat drawn over it. Only a desk that stands in
+          // front of its chair stays in front, and only next to that chair.
           expect(p.clip).toBeUndefined();
-          expect(p.under).toBeUndefined();
+          if (p.under !== undefined) {
+            const near = p.under === from.walkUnder ? a : b;
+            expect([from.walkUnder, to.walkUnder]).toContain(p.under);
+            expect(Math.hypot(p.gx - near.gx, p.gy - near.gy)).toBeLessThanOrEqual(Math.SQRT2 + 0.8);
+          }
           // Away from both ends the walk is on the floor.
           if (Math.hypot(p.gx - a.gx, p.gy - a.gy) > 2 && Math.hypot(p.gx - b.gx, p.gy - b.gy) > 2) {
             expect(p.gz).toBe(0);
@@ -252,6 +259,56 @@ describe("IsoMotion with places", () => {
       }
     }
     expect(floor).toBeGreaterThan(300);
+  });
+
+  it("keeps a desk in front of an agent that leaves or reaches the chair behind it, and no seat's own back", () => {
+    const statics = buildStatics(layout);
+    const behindDesk = place("workstation", 0);
+    const desk = behindDesk.walkUnder!;
+    expect(desk).toBe("workstation:0:desk");
+    expect(behindDesk.under).toBe(desk);
+    const deskOver = (p: AgentPose) => {
+      const order = mergeDrawables(statics, [agentItem(p)]).map((d) => d.id);
+      return order.indexOf(desk) > order.indexOf("a");
+    };
+    // Out of the chair, across the room and back into it: the desk is drawn over the agent on the first leg and on the
+    // last one, as it is while the agent sits there. Without that the two swap for the first frames of the walk.
+    for (const [from, to] of [[behindDesk, place("arcade", 4)], [place("arcade", 4), behindDesk]]) {
+      const m = new IsoMotion();
+      m.update([from], nav, 0, false);
+      m.update([to], nav, 0, false);
+      const seat = settledPosition(behindDesk);
+      let covered = 0;
+      let free = 0;
+      run(m, 0, pose(m, 0), (p) => {
+        if (p.under === undefined) return free++;
+        expect(p.under).toBe(desk);
+        expect(deskOver(p)).toBe(true);
+        expect(Math.hypot(p.gx - seat.gx, p.gy - seat.gy)).toBeLessThanOrEqual(Math.SQRT2 + 0.8);
+        covered++;
+      });
+      expect(covered).toBeGreaterThan(3);
+      expect(free).toBeGreaterThan(covered);
+    }
+    // Turned round on the way out: still next to the desk, so still under it, and not once the floor is reached.
+    const m = new IsoMotion();
+    m.update([behindDesk], nav, 0, false);
+    m.update([place("arcade", 4)], nav, 0, false);
+    expect(pose(m, 48).under).toBe(desk);
+    m.update([place("library", 0)], nav, 48, false);
+    expect(pose(m, 64)).toMatchObject({ walking: true, under: desk });
+    expect(pose(m, 1500)).toMatchObject({ walking: true });
+    m.update([place("arcade", 4)], nav, 1500, false);
+    expect(pose(m, 1516)).toMatchObject({ walking: true });
+    expect(pose(m, 1516).under).toBeUndefined();
+    // A chair with its back to the viewer covers only the agent that sits in it.
+    const hidden = place("workstation", 4);
+    expect(hidden.under).toBe("workstation:4:chair");
+    expect(hidden.walkUnder).toBeUndefined();
+    const leaving = new IsoMotion();
+    leaving.update([hidden], nav, 0, false);
+    leaving.update([place("arcade", 4)], nav, 0, false);
+    run(leaving, 0, pose(leaving, 0), (p) => expect(p.under).toBeUndefined());
   });
 
   it("starts a walk from a writing spot, whose drawn position is inside the board's blocked tile", () => {
