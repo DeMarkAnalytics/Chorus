@@ -49,9 +49,8 @@ export function credentialActorOf(auth: AuthContext): CredentialActor {
 // An OpenPencil token belongs to one server, so the caller names that server (expectedBaseUrl) when saving it.
 export const credentialNeedsServerAddress = (providerId: string) => providerId === "openpencil";
 
-// OpenPencil tokens belong to the normalized server URL, including its path prefix.
-// The public prefix lets status reads detect server changes without decrypting tokens.
-// Authenticate it as well, preserving the existing format for other providers.
+// A public prefix made from the normalized server URL, path prefix included: status reads detect a server
+// change without decrypting. It is authenticated too. Other providers keep the existing format, with no prefix.
 function serverBinding(providerId: string, config: Record<string, unknown>): string | null {
   if (!credentialNeedsServerAddress(providerId)) return "";
   if (typeof config.baseUrl !== "string" || !config.baseUrl) return null;
@@ -134,8 +133,8 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
   }
 
   if (credentialNeedsServerAddress(providerId) && input.expectedBaseUrl !== config.baseUrl) {
-    // Never name the configured address: only workspace admins may read it. A person with design:admin
-    // is one and reads it in Settings; an agent can't, so the admin gives it the address.
+    // The caller confirms which server its token is for, so the reply never names the configured address.
+    // A person with design:admin is a workspace admin and reads it in Settings; the admin gives it to an agent.
     const next = auth.type === "agent"
       ? "Send its address as expectedBaseUrl, exactly as Settings shows it. The workspace administrator gives you that address along with the design:admin grant; don't take it from agentConnection."
       : "Reload Settings and save again, or send the address shown there as expectedBaseUrl.";

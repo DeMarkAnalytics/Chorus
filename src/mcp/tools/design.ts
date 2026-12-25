@@ -76,15 +76,15 @@ function scrubOutput(result: Record<string, unknown>) {
   return out;
 }
 
-// The agent can't read the configured address, so the hint says who has it and never names it.
+// The agent has to confirm which server its token is for, so the hint says who gives it the address and never names it.
 const SERVER_ADDRESS_HINT =
   " For this provider it also needs expectedBaseUrl: the server address exactly as Settings shows it, which the administrator gives you along with the grant. Don't take it from agentConnection.";
 
 // Provider failures come back as results; `auth` also explains how the agent can store its own token.
 function present<T extends object>(result: DesignResult<T>) {
   if (result.ok) return jsonResult(scrubOutput(result));
-  // Only these fields go to the agent.
   const { code, message, providerId } = result;
+  // The agent gets ok, code and message only.
   const failure = (text: string): DesignFailure => ({ ok: false, code, message: text });
   if (code !== "auth") return jsonResult(failure(message), true);
   const address = providerId && credentialNeedsServerAddress(providerId) ? SERVER_ADDRESS_HINT : "";
