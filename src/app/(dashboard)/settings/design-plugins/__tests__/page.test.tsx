@@ -175,7 +175,7 @@ describe("design plugins settings page", () => {
     expect(JSON.parse(writes()[0][1].body).config).toEqual({ baseUrl: "https://pencil.example/cloud/", workspaceId, mcpUrl: "https://pencil.example/cloud/mcp/" });
   });
 
-  it("keeps text typed in a field while the save runs, and shows the stored text in the field left alone", async () => {
+  it("keeps text typed in the JSON box while the save runs, and shows the stored address in the field left alone", async () => {
     let reply!: () => void;
     const user = setup(providers(), { store: () => ({ mcpUrl: MCP }), hold: new Promise<void>((resolve) => { reply = resolve; }) });
     mount();
@@ -190,6 +190,22 @@ describe("design plugins settings page", () => {
     await waitFor(() => expect(mcpUrl).toHaveValue(MCP));
     expect(other).toHaveValue(TYPED_JSON);
     expect(JSON.parse(writes()[0][1].body)).toEqual({ config: { mcpUrl: `${MCP}/` } });
+  });
+
+  it("keeps text typed in the MCP URL field while the save runs, and shows the stored JSON in the box left alone", async () => {
+    let reply!: () => void;
+    const user = setup(providers(), { store: () => ({ mcpUrl: MCP, baseUrl: "https://typed.example" }), hold: new Promise<void>((resolve) => { reply = resolve; }) });
+    mount();
+    const mcpUrl = await screen.findByLabelText("MCP URL override (optional)");
+    const other = screen.getByLabelText("Other settings (JSON)");
+    await user.click(other);
+    await user.paste(TYPED_JSON);
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    await user.type(mcpUrl, "/more");
+    reply();
+
+    await waitFor(() => expect(other).toHaveValue(JSON.stringify({ baseUrl: "https://typed.example" }, null, 2)));
+    expect(mcpUrl).toHaveValue(`${MCP}/more`);
   });
 
   it("keeps the typed text when the server refuses the save", async () => {
@@ -218,15 +234,15 @@ describe("design plugins settings page", () => {
     await user.click(other);
     await user.paste(TYPED_JSON);
     await user.click(screen.getByRole("button", { name: "Disable Fake design provider" }));
+    // The JSON box is left alone after the click; the MCP URL field gets more text while the request is unanswered.
     await user.type(mcpUrl, "more");
-    await user.type(other, " ");
     reply();
 
     // The toggle's reply carries the stored config, and the provider list reloads with the provider off.
     expect(await screen.findByRole("button", { name: "Enable Fake design provider" })).toBeInTheDocument();
     expect(JSON.parse(writes()[0][1].body)).toEqual({ enabled: false });
     expect(mcpUrl).toHaveValue(`${MCP}/typed/more`);
-    expect(other).toHaveValue(`${TYPED_JSON} `);
+    expect(other).toHaveValue(TYPED_JSON);
   });
 
   it("rejects invalid JSON locally and renders in Chinese", async () => {
