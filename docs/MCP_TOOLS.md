@@ -23,7 +23,7 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 `chorus_list_schedules`, `chorus_get_schedule`, `chorus_list_at_jobs`, `chorus_get_at_job` and `chorus_preview_at_time` are also permission-gated. They require `project:admin`. The list and get tools respect project access.
 
-The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing Developer, PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
+The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Developer agents always have `design:read`. Existing PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
 
 > Note: `chorus_create_tasks` and `chorus_update_task` are public for discovery. The project access wrapper checks `task:write` and project Editor access at call time. Only the assignee can request operational status transitions (`in_progress`, `to_verify`).
 

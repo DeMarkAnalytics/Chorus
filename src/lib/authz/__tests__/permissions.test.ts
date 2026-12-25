@@ -95,10 +95,28 @@ describe("computeEffectivePermissions", () => {
     expect(result).toEqual(new Set(ROLE_PRESETS.developer_agent));
   });
 
-  it.each(["developer", "developer_agent"])("gives %s design read only when the role is assigned", (role) => {
-    expect(assignedPermissions([role])).toEqual(["design:read"]);
-    expect(computeEffectivePermissions([role], []).has("design:read")).toBe(false);
-    expect(computeEffectivePermissions([role], ["design:read"]).has("design:read")).toBe(true);
+  const designGrants = (roles: string[], stored: string[]) =>
+    [...computeEffectivePermissions(roles, stored)].filter((p) => p.startsWith("design:"));
+
+  it.each(["developer", "developer_agent"])("always gives %s design read, and nothing above it", (role) => {
+    expect(designGrants([role], [])).toEqual(["design:read"]);
+    expect(designGrants([role], ["design:read"])).toEqual(["design:read"]);
+  });
+
+  it.each([
+    ["pm", "design:read"],
+    ["pm_agent", "design:read"],
+    ["admin", "design:admin"],
+    ["admin_agent", "design:admin"],
+  ])("gives %s design access only once %s is stored", (role, stored) => {
+    expect(designGrants([role], [])).toEqual([]);
+    expect(assignedPermissions([role])).toEqual([stored]);
+    expect(designGrants([role], [stored])).toContain(stored);
+  });
+
+  it("gives Custom permissions no design access unless it is ticked", () => {
+    const developerWithoutDesign = ROLE_PRESETS.developer_agent.filter((p) => p !== "design:read");
+    expect(computeEffectivePermissions([], developerWithoutDesign)).toEqual(new Set(developerWithoutDesign));
   });
 
   it("returns admin_agent preset for ['admin_agent']", () => {
@@ -139,7 +157,7 @@ describe("computeEffectivePermissions", () => {
       ["developer_agent"],
       ["proposal:write"],
     );
-    expect(result.size).toBe(7);
+    expect(result.size).toBe(8);
     expect(result).toEqual(
       new Set<Permission>([
         "idea:read",
@@ -148,6 +166,7 @@ describe("computeEffectivePermissions", () => {
         "project:read",
         "task:read",
         "task:write",
+        "design:read",
         "proposal:write",
       ]),
     );
@@ -158,8 +177,8 @@ describe("computeEffectivePermissions", () => {
       ["developer_agent"],
       ["task:read", "task:write"],
     );
-    expect(result.size).toBe(6);
-    expect(result).toEqual(new Set(ROLE_PRESETS.developer_agent.filter((p) => p !== "design:read")));
+    expect(result.size).toBe(7);
+    expect(result).toEqual(new Set(ROLE_PRESETS.developer_agent));
   });
 
   it("ignores invalid permission strings in custom input", () => {
