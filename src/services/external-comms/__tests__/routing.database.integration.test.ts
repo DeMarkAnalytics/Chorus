@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PrismaClient } from "../../../generated/prisma/client";
 import { createComment, listComments } from "@/services/comment.service";
 import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
+import { runPendingDigest } from "@/services/pending-digest.service";
 import { drainAdminRelays } from "../admin-relay";
 import { InboundQueue } from "../inbound";
 import { externalProviders } from "../index";
@@ -1348,6 +1349,68 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         await enqueueSummaries();
         expect(await notices()).toHaveLength(2);
       });
+    });
+
+    it("follows a request from its link message to the answer, then sums up the open ones once the next day", async () => {
+      vi.stubEnv("PENDING_DIGEST_HOUR", "9");
+      await db.daemonConnection.create({ data: {
+        companyUuid, agentUuid: riker.uuid, clientType: "claude_code", status: "online", host: "test", cwd: "/test", lastSeenAt: new Date(),
+      } });
+      const request = await raise("Combine the PRs?");
+      await drain();
+      await drain();
+      expect(texts()).toEqual([expect.stringMatching(/> Combine the PRs\?\n\n<https:\/\/chorus\.example\.test\/pending\|/)]);
+      const [{ ts: thread }] = await notices();
+      send.mockClear();
+
+      await receive("Yes", { thread: thread! });
+      expect(marker((await replyWith("Yes")).content).approvalEligible).toBe(false);
+      expect(send.mock.calls.map(([reply]) => reply)).toEqual([{
+        destination: { channel, thread }, text: expect.stringContaining("A reply here doesn't answer a request."),
+      }]);
+      const answers = () => db.notification.findMany({ where: { companyUuid, approvalRequestUuid: request.uuid, recipientUuid: riker.uuid } });
+      expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid: request.uuid } })).toMatchObject({ status: "open" });
+      expect(await answers()).toEqual([]);
+
+      await answerRequest({ auth: asAdmin(), requestUuid: request.uuid, optionId: "yes", note: "Go ahead" });
+      const [answered, ...others] = await answers();
+      expect(others).toEqual([]);
+      expect(answered).toMatchObject({ action: "mentioned", recipientType: "agent", actorUuid: adminUuid });
+      expect(answered.message).toContain("Answer: Yes (answer ID: yes)");
+      expect(answered.message).toContain("Note: Go ahead");
+      expect(await db.daemonSessionTurn.count({ where: { wakeNotificationUuid: answered.uuid } })).toBe(1);
+
+      await raise("Rename the page?");
+      await raise("Keep both charts?");
+      await drain();
+      send.mockClear();
+
+      // The digest visits every active user, and other test files share this database.
+      const findUsers = db.user.findMany.bind(db.user);
+      const users = vi.spyOn(db.user, "findMany").mockImplementation(((args: Parameters<typeof findUsers>[0]) => (
+        findUsers({ ...args, where: { ...args?.where, companyUuid } })
+      )) as typeof db.user.findMany);
+      const tick = async (hour: number, minute: number) => {
+        const now = new Date();
+        now.setHours(hour, minute, 0, 0);
+        vi.setSystemTime(now);
+        const { status } = await runPendingDigest();
+        await drain();
+        return status;
+      };
+      try {
+        vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 86_400_000 });
+        expect(await tick(8, 59)).toBe("too_early");
+        expect(send).not.toHaveBeenCalled();
+        expect(await tick(9, 5)).toBe("ran");
+        expect(texts()).toEqual([expect.stringMatching(/^\*2 approval requests are waiting for your answer\*\n• Rename the page\? .*\n• Keep both charts\? /)]);
+        expect(await tick(10, 5)).toBe("ran");
+        expect(send).toHaveBeenCalledTimes(1);
+        // The in-app digest keeps its own once-a-day message.
+        expect(await db.notification.count({ where: { companyUuid, action: "pending_digest" } })).toBe(1);
+      } finally {
+        users.mockRestore();
+      }
     });
 
     it("sends a reply to the asking agent when the notice is recorded between the router's reads", async () => {
