@@ -82,6 +82,9 @@ function tick() {
   mocks.waiting.clear();
   for (const resolve of waiting) resolve();
 }
+const runners = () => (globalThis as unknown as {
+  chorusExternalComms: { runners: Map<string, { running?: unknown; stop?: AbortController }> };
+}).chorusExternalComms.runners;
 const drained = (mock: { mock: { calls: [{ id: string }][] } }) => new Set(mock.mock.calls.map(([provider]) => provider.id));
 
 beforeEach(() => {
@@ -228,10 +231,9 @@ describe("provider isolation", () => {
     applySettings("alpha", { enabled: false });
     startExternalComms(alpha.extension);
     locks.get("alpha")!.abort();
-    const { runners } = (globalThis as unknown as { chorusExternalComms: { runners: Map<string, { running?: unknown; stop?: AbortController }> } }).chorusExternalComms;
-    await vi.waitFor(() => expect(runners.get("alpha")!.running).toBeUndefined());
-    expect(runners.get("beta")!.running).toBeDefined();
-    expect(runners.get("beta")!.stop!.signal.aborted).toBe(false);
+    await vi.waitFor(() => expect(runners().get("alpha")!.running).toBeUndefined());
+    expect(runners().get("beta")!.running).toBeDefined();
+    expect(runners().get("beta")!.stop!.signal.aborted).toBe(false);
     expect(locks.get("beta")!.signal.aborted).toBe(false);
   });
 
@@ -253,12 +255,11 @@ describe("provider isolation", () => {
     const { startExternalComms } = await boot(alpha, beta);
     await vi.waitFor(() => expect(beta.connect).toHaveBeenCalledOnce());
     const { applySettings, currentValues } = await import("../settings");
-    const { runners } = (globalThis as unknown as { chorusExternalComms: { runners: Map<string, { running?: unknown }> } }).chorusExternalComms;
 
     applySettings("alpha", { ...currentValues(alpha.extension), enabled: false });
     startExternalComms(alpha.extension);
     locks.get("alpha")!.abort();
-    await vi.waitFor(() => expect(runners.get("alpha")!.running).toBeUndefined());
+    await vi.waitFor(() => expect(runners().get("alpha")!.running).toBeUndefined());
     const next = { ...currentValues(alpha.extension), enabled: true, token: "t2" };
     applySettings("alpha", next);
     startExternalComms(alpha.extension);
@@ -266,5 +267,40 @@ describe("provider isolation", () => {
     expect(alpha.configure).toHaveBeenCalledExactlyOnceWith(next);
     expect(beta.configure).not.toHaveBeenCalled();
     expect(beta.connect).toHaveBeenCalledOnce();
+  });
+
+  // In a production build, Settings and the startup hook each have their own copy of these modules.
+  it("recognizes a provider's errors after another copy of the code switched it off and on", async () => {
+    const atStartup = await import("../provider");
+    const failures = [new atStartup.ReplayRateLimited(5_000), new atStartup.ExternalThreadUnavailable("D1", "1.0")];
+    const alpha = stub("alpha");
+    const { externalProviders } = await boot(alpha);
+    await vi.waitFor(() => expect(mocks.drainAdminRelays).toHaveBeenCalled());
+    const provider = externalProviders.get("alpha")!;
+    provider.send = async () => { throw failures.shift(); };
+
+    vi.resetModules();
+    const { startExternalComms } = await import("../index");
+    const { applySettings, currentValues } = await import("../settings");
+    const { ReplayRateLimited, ExternalThreadUnavailable, wasRejected } = await import("../provider");
+    expect(ReplayRateLimited).not.toBe(atStartup.ReplayRateLimited);
+    const values = currentValues(alpha.extension);
+    applySettings("alpha", { ...values, enabled: false });
+    startExternalComms(alpha.extension);
+    locks.get("alpha")!.abort();
+    await vi.waitFor(() => expect(runners().get("alpha")!.running).toBeUndefined());
+    mocks.drainAdminRelays.mockClear();
+    applySettings("alpha", values);
+    startExternalComms(alpha.extension);
+    await vi.waitFor(() => expect(mocks.drainAdminRelays).toHaveBeenCalledWith(provider, expect.any(Function)));
+
+    const failedSend = () => provider.send({ destination: { channel: "D1" }, text: "" }).catch((error: unknown) => error);
+    const limited = await failedSend();
+    expect(limited instanceof ReplayRateLimited && limited.retryAt).toBe(5_000);
+    expect(limited instanceof ExternalThreadUnavailable).toBe(false);
+    const missing = await failedSend();
+    expect(missing instanceof ExternalThreadUnavailable && [missing.channel, missing.thread]).toEqual(["D1", "1.0"]);
+    expect(missing instanceof ReplayRateLimited).toBe(false);
+    expect([limited, missing, new Error("Timed out"), undefined].map(error => wasRejected({}, error))).toEqual([true, true, false, false]);
   });
 });
