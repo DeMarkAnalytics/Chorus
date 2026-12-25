@@ -281,6 +281,13 @@ describe("composeConversationalIdeaInstruction", () => {
     }
   });
 
+  it.each(["elaborate", "decompose"] as const)("keeps the project name on one line and the description's line breaks in %s", (mode) => {
+    const descriptionText = "First\n\n- second";
+    const text = composeConversationalIdeaInstruction({ ...base, projectName: "Cho\r\nrus\u2028x\n", descriptionText, mode });
+    expect(text).toContain(`"Cho rus x" (projectUuid: ${projectUuid})`);
+    expect(text.endsWith(`---\n${descriptionText}`)).toBe(true);
+  });
+
   it("embeds the ideaUuid, project identity, and the description verbatim", () => {
     const text = composeConversationalIdeaInstruction(base);
     expect(text).toContain(`ideaUuid: ${STUB_IDEA_UUID}`);

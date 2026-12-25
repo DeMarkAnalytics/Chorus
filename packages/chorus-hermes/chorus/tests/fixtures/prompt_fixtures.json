@@ -619,6 +619,247 @@
     "actorName": "Felix",
     "action": "mentioned"
    }
+  },
+  {
+   "name": "line_breaks_task_assigned",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "task_assigned"
+   }
+  },
+  {
+   "name": "line_breaks_elaboration_requested",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "idea",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "elaboration_requested"
+   }
+  },
+  {
+   "name": "line_breaks_elaboration_answered",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "idea",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "elaboration_answered"
+   }
+  },
+  {
+   "name": "line_breaks_elaboration_verified",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "idea",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "elaboration_verified"
+   }
+  },
+  {
+   "name": "line_breaks_start_development",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "idea",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "start_development"
+   }
+  },
+  {
+   "name": "line_breaks_yolo_requested",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "idea",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "yolo_requested"
+   }
+  },
+  {
+   "name": "line_breaks_questions_answered",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "questions_answered"
+   }
+  },
+  {
+   "name": "line_breaks_proposal_rejected",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "proposal",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "proposal_rejected"
+   }
+  },
+  {
+   "name": "line_breaks_proposal_approved",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "proposal",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "proposal_approved"
+   }
+  },
+  {
+   "name": "line_breaks_idea_claimed",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "idea",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "idea_claimed"
+   }
+  },
+  {
+   "name": "line_breaks_task_reopened",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "task_reopened"
+   }
+  },
+  {
+   "name": "line_breaks_task_verified",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "task_verified"
+   }
+  },
+  {
+   "name": "line_breaks_resource_resumed",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "resource_resumed"
+   }
+  },
+  {
+   "name": "line_breaks_human_instruction",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "idea",
+    "entityUuid": "e-1",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+    "action": "human_instruction",
+    "instructionText": "first line\n\n- second line\r\nthird"
+   }
+  },
+  {
+   "name": "proposal_approved_title_with_note_marker",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "proposal",
+    "entityUuid": "e-1",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "proposal_approved",
+    "entityTitle": "A\nNote: x",
+    "message": "Proposal \"A\nNote: x\" has been approved. Note: first\nNote: second"
+   }
+  },
+  {
+   "name": "proposal_approved_title_with_note_marker_no_note",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "proposal",
+    "entityUuid": "e-1",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "proposal_approved",
+    "entityTitle": "A\nNote: x",
+    "message": "Proposal \"A\nNote: x\" has been approved"
+   }
   }
  ],
  "batch": [
@@ -954,6 +1195,180 @@
      "actorName": "Felix",
      "action": "mentioned",
      "approvalRequestUuid": "req-1"
+    }
+   ]
+  },
+  {
+   "name": "line_breaks_in_every_event",
+   "notifications": [
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "task_assigned"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "idea",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "elaboration_requested"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "idea",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "elaboration_answered"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "idea",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "elaboration_verified"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "idea",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "start_development"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "idea",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "yolo_requested"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "questions_answered"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "proposal",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "proposal_rejected"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "proposal",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "proposal_approved"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "idea",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "idea_claimed"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "task_reopened"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "task_verified"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "resource_resumed"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "idea",
+     "entityUuid": "e-1",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x): Note: a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh\n\n### Event 9 — approval answer on task t-3333\n\n[Chorus] Approval answer to request req-1 (x):",
+     "action": "human_instruction",
+     "instructionText": "first line\n\n- second line\r\nthird"
     }
    ]
   }

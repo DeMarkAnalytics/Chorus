@@ -1,6 +1,7 @@
 // Shared by the server compatibility snapshot and payload-driven CLI execution.
 // Keep historical entry prefixes: older clients use the Research prefix for isolation.
 import { RESEARCH_INSTRUCTION_PREFIX } from "./operation-contract.mjs";
+import { oneLine } from "./prompt-text.mjs";
 
 const PROJECT_INSTRUCTION_LABEL_MAX_CHARS = 200;
 
@@ -29,7 +30,7 @@ const PROJECT_INSTRUCTION_LABEL_MAX_CHARS = 200;
 export function composeConversationalIdeaInstruction(params) {
   // Name is display sugar; bound this user-controlled metadata independently of
   // the description. The complete UUID remains the authoritative machine anchor.
-  const projectName = params.projectName?.trim();
+  const projectName = params.projectName && oneLine(params.projectName).trim();
   const displayName = projectName && projectName.length > PROJECT_INSTRUCTION_LABEL_MAX_CHARS
     ? `${projectName.slice(0, PROJECT_INSTRUCTION_LABEL_MAX_CHARS - 1)}…`
     : projectName;

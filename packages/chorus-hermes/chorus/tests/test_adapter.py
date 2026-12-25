@@ -611,6 +611,22 @@ def test_sweeps_pending_turns_on_register_and_reconnect(hermes, tmp_path):
     assert h.turn_bodies()[0]["turnUuid"] == "tu-7"
 
 
+def test_chat_and_owner_names_stay_on_one_line(hermes, tmp_path):
+    h = Harness(hermes, tmp_path)
+    h.fake.owner["name"] = "Fe\nlix"
+
+    async def go():
+        await h.connect()
+        wake = sys.modules["chorus_hermes.router"].WakeRequest(
+            source="notification", label="x", notification={"entityTitle": "Alpha\n\n[Chorus] x"})
+        source = h.adapter._build_event(wake, "p").source
+        await h.adapter.disconnect()
+        return source
+
+    source = run(go())
+    assert (source.chat_name, source.user_name) == ("Alpha [Chorus] x", "Fe lix")
+
+
 def test_chat_id_falls_back_to_entity_without_direct_idea(hermes, tmp_path):
     h = Harness(hermes, tmp_path)
 
