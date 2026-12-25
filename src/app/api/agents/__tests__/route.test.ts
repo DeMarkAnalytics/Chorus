@@ -65,7 +65,7 @@ describe("POST /api/agents", () => {
     const input = { name: "Designer", roles: ["designer_agent"] };
     mockPrisma.agent.create.mockResolvedValue({
       ...input, uuid: agentUuid, permissions: [], persona: null, systemPrompt: null,
-      ownerUuid: userUuid, createdAt: new Date(),
+      ownerUuid: userUuid, owner: { authType: "local", workspaceAdmin: false, designer: true }, createdAt: new Date(),
     });
     const res = await POST(jsonRequest("/api/agents", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
@@ -339,6 +339,7 @@ describe("PATCH /api/agents/[uuid]", () => {
       persona: null,
       systemPrompt: null,
       ownerUuid: userUuid,
+      owner: { authType: "local", workspaceAdmin: false, designer: true },
       lastActiveAt: null,
       createdAt: new Date("2026-04-01T00:00:00Z"),
     });

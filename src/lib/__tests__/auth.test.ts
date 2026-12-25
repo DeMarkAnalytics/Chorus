@@ -160,6 +160,7 @@ describe('getAuthContext', () => {
   it.each(['pm_agent', 'admin_agent'])('keeps existing %s keys out of design until assignment', async (role) => {
     const agent = {
       uuid: 'agent', companyUuid: 'company', name: 'Existing', ownerUuid: 'owner',
+      owner: { authType: 'local', workspaceAdmin: true, designer: false },
       roles: [role], permissions: [] as string[],
     };
     for (const permissions of [[], ['design:read']]) {
@@ -177,6 +178,7 @@ describe('getAuthContext', () => {
       roles: ['developer'],
       permissions: [],
       ownerUuid: 'owner-uuid',
+      owner: { authType: 'local', workspaceAdmin: true, designer: false },
     };
 
     vi.mocked(validateApiKey).mockResolvedValue({

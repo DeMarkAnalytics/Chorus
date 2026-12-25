@@ -115,7 +115,7 @@ describe('secureCompare', () => {
 describe('validateApiKey', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getUserAccountState).mockImplementation(async (companyUuid, uuid) => ({ uuid, companyUuid, authType: 'oidc', status: 'active', deletedAt: null, company: { localAuthEnabled: false, oidcEnabled: true } }) as any);
+    vi.mocked(getUserAccountState).mockImplementation(async (companyUuid, uuid) => ({ uuid, companyUuid, authType: 'oidc', workspaceAdmin: false, designer: true, status: 'active', deletedAt: null, company: { localAuthEnabled: false, oidcEnabled: true } }) as any);
   });
 
   it('returns invalid for key without cho_ prefix', async () => {
@@ -218,6 +218,7 @@ describe('validateApiKey', () => {
         name: 'Test Agent',
         roles: ['developer', 'pm'],
         ownerUuid: 'owner-uuid',
+        owner: { authType: 'oidc', workspaceAdmin: false, designer: true },
       },
       apiKey: {
         uuid: 'key-uuid',

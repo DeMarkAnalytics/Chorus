@@ -57,7 +57,7 @@ describe("Stateless MCP Endpoint", () => {
       const { validateApiKey } = await import("@/lib/api-key");
       vi.mocked(validateApiKey).mockResolvedValueOnce({
         valid: true,
-        agent: { uuid: "agent", companyUuid: "company", name: "Existing", ownerUuid: "owner", roles: [role], permissions },
+        agent: { uuid: "agent", companyUuid: "company", name: "Existing", ownerUuid: "owner", owner: { authType: "local", workspaceAdmin: true, designer: false }, roles: [role], permissions },
       });
       await POST(new NextRequest("http://localhost/api/mcp", {
         method: "POST", headers: { authorization: "Bearer cho_existing" },

@@ -4,7 +4,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { generateApiKey } from "@/lib/api-key";
-import { assignedPermissions, reassignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { assignedPermissions, reassignedPermissions, AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 import type { Prisma } from "@/generated/prisma/client";
 import type { UserAuthContext } from "@/types/auth";
@@ -74,6 +74,7 @@ export async function getAgent(auth: UserAuthContext, uuid: string) {
   return prisma.agent.findFirst({
     where: { uuid, ...manageableAgents(auth) },
     include: {
+      owner: AGENT_OWNER_ACCESS,
       apiKeys: {
         where: { revokedAt: null },
         select: {
@@ -165,6 +166,7 @@ export async function updateAgent(auth: UserAuthContext, uuid: string, data: Age
       persona: true,
       systemPrompt: true,
       ownerUuid: true,
+      owner: AGENT_OWNER_ACCESS,
       lastActiveAt: true,
       createdAt: true,
     },
@@ -340,13 +342,14 @@ export async function getAssignableAgents(
       roles: true,
       permissions: true,
       ownerUuid: true,
+      owner: AGENT_OWNER_ACCESS,
     },
     orderBy: { name: "asc" },
   });
 
   return agents
     .filter((a) =>
-      computeEffectivePermissions(a.roles, a.permissions).has(permission),
+      computeAgentPermissions(a).has(permission),
     )
     .map(({ uuid, name, roles, ownerUuid }) => ({
       uuid,

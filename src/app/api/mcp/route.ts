@@ -10,7 +10,7 @@ import { getProjectUuidsByGroup } from "@/services/project.service";
 import { getGroupAccess } from "@/services/project-group-access.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AgentAuthContext, AgentRole } from "@/types/auth";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { computeAgentPermissions } from "@/lib/authz/permissions";
 import logger from "@/lib/logger";
 
 const mcpLogger = logger.child({ module: "mcp" });
@@ -48,10 +48,7 @@ export async function POST(request: NextRequest) {
       projectUuids = projectHeader.split(",").map((s) => s.trim()).filter(Boolean);
     }
 
-    const effective = computeEffectivePermissions(
-      validation.agent.roles,
-      validation.agent.permissions,
-    );
+    const effective = computeAgentPermissions(validation.agent);
     const auth: AgentAuthContext = {
       type: "agent",
       companyUuid: validation.agent.companyUuid,

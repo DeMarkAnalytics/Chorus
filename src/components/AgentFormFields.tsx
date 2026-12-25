@@ -23,6 +23,7 @@ export interface AgentFormFieldsProps {
 
   preset: AgentFormPreset;
   permissions: Permission[];
+  ownerDesignPermissions: readonly Permission[];
   onPermissionsChange: (next: AgentPermissionPickerChange) => void;
 
   persona: string;
@@ -38,6 +39,7 @@ export function AgentFormFields({
   onNameChange,
   preset,
   permissions,
+  ownerDesignPermissions,
   onPermissionsChange,
   persona,
   onPersonaChange,
@@ -94,6 +96,7 @@ export function AgentFormFields({
       <AgentPermissionPicker
         preset={preset}
         permissions={pickerPermissions}
+        ownerDesignPermissions={ownerDesignPermissions}
         onChange={onPermissionsChange}
         readOnly={readOnly}
       />
