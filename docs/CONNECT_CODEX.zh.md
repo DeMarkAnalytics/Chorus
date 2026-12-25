@@ -35,7 +35,7 @@ chorus agents add --agents codex
 6. 把原生 MCP 服务块 `[mcp_servers.chorus]` 写入 `~/.codex/config.toml`，使用 `url` + `bearer_token_env_var = "CHORUS_API_KEY"`——一个**不含密钥**的引用（`config.toml` 里不存任何 API key）。Codex 连接 MCP 时会从第 5 步的 `~/.codex/.env` 解析该环境变量，生成 `Authorization: Bearer <key>` 头。
 7. 凭据和 MCP 配置成功写入后，按下文处理已经运行的 **Codex App Server**。它不是 Chorus daemon；仅更新插件的 plugin-only 流程不进入此重启步骤。
 
-如果环境里没有 `CHORUS_URL` / `CHORUS_API_KEY`，`chorus agents add` 会在有 TTY 时交互式询问。还没安装 `chorus` CLI？先用 `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz` 全局安装，再运行 `chorus agents add --agents codex`。
+如果环境里没有 `CHORUS_URL` / `CHORUS_API_KEY`，`chorus agents add` 会在有 TTY 时交互式询问。还没安装 `chorus` CLI？先用 `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz` 全局安装，再运行 `chorus agents add --agents codex`。
 
 ### 哪些无需手动 export
 
@@ -76,7 +76,7 @@ Codex 会通过 MCP 调用 `chorus_checkin()`，返回你的 agent 身份、权�
 显式传入连接信息，并用 `--yes` 跳过交互提示，无需 TTY：
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz
 chorus agents add --agents codex \
   --url https://chorus.example.com \
   --api-key cho_xxx --yes
