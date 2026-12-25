@@ -1003,6 +1003,7 @@ export async function resumeExecution(
   entityType: string,
   entityUuid: string,
   sessionId = "",
+  startedAt = new Date(),
 ): Promise<ResumeExecutionResult> {
   const row = await prisma.daemonExecution.findFirst({
     where: { companyUuid, connectionUuid, entityType, entityUuid, sessionId },
@@ -1023,7 +1024,7 @@ export async function resumeExecution(
     data: {
       status: "running",
       interruptedReason: null,
-      startedAt: new Date(),
+      startedAt,
     },
   });
   return { ok: true, resumedFrom };

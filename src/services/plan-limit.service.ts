@@ -151,14 +151,14 @@ export interface PlanLimitSampleRow {
   observedAt: Date;
 }
 
-/** Newest unexpired sample per (agent, credentialKey, window). One query for any agent count. */
+/** Newest sample per (agent, credentialKey, window) of the last 24 hours, or since `since`. One query for any agent count. */
 export async function latestPlanLimitSamples(
   companyUuid: string,
   agentUuids: string[],
-  now: Date
+  now: Date,
+  since = new Date(now.getTime() - PLAN_LIMIT_EXPIRY_MS)
 ): Promise<PlanLimitSampleRow[]> {
   if (agentUuids.length === 0) return [];
-  const since = new Date(now.getTime() - PLAN_LIMIT_EXPIRY_MS);
   return prisma.$queryRaw<PlanLimitSampleRow[]>`
     -- All-DESC order lets a backward scan of the (agentUuid, credentialKey, window, observedAt) index serve it.
     SELECT DISTINCT ON ("agentUuid", "credentialKey", "window")
@@ -169,6 +169,25 @@ export async function latestPlanLimitSamples(
       AND "agentUuid" = ANY(${agentUuids}::text[])
       AND "observedAt" >= ${since}
     ORDER BY "agentUuid" DESC, "credentialKey" DESC, "window" DESC, "observedAt" DESC`;
+}
+
+const KIND_BY_CLIENT = new Map<string, CredentialKind>([["claude_code", "daemon"], ["codex", "codex"]]);
+
+/**
+ * When the plan limit ends that stops runs of this client now; null when it can run or nothing is known.
+ * The `seat` reading can belong to another account, so it isn't used.
+ */
+export function planLimitResetsAt(samples: PlanLimitSampleRow[], agentUuid: string, clientType: string, now: Date): Date | null {
+  const kind = KIND_BY_CLIENT.get(clientType);
+  const newest = new Map<string, PlanLimitSampleRow>();
+  for (const sample of samples) {
+    if (!kind || sample.agentUuid !== agentUuid || sample.credentialKind !== kind) continue;
+    const current = newest.get(sample.window);
+    if (!current || sample.observedAt > current.observedAt) newest.set(sample.window, sample);
+  }
+  const resets = [...newest.values()].flatMap(({ status, usedPercent, resetsAt }) =>
+    (status === "rejected" || usedPercent >= 100) && resetsAt && resetsAt > now ? [resetsAt.getTime()] : []);
+  return resets.length > 0 ? new Date(Math.max(...resets)) : null;
 }
 
 /** Client types seen per agent in the last 14 days; drives the expected credential set (C4). */

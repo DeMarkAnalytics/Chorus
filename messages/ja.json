@@ -3180,6 +3180,19 @@
       "execFailedTurn": "{agentName} の起動に失敗しました",
       "agentOffline": "{agentName} はオフラインで、割り当て済みの未完了作業が {stalledItems} 件あります"
     },
+    "wakeError": {
+      "notStarted": "エージェントは 5 分以内に開始しませんでした。",
+      "notStartedHour": "エージェントは 1 時間以内に開始しませんでした。",
+      "notBackOnline": "エージェントはオンラインに戻りませんでした。",
+      "messageWaiting": "この会話では別のメッセージがまだ待機しています。",
+      "terminalOpen": "この会話はターミナルで開かれています。",
+      "notSent": "Chorus は起動の指示を送信できませんでした。"
+    },
+    "wakeUnavailable": {
+      "notContinuable": "この会話は続行できません。",
+      "connectionRemoved": "この会話は続行できません：使用していた接続が削除されました。",
+      "fromSession": "セッションから続行してください。"
+    },
     "evidence": {
       "drafts": "下書き",
       "sourceIdea": "元のアイデア",

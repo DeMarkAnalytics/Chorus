@@ -7,6 +7,7 @@ const { findMany, runDueSchedule } = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({ prisma: { schedule: { findMany } } }));
 vi.mock("../at-job-runner.service", () => ({ pollAtJobs: vi.fn() }));
+vi.mock("../pending-wake.service", () => ({ pollStopWakes: vi.fn() }));
 vi.mock("../schedule-runner.service", () => ({ MAX_TICK_LATENESS_MS: 90_000, runDueSchedule }));
 
 import { pollAtJobs } from "../at-job-runner.service";
