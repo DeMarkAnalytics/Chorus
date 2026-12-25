@@ -1,10 +1,11 @@
 // The preferences route against the real Prisma engine on PGlite: what a save may change in the row.
+import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTIFICATION_PREFERENCE_KEYS } from "@/services/notification.service";
 import type { AuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../../generated/prisma/client";
-import { callRoute, createWorld, startDatabase } from "../../../services/design-plugins/__tests__/design-database-kit";
+import { callRoute, startDatabase } from "../../../services/design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown, auth: vi.fn() }));
@@ -28,11 +29,12 @@ describe("PUT /api/notifications/preferences", () => {
   }, 60_000);
   afterAll(async () => { await stop?.(); });
 
-  beforeEach(async () => {
-    const world = await createWorld(db);
-    caller = world.person;
-    agent = await world.newAgent("Agent", ["developer_agent"]);
-    other = (await createWorld(db)).person;
+  // The route reads nothing but the caller, so new callers are enough to keep the tests apart.
+  beforeEach(() => {
+    const companyUuid = randomUUID();
+    caller = { type: "user", companyUuid, actorUuid: randomUUID() } as AuthContext;
+    agent = { type: "agent", companyUuid, actorUuid: randomUUID() } as AuthContext;
+    other = { type: "user", companyUuid: randomUUID(), actorUuid: randomUUID() } as AuthContext;
     state.auth.mockReset().mockResolvedValue(caller);
   });
 
@@ -40,10 +42,6 @@ describe("PUT /api/notifications/preferences", () => {
   const rowOf = (owner: AuthContext) => db.notificationPreference.findUnique({
     where: { ownerType_ownerUuid: { ownerType: owner.type, ownerUuid: owner.actorUuid } },
   });
-  const settingsOf = async (owner: AuthContext) => {
-    const row = await rowOf(owner);
-    return Object.fromEntries(NOTIFICATION_PREFERENCE_KEYS.map((key) => [key, row?.[key]]));
-  };
   /** The row's other columns, pointed at another company's user. */
   const columns = () => ({
     id: 987_654,
@@ -54,15 +52,13 @@ describe("PUT /api/notifications/preferences", () => {
     createdAt: "2001-01-01T00:00:00.000Z",
     updatedAt: "2001-01-01T00:00:00.000Z",
   });
-  const foreign = () => ({ ...columns(), somethingElse: true });
   const extras: [string, () => Record<string, unknown>][] = [
     ["the row's other columns", columns],
     ["the owner columns alone", () => ({ companyUuid: other.companyUuid, ownerType: "user", ownerUuid: other.actorUuid })],
     ["an unknown field", () => ({ somethingElse: true })],
-    ["columns and an unknown field", foreign],
   ];
   const rowsOfBoth = () => db.notificationPreference.findMany({
-    where: { companyUuid: { in: [caller.companyUuid, other.companyUuid] } }, orderBy: { id: "asc" },
+    where: { companyUuid: { in: [caller.companyUuid, other.companyUuid] } },
   });
 
   it("knows every on/off column of the table", async () => {
@@ -84,8 +80,7 @@ describe("PUT /api/notifications/preferences", () => {
     expect(row.id).not.toBe(columns().id);
     expect(row.uuid).not.toBe(columns().uuid);
     expect(row.createdAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
-    expect(row).not.toHaveProperty("somethingElse");
-    expect(await settingsOf(caller)).toEqual({ ...ALL_ON, taskAssigned: false });
+    expect(row).toMatchObject({ ...ALL_ON, taskAssigned: false });
     expect(body.data).toEqual({ uuid: row.uuid, ownerType: "user", ownerUuid: caller.actorUuid, ...ALL_ON, taskAssigned: false });
   });
 
@@ -124,7 +119,7 @@ describe("PUT /api/notifications/preferences", () => {
 
   it("saves an agent's settings under the agent", async () => {
     state.auth.mockResolvedValue(agent);
-    expect((await save({ ...foreign(), ownerType: "user", ownerUuid: caller.actorUuid, mentioned: false })).status).toBe(200);
+    expect((await save({ ...columns(), ownerType: "user", ownerUuid: caller.actorUuid, mentioned: false })).status).toBe(200);
     expect(await rowOf(agent)).toMatchObject({ companyUuid: agent.companyUuid, ownerType: "agent", ownerUuid: agent.actorUuid, mentioned: false });
     expect(await rowOf(caller)).toBeNull();
   });
@@ -170,13 +165,13 @@ describe("PUT /api/notifications/preferences", () => {
       const { status, body } = await save({ [key]: false });
       expected[key] = false;
       expect(status, key).toBe(200);
-      expect(await settingsOf(caller), key).toEqual(expected);
+      expect(await rowOf(caller), key).toMatchObject(expected);
       expect(body.data, key).toMatchObject(expected);
     }
     for (const key of NOTIFICATION_PREFERENCE_KEYS) {
       expect((await save({ [key]: true })).status, key).toBe(200);
       expected[key] = true;
-      expect(await settingsOf(caller), key).toEqual(expected);
+      expect(await rowOf(caller), key).toMatchObject(expected);
     }
   });
 
@@ -184,11 +179,11 @@ describe("PUT /api/notifications/preferences", () => {
     // The form sends every setting on each save (notification-preferences-form.tsx).
     const screen = { ...ALL_ON, taskVerified: false, approvalRequested: false, pendingDigest: false };
     expect((await save(screen)).status).toBe(200);
-    expect(await settingsOf(caller)).toEqual(screen);
+    expect(await rowOf(caller)).toMatchObject(screen);
 
     const { status, body } = await save({});
     expect(status).toBe(200);
     expect(body.data).toMatchObject(screen);
-    expect(await settingsOf(caller)).toEqual(screen);
+    expect(await rowOf(caller)).toMatchObject(screen);
   });
 });

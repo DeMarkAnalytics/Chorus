@@ -163,27 +163,11 @@ export type NotificationPreferenceKey = (typeof NOTIFICATION_PREFERENCE_KEYS)[nu
 
 export type NotificationPreferenceFields = Partial<Record<NotificationPreferenceKey, boolean>>;
 
-export interface NotificationPreferenceResponse {
+export type NotificationPreferenceResponse = {
   uuid: string;
   ownerType: string;
   ownerUuid: string;
-  taskAssigned: boolean;
-  taskStatusChanged: boolean;
-  taskVerified: boolean;
-  taskReopened: boolean;
-  proposalSubmitted: boolean;
-  proposalApproved: boolean;
-  proposalRejected: boolean;
-  ideaClaimed: boolean;
-  commentAdded: boolean;
-  elaborationRequested: boolean;
-  elaborationAnswered: boolean;
-  questionsRequested: boolean;
-  questionsAnswered: boolean;
-  approvalRequested: boolean;
-  mentioned: boolean;
-  pendingDigest: boolean;
-}
+} & Record<NotificationPreferenceKey, boolean>;
 
 // ===== Internal Helper Functions =====
 
