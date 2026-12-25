@@ -21,6 +21,7 @@ import { registerPublicTools } from "@/mcp/tools/public";
 import { deleteAgent } from "@/services/agent.service";
 import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 import { createIdea, deleteIdea, listIdeas, moveIdea, setIdeaParent, updateIdea } from "@/services/idea.service";
+import { approveProposal, revokeProposal } from "@/services/proposal.service";
 import { updateProjectWithAgentCwds } from "@/services/project-agent-cwd.service";
 import { releaseInProgressTask } from "@/services/task-handoff.service";
 import { deleteTask, updateTask } from "@/services/task.service";
@@ -281,6 +282,75 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
       expect([await atStart(both), await atStart(never)]).toEqual([true, null]);
     });
 
+    describe("when a move brings an idea and started work together", () => {
+      /** An idea in this project and one in another project, both inputs of a proposal here with one task. */
+      const setUp = async (over: Partial<Prisma.TaskUncheckedCreateInput> = {}) => {
+        await projectDefault(true);
+        const other = await w.newProject("other");
+        const [here, elsewhere] = [await idea(), await idea({ projectUuid: other })];
+        const taskUuid = await proposalTask([here, elsewhere], over);
+        return { other, here, elsewhere, taskUuid };
+      };
+      const move = (uuid: string, to = w.projectUuid) => moveIdea(w.companyUuid, uuid, to, w.person.actorUuid);
+      const releaseTask = (taskUuid: string) =>
+        releaseInProgressTask({ companyUuid: w.companyUuid, taskUuid, reason: "Not now", actor: { type: "user", uuid: w.person.actorUuid } });
+
+      it.each([
+        ["runs", async () => {}],
+        ["was released", releaseTask],
+        ["was closed", (uuid: string) => updateTask(uuid, { status: "closed" }, actorOf(w.person))],
+      ])("fixes an input idea that moves in while the started task %s", async (_label, afterStart) => {
+        const { here, elsewhere, taskUuid } = await setUp();
+        const parentUuid = await theme({ projectUuid: (await db.idea.findUniqueOrThrow({ where: { uuid: elsewhere } })).projectUuid, useFeatureBranch: false });
+        await setIdeaParent(elsewhere, parentUuid, w.companyUuid);
+        await startTask(taskUuid);
+        await afterStart(taskUuid);
+        expect([await atStart(here), await atStart(elsewhere)]).toEqual([true, null]);
+        bus.emitChange.mockClear();
+
+        await move(elsewhere);
+        // The value after the move: the theme stayed behind, so this project's default applies.
+        expect(await branchOf(elsewhere)).toMatchObject({ enabled: true, source: "started", fixed: true });
+        expect(ideaEvents()).toContainEqual({ companyUuid: w.companyUuid, projectUuid: w.projectUuid, entityType: "idea", entityUuid: elsewhere, action: "updated" });
+        await expect(choose(elsewhere, false)).rejects.toMatchObject(FIXED);
+      });
+
+      it("fixes a child that moves in with its parent, and not the parent", async () => {
+        const { other, elsewhere, taskUuid } = await setUp();
+        const parentUuid = await idea({ projectUuid: other, useFeatureBranch: false });
+        await setIdeaParent(elsewhere, parentUuid, w.companyUuid);
+        await startTask(taskUuid);
+        await move(parentUuid);
+        expect([await atStart(elsewhere), await atStart(parentUuid)]).toEqual([true, null]);
+      });
+
+      it("fixes an input idea in the target when the started work moves there", async () => {
+        const { other, here, elsewhere, taskUuid } = await setUp();
+        await startTask(taskUuid);
+        await move(here, other);
+        expect([await atStart(here), await atStart(elsewhere)]).toEqual([true, false]);
+      });
+
+      it.each([
+        ["never started", {}, false],
+        ["is a design task", { isDesign: true }, true],
+      ])("leaves the choice open when the task %s", async (_label, over, starts) => {
+        const { elsewhere, taskUuid } = await setUp(over);
+        if (starts) await startTask(taskUuid);
+        await move(elsewhere);
+        expect(await atStart(elsewhere)).toBeNull();
+      });
+
+      it("leaves the choice open when the move is refused", async () => {
+        const { elsewhere, taskUuid } = await setUp();
+        const blocked = await db.agent.create({ data: { companyUuid: w.companyUuid, ownerUuid: w.outsider.actorUuid, name: "Outside", roles: ["developer_agent"] } });
+        await db.idea.update({ where: { uuid: elsewhere }, data: { assigneeType: "agent", assigneeUuid: blocked.uuid } });
+        await startTask(taskUuid);
+        await expect(move(elsewhere)).rejects.toThrow();
+        expect(await atStart(elsewhere)).toBeNull();
+      });
+    });
+
     it("keeps the fixed value when the task is deleted, and fixes it then if nothing did before", async () => {
       const uuid = await idea({ useFeatureBranch: true });
       await deleteTask(await task({ ideaUuid: uuid, status: "done" }));
@@ -342,6 +412,40 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         expect(refused).toMatchObject(CONFLICT);
         expect(await two.taskRow()).toMatchObject({ status: "assigned", projectUuid: target });
         expect(await atStart(two.ideaUuid)).toBeNull();
+      });
+
+      it.each(["the start", "the move"])("a move of another input idea into the project, %s first", async (first) => {
+        await projectDefault(true);
+        const elsewhere = await idea({ projectUuid: await w.newProject("other") });
+        const taskUuid = await proposalTask([await idea(), elsewhere]);
+        const start = () => startTask(taskUuid);
+        const move = () => moveIdea(w.companyUuid, elsewhere, w.projectUuid, w.person.actorUuid);
+        const results = first === "the start"
+          ? await overlap(start, { after: ideaLock }, move)
+          : await overlap(move, { after: operation("Idea", "updateMany") }, start);
+        expect(results).toEqual([{ value: expect.anything() }, { value: expect.anything() }]);
+        expect(await atStart(elsewhere)).toBe(true);
+      });
+
+      // Both lock the proposal first, and the move already holds its target project by then.
+      it.each(["approve", "revoke"] as const)("a move of the idea and the %s of its proposal", async (action) => {
+        const target = await w.newProject("target");
+        const move = (uuid: string) => () => moveIdea(w.companyUuid, uuid, target, w.person.actorUuid);
+        for (const first of ["the move", action]) {
+          const ideaUuid = await idea();
+          const proposalUuid = await w.newProposal([ideaUuid], { status: action === "approve" ? "pending" : "approved" });
+          const review = () => action === "approve"
+            ? approveProposal(proposalUuid, w.companyUuid, w.person.actorUuid, null, "user", w.person)
+            : revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid, "Again", w.person);
+          const results = first === action
+            ? await overlap(review, { after: operation("Proposal", "update") }, move(ideaUuid))
+            : await overlap(move(ideaUuid), { after: operation("Idea", "updateMany") }, review);
+          expect(results).toEqual([{ value: expect.anything() }, { value: expect.anything() }]);
+          expect(await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } }))
+            .toMatchObject({ projectUuid: target, status: action === "approve" ? "approved" : "draft" });
+          const tasks = await db.task.findMany({ where: { proposalUuid } });
+          expect(tasks.map((row) => row.projectUuid)).toEqual(tasks.map(() => target));
+        }
       });
 
       it("a delete of the idea", async () => {

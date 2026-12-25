@@ -5,13 +5,13 @@
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
-import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
+import { hasTaskStarted, lockResearchProject, EXECUTED_TASK_STATUSES, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
-import { fixIdeaFeatureBranches, lockIdeasToFix } from "@/services/idea-feature-branch.service";
+import { fixIdeaFeatureBranches, inputUuidsOf, lockIdeasToFix } from "@/services/idea-feature-branch.service";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
@@ -969,7 +969,7 @@ async function ideasOfTask(tx: ResearchDb, task: IdeaWorkTask): Promise<string[]
       where: { uuid: task.proposalUuid, companyUuid: task.companyUuid, projectUuid: task.projectUuid, inputType: "idea" },
       select: { inputUuids: true },
     });
-    return Array.isArray(proposal?.inputUuids) ? proposal.inputUuids.filter((id): id is string => typeof id === "string") : [];
+    return inputUuidsOf(proposal);
   }
   return task.ideaUuid ? [task.ideaUuid] : [];
 }
@@ -977,16 +977,6 @@ async function ideasOfTask(tx: ResearchDb, task: IdeaWorkTask): Promise<string[]
 /** Locks the Ideas that a change of this task may write. Call after the project lock and before the task lock. */
 export async function lockIdeasOfTask(tx: ResearchDb, task: IdeaWorkTask, linkUuid?: string | null) {
   await lockIdeasToFix(tx, task, await ideasOfTask(tx, task), linkUuid);
-}
-
-/** Whether work on the task has started, now or earlier. */
-async function hasTaskStarted(tx: ResearchDb, task: { uuid: string; companyUuid: string; projectUuid: string; status: string }) {
-  if (EXECUTED_TASK_STATUSES.includes(task.status)) return true;
-  const history = await tx.activity.findMany({
-    where: { companyUuid: task.companyUuid, projectUuid: task.projectUuid, targetType: "task", targetUuid: task.uuid },
-    select: { action: true, value: true },
-  });
-  return history.some((a) => provesTaskExecution(a.action, a.value));
 }
 
 /**
@@ -1140,7 +1130,7 @@ async function applyTaskUpdate(
           ideaUuid: data.ideaUuid,
         }, tx);
       }
-      // moveIdea does not lock the project. Keep the task in place throughout history attribution.
+      // moveIdea does not lock the project it moves out of. Keep the task in place throughout history attribution.
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
         WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
       current = await tx.task.findUnique({ where: { uuid } });

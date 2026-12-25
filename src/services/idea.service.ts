@@ -34,9 +34,12 @@ import {
 import {
   assertFeatureBranchEditable,
   featureBranchChoiceData,
+  fixIdeasWithStartedWork,
   getIdeaFeatureBranch,
+  inputUuidsOf,
   type IdeaFeatureBranch,
 } from "@/services/idea-feature-branch.service";
+import { lockResearchProject } from "@/services/research-eligibility.service";
 
 // ===== Derived Status =====
 
@@ -1323,7 +1326,10 @@ export async function moveIdea(
   // Transaction: cascade-update the moved Idea subtree + their linked Proposals
   // + those Proposals' Documents/Tasks + the Activity stream that targets any of
   // those rows. Counts are returned so REST/MCP/UI can render a summary.
+  let publishFixedIdeas = () => {};
   const moved = await prisma.$transaction(async (tx) => {
+    // Before every other lock, as a starting task takes it: a start in the target waits, or its result is seen below.
+    await lockResearchProject(tx, companyUuid, targetProjectUuid);
     // Resolve the proposal set for EVERY moved idea via JSON inputUuids match.
     // inputUuids is a Json column, so the only indexable operator is
     // `array_contains` (single-value containment); we OR one clause per moved
@@ -1346,12 +1352,14 @@ export async function moveIdea(
     // Approval and revocation also lock the proposal first. Wait for either to
     // finish before taking the snapshot of the rows that follow the proposal.
     const lockedProposals = proposals.length > 0
-      ? await tx.$queryRaw<{ uuid: string }[]>`SELECT "uuid" FROM "Proposal"
+      ? await tx.$queryRaw<{ uuid: string; inputUuids: unknown }[]>`SELECT "uuid", "inputUuids" FROM "Proposal"
           WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ${fromProjectUuid}
             AND "uuid" = ANY(${proposals.map((p) => p.uuid)}::text[])
           ORDER BY "uuid" FOR UPDATE`
       : [];
     const proposalUuids = lockedProposals.map((p) => p.uuid);
+    // An input that is in the target already can get its first started task from this move.
+    const affectedIdeaUuids = [...new Set([...movedIdeaUuids, ...lockedProposals.flatMap(inputUuidsOf)])];
 
     // Resolve Document UUIDs via proposalUuid (D2) — skipped when no proposals
     // are linked. Tasks = proposal tasks ∪ Quick Tasks linked to a moved Idea,
@@ -1387,8 +1395,8 @@ export async function moveIdea(
     // their parentUuid because their parents ARE in the moved set.
     // The lock keeps the ideas in place, so the count below is right when two moves overlap.
     await tx.$queryRaw`SELECT "uuid" FROM "Idea"
-      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ${fromProjectUuid}
-        AND "uuid" = ANY(${movedIdeaUuids}::text[])
+      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
+        AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
     const ideaUpdate = await tx.idea.updateMany({
       where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: movedIdeaUuids } },
@@ -1467,6 +1475,8 @@ export async function moveIdea(
       data: { projectUuid: targetProjectUuid },
     });
 
+    publishFixedIdeas = await fixIdeasWithStartedWork(tx, { companyUuid, projectUuid: targetProjectUuid }, affectedIdeaUuids);
+
     return {
       ideas: ideaCount,
       proposals: proposalCount,
@@ -1497,6 +1507,7 @@ export async function moveIdea(
   // Emit changes for both projects (the source loses the idea; the target gains it).
   eventBus.emitChange({ companyUuid, projectUuid: fromProjectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
   eventBus.emitChange({ companyUuid, projectUuid: targetProjectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
+  publishFixedIdeas();
 
   // Return updated idea + cascade counts.
   const updated = await prisma.idea.findFirst({

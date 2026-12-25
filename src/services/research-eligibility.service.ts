@@ -27,6 +27,16 @@ export function provesTaskExecution(action: string, value: unknown): boolean {
   );
 }
 
+/** Whether work on the task has started, now or earlier. */
+export async function hasTaskStarted(tx: ResearchDb, task: { uuid: string; companyUuid: string; projectUuid: string; status: string }) {
+  if (EXECUTED_TASK_STATUSES.includes(task.status)) return true;
+  const history = await tx.activity.findMany({
+    where: { companyUuid: task.companyUuid, projectUuid: task.projectUuid, targetType: "task", targetUuid: task.uuid },
+    select: { action: true, value: true },
+  });
+  return history.some((a) => provesTaskExecution(a.action, a.value));
+}
+
 export async function getResearchEligibility(
   companyUuid: string,
   ideaUuid: string,

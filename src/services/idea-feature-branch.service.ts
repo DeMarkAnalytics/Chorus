@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import { prisma } from "@/lib/prisma";
-import type { ResearchDb } from "@/services/research-eligibility.service";
+import { hasTaskStarted, type ResearchDb } from "@/services/research-eligibility.service";
 import type { AuthContext } from "@/types/auth";
 
 export interface IdeaFeatureBranch {
@@ -167,4 +167,42 @@ export async function fixIdeaFeatureBranches(
   return () => {
     for (const entityUuid of fixed) eventBus.emitChange({ companyUuid, projectUuid, entityType: "idea", entityUuid, action: "updated" });
   };
+}
+
+/** The inputs of a proposal. The column is unchecked JSON. */
+export function inputUuidsOf(proposal: { inputUuids: unknown } | null): string[] {
+  return Array.isArray(proposal?.inputUuids) ? proposal.inputUuids.filter((id): id is string => typeof id === "string") : [];
+}
+
+/**
+ * Fixes the choice of the ideas that are an input of a proposal in this project whose work has started, now or
+ * earlier. For ideas and proposals that just moved in: the start only fixed the ideas that were in its project.
+ * Call inside the transaction that moves them, holding the lock of this project, and call the result after the commit.
+ */
+export async function fixIdeasWithStartedWork(
+  tx: ResearchDb,
+  scope: IdeaScope,
+  ideaUuids: string[],
+): Promise<() => void> {
+  const open = await tx.idea.findMany({
+    where: { ...scope, uuid: { in: ideaUuids }, featureBranchAtStart: null }, select: { uuid: true },
+  });
+  if (!open.length) return () => {};
+  const proposals = await tx.proposal.findMany({
+    where: { ...scope, inputType: "idea", OR: open.map(({ uuid }) => ({ inputUuids: { array_contains: [uuid] } })) },
+    select: { uuid: true, inputUuids: true },
+  });
+  const started = new Set<string>();
+  for (const proposal of proposals) {
+    const tasks = await tx.task.findMany({
+      where: { ...scope, proposalUuid: proposal.uuid, isDesign: false },
+      select: { uuid: true, status: true, companyUuid: true, projectUuid: true },
+    });
+    for (const task of tasks) {
+      if (!await hasTaskStarted(tx, task)) continue;
+      for (const uuid of inputUuidsOf(proposal)) started.add(uuid);
+      break;
+    }
+  }
+  return fixIdeaFeatureBranches(tx, scope, open.map(({ uuid }) => uuid).filter((uuid) => started.has(uuid)));
 }
