@@ -93,7 +93,7 @@ Two rules bound this:
 
 ### Walks go around other agents
 
-Since the same day a walk goes around an agent that sits or stands in its way, wherever the room has a way around (PRD FR-12). Two cases are left out. A walker finishes the tile step it is on, also when another agent takes that tile in that moment. And where every way was taken when a walk set off, it is not planned again when an agent arrives at its place: a walk planned across a place whose agent was still on its way goes through that agent if it gets there first. The second case did not occur in the simulated hours below. Waiting agents also leave free the two stools whose tiles are the only ways into the waiting area. The table above is from the code with this rule. The rule changed its figures by at most three points.
+Since the same day a walk goes around an agent that sits or stands in its way, wherever the room has a way around (PRD FR-12). Two cases are left out. A walker finishes the tile step it is on, also when another agent takes that tile in that moment. And a walk is not planned again when an agent arrives at its place: a walk planned across a place whose agent was still on its way goes through that agent if it gets there first. In the simulated hours below this happened only where every other way was taken as well; a pass that a new plan on arrival would have avoided did not occur. Waiting agents also leave free the two stools whose tiles are the only ways into the waiting area. The table above is from the code with this rule. The rule changed its figures by at most three points.
 
 How often a walker still passes through a settled agent, from the behaviour module run for an hour at 20 frames a second. A pass is a walker within 0.25 m of where another agent sits or stands. The room has 20 agents:
 
@@ -102,12 +102,12 @@ How often a walker still passes through a settled agent, from the behaviour modu
 | 15 waiting, 5 researching | 662, 623, 641 | 0, 0, 1 |
 | 9 waiting, 11 working | 272, 234, 214 | 0, 0, 1 |
 
-Seeds 10, 11 and 12 gave no pass in either scene after the change. The two passes that are left have these causes:
+Seeds 10, 11 and 12 gave no pass in either scene after the change. Over seeds 7 to 42, which is 72 simulated hours, 17 passes are left: 6 in the 36 hours with 15 waiting and 11 in the 36 hours with 9. That is about one in four hours. In 8 of them the room had a way around and the walker was already on its tile step; in 9 it had none. The count depends on the frame time of the run: a reviewer counted about one pass in two and a half hours at 60 frames a second. The two passes in the table have these causes:
 
 - **15 waiting, seed 9:** an agent took a library seat while the walker was already stepping onto that tile. A walker finishes the tile step it is on.
 - **9 waiting, seed 9:** two waiting agents had taken the two ways out of the waiting area, so the room had no way around. One stood in the first. The other was on its way to the second and arrived just before the walker did. Open spots in those ways are not held back; only the two stools are.
 
-A path is planned when an agent sets off or its place changes, and when the room changes under a walk. Now it is also planned again for a walk whose remaining path crosses another agent's place, each time the places are given out: when a place changes, and when the roster is refreshed (every 30 seconds, and a second after an event). A waiting agent that picks its next spot tries up to six paths as well, without the toll. None of this runs per frame. The time for one plan, measured in Node on the host described below, not in a browser:
+A path is planned when an agent sets off or its place changes, and when the room changes under a walk. Now it is also planned again for a walk whose remaining path crosses another agent's place, each time the places are given out: when a place changes, and when the roster is refreshed (every 30 seconds, and a second after an event). The walk takes the new plan only when it costs less than the rest of the old one, so a walk with no better way goes on undisturbed. A waiting agent that picks its next spot tries up to six paths as well, without the toll. None of this runs per frame. The time for one plan, measured in Node on the host described below, not in a browser:
 
 | Room | Before | Now, with a way around | Now, with no way around |
 | --- | --- | --- | --- |

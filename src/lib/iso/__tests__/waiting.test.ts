@@ -236,8 +236,8 @@ describe("waiting agents: a long run", () => {
 
   it("leaves the stools in the entrances to the waiting area free, and walks through no settled agent (FR-12)", () => {
     expect(entrance).toBe("");
-    // Before FR-12 this hour had several hundred. Other seeds leave about one in six hours: see the test of the nine
-    // waiting agents below.
+    // Before FR-12 this hour had several hundred. Other seeds leave about one in four hours at this frame time: see
+    // the test of the nine waiting agents below.
     expect(through.count).toBe(0);
   });
 
@@ -546,8 +546,8 @@ describe("waiting agents: no walking through others (FR-12)", () => {
     expect(entrance).toBe("");
     expect(rounds).toBeGreaterThan(60);
     // Before FR-12 this hour had over two hundred. With other seeds a walk still crosses a settled agent about once
-    // in six hours: where the room has no way around it (agents standing in both ways out of the waiting area), or
-    // where the agent took the tile the walker was already stepping onto.
+    // in four hours, more often with shorter frames: where the room has no way around it (agents standing in both
+    // ways out of the waiting area), or where the agent took the tile the walker was already stepping onto.
     expect(through.count).toBe(0);
     expect(sim.furthest).toBeLessThanOrEqual(STEP);
   });

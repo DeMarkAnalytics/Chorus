@@ -373,6 +373,38 @@ describe("IsoMotion and the places of other agents (FR-12)", () => {
     expect(of(both, "a", 20_000)).toMatchObject({ gx: 6.5, gy: 0.5, walking: false });
   });
 
+  it("goes on with its walk when the places are given out again and there is no better way", () => {
+    // A corridor one tile wide with "b" in the middle: the places are given out on every frame, unchanged.
+    const narrow = floor(9, 1);
+    const run = (again: boolean) => {
+      const m = new IsoMotion();
+      m.update([at("a", 0, 0), at("b", 4, 0)], narrow, 0, false);
+      m.update([at("a", 8, 0), at("b", 4, 0)], narrow, 0, false);
+      const steps = new Set<number>();
+      let t = 0;
+      for (; t < 10_000 && of(m, "a", t).walking; t += 16) {
+        steps.add(of(m, "a", t).step);
+        if (again) m.update([at("a", 8, 0), at("b", 4, 0)], narrow, t + 16, false);
+      }
+      return { arrived: t, steps: steps.size };
+    };
+    const once = run(false);
+    expect(once.arrived).toBeGreaterThan(2_600);
+    expect(once.arrived).toBeLessThan(2_800);
+    // The same walk, to the frame, and the step still alternates.
+    expect(run(true)).toEqual(once);
+    expect(once.steps).toBe(2);
+    // On a floor with a way around, a walk that was planned around "b" is left alone as well.
+    const wide = floor(9, 3);
+    const m = new IsoMotion();
+    m.update([at("a", 0, 1), at("b", 4, 1)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 4, 1)], wide, 0, false);
+    const planned = route(m, "a");
+    of(m, "a", 300);
+    m.update([at("a", 8, 1), at("b", 4, 1)], wide, 300, false);
+    expect(route(m, "a")).toEqual(planned.slice(planned.length - route(m, "a").length));
+  });
+
   it("counts an agent that has just appeared as settled, and one that is walking back to its place as on its way", () => {
     // "b" appears in the near doorway in the update that sends "a" off; "c" is still on its way to the far one.
     const fresh = new IsoMotion();

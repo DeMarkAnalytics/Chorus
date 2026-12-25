@@ -112,6 +112,17 @@ function crosses(walk: Walk, leg: number, tiles: ReadonlyMap<number, number>): b
   return false;
 }
 
+// What the tiles after `from` cost a walk, as `findPath` counts it: the steps, and the toll of every tile but the last.
+function wayCost(from: Tile, tiles: readonly Tile[], held: ReadonlyMap<number, number>): number {
+  let cost = 0;
+  let at = from;
+  tiles.forEach((tile, i) => {
+    cost += (tile.tx !== at.tx && tile.ty !== at.ty ? Math.SQRT2 : 1) + (i < tiles.length - 1 ? (held.get(tileKey(tile.tx, tile.ty)) ?? 0) : 0);
+    at = tile;
+  });
+  return cost;
+}
+
 /**
  * What a walk pays, in tiles, to cross a tile that is another agent's place (FR-12): more than any way around in a
  * room, so a walk only crosses such a tile when the room has no way around it. A place whose agent is still on its
@@ -128,8 +139,8 @@ export class IsoMotion {
 
   /**
    * Set the agents' places. New agents appear settled; a moved place starts a walk from where the agent is now. A walk
-   * under way is planned again while the rest of its path crosses another agent's place: one taken since it set off,
-   * or one it had no way around then.
+   * under way is planned again while the rest of its path crosses another agent's place, and takes the new way when
+   * that is cheaper: around a place taken since it set off, or along a way that has opened.
    */
   update(targets: readonly MotionTarget[], nav: NavGrid, now: number, reducedMotion: boolean): void {
     const navChanged = nav !== this.nav;
@@ -156,7 +167,8 @@ export class IsoMotion {
       const cover = state.walk ? state.cover : state.target.walkUnder;
       state.target = target;
       if (reducedMotion) this.snap(state);
-      else if (moved || (state.walk && (navChanged || crosses(state.walk, state.leg, held)))) this.replan(state, nav, now, held, cover);
+      else if (moved || (state.walk && navChanged)) this.replan(state, nav, now, held, cover);
+      else if (state.walk && crosses(state.walk, state.leg, held)) this.replan(state, nav, now, held, cover, true);
       next.set(target.key, state);
     }
     this.states = next;
@@ -247,7 +259,8 @@ export class IsoMotion {
 
   // Walk to the target from the agent's current position, finishing the tile step it is on first. The walk runs
   // between tile centres on the floor; its first leg leaves the old place and its last leg ends in the new one.
-  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, cover?: string): void {
+  // With `better`, a walk under way goes on as it is unless the new way costs less than the rest of the old one.
+  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, cover?: string, better = false): void {
     const { target } = state;
     // Mid-walk it is between the last point it passed and the next: it has not left the tile behind it yet.
     const on = state.walk ? state.walk.points[state.leg - 1].tile : state.tile;
@@ -264,6 +277,10 @@ export class IsoMotion {
     }
     const path = findPath(nav, from, { tx: target.tx, ty: target.ty }, (tx, ty) => held.get(tileKey(tx, ty)) ?? 0);
     if (!path) return this.snap(state);
+    if (better && state.walk) {
+      const rest = state.walk.points.slice(state.leg + 1).map((p) => p.tile);
+      if (wayCost(from, path, held) > wayCost(from, rest, held) - 1e-9) return;
+    }
     for (const step of path) {
       const tile = { tx: step.tx, ty: step.ty };
       points.push({ ...tileCentre(step.tx, step.ty), gz: 0, facing: step.facing, tile });
