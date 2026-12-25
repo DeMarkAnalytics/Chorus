@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { approvalRequestMessage, noticeReplyFeedback, pendingSummaryMessage, relayMessage, slackText } from "../relay-message";
+import { slackPlatform, slackText } from "../providers/slack/platform";
+import * as messages from "../relay-message";
+
+type Target = Parameters<typeof messages.approvalRequestMessage>[2];
+const relayMessage = (agentName: string, target: Target, content: string) =>
+  messages.relayMessage(slackPlatform, { agentName, target, content, inThread: false });
+const approvalRequestMessage = messages.approvalRequestMessage.bind(null, slackPlatform);
+const pendingSummaryMessage = messages.pendingSummaryMessage.bind(null, slackPlatform);
+const noticeReplyFeedback = messages.noticeReplyFeedback.bind(null, slackPlatform.text);
 
 afterEach(() => vi.unstubAllEnvs());
 

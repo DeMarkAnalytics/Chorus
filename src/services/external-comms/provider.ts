@@ -6,12 +6,20 @@ export interface Conversation {
   thread?: string;
 }
 
+/** In a direct message without threads, `thread` is the message that this one quotes. */
 export interface ExternalMessage extends Conversation {
+  /** The message ID. In one conversation, IDs must sort as text in the order they were sent, in any database
+   * collation: give numeric IDs a fixed length. */
   ts: string;
   originalAt: Date;
   user?: string;
-  directMessage?: boolean;
+  directMessage: boolean;
   text: string;
+  replyCount?: number;
+  /** The name a bot posted under. */
+  authorName?: string;
+  botId?: string;
+  /** The platform's own record. Only the provider reads it. */
   raw: Record<string, unknown>;
 }
 
@@ -40,14 +48,48 @@ export interface ReadPage {
 
 export interface SendRequest {
   destination: Conversation | { user: string };
+  /** In the platform's own markup, built with `text`. */
   text: string;
+  /** The agent to show as the author. Not used without `agentIdentity`. */
   displayName?: string;
   iconUrl?: string;
-  /** Slack emoji code such as ":owl:", used when there is no image URL. */
-  iconEmoji?: string;
-  metadata?: { type: string; payload: Record<string, string> };
-  /** Marks the message as this user notice, for `ownThreadRoute` and `findRelayedMessage`. Replaces `metadata`. */
-  noticeUuid?: string;
+  /** Chorus's ID for this send, for `findRelayedMessage`. Not used without `sendReceipts`. */
+  sendId?: string;
+  /** What the message is about, for `ownThreadRoute`. Left out for a user notice. */
+  route?: MessageRoute;
+}
+
+export interface MessageRoute {
+  agentUuid: string;
+  entityType?: string;
+  entityUuid?: string;
+}
+
+export interface ProviderCapabilities {
+  /** Direct messages have threads. */
+  directMessageThreads: boolean;
+  /** A message can show an agent's name and icon as its author. */
+  agentIdentity: boolean;
+  /** `findRelayedMessage` can tell whether an earlier send arrived. */
+  sendReceipts: boolean;
+  /** The longest text the platform accepts, counted in its own markup. */
+  maxTextLength: number;
+}
+
+/** Builds the platform's markup. Every argument named `markup` or `label` is markup already. */
+export interface ProviderText {
+  /** Converts a Chorus comment, which is Markdown. A mention of a person or agent becomes "@" and the name, and never pings. */
+  body(markdown: string): string;
+  /** Shows text as it was typed. */
+  literal(text: string): string;
+  /** Like `literal`, and web addresses do not become links. */
+  literalWithoutLinks(text: string): string;
+  bold(markup: string): string;
+  italic(markup: string): string;
+  /** `markup` is one line. */
+  quote(markup: string): string;
+  link(url: string, label: string): string;
+  errorMark: string;
 }
 
 export interface SentMessage {
@@ -83,28 +125,39 @@ export interface ProviderLifecycle {
 
 export interface ExternalChannelProvider {
   readonly id: string;
+  readonly capabilities: ProviderCapabilities;
+  readonly text: ProviderText;
+  /** Rejects when it cannot tell. The tool call that asked is then refused. */
+  isDirectMessage(channel: string): Promise<boolean>;
+  messageTime(id: string): Date;
+  /** A position for `after` that comes before every message sent from this time on. */
+  positionAt(date: Date): string;
   connect(lifecycle: ProviderLifecycle): Promise<void>;
   disconnect(): Promise<void>;
   /** Takes new credentials. Sends and reads use them at once, the live connection from the next `connect()`. */
   configure(values: ConfigValues): void;
   send(request: SendRequest): Promise<SentMessage>;
+  /** The platform certainly did not accept the message. See `wasRejected`. */
   isDefinitiveSendRejection?(error: unknown): boolean;
   read(request: ReadRequest): Promise<ReadPage>;
   /** Like `read`, for replay: only what people wrote, and only messages of the requested conversation. */
   readInbound(request: ReadRequest): Promise<ReadPage>;
   openDirectMessage(user: string, options?: { reportOutboundFailure?: boolean }): Promise<string>;
-  /** What our own message at the root of a thread was about: an agent's item, or a user notice. */
-  ownThreadRoute?(conversation: Conversation & { thread: string }): Promise<{
-    agentUuid: string;
-    entityType: string;
-    entityUuid: string;
-  } | { noticeUuid: string } | undefined>;
-  findRelayedMessage?(request: Conversation & { relayUuid: string; after: string }): Promise<SentMessage | undefined>;
+  /** What our own message at the root of a thread was sent with: its `route`, or the `sendId` of a user notice. Needs `sendReceipts`. */
+  ownThreadRoute?(conversation: Conversation & { thread: string }): Promise<Required<MessageRoute> | { sendId: string } | undefined>;
+  /** Our own message that was sent with this `sendId`. Needs `sendReceipts`. */
+  findRelayedMessage?(request: Conversation & { sendId: string; after: string }): Promise<SentMessage | undefined>;
   userDisplayName?(user: string): Promise<string | undefined>;
   permalink(channel: string, ts: string): Promise<string>;
   subscribe(request: Subscription): Promise<void>;
   onInbound(receiver: InboundReceiver): () => void;
   health(): ExternalProviderHealth;
+}
+
+/** The failed send certainly did not arrive, so it can be repeated. After any other error it may have arrived. */
+export function wasRejected(provider: Pick<ExternalChannelProvider, "isDefinitiveSendRejection">, error: unknown): boolean {
+  return error instanceof ReplayRateLimited || error instanceof ExternalThreadUnavailable ||
+    provider.isDefinitiveSendRejection?.(error) === true;
 }
 
 export interface ProviderHooks {

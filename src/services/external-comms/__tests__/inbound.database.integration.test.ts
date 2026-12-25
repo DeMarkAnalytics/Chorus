@@ -511,7 +511,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       data: { backfilledThroughTs: next, replayAfterTs: next },
     });
     await queue.persist({ channel: threadChannel, thread: top, ts: live, originalAt: new Date(Number(live) * 1000),
-      user: "UOTHER", text: live, raw: {} });
+      user: "UOTHER", text: live, directMessage: false, raw: {} });
     pages.set("conversations.replies:", new Response(null, { status: 503 }));
     await worker.tick({ recovered: { channel: threadChannel, thread: top, after: next } });
     expect(delivered).toEqual([]);
@@ -557,7 +557,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       data: { backfilledThroughTs: later, replayAfterTs: early },
     });
     await queue.persist({ channel: threadChannel, thread: top, ts: live, originalAt: new Date(Number(live) * 1000),
-      user: "UOTHER", text: live, raw: {} });
+      user: "UOTHER", text: live, directMessage: false, raw: {} });
     const handler = vi.fn();
     const worker = new InboundWorker(
       queue, { user: "UADMIN", open: async () => ({ channel, after: top }) },
@@ -589,7 +589,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       data: { replayAfterTs: early },
     });
     await queue.persist({ channel: threadChannel, thread: top, ts: next, originalAt: new Date(Number(next) * 1000),
-      user: "UOTHER", text: next, raw: {} });
+      user: "UOTHER", text: next, directMessage: false, raw: {} });
     const delivered: InboundDelivery[] = [];
     const worker = new InboundWorker(
       queue, { user: "UADMIN", open: async () => ({ channel, after: top }) },
@@ -618,7 +618,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
   it("rolls back a failed delivery and delays its later replies while other threads progress", async () => {
     const { queue, id } = makeQueue();
     for (const [ts, thread] of [[early, top], [later, top], [live, "other"]]) {
-      await queue.persist({ channel: threadChannel, thread, ts, originalAt: new Date(Number(ts) * 1000), text: ts, raw: {} });
+      await queue.persist({ channel: threadChannel, thread, ts, originalAt: new Date(Number(ts) * 1000), text: ts, directMessage: false, raw: {} });
     }
     const attempted: string[] = [];
     await queue.drain(async ({ message }, tx) => {
@@ -650,7 +650,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     for (let index = 0; index <= 50; index++) {
       const ts = String(Number(top.split(".")[0]) + index) + ".000001";
       await queue.persist({ channel: threadChannel, thread: ts, ts, originalAt: new Date(Number(ts) * 1000),
-        text: String(index), raw: {} });
+        text: String(index), directMessage: false, raw: {} });
     }
 
     const retryAt = Date.now() + 120_000;
@@ -678,7 +678,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       ["conversations.history:next", { messages: [message(later, { user: undefined, bot_id: "BBOT", metadata })] }],
     ]);
     const { provider } = slack(queue, new TestSocket(), pages);
-    const request = { channel, relayUuid: "queued-job", after: top };
+    const request = { channel, sendId: "queued-job", after: top };
     await expect(provider.findRelayedMessage(request)).resolves.toEqual({ channel, ts: later });
     pages.set("conversations.history:next", { messages: [] });
     await expect(provider.findRelayedMessage(request)).resolves.toBeUndefined();

@@ -7,6 +7,7 @@ import { configuredCompany } from "./routing";
 
 const log = logger.child({ module: "external-outbound-receipts" });
 const SEND_WINDOW_MS = 30_000;
+const CLOCK_SKEW_MS = 60_000;
 const SHORT_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 6 * 60 * 60_000;
 
@@ -38,7 +39,7 @@ export async function reconcileOutboundReceipts(
   quietWindowMs: number,
   current: () => boolean,
 ): Promise<ReadRequest | undefined> {
-  if (!provider.findRelayedMessage || !current()) return;
+  if (!provider.capabilities.sendReceipts || !provider.findRelayedMessage || !current()) return;
   const companyUuid = await configuredCompany(provider.id);
   if (!companyUuid || !current()) return;
 
@@ -53,20 +54,20 @@ export async function reconcileOutboundReceipts(
     orderBy: [{ nextAttemptAt: "asc" }, { createdAt: "asc" }, { uuid: "asc" }],
   });
   if (!intent || !current()) return;
-  const { channel, thread, uuid: relayUuid, createdAt, agentUuid, entityType, entityUuid } = intent;
-  const where = { uuid: relayUuid, provider: provider.id, companyUuid };
+  const { channel, thread, uuid: sendId, createdAt, agentUuid, entityType, entityUuid } = intent;
+  const where = { uuid: sendId, provider: provider.id, companyUuid };
   const age = now - +createdAt;
   let retryAt = now + (age < SEND_WINDOW_MS ? SHORT_RETRY_MS : Math.min(MAX_RETRY_MS, age));
   try {
-    const after = String(Math.floor(+createdAt / 1_000) - 60);
-    const sent = await provider.findRelayedMessage({ channel, thread, after, relayUuid });
+    const after = provider.positionAt(new Date(+createdAt - CLOCK_SKEW_MS));
+    const sent = await provider.findRelayedMessage({ channel, thread, after, sendId });
     if (!current()) return;
     if (sent) {
       if (sent.channel !== channel) throw new Error("External provider returned a receipt for a different channel");
       await prisma.$transaction(async tx => {
         await storeOutboundPost(tx, {
           provider: provider.id, channel, ts: sent.ts, thread, companyUuid, agentUuid, entityType, entityUuid,
-        }, relayUuid);
+        }, sendId);
         // Preserve the earliest repair bound even if this owner dies before starting replay.
         await tx.externalConversation.updateMany({
           where: {
@@ -90,7 +91,7 @@ export async function reconcileOutboundReceipts(
       return;
     }
     if (error instanceof ReplayRateLimited) retryAt = Math.max(retryAt, error.retryAt);
-    else log.warn({ provider: provider.id, receiptUuid: relayUuid }, "External post receipt lookup failed and will retry");
+    else log.warn({ provider: provider.id, receiptUuid: sendId }, "External post receipt lookup failed and will retry");
   }
   await prisma.externalOutboundReceipt.updateMany({ where, data: { nextAttemptAt: new Date(retryAt) } });
 }
