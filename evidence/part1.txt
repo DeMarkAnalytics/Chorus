@@ -1,0 +1,15 @@
+PASS daemon online (rel)
+PASS daemon online (tip)
+PASS raising it again returns the open request
+PASS a deployment task refuses a request | {"error":{"code":"DEPLOY_NOT_ALLOWED","message":"Deployments have their own approval and cannot use an approval request"}}
+PASS older pending items sit beside the requests | approval_requested,approval_requested,questions_pending,task_to_verify
+PASS answered in the browser from the Pending page (rel)
+PASS answered in the browser from the Pending page (tip)
+PASS not in the other admin's Pending list
+PASS an admin who is not addressed answered from the item page
+PASS an admin agent has no tool that answers | chorus_admin_approve_proposal, chorus_get_approval_requests, chorus_request_approval, chorus_withdraw_approval_request
+PASS chorus_answer_approval_request is refused | MCP error -32602: Tool chorus_answer_approval_request not found
+PASS chorus_answer_questions is refused | MCP error -32602: Input validation error: Invalid arguments for tool chorus_answer_questions: Invalid option: expected one of "idea"|"propos
+PASS the page's answer action refuses an agent key | 200 0:{"a":"$@1","f":"","b":"PCsSv4YET9ifABHgjjo5Q"} 1:{"success":false,"code":"UNAUTHORIZED","error":"Unauthorized"} 
+PASS and refuses it as a session cookie | 200 0:{"a":"$@1","f":"","b":"PCsSv4YET9ifABHgjjo5Q"} 1:{"success":false,"code":"UNAUTHORIZED","error":"Unauthorized"} 
+PASS control: the same call answers with the owner's session | 200

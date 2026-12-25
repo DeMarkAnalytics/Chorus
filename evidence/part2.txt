@@ -1,0 +1,21 @@
+PASS the question tool cannot answer a request | Question round not found
+PASS the question tool cannot answer a request (no round given) | {"error":{"code":"ROUND_NOT_FOUND","message":"no active round to answer"}}
+PASS the asking agent withdraws it
+PASS a withdrawn request is not on the Pending page
+PASS verifying a task from the Pending page still works
+PASS answering a question round in the browser still works | answered
+PASS and wakes the agent once | 1 wake(s)
+PASS still one wake for the first answer (rel)
+PASS   message has: answer ID: combine
+PASS   message has: Note: Go ahead (rel), squash them
+PASS   message has: Olive Owner answered your approval request
+PASS   message has: Reference: gate-7
+PASS   message has: does not approve a deploy
+PASS still one wake for the first answer (tip)
+PASS   message has: answer ID: combine
+PASS   message has: Note: Go ahead (tip), squash them
+PASS   message has: Olive Owner answered your approval request
+PASS   message has: Reference: gate-7
+PASS   message has: does not approve a deploy
+total wakes rel/tip 4 1 page errors 0
+ALL PASSED
