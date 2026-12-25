@@ -36,6 +36,7 @@ import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
 import { visibleUnresolvedLinks } from "@/lib/task-links";
+import { totalTaskStoryPoints } from "@/lib/task-story-points";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
 import { STATUS_I18N } from "../graph/node-status";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
@@ -253,12 +254,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     return tasks.filter((task) => statuses.includes(task.status));
   };
 
-  const getColumnHours = (statuses: string[]) => {
-    return getTasksForColumn(statuses).reduce(
-      (sum, task) => sum + (task.storyPoints || 0),
-      0
-    );
-  };
+  const getColumnHours = (statuses: string[]) => totalTaskStoryPoints(getTasksForColumn(statuses));
 
   const handleDragStart = () => {
     setIsDragging(true);

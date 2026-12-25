@@ -373,7 +373,7 @@ export async function updateTaskDraftAction(
   updates: {
     title?: string;
     description?: string;
-    storyPoints?: number;
+    storyPoints?: number | null;  // null clears the stored value
     priority?: string;
     acceptanceCriteriaItems?: Array<{ description: string; required?: boolean }>;
     dependsOnDraftUuids?: string[];

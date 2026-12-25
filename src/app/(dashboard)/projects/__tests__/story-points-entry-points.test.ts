@@ -187,6 +187,26 @@ describe("approving a proposal", () => {
   });
 });
 
+describe("a task draft's story points in the dashboard", () => {
+  it("are cleared by null: the draft then stores no value, and its task gets none", async () => {
+    expect(await updateTaskDraftAction(proposalUuid, "t1", { storyPoints: null })).toMatchObject({ success: true });
+    expect(await draftsOf()).toEqual([{ uuid: "t1", title: "Build", description: "d", acceptanceCriteriaItems: [{ description: "works" }] }]);
+    expect(await submitProposalAction(proposalUuid)).toEqual({ success: true });
+    expect(await approveProposalAction(proposalUuid)).toEqual({ success: true });
+    expect(await db.task.findMany({ where: { proposalUuid }, select: { storyPoints: true } })).toEqual([{ storyPoints: null }]);
+  });
+
+  it("stay as stored when a save does not send them", async () => {
+    expect(await updateTaskDraftAction(proposalUuid, "t1", { title: "Renamed", priority: "high" })).toMatchObject({ success: true });
+    expect(await draftsOf()).toMatchObject([{ uuid: "t1", title: "Renamed", storyPoints: 3 }]);
+  });
+
+  it("are cleared by null while the other fields of the same save are stored", async () => {
+    expect(await updateTaskDraftAction(proposalUuid, "t1", { title: "Renamed", storyPoints: null })).toMatchObject({ success: true });
+    expect(await draftsOf()).toEqual([{ uuid: "t1", title: "Renamed", description: "d", acceptanceCriteriaItems: [{ description: "works" }] }]);
+  });
+});
+
 describe("a value that is already stored", () => {
   it("stays on a task whose other fields are edited", async () => {
     await db.task.update({ where: { uuid: taskUuid }, data: { storyPoints: 5000 } });

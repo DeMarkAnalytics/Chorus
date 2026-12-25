@@ -45,6 +45,7 @@ vi.mock("@/components/references-section", () => ({ ReferencesSection: () => nul
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
+import { TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-points";
 import { TaskDetailPanel } from "../task-detail-panel";
 
 const criterion = (uuid: string, description: string, marks = {}) => ({
@@ -104,6 +105,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("TaskDetailPanel — saving the edit form", { timeout: 20_000 }, () => {
+  it("limits the story points field to the shared range", async () => {
+    await edit();
+    const points = screen.getByLabelText(en.tasks.storyPointsLabel);
+    expect([points.getAttribute("min"), points.getAttribute("max")]).toEqual([String(TASK_STORY_POINTS_MIN), String(TASK_STORY_POINTS_MAX)]);
+  });
+
   it("sends only the title when only the title changed, with what the form loaded", async () => {
     const { user } = await edit();
     await user.clear(title());

@@ -38,6 +38,7 @@ import { MarkdownContent } from "@/components/markdown-content";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { storedDraftCriteria } from "@/lib/acceptance-criteria";
+import { TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-points";
 import {
   addTaskDraftAction,
   updateTaskDraftAction,
@@ -188,12 +189,11 @@ export function TaskDraftDetailPanel({
       const validCriteriaItems = editCriteriaItems.filter((item) => item.description.trim().length > 0);
 
       const storyPointsChanged = editStoryPoints !== (taskDraft?.storyPoints?.toString() || "");
+      const storyPoints = editStoryPoints ? parseFloat(editStoryPoints) : null;
       const taskData = {
         title: editTitle.trim(),
         description: editDescription.trim() || undefined,
         priority: editPriority,
-        // Sent only when the field was changed, so a draft keeps story points that were stored before the limits were checked.
-        ...(storyPointsChanged && { storyPoints: editStoryPoints ? parseFloat(editStoryPoints) : undefined }),
         ...(validCriteriaItems.length > 0 && {
           acceptanceCriteriaItems: validCriteriaItems.map((item) => ({ description: item.description.trim(), required: item.required ?? true })),
         }),
@@ -204,9 +204,11 @@ export function TaskDraftDetailPanel({
 
       let result;
       if (isCreateMode) {
-        result = await addTaskDraftAction(proposalUuid, taskData);
+        result = await addTaskDraftAction(proposalUuid, { ...taskData, ...(storyPoints !== null && { storyPoints }) });
       } else {
-        result = await updateTaskDraftAction(proposalUuid, taskDraft!.uuid, taskData);
+        // Sent only when the field was changed, so a draft keeps story points that were stored before the limits were checked.
+        // A cleared field is sent as null: a server action drops a value that is undefined.
+        result = await updateTaskDraftAction(proposalUuid, taskDraft!.uuid, { ...taskData, ...(storyPointsChanged && { storyPoints }) });
       }
 
       if (result.success) {
@@ -410,7 +412,8 @@ export function TaskDraftDetailPanel({
           <Input
             id="edit-story-points"
             type="number"
-            min="0"
+            min={TASK_STORY_POINTS_MIN}
+            max={TASK_STORY_POINTS_MAX}
             step="0.5"
             value={editStoryPoints}
             onChange={(e) => setEditStoryPoints(e.target.value)}

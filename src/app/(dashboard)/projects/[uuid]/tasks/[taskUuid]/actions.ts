@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
+import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertAcceptanceCriteriaItems, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
 import { agentLimitStates } from "@/services/plan-limit.service";
@@ -530,6 +530,7 @@ export async function createTaskAction(input: CreateTaskInput) {
       createdByUuid: auth.actorUuid,
     };
     // A person may create a task without criteria; criteria they did enter are saved with it.
+    assertAcceptanceCriteriaItems(input.acceptanceCriteriaItems);
     const acceptanceCriteriaItems = normalizeAcceptanceCriteria(input.acceptanceCriteriaItems);
     const task = acceptanceCriteriaItems.length > 0
       ? (await createTaskBatch([{ ...params, acceptanceCriteriaItems }]))[0]
