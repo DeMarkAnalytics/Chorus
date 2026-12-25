@@ -155,8 +155,11 @@ async function deliverAdminRelay(
         }));
         if (!prepared) return;
         if (!current()) {
-          // Nothing was sent, so the next owner may send without looking for a receipt.
-          await didUpdate(prisma.externalAdminRelay.update({ where: lease, data: { attemptedAt: null }, select: { uuid: true } }));
+          // Nothing was sent, so the next owner starts from the job as it was.
+          await didUpdate(prisma.externalAdminRelay.update({
+            where: lease, data: { channel: job.channel, thread: job.thread, questionTs: job.questionTs, attemptedAt: null },
+            select: { uuid: true },
+          }));
           return;
         }
       }

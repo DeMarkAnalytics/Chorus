@@ -340,6 +340,22 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       expect(send).toHaveBeenCalledTimes(1);
     });
 
+    it("picks the thread again when the connection was lost before a mention was sent", async () => {
+      capabilities.directMessageThreads = true;
+      await mention("One");
+      await mention("Two");
+      await drainRelays();
+      const [{ thread: old }] = await db.externalAdminThread.findMany({ where: { companyUuid } });
+      let checksAfterOpen: number | undefined;
+      vi.spyOn(provider, "openDirectMessage").mockImplementationOnce(async () => { checksAfterOpen = 0; return channel; });
+      await drainAdminRelays(provider, () => checksAfterOpen === undefined || ++checksAfterOpen === 1);
+      expect((await relays())[1]).toMatchObject({ channel: null, thread: null, questionTs: null, attemptedAt: null });
+      await db.externalAdminThread.updateMany({ where: { companyUuid, thread: old }, data: { thread: "m-newer" } });
+      await makeDue();
+      await drainRelays();
+      expect(sent().map(({ destination }) => destination)).toEqual([{ channel, thread: undefined }, { channel, thread: "m-newer" }]);
+    });
+
     it("keeps looking for an earlier unclear send in its own channel when the connection is lost before the next one", async () => {
       capabilities.sendReceipts = true;
       const find = vi.fn(async () => undefined);
