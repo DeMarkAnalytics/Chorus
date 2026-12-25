@@ -321,16 +321,16 @@ describe("waiting agents: other agents and status changes", () => {
     const sim = scene(12, [agent("w", "working", 3), agent("x", "waiting", 4)]);
     // Put x on w's stool: run until it sits there after a round.
     const stool = sim.layout.zones.waiting.slots[3];
-    if (sim.until(() => sim.state("x")?.place === stool.key && sim.state("x")?.phase === "seated", 60 * 60_000)) {
-      sim.become("w", "waiting");
-      expect(sim.state("w")!.place).not.toBe(stool.key);
-      expect(isSpot(sim.state("w")!.place)).toBe(false);
-    } else {
-      // x never chose that stool in an hour: w gets its own.
-      sim.become("w", "waiting");
-      expect(sim.state("w")!.place).toBe(stool.key);
-    }
+    expect(sim.until(() => sim.state("x")?.place === stool.key && sim.state("x")?.phase === "seated", 60 * 60_000)).toBe(true);
+    sim.become("w", "waiting");
+    expect(sim.state("w")!.place).not.toBe(stool.key);
+    expect(isSpot(sim.state("w")!.place)).toBe(false);
     expect(sim.walking("w")).toBe(true);
+    // With its stool free, an agent that starts to wait walks to it.
+    const free = scene(12, [agent("w", "working", 3), agent("x", "waiting", 4)]);
+    free.become("w", "waiting");
+    expect(free.state("w")!.place).toBe(stool.key);
+    expect(free.walking("w")).toBe(true);
   });
 
   for (const withThreeOut of [false, true]) {
@@ -497,6 +497,26 @@ describe("waiting agents: a room that shrinks", () => {
     expect(sim.held).toBe(22);
     expect(sim.state("a19")!.place).toBe("waiting:19");
   });
+
+  it("gets a wandering agent off a spot where the bigger room has a seat", () => {
+    const big = buildLayout(0, 22);
+    const seatAt = new Set(Object.values(big.zones).flatMap((z) => z.slots.filter((s) => s.seated).map((s) => `spot:${s.tx}:${s.ty}`)));
+    const sim = scene(3, everyone(4));
+    // One of the four stands, or is on its way to, a spot that is a seat's tile in the room for 20.
+    const onSeatTile = () => sim.waiting.snapshot().find((s) => seatAt.has(s.place));
+    expect(sim.until(() => onSeatTile() !== undefined, 60 * 60_000)).toBe(true);
+    const { key, place } = onSeatTile()!;
+    sim.roster(everyone(20, (i) => (i < 4 ? "waiting" : "researching")));
+    expect(sim.held).toBe(22);
+    expect(sim.state(key)!.place).not.toBe(place);
+    expect(isSpot(sim.state(key)!.place)).toBe(false);
+    expect(sim.until(() => sim.state(key)!.phase === "seated")).toBe(true);
+    // From then on nobody picks such a spot either.
+    for (let i = 0; i < 20 * 60 * 10; i++) {
+      sim.frame();
+      expect(onSeatTile()).toBeUndefined();
+    }
+  });
 });
 
 describe("waiting agents: reduced motion and pauses", () => {
@@ -588,22 +608,26 @@ describe("waiting agents: reduced motion and pauses", () => {
     expect(times).toBe(8);
   });
 
-  it("counts a frame that comes late as one second at most", () => {
-    const sim = scene(62, everyone(20));
+  // The frames until the first agent gets up, after 50 ordinary frames and one frame of `ms`.
+  const framesToFirstRound = (seed: number, ms: number) => {
+    const sim = scene(seed, everyone(20));
     for (let i = 0; i < 50; i++) sim.frame();
-    // A tab that was in the background for an hour without telling anyone.
-    sim.frame(60 * 60_000);
+    sim.frame(ms);
     expect(sim.out()).toBe(0);
-    for (let i = 0; i < 100; i++) sim.frame();
-    expect(sim.out()).toBe(0);
+    let frames = 0;
+    expect(sim.until(() => sim.out() > 0, 61_000, () => frames++)).toBe(true);
+    return frames;
+  };
+
+  it("counts a frame that comes late as one second at most", () => {
+    // A tab that was in the background for an hour without telling anyone: the same as a frame of one second.
+    expect(framesToFirstRound(62, 60 * 60_000)).toBe(framesToFirstRound(62, WAITING.maxStepMs));
+    expect(framesToFirstRound(62, WAITING.maxStepMs)).toBeLessThan(framesToFirstRound(62, FRAME_MS));
   });
 
   it("does not move the clock backwards", () => {
-    const sim = scene(63, everyone(8));
-    for (let i = 0; i < 100; i++) sim.frame();
-    const before = JSON.stringify(sim.waiting.snapshot());
-    sim.frame(-5_000);
-    expect(JSON.stringify(sim.waiting.snapshot())).toBe(before);
+    // A frame with an earlier time counts as no time at all.
+    expect(framesToFirstRound(63, -5_000)).toBe(framesToFirstRound(63, 0));
   });
 });
 

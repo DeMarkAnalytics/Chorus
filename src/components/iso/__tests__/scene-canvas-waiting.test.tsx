@@ -163,6 +163,21 @@ describe("SceneCanvas and the waiting agents", () => {
     expect(last().running).toBe(false);
   });
 
+  it("reports 'render' and stops the loop when the agents' step throws, so the flat view can take over", () => {
+    const onFallback = vi.fn();
+    render(<SceneCanvas countText="" labels={labels} agents={waiters(3)} collapsed={false} onFallback={onFallback} />);
+    tick();
+    vi.spyOn(Waiting.prototype, "update").mockImplementation(() => {
+      throw new Error("boom");
+    });
+    const again = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", again);
+    tick();
+    expect(onFallback).toHaveBeenCalledTimes(1);
+    expect(onFallback).toHaveBeenCalledWith("render", expect.objectContaining({ message: "boom" }));
+    expect(again).not.toHaveBeenCalled();
+  });
+
   it("passes reduced motion on, and then sets no places of the module's", () => {
     reduced = true;
     render(scene(waiters(12)));

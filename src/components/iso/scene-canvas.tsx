@@ -327,26 +327,25 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       }
       // A window dragged to another monitor changes the DPR without a resize.
       if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
-      settle(now, false);
-      // A new size, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.
-      if (dirtyRef.current) loadProps();
-      const { collapsed, reducedMotion, roster } = live.current;
-      // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
-      const clipsDue =
-        !reducedMotion &&
-        roster.size > 0 &&
-        getAssets().characters.status === "ready" &&
-        now - lastDrawRef.current >= CLIP_REDRAW_MS &&
-        clipsShow();
-      if (!collapsed && (dirtyRef.current || motion.walking || clipsDue)) {
-        try {
-          draw(now);
-        } catch (error) {
-          // A renderer bug would otherwise throw every frame; stop and let the parent show the flat view.
-          stopped = true;
-          onFallbackRef.current?.("render", error);
-          return;
-        }
+      try {
+        settle(now, false);
+        // A new size, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.
+        if (dirtyRef.current) loadProps();
+        const { collapsed, reducedMotion, roster } = live.current;
+        // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
+        const clipsDue =
+          !reducedMotion &&
+          roster.size > 0 &&
+          getAssets().characters.status === "ready" &&
+          now - lastDrawRef.current >= CLIP_REDRAW_MS &&
+          clipsShow();
+        if (!collapsed && (dirtyRef.current || motion.walking || clipsDue)) draw(now);
+      } catch (error) {
+        // A bug in the agents' step or the renderer would otherwise throw every frame, or stop the loop with a
+        // frozen picture; stop and let the parent show the flat view.
+        stopped = true;
+        onFallbackRef.current?.("render", error);
+        return;
       }
       frame = requestAnimationFrame(loop);
     };

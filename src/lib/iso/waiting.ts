@@ -87,8 +87,9 @@ interface Room {
   props: ReadonlyMap<string, IsoProp>;
   stools: readonly IsoSlot[];
   librarySeats: readonly IsoSlot[];
-  // Walkable tiles of the waiting area, the library and the corridors with no seat on them.
+  // Walkable tiles of the waiting area, the library and the corridors with no seat on them, and their tile keys.
   spots: readonly Tile[];
+  open: ReadonlySet<number>;
 }
 
 const FACINGS: readonly Facing8[] = MOVES.map((m) => m.facing);
@@ -155,11 +156,10 @@ export class Waiting {
       this.states.delete(state.key);
       changed = true;
     }
-    // A seat a researcher was given, or a seat or spot in a part of the room that is going away: leave at once.
+    // A seat a researcher was given, a seat or spot in a part of the room that is going away, or a spot where a room
+    // that grew has a seat now: leave at once.
     for (const state of this.states.values()) {
-      if (this.offers(room, input.readers, state.place)) continue;
-      this.toSeat(state, room, input);
-      changed = true;
+      if (!this.offers(room, input.readers, state.place) && this.toSeat(state, room, input)) changed = true;
     }
     for (const waiter of input.waiting) {
       if (this.states.has(waiter.key)) continue;
@@ -193,10 +193,10 @@ export class Waiting {
         if (spot) {
           state.left--;
           this.move(state, spot);
-        } else {
-          this.toSeat(state, room, input);
+          changed = true;
+        } else if (this.toSeat(state, room, input)) {
+          changed = true;
         }
-        changed = true;
       }
     }
 
@@ -247,13 +247,15 @@ export class Waiting {
 
   private roomFor(layout: IsoLayout, keep: IsoLayout): Room {
     if (this.room?.layout !== layout || this.room.keep !== keep) {
+      const spots = openSpots(layout, keep);
       this.room = {
         layout,
         keep,
         props: new Map(layout.props.map((p) => [p.id, p])),
         stools: keep.zones.waiting.slots,
         librarySeats: keep.zones.library.slots,
-        spots: openSpots(layout, keep),
+        spots,
+        open: new Set(spots.map((t) => tileKey(t.tx, t.ty))),
       };
     }
     return this.room;
@@ -261,7 +263,8 @@ export class Waiting {
 
   // Whether the room still has `place` for a waiting agent.
   private offers(room: Room, readers: ReadonlySet<number>, place: Place): boolean {
-    return inRoom(room.keep, place) && !("seat" in place && place.seat.zone === "library" && readers.has(place.seat.index));
+    if ("spot" in place) return room.open.has(tileKey(place.spot.tx, place.spot.ty));
+    return inRoom(room.keep, place) && !(place.seat.zone === "library" && readers.has(place.seat.index));
   }
 
   // A free seat, picked among the few nearest `from`. Undefined when every seat is held: only with more waiting
@@ -281,19 +284,21 @@ export class Waiting {
     const from = placeTile(state.place);
     const near = room.spots.filter((t) => !sameTile(t, from) && tilesApart(t, from) <= WAITING.hopTiles && !this.claims.has(spotId(t)));
     for (let tries = 0; tries < 6 && near.length > 0; tries++) {
-      const [tile] = near.splice(Math.floor(this.random() * near.length), 1);
+      const [tile] = near.splice(Math.min(near.length - 1, Math.floor(this.random() * near.length)), 1);
       const path = findPath(input.nav, from, tile);
       if (path && path.length <= WAITING.hopSteps) return { id: spotId(tile), spot: { ...tile, facing: this.pick(FACINGS) } };
     }
     return undefined;
   }
 
-  private toSeat(state: State, room: Room, input: WaitingInput): void {
+  // Sends the agent to a free seat near where it is. False when there is none: it stays where it is.
+  private toSeat(state: State, room: Room, input: WaitingInput): boolean {
     const from = input.route(state.key)?.tiles[0] ?? placeTile(state.place);
     const seat = this.freeSeat(room, input.readers, from);
-    if (!seat) return;
+    if (!seat) return false;
     state.left = 0;
     this.move(state, { id: seat.key, seat });
+    return true;
   }
 
   private move(state: State, place: Place): void {
