@@ -20,6 +20,10 @@ const SYSTEM = { type: "system", actorUuid: "" };
 // `not` and `notIn` leave out rows with null, which were never read.
 const hostStatusIsNot = (...statuses: string[]): Prisma.IdeaBranchWhereInput => ({ OR: [{ hostStatus: null }, { hostStatus: { notIn: statuses } }] });
 
+// By what the host said, not by what was reported: a reported merge is still checked. A closed pull request can be
+// opened again, so it counts as finished only if the last check succeeded.
+const UNFINISHED: Prisma.IdeaBranchWhereInput = { OR: [hostStatusIsNot("merged", "closed"), { hostStatus: "closed", hostError: { not: null } }] };
+
 const inRepository = { repository: { select: { repo: true, hostId: true, idea: { select: { uuid: true, projectUuid: true } } } } } as const;
 type Row = Prisma.IdeaBranchGetPayload<{ include: typeof inRepository }>;
 
@@ -32,11 +36,11 @@ async function updatePages(row: Row) {
 
 const isSame = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
 
-/** Stores one result, unless the pull request was corrected or read again since `readAt`. */
+/** Stores one result, unless the pull request was corrected or read again since `readAt`. Two reads can start in the same millisecond, so the status must be the same too. */
 async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFacts>): Promise<void> {
   const { companyUuid, prNumber } = row;
   const write = (db: Pick<ExtendedTransactionClient, "ideaBranch">, data: Prisma.IdeaBranchUpdateInput) =>
-    didUpdate(db.ideaBranch.update({ where: { uuid: row.uuid, prNumber, hostCheckedAt: readAt }, data, select: { uuid: true } }));
+    didUpdate(db.ideaBranch.update({ where: { uuid: row.uuid, prNumber, hostCheckedAt: readAt, hostStatus: row.hostStatus }, data, select: { uuid: true } }));
   if (!result.ok) {
     if (await write(prisma, { hostError: result.code }) && row.hostError !== result.code) await updatePages(row);
     return;
@@ -162,8 +166,7 @@ export async function runPullRequestRefresh(): Promise<boolean> {
       const connections = await prisma.gitHostConnection.findMany({ select: { companyUuid: true, hostId: true } });
       for (const { companyUuid, hostId } of connections) {
         if (signal.aborted) return;
-        // By what the host said, not by what was reported: a reported merge is still checked.
-        await readFromHost(companyUuid, hostId, hostStatusIsNot("merged", "closed"), { signal })
+        await readFromHost(companyUuid, hostId, UNFINISHED, { signal })
           .catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the pull requests of a company"));
       }
     });

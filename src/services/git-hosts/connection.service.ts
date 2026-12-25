@@ -140,7 +140,11 @@ export async function noteReadResults(companyUuid: string, hostId: string, secre
   const stop = failures.find(({ code }) => code === "auth" || code === "rate_limited");
   if (stop) {
     const pausedUntil = stop.code === "auth" ? new Date(now.getTime() + REFUSED_PAUSE_MS) : stop.retryAt ?? new Date(now.getTime() + DEFAULT_PAUSE_MS);
-    await didUpdate(prisma.gitHostConnection.update({ where, data: { lastError: stop.code, pausedUntil, ...(worked && { lastOkAt: now }) }, select }));
+    // Of two pauses the longer one counts.
+    await didUpdate(prisma.gitHostConnection.update({
+      where: { ...where, OR: [{ pausedUntil: null }, { pausedUntil: { lt: pausedUntil } }] },
+      data: { lastError: stop.code, pausedUntil, ...(worked && { lastOkAt: now }) }, select,
+    }));
     return;
   }
   // A read that started before a pause doesn't end it.

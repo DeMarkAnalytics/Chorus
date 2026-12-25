@@ -368,6 +368,45 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(await connection()).toMatchObject({ lastError: null, pausedUntil: null });
     });
 
+    it("a pull request that was closed before a failed check is read again by the timer", async () => {
+      await connect();
+      const reopened = { hostStatus: "closed", hostReadAt: minutes(-60), reportedStatus: "open", reportedAt: minutes(-5) };
+      await seed(1, { ...reopened, hostError: "rate_limited" });
+      await seed(2, { ...reopened, hostError: undefined });
+      expect(await shown()).toMatchObject({ 1: ["open", "report", "rate_limited"] });
+      host.answers.set(1, { status: "merged" });
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toEqual([[1]]);
+      expect(await shown()).toMatchObject({ 1: ["merged", "host", null] });
+    });
+
+    it("open pages are updated when a problem appears, not each time it is found again", async () => {
+      await connect();
+      const uuid = await seed(1);
+      await db.ideaBranchTask.create({ data: { branchUuid: uuid, taskUuid } });
+      const pages = async () => {
+        bus.emitChange.mockClear();
+        await refresh.runPullRequestRefresh();
+        return updatedPages();
+      };
+      const both = [`idea:${ideaUuid}`, `task:${taskUuid}`];
+      host.answers.set(1, failed("timeout"));
+      expect(await pages()).toEqual(both);
+      expect(await pages()).toEqual([]);
+      await db.gitHostConnection.updateMany({ where: { companyUuid: w.companyUuid }, data: { lastError: "rate_limited", pausedUntil: minutes(5) } });
+      expect(await pages()).toEqual(both);
+      expect(await pages()).toEqual([]);
+      expect(host.asked).toHaveLength(2);
+    });
+
+    it("the longer of two pauses counts", async () => {
+      await connect();
+      const { secret } = await connection();
+      const longer = minutes(20);
+      for (const until of [minutes(1), longer, minutes(2)]) await connections.noteReadResults(w.companyUuid, "forge", secret, [failed("rate_limited", until)]);
+      expect(await connection()).toMatchObject({ pausedUntil: longer });
+    });
+
     it("a read that started before a pause doesn't end it", async () => {
       await connect();
       const { secret } = await connection();
@@ -437,6 +476,24 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(published).toHaveLength(2);
       for (const event of published) await handleActivity(event);
       expect(await db.notification.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
+    });
+
+    it("two reads that start in the same millisecond write one activity", async () => {
+      await connect();
+      const uuid = await seed(1);
+      host.answers.set(1, { status: "merged" });
+      const release = hold();
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date() });
+      try {
+        const reads = [refresh.refreshBranches(w.companyUuid, [uuid]), refresh.refreshBranches(w.companyUuid, [uuid])];
+        await asked(2);
+        release();
+        await Promise.all(reads);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(await row(uuid)).toMatchObject({ hostStatus: "merged" });
+      expect((await activities()).map(({ action }) => action)).toEqual(["pull_request_merged"]);
     });
 
     it("when the idea moves during the read, the others are stored, and the next check stores its merge in the new project", async () => {
