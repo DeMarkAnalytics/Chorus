@@ -1,6 +1,6 @@
 "use client";
 
-// Designs panel body for the proposal and document detail pages (rendered inside the page's own Card).
+// Designs panel body: inside the Designs section of the proposal page and the Designs card of the document page.
 // Reads and writes go through /api/design/*, which enforce the permissions; `canWrite` only hides actions that would be refused.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,9 +18,17 @@ const canEmbed = (provider?: ProviderView) => !!provider?.enabled && !!provider.
 
 interface DesignsPanelProps extends DesignTargetRef {
   canWrite: boolean;
+  /** Called with the number of links each time the list arrives, in the same update that draws it. Never after the panel is gone. */
+  onLinksLoaded?: (count: number) => void;
+  /** Called when a link or a snapshot was changed from this panel, before the list reloads. */
+  onLinksChanged?: () => void;
+  /** A new value makes the panel load its list again. The first value loads nothing extra. */
+  reloadSignal?: number;
+  /** The caller has closed the panel and shows it only until its closing animation ends. A closed panel loads no list, and its rows ask for no preview or session. */
+  closed?: boolean;
 }
 
-export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPanelProps) {
+export function DesignsPanel({ proposalUuid, documentUuid, canWrite, onLinksLoaded, onLinksChanged, reloadSignal, closed = false }: DesignsPanelProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [links, setLinks] = useState<DesignLinkDto[] | null>(null);
@@ -30,17 +38,28 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
   const [loadError, setLoadError] = useState("");
   const [frameFile, setFrameFile] = useState<DesignLinkDto | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Read through a ref, so a caller's new callbacks never reload the list.
+  const callbacks = useRef({ onLinksLoaded, onLinksChanged });
+  useEffect(() => { callbacks.current = { onLinksLoaded, onLinksChanged }; });
+  // Once the panel is closed or gone it loads no list, and a list still on its way is dropped: it reports to nobody and draws no new row.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = closed;
+    return () => { gone.current = true; };
+  }, [closed]);
 
   const target: DesignTargetRef = { proposalUuid, documentUuid };
 
   // Keeps the current list on screen while reloading, so a refresh does not flash the panel empty.
   const load = useCallback(async () => {
+    if (gone.current) return;
     const id = ++latestLoad.current;
     try {
       const nextLinks = await designApi.listLinks({ proposalUuid, documentUuid });
-      if (id !== latestLoad.current) return;
+      if (gone.current || id !== latestLoad.current) return;
       setLinks(nextLinks);
       setLoadError("");
+      callbacks.current.onLinksLoaded?.(nextLinks.length);
     } catch (error) {
       if (id === latestLoad.current) setLoadError(errorText(error));
     }
@@ -49,6 +68,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
   // A link or a snapshot changed: reload, and let the proposal's submission checklist check the design again.
   const reloadAfterChange = useCallback(async () => {
     if (proposalUuid) notifyProposalDesignChanged();
+    callbacks.current.onLinksChanged?.();
     await load();
   }, [load, proposalUuid]);
 
@@ -62,6 +82,13 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
     void load();
     void loadProviders();
   }, [load, loadProviders]);
+
+  const seenReloadSignal = useRef(reloadSignal);
+  useEffect(() => {
+    if (seenReloadSignal.current === reloadSignal) return;
+    seenReloadSignal.current = reloadSignal;
+    void load();
+  }, [reloadSignal, load]);
 
   const enabled = providers.filter((p) => p.enabled);
   const providerById = new Map(providers.map((p) => [p.id, p]));
@@ -109,6 +136,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
                 embeddable={link.kind !== "frame" && canEmbed(provider)}
                 onChanged={reloadAfterChange}
                 onAddFrames={canList ? () => setFrameFile(link) : undefined}
+                closed={closed}
               />
             );
           })}

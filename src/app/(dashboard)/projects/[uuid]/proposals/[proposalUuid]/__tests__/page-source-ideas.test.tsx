@@ -37,6 +37,7 @@ vi.mock("@/services/project-access.service", async (importOriginal) => ({
 vi.mock("@/services/question-round.service", () => ({ getQuestionState: async () => null }));
 vi.mock("@/types/question-round", () => ({ openRoundNumber: () => null }));
 vi.mock("@/services/design-plugins/design-gate.service", () => ({ designWaiverControls: async () => ({ canWaive: false, canUndo: false }) }));
+vi.mock("@/services/design-plugins/designs-section.service", () => ({ designsSectionStart: async () => ({ open: false, count: 0, readAt: 1 }) }));
 vi.mock("@/services/design-plugins/permissions", () => ({ canWriteDesign: () => false }));
 vi.mock("@/services/reference-artifact.service", () => ({ listReferences: async () => [] }));
 vi.mock("@/services/comment.service", () => ({ batchCommentCounts: async () => ({}) }));
@@ -49,8 +50,7 @@ vi.mock("../discussion-drawer", () => ({ DiscussionDrawer: () => null }));
 vi.mock("@/components/question-rounds-section", () => ({ QuestionRoundsSection: () => null }));
 vi.mock("@/components/approval-requests-section", () => ({ ApprovalRequestsSection: () => null }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
-vi.mock("@/components/design-links/designs-panel", () => ({ DesignsPanel: () => null }));
-vi.mock("@/components/design-links/design-waiver", () => ({ DesignWaiverNotice: () => null, NoDesignNeeded: () => null }));
+vi.mock("@/components/design-links/designs-section", () => ({ DesignsSection: () => null }));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: () => null }));
 vi.mock("@/components/formatted-date-time", () => ({ FormattedDateTime: () => null }));
 vi.mock("@/components/user-identity-avatar", () => ({ UserIdentityAvatar: () => null }));
