@@ -32,6 +32,15 @@ export function findDeleted<T extends DraftBase>(old: T[], current: T[]): string
   return old.filter(d => !currentSet.has(d.uuid)).map(d => d.uuid);
 }
 
+/** The current drafts, with those of `shown` that are gone put back at their old places, for the time they take to fade out. */
+export function withGone<T extends DraftBase>(shown: T[], current: T[], gone: ReadonlySet<string>): T[] {
+  const drafts = [...current];
+  shown.forEach((draft, index) => {
+    if (gone.has(draft.uuid)) drafts.splice(Math.min(index, drafts.length), 0, draft);
+  });
+  return drafts;
+}
+
 /** Find doc drafts that exist in both but have changed (field-level comparison) */
 export function findChangedDocs(old: DocDraft[], current: DocDraft[]): string[] {
   const oldMap = new Map(old.map(d => [d.uuid, d]));

@@ -11,8 +11,9 @@ type Draft = { uuid: string; title: string; description?: string; storyPoints?: 
 type Doc = { uuid: string; type: string; title: string; content: string };
 type Connect = (connection: { source: string; target: string }) => Promise<void>;
 
-const server = vi.hoisted(() => ({ tasks: [] as Draft[], docs: [] as Doc[], refuse: false }));
+const server = vi.hoisted(() => ({ tasks: [] as Draft[], docs: [] as Doc[], refuse: false, readFails: false, wait: undefined as Promise<void> | undefined }));
 const graph = vi.hoisted(() => ({ onConnect: undefined as Connect | undefined }));
+const realtime = vi.hoisted(() => ({ notify: undefined as ((event: { action: string }) => Promise<void>) | undefined }));
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) => (values ? `${key} ${Object.values(values).join(" ")}` : key),
@@ -20,7 +21,11 @@ vi.mock("next-intl", () => ({
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/hooks/use-presence", () => ({ usePresence: () => ({ getPresence: () => [] }), injectPresence: vi.fn() }));
 vi.mock("@/hooks/use-dark-class", () => ({ useDarkClass: () => false }));
-vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityEvent: vi.fn() }));
+vi.mock("@/contexts/realtime-context", () => ({
+  useRealtimeEntityEvent: (_type: string, _uuid: string, notify: (event: { action: string }) => Promise<void>) => {
+    realtime.notify = notify;
+  },
+}));
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/components/export-dropdown", () => ({ ExportDropdown: () => null }));
@@ -45,8 +50,8 @@ vi.mock("@xyflow/react", async () => {
 vi.mock("@/components/ui/select", () => {
   type Kids = { children?: React.ReactNode };
   return {
-    Select: ({ value, onValueChange, children }: Kids & { value?: string; onValueChange: (value: string) => void }) => (
-      <select value={value ?? ""} onChange={(event) => onValueChange(event.target.value)}>
+    Select: ({ value, disabled, onValueChange, children }: Kids & { value?: string; disabled?: boolean; onValueChange: (value: string) => void }) => (
+      <select value={value ?? ""} disabled={disabled} onChange={(event) => onValueChange(event.target.value)}>
         <option value="" />
         {children}
       </select>
@@ -61,9 +66,14 @@ vi.mock("@/components/ui/select", () => {
 vi.mock("../actions", () => {
   const arrived = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
   const withoutNulls = <T extends object>(draft: T) => Object.fromEntries(Object.entries(draft).filter(([, value]) => value !== null)) as T;
-  const answer = () => (server.refuse ? { success: false, error: "refused by the server" } : { success: true, proposal: arrived({ taskDrafts: server.tasks, documentDrafts: server.docs }) });
+  const answer = async () => {
+    await server.wait;
+    return server.refuse ? { success: false, error: "refused by the server" } : { success: true, proposal: arrived({ taskDrafts: server.tasks, documentDrafts: server.docs }) };
+  };
   return {
-    getProposalDraftsAction: vi.fn(),
+    // A read that fails answers empty lists, as the real action does.
+    getProposalDraftsAction: vi.fn(async () =>
+      server.readFails ? { status: null, documentDrafts: [], taskDrafts: [] } : { status: "draft", ...arrived({ taskDrafts: server.tasks, documentDrafts: server.docs }) }),
     addTaskDraftAction: vi.fn(async (_proposal: string, draft: Omit<Draft, "uuid">) => {
       if (!server.refuse) server.tasks = [...server.tasks, { ...arrived(draft), uuid: `new-${server.tasks.length}` }];
       return answer();
@@ -106,6 +116,8 @@ beforeEach(() => {
   server.tasks = [first, second, third];
   server.docs = [doc];
   server.refuse = false;
+  server.readFails = false;
+  server.wait = undefined;
   user = userEvent.setup();
 });
 afterEach(() => {
@@ -127,7 +139,23 @@ const save = async () => {
 };
 const description = () => within(panel()).getByLabelText("proposals.taskDescription");
 const storyPoints = () => within(panel()).getByLabelText("proposals.taskStoryPoints");
-const choose = (value: string) => user.selectOptions(within(panel()).getByRole("option", { name: value }).closest("select")!, value);
+const list = (value: string) => within(panel()).getByRole("option", { name: value }).closest("select")!;
+// The list is off while a save is on its way.
+const choose = async (value: string) => {
+  await waitFor(() => expect(list(value)).toHaveProperty("disabled", false));
+  await user.selectOptions(list(value), value);
+};
+// The fade-out of a draft that is gone takes 500 ms. This holds it until the test lets it end.
+const holdFades = () => {
+  const fades: (() => void)[] = [];
+  const schedule = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number, ...rest: unknown[]) => {
+    if (ms !== 500) return schedule(run, ms, ...rest);
+    fades.push(run);
+    return 0;
+  }) as typeof setTimeout);
+  return () => act(() => fades.splice(0).forEach((run) => run()));
+};
 
 describe("after a save in the draft panel", () => {
   it("shows the stored values in the panel and on the card", async () => {
@@ -193,6 +221,25 @@ describe("after a save in the draft panel", () => {
     expect(within(card("First")).getByText("5 SP")).toBeTruthy();
   });
 
+  it("shows them at once when the answer also shows another draft gone", async () => {
+    const endFades = holdFades();
+    open();
+    await openPanel("First");
+    await edit();
+    await user.clear(description());
+    await user.type(description(), "new text");
+    server.tasks = [first, third]; // someone else deleted a draft; the open panel kept the realtime refresh away
+    await save();
+
+    expect(card("Second").className).toContain("opacity-0");
+    expect(within(panel()).getByText("new text")).toBeTruthy();
+    await edit();
+    expect(description()).toHaveProperty("value", "new text");
+    endFades();
+    expect(screen.queryByText("Second")).toBeNull();
+    expect(description()).toHaveProperty("value", "new text");
+  });
+
   it("keeps the cards and the open form when the save is refused", async () => {
     open();
     await openPanel("First");
@@ -240,15 +287,41 @@ describe("a dependency change", () => {
     expect(within(card("Third")).getByText("proposals.depCount 1")).toBeTruthy();
   });
 
+  it("keeps the list off while a dependency is being saved", async () => {
+    let answer!: () => void;
+    server.wait = new Promise((resolve) => { answer = resolve; });
+    open();
+    await openPanel("Third");
+    await choose("a");
+
+    expect(list("b")).toHaveProperty("disabled", true);
+    answer();
+    await waitFor(() => expect(dependencyRow("First")).toBeTruthy());
+    await waitFor(() => expect(list("b")).toHaveProperty("disabled", false));
+  });
+
   it("keeps both dependencies that are connected one after the other in the graph", async () => {
     open();
     await user.click(screen.getByRole("button", { name: "DAG" }));
     await act(() => graph.onConnect!({ source: "a", target: "c" }));
     await waitFor(() => expect(stored("c")?.dependsOnDraftUuids).toEqual(["a"]));
-    await act(async () => {});
-    await act(() => graph.onConnect!({ source: "b", target: "c" }));
+    // The first answer must be on the page before the next connection counts.
+    await waitFor(async () => {
+      await act(() => graph.onConnect!({ source: "b", target: "c" }));
+      expect(stored("c")?.dependsOnDraftUuids).toEqual(["a", "b"]);
+    });
+  });
 
-    await waitFor(() => expect(stored("c")?.dependsOnDraftUuids).toEqual(["a", "b"]));
+  it("ignores a connection in the graph while the one before it is being saved", async () => {
+    let answer!: () => void;
+    server.wait = new Promise((resolve) => { answer = resolve; });
+    open();
+    await user.click(screen.getByRole("button", { name: "DAG" }));
+    await act(() => graph.onConnect!({ source: "a", target: "c" }));
+    await act(() => graph.onConnect!({ source: "b", target: "c" }));
+    await act(async () => answer());
+
+    await waitFor(() => expect(stored("c")?.dependsOnDraftUuids).toEqual(["a"]));
   });
 });
 
@@ -276,6 +349,25 @@ describe("a draft that is created or deleted", () => {
     await waitFor(() => expect(screen.queryByText("Second")).toBeNull());
     expect(card("First")).toBeTruthy();
     expect(card("Third")).toBeTruthy();
+  });
+});
+
+describe("the realtime refresh", () => {
+  it("shows a draft that someone else changed", async () => {
+    open();
+    server.tasks = [{ ...first, description: "changed elsewhere" }, second, third];
+    await act(() => realtime.notify!({ action: "updated" }));
+
+    expect(within(card("First")).getByText("changed elsewhere")).toBeTruthy();
+  });
+
+  it("keeps the page when its read fails", async () => {
+    open();
+    server.readFails = true;
+    await act(() => realtime.notify!({ action: "updated" }));
+
+    for (const title of ["First", "Second", "Third"]) expect(card(title).className).not.toContain("opacity-0");
+    expect(screen.getByText("Old document")).toBeTruthy();
   });
 });
 

@@ -153,7 +153,7 @@ export interface TaskDraft {
 // Input types (uuid is optional, will be auto-generated)
 export type DocumentDraftInput = Omit<DocumentDraft, "uuid"> & { uuid?: string };
 export type TaskDraftInput = Omit<TaskDraft, "uuid"> & { uuid?: string };
-/** What an update may change in a task draft. Null story points clear the stored value. */
+/** What an update may change in a task draft. A null description or null story points clear the stored value. */
 export type TaskDraftUpdates = Partial<Omit<TaskDraft, "uuid" | "description" | "storyPoints">> & { description?: string | null; storyPoints?: number | null };
 
 export interface ProposalCreateParams {

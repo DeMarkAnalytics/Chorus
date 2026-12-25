@@ -38,6 +38,7 @@ import { MarkdownContent } from "@/components/markdown-content";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { storedDraftCriteria } from "@/lib/acceptance-criteria";
+import { changedText } from "@/lib/edit-form";
 import { TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-points";
 import type { ProposalResponse } from "@/services/proposal.service";
 import {
@@ -68,6 +69,17 @@ const priorityColors: Record<string, { bg: string; text: string }> = {
   medium: { bg: "bg-[#FFF3E0] dark:bg-[#3a2a12]", text: "text-[#E65100] dark:text-[#F0A050]" },
   low: { bg: "bg-secondary", text: "text-muted-foreground" },
 };
+
+// What the edit form shows for a stored draft.
+function formValues(draft: TaskDraft | null) {
+  return {
+    title: draft?.title || "",
+    description: draft?.description || "",
+    priority: draft?.priority || "medium",
+    storyPoints: draft?.storyPoints?.toString() || "",
+    criteriaItems: storedDraftCriteria(draft?.acceptanceCriteriaItems),
+  };
+}
 
 /** The drafts of the proposal as a draft action answers them after it has stored a change. */
 export type StoredDrafts = Pick<ProposalResponse, "documentDrafts" | "taskDrafts">;
@@ -108,14 +120,23 @@ export function TaskDraftDetailPanel({
   const isCreateMode = taskDraft === null;
   const [isEditing, setIsEditing] = useState(isCreateMode);
 
-  // Form state
-  const [editTitle, setEditTitle] = useState(taskDraft?.title || "");
-  const [editDescription, setEditDescription] = useState(taskDraft?.description || "");
-  const [editPriority, setEditPriority] = useState(taskDraft?.priority || "medium");
-  const [editStoryPoints, setEditStoryPoints] = useState(
-    taskDraft?.storyPoints?.toString() || ""
-  );
-  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(() => storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
+  // Form state. `loaded` holds the values the form was filled with: a save compares with them and not with
+  // `taskDraft`, which can change while the form is open.
+  const [loaded, setLoaded] = useState(() => formValues(taskDraft));
+  const [editTitle, setEditTitle] = useState(loaded.title);
+  const [editDescription, setEditDescription] = useState(loaded.description);
+  const [editPriority, setEditPriority] = useState(loaded.priority);
+  const [editStoryPoints, setEditStoryPoints] = useState(loaded.storyPoints);
+  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(loaded.criteriaItems);
+  const loadForm = () => {
+    const values = formValues(taskDraft);
+    setLoaded(values);
+    setEditTitle(values.title);
+    setEditDescription(values.description);
+    setEditPriority(values.priority);
+    setEditStoryPoints(values.storyPoints);
+    setEditCriteriaItems(values.criteriaItems);
+  };
   // Pending deps for create mode (stored locally until save)
   const [pendingDeps, setPendingDeps] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -157,11 +178,7 @@ export function TaskDraftDetailPanel({
 
   const handleStartEdit = () => {
     if (!taskDraft) return;
-    setEditTitle(taskDraft.title);
-    setEditDescription(taskDraft.description || "");
-    setEditPriority(taskDraft.priority || "medium");
-    setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-    setEditCriteriaItems(storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
+    loadForm();
     setError(null);
     setIsEditing(true);
   };
@@ -172,13 +189,7 @@ export function TaskDraftDetailPanel({
       return;
     }
     setIsEditing(false);
-    if (taskDraft) {
-      setEditTitle(taskDraft.title);
-      setEditDescription(taskDraft.description || "");
-      setEditPriority(taskDraft.priority || "medium");
-      setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-      setEditCriteriaItems(storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
-    }
+    if (taskDraft) loadForm();
     setError(null);
   };
 
@@ -213,12 +224,11 @@ export function TaskDraftDetailPanel({
         // The description and the story points are sent only when the field was changed. The draft then keeps a description
         // exactly as it is stored, and story points that were stored before the limits were checked.
         // A cleared field is sent as null: a server action drops a value that is undefined.
-        const descriptionChanged = editDescription !== (taskDraft!.description || "");
-        const storyPointsChanged = editStoryPoints !== (taskDraft!.storyPoints?.toString() || "");
+        const description = changedText(loaded.description, editDescription);
         result = await updateTaskDraftAction(proposalUuid, taskDraft!.uuid, {
           ...taskData,
-          ...(descriptionChanged && { description: editDescription.trim() || null }),
-          ...(storyPointsChanged && { storyPoints }),
+          ...(description !== undefined && { description }),
+          ...(editStoryPoints !== loaded.storyPoints && { storyPoints }),
         });
       }
 
@@ -342,8 +352,10 @@ export function TaskDraftDetailPanel({
       {/* Add Dependency Picker */}
       {canEdit && availableDeps.length > 0 && (
         <div className="mt-3">
+          {/* Off while a save is on its way: the new list is built from the draft that the last answer stored. */}
           <Select
             key={depTasks.length}
+            disabled={isPending}
             onValueChange={(uuid) => handleAddDependency(uuid)}
           >
             <SelectTrigger className="h-8 border-border text-xs text-muted-foreground focus:ring-primary">

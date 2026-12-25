@@ -63,16 +63,23 @@ it("saves a stored criterion whose required is not a boolean as required", async
   expect(save.mock.calls[0][2].acceptanceCriteriaItems).toEqual([{ description: "works", required: true }]);
 });
 
-// Story points stored before the limits were checked: the server refuses the value when it is sent again.
-it.each([
-  ["leaves out story points that were not changed", 5000, undefined, {}],
-  ["leaves out story points stored as text that were not changed", "5000", undefined, {}],
-  ["sends story points that were changed", 5000, "8", { storyPoints: 8 }],
-  // A server action drops an undefined value, so only null reaches the server as "no story points".
-  ["sends null for story points that were cleared", 5000, "", { storyPoints: null }],
-  ["sends null for story points stored as text that were cleared", "5000", "", { storyPoints: null }],
-])("%s", async (_name, stored, typed, expected) => {
-  const draft = { uuid: "d1", title: "Draft", storyPoints: stored as number, acceptanceCriteriaItems: [{ description: "works" }] };
+// A field that was not changed is not sent. Story points stored before the limits were checked would be refused,
+// and a description stays exactly as it is stored. A server action drops an undefined value, so only null reaches
+// the server as "no value".
+const points = "proposals.taskStoryPoints";
+const text = "proposals.taskDescription";
+it.each<[string, object, string, string | undefined, object]>([
+  ["leaves out story points that were not changed", { storyPoints: 5000 }, points, undefined, {}],
+  ["leaves out story points stored as text that were not changed", { storyPoints: "5000" }, points, undefined, {}],
+  ["sends story points that were changed", { storyPoints: 5000 }, points, "8", { storyPoints: 8 }],
+  ["sends null for story points that were cleared", { storyPoints: 5000 }, points, "", { storyPoints: null }],
+  ["sends null for story points stored as text that were cleared", { storyPoints: "5000" }, points, "", { storyPoints: null }],
+  ["leaves out a description that was not changed", { description: " stored text\n" }, text, undefined, {}],
+  ["sends a changed description without the spaces around it", { description: "stored text" }, text, "  new text ", { description: "new text" }],
+  ["sends null for a description that was cleared", { description: "stored text" }, text, "", { description: null }],
+  ["sends null for a description that was replaced by spaces", { description: "stored text" }, text, "   ", { description: null }],
+])("%s", async (_name, stored, field, typed, expected) => {
+  const draft = { uuid: "d1", title: "Draft", ...stored, acceptanceCriteriaItems: [{ description: "works" }] };
   render(<TaskDraftDetailPanel taskDraft={draft} allTaskDrafts={[draft]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
   const user = userEvent.setup();
 
@@ -81,9 +88,8 @@ it.each([
   await user.clear(title);
   await user.type(title, "Renamed");
   if (typed !== undefined) {
-    const points = screen.getByDisplayValue("5000");
-    await user.clear(points);
-    if (typed) await user.type(points, typed);
+    await user.clear(screen.getByLabelText(field));
+    if (typed) await user.type(screen.getByLabelText(field), typed);
   }
   await user.click(screen.getByRole("button", { name: /common\.save/ }));
 
@@ -92,31 +98,19 @@ it.each([
   expect(sent).toEqual({ title: "Renamed", ...expected });
 });
 
-// An unchanged description is not sent, so the draft keeps it exactly as it is stored.
-it.each([
-  ["leaves out a description that was not changed", undefined, {}],
-  ["sends a changed description without the spaces around it", "  new text ", { description: "new text" }],
-  ["sends null for a description that was cleared", "", { description: null }],
-  ["sends null for a description that was replaced by spaces", "   ", { description: null }],
-])("%s", async (_name, typed, expected) => {
-  const draft = { uuid: "d1", title: "Draft", description: " stored text\n", acceptanceCriteriaItems: [{ description: "works" }] };
-  render(<TaskDraftDetailPanel taskDraft={draft} allTaskDrafts={[draft]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+it("compares with the values the form loaded, not with a draft that changed while the form was open", async () => {
+  const draft = { uuid: "d1", title: "Draft", description: "stored text", storyPoints: 3, acceptanceCriteriaItems: [{ description: "works" }] };
+  const panel = (shown: typeof draft) => <TaskDraftDetailPanel taskDraft={shown} allTaskDrafts={[shown]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />;
+  const { rerender } = render(panel(draft));
   const user = userEvent.setup();
 
   await user.click(screen.getAllByRole("button", { name: /common\.edit/ })[0]);
-  const title = screen.getByDisplayValue("Draft");
-  await user.clear(title);
-  await user.type(title, "Renamed");
-  if (typed !== undefined) {
-    const description = screen.getByLabelText("proposals.taskDescription");
-    await user.clear(description);
-    if (typed) await user.type(description, typed);
-  }
+  rerender(panel({ ...draft, description: "changed by someone else", storyPoints: 8 }));
   await user.click(screen.getByRole("button", { name: /common\.save/ }));
 
   await waitFor(() => expect(save).toHaveBeenCalled());
   const { acceptanceCriteriaItems: _criteria, priority: _priority, ...sent } = save.mock.calls[0][2];
-  expect(sent).toEqual({ title: "Renamed", ...expected });
+  expect(sent).toEqual({ title: "Draft" });
 });
 
 it("hands the drafts that the save answered to its owner", async () => {

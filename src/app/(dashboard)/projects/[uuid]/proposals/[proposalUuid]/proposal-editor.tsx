@@ -23,7 +23,7 @@ import { usePresence, injectPresence } from "@/hooks/use-presence";
 import { useDarkClass } from "@/hooks/use-dark-class";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
-import { findNew, findDeleted, shouldRefresh } from "./draft-diff";
+import { findNew, findDeleted, shouldRefresh, withGone } from "./draft-diff";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { getProposalDraftsAction } from "./actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -242,23 +242,24 @@ export function ProposalEditor({
   const [error, setError] = useState<string | null>(null);
   const [dagError, setDagError] = useState<string | null>(null);
 
-  // Shows the drafts as they are stored now; a draft that is gone fades out first. The realtime refresh below is skipped
-  // while the panel or the dialog is open, so a draft action hands its answer to this as well. Without that, a save in
-  // the open panel would not reach the page, and the next change in the panel would be built on the old draft.
+  // Shows the drafts as they are stored now. The realtime refresh below is skipped while the panel or the dialog is
+  // open, so a draft action hands its answer to this as well. Without that, a save in the open panel would not reach
+  // the page, and the next change in the panel would be built on the old draft.
   const showStoredDrafts = useCallback((stored: StoredDrafts | undefined) => {
     if (!stored) return;
     const storedDocs = stored.documentDrafts ?? [];
     const storedTasks = stored.taskDrafts ?? [];
-    const gone = [...findDeleted(docsRef.current ?? [], storedDocs), ...findDeleted(tasksRef.current ?? [], storedTasks)];
+    const shownDocs = docsRef.current ?? [];
+    const shownTasks = tasksRef.current ?? [];
+    const gone = new Set([...findDeleted(shownDocs, storedDocs), ...findDeleted(shownTasks, storedTasks)]);
     // A fade-out that is still running applies these refs when it ends, so it never shows older drafts.
     pendingDocsRef.current = storedDocs;
     pendingTasksRef.current = storedTasks;
-    if (gone.length === 0) {
-      setDocs(storedDocs);
-      setTasks(storedTasks);
-      return;
-    }
-    setDeletingIds(new Set(gone));
+    // The drafts that stay show their stored values at once. Those that are gone keep their places until they have faded out.
+    setDocs(withGone(shownDocs, storedDocs, gone));
+    setTasks(withGone(shownTasks, storedTasks, gone));
+    if (gone.size === 0) return;
+    setDeletingIds(gone);
     setTimeout(() => {
       setDocs(pendingDocsRef.current ?? storedDocs);
       setTasks(pendingTasksRef.current ?? storedTasks);
@@ -281,6 +282,8 @@ export function ProposalEditor({
 
     try {
       const latest = await getProposalDraftsAction(proposalUuid);
+      // A read that failed answers empty lists. They must not empty the page.
+      if (latest.status === null) return;
       const oldDocs = docsRef.current ?? [];
       const oldTasks = tasksRef.current ?? [];
       const latestDocs = latest.documentDrafts ?? [];
@@ -363,7 +366,8 @@ export function ProposalEditor({
 
   const onConnect = useCallback(
     async (connection: Connection) => {
-      if (!connection.source || !connection.target || !canEdit) return;
+      // One change at a time: the new list is built from the drafts that the last answer stored.
+      if (!connection.source || !connection.target || !canEdit || isPending) return;
       if (connection.source === connection.target) return;
       setDagError(null);
 
@@ -419,7 +423,7 @@ export function ProposalEditor({
         }
       });
     },
-    [canEdit, tasks, proposalUuid, router, startTransition, t, showStoredDrafts]
+    [canEdit, isPending, tasks, proposalUuid, router, startTransition, t, showStoredDrafts]
   );
 
   const onNodeClick = useCallback((_event: React.MouseEvent, node: Node) => {

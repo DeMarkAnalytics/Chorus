@@ -1,7 +1,33 @@
 import { describe, it, expect } from "vitest";
-import { findNew, findDeleted, findChangedDocs, findChangedTasks } from "../draft-diff";
+import { findNew, findDeleted, findChangedDocs, findChangedTasks, withGone } from "../draft-diff";
 
 describe("draft-diff", () => {
+  describe("withGone", () => {
+    const draft = (uuid: string, title = uuid) => ({ uuid, title });
+    it.each<[string, string[], string[], string[]]>([
+      ["one in the middle", ["a", "b", "c"], ["a", "c"], ["a", "b", "c"]],
+      ["the first", ["a", "b"], ["b"], ["a", "b"]],
+      ["the last", ["a", "b"], ["a"], ["a", "b"]],
+      ["all of them", ["a", "b"], [], ["a", "b"]],
+      ["one, next to a new draft", ["a", "b"], ["b", "n"], ["a", "b", "n"]],
+      ["none", ["a", "b"], ["a", "b", "n"], ["a", "b", "n"]],
+    ])("keeps the place of a draft that is gone: %s", (_name, shown, current, expected) => {
+      const gone = new Set(shown.filter((uuid) => !current.includes(uuid)));
+      expect(withGone(shown.map((uuid) => draft(uuid)), current.map((uuid) => draft(uuid)), gone).map(({ uuid }) => uuid)).toEqual(expected);
+    });
+
+    it("takes the current values of the drafts that stay", () => {
+      const merged = withGone([draft("a", "old"), draft("b", "old")], [draft("a", "new")], new Set(["b"]));
+      expect(merged).toEqual([draft("a", "new"), draft("b", "old")]);
+    });
+
+    it("leaves the current list as it was given", () => {
+      const current = [draft("a")];
+      withGone([draft("a"), draft("b")], current, new Set(["b"]));
+      expect(current).toEqual([draft("a")]);
+    });
+  });
+
   describe("findNew", () => {
     it("detects new items", () => {
       const old = [{ uuid: "a" }, { uuid: "b" }];
