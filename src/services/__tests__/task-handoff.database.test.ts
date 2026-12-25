@@ -18,6 +18,7 @@ import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { enablePresence } from "@/mcp/tools/presence";
 import * as activityService from "@/services/activity.service";
+import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
 import { parseMentions } from "@/services/mention.service";
 import { handleActivity } from "@/services/notification-listener";
 import { NOTIFICATION_ACTION_TO_TURN_TRIGGER } from "@/services/notification-turn";
@@ -143,6 +144,21 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
     releaseInProgressTask({ companyUuid, taskUuid, reason: REASON, actor: actorOf(admin) as never, auth: admin, ...extra });
   const refusal = (call: Promise<unknown>): Promise<Refusal | null> =>
     call.then(() => null, (error: Refusal) => ({ code: error.code, status: error.status, message: error.message }));
+
+  /** An approval request on the task. It goes to the agent's owner, as when no addressee is named. */
+  const ask = async (taskUuid: string, by: AgentAuthContext, question = "Merge it?") => (await createRequest({
+    companyUuid, actor: actorOf(by), targetType: "task", targetUuid: taskUuid, question,
+    options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }],
+  })).request.uuid;
+  const answer = (requestUuid: string) => answerRequest({ auth: owner, requestUuid, optionId: "yes" });
+  const withdraw = (requestUuid: string, by: AgentAuthContext) => withdrawRequest({ companyUuid, actor: actorOf(by), requestUuid });
+  const requestRow = (uuid: string) => db.approvalRequest.findUniqueOrThrow({ where: { uuid } });
+  /** Who an answer told, and which of them it started. */
+  const answerNotices = async (requestUuid: string) => Promise.all(
+    (await db.notification.findMany({ where: { companyUuid, approvalRequestUuid: requestUuid, action: "mentioned" } })).map(async (notice) => ({
+      to: notice.recipientUuid, turns: await turnCount({ wakeNotificationUuid: notice.uuid }),
+    })),
+  );
 
   describe("what the task keeps", () => {
     /** A task with everything that must survive, and a snapshot of it. */
@@ -343,6 +359,7 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(turns).toHaveLength(1);
       expect(turns[0].session.originConnectionUuid).toBe(chosen.connectionUuid);
       expect(await turnsOf(homer)).toEqual([]);
+      expect((await lastComment(taskUuid)).content.startsWith(`${buildMentionMarker("Riker", "agent", riker.actorUuid, HOST, "/b-chosen")} Bob handed`)).toBe(true);
     });
 
     it("starts the new owner in the project's fixed folder, through a daemon connected elsewhere on that host", async () => {
@@ -376,6 +393,26 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       const turns = await turnsOf(riker);
       expect(turns).toHaveLength(1);
       expect(turns[0].session).toMatchObject({ originConnectionUuid: elsewhere.connectionUuid, runtimeCwd: "/fixed" });
+      expect((await lastComment(taskUuid)).content.startsWith(`${buildMentionMarker("Riker", "agent", riker.actorUuid, HOST, "/fixed", true)} Owner handed`)).toBe(true);
+    });
+
+    it("a caller who may not see where the agent runs gets a comment without the place, and the start it always had", async () => {
+      const taskUuid = await startedTask();
+      // Somebody else's agent: Bob may hand it the task, but may not see its connections.
+      const stranger = await newAgent("Stranger", ["developer_agent"], member.actorUuid);
+      const elsewhere = await online(stranger, "/elsewhere");
+
+      await handoff(taskUuid, { agentUuid: stranger.actorUuid, cwdSource: "project_fixed", cwdHost: HOST, runtimeCwd: "/fixed" });
+
+      const { content } = await lastComment(taskUuid);
+      expect(content.startsWith(`${marker(stranger)} Bob handed`)).toBe(true);
+      expect(content).not.toContain("/fixed");
+      expect(content).not.toContain(HOST);
+      expect(await taskRow(taskUuid)).toMatchObject({ ...ownedBy(stranger), cwdSource: "project_fixed", cwdHost: HOST, runtimeCwd: "/fixed" });
+      // The mention of such a caller never carried the place to the wake: the agent starts where any mention finds it.
+      const turns = await turnsOf(stranger);
+      expect(turns).toHaveLength(1);
+      expect(turns[0].session).toMatchObject({ originConnectionUuid: elsewhere.connectionUuid, runtimeCwd: "/elsewhere" });
     });
 
     it("a release creates no turn for anyone", async () => {
@@ -629,6 +666,104 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       await db.questionRound.create({ data: { companyUuid, targetType: "task", targetUuid: released, roundNumber: 1, createdByType: "agent", createdByUuid: homer.actorUuid } });
       await release(released);
       expect((await lastComment(released)).content).toMatch(/\n\n1 open question round was withdrawn\.$/);
+    });
+
+    /** Requests on the task: two open ones of the previous owner, one of its that is answered, and an open one of another agent. */
+    async function requests(taskUuid: string) {
+      const uuids = {
+        first: await ask(taskUuid, homer, "Merge it?"),
+        second: await ask(taskUuid, homer, "Deploy it?"),
+        answered: await ask(taskUuid, homer, "Rename it?"),
+        foreign: await ask(taskUuid, bystander, "Merge it?"),
+      };
+      await answer(uuids.answered);
+      const read = async () => Object.fromEntries(await Promise.all(Object.entries(uuids).map(async ([name, uuid]) => {
+        const { status, createdByUuid, withdrawnAt } = await requestRow(uuid);
+        return [name, { status, by: createdByUuid, withdrawn: withdrawnAt !== null }];
+      })));
+      return { uuids, read, before: await read() };
+    }
+
+    it("a hand-off moves its open approval requests to the new owner, and says so", async () => {
+      const taskUuid = await startedTask();
+      const { read, before } = await requests(taskUuid);
+
+      await handoff(taskUuid);
+
+      const mine = { status: "open", by: riker.actorUuid, withdrawn: false };
+      expect(await read()).toEqual({ first: mine, second: mine, answered: before.answered, foreign: before.foreign });
+      expect((await lastComment(taskUuid)).content).toContain(
+        "\n\n2 open approval requests on this task are now yours. Read them with chorus_get_approval_requests, and withdraw any you don't need.\n\n",
+      );
+      expect((await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: "handed_off" } })).value)
+        .toMatchObject({ approvalRequestsMoved: 2 });
+    });
+
+    it("a release withdraws its open approval requests, and says so", async () => {
+      const taskUuid = await startedTask();
+      const { uuids, read, before } = await requests(taskUuid);
+
+      await release(taskUuid);
+
+      const withdrawn = { status: "withdrawn", by: homer.actorUuid, withdrawn: true };
+      expect(await read()).toEqual({ first: withdrawn, second: withdrawn, answered: before.answered, foreign: before.foreign });
+      expect((await lastComment(taskUuid)).content).toMatch(/\n\n2 open approval requests were withdrawn\.$/);
+      expect((await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: "released" } })).value)
+        .toMatchObject({ approvalRequestsWithdrawn: 2 });
+      // Nobody is left to hear an answer.
+      await expect(answer(uuids.first)).rejects.toMatchObject({ code: "ALREADY_CLOSED" });
+    });
+
+    it("names a single request as one request, after the line about the rounds", async () => {
+      const handed = await startedTask();
+      await db.questionRound.create({ data: { companyUuid, targetType: "task", targetUuid: handed, roundNumber: 1, createdByType: "agent", createdByUuid: homer.actorUuid } });
+      await ask(handed, homer);
+      await handoff(handed);
+      expect((await lastComment(handed)).content).toContain(
+        "resolve or withdraw it.\n\n1 open approval request on this task is now yours. Read it with chorus_get_approval_requests, and withdraw it if you don't need it.\n\n",
+      );
+
+      const released = await startedTask();
+      await db.questionRound.create({ data: { companyUuid, targetType: "task", targetUuid: released, roundNumber: 1, createdByType: "agent", createdByUuid: homer.actorUuid } });
+      await ask(released, homer);
+      await release(released);
+      expect((await lastComment(released)).content).toMatch(/\n\n1 open question round was withdrawn\.\n\n1 open approval request was withdrawn\.$/);
+    });
+
+    it("leaves every request where it is when a person owned the task, and says nothing about them", async () => {
+      for (const run of [handoff, release]) {
+        const taskUuid = await startedTask({ assigneeType: "user", assigneeUuid: member.actorUuid });
+        const requestUuid = await ask(taskUuid, homer);
+        await run(taskUuid);
+        expect(await requestRow(requestUuid)).toMatchObject({ status: "open", createdByUuid: homer.actorUuid });
+        expect((await lastComment(taskUuid)).content).not.toContain("approval request");
+        const { value } = await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: { in: ["handed_off", "released"] } } });
+        expect(value).not.toHaveProperty("approvalRequestsMoved");
+        expect(value).not.toHaveProperty("approvalRequestsWithdrawn");
+      }
+    });
+
+    it("after a hand-off the new owner can withdraw the request, and the previous owner cannot", async () => {
+      const taskUuid = await startedTask();
+      const requestUuid = await ask(taskUuid, homer);
+      await handoff(taskUuid);
+
+      await expect(withdraw(requestUuid, homer)).rejects.toMatchObject({ code: "NOT_ALLOWED" });
+      expect(await requestRow(requestUuid)).toMatchObject({ status: "open", createdByUuid: riker.actorUuid });
+      expect(await withdraw(requestUuid, riker)).toMatchObject({ status: "withdrawn", createdByUuid: riker.actorUuid, createdByName: "Riker" });
+    });
+
+    it("an answer after a hand-off starts the new owner and tells the previous owner nothing", async () => {
+      const taskUuid = await startedTask();
+      await online(homer, "/homer");
+      await online(riker, "/work");
+      const requestUuid = await ask(taskUuid, homer);
+      await handoff(taskUuid);
+
+      expect(await answer(requestUuid)).toMatchObject({ status: "answered", createdByUuid: riker.actorUuid, createdByName: "Riker" });
+
+      expect(await answerNotices(requestUuid)).toEqual([{ to: riker.actorUuid, turns: 1 }]);
+      expect(await turnsOf(homer)).toEqual([]);
     });
   });
 
@@ -905,12 +1040,17 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       const round = (await db.questionRound.create({
         data: { companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber: 1, createdByType: "agent", createdByUuid: homer.actorUuid },
       })).uuid;
+      const request = await ask(taskUuid, homer);
       await online(riker, "/work");
       const before = {
         task: await taskRow(taskUuid),
         round: await db.questionRound.findUniqueOrThrow({ where: { uuid: round } }),
+        request: await requestRow(request),
         checkins: await db.sessionTaskCheckin.findMany({ where: { taskUuid } }),
+        activities: await db.activity.count({ where: { companyUuid } }),
       };
+      bus.emit.mockClear();
+      bus.emitChange.mockClear();
       vi.spyOn(activityService, "createActivityInTx").mockRejectedValueOnce(new Error("the activity store is down"));
 
       await expect(run(taskUuid)).rejects.toThrow("the activity store is down");
@@ -918,12 +1058,97 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
 
       expect(await taskRow(taskUuid)).toEqual(before.task);
       expect(await db.questionRound.findUniqueOrThrow({ where: { uuid: round } })).toEqual(before.round);
+      expect(await requestRow(request)).toEqual(before.request);
       expect(await db.sessionTaskCheckin.findMany({ where: { taskUuid } })).toEqual(before.checkins);
       expect(await commentsOf(taskUuid)).toEqual([]);
-      expect(await db.activity.count({ where: { companyUuid } })).toBe(0);
+      expect(await db.activity.count({ where: { companyUuid } })).toBe(before.activities);
       expect(await db.notification.count({ where: { companyUuid } })).toBe(0);
       expect(await turnCount()).toBe(0);
       expect(bus.emitChange).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Runs `late` so that it reads before `change` is saved and takes its locks after. On PostgreSQL `change`
+     * stops at its last write, with the task locked, until `late` waits for that lock. With one connection
+     * `change` runs whole at the moment `late` opens its transaction.
+     */
+    async function overtakenBy<T>(change: () => Promise<unknown>, late: () => Promise<T>): Promise<PromiseSettledResult<T>> {
+      if (!overlaps) {
+        const transaction = db.$transaction.bind(db);
+        vi.spyOn(db, "$transaction").mockImplementationOnce((async (run: never, options: never) => {
+          await change();
+          return transaction(run, options);
+        }) as never);
+        return (await Promise.allSettled([late()]))[0];
+      }
+      const write = activityService.createActivityInTx;
+      let waiting: Promise<PromiseSettledResult<T>[]> | undefined;
+      vi.spyOn(activityService, "createActivityInTx").mockImplementationOnce(async (tx, activity) => {
+        waiting = Promise.allSettled([late()]);
+        await waiters(1);
+        return write(tx, activity);
+      });
+      await change();
+      return (await waiting!)[0];
+    }
+
+    it("an answer that waits for a hand-off starts the new owner, and tells the previous owner nothing", async () => {
+      const taskUuid = await startedTask();
+      await online(homer, "/homer");
+      await online(riker, "/work");
+      const requestUuid = await ask(taskUuid, homer);
+
+      const answered = await overtakenBy(() => handoff(taskUuid), () => answer(requestUuid));
+
+      expect(answered).toMatchObject({ status: "fulfilled", value: { status: "answered", createdByUuid: riker.actorUuid, createdByName: "Riker" } });
+      expect(await requestRow(requestUuid)).toMatchObject({ status: "answered", createdByUuid: riker.actorUuid });
+      expect(await answerNotices(requestUuid)).toEqual([{ to: riker.actorUuid, turns: 1 }]);
+      expect(await turnsOf(homer)).toEqual([]);
+      expect(await db.activity.count({ where: { targetUuid: taskUuid, action: "approval_answered" } })).toBe(1);
+    });
+
+    it("an answer that waits for a release is refused as already closed, and tells nobody", async () => {
+      const taskUuid = await startedTask();
+      await online(homer, "/homer");
+      const requestUuid = await ask(taskUuid, homer);
+
+      const answered = await overtakenBy(() => release(taskUuid), () => answer(requestUuid));
+
+      expect(answered).toMatchObject({ status: "rejected", reason: { code: "ALREADY_CLOSED" } });
+      expect(await requestRow(requestUuid)).toMatchObject({ status: "withdrawn", answeredAt: null, selectedOptionId: null });
+      expect(await answerNotices(requestUuid)).toEqual([]);
+      expect(await turnCount()).toBe(0);
+    });
+
+    it("a withdrawal by the previous owner that waits for a hand-off is refused, and the request stays open", async () => {
+      const taskUuid = await startedTask();
+      const requestUuid = await ask(taskUuid, homer);
+
+      const withdrawn = await overtakenBy(() => handoff(taskUuid), () => withdraw(requestUuid, homer));
+
+      expect(withdrawn).toMatchObject({ status: "rejected", reason: { code: "NOT_ALLOWED" } });
+      expect(await requestRow(requestUuid)).toMatchObject({ status: "open", createdByUuid: riker.actorUuid, withdrawnAt: null });
+      expect(await db.activity.count({ where: { targetUuid: taskUuid, action: "approval_withdrawn" } })).toBe(0);
+    });
+
+    it("an answer gives up with a clear error when the request changes hands every time it looks", async () => {
+      const taskUuid = await startedTask();
+      const requestUuid = await ask(taskUuid, homer);
+      const transaction = db.$transaction.bind(db);
+      const hands = [riker, bystander, homer];
+      const spy = vi.spyOn(db, "$transaction").mockImplementation((async (run: never, options: never) => {
+        const next = hands.shift();
+        if (next) await db.approvalRequest.update({ where: { uuid: requestUuid }, data: { createdByUuid: next.actorUuid } });
+        return transaction(run, options);
+      }) as never);
+
+      await expect(answer(requestUuid)).rejects.toMatchObject({ code: "CONFLICT", message: "This request changed hands during the answer. Try again." });
+      spy.mockRestore();
+
+      expect(hands).toEqual([]);
+      expect(await requestRow(requestUuid)).toMatchObject({ status: "open", answeredAt: null });
+      expect(await answerNotices(requestUuid)).toEqual([]);
+      expect((await answer(requestUuid)).status).toBe("answered");
     });
 
     const links = {

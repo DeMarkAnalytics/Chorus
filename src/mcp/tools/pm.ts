@@ -884,7 +884,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:write",
     "chorus_pm_handoff_task",
     {
-      description: "Hand an in-progress task over to another agent that has task:write. The task stays the same record, with its comments, acceptance criteria, references and dependencies, and becomes assigned. A hand-off comment with your reason and the previous owner's last comment mentions the new owner, which is its only wake. The previous owner is checked out and notified, and its open question rounds on the task move to the new owner. Refused when the target agent has reached its plan-limit stop (AGENT_AT_PLAN_LIMIT), already owns the task (SAME_ASSIGNEE), or the task is not in progress (TASK_NOT_IN_PROGRESS). Use chorus_pm_assign_task for an open or assigned task.",
+      description: "Hand an in-progress task over to another agent that has task:write. The task stays the same record, with its comments, acceptance criteria, references and dependencies, and becomes assigned. A hand-off comment with your reason and the previous owner's last comment mentions the new owner, which is its only wake. The previous owner is checked out and notified, and its open question rounds and approval requests on the task move to the new owner. Refused when the target agent has reached its plan-limit stop (AGENT_AT_PLAN_LIMIT), already owns the task (SAME_ASSIGNEE), or the task is not in progress (TASK_NOT_IN_PROGRESS). Use chorus_pm_assign_task for an open or assigned task.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID (the task must be in_progress)"),
         agentUuid: z.string().describe("Agent UUID of the new owner (must have task:write permission and access to the project)"),

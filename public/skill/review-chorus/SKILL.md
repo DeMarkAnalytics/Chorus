@@ -314,7 +314,7 @@ When the agent working on a task cannot continue and no other agent should take 
 chorus_admin_release_task({ taskUuid: "<task-uuid>", reason: "<why the task is released>" })
 ```
 
-The task goes back to `open` with no owner and keeps its comments, acceptance criteria, references and dependencies. The reason is required and is posted as a comment that wakes nobody. The previous owner is checked out and notified, and its open question rounds on the task are withdrawn. Only an `in_progress` task can be released this way (`TASK_NOT_IN_PROGRESS` otherwise). To give the task to another agent in one step, use `chorus_pm_handoff_task` (see the orchestrate skill).
+The task goes back to `open` with no owner and keeps its comments, acceptance criteria, references and dependencies. The reason is required and is posted as a comment that wakes nobody. The previous owner is checked out and notified, and its open question rounds and approval requests on the task are withdrawn. Only an `in_progress` task can be released this way (`TASK_NOT_IN_PROGRESS` otherwise). To give the task to another agent in one step, use `chorus_pm_handoff_task` (see the orchestrate skill).
 
 ### Workflow C: Project & Idea Management
 

@@ -273,7 +273,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "task:admin",
     "chorus_admin_release_task",
     {
-      description: "Release an in-progress task: it goes back to open with no owner, and keeps its comments, acceptance criteria, references and dependencies. Your reason is posted as a comment that wakes nobody. The previous owner is checked out and notified, and its open question rounds on the task are withdrawn. In-progress tasks only (else TASK_NOT_IN_PROGRESS); to give the task to another agent in one step, use chorus_pm_handoff_task.",
+      description: "Release an in-progress task: it goes back to open with no owner, and keeps its comments, acceptance criteria, references and dependencies. Your reason is posted as a comment that wakes nobody. The previous owner is checked out and notified, and its open question rounds and approval requests on the task are withdrawn. In-progress tasks only (else TASK_NOT_IN_PROGRESS); to give the task to another agent in one step, use chorus_pm_handoff_task.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID (the task must be in_progress)"),
         reason: z.string().describe(`Why the task is released (1 to ${MAX_HANDOFF_REASON_LENGTH} characters). It is shown on the task and in its activity.`),

@@ -14,6 +14,7 @@ import { getActorName } from "@/lib/uuid-resolver";
 import * as activityService from "@/services/activity.service";
 import { getAgentByUuid } from "@/services/agent.service";
 import { createGeneratedTaskCommentInTx, dispatchCommentMentions } from "@/services/comment.service";
+import { mayReadConnections } from "@/services/daemon-connection.service";
 import { agentLimitStates } from "@/services/plan-limit.service";
 import { lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
 import {
@@ -135,6 +136,15 @@ function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
   };
 }
 
+/**
+ * The open approval requests on the task that the previous owner raised. Only an agent raises one. Every other
+ * change to a request first takes a lock on the task that waits for this transaction, so no row is taken twice.
+ */
+function openApprovalRequestsOf(task: LockedTask, previous: LiveAssignee | null) {
+  if (previous?.type !== "agent") return null;
+  return { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status: "open", createdByUuid: previous.uuid };
+}
+
 // A lone carriage return ends a Markdown line too, so it must not end the quote.
 const quote = (text: string) => text.split(/\r\n|\r|\n/).map((line) => `> ${line}`.trimEnd()).join("\n");
 
@@ -204,9 +214,14 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
   // In a fixed project folder the wake goes to the host and starts there, even when no daemon is connected in
   // that folder. A chosen instance is an exact place. Otherwise the mention finds the place as any mention does.
   const fixedFolder = Boolean(runtimeCwd && cwdSource?.trim());
-  const marker = fixedFolder
-    ? buildMentionMarker(agent.name, "agent", agentUuid, cwdHost ?? "", runtimeCwd, true)
-    : buildMentionMarker(agent.name, "agent", agentUuid, instance?.host, instance?.cwd);
+  // The comment names the place only for a caller who may see where the agent runs. The mention of anyone else
+  // has its place dropped before the wake, which then follows the task's own assignment.
+  const mayNamePlace = Boolean(auth) && (await mayReadConnections(auth!, agentUuid));
+  const marker = !mayNamePlace
+    ? buildMentionMarker(agent.name, "agent", agentUuid)
+    : fixedFolder
+      ? buildMentionMarker(agent.name, "agent", agentUuid, cwdHost ?? "", runtimeCwd, true)
+      : buildMentionMarker(agent.name, "agent", agentUuid, instance?.host, instance?.cwd);
 
   const { task, comment, publishers } = await prisma.$transaction(async (tx) => {
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "handed off");
@@ -238,10 +253,15 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
     });
     await checkOutPreviousOwner(tx, current, previous);
 
-    // The answer to a round wakes its opener, and an open round blocks to_verify, so the rounds go with the task.
+    // The answer to a round or to an approval request wakes its asker, and an open round blocks to_verify, so
+    // both go with the task.
     const rounds = openRoundsOf(current, previous);
     const moved = rounds
       ? (await tx.questionRound.updateMany({ where: rounds, data: { createdByType: "agent", createdByUuid: agentUuid } })).count
+      : 0;
+    const requests = openApprovalRequestsOf(current, previous);
+    const movedRequests = requests
+      ? (await tx.approvalRequest.updateMany({ where: requests, data: { createdByUuid: agentUuid } })).count
       : 0;
 
     // Only the marker at the start is a mention.
@@ -253,6 +273,11 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
         ? "1 open question round on this task is now yours. Read it, and resolve or withdraw it."
         : moved > 1
           ? `${moved} open question rounds on this task are now yours. Read them, and resolve or withdraw each one.`
+          : null,
+      movedRequests === 1
+        ? "1 open approval request on this task is now yours. Read it with chorus_get_approval_requests, and withdraw it if you don't need it."
+        : movedRequests > 1
+          ? `${movedRequests} open approval requests on this task are now yours. Read them with chorus_get_approval_requests, and withdraw any you don't need.`
           : null,
       "Look for an existing branch or PR before you start, then set the task to in_progress.",
     ])}`;
@@ -280,6 +305,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
         reason,
         commentUuid: stored.uuid,
         ...(moved > 0 ? { questionRoundsMoved: moved } : {}),
+        ...(movedRequests > 0 ? { approvalRequestsMoved: movedRequests } : {}),
       },
     });
     return { task, comment: { ...comment, uuid: stored.uuid }, publishers: [stored.publish, activity.publish] };
@@ -294,8 +320,8 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
 
 /**
  * Puts an in-progress task back to `open` with no owner. The reason is posted as a comment that mentions, and
- * so wakes, nobody. The previous owner's open question rounds are withdrawn: nobody is left to use the answers,
- * and an open round would block the next owner's submit.
+ * so wakes, nobody. The previous owner's open question rounds and approval requests are withdrawn: nobody is left
+ * to use the answers, and an open round would block the next owner's submit.
  */
 export async function releaseInProgressTask(params: ReleaseInProgressTaskParams): Promise<TaskResponse> {
   const { companyUuid, taskUuid, actor, auth } = params;
@@ -330,11 +356,18 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
     const withdrawn = rounds
       ? (await tx.questionRound.updateMany({ where: rounds, data: { status: "withdrawn", withdrawnAt: new Date() } })).count
       : 0;
+    const requests = openApprovalRequestsOf(current, previous);
+    const withdrawnRequests = requests
+      ? (await tx.approvalRequest.updateMany({ where: requests, data: { status: "withdrawn", withdrawnAt: new Date() } })).count
+      : 0;
 
     const content = plainParts([
       `${actorName} released this task${previous ? ` from ${ownerName(previous)}` : ""}. It is open again.`,
       `**Reason:** ${reason}`,
       withdrawn === 1 ? "1 open question round was withdrawn." : withdrawn > 1 ? `${withdrawn} open question rounds were withdrawn.` : null,
+      withdrawnRequests === 1
+        ? "1 open approval request was withdrawn."
+        : withdrawnRequests > 1 ? `${withdrawnRequests} open approval requests were withdrawn.` : null,
     ]);
     const stored = await createGeneratedTaskCommentInTx(tx, {
       companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,
@@ -353,6 +386,7 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
         ...previousOwnerValue(previous),
         reason,
         ...(withdrawn > 0 ? { questionRoundsWithdrawn: withdrawn } : {}),
+        ...(withdrawnRequests > 0 ? { approvalRequestsWithdrawn: withdrawnRequests } : {}),
       },
     });
     return { task, publishers: [stored.publish, activity.publish] };

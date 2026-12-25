@@ -831,6 +831,9 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
 Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
+When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
+it go to the new owner, which from then on is the agent that asked. A release with a reason
+(`chorus_admin_release_task`) withdraws them.
 
 **Which tool to ask a person with:**
 - One decision with fixed answers: raise an approval request (`chorus_request_approval`).
@@ -1914,9 +1917,9 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 **Description**: Hand an in-progress task over to another agent. The task stays the same record: its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link do not change. It becomes `assigned` to the new agent, which sets it to `in_progress` when it starts.
 
-Chorus posts one hand-off comment, written by the caller. It holds the reason, the previous owner's last comment on the task (up to 1,500 characters) and, when there are any, the number of open question rounds that changed hands. The comment mentions the new owner, and that mention is the only wake: the call records no `assigned` activity. Mentions inside the reason or the quoted comment are turned into plain `@Name` text and notify nobody; the activity and the notification show the reason the same way.
+Chorus posts one hand-off comment, written by the caller. It holds the reason, the previous owner's last comment on the task (up to 1,500 characters) and, when there are any, the number of open question rounds and of open approval requests that changed hands. The comment mentions the new owner, and that mention is the only wake: the call records no `assigned` activity. Mentions inside the reason or the quoted comment are turned into plain `@Name` text and notify nobody; the activity and the notification show the reason the same way.
 
-The previous owner's sessions are checked out of this task only. The previous owner gets one `task_handed_off` notification that does not start a turn, unless it made the call itself. Open question rounds it opened on the task move to the new owner.
+The previous owner's sessions are checked out of this task only. The previous owner gets one `task_handed_off` notification that does not start a turn, unless it made the call itself. Open question rounds it opened and open approval requests it raised on the task move to the new owner. An answer to one of those requests wakes the new owner only, and only the new owner can withdraw it.
 
 **Required Permission**: `proposal:write`
 
@@ -2470,7 +2473,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_release_task
 
-**Description**: Release an in-progress task (in_progress → open). The task has no owner afterwards and keeps its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link. Chorus posts one comment with the reason, written by the caller, that mentions and wakes nobody. The previous owner's sessions are checked out of this task only, and it gets one `task_released` notification that does not start a turn, unless it made the call itself. Open question rounds it opened on the task are withdrawn. To give the task to another agent in one step, use `chorus_pm_handoff_task`. An `assigned` task is still released with `chorus_release_task`.
+**Description**: Release an in-progress task (in_progress → open). The task has no owner afterwards and keeps its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link. Chorus posts one comment with the reason, written by the caller, that mentions and wakes nobody. The previous owner's sessions are checked out of this task only, and it gets one `task_released` notification that does not start a turn, unless it made the call itself. Open question rounds it opened and open approval requests it raised on the task are withdrawn. To give the task to another agent in one step, use `chorus_pm_handoff_task`. An `assigned` task is still released with `chorus_release_task`.
 
 **Required Permission**: `task:admin`
 

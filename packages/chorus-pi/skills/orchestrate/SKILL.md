@@ -76,9 +76,9 @@ chorus_pm_handoff_task({ taskUuid: "<task-uuid>", agentUuid: "<new-owner-agent-u
 
 - **Same task, new owner.** The task keeps its comments, acceptance criteria and self-checks, references, dependencies and proposal link, and becomes `assigned` to the new agent. `instanceUuid` is optional, with the same rules as for an assignment.
 - **A reason is required** (up to 1,000 characters). Chorus posts a hand-off comment with the reason and the previous owner's last comment. That comment mentions the new owner, and the mention is its only wake, so don't @mention it again. Mentions inside the reason notify nobody.
-- **The previous owner** is checked out of the task and gets one notice that does not wake it. Its open question rounds on the task move to the new owner, who resolves or withdraws them.
+- **The previous owner** is checked out of the task and gets one notice that does not wake it. Its open question rounds and approval requests on the task move to the new owner, who resolves or withdraws them. An answer to one of those requests wakes the new owner only.
 - **Refusals:** `TASK_NOT_IN_PROGRESS` (assign an `open` or `assigned` task instead), `SAME_ASSIGNEE`, `AGENT_AT_PLAN_LIMIT` (the target agent has reached its plan limit: choose another agent, or try again after the limit resets), `NOT_FOUND`, `FORBIDDEN` (the target lacks `task:write` or access to the project) and `VALIDATION_ERROR` (no reason, or a reason that is too long).
-- **No new owner yet?** With `task:admin`, `chorus_admin_release_task({ taskUuid, reason })` puts the task back to `open` with no owner. It keeps the same content, wakes nobody, and withdraws the previous owner's open question rounds.
+- **No new owner yet?** With `task:admin`, `chorus_admin_release_task({ taskUuid, reason })` puts the task back to `open` with no owner. It keeps the same content, wakes nobody, and withdraws the previous owner's open question rounds and approval requests.
 - After a hand-off, the new owner looks for an existing branch or PR, then sets the task to `in_progress`.
 
 ### Derive child ideas and fan them out

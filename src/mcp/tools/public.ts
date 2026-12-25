@@ -1273,7 +1273,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     }
   );
 
-  // chorus_withdraw_approval_request - Take back an open request (asker only)
+  // chorus_withdraw_approval_request - Take back an open request (the agent that has it only)
   server.registerTool(
     "chorus_withdraw_approval_request",
     {

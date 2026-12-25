@@ -391,21 +391,51 @@ const LOCK_TARGET: Record<ApprovalTargetType, (tx: ExtendedTransactionClient, uu
 };
 
 const alreadyClosed = () => new ApprovalRequestError("ALREADY_CLOSED", "This request was already answered or withdrawn");
+const notTheAsker = () => new ApprovalRequestError("NOT_ALLOWED", "Only the agent that asked can withdraw this request");
 
 /**
  * Locks the request while it is open, or throws ALREADY_CLOSED. `updateMany` cannot do this:
  * Prisma selects the matching ids first and updates by id, without checking `status` again.
+ * Returns the agent that has the request now. A hand-off of the task gives the previous owner's open
+ * requests to the new owner, so this can differ from what the caller read before its transaction.
  */
-async function lockOpenRequest(tx: ExtendedTransactionClient, requestUuid: string): Promise<void> {
-  const open = await tx.$queryRaw<unknown[]>`
-    SELECT 1 AS locked FROM "ApprovalRequest" WHERE "uuid" = ${requestUuid} AND "status" = 'open' FOR UPDATE`;
+async function lockOpenRequest(tx: ExtendedTransactionClient, requestUuid: string): Promise<string> {
+  const open = await tx.$queryRaw<{ createdByUuid: string }[]>`
+    SELECT "createdByUuid" FROM "ApprovalRequest" WHERE "uuid" = ${requestUuid} AND "status" = 'open' FOR UPDATE`;
   if (open.length === 0) throw alreadyClosed();
+  return open[0].createdByUuid;
 }
 
-/** Records the final answer and wakes the asking agent. The answer and its notification commit together. */
-export async function answerRequest({ auth, requestUuid, optionId, note }: {
-  auth: AuthContext; requestUuid: string; optionId: string; note?: string;
-}): Promise<ApprovalRequestView> {
+/** The request changed hands between the read and the lock. Nothing was written; the answer starts again. */
+class AskerChanged extends Error {}
+
+/** A hand-off is rare and takes one attempt more. This many in a row means something else is wrong. */
+const ANSWER_ATTEMPTS = 3;
+
+interface AnswerParams {
+  auth: AuthContext;
+  requestUuid: string;
+  optionId: string;
+  note?: string;
+}
+
+/**
+ * Records the final answer and wakes the agent that has the request. The answer and its notification commit
+ * together. Who is woken, and where, is worked out before the transaction, so an answer that waited for a
+ * hand-off of the task reads the request again: it must wake the new owner and never the previous one.
+ */
+export async function answerRequest(params: AnswerParams): Promise<ApprovalRequestView> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await answerOnce(params);
+    } catch (error) {
+      if (!(error instanceof AskerChanged)) throw error;
+      if (attempt === ANSWER_ATTEMPTS) throw new ApprovalRequestError("CONFLICT", "This request changed hands during the answer. Try again.");
+    }
+  }
+}
+
+async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): Promise<ApprovalRequestView> {
   if (auth.type !== "user") throw new ApprovalRequestError("NOT_ALLOWED", "Only a person can answer an approval request");
   const { companyUuid } = auth;
   const request = await findRequest(companyUuid, requestUuid);
@@ -433,7 +463,7 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
     // Every query in here must use `tx`: PGlite has one connection and would hang.
     const { stored, ...committed } = await prisma.$transaction(async (tx) => {
       requireAvailable(await lockTarget(tx, companyUuid, request, target.projectUuid), request.targetType);
-      await lockOpenRequest(tx, requestUuid);
+      if (await lockOpenRequest(tx, requestUuid) !== request.createdByUuid) throw new AskerChanged();
       const answered = await tx.approvalRequest.update({
         where: { uuid: requestUuid },
         data: {
@@ -483,14 +513,12 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
   return toView(saved.request, target, names);
 }
 
-/** The asking agent takes back its open request. */
+/** The agent that has the open request takes it back: the one that asked, or the one a hand-off gave it to. */
 export async function withdrawRequest({ companyUuid, actor, requestUuid }: {
   companyUuid: string; actor: ApprovalRequestActor; requestUuid: string;
 }): Promise<ApprovalRequestView> {
   const request = await findRequest(companyUuid, requestUuid);
-  if (actor.type !== "agent" || request.createdByUuid !== actor.uuid) {
-    throw new ApprovalRequestError("NOT_ALLOWED", "Only the agent that asked can withdraw this request");
-  }
+  if (actor.type !== "agent" || request.createdByUuid !== actor.uuid) throw notTheAsker();
   const target = await loadTarget(companyUuid, request);
   if (!target) throw new ApprovalRequestError("NOT_FOUND", "Approval request not found");
   const names = await batchResolveActorIdentities(companyUuid, [actor]);
@@ -498,7 +526,8 @@ export async function withdrawRequest({ companyUuid, actor, requestUuid }: {
     if (!await lockTarget(tx, companyUuid, request, target.projectUuid)) {
       throw new ApprovalRequestError("NOT_FOUND", "Approval request not found");
     }
-    await lockOpenRequest(tx, requestUuid);
+    // A hand-off that committed after the check above gave the request to another agent.
+    if (await lockOpenRequest(tx, requestUuid) !== actor.uuid) throw notTheAsker();
     const row = await tx.approvalRequest.update({ where: { uuid: requestUuid }, data: { status: "withdrawn", withdrawnAt: new Date() } });
     const activity = await recordActivity(tx, request, target.projectUuid, "approval_withdrawn", actor);
     return { withdrawn: row, publish: activity.publish };
