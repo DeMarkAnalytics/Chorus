@@ -289,8 +289,7 @@ export class SlackProvider implements ExternalChannelProvider {
   }
 
   isDefinitiveSendRejection(error: unknown): boolean {
-    return error instanceof ReplayRateLimited || error instanceof WebAPIRateLimitedError ||
-      error instanceof ExternalThreadUnavailable ||
+    return error instanceof WebAPIRateLimitedError ||
       (error instanceof WebAPIPlatformError && typeof error.data.error === "string" &&
         definitePostRejections.has(error.data.error));
   }

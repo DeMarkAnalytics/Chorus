@@ -989,6 +989,32 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(destinations()).toEqual([{ channel, thread }, { channel }, { channel, thread: replacement.thread }]);
   });
 
+  it("replaces a deleted admin DM root and waits out a rate limit when the provider comes from another bundle", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    vi.resetModules();
+    const other = await import("../provider");
+    expect(other.ReplayRateLimited).not.toBe(ReplayRateLimited);
+    const mention = (content: string) => createComment({
+      companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: bob.uuid,
+      content: "@[Admin](user:" + adminUuid + ") " + content,
+    });
+    await mention("Open a thread.");
+    await drainAdminRelays(provider, () => true);
+    const original = await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
+    const { uuid: commentUuid } = await mention("Continue the thread.");
+    const relay = () => db.externalAdminRelay.findFirstOrThrow({ where: { commentUuid } });
+
+    send.mockRejectedValueOnce(new other.ExternalThreadUnavailable(channel, original.thread));
+    await drainAdminRelays(provider, () => true);
+    expect(await relay()).toMatchObject({ attemptedAt: null, thread: null });
+
+    const retryAt = Date.now() + 600_000;
+    send.mockRejectedValueOnce(new other.ReplayRateLimited(retryAt));
+    await drainAdminRelays(provider, () => true);
+    expect(await relay()).toMatchObject({ attemptedAt: null, nextAttemptAt: new Date(retryAt) });
+    expect(destinations()).toEqual([{ channel }, { channel, thread: original.thread }, { channel }]);
+  });
+
   it.each(["send", "receipt lookup"])("replaces a deleted admin DM root after a definitive %s error", async failure => {
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
     const mention = (content: string) => createComment({

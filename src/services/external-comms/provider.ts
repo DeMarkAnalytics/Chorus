@@ -29,13 +29,29 @@ export interface ReadRequest extends Conversation {
   limit?: number;
 }
 
+// A production build has several copies of this module, and a provider made by one can run in the loops of another.
+// So `instanceof` looks for a mark that all copies share.
+const RATE_LIMITED = Symbol.for("chorus.external-comms.rate-limited");
+const THREAD_UNAVAILABLE = Symbol.for("chorus.external-comms.thread-unavailable");
+const hasMark = (value: unknown, mark: symbol) => typeof value === "object" && value !== null && mark in value;
+
 export class ReplayRateLimited extends Error {
+  readonly [RATE_LIMITED] = true;
+  static [Symbol.hasInstance](value: unknown): value is ReplayRateLimited {
+    return hasMark(value, RATE_LIMITED);
+  }
+
   constructor(readonly retryAt: number) {
     super("External provider rate-limited replay");
   }
 }
 
 export class ExternalThreadUnavailable extends Error {
+  readonly [THREAD_UNAVAILABLE] = true;
+  static [Symbol.hasInstance](value: unknown): value is ExternalThreadUnavailable {
+    return hasMark(value, THREAD_UNAVAILABLE);
+  }
+
   constructor(readonly channel: string, readonly thread: string) {
     super("External message thread is unavailable");
   }
@@ -137,8 +153,7 @@ export interface ExternalChannelProvider {
   /** Takes new credentials. Sends and reads use them at once, the live connection from the next `connect()`. */
   configure(values: ConfigValues): void;
   send(request: SendRequest): Promise<SentMessage>;
-  /** The platform certainly did not accept the message. Include your own `ReplayRateLimited` and
-   * `ExternalThreadUnavailable`: core can hold another copy of those classes. */
+  /** The platform certainly did not accept the message. Core already knows this of `ReplayRateLimited` and `ExternalThreadUnavailable`. */
   isDefinitiveSendRejection?(error: unknown): boolean;
   read(request: ReadRequest): Promise<ReadPage>;
   /** Like `read`, for replay: only what people wrote, and only messages of the requested conversation. */
