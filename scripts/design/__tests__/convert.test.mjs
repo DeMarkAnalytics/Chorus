@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -221,6 +221,21 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     // The scripts OpenPencil finds a font for by itself. A new one must be added to hasFallback.
     const { fontFallbackManifest } = await import("@open-pencil/core/text");
     expect([...new Set(Object.keys(fontFallbackManifest()).map((script) => script.split("-")[0]))].sort()).toEqual(["arabic", "cjk"]);
+  });
+
+  it("reports every symbol when the symbol font does not load", async () => {
+    const { readPen, SYMBOL_FONT } = await import("../lib/openpencil.mjs");
+    const { fontManager } = await import("@open-pencil/core/text");
+    const isLoaded = fontManager.isStyleLoaded.bind(fontManager);
+    const spy = vi.spyOn(fontManager, "isStyleLoaded").mockImplementation((family, style) => family !== SYMBOL_FONT && isLoaded(family, style));
+    try {
+      const doc = await json(pen);
+      doc.children[1].children.push(text("more", "▸ More ✓"));
+      const { missing } = await readPen(doc, dirname(pen));
+      expect(missing.characters).toEqual(["▸"]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("fails when no font draws a character, or a line is where its repair can't reach", async () => {

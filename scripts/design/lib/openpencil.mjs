@@ -386,10 +386,10 @@ export async function readPen(doc, assetRoot) {
   // what the text measures, the layout needs those sizes, and the borders need every layer in its place.
   let status = await measureDocumentText(graph);
   const symbols = giveSymbolFont(graph);
-  // Loads the symbol font. One that does not load is among the missing fonts below.
+  // Loads the symbol font. One that does not load is among the missing fonts below, and draws no symbol.
   if (symbols.size > 0) status = await measureDocumentText(graph);
   const loaded = fontManager.isStyleLoaded(SYMBOL_FONT, "Regular");
-  const characters = [...symbols].filter((character) => loaded && !has(SYMBOL_FONT, "Regular", character));
+  const characters = [...symbols].filter((character) => !loaded || !has(SYMBOL_FONT, "Regular", character));
   layOut(graph);
   showBorders(graph);
   // The .pen reader leaves the index empty, and without it components look unused.
