@@ -152,6 +152,17 @@ describe.each(backends)("branch records on $name", { timeout: 30_000 }, ({ start
       expect(await rows()).toHaveLength(2);
     });
 
+    it.each([
+      ["open on the host and reported as merged is still current", "open", "merged", true],
+      ["closed on the host and reported as open is finished", "closed", "open", false],
+    ])("with a connection the host's status decides: %s", async (_name, hostStatus, status, reused) => {
+      await db.gitHostConnection.create({ data: { companyUuid: w.companyUuid, hostId: "github", secret: "x", updatedByUuid: "x" } });
+      const { uuid } = await record({ pullRequestUrl: PR(1), status }, { ideaUuid });
+      await hostRead(uuid, { hostStatus });
+      expect((await record()).uuid === uuid).toBe(reused);
+      expect(await rows()).toHaveLength(reused ? 1 : 2);
+    });
+
     it("a record created later is newer, also when this server's clock is behind", async () => {
       await record({ pullRequestUrl: PR(1), status: "open" });
       const [first] = await rows();

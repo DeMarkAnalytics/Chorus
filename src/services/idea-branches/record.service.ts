@@ -8,6 +8,7 @@ import { createActivityInTx } from "@/services/activity.service";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { PULL_REQUEST_STATUSES, type GitHostProvider } from "@/services/git-hosts/provider";
 import { getGitHost, listGitHosts } from "@/services/git-hosts/registry";
+import { lockIdeasToFix } from "@/services/idea-feature-branch.service";
 import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-access.service";
 import { lockResearchProject } from "@/services/research-eligibility.service";
 import type { AuthContext } from "@/types/auth";
@@ -91,10 +92,9 @@ async function editableIdea(auth: AuthContext, ideaUuid: string): Promise<Idea> 
 /** Lock order on every path: project, idea, task. Deleting a project locks only the project, so that lock is always taken. */
 async function lockIdea(tx: ExtendedTransactionClient, companyUuid: string, idea: Idea) {
   await lockResearchProject(tx, companyUuid, idea.projectUuid);
-  const [locked] = await tx.$queryRaw<{ projectUuid: string }[]>`
-    SELECT "projectUuid" FROM "Idea" WHERE "uuid" = ${idea.uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
-  if (!locked) throw new ProjectNotFoundError("idea");
-  if (locked.projectUuid !== idea.projectUuid) throw changedMeanwhile();
+  const locked = await lockIdeasToFix(tx, { companyUuid, projectUuid: idea.projectUuid }, [idea.uuid], idea.uuid);
+  if (locked.length) return;
+  throw await tx.idea.findFirst({ where: { uuid: idea.uuid, companyUuid }, select: { uuid: true } }) ? changedMeanwhile() : new ProjectNotFoundError("idea");
 }
 
 async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, taskUuid: string, idea: Idea) {

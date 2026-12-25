@@ -16,6 +16,7 @@ import { assertNoOpenRound } from "./question-round-gate";
 import { accessibleProjectUuids, requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
+import { lockIdeasToFix } from "./idea-feature-branch.service";
 import { directIdeaUuidOfProposal } from "./lineage.service";
 import { ApiError } from "@/lib/api-handler";
 import { isPrismaNotFound } from "@/lib/errors";
@@ -1233,7 +1234,7 @@ export async function revokeProposal(
 
     // Idea before tasks, as recording a branch locks them.
     const ideaUuid = directIdeaUuidOfProposal(updated);
-    if (ideaUuid) await tx.$queryRaw`SELECT "uuid" FROM "Idea" WHERE "uuid" = ${ideaUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    if (ideaUuid) await lockIdeasToFix(tx, updated, [ideaUuid], ideaUuid);
 
     // Read the cleanup set after locking the proposal. Lock tasks before reading
     // their status so tasks concurrently reopened are closed and reported too.
