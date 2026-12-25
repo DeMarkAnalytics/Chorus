@@ -1595,6 +1595,54 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       });
     });
 
+    // The other order: the opener's close is saved after the change has read the round as open and before it writes it.
+    describe.runIf(overlaps)("a round that its opener closes while the task leaves it", () => {
+      const withdrawn = () => ({ status: "withdrawn", withdrawnAt: new Date() });
+      const resolved = () => ({ status: "resolved", resolvedAt: new Date(), resolvedByUuid: homer.actorUuid });
+      const changes: [string, () => Promise<string>, (taskUuid: string) => Promise<unknown>][] = [
+        ["a hand-off", () => startedTask(), (taskUuid) => handoff(taskUuid)],
+        ["an assignment of an assigned task", () => assignedTask(), (taskUuid) => assign(taskUuid)],
+        ["a release of an in-progress task", () => startedTask(), (taskUuid) => release(taskUuid)],
+        ["a release of an assigned task", () => assignedTask(), (taskUuid) => releaseTask(taskUuid)],
+      ];
+      const cases = changes.flatMap(([name, task, change]) => [
+        [name, "withdrawn", { task, change, status: "pending_answers", closed: withdrawn }] as const,
+        [name, "resolved", { task, change, status: "answered", closed: resolved }] as const,
+      ]);
+
+      /**
+       * Holds the round's row, starts `change` and waits until it wants to write that row, having read the round
+       * as open. Then closes the round and lets go, which is what the opener's call does without a task lock.
+       */
+      async function closedBeforeTheWrite(roundUuid: string, closed: Record<string, unknown>, change: () => Promise<unknown>) {
+        let changing: Promise<PromiseSettledResult<unknown>[]> | undefined;
+        await db.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 AS locked FROM "QuestionRound" WHERE "uuid" = ${roundUuid} FOR UPDATE`;
+          changing = Promise.allSettled([change()]);
+          await waiters(1);
+          await tx.questionRound.update({ where: { uuid: roundUuid }, data: closed });
+        }, { timeout: 15_000 });
+        const [result] = await changing!;
+        if (result.status === "rejected") throw result.reason;
+      }
+
+      it.each(cases)("%s leaves a round that was %s in between as its opener closed it", async (_name, _closed, round) => {
+        const taskUuid = await round.task();
+        const roundUuid = (await homersRound(taskUuid, { status: round.status })).uuid;
+        const closed = round.closed();
+
+        await closedBeforeTheWrite(roundUuid, closed, () => round.change(taskUuid));
+
+        // The task changed hands or lost its owner; the round did neither, and was not withdrawn a second time.
+        expect((await taskRow(taskUuid)).assigneeUuid).not.toBe(homer.actorUuid);
+        expect(await roundsOf(taskUuid)).toMatchObject([{
+          createdByType: "agent", createdByUuid: homer.actorUuid, resolvedAt: null, resolvedByUuid: null, withdrawnAt: null, ...closed,
+        }]);
+        // Neither comment counts it.
+        expect((await commentsOf(taskUuid)).map((comment) => comment.content).join("\n")).not.toContain("question round");
+      });
+    });
+
     // The ordinary assignment and release of an assigned task lock the task row, and nothing before it.
     describe("an assigned task", () => {
       /** The open rounds on the task, as "type:uuid" of who has each. */

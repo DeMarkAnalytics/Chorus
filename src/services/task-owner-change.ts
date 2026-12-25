@@ -4,6 +4,7 @@
 // an assignment of an assigned task to someone else, and a release all call this, in the transaction that changes
 // the owner and after it has locked the task row.
 
+import { didUpdate } from "@/lib/conditional-update";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { moveNoticeRoutes } from "@/services/external-comms/notice-thread";
 import { openStatusesFor } from "@/types/question-round";
@@ -31,6 +32,27 @@ const openRoundsOf = (task: OwnedTask, owner: TaskOwner) => ({
   createdByType: owner.type,
   createdByUuid: owner.uuid,
 });
+
+/**
+ * Changes each open round the owner asked on the task, and counts the ones it changed. The opener closes a round
+ * without a lock on the task, so a round read here as open can be closed before it is written. `updateMany` would
+ * write it all the same, because its UPDATE names the rows it read and not their condition. A one-row `update`
+ * repeats the condition, so a round that was closed in between stays as its opener left it and is not counted.
+ */
+async function changeOpenRounds(
+  tx: ExtendedTransactionClient,
+  task: OwnedTask,
+  owner: TaskOwner,
+  data: { createdByType: string; createdByUuid: string } | { status: string; withdrawnAt: Date },
+): Promise<number> {
+  const where = openRoundsOf(task, owner);
+  const open = await tx.questionRound.findMany({ where, select: { uuid: true }, orderBy: { id: "asc" } });
+  let changed = 0;
+  for (const { uuid } of open) {
+    if (await didUpdate(tx.questionRound.update({ where: { ...where, uuid }, data, select: { uuid: true } }))) changed += 1;
+  }
+  return changed;
+}
 
 /** The approval requests in one status that the agent raised on the task. */
 export const approvalRequestsOf = (task: OwnedTask, agent: TaskOwner, status: "open" | "answered") => ({
@@ -64,10 +86,7 @@ export async function moveOpenQuestions(
   next: TaskOwner,
 ): Promise<OwnerChangeResult> {
   if (!previous || (previous.type === next.type && previous.uuid === next.uuid)) return { rounds: 0, requestUuids: [] };
-  const { count: rounds } = await tx.questionRound.updateMany({
-    where: openRoundsOf(task, previous),
-    data: { createdByType: next.type, createdByUuid: next.uuid },
-  });
+  const rounds = await changeOpenRounds(tx, task, previous, { createdByType: next.type, createdByUuid: next.uuid });
   const requestUuids = next.type === "agent" ? await openApprovalRequestsOf(tx, task, previous) : [];
   if (requestUuids.length > 0) {
     const { companyUuid } = task;
@@ -89,7 +108,7 @@ export async function withdrawOpenQuestions(
 ): Promise<OwnerChangeResult> {
   if (!previous) return { rounds: 0, requestUuids: [] };
   const withdrawal = { status: "withdrawn", withdrawnAt: new Date() };
-  const { count: rounds } = await tx.questionRound.updateMany({ where: openRoundsOf(task, previous), data: withdrawal });
+  const rounds = await changeOpenRounds(tx, task, previous, withdrawal);
   const requestUuids = await openApprovalRequestsOf(tx, task, previous);
   if (requestUuids.length > 0) {
     await tx.approvalRequest.updateMany({ where: { companyUuid: task.companyUuid, uuid: { in: requestUuids } }, data: withdrawal });
