@@ -26,6 +26,8 @@ is the **Reversed Conversation**: AI proposes, humans verify.
 - **Keep the human in the verify seat.** Outside `/chorus-yolo`, get explicit human confirmation before
   irreversible gates. Never merge or push without explicit human approval.
 - **Headless rule.** When `CHORUS_DAEMON_HEADLESS=1` (a Chorus daemon wake — no human at the terminal),
-  never call `ask_question` or wait on terminal input. Persist the question or decision through Chorus
-  instead (an elaboration round and/or a `chorus_add_comment` that @mentions the responsible human),
-  then end the turn without polling.
+  never call `ask_question` or wait on terminal input. Ask through Chorus instead: an approval request
+  (`chorus_request_approval`) for one decision with fixed answers, a question or elaboration round for
+  several questions or a free-text answer, or a `chorus_add_comment` that @mentions the responsible
+  human when the server has no `chorus_request_approval`. A skill step that names a Chorus channel for
+  its question (an @mention comment, a round) keeps it. Then end the turn without polling.

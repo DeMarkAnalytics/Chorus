@@ -41,7 +41,19 @@ import { parseScopedAnchor } from "./session-anchor.mjs";
  *   promptText onto the wake notification so the daemon reads it in the
  *   `chorus_get_notifications` call it already makes (zero extra fetch); the
  *   event-router threads it here. Present only for the `human_instruction` action.
+ * @property {string | null} [approvalRequestUuid]  Set by the server on the `mentioned` wake that
+ *   carries the answer to an approval request this agent raised. Absent on ordinary mentions and
+ *   on servers that do not send it.
  */
+
+/**
+ * Whether this wake is the answer to an approval request. Decided from the field the server
+ * sets, never from the message text.
+ * @param {NotificationDetail} n
+ */
+function isApprovalAnswer(n) {
+  return n.action === "mentioned" && typeof n.approvalRequestUuid === "string" && n.approvalRequestUuid !== "";
+}
 
 /** @param {NotificationDetail} n @param {string} entityType */
 function mentionGuidance(n, entityType) {
@@ -123,7 +135,10 @@ function wakerSessionGuidance(n) {
  * This block tells the agent that fact and routes every human-decision point through
  * Chorus's async channels instead.
  *
- * Wording note: the re-routing guidance names `chorus_add_comment` and describes the
+ * Wording note: the re-routing guidance says WHICH channel fits (one decision with fixed
+ * answers → an approval request; several questions or free text → a round; an older server
+ * without the request tool → a comment that @mentions the person). The skills carry the same
+ * rule at length. It names `chorus_request_approval` and `chorus_add_comment` and describes the
  * elaboration panel in prose ON PURPOSE — it must NOT embed the literal
  * `chorus_pm_start_elaboration` / `chorus_pm_validate_elaboration` tool names, because
  * this preamble rides EVERY wake including `elaboration_verified` (write-the-proposal),
@@ -140,8 +155,12 @@ export const HEADLESS_PREAMBLE = [
   "",
   "Do NOT call AskUserQuestion or any interactive / blocking terminal prompt — it reaches",
   "no one and will hang or be silently dropped. Whenever you would ask the human something,",
-  "route it through Chorus instead: post a comment with chorus_add_comment and @mention the",
-  "requester, and/or open an elaboration round the human answers in the Chorus UI panel.",
+  "route it through Chorus instead: for one decision with fixed answers, raise an approval",
+  "request (chorus_request_approval) and do not also @mention the human about it; for several",
+  "questions or a free-text answer, open a question or elaboration round the human answers in",
+  "the Chorus UI panel. Proposal approval, task verification and deploys never use a request.",
+  "If chorus_request_approval is missing, post a comment with chorus_add_comment and @mention",
+  "the requester.",
   "",
   "A few examples (not exhaustive): when a skill says to present elaboration questions via",
   "AskUserQuestion, open an elaboration round and @mention the requester in a comment so they",
@@ -155,8 +174,8 @@ export const HEADLESS_PREAMBLE = [
   "chorus_add_reference. Make it a reflex, not an afterthought.",
   "",
   "After you post something that needs a human decision, END THE TURN and leave the work",
-  "pending — do not poll or wait for a synchronous reply. The human's later comment or",
-  "elaboration answer wakes a fresh turn that continues the work.",
+  "pending — do not poll or wait for a synchronous reply. The human's later comment, request",
+  "answer or elaboration answer wakes a fresh turn that continues the work.",
 ].join("\n");
 
 function scopeHeader(sessionId) {
@@ -219,6 +238,13 @@ export function buildPrompt(n) {
  *    text lives ONLY on the turn/notification (not re-fetchable), so collapsing to
  *    newest-only would silently drop earlier chat and defeat the feature. Each renders its
  *    full body as its own block, in arrival order.
+ *  - **An approval answer is NEVER collapsed**: it arrives as `mentioned` on the item the
+ *    request was raised on, so a later comment mention or a second answer on that item would
+ *    hide it behind "showing the newest". An agent that never sees the answer has no reason to
+ *    look it up, so each answer (`isApprovalAnswer`) renders its full body as its own block,
+ *    in arrival order. It also ends the item's mention group: a comment that came after the
+ *    answer may change the decision, so it must not render before it. Mentions before the
+ *    answer collapse among themselves, and so do the mentions after it.
  *  - Events whose body is null (empty `human_instruction`, non-wake action) are omitted; a
  *    batch with no renderable event returns null (the router then spawns nothing).
  *
@@ -240,16 +266,19 @@ export function buildBatchPrompt(notifications) {
   // batch that reduced to one renderable event after null-body events were dropped.
   if (items.length === 1) return buildPrompt(items[0].n);
 
-  // Group into ordered blocks. Collapsible actions merge by (action, entityUuid) at their
-  // first-seen slot; human_instruction is exempt and always gets its own block.
+  // Group into ordered blocks. Collapsible actions merge by (action, entityUuid) at the
+  // group's first-seen slot; human_instruction and approval answers are exempt and always get
+  // their own block, and an answer ends the mention group of its item.
   const blocks = [];
   const collapseIndex = new Map(); // "action::entityUuid" -> index into `blocks`
   for (const { n, body } of items) {
-    if (n.action === "human_instruction") {
+    const groupKey = `${n.action}::${n.entityUuid ?? ""}`;
+    if (n.action === "human_instruction" || isApprovalAnswer(n)) {
       blocks.push({ notif: n, body, count: 1 });
+      // A mention after an answer starts a new group, so it renders after the answer.
+      if (n.action === "mentioned") collapseIndex.delete(groupKey);
       continue;
     }
-    const groupKey = `${n.action}::${n.entityUuid ?? ""}`;
     const existing = collapseIndex.get(groupKey);
     if (existing != null) {
       const g = blocks[existing];
