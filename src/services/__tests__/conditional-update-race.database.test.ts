@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider } from "@/services/external-comms/provider";
+import { slackPlatform } from "@/services/external-comms/providers/slack/platform";
 import type { AuthContext } from "@/types/auth";
 import type { PrismaClient, Prisma } from "../../generated/prisma/client";
 import { countLockWaits, createWorld, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
@@ -493,7 +494,7 @@ describe.each(backends)("conditional updates on $name", { timeout: 20_000 }, ({ 
       } }));
       send.mockReset().mockResolvedValue({ channel: "D1", ts: "1.1" });
       provider = {
-        id: "slack", send, read: async () => ({ messages: [] }), openDirectMessage: async () => "D1",
+        ...slackPlatform, id: "slack", send, read: async () => ({ messages: [] }), openDirectMessage: async () => "D1",
         permalink: async () => "https://slack.example.test/p1", userDisplayName: async () => "Admin", subscribe: async () => {},
         onInbound: () => () => {}, health: () => ({ connected: true }),
       } as unknown as ExternalChannelProvider;
