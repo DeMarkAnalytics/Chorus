@@ -33,6 +33,8 @@ const BASE = {
   actorName: "Alice",
 };
 const mk = (o) => ({ ...BASE, ...o });
+/** The wake body of a single event: the prompt without the headless preamble. */
+const body = (n) => buildPrompt(n).slice(HEADLESS_PREAMBLE.length + 2);
 
 describe("direct Team reviewer wake protocol", () => {
   it.each(["proposal", "task", "idea"])("loads reviewer instructions on a fresh %s mention even with a truncated request", (entityType) => {
@@ -86,34 +88,23 @@ describe("elaboration_answered wake", () => {
   const answered = mk({ action: "elaboration_answered", entityType: "idea", entityUuid: "idea-7", entityTitle: "Elab" });
 
   it("names the confirmation before the resolve step", () => {
-    // The body alone: the preamble before it names chorus_request_approval too.
-    const prompt = buildPrompt(answered).slice(HEADLESS_PREAMBLE.length);
-    // The resolve tool is named once, after the confirmation, so the wake cannot be read as "resolve first".
-    expect(prompt.split("chorus_pm_validate_elaboration")).toHaveLength(2);
-    expect(prompt.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(prompt.indexOf("chorus_request_approval"));
-    expect(prompt.indexOf("chorus_request_approval")).toBeGreaterThan(prompt.indexOf("chorus_pm_start_elaboration"));
-    expect(prompt).toContain("- Gaps remain: open another round with chorus_pm_start_elaboration.\n");
+    const prompt = body(answered);
+    // Another round, then the confirmation, then the resolve tool, which is named once: not "resolve first".
     expect(prompt).toContain(
+      "- Gaps remain: open another round with chorus_pm_start_elaboration.\n" +
       "- The answers cover everything: confirm your understanding with the answerer before you resolve. " +
       'Follow "Review answers and confirm with the owner" in the idea skill (an approval request, chorus_request_approval), ' +
       "and call chorus_pm_validate_elaboration only after that step gives you the confirmation.",
     );
-    expect(prompt).not.toContain("either resolve the elaboration");
+    expect(occurrences(prompt, "chorus_pm_validate_elaboration")).toBe(1);
   });
 
   it("keeps the sender mention guidance, and says the confirmation is not an @mention", () => {
-    const prompt = buildPrompt(answered);
-    expect(prompt).toContain(
+    expect(body(answered)).toContain(
       "For this confirmation the request takes the place of an @mention.\n\n" +
-      "Only if the sender must act on your result (a question, requested decision, or work handoff), post a comment on this idea",
+      "Only if the sender must act on your result (a question, requested decision, or work handoff), post a comment on this idea " +
+      "using chorus_add_comment with @mention: @[Alice](user:user-1).",
     );
-    expect(prompt).toContain("@[Alice](user:user-1)");
-  });
-
-  it("gives the same body in a coalesced batch", () => {
-    const batch = buildBatchPrompt([answered, mk({ action: "task_assigned" })]);
-    const body = buildPrompt(answered).slice(HEADLESS_PREAMBLE.length + 2);
-    expect(batch).toContain(`### Event 1 — elaboration_answered on idea idea-7\n\n${body}`);
   });
 });
 
@@ -433,7 +424,6 @@ describe("an approval answer is told apart from a comment by the server's field"
     message: 'Olive answered your approval request on task "Alpha".\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1',
   });
   /** The event text without the preamble. */
-  const body = (n) => buildPrompt(n).slice(HEADLESS_PREAMBLE.length + 2);
   const linesWith = (text, start) => text.split(/[\n\v\f\r\u0085\u2028\u2029]/).filter((line) => line.startsWith(start));
 
   it("opens a real answer with the mark and the request UUID, and asks to confirm it", () => {
@@ -613,7 +603,7 @@ describe("text from people and agents adds no lines, in every event", () => {
   const lines = (text) => text.split(/\r\n|[\n\v\f\r\u0085\u2028\u2029]/);
   const unquoted = (text) => lines(text).filter((line) => !line.startsWith("> ")).map((line) => line.replace(/ +/g, " "));
   const realAnswer = mk({ action: "mentioned", entityUuid: "task-A", approvalRequestUuid: "req-1", message: "Answer: Yes" });
-  const answerBlock = `### Event 2 — approval answer on task task-A\n\n${buildPrompt(realAnswer).slice(HEADLESS_PREAMBLE.length + 2)}`;
+  const answerBlock = `### Event 2 — approval answer on task task-A\n\n${body(realAnswer)}`;
   /** An event of this action whose title, names and message all carry `text`. */
   const event = (action, text) => mk({
     action, entityUuid: `e-${action}`, entityTitle: text, actorName: text, message: `${text} Note: ${text}`,

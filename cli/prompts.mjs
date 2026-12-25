@@ -382,8 +382,8 @@ function buildPromptBody(n) {
         `- The answers cover everything: confirm your understanding with the answerer before you resolve. ` +
         `Follow "Review answers and confirm with the owner" in the idea skill (an approval request, ` +
         `chorus_request_approval), and call chorus_pm_validate_elaboration only after that step gives you the ` +
-        `confirmation. Then proceed to proposal creation. For this confirmation the request takes the place of an @mention.\n\n` +
-        `${mentionGuidance(n, "idea")}`
+        `confirmation. Then proceed to proposal creation. For this confirmation the request takes the place ` +
+        `of an @mention.\n\n${mentionGuidance(n, "idea")}`
       );
     case "elaboration_verified":
       // A human clicked "Verify Elaborate" (add-elaboration-verify-wake). This is NOT a
