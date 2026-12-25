@@ -676,8 +676,10 @@ describe("feature branch migration", () => {
       });
       await insert("Project", { uuid: "project", companyUuid: "company", name: "Old", updatedAt: now });
 
-      const started = ["proposal-in-progress", "proposal-second-input", "proposal-to-verify", "quick-done", "earlier"];
-      const notStarted = ["design-only", "not-started", "assigned", "closed-quick", "elsewhere-input", "document-input"];
+      const started = ["proposal-in-progress", "proposal-second-input", "proposal-to-verify", "quick-done", "earlier",
+        "task-reopened", "input-reopened", "linked-after-start", "forced-back"];
+      const notStarted = ["design-only", "not-started", "assigned", "closed-quick", "elsewhere-input", "document-input",
+        "design-reopened", "only-assigned"];
       for (const uuid of [...started, ...notStarted]) await newIdea(uuid, uuid === "elsewhere-input" ? "elsewhere" : "project");
       await newProposal("p1", ["proposal-in-progress", "proposal-second-input", "elsewhere-input"]);
       await newTask("in_progress", { proposalUuid: "p1" });
@@ -696,6 +698,23 @@ describe("feature branch migration", () => {
         uuid: randomUUID(), companyUuid: "company", projectUuid: "project", targetType: "idea", targetUuid: "earlier",
         action: "execution_started", actorType: "system", actorUuid: "",
       });
+
+      // Only the task's own history says that these started.
+      const withHistory = async (action: string, value: unknown, task: Record<string, unknown>, status = "assigned") => {
+        const uuid = randomUUID();
+        await newTask(status, { uuid, ...task });
+        await insert("Activity", {
+          uuid: randomUUID(), companyUuid: "company", projectUuid: "project", targetType: "task", targetUuid: uuid,
+          action, value: value === null ? null : JSON.stringify(value), actorType: "system", actorUuid: "",
+        });
+      };
+      await withHistory("status_changed", { status: "in_progress" }, { ideaUuid: "task-reopened" }, "open");
+      await newProposal("p6", ["input-reopened"]);
+      await withHistory("submitted", null, { proposalUuid: "p6" }, "closed");
+      await withHistory("execution_started", { from: "assigned", to: "in_progress" }, { ideaUuid: "linked-after-start" });
+      await withHistory("force_status_change", { from: "to_verify", to: "open" }, { ideaUuid: "forced-back" }, "open");
+      await withHistory("submitted", null, { ideaUuid: "design-reopened", isDesign: true });
+      await withHistory("assigned", { status: "assigned", note: "in_progress" }, { ideaUuid: "only-assigned" });
 
       for (const { sql } of migrations.slice(own)) await database.exec(sql);
       await insert("Project", { uuid: "new", companyUuid: "company", name: "New", updatedAt: now });
