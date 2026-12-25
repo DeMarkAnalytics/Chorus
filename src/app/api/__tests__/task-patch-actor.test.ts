@@ -128,6 +128,21 @@ describe("REST task PATCH ideaUuid", () => {
   });
 });
 
+describe("REST task PATCH text fields", () => {
+  it.each([
+    ["title", 42],
+    ["title", null],
+    ["description", {}],
+    ["description", null],
+  ])("rejects non-string %s (%j) before applying the update", async (field, value) => {
+    const response = await patch({ [field]: value });
+    expect(response.status).toBe(422);
+    expect((await response.json()).error.details).toHaveProperty(field);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+    expect(mocks.forceUpdate).not.toHaveBeenCalled();
+  });
+});
+
 describe("REST task PATCH storyPoints", () => {
   it.each([
     ["object", { value: 5 }],

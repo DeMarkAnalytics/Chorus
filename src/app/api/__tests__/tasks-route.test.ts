@@ -153,7 +153,7 @@ describe("GET /api/projects/[uuid]/tasks", () => {
   });
 });
 
-describe("POST /api/projects/[uuid]/tasks — ideaUuid", () => {
+describe("POST /api/projects/[uuid]/tasks", () => {
   function post(body: Record<string, unknown>) {
     return POST(new NextRequest(new URL(`/api/projects/${projectUuid}/tasks`, "http://localhost:3000"), {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -165,6 +165,31 @@ describe("POST /api/projects/[uuid]/tasks — ideaUuid", () => {
     mockGetAuthContext.mockResolvedValue(mockAuth);
     mockProjectExists.mockResolvedValue(true);
     mockCreateTask.mockResolvedValue({ uuid: "task-1", ideaUuid: "idea-1" });
+  });
+
+  it.each([
+    ["object", { value: 5 }],
+    ["array", [5]],
+    ["string", "5"],
+    ["boolean", true],
+    ["below zero", -1],
+    ["above 1000", 1001],
+  ])("rejects a story points value of %s before creating a task", async (_label, storyPoints) => {
+    const response = await post({ title: "Fix", storyPoints });
+    expect(response.status).toBe(422);
+    expect(mockCreateTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [0, null],
+    [2.5, 2.5],
+    [1000, 1000],
+    [null, null],
+    [undefined, null],
+  ])("accepts story points %s and passes %s to createTask", async (storyPoints, expected) => {
+    const response = await post({ title: "Fix", storyPoints });
+    expect(response.status).toBe(200);
+    expect(mockCreateTask).toHaveBeenCalledWith(expect.objectContaining({ storyPoints: expected }));
   });
 
   it("passes ideaUuid through to createTask", async () => {
