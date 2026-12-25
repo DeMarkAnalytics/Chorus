@@ -394,15 +394,23 @@ describe("IsoMotion and the places of other agents (FR-12)", () => {
     // The same walk, to the frame, and the step still alternates.
     expect(run(true)).toEqual(once);
     expect(once.steps).toBe(2);
-    // On a floor with a way around, a walk that was planned around "b" is left alone as well.
+  });
+
+  it("does not plan a walk again that crosses nobody's place", () => {
+    // A floor with a way around "b": a frame after the places were given out again, the walk that was planned
+    // around "b" is where the untouched walk is.
     const wide = floor(9, 3);
-    const m = new IsoMotion();
-    m.update([at("a", 0, 1), at("b", 4, 1)], wide, 0, false);
-    m.update([at("a", 8, 1), at("b", 4, 1)], wide, 0, false);
-    const planned = route(m, "a");
-    of(m, "a", 300);
-    m.update([at("a", 8, 1), at("b", 4, 1)], wide, 300, false);
-    expect(route(m, "a")).toEqual(planned.slice(planned.length - route(m, "a").length));
+    const around = (again: boolean) => {
+      const m = new IsoMotion();
+      m.update([at("a", 0, 1), at("b", 4, 1)], wide, 0, false);
+      m.update([at("a", 8, 1), at("b", 4, 1)], wide, 0, false);
+      of(m, "a", 300);
+      if (again) m.update([at("a", 8, 1), at("b", 4, 1)], wide, 316, false);
+      return { route: route(m, "a"), pose: of(m, "a", 316) };
+    };
+    expect(around(false).route).not.toContain("4,1");
+    expect(around(false).pose.walking).toBe(true);
+    expect(around(true)).toEqual(around(false));
   });
 
   it("counts an agent that has just appeared as settled, and one that is walking back to its place as on its way", () => {
