@@ -280,6 +280,58 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     }
   });
 
+  it("keeps the exact wording of Slack health notices and errors", async () => {
+    const { uuid: companyUuid } = await db.company.create({ data: { name: "Slack health wording" } });
+    const project = await db.project.create({ data: { companyUuid, name: "Ops", visibility: "public" } });
+    const agent = await db.agent.create({ data: { companyUuid, name: "Health reader" } });
+    const ops = await db.idea.create({ data: { companyUuid, projectUuid: project.uuid, createdByUuid: agent.uuid, title: "Ops" } });
+    await db.user.create({ data: { companyUuid, oidcSub: "wording", workspaceAdmin: true } });
+    const health = async () => {
+      const auth = { type: "agent", companyUuid, actorUuid: agent.uuid, agentName: agent.name, roles: [], permissions: [] };
+      let run!: () => Promise<{ content: [{ text: string }] }>;
+      registerPublicTools({ registerTool: (name: string, _config: unknown, handler: typeof run) => {
+        if (name === "chorus_external_health") run = handler;
+      } } as never, auth as never);
+      return JSON.parse((await run()).content[0].text);
+    };
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false");
+    const lock = (await acquireExternalConnectionLock("slack", dedicatedClient()))!;
+    try {
+      expect(await health()).toEqual({ error: "Slack external communications is disabled." });
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", companyUuid);
+      expect(await health()).toEqual({ error: "Slack health is unavailable in this workspace or project." });
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${ops.uuid}`);
+      expect(await health()).toMatchObject({ provider: "slack", inbound: { state: "starting" }, outbound: { state: "unknown" } });
+
+      const notices: HealthNotice[] = ["unhealthy", "recovered", "rebuild_failed"];
+      await lock.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined }, notices);
+      for (const _ of notices) await flushSlackHealthNotice(() => true);
+      const sent = await db.notification.findMany({
+        where: { companyUuid }, orderBy: { id: "asc" },
+        select: { action: true, message: true, actorType: true, actorUuid: true, actorName: true },
+      });
+      const actor = { actorType: "system", actorUuid: "external-comms.slack", actorName: "Slack" };
+      expect(sent).toEqual([
+        { ...actor, action: "external_inbound_unhealthy", message: "Slack inbound is unhealthy." },
+        { ...actor, action: "external_inbound_recovered", message: "Slack inbound recovered." },
+        { ...actor, action: "external_inbound_rebuild_failed", message: "Slack Socket Mode failed to rebuild three times. Retries are continuing." },
+      ]);
+      const { requireSlackWorkspace } = await import("../routing");
+      await expect(requireSlackWorkspace("other")).rejects.toThrow(/^Slack external communications is unavailable in this workspace$/);
+    } finally {
+      vi.unstubAllEnvs();
+      await lock.close();
+      await db.externalConnectionLock.deleteMany({ where: { provider: "slack" } });
+      await db.notification.deleteMany({ where: { companyUuid } });
+      await db.idea.deleteMany({ where: { companyUuid } });
+      await db.project.deleteMany({ where: { companyUuid } });
+      await db.agent.deleteMany({ where: { companyUuid } });
+      await db.user.deleteMany({ where: { companyUuid } });
+      await db.company.delete({ where: { uuid: companyUuid } });
+    }
+  });
+
   it("acks only after a committed insert and deduplicates retransmits and replay", async () => {
     const { queue, id } = makeQueue();
     const socket = new TestSocket();
