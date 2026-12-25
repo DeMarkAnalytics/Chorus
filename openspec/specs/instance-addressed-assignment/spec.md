@@ -113,10 +113,9 @@ existing online-first / session-origin behavior apply.
 ### Requirement: Instance selection at assignment offers only online instances
 
 When assigning an Idea or Task to an instance, the instance picker SHALL offer only instances
-that currently have an online connection. The picker MAY display offline instances in a
-disabled state but SHALL NOT allow pinning to them, because a pin to an offline instance would
-immediately degrade. Idea assignment SHALL support choosing an instance, re-assigning to a
-different agent, choosing a different instance, and reverting to a plain agent.
+that currently have an online connection. A persisted pin remains hard if its folder later
+goes offline. Idea assignment SHALL support choosing an instance, re-assigning to a different
+agent, choosing a different instance, and reverting to a plain agent.
 
 #### Scenario: Offline instance cannot be pinned
 
@@ -148,7 +147,7 @@ tokens SHALL require no migration.
 
 ### Requirement: An unreachable assignment-pinned instance stays notify-only
 
-An assignment pin (a Task `agent_instance` override or an inherited Idea instance) SHALL be a **HARD** pin, with the same offline policy as a mention's typed `?cwd=&host=` markup pin. When a HARD pin resolves to an instance that has no online connection, the system SHALL NOT hang, error opaquely, or silently re-route the wake to a different connection of the same agent; the wake SHALL be notify-only (no wake/turn delivered, recovered by the existing reconnect backfill for recoverable triggers). For a `require_online` stage-advance action, the action SHALL fail with a distinguishable instance-offline error rather than waking a different cwd. A HARD assignment pin SHALL NOT degrade to an un-pinned `agent` for downstream inheritance: it remains the pinned instance, and later resolve wakes continue to target that instance (notify-only while it is offline). This unifies the offline policy of assignment pins with mention pins — there is no SOFT assignment pin.
+An assignment pin (a Task `agent_instance` override or an inherited Idea instance) SHALL be a **HARD** pin, with the same offline policy as a mention's typed `?cwd=&host=` markup pin. When a HARD pin resolves to an instance that has no online connection, the system SHALL NOT hang, error opaquely, or silently re-route the wake to a different connection of the same agent; the wake SHALL be notify-only (no turn created and no wake delivered). For a `require_online` stage-advance action, the action SHALL fail with a distinguishable instance-offline error rather than waking a different cwd. A HARD assignment pin SHALL NOT degrade to an un-pinned `agent` for downstream inheritance: it remains the pinned instance, and later resolve wakes continue to target that instance (notify-only while it is offline). This unifies the offline policy of assignment pins with mention pins — there is no SOFT assignment pin.
 
 #### Scenario: Assignment pin to an offline instance stays notify-only
 
@@ -167,9 +166,13 @@ An assignment pin (a Task `agent_instance` override or an inherited Idea instanc
 - **WHEN** a wake from a mention's `?cwd=&host=` markup resolves to an offline instance
 - **THEN** no wake is delivered (notify-only) and the wake is NOT re-routed to online-first
 
-#### Scenario: An offline pinned instance that reconnects wakes at that instance
+#### Scenario: An offline assignment pin stays notify-only after reconnect
 
-- **GIVEN** an Idea pinned to instance A that was offline when a recoverable wake was queued
+- **GIVEN** an Idea pinned to instance A and an autonomous notification generated while A was offline
+- **AND** target selection returned `offline_pin` without creating a turn
 - **WHEN** instance A reconnects
-- **THEN** the backfilled wake MUST target instance A (the pin is retained, not degraded to online-first)
+- **THEN** the notification MUST remain notify-only and reconnect recovery MUST NOT create a turn for it
+- **AND** a new eligible wake SHALL resolve against the same persisted pin
+
+A hard-pinned turn already created before a disconnect remains eligible for pending-turn recovery at its original target, as described in `cli-daemon`.
 
