@@ -5,7 +5,7 @@ import { digestTime, localDate } from "@/lib/digest-time";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { buildPendingItems, type BuildPendingOptions } from "@/services/pending-actions.service";
-import { activeAdmins, deliveryProvider } from "./delivery";
+import { activeAdmins, deliveryProvider, workspaceProviders } from "./delivery";
 import { enabledProviders } from "./registry";
 import { configuredCompany } from "./routing";
 
@@ -18,10 +18,12 @@ export async function enqueueApprovalNotices(
   tx: ExtendedTransactionClient, request: Pick<ApprovalRequest, "uuid" | "companyUuid">, addressees: string[],
 ) {
   const { companyUuid, uuid: refKey } = request;
-  if (!senderRuns() || !enabledProviders().length) return;
+  if (!senderRuns()) return;
+  const providers = await workspaceProviders(tx, companyUuid);
+  if (!providers.length) return;
   const data = [];
   for (const userUuid of await activeAdmins(tx, companyUuid, addressees)) {
-    const delivery = await deliveryProvider(tx, companyUuid, userUuid);
+    const delivery = await deliveryProvider(tx, companyUuid, userUuid, providers);
     if (delivery) data.push({ provider: delivery.provider, companyUuid, userUuid, kind: "approval_request", refKey, nextAttemptAt: new Date() });
   }
   if (data.length) await tx.externalUserNotice.createMany({ data, skipDuplicates: true });
@@ -53,10 +55,11 @@ async function enqueueCompanySummaries(companyUuid: string, now: Date) {
   const key = { companyUuid, kind: "pending_summary", refKey: localDate(now) };
   // On any provider, so nobody gets a second summary when the provider that reaches them changes during the day.
   const queued = await prisma.externalUserNotice.findMany({ where: key, select: { userUuid: true } });
+  const providers = await workspaceProviders(prisma, companyUuid);
   for (const userUuid of await activeAdmins(prisma, companyUuid)) {
     if (queued.some(notice => notice.userUuid === userUuid)) continue;
     try {
-      const delivery = await deliveryProvider(prisma, companyUuid, userUuid);
+      const delivery = await deliveryProvider(prisma, companyUuid, userUuid, providers);
       if (!delivery || !await wantsDigest(companyUuid, userUuid)) continue;
       const { requests } = await waitingRequests(companyUuid, userUuid, now, { types: ["approval_requested"] });
       if (!requests.length) continue;

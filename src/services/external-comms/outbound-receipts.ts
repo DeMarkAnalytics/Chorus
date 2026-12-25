@@ -2,12 +2,11 @@ import type { ExternalPost } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { InboundQueue } from "./inbound";
-import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type ReadRequest } from "./provider";
+import { ExternalThreadUnavailable, ReplayRateLimited, findSent, type ExternalChannelProvider, type ReadRequest } from "./provider";
 import { configuredCompany } from "./routing";
 
 const log = logger.child({ module: "external-outbound-receipts" });
 const SEND_WINDOW_MS = 30_000;
-const CLOCK_SKEW_MS = 60_000;
 const SHORT_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 6 * 60 * 60_000;
 
@@ -39,7 +38,7 @@ export async function reconcileOutboundReceipts(
   quietWindowMs: number,
   current: () => boolean,
 ): Promise<ReadRequest | undefined> {
-  if (!provider.capabilities.sendReceipts || !provider.findRelayedMessage || !current()) return;
+  if (!provider.capabilities.sendReceipts || !current()) return;
   const companyUuid = await configuredCompany(provider.id);
   if (!companyUuid || !current()) return;
 
@@ -59,8 +58,7 @@ export async function reconcileOutboundReceipts(
   const age = now - +createdAt;
   let retryAt = now + (age < SEND_WINDOW_MS ? SHORT_RETRY_MS : Math.min(MAX_RETRY_MS, age));
   try {
-    const after = provider.positionAt(new Date(+createdAt - CLOCK_SKEW_MS));
-    const sent = await provider.findRelayedMessage({ channel, thread, after, sendId });
+    const sent = await findSent(provider, { channel, thread, since: createdAt, sendId });
     if (!current()) return;
     if (sent) {
       if (sent.channel !== channel) throw new Error("External provider returned a receipt for a different channel");

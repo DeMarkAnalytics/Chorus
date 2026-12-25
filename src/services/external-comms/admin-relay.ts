@@ -6,10 +6,10 @@ import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/proj
 import { activeThread } from "./admin-thread";
 import { agentIconUrl } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
-import { activeAdmins, defaultAdmin, linkedUser } from "./delivery";
+import { activeAdmins, defaultAdmin, linkedUser, workspaceProviders } from "./delivery";
 import { InboundQueue } from "./inbound";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
-import { ExternalThreadUnavailable, ReplayRateLimited, wasRejected, type ExternalChannelProvider, type SentMessage } from "./provider";
+import { ExternalThreadUnavailable, ReplayRateLimited, findSent, wasRejected, type ExternalChannelProvider, type SentMessage } from "./provider";
 import { relayMessage } from "./relay-message";
 import { DEPLOY_REMINDER, configuredCompany } from "./routing";
 import { findTarget } from "./targets";
@@ -18,13 +18,12 @@ const log = logger.child({ module: "external-admin-relay" });
 const LEASE_MS = 120_000;
 const SEND_BUDGET_MS = 15_000;
 const RETRY_DELAY_MS = 15_000;
-const CLOCK_SKEW_MS = 60_000;
 
 type RelayLease = { uuid: string; nextAttemptAt: Date };
 
 async function authorizedComment(job: ExternalAdminRelay) {
   const { companyUuid, commentUuid, userUuid, externalUser, provider, agentUuid, entityType, entityUuid } = job;
-  if (job.legacyAlias && await defaultAdmin(prisma, companyUuid) !== userUuid) return;
+  if (job.legacyAlias && await defaultAdmin(prisma, companyUuid, await workspaceProviders(prisma, companyUuid)) !== userUuid) return;
   const [linked, [admin], comment] = await Promise.all([
     linkedUser(prisma, provider, companyUuid, userUuid),
     activeAdmins(prisma, companyUuid, [userUuid]),
@@ -136,9 +135,7 @@ async function deliverAdminRelay(
     let sent: SentMessage | undefined;
     if (job.attemptedAt) {
       // A transport failure can follow a successful send. Look up our own receipt before retrying.
-      if (!provider.findRelayedMessage) throw new Error("Relay recovery is unavailable");
-      const after = provider.positionAt(new Date(+job.attemptedAt - CLOCK_SKEW_MS));
-      sent = await provider.findRelayedMessage({ channel, thread, after, sendId: job.uuid });
+      sent = await findSent(provider, { channel, thread, since: job.attemptedAt, sendId: job.uuid });
     }
 
     if (!sent) {

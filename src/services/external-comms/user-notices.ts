@@ -11,7 +11,7 @@ import { writeExternalAudit } from "./audit";
 import { activeAdmins, linkedUser } from "./delivery";
 import { recordNotice } from "./notice-thread";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
-import { ReplayRateLimited, wasRejected, type ExternalChannelProvider, type SendRequest, type SentMessage } from "./provider";
+import { ReplayRateLimited, findSent, wasRejected, type ExternalChannelProvider, type SendRequest, type SentMessage } from "./provider";
 import { approvalRequestMessage, pendingSummaryMessage } from "./relay-message";
 import { ageLabel, configuredCompany } from "./routing";
 import { waitingRequests, wantsDigest } from "./user-notices-enqueue";
@@ -20,7 +20,6 @@ const log = logger.child({ module: "external-user-notices" });
 const LEASE_MS = 120_000;
 const SEND_BUDGET_MS = 15_000;
 const RETRY_DELAY_MS = 15_000;
-const CLOCK_SKEW_MS = 60_000;
 const MAX_RETRY_DELAY_MS = 5 * 60_000;
 const BATCH = 10;
 
@@ -88,9 +87,7 @@ async function deliverNotice(
       log.warn({ provider: provider.id, noticeUuid: uuid }, "A user notice may not have arrived and is not sent again");
       return;
     }
-    if (!provider.findRelayedMessage) throw new Error("Message recovery is unavailable");
-    const after = provider.positionAt(new Date(+attemptedAt - CLOCK_SKEW_MS));
-    sent = await provider.findRelayedMessage({ channel: notice.channel, after, sendId: uuid });
+    sent = await findSent(provider, { channel: notice.channel, since: attemptedAt, sendId: uuid });
   }
   const message = sent ? undefined : await composeNotice(provider, notice, request);
   if (!sent && !message) {

@@ -33,7 +33,7 @@ export async function enqueueAdminRelays(
 
   const providers = await workspaceProviders(tx, companyUuid);
   if (!providers.length) return;
-  const aliasUser = alias ? await defaultAdmin(tx, companyUuid) : undefined;
+  const aliasUser = alias ? await defaultAdmin(tx, companyUuid, providers) : undefined;
   const admins = await activeAdmins(tx, companyUuid, aliasUser ? [...mentionedUsers, aliasUser] : mentionedUsers);
   if (!admins.length) return;
   const projectUuid = await resolveEntityProjectUuid(companyUuid, targetType, targetUuid, tx);
@@ -45,7 +45,7 @@ export async function enqueueAdminRelays(
   for (const userUuid of admins) {
     if (!await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, projectUuid, "viewer", tx)) continue;
     const question = replyToCommentUuid && await questionConversation(tx, route, providers, userUuid, replyToCommentUuid);
-    const delivery = question || await deliveryProvider(tx, companyUuid, userUuid);
+    const delivery = question || await deliveryProvider(tx, companyUuid, userUuid, providers);
     if (!delivery) continue;
     hintUsed ||= Boolean(question);
     const { provider, externalUser } = delivery;

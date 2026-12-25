@@ -18,12 +18,10 @@ export async function workspaceProviders(db: ExtendedTransactionClient, companyU
   return serving;
 }
 
-/** The one provider that messages this person: the first one that is enabled for the workspace and linked to them. */
+/** The one provider that messages this person: the first of the `workspaceProviders` that is linked to them. */
 export async function deliveryProvider(
-  db: ExtendedTransactionClient, companyUuid: string, userUuid: string,
+  db: ExtendedTransactionClient, companyUuid: string, userUuid: string, providers: string[],
 ): Promise<Delivery | undefined> {
-  const providers = await workspaceProviders(db, companyUuid);
-  if (!providers.length) return;
   const linked = await db.externalUserIdentity.findMany({
     where: { companyUuid, userUuid, provider: { in: providers } }, select: { provider: true, externalUser: true },
   });
@@ -47,9 +45,11 @@ export async function activeAdmins(db: ExtendedTransactionClient, companyUuid: s
   return admins.map(admin => admin.uuid);
 }
 
-/** The person who gets the mentions of `External comms`: the admin user of the first provider that has one linked. */
-export async function defaultAdmin(db: ExtendedTransactionClient, companyUuid: string): Promise<string | undefined> {
-  for (const provider of await workspaceProviders(db, companyUuid)) {
+/** The person who gets the mentions of `External comms`: the admin user of the first of the `workspaceProviders` that has one linked. */
+export async function defaultAdmin(
+  db: ExtendedTransactionClient, companyUuid: string, providers: string[],
+): Promise<string | undefined> {
+  for (const provider of providers) {
     const { adminUser } = commonSettings(provider);
     const identity = adminUser && await db.externalUserIdentity.findUnique({
       where: { provider_companyUuid_externalUser: { provider, companyUuid, externalUser: adminUser } }, select: { userUuid: true },

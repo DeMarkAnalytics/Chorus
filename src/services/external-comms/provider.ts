@@ -160,6 +160,16 @@ export function wasRejected(provider: Pick<ExternalChannelProvider, "isDefinitiv
     provider.isDefinitiveSendRejection?.(error) === true;
 }
 
+const CLOCK_SKEW_MS = 60_000;
+
+/** Our own message that was sent with this `sendId`, at `since` or later. Needs `sendReceipts`. */
+export async function findSent(
+  provider: ExternalChannelProvider, { since, ...request }: Conversation & { sendId: string; since: Date },
+): Promise<SentMessage | undefined> {
+  if (!provider.findRelayedMessage) throw new Error("Receipt lookup is unavailable");
+  return provider.findRelayedMessage({ ...request, after: provider.positionAt(new Date(+since - CLOCK_SKEW_MS)) });
+}
+
 export interface ProviderHooks {
   subscribe(request: Subscription): Promise<void>;
   onOutbound(result: NonNullable<ExternalProviderHealth["lastOutbound"]>): Promise<void>;

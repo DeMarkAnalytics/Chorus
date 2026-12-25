@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PrismaClient } from "../../../generated/prisma/client";
+import type { PrismaClient } from "../../../generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createRequest } from "@/services/approval-request.service";
 import { createComment } from "@/services/comment.service";
+import { startPostgresDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
 import type { AgentAuthContext } from "@/types/auth";
 import { drainAdminRelays } from "../admin-relay";
-import { deliveryProvider } from "../delivery";
+import { deliveryProvider, workspaceProviders } from "../delivery";
 import { InboundQueue } from "../inbound";
 import { postExternal } from "../outbound";
 import {
@@ -38,6 +38,7 @@ registerProviderModule({
 // A platform with none of the optional features, whose IDs are not numbers and whose direct messages have no telling prefix.
 describe.skipIf(!databaseUrl)("providers other than Slack", () => {
   let db: PrismaClient;
+  let database: ReturnType<typeof startPostgresDatabase> | undefined;
   let companyUuid: string;
   let projectUuid: string;
   let adminUuid: string;
@@ -51,24 +52,21 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
   const queue = new InboundQueue(PLAIN);
   const plainUser = "plain-user";
   const slackUser = "UBOTH";
-  const channels: string[] = [];
-  const companies: string[] = [];
 
   const messageId = () => "m" + Date.now() + "-" + String(++nextId).padStart(6, "0");
   const taskUrl = () => `https://chorus.example.test/projects/${projectUuid}/tasks/${taskUuid}`;
   const sent = () => send.mock.calls.map(([request]) => request);
   const texts = () => sent().map(request => request.text);
 
-  beforeAll(() => {
-    db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }) });
+  beforeAll(async () => {
+    database = startPostgresDatabase(databaseUrl!, "provider_fallbacks", `provider-fallbacks-${process.pid}`);
+    ({ db } = await database);
     state.db = db;
-  });
+  }, 60_000);
 
   beforeEach(async () => {
     channel = "room-" + randomUUID();
-    channels.push(channel);
     companyUuid = (await db.company.create({ data: { name: "Provider fallbacks" } })).uuid;
-    companies.push(companyUuid);
     adminUuid = (await db.user.create({ data: { companyUuid, oidcSub: "plain", name: "Admin", workspaceAdmin: true } })).uuid;
     await link(PLAIN, plainUser);
     projectUuid = (await db.project.create({ data: { companyUuid, name: "Fallbacks" } })).uuid;
@@ -105,29 +103,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
     vi.unstubAllEnvs();
     for (const key of Object.keys(plainSettings)) Reflect.deleteProperty(plainSettings, key);
   });
-  afterAll(async () => {
-    const where = { companyUuid: { in: companies } };
-    const inChannels = { where: { channel: { in: channels } } };
-    await db.externalInboundEvent.deleteMany(inChannels);
-    await db.externalConversation.deleteMany(inChannels);
-    await db.externalThreadSubscription.deleteMany({ where });
-    await db.externalAdminRelay.deleteMany({ where });
-    await db.externalAdminThread.deleteMany({ where });
-    await db.externalPost.deleteMany({ where });
-    await db.externalUserNotice.deleteMany({ where });
-    await db.approvalRequest.deleteMany({ where });
-    await db.externalUserIdentity.deleteMany({ where });
-    await db.mention.deleteMany({ where });
-    await db.activity.deleteMany({ where });
-    await db.notification.deleteMany({ where });
-    await db.comment.deleteMany({ where });
-    await db.task.deleteMany({ where });
-    await db.project.deleteMany({ where });
-    await db.agent.deleteMany({ where });
-    await db.user.deleteMany({ where });
-    await db.company.deleteMany({ where: { uuid: { in: companies } } });
-    await db.$disconnect();
-  });
+  afterAll(async () => { await (await database?.catch(() => undefined))?.stop(); }, 60_000);
 
   function link(provider: string, externalUser: string) {
     return db.externalUserIdentity.create({ data: { provider, companyUuid, userUuid: adminUuid, externalUser } });
@@ -154,7 +130,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
     await db.approvalRequest.update({ where: { uuid }, data: { createdAt: new Date(Date.now() - 2 * DAY_MS) } });
     await db.externalUserNotice.deleteMany({ where: { companyUuid } });
   }
-  const delivery = () => deliveryProvider(prisma, companyUuid, adminUuid);
+  const delivery = async () => deliveryProvider(prisma, companyUuid, adminUuid, await workspaceProviders(prisma, companyUuid));
   const relays = () => db.externalAdminRelay.findMany({ where: { companyUuid }, orderBy: { position: "asc" } });
   const notices = () => db.externalUserNotice.findMany({ where: { companyUuid } });
   const drainRelays = () => drainAdminRelays(provider, () => true);
