@@ -215,7 +215,7 @@ describe("POST /api/projects/[uuid]/tasks", () => {
   });
 
   it.each([
-    [0, null],
+    [0, 0],
     [2.5, 2.5],
     [1000, 1000],
     [null, null],

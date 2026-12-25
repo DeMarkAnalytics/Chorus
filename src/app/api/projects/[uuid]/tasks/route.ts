@@ -128,7 +128,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       title: title.trim(),
       description: description?.trim() || null,
       priority,
-      storyPoints: storyPoints || null,
+      storyPoints: storyPoints ?? null,
       ideaUuid: body.ideaUuid || null,
       ...(body.isDeploy !== undefined && { isDeploy: body.isDeploy }),
       createdByUuid: auth.actorUuid,
