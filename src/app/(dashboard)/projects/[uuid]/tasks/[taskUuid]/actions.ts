@@ -578,7 +578,7 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  if (!input || !areOptionalIds(input.ideaUuid) || !isOptionalRecord(input.loaded)) return INVALID_ARGS;
+  if (!input || !areIds(input.projectUuid) || !areOptionalIds(input.ideaUuid) || !isOptionalRecord(input.loaded)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", input.taskUuid, "editor");
   if (denied) return denied;
 

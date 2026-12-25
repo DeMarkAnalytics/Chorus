@@ -194,6 +194,7 @@ describe("updateTaskFieldsAction", () => {
     ["acceptanceCriteria", [5, false, { set: "New" }], "Acceptance criteria must be a string"],
     ["ideaUuid", [5, { set: "idea" }], "Invalid arguments"],
     ["loaded", [5, "Existing", true, []], "Invalid arguments"],
+    ["projectUuid", [5, null, "", {}], "Invalid arguments"],
   ])("refuses a wrong type of %s with a readable text and saves nothing", async (field, values, error) => {
     const before = await saved();
     for (const value of values) {
