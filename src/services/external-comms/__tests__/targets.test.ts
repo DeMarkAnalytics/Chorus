@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExternalProviderModule } from "../provider";
-import { applySettings } from "../settings";
+import { applySettings, resetSettings } from "../settings";
 import { boundCompany, defaultDmTarget } from "../targets";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
@@ -17,7 +17,7 @@ function fixture(common: { companyUuid?: string; defaultDmEntity?: string }) {
   };
 }
 
-afterEach(() => { Reflect.deleteProperty(globalThis, "chorusExternalSettings"); });
+afterEach(() => resetSettings("alpha"));
 
 describe("the workspace a provider is bound to", () => {
   it("is the deployment's own binding first", async () => {

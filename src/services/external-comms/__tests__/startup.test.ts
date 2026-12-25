@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { ExternalMessage } from "../provider";
+import type { ExternalChannelProvider, ExternalMessage } from "../provider";
 
 const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -42,14 +42,18 @@ vi.mock("../worker", () => ({
   },
 }));
 vi.mock("../providers/slack/adapter", () => ({
-  SlackProvider: class {
+  SlackProvider: class implements ExternalChannelProvider {
     id = "slack";
     connect = mocks.connect;
     async disconnect() {}
     configure() {}
     async readInbound() { return { messages: [] }; }
     async openDirectMessage() { return "DADMIN"; }
-    health() { return {}; }
+    async read() { return { messages: [] }; }
+    async send() { return { channel: "DADMIN", ts: "1" }; }
+    async permalink() { return ""; }
+    async subscribe() {}
+    health() { return { connected: false }; }
     constructor() { mocks.construct(); }
     onInbound = mocks.onInbound.mockReturnValue(() => {});
   },
