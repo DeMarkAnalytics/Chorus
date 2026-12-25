@@ -14,6 +14,7 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { POST as createProposalRoute } from "@/app/api/projects/[uuid]/proposals/route";
+import { POST as createTaskRoute } from "@/app/api/projects/[uuid]/tasks/route";
 import { TASK_STORY_POINTS_ERROR } from "@/lib/task-story-points";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
@@ -85,6 +86,10 @@ const draft = async (index: number, uuid = proposalUuid) => (await draftsOf(uuid
 const newestProposal = async () => (await db.proposal.findFirstOrThrow({ where: { companyUuid: world.companyUuid }, orderBy: { id: "desc" } })).uuid;
 const action = async (result: { success: boolean; error?: string }, stored: () => Promise<unknown>) =>
   result.success ? { stored: await stored() } : { refusal: result.error ?? "" };
+const rest = async (handler: unknown, input: unknown, stored: (data: { uuid: string }) => Promise<unknown>) => {
+  const { status, body } = await callRoute(handler, { uuid: world.projectUuid }, input);
+  return status === 200 ? { stored: await stored(body.data) } : { refusal: `${status} ${body.error.details?.storyPoints}` };
+};
 const tool = async (name: string, input: Record<string, unknown>, stored: () => Promise<unknown>) => {
   // The MCP server answers an error that a tool lets through as an error result with its message.
   const { isError, text } = await tools.call(name, input).catch((error: Error) => ({ isError: true, text: error.message }));
@@ -118,13 +123,11 @@ const entryPoints: Record<string, EntryPoint> = {
       await createProposalAction(world.projectUuid, newProposal(storyPoints) as never), async () => draft(0, await newestProposal()),
     ),
   },
+  "REST: create a task": {
+    save: (storyPoints) => rest(createTaskRoute, { title: "New", storyPoints }, newestTask),
+  },
   "REST: create a proposal with a task draft": {
-    save: async (storyPoints) => {
-      const { status, body } = await callRoute(createProposalRoute, { uuid: world.projectUuid }, newProposal(storyPoints));
-      if (status === 200) return { stored: await draft(0, body.data.uuid) };
-      expect(body.error.details).toEqual({ storyPoints: TASK_STORY_POINTS_ERROR });
-      return { refusal: `${status} ${body.error.message}` };
-    },
+    save: (storyPoints) => rest(createProposalRoute, newProposal(storyPoints), ({ uuid }) => draft(0, uuid)),
   },
   "MCP: chorus_create_tasks": {
     schemaChecksType: true,
@@ -175,7 +178,6 @@ describe("approving a proposal", () => {
   });
 
   it("keeps 0 and no value apart in createTasksFromProposal too", async () => {
-    await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "approved" } });
     const { tasks } = await createTasksFromProposal(
       world.companyUuid, world.projectUuid, proposalUuid, world.person.actorUuid, [{ title: "Zero", storyPoints: 0 }, { title: "None" }],
     );
