@@ -1900,7 +1900,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 ### chorus_pm_assign_task
 
-**Description**: Assign a task to an agent that has `task:write` permission (task must be in open or assigned status). Optionally pin the task to a specific **AgentInstance** by passing its `instanceUuid` — the durable `(agent, host, cwd)` identity surfaced by the presence/daemon tools.
+**Description**: Assign a task to an agent that has `task:write` permission (task must be in open or assigned status). When the task was assigned to someone else, the open question rounds that owner opened and the open approval requests it raised on the task move to the new agent, as in `chorus_pm_handoff_task`; rounds and requests of anyone else stay as they are, and assigning the task again to the agent that has it changes none. Optionally pin the task to a specific **AgentInstance** by passing its `instanceUuid` — the durable `(agent, host, cwd)` identity surfaced by the presence/daemon tools.
 
 **Required Permission**: `proposal:write`
 
@@ -2133,7 +2133,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_release_task
 
-**Description**: Release a claimed Task (assigned → open)
+**Description**: Release a claimed Task (assigned → open). The open question rounds the owner opened and the open approval requests it raised on the task are withdrawn, as in `chorus_admin_release_task`; rounds and requests of anyone else stay as they are.
 
 **Required Permission**: `task:write`
 

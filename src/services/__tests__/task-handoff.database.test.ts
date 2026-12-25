@@ -1563,12 +1563,18 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
         expect(await requestRow(requestUuid)).toMatchObject({ status: "open", createdByUuid: winner });
       });
 
-      it("an assignment and a release at once: no open round or request is left with the previous owner", async () => {
+      // Where two calls overlap, they get the task row in the order they asked for it.
+      const pairs: Array<[string, Array<(taskUuid: string) => Promise<unknown>>]> = [
+        ["an assignment and then a release", [(taskUuid) => assign(taskUuid), (taskUuid) => releaseTask(taskUuid)]],
+        ["a release and then an assignment", [(taskUuid) => releaseTask(taskUuid), (taskUuid) => assign(taskUuid)]],
+      ];
+
+      it.each(pairs)("%s at once: no open round or request is left with an earlier owner", async (_order, calls) => {
         const taskUuid = await assignedTask();
         await homersRound(taskUuid);
         const requestUuid = await ask(taskUuid, homer);
 
-        const results = await together<unknown>([() => releaseTask(taskUuid), () => assign(taskUuid)], taskUuid);
+        const results = await together(calls.map((call) => () => call(taskUuid)), taskUuid);
 
         // An open task can be assigned, and an assigned one released, so the second call goes through too.
         expect(outcomes(results)).toEqual(["done", "done"]);
