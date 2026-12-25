@@ -70,9 +70,9 @@ vi.mock("@/components/ui/select", async () => {
         </List.Provider>
       );
     },
-    SelectTrigger: ({ ref }: { ref?: React.Ref<{ focus: () => void }> }) => {
+    SelectTrigger: ({ ref }: { ref?: React.Ref<{ focus: (options?: FocusOptions) => void }> }) => {
       const list = React.useContext(List);
-      React.useImperativeHandle(ref, () => ({ focus: () => list?.current?.focus() }));
+      React.useImperativeHandle(ref, () => ({ focus: (options?: FocusOptions) => list?.current?.focus(options) }));
       return null;
     },
     SelectValue: () => null,
@@ -302,6 +302,17 @@ describe("a dependency change", () => {
     await waitFor(() => expect(document.activeElement).toBe(list("c")));
   });
 
+  it("leaves the focus alone after a dependency was removed", async () => {
+    server.tasks = [first, second, { ...third, dependsOnDraftUuids: ["a"] }];
+    open();
+    await openPanel("Third");
+    await user.click(within(dependencyRow("First")).getByRole("button"));
+    await waitFor(() => expect(within(panel()).queryByText("First")).toBeNull());
+    await waitFor(() => expect(list("a")).toHaveProperty("disabled", false));
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("keeps the other dependency when one is removed in the panel", async () => {
     server.tasks = [first, second, { ...third, dependsOnDraftUuids: ["a"] }];
     open();
@@ -343,6 +354,19 @@ describe("a dependency change", () => {
       answer();
       await waitFor(() => expect(dependencyRow("First")).toBeTruthy());
       await waitFor(() => expect(list("b")).toHaveProperty("disabled", false));
+    });
+
+    it("leaves the focus where the user put it in that time", async () => {
+      open();
+      await openPanel("Third");
+      await choose("a");
+      const editButton = within(panel()).getAllByRole("button", { name: /common\.edit/ })[0];
+      editButton.focus();
+      answer();
+      await waitFor(() => expect(dependencyRow("First")).toBeTruthy());
+      await waitFor(() => expect(list("b")).toHaveProperty("disabled", false));
+
+      expect(document.activeElement).toBe(editButton);
     });
 
     it("takes no connection in the graph", async () => {
@@ -447,21 +471,23 @@ describe("the realtime refresh", () => {
     }
   });
 
-  it("gives the agent's mark to a draft that came onto the page with a save's answer", async () => {
+  it("gives the agent's mark to each draft that came onto the page with a save's answer", async () => {
     presence.agents = [{ agentUuid: "agent-1", agentName: "Agent" }];
     open();
     await openPanel("First");
     await edit();
-    server.tasks = [...server.tasks, { uuid: "e", title: "Fifth" }]; // an agent added a draft; the open panel kept the realtime refresh away
+    // An agent added two drafts; the open panel kept the realtime refresh away.
+    server.tasks = [...server.tasks, { uuid: "e", title: "Fifth" }];
+    server.docs = [...server.docs, { uuid: "f", type: "prd", title: "Agent document", content: "Body" }];
     await save();
     expect(card("Fifth")).toBeTruthy();
     expect(presence.mark).not.toHaveBeenCalled();
     await user.click(document.querySelector(".fixed.inset-0")!);
     await act(() => realtime.notify!({ action: "updated" }));
 
-    expect(presence.mark.mock.calls.map(([mark]) => [mark.subEntityUuid, mark.agentUuid])).toEqual([["e", "agent-1"]]);
+    expect(presence.mark.mock.calls.map(([mark]) => [mark.subEntityUuid, mark.agentUuid])).toEqual([["f", "agent-1"], ["e", "agent-1"]]);
     await act(() => realtime.notify!({ action: "updated" }));
-    expect(presence.mark).toHaveBeenCalledTimes(1);
+    expect(presence.mark).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the page when its read fails", async () => {
