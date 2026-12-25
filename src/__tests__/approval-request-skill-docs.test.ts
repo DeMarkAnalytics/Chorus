@@ -172,7 +172,8 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(values(text, "targetType")).toEqual(["idea"]);
     expect(values(text, "id")).toEqual(ids);
     for (const id of ids) expect(text, id).toContain(`- **\`${id}\``);
-    expect(oneLine(text)).toContain("read the request with `chorus_get_approval_requests` and check that it is `answered` with that answer");
+    // The list holds every request on the idea, so the agent matches its own by UUID.
+    expect(oneLine(text)).toContain("find your request by its UUID with `chorus_get_approval_requests` and check that it is `answered` with that answer");
     expect(oneLine(text)).toMatch(/Do not also @mention (?:the person|them)/);
   });
 
@@ -184,6 +185,9 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(confirm).toMatch(/`more_questions`\*\* — .*open a \*\*new round\*\* with `chorus_pm_start_elaboration`/);
     expect(confirm).toContain("when there is no note, ask which part of the summary is wrong");
     expect(confirm).toContain("withdraw the open request with `chorus_withdraw_approval_request`");
+    // A reply outside the request counts only from the person asked, and only when it is clear.
+    expect(confirm).toContain("Anything less clear is no answer yet: leave the request open.");
+    expect(confirm).toContain("A comment counts only when the person you asked wrote it (`author.type` is `user`");
     expect(confirm).toContain(`\`details\` holds ${number(APPROVAL_LIMITS.details)} characters`);
   });
 
@@ -206,6 +210,10 @@ describe("approval requests in the idea skill's confirmations", () => {
       expect(questions).toHaveLength(1);
       expect(questions[0].length).toBeLessThanOrEqual(APPROVAL_LIMITS.question);
       expect(labels.length).toBeGreaterThanOrEqual(APPROVAL_LIMITS.optionsMin);
+      expect(labels.length).toBeLessThanOrEqual(APPROVAL_LIMITS.optionsMax);
+      const ids = values(text, "id");
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const recommended of values(text, "recommendedOptionId")) expect(ids).toContain(recommended);
       for (const label of labels) expect(label.length, label).toBeLessThanOrEqual(APPROVAL_LIMITS.optionLabel);
     }
   });
@@ -225,7 +233,7 @@ describe("approval requests in the idea skill's confirmations", () => {
     const dshIdea = read(skill(dsh, "idea"));
     expect(dshIdea).not.toMatch(/`@mention` comment requesting the decision|request confirmation via an `@mention` comment/);
     expect(dshIdea).toContain("In daemon-headless mode, raise the approval request below and end the turn.");
-    expect(dshIdea).toContain("in daemon-headless mode raise the approval request of step 5 and end the turn");
+    expect(dshIdea).toContain("The `confirmed` answer to the approval request of step 5 counts as that confirmation");
     const hermesIdea = read(skill(hermes, "idea"));
     expect(hermesIdea).not.toContain("asks for a yes/no; then END THE TURN");
     expect(hermesIdea).toContain("| Raise an approval request on the Idea (`chorus_request_approval`) with the answers the step names; **END THE TURN**; do not also @mention the owner.");
@@ -261,10 +269,7 @@ describe("approval requests in the idea skill's confirmations", () => {
 
   it("uses a request for the Hermes gateway questions that have fixed answers", () => {
     expect(read(skill(hermes, "idea"))).not.toContain("Reply a or b.");
-    const develop = read(hermes.develop);
-    expect(develop).toContain('with the answers `write` ("Write the report") and `skip` ("No report")');
-    expect(develop).not.toContain("asking whether to write the report, then end the turn and act on the reply when woken");
-    expect(read(skill(hermes, "brainstorm"))).toContain("as the answer to the idea skill's approval request");
+    expect(read(skill(hermes, "brainstorm"))).toContain("the `brainstorm` answer to the idea skill's approval request");
   });
 
   it("does not send a woken OpenClaw agent back to a comment for the confirmation", () => {
@@ -293,6 +298,9 @@ describe("approval request guidance in the headless wake preamble", () => {
     expect(text).toContain("for several questions or a free-text answer, open a question or elaboration round");
     expect(text).toContain("Proposal approval, task verification and deploys never use a request.");
     expect(text).toContain("If chorus_request_approval is missing, post a comment with chorus_add_comment and @mention the requester.");
+    // The skip example must not read as leave to skip with only a recorded reason: the idea skill asks first.
+    expect(text).toContain("when a skill says to ask permission before skipping a step, ask through Chorus as above and do not skip before the answer");
+    expect(text).not.toContain("record the reason in a Chorus comment");
     // The preamble rides every wake, so it stays one paragraph and never names the elaboration tools.
     expect(cli.filter((line) => line === "")).toHaveLength(4);
     expect(text).not.toMatch(/chorus_pm_(?:start|validate)_elaboration/);

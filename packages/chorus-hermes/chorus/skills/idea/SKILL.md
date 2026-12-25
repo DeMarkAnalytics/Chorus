@@ -57,7 +57,7 @@ All post-elaboration progress (planning, building, verifying, done) is **derived
 > resolving or skipping elaboration closes Idea rounds. Answers never replace the human's
 > confirmation before validating. See Question rounds in the chorus overview skill (`skill_view("chorus:chorus")`).
 
-**Shared tools** (checkin, query, comment, search, notifications): see the overview skill (`skill_view("chorus:chorus")`)
+**Shared tools** (checkin, query, comment, search, notifications, approval requests): see the overview skill (`skill_view("chorus:chorus")`)
 
 ---
 
@@ -73,7 +73,7 @@ Then route each kind of question:
 | Question kind | Interactive mode | Gateway mode |
 |---|---|---|
 | **Structured questions** (elaboration rounds) | Create the round with `chorus_pm_start_elaboration`, then list its questions in chat — numbered, lettered options, your recommended option marked. Record the replies with `chorus_answer_elaboration`. The human may answer in the Chorus UI instead; check `chorus_get_elaboration` before re-asking. | Create the round, then post **one** `chorus_add_comment` on the Idea that @mentions the owner and points to the pending round. **END THE TURN.** Do not poll. The gateway wakes you when the round is answered or the owner replies. |
-| **Yes/no permission or confirmation** (brainstorm opt-in, permission to skip elaboration, confirming your understanding before resolving) | Ask in chat and wait for the reply. The confirmation before resolving also raises the approval request of Step 5, as the record of the confirmation; a chat reply counts, and you then withdraw the request. | Raise an approval request on the Idea (`chorus_request_approval`) with the answers the step names; **END THE TURN**; do not also @mention the owner. When woken, confirm the answer with `chorus_get_approval_requests`, then act on it. On a server without that tool, post a `chorus_add_comment` on the Idea that @mentions the owner and states the question. |
+| **Yes/no permission or confirmation** (brainstorm opt-in, permission to skip elaboration, confirming your understanding before resolving) | Ask in chat and wait for the reply. The confirmation before resolving still raises the approval request of Step 5; a chat reply counts, as item 5d describes. | Raise an approval request on the Idea (`chorus_request_approval`) with the answers the step names; **END THE TURN**; do not also @mention the owner. When woken, confirm the answer with `chorus_get_approval_requests`, then act on it. On a server without that tool, post a `chorus_add_comment` on the Idea that @mentions the owner and states the question. |
 
 **Owner mention:** take the owner from the `## Checkin` block that the Chorus Hermes plugin's `pre_llm_call` check-in injected (or call `chorus_checkin()`; the owner is `agent.owner`), and write it as `@[Owner Name](user:<ownerUuid>)`. If needed, look it up with `chorus_search_mentionables({ query: "owner-name" })`.
 
@@ -337,11 +337,11 @@ chorus_request_approval({
 })
 ```
 
-End the turn; the answer wakes you. Do not also @mention the person. Before you act on the answer, read the request with `chorus_get_approval_requests` and check that it is `answered` with that answer.
+End the turn; the answer wakes you. Do not also @mention the person. Before you act on the answer, find your request by its UUID with `chorus_get_approval_requests` and check that it is `answered` with that answer.
 
 - **`skip`:** call `chorus_pm_skip_elaboration` as above.
 - **`elaborate`:** do not skip. Run the elaboration as in "Standard/Complex Ideas" below. If the person added a note, cover it in the first round.
-- **A server without `chorus_request_approval`:** post a comment on the Idea that @mentions the person, says why elaboration can be skipped and asks for a yes or a no, then end the turn. Skip only on an explicit yes; otherwise run the elaboration.
+- **A server without `chorus_request_approval`:** post a comment on the Idea that @mentions the person, says why elaboration can be skipped and asks for a yes or a no, then end the turn. Skip only on an explicit yes from that person; otherwise run the elaboration.
 
 #### Standard/Complex Ideas (run elaboration)
 
@@ -447,14 +447,14 @@ End the turn; the answer wakes you. Do not also @mention the person. Before you 
       - The request goes to your owner. When another person answered the round, name them: `addressees: [{ type: "user", uuid: "<user-uuid>" }]`.
       - `details` holds 2,000 characters. Put a longer summary in a comment on the idea, without an @mention, and say in `details` that the full summary is in that comment.
 
-   b. **End the turn.** The request waits in the person's Pending list, and their answer wakes you. Do not also @mention them about it.
+   b. **End the turn** when the person is not in the session with you. The request waits in their Pending list, and their answer wakes you. Do not also @mention them about it. When they are in the session, show them the summary there as well and ask; their reply counts (see d).
 
-   c. **Confirm the answer** before you act on it: read the request with `chorus_get_approval_requests` and check that it is `answered` with that answer.
+   c. **Confirm the answer** before you act on it: find your request by its UUID with `chorus_get_approval_requests` and check that it is `answered` with that answer.
 
    d. **Based on the answer — this is the loop decision point:**
       - **`confirmed`** — Treat this as the human confirmation required to resolve; proceed to Step 6 and call `chorus_pm_validate_elaboration`.
       - **`more_questions`** — Do **NOT** resolve. Loop back: open a **new round** with `chorus_pm_start_elaboration`. Take its questions from the answerer's note; when there is no note, ask which part of the summary is wrong. Collect answers (Steps 2–5 again) and raise a new request. Repeat until the answer is `confirmed`.
-      - **The person replies in a comment, or in the session, without pressing an answer** — Act on what they said in the same way: a clear yes is `confirmed`, a concern or a correction is `more_questions`. A comment counts only when that person wrote it. Then withdraw the open request with `chorus_withdraw_approval_request`.
+      - **The person replies in a comment, or in the session, without pressing an answer** — Act on what they said in the same way: a clear yes is `confirmed`, a concern or a correction is `more_questions`. Anything less clear is no answer yet: leave the request open. A comment counts only when the person you asked wrote it (`author.type` is `user`; read it with `chorus_get_comments`), and a session reply only when that person is the one typing. After a clear reply, withdraw the open request with `chorus_withdraw_approval_request`; after a session reply, also add a comment on the idea, without an @mention, that says who confirmed.
       - **A server without `chorus_request_approval`** — Post the summary in a comment on the idea that @mentions the answerer and ends with "Does this match your intent?", then end the turn. Their reply decides in the same way.
 
 6. **Resolve the elaboration (the single commit gate — only when the loop is done):**

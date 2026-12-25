@@ -52,7 +52,7 @@ All post-elaboration progress (planning, building, verifying, done) is **derived
 | `chorus_answer_elaboration` | Submit answers for an elaboration round (`roundUuid` optional — auto-locates the active round) |
 | `chorus_get_elaboration` | Get full elaboration state (rounds, questions, answers) |
 
-**Shared tools** (checkin, query, comment, search, notifications): see the `chorus` overview skill (`/chorus`).
+**Shared tools** (checkin, query, comment, search, notifications, approval requests): see the `chorus` overview skill (`/chorus`).
 
 ---
 
@@ -181,7 +181,7 @@ When `/chorus-brainstorm` returns, you own the lifecycle decision (the brainstor
 - If the synthesized round answers cover everything → obtain human confirmation (the approval request of Step 5, item 5), then call `chorus_pm_validate_elaboration` to resolve the elaboration. (Resolve needs `idea:admin` — see Step 5.6 if your key is `pm_agent`-preset, or a non-assignee `idea:admin` gateway (wakes the assignee).)
 - If gaps remain → call `chorus_pm_start_elaboration` again to open a structured Round 2. Pick the depth yourself — do NOT re-prompt the user.
 
-Either outcome ends Step 4.5; skip Step 5.
+Either outcome ends Step 4.5; skip Step 5's first round. Its confirmation (item 5) and resolve (item 6) still apply.
 
 ### Step 4.6: Design the UI During the Discussion (projects that require a design)
 
