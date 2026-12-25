@@ -12,6 +12,7 @@ import { SLACK_DECLARATION, SLACK_FIELDS } from "@/services/external-comms/provi
 const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+import { IntegrationsSettings } from "../integrations-settings";
 import IntegrationsSettingsPage from "../page";
 
 const BILL = "22222222-2222-4222-8222-222222222222";
@@ -430,6 +431,28 @@ describe("integrations settings page", () => {
     setup(slackView({ connection }));
     mount();
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("lists the registered providers, then the ones that do not exist yet", async () => {
+    setup();
+    mount();
+    await screen.findByRole("form", { name: "Slack settings" });
+    expect(screen.getAllByRole("listitem").map(card => card.querySelector("p")!.textContent)).toEqual(["Slack", "Microsoft Teams", "Email (SMTP)"]);
+  });
+
+  it("shows the settings of the provider that is chosen", async () => {
+    const other = { ...slackView({ connection: "disabled", values: { watchdogErrorStorm: 7 } }), provider: "other" };
+    const user = setup(slackView(), { "/api/external-comms/config/other": () => ok(other) });
+    const withOther = { ...en, integrations: { ...en.integrations, other: en.integrations.slack } };
+    const providers = [{ id: "slack", displayName: "Slack" }, { id: "other", displayName: "Other Chat" }];
+    render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withOther}><IntegrationsSettings providers={providers} /></NextIntlClientProvider>);
+    await screen.findByRole("form", { name: "Slack settings" });
+    const card = within(screen.getAllByRole("listitem")[1]);
+    expect(card.getByText("Disabled")).toBeInTheDocument();
+    await user.click(card.getByRole("link", { name: "Configure →" }));
+    expect(screen.getByRole("form", { name: "Other Chat settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Slack settings" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Errors before rebuild")).toHaveValue("7");
   });
 
   it("renders in Chinese, including API errors", async () => {

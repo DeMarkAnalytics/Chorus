@@ -9,7 +9,7 @@ import type { AgentAuthContext } from "@/types/auth";
 import { drainAdminRelays } from "../admin-relay";
 import { deliveryProvider, workspaceProviders } from "../delivery";
 import { InboundQueue } from "../inbound";
-import { postExternal } from "../outbound";
+import { chooseProvider, postExternal } from "../outbound";
 import {
   ReplayRateLimited, wasRejected, type ExternalChannelProvider, type ExternalMessage, type ProviderCapabilities, type SendRequest,
 } from "../provider";
@@ -87,6 +87,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
         bold: text => `<b>${text}</b>`, italic: text => `<i>${text}</i>`, quote: text => `| ${text}`,
         link: (url, label) => `${label} (${url})`, errorMark: "(!)",
       },
+      idProblem: () => undefined,
       isDirectMessage: async () => true,
       messageTime: id => new Date(Number(id.slice(1).split("-")[0])),
       positionAt: date => "m" + +date,
@@ -228,6 +229,28 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       plainSettings.enabled = false;
       expect(await mention("Fine", question.uuid)).toMatchObject({ replyToCommentUuidUsed: false });
       expect((await relays())[1]).toMatchObject({ provider: "slack", externalUser: slackUser, channel: null });
+    });
+  });
+
+  describe("which provider a tool call uses", () => {
+    const chosen = async (requested?: string) => (await chooseProvider(companyUuid, requested)).id;
+
+    it("is the only enabled one, or the requested one", async () => {
+      expect(await chosen()).toBe(PLAIN);
+      expect(await chosen("slack")).toBe("slack");
+      await expect(chosen("nope")).rejects.toThrow("Unknown provider. Set provider to one of: slack, plain");
+      plainSettings.enabled = false;
+      await expect(chosen()).rejects.toThrow("External communications is disabled");
+    });
+
+    it("must be named when more than one is enabled for the workspace", async () => {
+      await enableSlack();
+      await expect(chosen()).rejects.toThrow("More than one provider is enabled. Set provider to one of: slack, plain");
+      expect(await chosen(PLAIN)).toBe(PLAIN);
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", randomUUID());
+      expect(await chosen()).toBe(PLAIN);
+      plainSettings.companyUuid = randomUUID();
+      await expect(chosen()).rejects.toThrow("External communications is unavailable in this workspace");
     });
   });
 
@@ -445,7 +468,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
 
     it("refuses an agent's own message before sending, and states the limit", async () => {
       await expect(postExternal(provider, auth(), { channel }, "x".repeat(1_990), audit()))
-        .rejects.toThrow("The text is too long. Plain Chat accepts at most 1989 characters here.");
+        .rejects.toThrow("The text is too long. Plain Chat accepts at most 1989 characters here, and this text has 1990 in its markup.");
       expect(send).not.toHaveBeenCalled();
       await postExternal(provider, auth(), { channel, thread: "m1" }, "x".repeat(1_989), audit());
       expect(sent()).toMatchObject([{ destination: { channel }, text: "<b>Bob</b>\n" + "x".repeat(1_989) }]);

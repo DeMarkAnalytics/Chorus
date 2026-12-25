@@ -47,6 +47,7 @@ vi.mock("../providers/slack/adapter", () => ({
     id = "slack";
     capabilities = slackPlatform.capabilities;
     text = slackPlatform.text;
+    idProblem = slackPlatform.idProblem;
     isDirectMessage = slackPlatform.isDirectMessage;
     messageTime = slackPlatform.messageTime;
     positionAt = slackPlatform.positionAt;

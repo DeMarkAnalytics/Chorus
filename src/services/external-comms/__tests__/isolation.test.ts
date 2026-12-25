@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   reconcile: vi.fn(async (_provider: { id: string }) => undefined),
   flushHealth: vi.fn(async (_id: string) => {}),
   recordOutbound: vi.fn(async (_id: string) => {}),
+  feedbackRules: [] as (((error: unknown) => boolean) | undefined)[],
   waiting: new Set<() => void>(),
 }));
 
@@ -35,13 +36,19 @@ vi.mock("../routing", () => ({ configuredCompany: vi.fn(), createInboundRouter: 
 vi.mock("../admin-relay", () => ({ drainAdminRelays: mocks.drainAdminRelays }));
 vi.mock("../user-notices", () => ({ drainUserNotices: mocks.drainUserNotices }));
 vi.mock("../outbound-receipts", () => ({ reconcileOutboundReceipts: mocks.reconcile }));
-vi.mock("../worker", () => ({ InboundWorker: class { setConnected() {} async tick() {} } }));
+vi.mock("../worker", () => ({
+  InboundWorker: class {
+    constructor(...args: unknown[]) { mocks.feedbackRules.push(args[7] as (typeof mocks.feedbackRules)[number]); }
+    setConnected() {}
+    async tick() {}
+  },
+}));
 
 const field = (key: string, type: "bool" | "string", value?: unknown) => ({ key, type, labelKey: "", helpKey: "", default: value });
 
 const unused = async (): Promise<never> => { throw new Error("Not used by these tests"); };
 
-function stub(id: string, over: Partial<ExternalProviderModule> = {}) {
+function stub(id: string, over: Partial<ExternalProviderModule> = {}, sendReceipts = true) {
   const connect = vi.fn(async (lifecycle: ProviderLifecycle) => { lifecycle.connected(); });
   const configure = vi.fn();
   let hooks!: ProviderHooks;
@@ -57,7 +64,7 @@ function stub(id: string, over: Partial<ExternalProviderModule> = {}) {
     create: (_values, given) => {
       hooks = given;
       const provider: ExternalChannelProvider = {
-        ...slackPlatform,
+        ...slackPlatform, capabilities: { ...slackPlatform.capabilities, sendReceipts },
         id, connect, configure, disconnect: async () => {}, health: () => ({ connected: true }), onInbound: () => () => {},
         send: unused, read: unused, readInbound: unused, openDirectMessage: unused, permalink: unused, subscribe: unused,
       };
@@ -95,6 +102,7 @@ afterEach(() => {
   locks.clear();
   mocks.waiting.clear();
   mocks.queues.length = 0;
+  mocks.feedbackRules.length = 0;
   vi.unstubAllEnvs();
   vi.resetModules();
   vi.clearAllMocks();
@@ -191,6 +199,17 @@ describe("provider isolation", () => {
     const { externalProviders } = await boot(broken(), beta);
     await vi.waitFor(() => expect(beta.connect).toHaveBeenCalledOnce());
     expect(externalProviders.get("beta")).toBeDefined();
+  });
+
+  it("tells the worker not to repeat feedback that may have arrived, only without send receipts", async () => {
+    const [alpha, beta] = [stub("alpha"), stub("beta", {}, false)];
+    await boot(alpha, beta);
+    await vi.waitFor(() => expect(mocks.feedbackRules).toHaveLength(2));
+    const [withReceipts, without] = mocks.feedbackRules;
+    expect(withReceipts).toBeUndefined();
+    const { ReplayRateLimited } = await import("../provider");
+    expect(without!(new Error("connection reset"))).toBe(false);
+    expect(without!(new ReplayRateLimited(0))).toBe(true);
   });
 
   it("does not wait for a provider whose settings never arrive", async () => {

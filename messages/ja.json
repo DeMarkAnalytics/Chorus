@@ -1680,9 +1680,9 @@
       "proposal_rejected": "提案が却下されました",
       "proposal_submitted": "提案が提出されました",
       "at_job_missed": "一回限りのジョブが予定時刻に実行されませんでした",
-      "external_inbound_unhealthy": "Slack の受信接続に問題があります",
-      "external_inbound_recovered": "Slack の受信接続が復旧しました",
-      "external_inbound_rebuild_failed": "Slack Socket Mode の再構築が3回連続で失敗しました",
+      "external_inbound_unhealthy": "受信接続に問題があります",
+      "external_inbound_recovered": "受信接続が復旧しました",
+      "external_inbound_rebuild_failed": "接続の再構築が3回連続で失敗しました",
       "task_assigned": "課題が割り当てられました",
       "task_status_changed": "課題のステータスが変更されました",
       "task_submitted_for_verify": "課題が検証に提出されました",
@@ -3386,7 +3386,7 @@
     "navLabel": "連携",
     "subtitle": "外部コミュニケーションのプロバイダーを設定します。環境変数で設定された項目はここでは読み取り専用です。",
     "manage": "連携を管理",
-    "manageDesc": "Chorus を Slack に接続します。ワークスペース管理者にのみ表示されます。",
+    "manageDesc": "Chorus をメッセージサービスに接続します。ワークスペース管理者にのみ表示されます。",
     "breadcrumbSettings": "Chorus / 設定",
     "backToSettings": "設定に戻る",
     "denied": "連携を表示・変更できるのはワークスペース管理者のみです。必要な場合はワークスペース管理者にお問い合わせください。",
@@ -3398,7 +3398,6 @@
     "notAvailable": "利用不可",
     "notInstalled": "未インストール",
     "connection": {
-      "connected": "接続済み · Socket Mode",
       "connectedEnv": "接続済み · 環境変数のトークン",
       "disconnected": "未接続",
       "disabled": "無効"
@@ -3521,8 +3520,8 @@
       "name": "メール (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "DM、運用アラート、スレッド購読",
+      "connected": "接続済み · Socket Mode",
       "unavailable": "Slack はこのワークスペースでは利用できません。このサーバーに複数のワークスペースがある場合、運用者が EXTERNAL_COMMS_SLACK_COMPANY_UUID に Slack を所有するワークスペースの UUID を設定し、再起動する必要があります。",
       "sections": {
         "general": {

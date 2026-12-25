@@ -353,14 +353,14 @@ export const COLLECTION_TOOL_INVENTORY = {
     mode: "bounded",
     collectionKey: "messages",
     maximumRows: 50,
-    reason: "Slack returns conversation history using its own pagination cursor.",
+    reason: "The provider returns conversation history using its own pagination cursor.",
     detailSource: "discovery",
   },
   chorus_external_read_thread: {
     mode: "bounded",
     collectionKey: "messages",
     maximumRows: 50,
-    reason: "Slack returns thread replies using its own pagination cursor.",
+    reason: "The provider returns thread replies using its own pagination cursor.",
     detailSource: "discovery",
   },
   chorus_get_group_dashboard: {

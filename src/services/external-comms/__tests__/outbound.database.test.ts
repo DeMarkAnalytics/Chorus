@@ -56,10 +56,10 @@ describe("disabled external communications", () => {
       expect(tools.filter(({ name }) => name.startsWith(actionPrefix) && name !== "chorus_external_health")).toHaveLength(5);
       for (const [action, args] of [
         ["post", { channel, text: "private text" }],
-        ["dm", { recipient: { slackUserId }, text: "private text" }],
+        ["dm", { recipient: { externalUserId: slackUserId }, text: "private text" }],
         ["read_channel", { channel }],
-        ["read_thread", { channel, threadTs: root }],
-        ["subscribe_thread", { channel, threadTs: root, entity: { type: "task", uuid: "853cb585-c09a-4f69-8dff-90cd212ef5dc" } }],
+        ["read_thread", { channel, thread: root }],
+        ["subscribe_thread", { channel, thread: root, entity: { type: "task", uuid: "853cb585-c09a-4f69-8dff-90cd212ef5dc" } }],
       ] as const) {
         const result = await call(client, action, args);
         expect(result).toMatchObject({ error: true, data: expect.stringMatching(/disabled/) });
@@ -72,7 +72,8 @@ describe("disabled external communications", () => {
       expect(out.lines.map(line => line.action)).toEqual([...actions, ...actions]);
       const post = tools.find(tool => tool.name === actionPrefix + "post");
       expect(post?.inputSchema).toMatchObject({ required: ["channel", "text"] });
-      expect(post?.inputSchema.properties?.channel).toMatchObject({ type: "string", pattern: "^[CGD][A-Z0-9]+$" });
+      expect(post?.inputSchema).toMatchObject({ additionalProperties: false });
+      expect(Object.keys(post?.inputSchema.properties ?? {}).sort()).toEqual(["channel", "entity", "provider", "text", "thread"]);
       expect(out.lines.every(line => line.ok === false && line.agentUuid === "agent")).toBe(true);
       expect(JSON.stringify(out.lines)).not.toContain("private text");
     } finally {
@@ -84,7 +85,12 @@ describe("disabled external communications", () => {
 });
 
 // Tests that rename the provider, to keep their rows apart, need its module under that ID too.
-for (const id of ["slack-receipt-test", "slack-rejected-send-test"]) registerProviderModule({ ...slackModule, id });
+const alsoEnabled = new Set<string>();
+for (const id of ["slack-receipt-test", "slack-rejected-send-test"]) {
+  registerProviderModule({
+    ...slackModule, id, commonSettings: values => ({ ...slackModule.commonSettings(values), enabled: alsoEnabled.has(id) }),
+  });
+}
 
 describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and PostgreSQL", () => {
   let prisma: PrismaClient;
@@ -238,15 +244,17 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
       },
     });
 
-    const allowed = await call(client, "read_thread", { channel: dmChannel, threadTs: root });
+    const allowed = await call(client, "read_thread", { channel: dmChannel, thread: root });
     expect(allowed.error).toBeFalsy();
     expect(calls.some(({ method }) => method === "conversations.replies")).toBe(true);
     calls.length = 0;
 
-    const denied = await call(client, "read_channel", { channel: dmChannel, threadTs: root });
+    const denied = await call(client, "read_channel", { channel: dmChannel });
     expect(denied).toMatchObject({
       error: true, data: expect.stringContaining("outside the calling agent's access"),
     });
+    expect(await call(client, "read_channel", { channel: dmChannel, thread: root }))
+      .toMatchObject({ error: true, data: expect.stringContaining("Unrecognized key") });
     expect(calls).toEqual([]);
   });
 
@@ -257,7 +265,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
         companyUuid: auth.companyUuid, agentUuid: auth.actorUuid,
       },
     });
-    expect(await call(client, "read_thread", { channel: dmChannel, threadTs: reply }))
+    expect(await call(client, "read_thread", { channel: dmChannel, thread: reply }))
       .toMatchObject({ error: true, data: expect.stringContaining("outside the calling agent's access") });
     expect(calls).toEqual([]);
   });
@@ -282,7 +290,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
 
   it("posts with an emoji icon when Chorus has no HTTPS URL", async () => {
     vi.stubEnv("NEXTAUTH_URL", "http://localhost:8637");
-    expect(await call(client, "post", { channel, text: "status" })).toMatchObject({ data: { channel, ts: sentTs } });
+    expect(await call(client, "post", { channel, text: "status" })).toMatchObject({ data: { channel, messageId: sentTs } });
     const sent = calls.find(({ method }) => method === "chat.postMessage")!.args;
     expect(sent.get("icon_emoji")).toMatch(/^:[a-z_]+:$/);
     expect(sent.has("icon_url")).toBe(false);
@@ -292,8 +300,8 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     const audit = captureAudit();
     try {
       const entity = { type: "task", uuid: taskUuid };
-      const result = await call(client, "post", { channel, threadTs: root, text: "status", entity });
-      expect(result).toMatchObject({ data: { channel, ts: sentTs, permalink: slackPermalink(sentTs) } });
+      const result = await call(client, "post", { channel, thread: root, text: "status", entity });
+      expect(result).toMatchObject({ data: { channel, messageId: sentTs, permalink: slackPermalink(sentTs) } });
       const sent = calls[0].args;
       expect(calls[0].method).toBe("chat.postMessage");
       expect(sent.get("username")).toBe(auth.agentName);
@@ -331,7 +339,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     afterPostAccepted = () => { store.mockRejectedValueOnce(new Error("database went away after Slack accepted")); };
     try {
       const entity = { type: "task", uuid: taskUuid };
-      await expect(call(client, "post", { channel, threadTs: root, entity, text: "status" }))
+      await expect(call(client, "post", { channel, thread: root, entity, text: "status" }))
         .resolves.toMatchObject({ error: true, data: expect.stringContaining("Message already sent") });
       expect(acceptedMetadata).toMatchObject({ event_payload: { relayUuid: expect.any(String) } });
       expect(await prisma.externalPost.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
@@ -393,7 +401,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
 
   it("releases a linked intent after a settled complete read finds no receipt", async () => {
     postFailure = "internal_error";
-    await call(client, "post", { channel, threadTs: root, entity: { type: "task", uuid: taskUuid }, text: "rejected" });
+    await call(client, "post", { channel, thread: root, entity: { type: "task", uuid: taskUuid }, text: "rejected" });
     const where = { agentUuid: auth.actorUuid };
     const provider = externalProviders.get("slack")!;
     const quietWindow = 14 * 86_400_000;
@@ -430,7 +438,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
 
     postFailure = rejection;
     receiptLookupFailure = true;
-    expect(await call(client, "post", { channel, threadTs: root, entity, text: "rejected" }))
+    expect(await call(client, "post", { channel, thread: root, entity, text: "rejected" }))
       .toMatchObject({ error: true, data: expect.stringContaining(rejection) });
     expect(await reconcileOutboundReceipts(provider, quietWindow, () => true)).toBeUndefined();
     await isolatedQueue.drain(createInboundRouter(provider, quietWindow), [], () => true, { receiptCompanyUuid: auth.companyUuid });
@@ -445,12 +453,66 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() - 120_000);
     onTestFinished(() => { now.mockRestore(); });
     postRetryAfter = 60;
-    const args = { channel, threadTs: root, entity: { type: "task", uuid: taskUuid }, text: "throttled" };
+    const args = { channel, thread: root, entity: { type: "task", uuid: taskUuid }, text: "throttled" };
     for (let attempt = 0; attempt < 2; attempt++) {
       expect(await call(client, "post", args)).toMatchObject({ error: true, data: expect.stringContaining("rate-limited") });
       expect(await prisma.externalOutboundReceipt.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
     }
     expect(calls.filter(({ method }) => method === "chat.postMessage")).toHaveLength(1);
+  });
+
+  it.each([
+    ["post", { channel, text: "status" }, { threadTs: root }],
+    ["dm", { text: "status" }, { recipient: { slackUserId } }],
+    ["dm", { recipient: { externalUserId: slackUserId }, text: "status" }, { threadTs: root }],
+    ["read_channel", { channel }, { threadTs: root }],
+    ["read_thread", { channel }, { threadTs: root }],
+    ["subscribe_thread", { channel, entity: { type: "task", uuid: "853cb585-c09a-4f69-8dff-90cd212ef5dc" } }, { threadTs: root }],
+    ["health", {}, { threadTs: root }],
+  ])("refuses an old name in chorus_external_%s and sends nothing", async (action, args, old) => {
+    const result = await call(client, action, { ...args, ...old });
+    expect(result).toMatchObject({ error: true, data: expect.stringMatching(/Unrecognized key: "threadTs"|Pass one valid externalUserId or chorusUserUuid/) });
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["post", { channel: "general", text: "status" }, "Invalid channel: use a Slack conversation ID such as C0123ABCD"],
+    ["post", { channel, thread: "1765850000", text: "status" }, "Invalid thread: use a Slack message timestamp such as 1765850000.000001"],
+    ["dm", { recipient: { externalUserId: "bill" }, text: "status" }, "Invalid externalUserId: use a Slack member ID such as U0123ABCD"],
+    ["post", { channel, text: "Hi @[Bill](external:bill)" }, "Invalid mention: use a Slack member ID such as U0123ABCD"],
+  ])("names the expected format of a wrong ID in chorus_external_%s: %j", async (action, args, message) => {
+    expect(await call(client, action, args)).toMatchObject({ error: true, data: message });
+    expect(calls).toEqual([]);
+  });
+
+  it("sends Markdown to Slack as its own markup, and leaves the caller's Slack markup as text", async () => {
+    const text = "**Done:** see [PR #1](https://github.test/a?b=1&c=2), @[Bill W](external:U0TARGET) & @[Bob](agent:a1) <!channel>";
+    expect((await call(client, "post", { channel, text })).error).toBeFalsy();
+    expect(calls[0].args.get("text"))
+      .toBe("*Done:* see <https://github.test/a?b=1&amp;c=2|PR #1>, <@U0TARGET> &amp; @Bob &lt;!channel&gt;");
+  });
+
+  it("refuses text over 4,000 characters before sending", async () => {
+    expect(await call(client, "post", { channel, text: "x".repeat(4_001) }))
+      .toMatchObject({ error: true, data: expect.stringContaining("4000") });
+    expect(calls).toEqual([]);
+    expect((await call(client, "post", { channel, text: "x".repeat(4_000) })).error).toBeFalsy();
+  });
+
+  it("needs a provider only while more than one is enabled, and lists them", async () => {
+    onTestFinished(() => alsoEnabled.clear());
+    expect((await call(client, "read_channel", { provider: "slack", channel })).error).toBeFalsy();
+    expect(await call(client, "health", { provider: "nope" }))
+      .toMatchObject({ error: true, data: expect.stringContaining("Unknown provider. Set provider to one of: slack, ") });
+    alsoEnabled.add("slack-receipt-test");
+    calls.length = 0;
+    const listed = expect.stringContaining("More than one provider is enabled. Set provider to one of: slack, slack-receipt-test");
+    for (const [action, args] of [["post", { channel, text: "status" }], ["read_channel", { channel }], ["health", {}]] as const) {
+      expect(await call(client, action, args)).toMatchObject({ error: true, data: listed });
+    }
+    expect(calls).toEqual([]);
+    expect((await call(client, "post", { provider: "slack", channel, text: "status" })).error).toBeFalsy();
+    expect(await call(client, "health", { provider: "slack" })).toMatchObject({ data: { provider: "slack" } });
   });
 
   it("audits an invalid call exactly once without contacting Slack", async () => {
@@ -477,15 +539,15 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
   it("starts replay for a linked top-level post and keeps the receipt if permalink lookup fails", async () => {
     permalinkFailure = true;
     expect(await call(client, "post", { channel, text: "status", entity: { type: "task", uuid: taskUuid } }))
-      .toMatchObject({ data: { channel, ts: sentTs, permalink: null } });
+      .toMatchObject({ data: { channel, messageId: sentTs, permalink: null } });
     expect(await queue.subscriptions(new Date(0))).toContainEqual({ channel, thread: sentTs });
     expect(await prisma.externalPost.count({ where: { agentUuid: auth.actorUuid } })).toBe(1);
   });
 
   it.each(["direct", "mapped"])("opens the bot IM before posting to a %s user", async kind => {
-    const recipient = kind === "direct" ? { slackUserId } : { chorusUserUuid: userUuid };
+    const recipient = kind === "direct" ? { externalUserId: slackUserId } : { chorusUserUuid: userUuid };
     const result = await call(client, "dm", { recipient, text: "DM text" });
-    expect(result).toMatchObject({ data: { channel: dmChannel, ts: sentTs, permalink: slackPermalink(sentTs, dmChannel) } });
+    expect(result).toMatchObject({ data: { channel: dmChannel, messageId: sentTs, permalink: slackPermalink(sentTs, dmChannel) } });
     expect(calls.map(call => call.method)).toEqual(["conversations.open", "chat.postMessage", "chat.getPermalink"]);
     expect(calls[0].args.get("users")).toBe(slackUserId);
     expect(calls[1].args.get("channel")).toBe(dmChannel);
@@ -525,14 +587,14 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
   it("returns cursor, timestamps, authors, permalinks and thread relationships", async () => {
     expect(await call(client, "read_channel", { channel, cursor: "prior-page" })).toMatchObject({
       data: { cursor: "next-page", messages: [{
-        ts: root, author: { userId: slackUserId }, threadTs: null, replyCount: 1, permalink: slackPermalink(root),
+        messageId: root, author: { userId: slackUserId }, thread: null, replyCount: 1, permalink: slackPermalink(root),
       }] },
     });
     expect(calls[0].args.get("cursor")).toBe("prior-page");
-    expect(await call(client, "read_thread", { channel, threadTs: root })).toMatchObject({
+    expect(await call(client, "read_thread", { channel, thread: root })).toMatchObject({
       data: { cursor: null, messages: [
-        { ts: root, author: { userId: slackUserId }, threadTs: null, permalink: slackPermalink(root) },
-        { ts: reply, author: { botId: "BOTHER", displayName: "A bot" }, threadTs: root, permalink: slackPermalink(reply) },
+        { messageId: root, author: { userId: slackUserId }, thread: null, permalink: slackPermalink(root) },
+        { messageId: reply, author: { botId: "BOTHER", displayName: "A bot" }, thread: root, permalink: slackPermalink(reply) },
       ] },
     });
   });
@@ -542,19 +604,19 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     const result = await call(client, "read_channel", { channel });
     expect(result).toMatchObject({ data: {
       cursor: "next-page",
-      messages: [{ ts: root, permalink: slackPermalink(root), textTruncated: true }],
+      messages: [{ messageId: root, permalink: slackPermalink(root), textTruncated: true }],
     } });
     expect(result.bytes).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
   });
 
   it("validates the thread before saving an explicit subscription and refreshes it idempotently", async () => {
     const entity = { type: "task", uuid: taskUuid };
-    const invalid = await call(client, "subscribe_thread", { channel, threadTs: reply, entity });
+    const invalid = await call(client, "subscribe_thread", { channel, thread: reply, entity });
     expect(invalid).toMatchObject({ error: true, data: expect.stringContaining("root was not found") });
     expect(await prisma.externalThreadSubscription.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
-    await call(client, "subscribe_thread", { channel, threadTs: root, entity });
-    const again = await call(client, "subscribe_thread", { channel, threadTs: root, entity });
-    expect(again).toMatchObject({ data: { channel, ts: root, permalink: slackPermalink(root) } });
+    await call(client, "subscribe_thread", { channel, thread: root, entity });
+    const again = await call(client, "subscribe_thread", { channel, thread: root, entity });
+    expect(again).toMatchObject({ data: { channel, messageId: root, permalink: slackPermalink(root) } });
     expect(await prisma.externalThreadSubscription.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
       { channel, thread: root, companyUuid: auth.companyUuid, entityUuid: taskUuid },
     ]);
