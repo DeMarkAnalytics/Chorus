@@ -286,7 +286,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
     const movedRequests = requestUuids.length;
     if (previous && movedRequests > 0) {
       await tx.approvalRequest.updateMany({ where: { companyUuid, uuid: { in: requestUuids } }, data: { createdByUuid: agentUuid } });
-      // A reply in the Slack thread of a request's notice goes to the agent that has the request.
+      // A reply to a request's notice on an external provider goes to the agent that has the request.
       await moveNoticeRoutes(tx, { companyUuid, requestUuids, fromAgentUuid: previous.uuid, toAgentUuid: agentUuid });
     }
     const answeredRequests = await answeredApprovalRequestsOf(tx, current, previous);

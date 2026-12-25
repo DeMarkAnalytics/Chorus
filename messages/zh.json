@@ -1680,9 +1680,9 @@
       "proposal_rejected": "提案已拒绝",
       "proposal_submitted": "提案已提交",
       "at_job_missed": "一次性作业错过了计划运行时间",
-      "external_inbound_unhealthy": "Slack 入站连接异常",
-      "external_inbound_recovered": "Slack 入站连接已恢复",
-      "external_inbound_rebuild_failed": "Slack Socket Mode 连续三次重建失败",
+      "external_inbound_unhealthy": "入站连接异常",
+      "external_inbound_recovered": "入站连接已恢复",
+      "external_inbound_rebuild_failed": "连接连续三次重建失败",
       "task_assigned": "任务已分配给你",
       "task_status_changed": "任务状态已变更",
       "task_submitted_for_verify": "任务已提交验证",
@@ -3389,7 +3389,7 @@
     "navLabel": "集成",
     "subtitle": "配置外部通信提供方。由环境变量设置的字段在此为只读。",
     "manage": "管理集成",
-    "manageDesc": "将 Chorus 连接到 Slack。仅工作区管理员可见。",
+    "manageDesc": "将 Chorus 连接到消息服务。仅工作区管理员可见。",
     "breadcrumbSettings": "Chorus / 设置",
     "backToSettings": "返回设置",
     "denied": "只有工作区管理员可以查看和更改集成。如需访问，请联系工作区管理员。",
@@ -3401,7 +3401,6 @@
     "notAvailable": "不可用",
     "notInstalled": "未安装",
     "connection": {
-      "connected": "已连接 · Socket Mode",
       "connectedEnv": "已连接 · 环境变量令牌",
       "disconnected": "未连接",
       "disabled": "已停用"
@@ -3524,8 +3523,8 @@
       "name": "邮件 (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "私信、运维告警、话题订阅",
+      "connected": "已连接 · Socket Mode",
       "unavailable": "Slack 对此工作区不可用。如果此服务器承载多个工作区，运维人员必须将 EXTERNAL_COMMS_SLACK_COMPANY_UUID 设置为拥有 Slack 的工作区的 UUID 并重启。",
       "sections": {
         "general": {

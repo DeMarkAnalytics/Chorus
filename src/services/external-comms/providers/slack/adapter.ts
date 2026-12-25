@@ -146,6 +146,7 @@ export class SlackProvider implements ExternalChannelProvider {
   readonly id = "slack";
   readonly capabilities = slackPlatform.capabilities;
   readonly text = slackPlatform.text;
+  readonly idProblem = slackPlatform.idProblem;
   readonly isDirectMessage = slackPlatform.isDirectMessage;
   readonly messageTime = slackPlatform.messageTime;
   readonly positionAt = slackPlatform.positionAt;

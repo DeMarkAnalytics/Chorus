@@ -76,10 +76,15 @@ export interface ProviderCapabilities {
   maxTextLength: number;
 }
 
+/** `conversation` is a channel or direct message, `message` also names a thread by its first message. */
+export type ExternalIdKind = "conversation" | "message" | "user";
+
 /** Builds the platform's markup. Every argument named `markup` or `label` is markup already. */
 export interface ProviderText {
-  /** Converts a Chorus comment, which is Markdown. A mention of a person or agent becomes "@" and the name, and never pings. */
-  body(markdown: string): string;
+  /** Converts Markdown. A mention of a Chorus person or agent becomes "@" and the name, and never pings.
+   * With `mentions`, `@[Name](external:<user ID>)` outside fenced code and backticks pings that user of the platform, and an ID in another
+   * format throws. Without it, that form stays as typed. */
+  body(markdown: string, options?: { mentions?: boolean }): string;
   /** Shows text as it was typed. */
   literal(text: string): string;
   /** Like `literal`, and web addresses do not become links. */
@@ -117,9 +122,13 @@ export interface ExternalProviderHealth {
 
 export type InboundReceiver = (message: ExternalMessage) => Promise<void>;
 
+/** What a live connection reports to core. */
 export interface ProviderLifecycle {
+  /** Inbound messages are processed only after this call. */
   connected(): void;
+  /** The connection was lost. Not for a `disconnect()` that core asked for. */
   disconnected(): void;
+  /** A connection error. Many in a short time make core reconnect. */
   error(error: unknown): void;
 }
 
@@ -127,12 +136,16 @@ export interface ExternalChannelProvider {
   readonly id: string;
   readonly capabilities: ProviderCapabilities;
   readonly text: ProviderText;
+  /** The format an ID of this kind must have, in words that follow "use", when `id` has another one. */
+  idProblem(kind: ExternalIdKind, id: string): string | undefined;
   /** Rejects when it cannot tell. The tool call that asked is then refused. */
   isDirectMessage(channel: string): Promise<boolean>;
   messageTime(id: string): Date;
   /** A position for `after` that comes before every message sent from this time on. */
   positionAt(date: Date): string;
+  /** Opens one live connection, and rejects when it cannot. Core does all reconnecting, so switch off the SDK's own. */
   connect(lifecycle: ProviderLifecycle): Promise<void>;
+  /** Also called when nothing is connected. */
   disconnect(): Promise<void>;
   /** Takes new credentials. Sends and reads use them at once, the live connection from the next `connect()`. */
   configure(values: ConfigValues): void;

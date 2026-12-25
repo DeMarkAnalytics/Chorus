@@ -1680,9 +1680,9 @@
       "proposal_rejected": "Proposal rejected",
       "proposal_submitted": "Proposal submitted",
       "at_job_missed": "At job missed its scheduled run",
-      "external_inbound_unhealthy": "Slack inbound is unhealthy",
-      "external_inbound_recovered": "Slack inbound recovered",
-      "external_inbound_rebuild_failed": "Slack Socket Mode failed to rebuild three times",
+      "external_inbound_unhealthy": "Inbound connection is unhealthy",
+      "external_inbound_recovered": "Inbound connection recovered",
+      "external_inbound_rebuild_failed": "Connection failed to rebuild three times",
       "task_assigned": "Task assigned to you",
       "task_status_changed": "Task status changed",
       "task_submitted_for_verify": "Task submitted for verification",
@@ -3389,7 +3389,7 @@
     "navLabel": "Integrations",
     "subtitle": "Configure external-communication providers. Fields set by environment variables are read-only here.",
     "manage": "Manage integrations",
-    "manageDesc": "Connect Chorus to Slack. Visible to workspace admins only.",
+    "manageDesc": "Connect Chorus to messaging services. Visible to workspace admins only.",
     "breadcrumbSettings": "Chorus / Settings",
     "backToSettings": "Back to Settings",
     "denied": "Only workspace admins can see and change integrations. Ask a workspace admin if you need access.",
@@ -3401,7 +3401,6 @@
     "notAvailable": "Not available",
     "notInstalled": "Not installed",
     "connection": {
-      "connected": "Connected · Socket Mode",
       "connectedEnv": "Connected · env tokens",
       "disconnected": "Not connected",
       "disabled": "Disabled"
@@ -3524,8 +3523,8 @@
       "name": "Email (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "DMs, ops alerts, thread subscriptions",
+      "connected": "Connected · Socket Mode",
       "unavailable": "Slack is not available to this workspace. If this server hosts more than one workspace, its operator must set EXTERNAL_COMMS_SLACK_COMPANY_UUID to the UUID of the workspace that owns Slack and restart.",
       "sections": {
         "general": {

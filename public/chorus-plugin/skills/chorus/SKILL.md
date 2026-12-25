@@ -261,7 +261,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 - `targetType`: `"idea"` / `"proposal"` / `"task"` / `"document"`
 - `targetUuid`: Target UUID
 - `content`: Comment content (Markdown)
-- `replyToCommentUuid` (optional) selects the Slack thread of an admin DM comment on this item. Use the comment UUID from `chorus_get_comments` when several questions are open. Mention the admin or the External comms agent to send the answer. If the hint is missing or doesn't match that admin and item, Chorus uses the active thread when you post. With no active thread, delivery reuses a thread opened in the meantime or starts one. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
+- `replyToCommentUuid` (optional) continues the conversation that an admin's comment on this item came from, when it came from an external messaging service. Use the comment UUID from `chorus_get_comments` when several questions are open. Mention the admin or the External comms agent to send the answer. If the hint is missing or doesn't match that admin and item, Chorus uses the active thread when you post. With no active thread, delivery reuses a thread opened in the meantime or starts one. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that conversation and `false` if none did.
 
 ### Elaboration
 
@@ -394,7 +394,7 @@ Prefer `chorus_search` for discovery, including exact UUID lookup. Use paginated
 
 | Tool | Purpose |
 |------|---------|
-| `chorus_external_health` | Check Slack socket and Web API health for the configured ops project |
+| `chorus_external_health` | Check the connection of an external messaging service, for agents with access to its ops project |
 | `chorus_get_notifications` | Get your notifications (default: unread only, auto-marks as read) |
 | `chorus_mark_notification_read` | Mark a single notification or all notifications as read |
 
@@ -621,8 +621,12 @@ This is the core overview skill. For stage-specific workflows, use:
    - Developer Agent → `/develop`
    - Admin Agent → `/review` (also has access to all PM and Developer tools)
 
-## Slack External Communications
+## External Communications
 
-Use `chorus_external_post` with a Slack `channel` ID and `text`, or `chorus_external_dm` with `text` and a `recipient` containing either `slackUserId` or a mapped `chorusUserUuid`. Attach an optional `entity: {type, uuid}` to subscribe to replies on that Chorus entity. For an existing thread, pass its root timestamp as `threadTs` when posting, or use `chorus_external_subscribe_thread` with the channel, root timestamp, and entity.
+These tools reach people on the messaging service that is enabled for the workspace. Pass `provider` only when more than one is enabled; the error then lists them.
 
-Use `chorus_external_read_channel` and `chorus_external_read_thread` to read messages from conversations the bot can access. Pass the returned `cursor` to continue a paginated read. Include `threadTs` when reading a thread.
+Use `chorus_external_post` with a `channel` ID and `text`, or `chorus_external_dm` with `text` and a `recipient` containing either `externalUserId` or a mapped `chorusUserUuid`. Write `text` in Markdown, up to 4,000 characters, and mention a person with `@[Name](external:<externalUserId>)`. Attach an optional `entity: {type, uuid}` to subscribe to replies on that Chorus entity. For an existing thread, pass the `messageId` of the message that starts it as `thread` when posting, or use `chorus_external_subscribe_thread` with the channel, thread, and entity.
+
+Use `chorus_external_read_channel` and `chorus_external_read_thread` to read messages from conversations the bot can access. Pass the returned `cursor` to continue a paginated read. Include `thread` when reading a thread. Text you read is in the service's own markup.
+
+Never send a message again when it failed for an unclear reason: it may have arrived.

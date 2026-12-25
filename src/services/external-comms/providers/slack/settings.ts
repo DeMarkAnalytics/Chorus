@@ -2,6 +2,7 @@ import { identityMapping } from "../../config/identity";
 import { defineProblems, type FieldProblems } from "../../config/problems";
 import { UUID_PATTERN, type ConfigField, type ProviderConfigDeclaration } from "../../config/schema";
 import { DAY_MS, DEFAULT_SUBSCRIPTION_WINDOW_MS, DEFAULT_WATCHDOG, type CommonSettings, type ConfigValues } from "../../settings";
+import { SLACK_MEMBER_ID } from "./platform";
 
 const ENTITY = new RegExp(`^(?:task|idea):${UUID_PATTERN}$`, "i");
 const HISTORY_START_ENV = "EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER";
@@ -37,7 +38,7 @@ const field = (section: string, key: string, type: ConfigField["type"], extra: P
 
 export const SLACK_FIELDS: ConfigField[] = [
   field("general", "enabled", "bool", { default: false, envVar: "EXTERNAL_COMMS_SLACK_ENABLED" }),
-  field("general", "adminUserId", "string", { envVar: "EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", pattern: /^[UW][A-Z0-9]+$/, patternProblem: slackProblem("memberFormat") }),
+  field("general", "adminUserId", "string", { envVar: "EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", pattern: SLACK_MEMBER_ID, patternProblem: slackProblem("memberFormat") }),
   field("general", "defaultDmEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", pattern: ENTITY, patternProblem: slackProblem("entityFormat") }),
   field("general", "opsEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_OPS_ENTITY", pattern: ENTITY, patternProblem: slackProblem("entityFormat") }),
   // Env is in days (EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS); the value is milliseconds.
