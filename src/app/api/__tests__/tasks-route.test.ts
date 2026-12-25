@@ -181,6 +181,42 @@ describe("POST /api/projects/[uuid]/tasks", () => {
   });
 
   it.each([
+    ["a number as the title", { title: 5 }],
+    ["an object as the title", { title: { text: "Fix" } }],
+    ["an array as the title", { title: ["Fix"] }],
+    ["true as the title", { title: true }],
+    ["a number as the description", { title: "Fix", description: 5 }],
+    ["an object as the description", { title: "Fix", description: { text: "Details" } }],
+    ["false as the description", { title: "Fix", description: false }],
+  ])("rejects %s before creating a task", async (_label, body) => {
+    const response = await post(body);
+    expect(response.status).toBe(422);
+    expect(mockCreateTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no title", {}],
+    ["a null title", { title: null }],
+    ["a blank title", { title: "  " }],
+  ])("still asks for a title when the body has %s", async (_label, body) => {
+    const response = await post(body);
+    expect(response.status).toBe(422);
+    expect((await response.json()).error.details).toEqual({ title: "Title is required" });
+    expect(mockCreateTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["text", " Details ", "Details"],
+    ["null", null, null],
+    ["an empty string", "", null],
+    ["nothing", undefined, null],
+  ])("trims the title and stores a description of %s", async (_label, description, expected) => {
+    const response = await post({ title: " Fix ", description });
+    expect(response.status).toBe(200);
+    expect(mockCreateTask).toHaveBeenCalledWith(expect.objectContaining({ title: "Fix", description: expected }));
+  });
+
+  it.each([
     [0, null],
     [2.5, 2.5],
     [1000, 1000],

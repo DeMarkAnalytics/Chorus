@@ -27,6 +27,7 @@ import * as ideaService from "@/services/idea.service";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
 import { isHiddenTaskLink } from "@/lib/task-links";
+import { TASK_STORY_POINTS_UNIT } from "@/lib/task-story-points";
 import * as proposalService from "@/services/proposal.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import { REFERENCE_TYPES } from "@/services/reference-artifact.service";
@@ -1478,7 +1479,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           title: z.string().describe("Task title"),
           description: z.string().optional().describe("Task description"),
           priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
-          storyPoints: z.number().optional().describe("Effort estimate (agent hours)"),
+          storyPoints: z.number().optional().describe(`Effort estimate (${TASK_STORY_POINTS_UNIT})`),
           isDeploy: z.boolean().optional().describe("Mark the task as a deployment"),
           isDesign: z.boolean().optional().describe("Mark the task as the design work of its proposal, so working on it does not start development of the idea. Requires proposalUuid; cannot be changed later."),
           acceptanceCriteriaItems: zArray(z.object({
@@ -1660,7 +1661,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         title: z.string().optional().describe("New task title"),
         description: z.string().optional().describe("New task description (supports @mentions)"),
         priority: z.enum(["low", "medium", "high"]).optional().describe("New priority"),
-        storyPoints: z.number().optional().describe("New effort estimate (agent hours)"),
+        storyPoints: z.number().optional().describe(`New effort estimate (${TASK_STORY_POINTS_UNIT})`),
         isDeploy: z.boolean().optional().describe("Mark or unmark the task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
           description: z.string().describe(`Criterion description (at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters, unless it repeats a longer description the task already has)`),

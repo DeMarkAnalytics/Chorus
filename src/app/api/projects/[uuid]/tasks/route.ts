@@ -74,8 +74,8 @@ export const POST = withErrorHandler<{ uuid: string }>(
     await requireProjectAccess(auth, projectUuid, "editor");
 
     const body = await parseBody<{
-      title: string;
-      description?: string;
+      title?: unknown;
+      description?: unknown;
       priority?: string;
       storyPoints?: unknown;
       ideaUuid?: string | null;
@@ -83,8 +83,16 @@ export const POST = withErrorHandler<{ uuid: string }>(
     }>(request);
 
     // Validate required fields
-    if (!body.title || body.title.trim() === "") {
+    const title = body.title ?? "";
+    if (typeof title !== "string") {
+      return errors.validationError({ title: "Title must be a string" });
+    }
+    if (title.trim() === "") {
       return errors.validationError({ title: "Title is required" });
+    }
+    const description = body.description ?? null;
+    if (description !== null && typeof description !== "string") {
+      return errors.validationError({ description: "Description must be a string" });
     }
 
     // Validate priority
@@ -117,8 +125,8 @@ export const POST = withErrorHandler<{ uuid: string }>(
     const task = await createTask({
       companyUuid: auth.companyUuid,
       projectUuid,
-      title: body.title.trim(),
-      description: body.description?.trim() || null,
+      title: title.trim(),
+      description: description?.trim() || null,
       priority,
       storyPoints: storyPoints || null,
       ideaUuid: body.ideaUuid || null,

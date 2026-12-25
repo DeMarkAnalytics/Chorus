@@ -1203,7 +1203,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | title | string | Yes | Task title |
 | description | string | No | Task description |
 | priority | enum | No | Priority: low, medium, high |
-| storyPoints | number | No | Effort estimate (Agent hours) |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | isDeploy | boolean | No | Mark the task as a deployment. Defaults to false. |
 | isDesign | boolean | No | Mark the task as the design work of its proposal. Working on it does not start development of the idea. It shows in the idea's progress once the proposal is approved. An unfinished one closes when the proposal is closed or deleted. Requires `proposalUuid`, is rejected with `ideaUuid` or on a closed proposal, and cannot be changed later. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required; an empty or all-blank array is rejected. |
@@ -1821,7 +1821,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | title | string | Yes | Task title |
 | kind | enum | No | Task purpose: `implementation`, `verification`, `docs`, or `other`. Omit for legacy drafts with unknown purpose. |
 | description | string | No | Task description |
-| storyPoints | number | No | Effort estimate (Agent hours) |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | priority | enum | No | Priority: low, medium, high |
 | isDeploy | boolean | No | Mark the task as a deployment when the proposal is approved. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required (materialized on approval). |
@@ -1862,7 +1862,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | title | string | No | Task title |
 | kind | enum | No | Task purpose: `implementation`, `verification`, `docs`, or `other`. Omit to preserve the existing value. |
 | description | string | No | Task description |
-| storyPoints | number | No | Effort estimate |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | priority | enum | No | Priority |
 | isDeploy | boolean | No | Mark or unmark the materialized task as a deployment. Omit to preserve the draft value. |
 | acceptanceCriteriaItems | array | No | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. If provided, replaces existing items and must be non-empty; if omitted, existing criteria are preserved. |
@@ -2163,7 +2163,7 @@ Three distinct edit modes can be combined in a single call:
 | title | string | No | New task title |
 | description | string | No | New task description (supports @mentions) |
 | priority | enum | No | New priority: low, medium, high |
-| storyPoints | number | No | New effort estimate (agent hours) |
+| storyPoints | number | No | New effort estimate (agent hours, 0 to 1000) |
 | isDeploy | boolean | No | Set or clear the deployment flag. Omit to leave it unchanged. |
 | ideaUuid | string \| null | No | Quick Tasks only: link the task to an Idea (same project, not a theme), change the link, or pass `null` to clear it. Omit to leave unchanged. Rejected on proposal tasks. |
 | acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). At most 200 items; a `description` at most 10,000 characters, except a longer one the task already has, sent back unchanged (as often as the task has it). The criteria are checked before any other field of the call is saved. |
