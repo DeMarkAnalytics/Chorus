@@ -22,3 +22,9 @@ export function parseSessionAnchor(sessionId: string, directIdeaUuid?: string | 
   if (review) return { kind: "review", sessionId, entityType: review[1] as SessionAnchorEntityType, entityUuid: review[2] };
   return { kind: sessionId === directIdeaUuid ? "idea" : "adhoc", sessionId };
 }
+
+/** The `DaemonExecution.sessionId` of a conversation: its own key for a task or review, else empty. */
+export function executionSessionId(sessionId: string): string {
+  const { kind } = parseSessionAnchor(sessionId);
+  return kind === "task" || kind === "review" ? sessionId : "";
+}

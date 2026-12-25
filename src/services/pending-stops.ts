@@ -1,0 +1,121 @@
+// When a stopped agent no longer needs a person: the rules behind the execution
+// items of the Pending list. Pure functions; the caller loads the rows.
+// When a rule can't tell, the stop counts as open.
+
+import { normalizeWakeError } from "@/lib/daemon-wake-error";
+import { executionSessionId, parseSessionAnchor } from "@/lib/session-anchor";
+
+/** A run and its failed turn are reported separately, so one crash has two times. */
+export const SAME_STOP_WINDOW_MS = 2 * 60_000;
+
+export interface AgentRun {
+  uuid: string;
+  agentUuid: string;
+  connectionUuid: string;
+  entityType: string;
+  entityUuid: string;
+  sessionId: string;
+  directIdeaUuid: string | null;
+  status: string;
+  startedAt: Date | null;
+  updatedAt: Date;
+}
+
+export interface FailedTurn {
+  executionUuid: string | null;
+  admissionConnectionUuid: string | null;
+  wakeTargetConnectionUuid: string | null;
+  wakeError: unknown;
+  endedAt: Date | null;
+  createdAt: Date;
+  session: { agentUuid: string; sessionId: string; directIdeaUuid: string | null; originConnectionUuid: string | null };
+}
+
+export interface Assignment {
+  assigneeType: string | null;
+  assigneeUuid: string | null;
+  assignedAt: Date | null;
+}
+
+export const turnStoppedAt = (turn: Pick<FailedTurn, "endedAt" | "createdAt">): Date => turn.endedAt ?? turn.createdAt;
+
+/**
+ * Whether the run is work the agent took up after the stop. `updatedAt` alone never proves it:
+ * snapshots and disconnects also touch older runs.
+ */
+export function isNewerRun(run: Pick<AgentRun, "status" | "startedAt" | "updatedAt">, stop: Date): boolean {
+  // `startedAt` is the agent's clock. Checking both keeps two stops from hiding each other.
+  if (run.updatedAt <= stop) return false;
+  return run.status === "queued" || (run.startedAt !== null && run.startedAt > stop);
+}
+
+/** The task, proposal or idea a conversation is about; null when it was started by hand. */
+export function conversationTarget(session: FailedTurn["session"]): { kind: "idea" | "entity"; entityType: string; entityUuid: string } | null {
+  const anchor = parseSessionAnchor(session.sessionId, session.directIdeaUuid);
+  if (anchor.kind === "adhoc") return null;
+  if (anchor.kind === "idea") return { kind: "idea", entityType: "idea", entityUuid: anchor.sessionId };
+  return { kind: "entity", entityType: anchor.entityType, entityUuid: anchor.entityUuid };
+}
+
+/** Another run of the same agent on the same item, taken up after this one stopped. */
+export function runContinuesRun(run: AgentRun, stopped: AgentRun): boolean {
+  return run.uuid !== stopped.uuid && run.agentUuid === stopped.agentUuid
+    && run.entityType === stopped.entityType && run.entityUuid === stopped.entityUuid
+    && isNewerRun(run, stopped.updatedAt);
+}
+
+/** A run that continues the conversation of a failed turn. The turn's own run counts once it was resumed. */
+export function runContinuesTurn(run: AgentRun, turn: FailedTurn): boolean {
+  if (run.agentUuid !== turn.session.agentUuid || !isNewerRun(run, turnStoppedAt(turn))) return false;
+  if (run.uuid === turn.executionUuid) return true;
+  const target = conversationTarget(turn.session);
+  if (!target) return false;
+  if (target.kind === "idea" && run.directIdeaUuid === target.entityUuid) return true;
+  return run.entityType === target.entityType && run.entityUuid === target.entityUuid;
+}
+
+/**
+ * The interrupted run that a failed turn belongs to. Older turns have no stored link: for those it is
+ * the closest interrupted run of the same agent, connection and conversation.
+ */
+export function interruptedRunOf<R extends AgentRun>(turn: FailedTurn, interrupted: readonly R[]): R | undefined {
+  if (turn.executionUuid) return interrupted.find((run) => run.uuid === turn.executionUuid);
+  const { session } = turn;
+  const connectionUuid = turn.admissionConnectionUuid ?? turn.wakeTargetConnectionUuid ?? session.originConnectionUuid;
+  const lane = executionSessionId(session.sessionId);
+  const distance = (run: R) => Math.abs(run.updatedAt.getTime() - turnStoppedAt(turn).getTime());
+  return interrupted
+    .filter((run) => run.agentUuid === session.agentUuid && run.connectionUuid === connectionUuid && run.sessionId === lane
+      && (lane !== "" || run.directIdeaUuid === session.directIdeaUuid) && distance(run) <= SAME_STOP_WINDOW_MS)
+    .sort((a, b) => distance(a) - distance(b))[0];
+}
+
+/** The agent's error text for one stop of a run; undefined when no failed turn belongs to that stop. */
+export function runErrorText(run: AgentRun, turns: readonly FailedTurn[], interrupted: readonly AgentRun[]): string | undefined {
+  const own = turns
+    .filter((turn) => {
+      const at = turnStoppedAt(turn);
+      // A run that started after the turn ended was resumed, so this is a later stop.
+      return Math.abs(run.updatedAt.getTime() - at.getTime()) <= SAME_STOP_WINDOW_MS
+        && !(run.startedAt && run.startedAt > at)
+        && interruptedRunOf(turn, interrupted)?.uuid === run.uuid;
+    })
+    .sort((a, b) => turnStoppedAt(b).getTime() - turnStoppedAt(a).getTime())[0];
+  return own && wakeErrorText(own.wakeError);
+}
+
+/** Cleaned of secrets when stored; undefined for a value that isn't a wake error. */
+export const wakeErrorText = (wakeError: unknown): string | undefined => normalizeWakeError(wakeError)?.message;
+
+/**
+ * Whether the item went to someone else after the stop. An older assignment proves nothing, because
+ * agents also work on items that were never theirs.
+ */
+export function isGivenAway(
+  item: Assignment | undefined, agentUuid: string, stop: Date, agentOfInstance: ReadonlyMap<string, string>,
+): boolean {
+  if (!item?.assignedAt || item.assignedAt <= stop || !item.assigneeType || !item.assigneeUuid) return false;
+  if (item.assigneeType !== "agent_instance") return item.assigneeType !== "agent" || item.assigneeUuid !== agentUuid;
+  const assignee = agentOfInstance.get(item.assigneeUuid);
+  return assignee !== undefined && assignee !== agentUuid;
+}
