@@ -859,6 +859,41 @@
       "area": "notifications-questions",
       "action": "move"
     },
+    "aprnote01": {
+      "name": "NOTE Approval requests — answering on the Pending page and the item pages (task 24a2ac9d)",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apgL000": {
+      "name": "Pending — Approval requests — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apgD000": {
+      "name": "Pending — Approval requests — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apdL000": {
+      "name": "Dialog — Confirm an approval request answer (states) — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apdD000": {
+      "name": "Dialog — Confirm an approval request answer (states) — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apsL000": {
+      "name": "Item pages — Approval requests section (states) — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apsD000": {
+      "name": "Item pages — Approval requests section (states) — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
     "A47dCK": {
       "name": "Schedule builder",
       "area": "ui-kit",
@@ -1017,6 +1052,21 @@
     },
     "pdwD000": {
       "name": "Proposal page — design check and “No design needed” waiver — Dark",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdsnote01": {
+      "name": "NOTE Proposal page — Designs as a collapsible section (task 77b022fb)",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdsL000": {
+      "name": "Proposal page — Designs section (collapsible, main column) — Light",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdsD000": {
+      "name": "Proposal page — Designs section (collapsible, main column) — Dark",
       "area": "proposals-documents",
       "action": "move"
     },

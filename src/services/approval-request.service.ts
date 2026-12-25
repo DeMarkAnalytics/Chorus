@@ -14,6 +14,7 @@ import {
   type ApprovalLink,
   type ApprovalOption,
   type ApprovalRequestErrorCode,
+  type ApprovalRequestForViewer,
   type ApprovalRequestStatus,
   type ApprovalRequestView,
   type ApprovalTargetType,
@@ -219,14 +220,17 @@ function toView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: A
   };
 }
 
+/** The asking agent and, once answered, the person who answered: the names a view shows. */
+const viewActors = (r: ApprovalRequest) => [
+  { type: "agent", uuid: r.createdByUuid },
+  ...(r.answeredByUuid ? [{ type: "user", uuid: r.answeredByUuid }] : []),
+];
+
 async function toViews(companyUuid: string, requests: ApprovalRequest[]): Promise<ApprovalRequestView[]> {
   if (requests.length === 0) return [];
   const [targets, names] = await Promise.all([
     loadApprovalTargets(companyUuid, requests),
-    batchResolveActorIdentities(companyUuid, requests.flatMap((r) => [
-      { type: "agent", uuid: r.createdByUuid },
-      ...(r.answeredByUuid ? [{ type: "user", uuid: r.answeredByUuid }] : []),
-    ])),
+    batchResolveActorIdentities(companyUuid, requests.flatMap(viewActors)),
   ]);
   return requests.map((r) => toView(r, targets.get(approvalTargetKey(r)), names));
 }
@@ -254,6 +258,44 @@ export async function listForTarget(
 
 export async function countForTarget({ companyUuid, targetType, targetUuid }: TargetFilter): Promise<number> {
   return prisma.approvalRequest.count({ where: { companyUuid, targetType, targetUuid } });
+}
+
+/** The newest requests an item's page loads; an item rarely has more than a few. */
+export const VIEWER_LIST_MAX = 100;
+
+/**
+ * The requests on one item for its page, newest first, with what this viewer may do.
+ * NOT_FOUND when the item is missing or in a project the viewer cannot see. That is decided on
+ * the read of the item made here, so an item moved to a hidden project after the caller's own
+ * access check does not show its requests.
+ */
+export async function listForViewer(
+  auth: AuthContext,
+  { targetType, targetUuid }: Omit<TargetFilter, "companyUuid">,
+): Promise<ApprovalRequestForViewer[]> {
+  const { companyUuid } = auth;
+  const [target, requests] = await Promise.all([
+    visibleTarget(auth, { targetType, targetUuid }),
+    prisma.approvalRequest.findMany({
+      where: { companyUuid, targetType, targetUuid }, orderBy: { id: "desc" }, take: VIEWER_LIST_MAX,
+    }),
+  ]);
+  if (!target) throw new ApprovalRequestError("NOT_FOUND", "Item not found");
+  if (requests.length === 0) return [];
+  const people = (r: ApprovalRequest) => rows<ApprovalAddressee>(r.addressees);
+  const names = await batchResolveActorIdentities(companyUuid, requests.flatMap((r) => [
+    ...viewActors(r),
+    ...people(r).map((a) => ({ type: "user", uuid: a.uuid })),
+  ]));
+  return requests.map((r) => {
+    const view = toView(r, target, names);
+    return {
+      ...view,
+      canAnswer: auth.type === "user" && view.status === "open" && !view.unavailable && isAnswerer(auth, r.addressees),
+      addresseeNames: people(r).flatMap((a) => names.get(`user:${a.uuid}`)?.name ?? []),
+      unavailableReason: target.unavailable,
+    };
+  });
 }
 
 // ===== Transitions =====
@@ -421,13 +463,15 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
         `Answer: ${oneLine(option.label)} (answer ID: ${oneLine(option.id)})`,
         `Request UUID: ${request.uuid}`,
         ...(request.reference ? [`Reference: ${oneLine(request.reference)}`] : []),
-        // A busy agent's daemon shows only the newest of several mentions on one item.
+        // A daemon from before the answer marker shows a busy agent only the newest of several mentions on one item.
         `This answer does not approve a deploy. For other answers on this ${request.targetType}, use chorus_get_approval_requests.`,
         ...(answerNote ? [`Note: ${answerNote}`] : []),
         // Installed Hermes plugins would otherwise take a recent comment by this person for the cause and drop the wake.
         `${actorName} mentioned you: "answer to approval request ${request.uuid}"`,
       ].join("\n"),
       actorType: "user", actorUuid: actor.uuid, actorName,
+      // Tells the daemon this mention is an answer, so it is never folded into a newer mention.
+      approvalRequestUuid: request.uuid,
     }, commit);
   } catch (error) {
     // Delivery can also fail after the commit; the answer is saved by then.

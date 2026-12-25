@@ -50,6 +50,7 @@ import { clientLogger } from "@/lib/logger-client";
 import { StartDevelopmentButton } from "@/components/start-development-button";
 import { YoloButton } from "@/components/yolo-button";
 import { ReferencesSection } from "@/components/references-section";
+import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
 import { WakeCwdPickerDialog } from "@/components/agent-presence/wake-cwd-picker-dialog";
 import { FixedCwdAnchor } from "@/components/agent-presence/fixed-cwd-anchor";
@@ -625,6 +626,8 @@ export function IdeaDetailPanel({
                     )}
                   </div>
                 </div>
+
+                <ApprovalRequestsSection targetType="idea" targetUuid={idea.uuid} className="mt-5" />
 
                 {/* Elaboration Section */}
                 {!isLoadingElaboration && elaboration && elaboration.rounds.length > 0 && (

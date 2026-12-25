@@ -13,7 +13,6 @@ import {
   Bot,
   User,
   Link as LinkIcon,
-  Palette,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +27,7 @@ import { filterRowsByProjectAccess, getProjectAccess, levelAtLeast } from "@/ser
 import { requireProjectPageAccess, requireEntityInProject } from "../../access-guard";
 import { ProposalActions } from "./proposal-actions";
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
+import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { getQuestionState } from "@/services/question-round.service";
 import { openRoundNumber } from "@/types/question-round";
 import { toApprovalScope } from "@/lib/approval-scope";
@@ -36,9 +36,9 @@ import { SourceIdeasCard } from "./source-ideas-card";
 import { ProposalValidationChecklist } from "./proposal-validation-checklist";
 import { DiscussionDrawer } from "./discussion-drawer";
 import { ReferencesSection } from "@/components/references-section";
-import { DesignsPanel } from "@/components/design-links/designs-panel";
-import { DesignWaiverNotice, NoDesignNeeded } from "@/components/design-links/design-waiver";
+import { DesignsSection } from "@/components/design-links/designs-section";
 import { designWaiverControls } from "@/services/design-plugins/design-gate.service";
+import { designsSectionStart } from "@/services/design-plugins/designs-section.service";
 import { canWriteDesign } from "@/services/design-plugins/permissions";
 import { listReferences } from "@/services/reference-artifact.service";
 import { batchCommentCounts } from "@/services/comment.service";
@@ -126,8 +126,12 @@ export default async function ProposalDetailPage({ params }: PageProps) {
     return [idea.uuid, levelAtLeast(level, "editor")] as const;
   })));
 
-  // "No design needed" and Undo on the Designs card. Agents never get them.
-  const { canWaive: canWaiveDesign, canUndo: canUndoWaiver } = await designWaiverControls(auth, canEdit, project, proposal);
+  // For the Designs section: "No design needed" and Undo (agents never get them), and whether it starts open, with
+  // its number. All reach the section as props, so it is drawn right the first time.
+  const [{ canWaive: canWaiveDesign, canUndo: canUndoWaiver }, designsStart] = await Promise.all([
+    designWaiverControls(auth, canEdit, project, proposal),
+    designsSectionStart(auth, project, proposal),
+  ]);
 
   // Fetch materialized entities for revoke dialog (approved only)
   const materializedEntities = proposal.status === "approved"
@@ -249,6 +253,12 @@ export default async function ProposalDetailPage({ params }: PageProps) {
             </Card>
           )}
 
+          <ApprovalRequestsSection
+            targetType="proposal"
+            targetUuid={proposalUuid}
+            className="rounded-2xl border border-[#E5E2DC] dark:border-[#2a2a2e] bg-card px-5 py-4"
+          />
+
           <QuestionRoundsSection
             targetType="proposal"
             targetUuid={proposalUuid}
@@ -265,13 +275,25 @@ export default async function ProposalDetailPage({ params }: PageProps) {
             />
           )}
 
-          {/* Editable Document and Task Drafts */}
+          {/* Editable Document and Task Drafts, with the linked designs between them */}
           <ProposalEditor
             proposalUuid={proposalUuid}
             projectUuid={projectUuid}
             status={proposal.status}
             documentDrafts={documentDrafts}
             taskDrafts={taskDrafts}
+            designsSection={
+              <DesignsSection
+                proposalUuid={proposal.uuid}
+                initialOpen={designsStart.open}
+                count={designsStart.count}
+                countReadAt={designsStart.readAt}
+                canWrite={canWriteDesign(auth, canEdit)}
+                waiver={proposal.designWaiver}
+                canWaive={canWaiveDesign}
+                canUndoWaiver={canUndoWaiver}
+              />
+            }
           />
         </div>
 
@@ -360,25 +382,6 @@ export default async function ProposalDetailPage({ params }: PageProps) {
                 canWrite
                 initialReferences={references}
               />
-            </CardContent>
-          </Card>
-
-          {/* Designs Card — linked design files with previews */}
-          <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
-            <CardHeader className="border-b border-secondary px-5 py-4">
-              <div className="flex items-center gap-2">
-                <Palette className="h-4 w-4 text-primary" />
-                <CardTitle className="text-[13px] font-semibold text-foreground">
-                  {t("designLinks.title")}
-                </CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4 px-5 py-4">
-              {proposal.designWaiver && (
-                <DesignWaiverNotice proposalUuid={proposal.uuid} waiver={proposal.designWaiver} canUndo={canUndoWaiver} />
-              )}
-              <DesignsPanel proposalUuid={proposal.uuid} canWrite={canWriteDesign(auth, canEdit)} />
-              {canWaiveDesign && <NoDesignNeeded proposalUuid={proposal.uuid} />}
             </CardContent>
           </Card>
 

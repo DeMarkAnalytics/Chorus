@@ -13,6 +13,7 @@ import { DocumentActions } from "./document-actions";
 import { DocumentContent } from "./document-content";
 import { DocumentComments } from "./document-comments";
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
+import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { DesignsPanel } from "@/components/design-links/designs-panel";
 import { canWriteDesign } from "@/services/design-plugins/permissions";
 
@@ -110,6 +111,12 @@ export default async function DocumentDetailPage({ params }: PageProps) {
             documentUuid={documentUuid}
             projectUuid={projectUuid}
             initialContent={document.content || ""}
+          />
+
+          <ApprovalRequestsSection
+            targetType="document"
+            targetUuid={documentUuid}
+            className="rounded-xl border border-border bg-card p-4"
           />
 
           <QuestionRoundsSection

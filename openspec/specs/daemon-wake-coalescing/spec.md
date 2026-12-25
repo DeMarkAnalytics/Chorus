@@ -59,8 +59,12 @@ body for each block. Multiple events that share the same entity and action SHALL
 be collapsed into one block that states the occurrence count and shows the newest
 message — EXCEPT `human_instruction`, which SHALL NEVER be collapsed: every chat
 message SHALL render its full body as its own block, in arrival order, because its
-text lives only on the turn and is not re-fetchable. Events whose body would be
-empty SHALL be omitted from the prompt.
+text lives only on the turn and is not re-fetchable. The answer to an approval
+request (a `mentioned` event that carries `approvalRequestUuid`) SHALL NEVER be
+collapsed either: it SHALL render its full body as its own block, in arrival
+order, and a `mentioned` event on the same entity that arrives after it SHALL
+render after it, in a new group. Events whose body would be empty SHALL be
+omitted from the prompt.
 
 #### Scenario: Three comments on one idea collapse to one block
 - **WHEN** three `mentioned` events on the same idea are in one batch
@@ -69,6 +73,14 @@ empty SHALL be omitted from the prompt.
 #### Scenario: Multiple chat messages are each shown in full
 - **WHEN** three `human_instruction` chat messages for the same session are in one batch
 - **THEN** all three instruction texts appear in full, as three separate blocks in arrival order — none is collapsed away or reduced to "newest only"
+
+#### Scenario: An approval answer is shown in full, before a later comment
+- **WHEN** an approval answer and then a comment mention on the same task are in one batch
+- **THEN** the answer's full message and the comment appear as two blocks, the answer first — the answer is not reduced to "newest only"
+
+#### Scenario: Two approval answers on one item are both shown
+- **WHEN** two approval answers on the same task are in one batch
+- **THEN** both answers appear in full, as two blocks in arrival order
 
 #### Scenario: Distinct events render as separate ordered blocks
 - **WHEN** a batch contains events for different entities or different actions

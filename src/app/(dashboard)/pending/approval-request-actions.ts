@@ -3,11 +3,15 @@
 import logger from "@/lib/logger";
 import { areIds, isBoundedString } from "@/lib/action-args";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { answerRequest, ApprovalRequestError } from "@/services/approval-request.service";
+import { denyUnlessEntityAccess } from "@/lib/project-access-action";
+import { answerRequest, ApprovalRequestError, listForViewer } from "@/services/approval-request.service";
 import {
   APPROVAL_LIMITS,
+  isApprovalTargetType,
   type ApprovalRequestActionErrorCode,
+  type ApprovalRequestForViewer,
   type ApprovalRequestView,
+  type ApprovalTargetType,
 } from "@/types/approval-request";
 
 // `error` is English for logs; clients translate `code`. ALREADY_CLOSED means reload, not failure.
@@ -32,5 +36,32 @@ export async function answerApprovalRequestAction(
     if (error instanceof ApprovalRequestError) return { success: false, code: error.code, error: error.message };
     logger.error({ err: error, requestUuid }, "Failed to answer approval request");
     return { success: false, code: "FAILED", error: "Failed to answer the request" };
+  }
+}
+
+export type ApprovalRequestsResult =
+  | { success: true; data: ApprovalRequestForViewer[] }
+  | { success: false; code: ApprovalRequestActionErrorCode; error: string };
+
+/** The requests on an item the caller can open, newest first, with what the caller may do. */
+export async function getApprovalRequestsAction(
+  targetType: ApprovalTargetType,
+  targetUuid: string,
+): Promise<ApprovalRequestsResult> {
+  const auth = await getServerAuthContext();
+  if (!auth) return { success: false, code: "UNAUTHORIZED", error: "Unauthorized" };
+  if (!isApprovalTargetType(targetType) || !areIds(targetUuid)) {
+    return { success: false, code: "INVALID_ARGS", error: "Invalid arguments" };
+  }
+  // A hidden item and a missing one give the same answer.
+  const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "viewer");
+  if (denied) return { success: false, code: "NOT_FOUND", error: "Item not found" };
+  try {
+    return { success: true, data: await listForViewer(auth, { targetType, targetUuid }) };
+  } catch (error) {
+    // The service checks again on its own read of the item: it may have moved since the check above.
+    if (error instanceof ApprovalRequestError) return { success: false, code: error.code, error: error.message };
+    logger.error({ err: error, targetType, targetUuid }, "Failed to load approval requests");
+    return { success: false, code: "FAILED", error: "Failed to load the requests" };
   }
 }

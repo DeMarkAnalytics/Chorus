@@ -685,6 +685,176 @@
      "instructionText": "b"
     }
    ]
+  },
+  {
+   "name": "approval_answer_then_mention",
+   "notifications": [
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "a1",
+     "approvalRequestUuid": "req-1",
+     "message": "Felix answered your approval request on task \"Fix\".\nQuestion: Merge now?\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1"
+    },
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "m1",
+     "message": "Felix mentioned you: \"one more thing\""
+    }
+   ]
+  },
+  {
+   "name": "two_approval_answers_same_item",
+   "notifications": [
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "a1",
+     "approvalRequestUuid": "req-1",
+     "message": "Felix answered your approval request on task \"Fix\".\nQuestion: Merge now?\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1"
+    },
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "a2",
+     "approvalRequestUuid": "req-2",
+     "message": "Felix answered your approval request on task \"Fix\".\nQuestion: Merge now?\nAnswer: No (answer ID: no)\nRequest UUID: req-2"
+    }
+   ]
+  },
+  {
+   "name": "mentions_around_approval_answer",
+   "notifications": [
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "m1",
+     "message": "older"
+    },
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "a1",
+     "approvalRequestUuid": "req-1",
+     "message": "Felix answered your approval request on task \"Fix\".\nQuestion: Merge now?\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1"
+    },
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "m2",
+     "message": "newer"
+    },
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "m3",
+     "message": "newest"
+    }
+   ]
+  },
+  {
+   "name": "approval_field_ignored_when_empty_or_other_action",
+   "notifications": [
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "m1",
+     "message": "older",
+     "approvalRequestUuid": ""
+    },
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "uuid": "m2",
+     "message": "newer",
+     "approvalRequestUuid": null
+    },
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "task_reopened",
+     "uuid": "t1",
+     "approvalRequestUuid": "req-9"
+    },
+    {
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "task_reopened",
+     "uuid": "t2",
+     "approvalRequestUuid": "req-9"
+    }
+   ]
   }
  ]
 }
