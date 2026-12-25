@@ -940,6 +940,43 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
         expect(await setStatus(taskUuid, riker, "to_verify")).toMatchObject({ status: "to_verify" });
       });
 
+      // A status change to open leaves the assignee on the task, so an open task can still name one. Nobody owns it.
+      const openAndNamed = (pin: Owner) => startedTask(pin, { status: "open" });
+
+      it.each(Object.entries(previousOwners))("a claim of an open task that still names %s leaves its question rounds with it", async (_who, make) => {
+        const { pin, self } = await make();
+        const taskUuid = await openAndNamed(pin);
+        const { read, before } = await rounds(taskUuid, self);
+
+        await assign(taskUuid);
+
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+        expect(await read()).toEqual(before);
+      });
+
+      it.each(askers)("a claim of an open task that still names %s leaves its approval requests with it", async (_who, make) => {
+        const taskUuid = await openAndNamed((await make()).pin);
+        const { read, before } = await requests(taskUuid);
+
+        await assign(taskUuid);
+
+        expect(await read()).toEqual(before);
+      });
+
+      it("an assigned task whose status is set back to open and that is then claimed: nothing moves, and the opener can still withdraw", async () => {
+        const taskUuid = await assignedTask();
+        const { read, before } = await rounds(taskUuid, actorOf(homer));
+        const asked = await requests(taskUuid);
+        await updateTask(taskUuid, { status: "open" }, { actorType: "user", actorUuid: owner.actorUuid, auth: owner }, "assigned");
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "open", ...ownedBy(homer) });
+
+        await assign(taskUuid);
+
+        expect(await read()).toEqual(before);
+        expect(await asked.read()).toEqual(asked.before);
+        expect(await withdraw(asked.uuids.first, homer)).toMatchObject({ status: "withdrawn", createdByUuid: homer.actorUuid });
+      });
+
       it.each(askers)("an assignment to another agent moves the open approval requests of %s to the new owner", async (_who, make) => {
         const taskUuid = await assignedTask((await make()).pin);
         const { read, before } = await requests(taskUuid);
