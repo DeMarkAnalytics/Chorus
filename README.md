@@ -69,7 +69,7 @@ The labels under each stage are the **permissions** an actor needs there — gra
 Two commands. No database, no Docker, no config files.
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz
 chorus
 ```
 
