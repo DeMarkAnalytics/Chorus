@@ -32,6 +32,7 @@ import {
 } from "@/lib/daemon-instance-format";
 import { FixedCwdAnchor } from "@/components/agent-presence/fixed-cwd-anchor";
 import type { AgentInstances } from "@/lib/agent-instances";
+import { MAX_HANDOFF_REASON_LENGTH } from "@/lib/task-handoff";
 import {
   claimTaskAction,
   claimTaskToAgentAction,
@@ -80,8 +81,6 @@ interface AssignTaskModalProps {
 
 type AssignOption = "self" | "agent" | "user" | "release";
 
-/** The server's limit, see MAX_HANDOFF_REASON_LENGTH. */
-const MAX_REASON_LENGTH = 1000;
 /** Refusals the dialog words itself. Any other code shows the server's text. */
 const HANDOFF_ERROR_KEYS: Record<string, string> = {
   VALIDATION_ERROR: "handoff.errorReason",
@@ -258,7 +257,7 @@ export function AssignTaskModal({
     const key = code ? HANDOFF_ERROR_KEYS[code] : undefined;
     setError(
       key
-        ? t(key, { agent: agentName, max: MAX_REASON_LENGTH })
+        ? t(key, { agent: agentName, max: MAX_HANDOFF_REASON_LENGTH })
         : result?.error || t(selectedOption === "release" ? "handoff.releaseFailed" : "handoff.handOffFailed"),
     );
     // The list was read before the agent reached its limit; read it again so the agent shows as unavailable.
@@ -584,7 +583,7 @@ export function AssignTaskModal({
                 id="handoff-reason"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
-                maxLength={MAX_REASON_LENGTH}
+                maxLength={MAX_HANDOFF_REASON_LENGTH}
                 required
                 disabled={isLoading}
                 placeholder={t(selectedOption === "release" ? "handoff.reasonPlaceholderRelease" : "handoff.reasonPlaceholder")}
@@ -596,7 +595,7 @@ export function AssignTaskModal({
                   {t(selectedOption === "release" ? "handoff.reasonHelpRelease" : "handoff.reasonHelp")}
                 </span>
                 <span className="shrink-0 tabular-nums">
-                  {t("handoff.reasonCount", { count: reason.length, max: MAX_REASON_LENGTH })}
+                  {t("handoff.reasonCount", { count: reason.length, max: MAX_HANDOFF_REASON_LENGTH })}
                 </span>
               </div>
             </div>

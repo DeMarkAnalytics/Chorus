@@ -28,8 +28,9 @@ import {
 import { eventBus } from "@/lib/event-bus";
 import { openStatusesFor } from "@/types/question-round";
 import type { AuthContext } from "@/types/auth";
+import { MAX_HANDOFF_REASON_LENGTH } from "@/lib/task-handoff";
 
-export const MAX_HANDOFF_REASON_LENGTH = 1000;
+export { MAX_HANDOFF_REASON_LENGTH };
 /** How much of the previous owner's last comment the hand-off comment quotes. */
 export const MAX_QUOTED_COMMENT_LENGTH = 1500;
 

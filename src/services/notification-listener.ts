@@ -158,6 +158,17 @@ async function resolveAgentOwner(
 // uuid — a daemon wake targets the agent, and the instance's assigneeUuid is an
 // AgentInstance.uuid that no agent recipient would ever match. Returns null when
 // the assignment is absent or an instance fails to resolve.
+/** The types that go to a task's previous owner, which only the activity names. */
+const PREVIOUS_OWNER_NOTIFICATION_TYPES = new Set(["task_handed_off", "task_released"]);
+
+/** The previous owner a hand-off or an in-progress release stored. A release of an assigned task stores none. */
+function previousOwnerOf(value: unknown): { type: string; uuid: string } | null {
+  const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  return typeof v.previousAssigneeType === "string" && typeof v.previousAssigneeUuid === "string"
+    ? { type: v.previousAssigneeType, uuid: v.previousAssigneeUuid }
+    : null;
+}
+
 async function resolveAssigneeRecipient(
   companyUuid: string,
   assigneeType: string | null,
@@ -277,9 +288,9 @@ async function resolveRecipients(
     case "task_released": {
       // The previous owner, as the activity stored it: the task no longer names it. A release of an
       // assigned task stores no previous owner, so it notifies nobody, as before.
-      const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
-      if (typeof v.previousAssigneeType !== "string" || typeof v.previousAssigneeUuid !== "string") return [];
-      const recipient = await resolveAssigneeRecipient(companyUuid, v.previousAssigneeType, v.previousAssigneeUuid);
+      const previous = previousOwnerOf(value);
+      if (!previous) return [];
+      const recipient = await resolveAssigneeRecipient(companyUuid, previous.type, previous.uuid);
       return recipient ? [recipient] : [];
     }
 
@@ -846,6 +857,8 @@ export async function handleActivity(event: ActivityEvent): Promise<void> {
   await notifyIdeaTeamHandoff(event);
   const notificationType = resolveNotificationType(event.action, event.targetType);
   if (!notificationType) return;
+  // A release of an assigned task stores no previous owner, so nobody is told and nothing needs reading.
+  if (PREVIOUS_OWNER_NOTIFICATION_TYPES.has(notificationType) && !previousOwnerOf(event.value)) return;
   try {
     const notifications = await prepareActivityNotifications(event, notificationType);
     if (notifications.length) await notificationService.createBatch(notifications);

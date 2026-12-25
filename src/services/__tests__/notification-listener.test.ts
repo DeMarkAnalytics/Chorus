@@ -406,6 +406,9 @@ describe("notification-listener", () => {
       await handleActivity(makeEvent({ action: "released", value }));
       await handleActivity(makeEvent({ action: "handed_off", value }));
       expect(mockNotificationService.createBatch).not.toHaveBeenCalled();
+      // Nothing is read for a notification that goes to nobody: a release of an assigned task stays as cheap as before.
+      expect(mockPrisma.task.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.project.findFirst).not.toHaveBeenCalled();
     });
 
     it("does not tell the previous owner about its own hand-off or release", async () => {

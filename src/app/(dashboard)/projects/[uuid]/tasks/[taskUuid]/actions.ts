@@ -265,19 +265,19 @@ function handoffRefusal(error: unknown, fallback: string) {
   return { success: false as const, error: fallback };
 }
 
-// Hands an in-progress task to an agent. The folder is chosen as for an assignment: the project's fixed folder,
-// else the instance the caller picked, else none.
-export async function handoffTaskAction(
+// The path both actions on an in-progress task share: a signed-in person who can edit the project, the task,
+// the move, and the refresh of the task's pages.
+async function changeInProgressOwner(
   taskUuid: string,
-  agentUuid: string,
-  reason: string,
-  instanceUuid?: string | null,
+  argsValid: boolean,
+  failure: string,
+  move: (auth: UserAuthContext, task: NonNullable<Awaited<ReturnType<typeof getTaskByUuid>>>) => Promise<unknown>,
 ) {
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user") {
     return { success: false as const, error: "Unauthorized" };
   }
-  if (!areIds(agentUuid) || !areOptionalIds(instanceUuid) || typeof reason !== "string") return INVALID_ARGS;
+  if (!argsValid) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
 
@@ -287,6 +287,28 @@ export async function handoffTaskAction(
       return { success: false as const, error: "Task not found", code: "NOT_FOUND" };
     }
 
+    await move(auth, task);
+
+    revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
+    revalidatePath(`/projects/${task.projectUuid}/tasks`);
+
+    return { success: true as const };
+  } catch (error) {
+    if (!(error instanceof ApiError)) logger.error({ err: error }, failure);
+    return handoffRefusal(error, failure);
+  }
+}
+
+// Hands an in-progress task to an agent. The folder is chosen as for an assignment: the project's fixed folder,
+// else the instance the caller picked, else none.
+export async function handoffTaskAction(
+  taskUuid: string,
+  agentUuid: string,
+  reason: string,
+  instanceUuid?: string | null,
+) {
+  const argsValid = areIds(agentUuid) && areOptionalIds(instanceUuid) && typeof reason === "string";
+  return changeInProgressOwner(taskUuid, argsValid, "Failed to hand off task", async (auth, task) => {
     const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, taskUuid);
     await handoffTask({
       companyUuid: auth.companyUuid,
@@ -297,49 +319,19 @@ export async function handoffTaskAction(
       actor: { type: "user", uuid: auth.actorUuid },
       auth,
     });
-
-    revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
-    revalidatePath(`/projects/${task.projectUuid}/tasks`);
-
-    return { success: true as const };
-  } catch (error) {
-    if (!(error instanceof ApiError)) logger.error({ err: error }, "Failed to hand off task");
-    return handoffRefusal(error, "Failed to hand off task");
-  }
+  });
 }
 
 // Puts an in-progress task back to open with no owner. An assigned task is released by `releaseTaskAction`.
 export async function releaseInProgressTaskAction(taskUuid: string, reason: string) {
-  const auth = await getServerAuthContext();
-  if (!auth || auth.type !== "user") {
-    return { success: false as const, error: "Unauthorized" };
-  }
-  if (typeof reason !== "string") return INVALID_ARGS;
-  const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
-  if (denied) return denied;
-
-  try {
-    const task = await getTaskByUuid(auth.companyUuid, taskUuid);
-    if (!task) {
-      return { success: false as const, error: "Task not found", code: "NOT_FOUND" };
-    }
-
-    await releaseInProgressTask({
+  return changeInProgressOwner(taskUuid, typeof reason === "string", "Failed to release task", (auth) =>
+    releaseInProgressTask({
       companyUuid: auth.companyUuid,
       taskUuid,
       reason,
       actor: { type: "user", uuid: auth.actorUuid },
       auth,
-    });
-
-    revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
-    revalidatePath(`/projects/${task.projectUuid}/tasks`);
-
-    return { success: true as const };
-  } catch (error) {
-    if (!(error instanceof ApiError)) logger.error({ err: error }, "Failed to release in-progress task");
-    return handoffRefusal(error, "Failed to release task");
-  }
+    }));
 }
 
 export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
