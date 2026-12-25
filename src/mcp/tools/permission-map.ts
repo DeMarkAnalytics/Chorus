@@ -66,6 +66,8 @@ export const TOOL_PERMISSIONS = {
   // Mapped to proposal:write to preserve 0.6.x dev boundaries (AC4): dev has
   // task:write but not proposal:write, so dev keeps exactly its 0.6.x tool set.
   chorus_pm_assign_task: "proposal:write",
+  // Handing an in-progress task to another agent is assigning, so it has the same gate.
+  chorus_pm_handoff_task: "proposal:write",
 
   // ===== developer.ts =====
   chorus_claim_task: "task:write",
@@ -89,6 +91,8 @@ export const TOOL_PERMISSIONS = {
   // Task admin (verify, reopen, close)
   chorus_admin_verify_task: "task:admin",
   chorus_admin_reopen_task: "task:admin",
+  // Takes an in-progress task away from its owner; the owner's own chorus_release_task needs only task:write.
+  chorus_admin_release_task: "task:admin",
   chorus_admin_close_task: "task:admin",
   // Admin-only task tools in 0.6.x (mark_acceptance_criteria, admin_delete_task).
   // Mapped to task:admin so backward-compat AC4 (dev) holds — dev does not have task:admin.

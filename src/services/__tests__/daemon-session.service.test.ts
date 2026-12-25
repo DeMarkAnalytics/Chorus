@@ -333,6 +333,31 @@ describe("resolveOrCreateSession", () => {
     expect(update).not.toHaveProperty("directIdeaUuid");
   });
 
+  it("runs the upsert again when another first wake created the session at the same moment", async () => {
+    const taken = Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+    const params = { companyUuid, agentUuid, sessionId, directIdeaUuid: sessionId, originConnectionUuid: connectionUuid, runtimeCwd: "/mine" };
+    mockPrisma.daemonSession.upsert.mockRejectedValueOnce(taken).mockResolvedValueOnce(sessionRow({ uuid: sessionUuid }));
+    expect((await resolveOrCreateSession(params)).uuid).toBe(sessionUuid);
+    expect(mockPrisma.daemonSession.upsert).toHaveBeenCalledTimes(2);
+    // The row belongs to the wake that created it: the second try leaves its folder alone, as it leaves its connection.
+    const [first, again] = mockPrisma.daemonSession.upsert.mock.calls.map((call: unknown[]) => call[0] as Record<"where" | "create" | "update", unknown>);
+    expect(first.update).toEqual({ companyUuid, runtimeCwd: "/mine" });
+    expect(again.update).toEqual({ companyUuid });
+    expect(again.where).toEqual(first.where);
+    expect(again.create).toEqual(first.create);
+
+    // Inside a transaction the database has aborted it: the caller has to repeat the whole transaction.
+    const tx = { daemonSession: { upsert: vi.fn().mockRejectedValue(taken) } };
+    await expect(resolveOrCreateSession(params, tx as never)).rejects.toBe(taken);
+    expect(tx.daemonSession.upsert).toHaveBeenCalledTimes(1);
+
+    // Any other failure is not repeated.
+    mockPrisma.daemonSession.upsert.mockReset();
+    mockPrisma.daemonSession.upsert.mockRejectedValue(new Error("connection lost"));
+    await expect(resolveOrCreateSession(params)).rejects.toThrow("connection lost");
+    expect(mockPrisma.daemonSession.upsert).toHaveBeenCalledTimes(1);
+  });
+
   it("REUSES the existing row on a second wake (upsert resolves to the same uuid)", async () => {
     // upsert is the resolve-or-create primitive; the mock returns the existing row.
     mockPrisma.daemonSession.upsert.mockResolvedValue(sessionRow({ uuid: sessionUuid }));

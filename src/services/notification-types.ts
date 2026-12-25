@@ -10,6 +10,10 @@ export const ACTIVITY_NOTIFICATION_TYPES: Readonly<Record<string, string>> = {
   "task:submitted": "task_submitted_for_verify",
   "task:verified": "task_verified",
   "task:reopened": "task_reopened",
+  // An in-progress task changed hands or went back to open: tells the previous owner. Neither is a wake,
+  // and neither is in PREF_FIELD_MAP, because the recipient has just lost work it was doing.
+  "task:handed_off": "task_handed_off",
+  "task:released": "task_released",
   "idea:assigned": "idea_claimed",
   // Proposal entered review (draft → pending). Recipients are the Proposal's
   // USER handlers only (same audience as its Pending item); never agents.

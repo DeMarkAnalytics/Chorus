@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,6 +35,37 @@ export async function startDatabase() {
     await database.close();
     await rm(directory, { recursive: true, force: true });
   };
+  return { db, stop };
+}
+
+/**
+ * A new database on a real PostgreSQL server with every migration applied, dropped again by `stop`. Its pool
+ * has several connections, so two calls can wait on each other's locks. `applicationName` is what
+ * `countLockWaits` looks for.
+ */
+export async function startPostgresDatabase(databaseUrl: string, prefix: string, applicationName: string) {
+  const name = `${prefix}_${randomUUID().replaceAll("-", "")}`;
+  const admin = new pg.Client({ connectionString: databaseUrl });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${name}`);
+  const url = new URL(databaseUrl);
+  url.pathname = `/${name}`;
+  const pool = new pg.Pool({ connectionString: url.href, max: 6, application_name: applicationName });
+  // DROP ... WITH (FORCE) can still find a connection that is closing.
+  pool.on("error", () => {});
+  const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+  const stop = async () => {
+    await db.$disconnect();
+    await pool.end();
+    await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
+    await admin.end();
+  };
+  try {
+    for (const { sql } of await migrationSql()) await pool.query(sql);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
   return { db, stop };
 }
 

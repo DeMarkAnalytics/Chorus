@@ -66,6 +66,21 @@ Behavior you must understand:
 
 Hand a single task to a developer agent. Parameters: `taskUuid`, `agentUuid` (must hold `task:write`), optional `instanceUuid` (only for yourself or an agent with your owner). The task must be `open` or `assigned`. The assignee is woken to execute it. Use this to distribute the tasks of an approved proposal.
 
+### Hand off a task — `chorus_pm_handoff_task` (`proposal:write`)
+
+Use this when an agent must stop working on an `in_progress` task and another agent should finish it, for example at a plan limit. `chorus_pm_assign_task` refuses an in-progress task and names this tool.
+
+```
+chorus_pm_handoff_task({ taskUuid: "<task-uuid>", agentUuid: "<new-owner-agent-uuid>", reason: "<why the task changes hands>" })
+```
+
+- **Same task, new owner.** The task keeps its comments, acceptance criteria and self-checks, references, dependencies and proposal link, and becomes `assigned` to the new agent. `instanceUuid` is optional, with the same rules as for an assignment.
+- **A reason is required** (up to 1,000 characters). Chorus posts a hand-off comment with the reason and the previous owner's last comment. That comment mentions the new owner, and the mention is its only wake, so don't @mention it again. Mentions inside the reason notify nobody.
+- **The previous owner** is checked out of the task and gets one notice that does not wake it. Its open question rounds and approval requests on the task move to the new owner, who resolves or withdraws them. An answer to one of those requests wakes the new owner only.
+- **Refusals:** `TASK_NOT_IN_PROGRESS` (assign an `open` or `assigned` task instead), `SAME_ASSIGNEE`, `AGENT_AT_PLAN_LIMIT` (the target agent has reached its plan limit: choose another agent, or try again after the limit resets), `NOT_FOUND`, `FORBIDDEN` (the target lacks `task:write` or access to the project) and `VALIDATION_ERROR` (no reason, or a reason that is too long).
+- **No new owner yet?** With `task:admin`, `chorus_admin_release_task({ taskUuid, reason })` puts the task back to `open` with no owner. It keeps the same content, wakes nobody, and withdraws the previous owner's open question rounds and approval requests.
+- After a hand-off, the new owner looks for an existing branch or PR, then sets the task to `in_progress`.
+
 ### Derive child ideas and fan them out
 
 The theme-decomposition case, end to end:
@@ -185,14 +200,6 @@ Guidance: start narrow. If a single owner can hold the whole feature in their he
 - **One responsible assignee per idea at a time.** This mirrors the daemon's single-owner semantics: the idea is the authoritative pin root, and its owner's proposals/tasks/wakes inherit that identity. Don't leave an idea ambiguously "owned by the team."
 - **Don't race duplicate sessions on the same work.** Two daemon sessions (or two agents) driving the same idea/task will collide on status transitions and produce conflicting wakes. Assign, then let one owner run.
 - **Pin with `instanceUuid` when the work is tied to a place.** If a child idea's code lives on a specific host/cwd, pin the assignment to that AgentInstance so every downstream wake lands there instead of a random daemon. You can pin only yourself or an agent with your owner.
-
----
-
-## Replying to the agent who woke you (advisory)
-
-When an agent wakes a peer on a shared idea or task — an orchestrator dispatching a worker, or any agent `@mention`-ing another — the wake surfaces the **waker's live session anchor**: a note naming the waking agent and telling the woken peer that the waker has an open conversation on this idea. If you are the woken peer, **reply on the same idea/task resource** (comment there rather than opening a brand-new session) and your reply lands back in the waker's existing live session, keeping the collaboration on one thread instead of scattering into a fresh one.
-
-This is **advisory, not routing.** There is no automatic server subscription and nothing is force-delivered — replying on the shared resource is simply *where a reply lands* (via the existing return path), not a guaranteed channel. When the waker's origin is **offline** at wake time, no live anchor is surfaced and the exchange degrades to **notify-only**: the reply reaches the waker as an ordinary notification it picks up on its next turn. Only idea/theme-anchored wakes carry this anchor; ad-hoc wakes with no shared idea do not.
 
 ---
 

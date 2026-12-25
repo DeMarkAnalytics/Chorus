@@ -4,6 +4,8 @@ import {
   decodePinSuffix,
   buildMentionMarker,
   escapeMentions,
+  neutralizeMentions,
+  MENTION_MARKER_SOURCE,
 } from "../mention-format";
 
 const UUID = "abcdef12-3456-7890-abcd-ef1234567890";
@@ -18,6 +20,30 @@ describe("text inside a mention", () => {
   it("escapes markup in quoted text and leaves other text alone", () => {
     expect(escapeMentions(`Fix @[A](agent:${UUID})`)).toBe(`Fix @\u200b[A](agent:${UUID})`);
     expect(escapeMentions("mail a@b.c [x](y)")).toBe("mail a@b.c [x](y)");
+  });
+});
+
+describe("neutralizeMentions", () => {
+  const OTHER = "12345678-90ab-cdef-1234-567890abcdef";
+  const marker = () => new RegExp(MENTION_MARKER_SOURCE, "gi");
+
+  it("turns every marker into a plain name, pinned or not, and leaves other text alone", () => {
+    const pinned = buildMentionMarker("Riker", "agent", UUID, "host", "/work");
+    const text = `Ask @[Ann Lee](user:${OTHER}) or ${pinned}; mail a@b.c [x](y) @[not a marker](team:${UUID})`;
+    expect(pinned).toMatch(/\?cwd=/);
+    expect(neutralizeMentions(text)).toBe(`Ask @Ann Lee or @Riker; mail a@b.c [x](y) @[not a marker](team:${UUID})`);
+    expect(neutralizeMentions("")).toBe("");
+  });
+
+  it("matches the UUID in either case, as the parser does", () => {
+    expect(neutralizeMentions(`@[A](AGENT:${UUID.toUpperCase()})`)).toBe("@A");
+  });
+
+  it("leaves no marker behind when taking one out joins the text around it into another", () => {
+    const nested = `@[@[x](agent:${UUID})](agent:${OTHER})`;
+    expect(nested.replace(marker(), "@$1")).toMatch(marker());
+    expect(neutralizeMentions(nested)).toBe("@@x");
+    expect(neutralizeMentions(`@[@[@[x](user:${UUID})](agent:${OTHER})](agent:${UUID})`)).not.toMatch(marker());
   });
 });
 
