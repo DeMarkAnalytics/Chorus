@@ -387,7 +387,7 @@ describe("approval requests in the idea skill's confirmations", () => {
     const added =
       "; (4) then resolve the theme's elaboration with `chorus_pm_validate_elaboration`, if it is not resolved yet and no further child round is needed. " +
       "The answers to the child round are the confirmation for that resolve, so raise no approval request for it. " +
-      "This is the one exception to the approval request of Step 5, item 5.\n";
+      "This is an exception to the approval request of Step 5, item 5.\n";
     for (const tree of trees) {
       const text = slice(skill(tree, "idea"), { start: "#### Theme decompose (", end: "\n---\n" }, "Theme decompose section");
       expect(text, tree.name).toContain(added);
