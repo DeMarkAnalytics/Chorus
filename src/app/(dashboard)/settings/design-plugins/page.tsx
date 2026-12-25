@@ -64,7 +64,7 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
   const [mcpUrl, setMcpUrl] = useState(initial.mcpUrl);
   const [rest, setRest] = useState(initial.rest);
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<"config" | "toggle" | null>(null);
   const [actors, setActors] = useState<LinkedActor[]>([]);
 
   const loadActors = useCallback(() => {
@@ -74,12 +74,12 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
   useEffect(loadActors, [loadActors]);
 
   async function put(body: { enabled?: boolean; config?: Record<string, unknown> }) {
-    setSaving(true);
+    setSaving(body.config ? "config" : "toggle");
     setError("");
     try {
       const saved = await request<DesignPluginConfigDto>(`/api/design/config/${provider.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
       // The server normalises addresses when it stores them. An enable/disable save sends no config, so it leaves unsaved text alone.
-      // The fields are read-only while a save runs, so this replaces nothing typed after the click.
+      // The fields are read-only while a config save runs, so this replaces nothing typed after the click.
       if (body.config) {
         const stored = configFields(saved.config);
         setMcpUrl(stored.mcpUrl);
@@ -90,7 +90,7 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
     } catch (caught) {
       setError(errorText(caught));
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   }
 
@@ -122,7 +122,7 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
           <CardTitle>{provider.displayName}</CardTitle>
           <CardDescription>{provider.enabled ? t("enabledState") : t("disabledState")}</CardDescription>
         </div>
-        <Button variant={provider.enabled ? "outline" : "default"} size="sm" disabled={saving}
+        <Button variant={provider.enabled ? "outline" : "default"} size="sm" disabled={saving !== null}
           aria-label={`${provider.enabled ? t("disable") : t("enable")} ${provider.displayName}`}
           onClick={() => void put({ enabled: !provider.enabled })}>
           {provider.enabled ? t("disable") : t("enable")}
@@ -132,15 +132,15 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
         <form className="space-y-3" onSubmit={saveConfig}>
           <div className="space-y-1.5">
             <Label htmlFor={`mcp-url-${provider.id}`}>{t("mcpUrl")}</Label>
-            <Input id={`mcp-url-${provider.id}`} value={mcpUrl} readOnly={saving} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://" />
+            <Input id={`mcp-url-${provider.id}`} value={mcpUrl} readOnly={saving === "config"} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://" />
             <p className="text-xs text-muted-foreground">{t("mcpUrlHint")}</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`config-${provider.id}`}>{t("otherConfig")}</Label>
-            <Textarea id={`config-${provider.id}`} value={rest} readOnly={saving} onChange={(e) => setRest(e.target.value)} rows={4} className="font-mono text-xs" />
+            <Textarea id={`config-${provider.id}`} value={rest} readOnly={saving === "config"} onChange={(e) => setRest(e.target.value)} rows={4} className="font-mono text-xs" />
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" size="sm" disabled={saving}>{t("saveConfig")}</Button>
+          <Button type="submit" size="sm" disabled={saving !== null}>{t("saveConfig")}</Button>
         </form>
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t("linkedTokens")}</h3>

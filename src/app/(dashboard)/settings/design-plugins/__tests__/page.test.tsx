@@ -25,16 +25,20 @@ const none = { linked: false, scope: null, expiresAt: null, updatedAt: null };
 
 function ok(data: unknown) { return new Response(JSON.stringify({ success: true, data })); }
 function providers(over: Record<string, unknown> = {}, provider: Record<string, unknown> = {}) {
-  return { canConfigure: true, credentialStorage: true, providers: [{ id: "fake", displayName: "Fake design provider", enabled: true, config: { mcpUrl: MCP }, credential: none, connection: hint, ...provider }], ...over };
+  return { canConfigure: true, credentialStorage: true, providers: [{ id: "fake", displayName: "Fake design provider", enabled: true, config: { mcpUrl: MCP } as unknown, credential: none, connection: hint, ...provider }], ...over };
 }
 // `store` stands in for the provider's validateConfig: what the server stores for a config it is sent.
-function setup(data = providers(), store: (config: unknown) => unknown = (config) => config) {
+// `hold` keeps a PUT /api/design/config/[providerId] unanswered until it resolves.
+function setup(data = providers(), { store = (config: unknown) => config, hold }: { store?: (config: unknown) => unknown; hold?: Promise<void> } = {}) {
   authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (String(url).startsWith("/api/design/config/")) {
-      // PUT /api/design/config/[providerId] replies with the provider's settings as stored.
+      await hold;
+      // Like the real route, keep what was sent and reply with the provider's settings as stored.
       const [provider] = data.providers;
       const body = JSON.parse(String(init?.body));
-      return ok({ providerId: provider.id, enabled: body.enabled ?? provider.enabled, config: body.config ? await store(body.config) : provider.config, updatedAt: "2026-01-01T00:00:00.000Z" });
+      if (body.enabled !== undefined) provider.enabled = body.enabled;
+      if (body.config) provider.config = store(body.config);
+      return ok({ providerId: provider.id, enabled: provider.enabled, config: provider.config, updatedAt: "2026-01-01T00:00:00.000Z" });
     }
     if (init?.method) return ok(none);
     if (String(url).endsWith("actors=all")) return ok({ credentials: [{ ...none, linked: true, scope: "read", actorType: "agent", actorUuid: "a1", actorName: "Builder" }] });
@@ -152,11 +156,11 @@ describe("design plugins settings page", () => {
     // The save replies with what the real provider stores for the config the page sent.
     // A deployment can restrict baseUrl through this variable; a developer's shell may have it set.
     vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_BASE_URL", undefined);
-    const user = setup(providers({}, { id: "openpencil", config: { baseUrl: "https://old.example", workspaceId } }), (config) => {
+    const user = setup(providers({}, { id: "openpencil", config: { baseUrl: "https://old.example", workspaceId } }), { store: (config) => {
       const validation = createOpenPencilProvider().validateConfig(config);
       if (!validation.ok) throw new Error(validation.error);
       return validation.config;
-    });
+    } });
     mount();
     const mcpUrl = await screen.findByLabelText("MCP URL override (optional)");
     const other = screen.getByLabelText("Other settings (JSON)");
@@ -171,10 +175,9 @@ describe("design plugins settings page", () => {
     expect(JSON.parse(writes()[0][1].body).config).toEqual({ baseUrl: "https://pencil.example/cloud/", workspaceId, mcpUrl: "https://pencil.example/cloud/mcp/" });
   });
 
-  it("makes both fields read-only while a save runs, so the stored values replace nothing typed meanwhile", async () => {
+  it("makes both fields read-only while a config save runs, so the stored values replace nothing typed meanwhile", async () => {
     let reply!: () => void;
-    const held = new Promise<void>((resolve) => { reply = resolve; });
-    const user = setup(providers(), async (config) => { await held; return config; });
+    const user = setup(providers(), { hold: new Promise<void>((resolve) => { reply = resolve; }) });
     mount();
     const mcpUrl = await screen.findByLabelText("MCP URL override (optional)");
     const other = screen.getByLabelText("Other settings (JSON)");
@@ -203,21 +206,23 @@ describe("design plugins settings page", () => {
     expect(other).toHaveValue(TYPED_JSON);
   });
 
-  it("keeps unsaved text in the fields when the provider is turned off", async () => {
-    const user = setup();
+  it("keeps unsaved text in the fields when the provider is turned off, and takes more text while that request runs", async () => {
+    let reply!: () => void;
+    const user = setup(providers(), { hold: new Promise<void>((resolve) => { reply = resolve; }) });
     mount();
     const mcpUrl = await screen.findByLabelText("MCP URL override (optional)");
     const other = screen.getByLabelText("Other settings (JSON)");
     await user.type(mcpUrl, "/typed/");
     await user.click(other);
     await user.paste(TYPED_JSON);
-    // From here the server reports the provider as off, and the toggle's reply carries the stored config.
-    setup(providers({}, { enabled: false }));
     await user.click(screen.getByRole("button", { name: "Disable Fake design provider" }));
+    await user.type(mcpUrl, "more");
+    reply();
 
+    // The toggle's reply carries the stored config, and the provider list reloads with the provider off.
     expect(await screen.findByRole("button", { name: "Enable Fake design provider" })).toBeInTheDocument();
     expect(JSON.parse(writes()[0][1].body)).toEqual({ enabled: false });
-    expect(mcpUrl).toHaveValue(`${MCP}/typed/`);
+    expect(mcpUrl).toHaveValue(`${MCP}/typed/more`);
     expect(other).toHaveValue(TYPED_JSON);
   });
 
