@@ -168,6 +168,154 @@ function resetStretched(graph) {
   }
 }
 
+const SIDES = ["top", "right", "bottom", "left"];
+
+/** The layers that fill their whole box. */
+const BOXES = new Set(["FRAME", "RECTANGLE", "COMPONENT", "INSTANCE"]);
+
+/** The fill on top, when nothing shows through the layer. */
+const opaqueFill = (node) =>
+  node.opacity >= 1 && node.fills.findLast((fill) => fill.visible && fill.opacity >= 1 && (fill.type !== "SOLID" || fill.color.a >= 1));
+
+const sameColor = (a, b) =>
+  a.type === "SOLID" && b.type === "SOLID" && ["r", "g", "b"].every((part) => Math.abs(a.color[part] - b.color[part]) < 1 / 510);
+
+const borderOf = (frame) => frame.strokes.find((paint) => paint.visible);
+
+/** The width of a frame's inner border on each side, if it has one. A border outside the frame is under no layer of it. */
+function borderWidths(frame) {
+  const stroke = borderOf(frame);
+  if (!BOXES.has(frame.type) || !frame.visible || stroke?.align !== "INSIDE" || !(stroke.opacity > 0)) return null;
+  const { weight } = stroke;
+  if (!frame.independentStrokeWeights) return { top: weight, right: weight, bottom: weight, left: weight };
+  return { top: frame.borderTopWeight, right: frame.borderRightWeight, bottom: frame.borderBottomWeight, left: frame.borderLeftWeight };
+}
+
+const overlap = (a, b) => {
+  const left = Math.max(a.x, b.x);
+  const top = Math.max(a.y, b.y);
+  const width = Math.min(a.x + a.width, b.x + b.width) - left;
+  const height = Math.min(a.y + a.height, b.y + b.height) - top;
+  return width > 0 && height > 0 ? { x: left, y: top, width, height } : null;
+};
+
+/** The part still seen of every opaque box under `node`, placed from the corner of the frame that asks. */
+function* opaqueBoxes(graph, node, origin, clip) {
+  for (const child of graph.getChildren(node.id)) {
+    if (!child.visible || child.rotation) continue;
+    const box = { x: origin.x + child.x, y: origin.y + child.y, width: child.width, height: child.height };
+    const seen = clip ? overlap(box, clip) : box;
+    if (!seen) continue;
+    const fill = BOXES.has(child.type) && opaqueFill(child);
+    if (fill) yield { ...seen, fill };
+    yield* opaqueBoxes(graph, child, box, child.clipsContent ? seen : clip);
+  }
+}
+
+/**
+ * How much of each side of a frame's inner border lies under the frame's own opaque layers, from 0 to 1,
+ * or nothing when none of it does. OpenPencil draws a frame's border first and its layers on top of it,
+ * while the app draws a border around its content. A side is measured between its corners, which belong
+ * to the sides next to it. Two things hide nothing and do not count: a layer in the border's own color,
+ * and a piece no longer than the border is wide, where a divider ends on it.
+ */
+export function coveredBorder(graph, frame) {
+  const widths = borderWidths(frame);
+  if (!widths) return null;
+  const whole = { x: 0, y: 0, width: frame.width, height: frame.height };
+  const boxes = [...opaqueBoxes(graph, frame, whole, frame.clipsContent ? whole : null)].filter(
+    (box) => !sameColor(box.fill, borderOf(frame)),
+  );
+  const covered = {};
+  for (const side of SIDES) {
+    const across = side === "top" || side === "bottom";
+    const [along, length, thickness] = across ? ["x", "width", "height"] : ["y", "height", "width"];
+    const [from, to] = across ? [widths.left, frame.width - widths.right] : [widths.top, frame.height - widths.bottom];
+    const strip = { ...whole, [thickness]: widths[side] };
+    if (side === "bottom") strip.y = frame.height - widths.bottom;
+    if (side === "right") strip.x = frame.width - widths.right;
+    const pieces = boxes
+      .map((box) => overlap(box, strip))
+      .filter((piece) => piece && piece[thickness] >= widths[side] / 2)
+      .map((piece) => [Math.max(piece[along], from), Math.min(piece[along] + piece[length], to)])
+      .sort((a, b) => a[0] - b[0]);
+    const runs = [];
+    for (const [start, end] of pieces) {
+      const last = runs.at(-1);
+      if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+      else runs.push([start, end]);
+    }
+    const hidden = runs.map(([start, end]) => end - start).filter((run) => run > widths[side]);
+    covered[side] = widths[side] > 0 && to > from ? hidden.reduce((sum, run) => sum + run, 0) / (to - from) : 0;
+  }
+  return SIDES.some((side) => covered[side] > 0) ? covered : null;
+}
+
+const coveredBorders = (graph) =>
+  [...graph.nodes.values()].flatMap((frame) => {
+    const sides = coveredBorder(graph, frame);
+    return sides ? [{ frame, sides }] : [];
+  });
+
+const isShared = (graph, node) => {
+  for (let at = node; at; at = graph.getNode(at.parentId))
+    if (at.type === "COMPONENT" || at.type === "COMPONENT_SET" || at.type === "INSTANCE") return true;
+  return false;
+};
+
+const BORDER_FIELDS = [
+  "strokeAlign", "strokeWeight", "strokeCap", "strokeJoin", "strokeMiterLimit", "dashPattern", "independentStrokeWeights",
+  "borderTopWeight", "borderRightWeight", "borderBottomWeight", "borderLeftWeight", "cornerRadius", "independentCorners",
+  "topLeftRadius", "topRightRadius", "bottomRightRadius", "bottomLeftRadius", "cornerSmoothing",
+];
+
+export const BORDER_LAYER = "Border";
+
+/**
+ * Moves a frame's border to a layer of its own on top of the others, so it is drawn once. The layer keeps
+ * the frame's size when the frame is resized, and the frame's layers go back to where the design puts them.
+ */
+function drawBorderOnTop(graph, frame) {
+  const flows = frame.layoutMode === "HORIZONTAL" || frame.layoutMode === "VERTICAL";
+  const ofBorder = ([field]) => field.startsWith("strokes/");
+  const bound = Object.entries(frame.boundVariables);
+  graph.createNode("RECTANGLE", frame.id, {
+    ...Object.fromEntries(BORDER_FIELDS.map((field) => [field, structuredClone(frame[field])])),
+    name: BORDER_LAYER,
+    x: 0,
+    y: 0,
+    width: frame.width,
+    height: frame.height,
+    fills: [],
+    strokes: structuredClone(frame.strokes),
+    boundVariables: Object.fromEntries(bound.filter(ofBorder)),
+    horizontalConstraint: "STRETCH",
+    verticalConstraint: "STRETCH",
+    ...(flows ? { layoutPositioning: "ABSOLUTE" } : {}),
+  });
+  const kept = Object.fromEntries(bound.filter((entry) => !ofBorder(entry)));
+  graph.updateNode(frame.id, { strokes: [], boundVariables: kept, strokesIncludedInLayout: false });
+}
+
+/**
+ * Shows the borders that the frame's own layers cover. A frame with auto layout counts its border in its
+ * padding, as a CSS border takes room, so its layers start inside the border. Where a whole side is still
+ * covered after that, in a frame without auto layout or one whose layers keep their size, the border moves
+ * to a layer on top. A side covered in part stays as it is.
+ */
+function showBorders(graph) {
+  const before = coveredBorders(graph);
+  const shared = before.find(({ frame }) => isShared(graph, frame));
+  if (shared)
+    throw new Error(`The border of ${shared.frame.id} (${shared.frame.name}) is covered in a component or an instance, where its repair would miss the copies`);
+  for (const { frame } of before)
+    if (frame.layoutMode === "HORIZONTAL" || frame.layoutMode === "VERTICAL") graph.updateNode(frame.id, { strokesIncludedInLayout: true });
+  layOut(graph);
+  const still = coveredBorders(graph).filter(({ sides }) => SIDES.some((side) => sides[side] >= 1));
+  for (const { frame } of still) drawBorderOnTop(graph, frame);
+  if (still.length > 0) layOut(graph);
+}
+
 /** On Windows the way to another drive is an absolute path, not one with "..". */
 const isInside = (folder, file) => {
   const path = relative(folder, file);
@@ -198,6 +346,7 @@ export async function readPen(doc, assetRoot) {
   const characters = [...symbols].filter((character) => !draws(SYMBOL_FONT, "Regular", character));
   resetStretched(graph);
   layOut(graph);
+  showBorders(graph);
   // The .pen reader leaves the index empty, and without it components look unused.
   graph.reindexInstances();
   recordStrokeWidths(graph);

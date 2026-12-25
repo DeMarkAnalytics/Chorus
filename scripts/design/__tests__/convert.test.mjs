@@ -227,6 +227,102 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     expect(graph.getNode(frameId).height).toBe(height.body);
   });
 
+  /** A document with these frames as the layers of one screen that has no layout of its own. */
+  const convertBoxes = async (boxes, name) => {
+    const board = { type: "frame", id: "board", name: "Board", x: 900, y: 200, width: 600, height: 300, layout: "none", fill: "#FAF8F4", children: boxes };
+    const change = (doc, { frames }) => {
+      doc.children.push(board);
+      frames.board = { name: "Board", area: "screens", action: "move" };
+    };
+    const { mapping } = await convertChanged(change, { name });
+    const { readFig } = await import("../lib/openpencil.mjs");
+    const graph = await readFig(join(root, name, "screens.fig"));
+    const layers = Object.fromEntries(graph.flattenTree(mapping.frames.board.frameId).map(({ node }) => [node.name, node]));
+    return { graph, layers };
+  };
+  const border = { stroke: "#E5E0D8", strokeWidth: 1, strokeAlignment: "inner" };
+  const box = (name, rest) => ({ type: "frame", id: name, name, fill: "#FFFFFF", ...rest });
+  const place = ({ x, y, width, height }) => ({ x, y, width, height });
+
+  it("counts a border in the frame's padding where the frame's own layers covered it, and only there", async () => {
+    const { coveredBorder } = await import("../lib/openpencil.mjs");
+    const fills = (name) => box(name, { width: "fill_container", height: "fill_container" });
+    const small = (name) => box(name, { width: 40, height: 20, fill: "#C67A52" });
+    const rule = { type: "rectangle", id: "rule", name: "rule", width: "fill_container", height: 1, fill: "#000000" };
+    const { graph, layers } = await convertBoxes(
+      [
+        box("card", { ...border, x: 0, y: 0, width: 100, height: 60, layout: "vertical", cornerRadius: 8, clip: true, children: [fills("inCard")] }),
+        box("hug", { ...border, x: 120, y: 0, children: [small("inHug")] }),
+        box("roomy", { ...border, x: 240, y: 0, padding: 8, children: [small("inRoomy")] }),
+        box("topOnly", { ...border, strokeWidth: { top: 1 }, x: 360, y: 0, width: 100, height: 60, layout: "vertical", padding: [12, 0, 0, 0], children: [fills("inTopOnly")] }),
+        box("outside", { ...border, strokeAlignment: "outer", x: 480, y: 0, width: 100, height: 60, layout: "vertical", children: [fills("inOutside")] }),
+        box("ruled", { ...border, x: 0, y: 100, width: 100, height: 60, layout: "vertical", padding: [20, 0], children: [rule] }),
+      ],
+      "borders",
+    );
+    expect(layers.card.strokesIncludedInLayout).toBe(true);
+    expect(place(layers.card)).toEqual({ x: 0, y: 0, width: 100, height: 60 });
+    expect(place(layers.inCard)).toEqual({ x: 1, y: 1, width: 98, height: 58 });
+    // A frame that fits its content grows by the border.
+    expect(layers.hug.strokesIncludedInLayout).toBe(true);
+    expect(place(layers.hug)).toEqual({ x: 120, y: 0, width: 42, height: 22 });
+    expect(place(layers.inHug)).toEqual({ x: 1, y: 1, width: 40, height: 20 });
+    // Nothing reached these borders: padding keeps the layer off it, there is none on the covered
+    // sides, it lies outside the frame, or only a divider ends on it.
+    for (const name of ["roomy", "topOnly", "outside", "ruled"]) expect(layers[name].strokesIncludedInLayout, name).toBe(false);
+    expect(place(layers.inRoomy)).toEqual({ x: 8, y: 8, width: 40, height: 20 });
+    expect(place(layers.inTopOnly)).toEqual({ x: 0, y: 12, width: 100, height: 48 });
+    expect(place(layers.rule)).toEqual({ x: 0, y: 20, width: 100, height: 1 });
+    for (const frame of Object.values(layers)) expect(coveredBorder(graph, frame), frame.name).toBeNull();
+    expect(Object.keys(layers)).not.toContain("Border");
+  });
+
+  it("moves a border to a layer on top where a whole side stays covered, and leaves a side covered in part", async () => {
+    const { coveredBorder } = await import("../lib/openpencil.mjs");
+    const sheet = (name, rest) => ({ ...box(name, { x: 0, y: 0, width: 100, height: 60 }), ...rest });
+    const sameColorRule = { type: "rectangle", id: "sameColorRule", name: "sameColorRule", x: 0, y: 59, width: 100, height: 1, fill: border.stroke };
+    const { graph, layers } = await convertBoxes(
+      [
+        box("table", { ...border, stroke: "$primary", x: 0, y: 0, width: 100, height: 60, layout: "none", cornerRadius: 6, clip: true, children: [sheet("rows")] }),
+        box("stack", { ...border, x: 120, y: 0, width: 100, height: 60, layout: "vertical", children: [sheet("fixed", { x: undefined, y: undefined })] }),
+        box("partly", { ...border, x: 240, y: 0, width: 100, height: 60, layout: "none", children: [sheet("badge", { x: 80, width: 20, height: 30 })] }),
+        box("lined", { ...border, x: 360, y: 0, width: 100, height: 60, layout: "none", children: [sameColorRule] }),
+      ],
+      "border-layers",
+    );
+    const onTop = (frame) => graph.getChildren(frame.id).at(-1);
+    for (const frame of [layers.table, layers.stack]) {
+      expect(onTop(frame), frame.name).toMatchObject({ type: "RECTANGLE", name: "Border", x: 0, y: 0, width: 100, height: 60, fills: [] });
+      expect(onTop(frame).strokes).toMatchObject([{ weight: 1, align: "INSIDE", visible: true }]);
+      expect(onTop(frame)).toMatchObject({ horizontalConstraint: "STRETCH", verticalConstraint: "STRETCH" });
+      // Drawn once: the frame's own border is gone, and its layers are where the design puts them.
+      expect(frame).toMatchObject({ strokes: [], strokesIncludedInLayout: false });
+      expect(place(graph.getChildren(frame.id)[0])).toEqual({ x: 0, y: 0, width: 100, height: 60 });
+    }
+    expect(onTop(layers.table)).toMatchObject({ cornerRadius: 6, layoutPositioning: "AUTO" });
+    // The border keeps following the variable, so it changes with Light and Dark.
+    expect(Object.keys(onTop(layers.table).boundVariables)).toEqual(["strokes/0/color"]);
+    expect(Object.keys(layers.table.boundVariables)).not.toContain("strokes/0/color");
+    // In a frame with auto layout the layer must not take a place in the flow.
+    expect(onTop(layers.stack).layoutPositioning).toBe("ABSOLUTE");
+
+    expect(onTop(layers.partly).name).toBe("badge");
+    expect(layers.partly.strokes).toHaveLength(1);
+    // Measured between the corners: 19 of 98 px along the top, 29 of 58 px down the right side.
+    expect(coveredBorder(graph, layers.partly)).toEqual({ top: 19 / 98, right: 0.5, bottom: 0, left: 0 });
+    // A layer in the border's own color hides nothing.
+    expect(onTop(layers.lined).name).toBe("sameColorRule");
+    expect(coveredBorder(graph, layers.lined)).toBeNull();
+  });
+
+  it("fails when a covered border is in a component, where the repair would miss the copies", async () => {
+    const change = (doc) => {
+      doc.children[0].strokeAlignment = "inner";
+      doc.children[0].children.push({ type: "rectangle", id: "cover", width: 80, height: 24, fill: "#FF0000" });
+    };
+    await expect(convertChanged(change)).rejects.toThrow(/border of kitChip \(Chip\) is covered in a component or an instance/);
+  });
+
   it("fails when a frame is missing from the map", async () => {
     await expect(convertChanged((_, m) => delete m.frames.scrDark)).rejects.toThrow(/scrDark .*missing from the frame map/);
   });
