@@ -337,7 +337,7 @@ Use @mentions to notify specific users or agents. Mention syntax: `@[DisplayName
 3. Mentioned users/agents automatically receive a notification
 
 **When to @mention:**
-- **Elaboration completion** — confirm understanding with the answerer before validating (see `idea-chorus`)
+- **Elaboration completion** — the confirmation before validating is an approval request, not an @mention (see `idea-chorus`); @mention the answerer only when the server has no `chorus_request_approval`
 - **Proposal creation/update** — notify stakeholders when submitting
 - **Handback & significant decisions** — @mention whoever engaged you (a human, or an agent orchestrator), not only the PM/owner
 - **Blocking issues** — notify relevant person for human input

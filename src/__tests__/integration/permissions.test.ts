@@ -318,6 +318,12 @@ const PM_AGENT_ADDED_IN_0_14_0 = [
   "chorus_remove_reference",
 ];
 
+// Hand-off of an in-progress task: proposal:write-gated like chorus_pm_assign_task, so pm_agent and
+// admin_agent see it and developer_agent does not.
+const PM_AGENT_ADDED_WITH_HANDOFF = [
+  "chorus_pm_handoff_task",
+];
+
 // ===== Shared beforeEach =====
 
 beforeEach(() => {
@@ -496,6 +502,9 @@ describe("Scenario 2: preset parity with 0.6.x baseline (AC2)", () => {
       // 0.16.3 (add-assign-idea-mcp-tool): chorus_pm_assign_idea is idea:admin-
       // gated. admin_agent carries idea:admin; pm_agent (idea:write only) does not.
       "chorus_pm_assign_idea",
+      ...PM_AGENT_ADDED_WITH_HANDOFF,
+      // Release of an in-progress task is task:admin-gated; pm_agent (task:write only) does not see it.
+      "chorus_admin_release_task",
     ]);
     expect(tools).toEqual(expected);
   });
@@ -519,7 +528,7 @@ describe("Scenario 2: preset parity with 0.6.x baseline (AC2)", () => {
     const tools = enumerateGatedMcpTools(auth);
     const baseline = new Set(OLD_PM_TOOLS);
     const diff = Array.from(tools).filter((t) => !baseline.has(t)).sort();
-    expect(diff).toEqual([...PM_AGENT_ADDED_IN_0_7_0, ...PM_AGENT_ADDED_IN_0_9_0, ...PM_AGENT_ADDED_IN_0_10_0, ...PM_AGENT_ADDED_IN_0_14_0].sort());
+    expect(diff).toEqual([...PM_AGENT_ADDED_IN_0_7_0, ...PM_AGENT_ADDED_IN_0_9_0, ...PM_AGENT_ADDED_IN_0_10_0, ...PM_AGENT_ADDED_IN_0_14_0, ...PM_AGENT_ADDED_WITH_HANDOFF].sort());
   });
 
   it("pm_agent preset does not leak any *:admin-gated tool", () => {
@@ -530,6 +539,7 @@ describe("Scenario 2: preset parity with 0.6.x baseline (AC2)", () => {
       "chorus_admin_close_proposal",
       "chorus_admin_verify_task",
       "chorus_admin_reopen_task",
+      "chorus_admin_release_task",
       "chorus_admin_close_task",
       "chorus_mark_acceptance_criteria",
       "chorus_admin_delete_task",

@@ -19,7 +19,7 @@ import * as notificationService from "@/services/notification.service";
 import { isLegacySlackMention } from "@/services/external-comms/legacy-mention";
 // Pure mention-markup codec, shared with the client editor so producer and
 // parser of the on-disk markup cannot drift (cwd-addressable instances, T3).
-import { decodePinSuffix } from "@/lib/mention-format";
+import { decodePinSuffix, MENTION_MARKER_SOURCE } from "@/lib/mention-format";
 
 // Re-exported for callers that build pinned markers (kept here so existing
 // imports of these symbols from the service keep resolving).
@@ -60,7 +60,7 @@ const MAX_MENTIONS_PER_CONTENT = 10;
 // ADDITIVE / backward-compatible: every existing parser/renderer that matched
 // the old shape still matches the base; the new optional group only captures the
 // pin when present. Group 4 is the raw pin query string (or undefined).
-const MENTION_REGEX = /@\[([^\]]+)\]\((user|agent):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\?([^)]*))?\)/gi;
+const MENTION_REGEX = new RegExp(MENTION_MARKER_SOURCE, "gi");
 
 // ===== Type Definitions =====
 

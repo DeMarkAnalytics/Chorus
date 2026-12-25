@@ -470,7 +470,7 @@ type RawTask = {
 };
 
 // Format a single Task into API response format
-async function formatTaskResponse(
+export async function formatTaskResponse(
   task: RawTask,
   commentCount: number = 0,
   viewer: AuthContext | null = null,
@@ -994,6 +994,27 @@ async function preserveIdeaExecution(
   })) });
 }
 
+/**
+ * Keeps the fact that a task was executed when its status changes to `to`, for the task and for its Idea.
+ * Without it an Idea whose only started task leaves an executed status would look unstarted.
+ * Call inside the transaction that changes the status, holding the project lock. `task` is the row before the change.
+ */
+export async function recordTaskExecution(
+  tx: ResearchDb,
+  task: Parameters<typeof preserveIdeaExecution>[1] & { status: string },
+  to: string,
+  actorContext?: { actorType: string; actorUuid: string },
+) {
+  if (!EXECUTED_TASK_STATUSES.includes(to) && !EXECUTED_TASK_STATUSES.includes(task.status)) return;
+  await tx.activity.create({ data: {
+    companyUuid: task.companyUuid, projectUuid: task.projectUuid,
+    targetType: "task", targetUuid: task.uuid, action: "execution_started",
+    actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
+    value: { from: task.status, to },
+  } });
+  await preserveIdeaExecution(tx, task, actorContext);
+}
+
 // `readStatus` is the status the caller saw: a new status or new criteria are refused when the task has left it.
 // `edit` is saved with the fields and the status, or not at all.
 export async function updateTask(
@@ -1144,17 +1165,12 @@ async function applyTaskUpdate(
         }
       }
       // Route activity writes happen later: persist history atomically with execution.
-      if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
-        await tx.activity.create({ data: {
-          companyUuid: anchor.companyUuid, projectUuid: anchor.projectUuid,
-          targetType: "task", targetUuid: uuid, action: "execution_started",
-          actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
-          value: { from: current.status, to: data.status },
-        } });
+      if (current) {
         // Attribute to the post-update Idea link when this same call changes it.
-        await preserveIdeaExecution(
+        await recordTaskExecution(
           tx,
           data.ideaUuid !== undefined ? { ...current, ideaUuid: data.ideaUuid } : current,
+          data.status,
           actorContext,
         );
       }

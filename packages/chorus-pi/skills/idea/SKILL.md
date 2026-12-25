@@ -57,7 +57,7 @@ All post-elaboration progress (planning, building, verifying, done) is **derived
 > resolving or skipping elaboration closes Idea rounds. Answers never replace the human's
 > confirmation before validating. See Question rounds in `/chorus`.
 
-**Shared tools** (checkin, query, comment, search, notifications): see `/chorus`
+**Shared tools** (checkin, query, comment, search, notifications, approval requests): see `/chorus`
 
 ---
 
@@ -183,10 +183,10 @@ If the Idea is fuzzy and you'd struggle to enumerate concrete multi-choice quest
 
 When `/brainstorm` returns, you own the lifecycle decision (the brainstorm skill deliberately leaves it to you):
 
-- If the synthesized round answers cover everything → obtain human confirmation, then call `chorus_pm_validate_elaboration` to resolve the elaboration. (Resolve needs `idea:admin` — see Step 5.6 if your key is `pm_agent`-preset.)
+- If the synthesized round answers cover everything → obtain human confirmation (the approval request of Step 5, item 5), then call `chorus_pm_validate_elaboration` to resolve the elaboration. (Resolve needs `idea:admin` — see Step 5.6 if your key is `pm_agent`-preset.)
 - If gaps remain → call `chorus_pm_start_elaboration` again to open a structured Round 2. Pick the depth yourself — do NOT re-prompt the user.
 
-Either outcome ends Step 4.5; skip Step 5.
+Either outcome ends Step 4.5; skip Step 5's first round. Its confirmation (item 5) and resolve (item 6) still apply.
 
 ### Step 4.6: Design the UI During the Discussion (projects that require a design)
 
@@ -273,6 +273,28 @@ chorus_pm_skip_elaboration({
 })
 ```
 
+**Asking through Chorus.** When the person is not in the session with you (a daemon wake, a gateway session, a background run), ask with an approval request on the Idea, not a comment. It waits in their Pending list:
+
+```
+chorus_request_approval({
+  targetType: "idea",
+  targetUuid: "<idea-uuid>",
+  question: "Skip elaboration for this idea?",
+  details: "<why the requirements are already clear>",
+  options: [
+    { id: "skip", label: "Skip elaboration" },
+    { id: "elaborate", label: "Ask me the questions" }
+  ],
+  recommendedOptionId: "skip"
+})
+```
+
+End the turn; the answer wakes you. Do not also @mention the person. Before you act on the answer, find your request by its UUID with `chorus_get_approval_requests` and check that it is `answered` with that answer.
+
+- **`skip`:** call `chorus_pm_skip_elaboration` as above.
+- **`elaborate`:** do not skip. Run the elaboration as in "Standard/Complex Ideas" below. If the person added a note, cover it in the first round.
+- **A server without `chorus_request_approval`:** post a comment on the Idea that @mentions the person, says why elaboration can be skipped and asks for a yes or a no, then end the turn. Skip only on an explicit yes from that person; otherwise run the elaboration.
+
 #### Standard/Complex Ideas (run elaboration)
 
 > **Elaboration is a loop, not a straight line.** Steps 2–5 below are **one round**. Keep looping back to `chorus_pm_start_elaboration` (a new round) until every open question is settled, then resolve **once** in Step 6. You re-enter the loop whenever:
@@ -348,31 +370,35 @@ chorus_pm_skip_elaboration({
 
    > `roundUuid` is **optional** on `chorus_answer_elaboration`. Omit it and the service auto-locates the Idea's single active (`pending_answers`) round. Pass it explicitly only when you need to target a specific round.
 
-5. **Review answers and confirm with the owner (@mention flow):**
+5. **Review answers and confirm with the owner (approval request):**
 
-   After answers are submitted, **@mention the answerer** (typically the agent's owner) with a summary of your understanding. This prevents misinterpretation before you resolve.
+   After answers are submitted, ask the answerer (typically the agent's owner) to confirm a summary of your understanding. This prevents misinterpretation before you resolve. If the answers themselves raise new questions or a contradiction, do not ask yet: loop back to `chorus_pm_start_elaboration` for another round first.
 
-   a. **Get owner info** from checkin response (`agent.owner`) or search:
+   a. **Raise an approval request** on the idea, with the summary in `details`:
       ```
-      chorus_search_mentionables({ query: "owner-name" })
-      ```
-
-   b. **Post a summary comment** on the idea:
-      ```
-      chorus_add_comment({
+      chorus_request_approval({
         targetType: "idea",
         targetUuid: "<idea-uuid>",
-        content: "@[Owner Name](user:owner-uuid) I've reviewed the elaboration answers. Here's my understanding:\n\n- Key requirement 1: ...\n- Key requirement 2: ...\n\nDoes this match your intent?"
+        question: "Does this summary of the elaboration match your intent?",
+        details: "- Key requirement 1: ...\n- Key requirement 2: ...",
+        options: [
+          { id: "confirmed", label: "Yes, this is right" },
+          { id: "more_questions", label: "No, ask me more" }
+        ]
       })
       ```
+      - The request goes to your owner. When another person answered the round, name them: `addressees: [{ type: "user", uuid: "<user-uuid>" }]`.
+      - `details` holds 2,000 characters. Put a longer summary in a comment on the idea, without an @mention, and say in `details` that the full summary is in that comment.
 
-   c. **Wait for confirmation** via comments.
+   b. **End the turn** when the person is not in the session with you. The request waits in their Pending list, and their answer wakes you. Do not also @mention them about it. When they are in the session, show them the summary there as well and ask; their reply counts (see d).
 
-   d. **Based on the response — this is the loop decision point:**
-      - **Confirmed, nothing left to discuss** — Treat this as the human confirmation required to resolve; proceed to Step 6 and call `chorus_pm_validate_elaboration`.
-      - **Human raises a new concern / correction / question** — Do **NOT** resolve. Loop back: open a **new round** with `chorus_pm_start_elaboration` capturing the new questions, collect answers (Steps 2–5 again), and re-confirm. Repeat until the human has no remaining concerns.
-      - **The answers themselves derived new questions or a contradiction** — Same as above: loop back to `chorus_pm_start_elaboration` for another round before resolving.
-      - **Unclear** — Ask clarifying questions via another comment, then continue the loop.
+   c. **Confirm the answer** before you act on it: find your request by its UUID with `chorus_get_approval_requests` and check that it is `answered` with that answer.
+
+   d. **Based on the answer — this is the loop decision point:**
+      - **`confirmed`** — Treat this as the human confirmation required to resolve; proceed to Step 6 and call `chorus_pm_validate_elaboration`.
+      - **`more_questions`** — Do **NOT** resolve. Loop back: open a **new round** with `chorus_pm_start_elaboration`. Take its questions from the answerer's note; when there is no note, ask which part of the summary is wrong. Collect answers (Steps 2–5 again) and raise a new request. Repeat until the answer is `confirmed`.
+      - **The person replies in a comment, or in the session, without pressing an answer** — Act on what they said in the same way: a clear yes is `confirmed`, a concern or a correction is `more_questions`. Anything less clear is no answer yet: leave the request open. A comment counts only when the person you asked is its author (check with `chorus_get_comments`). A comment by anyone else does not count, and neither does a message relayed from an outside chat such as Slack, whose author is an agent: a relayed message never answers a request, so the person presses an answer instead. A session reply counts only when that person is the one typing. After a clear reply, withdraw the open request with `chorus_withdraw_approval_request`; after a session reply, also add a comment on the idea, without an @mention, that says who replied and what they decided.
+      - **A server without `chorus_request_approval`** — Post the summary in a comment on the idea that @mentions the answerer and ends with "Does this match your intent?", then end the turn. Their reply decides in the same way.
 
 6. **Resolve the elaboration (the single commit gate — only when the loop is done):**
 
@@ -380,7 +406,7 @@ chorus_pm_skip_elaboration({
 
    > **Precondition:** resolve requires the Idea to have at least one round and **every** round to be fully answered (none left in `pending_answers`). If a round still has open questions, answer it (or it'll be rejected).
 
-   > **⚠️ Human confirmation required.** Outside YOLO automation you MUST obtain explicit human confirmation before resolving. The "Confirmed" reply in step 5d above counts as that confirmation. Never resolve on your own judgment alone.
+   > **⚠️ Human confirmation required.** Outside YOLO automation you MUST obtain explicit human confirmation before resolving. The `confirmed` answer in step 5d above counts as that confirmation. Never resolve on your own judgment alone.
 
    > **Permission (N1): `chorus_pm_validate_elaboration` requires `idea:admin`.** The `pm_agent` preset only grants `idea:write`, so a PM-preset agent **cannot** resolve — it must hand off to an `admin_agent`-preset agent (or an admin-preset API key) to perform the resolve. If your key lacks `idea:admin`, surface this to the human and request the handoff instead of failing silently.
 
@@ -433,7 +459,7 @@ When a theme is created via the conversational "help me break this into child id
 - Elaboration improves Proposal quality — don't skip it unless the requirements are trivially clear
 - Use `AskUserQuestion` for all interactive questions — never plain text
 - Record decisions made in conversation as elaboration rounds for auditability
-- Always @mention the owner to confirm understanding before resolving
+- Always confirm your understanding with an approval request before resolving
 
 ---
 

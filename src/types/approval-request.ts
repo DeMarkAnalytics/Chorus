@@ -87,7 +87,7 @@ export type ApprovalRequestErrorCode =
   | "ALREADY_CLOSED"
   | "TARGET_CLOSED"
   | "TOO_MANY_OPEN"
-  /** The item moved to another project during the call; trying again is safe. */
+  /** The item moved to another project, or the request changed hands, during the call; trying again is safe. */
   | "CONFLICT";
 
 /** Failure codes of `answerApprovalRequestAction`; clients translate them. */
