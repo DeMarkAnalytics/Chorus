@@ -327108,16 +327108,6 @@
           ]
         }
       ]
-    },
-    {
-      "type": "note",
-      "id": "pwaitnote01",
-      "x": 2500,
-      "y": 75252,
-      "name": "NOTE Pixel View waiting agents sit and wander (task 535f8b70)",
-      "width": 2680,
-      "height": 0,
-      "content": "Pixel View — waiting agents sit and wander (task 535f8b70; src/lib/iso/waiting.ts, src/components/iso/scene-canvas.tsx, src/lib/iso/places.ts). The scene pictures in the pvfs* and ppa* frames are new captures of this behaviour with the same 20 agents; the window, the header and the details are unchanged.\n• Sitting: a waiting agent sits on a stool or a pouf, or in a library armchair or beanbag that no researcher has, with a seated waiting clip (upright, hands in the lap, no book). In the desktop picture Juno sits on a pouf, Vega on a stool and Nova in a library armchair.\n• Wandering: after 20 to 60 s it gets up, walks to 1 to 3 open spots in the waiting area, the corridors or the library, stands 3 to 8 s at each (Kepler in the desktop picture), then sits on a free seat near where it is. At most three are out of their seats at once, and in every 2 minutes there are at least 10 s in which nobody wanders.\n• A researcher always gets its library seat: a waiting agent in it gets up at once.\n• Nothing new starts while the view is collapsed, the tab is hidden or the characters are drawn under 20 px tall, as in the phone portrait frames. With reduced motion each waiting agent sits on its own stool.\n• A smaller roster shrinks the room only after every agent has walked out of the part that goes away."
     }
   ],
   "themes": {
