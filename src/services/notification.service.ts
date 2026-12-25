@@ -133,24 +133,30 @@ export interface NotificationResponse {
   stillPending?: boolean;
 }
 
-export interface NotificationPreferenceFields {
-  taskAssigned?: boolean;
-  taskStatusChanged?: boolean;
-  taskVerified?: boolean;
-  taskReopened?: boolean;
-  proposalSubmitted?: boolean;
-  proposalApproved?: boolean;
-  proposalRejected?: boolean;
-  ideaClaimed?: boolean;
-  commentAdded?: boolean;
-  elaborationRequested?: boolean;
-  elaborationAnswered?: boolean;
-  questionsRequested?: boolean;
-  questionsAnswered?: boolean;
-  approvalRequested?: boolean;
-  mentioned?: boolean;
-  pendingDigest?: boolean;
-}
+// The settings an owner can switch on and off. Every other column of a preferences row is
+// set by the server.
+export const NOTIFICATION_PREFERENCE_KEYS = [
+  "taskAssigned",
+  "taskStatusChanged",
+  "taskVerified",
+  "taskReopened",
+  "proposalSubmitted",
+  "proposalApproved",
+  "proposalRejected",
+  "ideaClaimed",
+  "commentAdded",
+  "elaborationRequested",
+  "elaborationAnswered",
+  "questionsRequested",
+  "questionsAnswered",
+  "approvalRequested",
+  "mentioned",
+  "pendingDigest",
+] as const;
+
+export type NotificationPreferenceKey = (typeof NOTIFICATION_PREFERENCE_KEYS)[number];
+
+export type NotificationPreferenceFields = Partial<Record<NotificationPreferenceKey, boolean>>;
 
 export interface NotificationPreferenceResponse {
   uuid: string;
@@ -1130,7 +1136,8 @@ export async function getPreferences(
 }
 
 /**
- * Update (upsert) notification preferences for an owner
+ * Update (upsert) notification preferences for an owner. Only the known on/off settings
+ * are written; anything else in `prefs` is ignored.
  */
 export async function updatePreferences(
   companyUuid: string,
@@ -1138,15 +1145,21 @@ export async function updatePreferences(
   ownerUuid: string,
   prefs: NotificationPreferenceFields
 ): Promise<NotificationPreferenceResponse> {
+  const settings: NotificationPreferenceFields = {};
+  for (const key of NOTIFICATION_PREFERENCE_KEYS) {
+    const value: unknown = prefs[key];
+    if (typeof value === "boolean") settings[key] = value;
+  }
+
   const pref = await prisma.notificationPreference.upsert({
     where: { ownerType_ownerUuid: { ownerType, ownerUuid } },
     create: {
+      ...settings,
       companyUuid,
       ownerType,
       ownerUuid,
-      ...prefs,
     },
-    update: prefs,
+    update: settings,
   });
 
   return {

@@ -224,7 +224,7 @@ Get notification preferences for the authenticated user/agent. Returns default (
 
 ### PUT /api/notifications/preferences
 
-Update notification preferences. Only include the fields you want to change.
+Update notification preferences. Only include the fields you want to change. Each preference must be `true` or `false`; any other value is answered with `400`, and nothing is saved. Fields that are not preferences are ignored.
 
 **Request Body:**
 
