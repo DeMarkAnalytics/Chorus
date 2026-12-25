@@ -115,13 +115,14 @@ interface TaskDraftNodeData {
   [key: string]: unknown;
 }
 
-function TaskDraftNode({ data }: NodeProps<Node<TaskDraftNodeData>>) {
+// `isConnectable` carries the graph's `nodesConnectable` to the handles; a handle without it always takes a connection.
+function TaskDraftNode({ data, isConnectable }: NodeProps<Node<TaskDraftNodeData>>) {
   const t = useTranslations();
   const prio = priorityColors[data.priority || "medium"] || priorityColors.medium;
 
   return (
     <div className="rounded-lg border-2 border-[#E5E2DC] dark:border-[#2a2a2e] bg-card px-4 py-3 shadow-sm min-w-[200px] max-w-[260px] cursor-pointer hover:border-primary transition-colors">
-      <Handle type="target" position={Position.Top} className="!bg-primary !w-2 !h-2" />
+      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-primary !w-2 !h-2" />
       <div className="flex items-center gap-2 mb-1.5">
         {data.priority && (
           <Badge className={`text-[10px] border-0 ${prio.bg} ${prio.text}`}>
@@ -132,7 +133,7 @@ function TaskDraftNode({ data }: NodeProps<Node<TaskDraftNodeData>>) {
       <p className="text-xs font-medium text-foreground leading-snug line-clamp-2">
         {data.title}
       </p>
-      <Handle type="source" position={Position.Bottom} className="!bg-primary !w-2 !h-2" />
+      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-primary !w-2 !h-2" />
     </div>
   );
 }
@@ -261,8 +262,8 @@ export function ProposalEditor({
     if (gone.length === 0) return;
     setDeletingIds(new Set(gone));
     setTimeout(() => {
-      setDocs(pendingDocsRef.current ?? storedDocs);
-      setTasks(pendingTasksRef.current ?? storedTasks);
+      setDocs(pendingDocsRef.current);
+      setTasks(pendingTasksRef.current);
       setDeletingIds(new Set());
     }, 500);
   }, []);

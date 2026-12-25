@@ -35,13 +35,18 @@ vi.mock("@xyflow/react/dist/style.css", () => ({}));
 vi.mock("@xyflow/react", async () => {
   const React = await import("react");
   return {
-    ReactFlow: (props: { onConnect: Connect; onNodeClick: typeof graph.onNodeClick; nodesConnectable: boolean }) => {
+    // As the library does, the graph hands `nodesConnectable` to each node as `isConnectable`.
+    ReactFlow: (props: {
+      onConnect: Connect; onNodeClick: typeof graph.onNodeClick; nodesConnectable: boolean;
+      nodes: { id: string; data: unknown }[]; nodeTypes: Record<string, React.ComponentType<{ data: unknown; isConnectable: boolean }>>;
+    }) => {
       Object.assign(graph, { onConnect: props.onConnect, onNodeClick: props.onNodeClick, connectable: props.nodesConnectable });
-      return null;
+      const GraphNode = props.nodeTypes.taskDraftNode;
+      return <>{props.nodes.map((node) => <GraphNode key={node.id} data={node.data} isConnectable={props.nodesConnectable} />)}</>;
     },
     Background: () => null,
     Controls: () => null,
-    Handle: () => null,
+    Handle: ({ type, isConnectable }: { type: string; isConnectable?: boolean }) => <i data-handle={type} data-takes-connection={String(isConnectable ?? true)} />,
     Position: {},
     useNodesState: (initial: unknown[]) => [...React.useState(initial), vi.fn()],
     useEdgesState: (initial: unknown[]) => [...React.useState(initial), vi.fn()],
@@ -321,12 +326,16 @@ describe("a dependency change", () => {
     it("takes no connection in the graph", async () => {
       open();
       await user.click(screen.getByRole("button", { name: "DAG" }));
+      const handles = () => [...document.querySelectorAll("[data-handle]")].map((handle) => handle.getAttribute("data-takes-connection"));
+      expect(handles()).toEqual(Array(6).fill("true"));
       await act(() => graph.onConnect!({ source: "a", target: "c" }));
       expect(graph.connectable).toBe(false);
+      expect(handles()).toEqual(Array(6).fill("false"));
       await act(() => graph.onConnect!({ source: "b", target: "c" }));
       await act(async () => answer());
 
       await waitFor(() => expect(graph.connectable).toBe(true));
+      expect(handles()).toEqual(Array(6).fill("true"));
       expect(await sent()).toEqual([["c", ["a"]]]);
       expect(stored("c")?.dependsOnDraftUuids).toEqual(["a"]);
     });
