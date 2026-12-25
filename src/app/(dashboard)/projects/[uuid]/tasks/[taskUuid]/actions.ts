@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertAcceptanceCriteriaItems, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
+import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
 import { agentLimitStates } from "@/services/plan-limit.service";
@@ -11,7 +11,7 @@ import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
 import { listIdeas } from "@/services/idea.service";
-import { normalizeAcceptanceCriteria, type AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
+import { ACCEPTANCE_CRITERIA_SHAPE_MESSAGE, areAcceptanceCriteriaItems, normalizeAcceptanceCriteria, type AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
 import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
@@ -530,7 +530,7 @@ export async function createTaskAction(input: CreateTaskInput) {
       createdByUuid: auth.actorUuid,
     };
     // A person may create a task without criteria; criteria they did enter are saved with it.
-    assertAcceptanceCriteriaItems(input.acceptanceCriteriaItems);
+    if (!areAcceptanceCriteriaItems(input.acceptanceCriteriaItems)) return { success: false, error: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE };
     const acceptanceCriteriaItems = normalizeAcceptanceCriteria(input.acceptanceCriteriaItems);
     const task = acceptanceCriteriaItems.length > 0
       ? (await createTaskBatch([{ ...params, acceptanceCriteriaItems }]))[0]
