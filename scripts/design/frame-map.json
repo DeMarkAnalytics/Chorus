@@ -707,7 +707,7 @@
       "name": "Pixel Workspace Iso Scene — 20 agents, all five states",
       "area": "pixel-view",
       "action": "archive",
-      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the iso scene from before #103; isowsLI00 and isowsDI00 replace it."
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the iso scene from before #103. isowsLI00 and isowsDI00 replaced it, and pvfsLN00 and pvfsDN00 replaced those (Chorus#173)."
     },
     "pxa101": {
       "name": "Dialog - Pixel Workspace Agent Details — Light",
@@ -947,7 +947,7 @@
       "name": "Iso art direction — sample zone",
       "area": "pixel-view",
       "action": "archive",
-      "reason": "A style mock made for the 2026-12-17 art-direction approval, not a screen. Its own text says it stays preview-only; the shipped scene is isowsLI00 and isowsDI00."
+      "reason": "A style mock made for the 2026-12-17 art-direction approval, not a screen. Its own text says it stays preview-only; the shipped scene is drawn in pvfsLN00 and pvfsDN00."
     },
     "intgnote01": {
       "name": "NOTE Settings → Integrations (task 0418d670)",
