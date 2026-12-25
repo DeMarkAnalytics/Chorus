@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import { prisma } from "@/lib/prisma";
-import { hasTaskStarted, type ResearchDb } from "@/services/research-eligibility.service";
+import { findStartedTasks, type ResearchDb } from "@/services/research-eligibility.service";
 import type { AuthContext } from "@/types/auth";
 
 export interface IdeaFeatureBranch {
@@ -192,17 +192,12 @@ export async function fixIdeasWithStartedWork(
     where: { ...scope, inputType: "idea", OR: open.map(({ uuid }) => ({ inputUuids: { array_contains: [uuid] } })) },
     select: { uuid: true, inputUuids: true },
   });
-  const started = new Set<string>();
-  for (const proposal of proposals) {
-    const tasks = await tx.task.findMany({
-      where: { ...scope, proposalUuid: proposal.uuid, isDesign: false },
-      select: { uuid: true, status: true, companyUuid: true, projectUuid: true },
-    });
-    for (const task of tasks) {
-      if (!await hasTaskStarted(tx, task)) continue;
-      for (const uuid of inputUuidsOf(proposal)) started.add(uuid);
-      break;
-    }
-  }
+  const tasks = proposals.length ? await tx.task.findMany({
+    where: { ...scope, proposalUuid: { in: proposals.map(({ uuid }) => uuid) }, isDesign: false },
+    select: { uuid: true, status: true, proposalUuid: true },
+  }) : [];
+  const startedTasks = await findStartedTasks(tx, scope, tasks);
+  const startedProposals = new Set(tasks.filter(({ uuid }) => startedTasks.has(uuid)).map(({ proposalUuid }) => proposalUuid));
+  const started = new Set(proposals.filter(({ uuid }) => startedProposals.has(uuid)).flatMap(inputUuidsOf));
   return fixIdeaFeatureBranches(tx, scope, open.map(({ uuid }) => uuid).filter((uuid) => started.has(uuid)));
 }

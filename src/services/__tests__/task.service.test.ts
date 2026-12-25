@@ -968,13 +968,13 @@ describe("deleteTask", () => {
     const task = rawTask({ status: "open", proposalUuid: "proposal" });
     mockPrisma.task.findUnique.mockResolvedValue(task);
     mockPrisma.task.delete.mockResolvedValue(task);
-    mockPrisma.activity.findMany.mockResolvedValue([{ action: "force_status_change", value: { from: "done", to: "open" } }]);
+    mockPrisma.activity.findMany.mockResolvedValue([{ targetUuid: TASK_UUID, action: "force_status_change", value: { from: "done", to: "open" } }]);
     mockPrisma.proposal.findFirst.mockResolvedValue({ inputUuids: ["idea", "other-idea"] });
     mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea" }, { uuid: "other-idea" }]);
     await deleteTask(TASK_UUID);
     expect(mockPrisma.activity.findMany).toHaveBeenCalledWith({
-      where: { companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, targetType: "task", targetUuid: TASK_UUID },
-      select: { action: true, value: true },
+      where: { companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, targetType: "task", targetUuid: { in: [TASK_UUID] } },
+      select: { targetUuid: true, action: true, value: true },
     });
     expect(mockPrisma.proposal.findFirst).toHaveBeenCalledWith({
       where: { uuid: "proposal", companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, inputType: "idea" },
