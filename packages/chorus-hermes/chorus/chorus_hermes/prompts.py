@@ -388,7 +388,9 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
         return (
             f"[Chorus] Elaboration answers were submitted for idea '{title}' "
             f"(ideaUuid: {uuid}, projectUuid: {project}). Use chorus_get_elaboration to review the "
-            "answers, then either:\n"
+            "answers. If this is a theme whose answered round proposed its child ideas, create each accepted child as "
+            '"Theme decompose" in the idea skill says, in place of what follows: the answers are the confirmation, '
+            "and a theme gets no proposal. Otherwise either:\n"
             "- Gaps remain: open another round with chorus_pm_start_elaboration.\n"
             "- The answers cover everything: confirm your understanding with the answerer before you resolve. "
             'Follow "Review answers and confirm with the owner" in the idea skill (an approval request, '

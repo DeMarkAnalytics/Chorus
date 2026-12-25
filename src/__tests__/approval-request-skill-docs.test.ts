@@ -331,6 +331,10 @@ describe("approval requests in the idea skill's confirmations", () => {
     const title = prompt.match(/Follow "([^"]+)" in the idea skill/)?.[1];
     expect(title).toBe("Review answers and confirm with the owner");
     expect(steps.confirm.start).toContain(`**${title} (`);
+    // The same for the theme flow that re-wakes through this action and takes neither outcome.
+    const theme = prompt.match(/as "([^"]+)" in the idea skill says/)?.[1];
+    expect(theme).toBe("Theme decompose");
+    for (const tree of trees) expect(read(skill(tree, "idea")), tree.name).toContain(`\n#### ${theme} (`);
     const port = slice(
       "packages/chorus-hermes/chorus/chorus_hermes/prompts.py",
       { start: 'if action == "elaboration_answered":', end: 'if action == "elaboration_verified":' },

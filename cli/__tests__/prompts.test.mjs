@@ -99,6 +99,17 @@ describe("elaboration_answered wake", () => {
     expect(occurrences(prompt, "chorus_pm_validate_elaboration")).toBe(1);
   });
 
+  it("sends a theme's answered child round to the decompose flow, before the two outcomes", () => {
+    // The decompose flow re-wakes through this action: its answers are the confirmation, and a theme gets no proposal.
+    const prompt = body(answered);
+    const exception =
+      "If this is a theme whose answered round proposed its child ideas, create each accepted child as " +
+      '"Theme decompose" in the idea skill says, in place of what follows: the answers are the confirmation, ' +
+      "and a theme gets no proposal. Otherwise either:\n- Gaps remain: ";
+    expect(prompt).toContain(exception);
+    expect(prompt.indexOf(exception)).toBeLessThan(prompt.indexOf("chorus_request_approval"));
+  });
+
   it("keeps the sender mention guidance, and says the confirmation is not an @mention", () => {
     expect(body(answered)).toContain(
       "For this confirmation the request takes the place of an @mention.\n\n" +
