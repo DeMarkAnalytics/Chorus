@@ -264,7 +264,7 @@ For the session business key, a DIRECTED idea-anchored wake SHALL keep ONE conve
 #### Scenario: An un-pinned mention with no applicable upgrade still wakes the online-first daemon
 
 - **GIVEN** an agent with two online instances
-- **AND** a `mentioned` notification that carries no pin, whose mentioned agent is NOT the root Idea's assignee (so no idea session-origin applies) and whose owner has no project cwd preference for that project
+- **AND** an unpinned `mentioned` notification whose recipient has neither an online session origin for the direct Idea nor a fixed folder for the project
 - **WHEN** both daemons receive the broadcast
 - **THEN** the server MUST stamp the first online connection as the target
 - **AND** only the targeted daemon MUST wake
@@ -308,7 +308,7 @@ The daemon conversation transcript header SHALL display the session's working di
 
 ### Requirement: The proposal-writing wake SHALL be directed to the idea's existing session origin
 
-An autonomous, idea-anchored wake SHALL be directed to the daemon instance where that idea's conversation already lives — its existing `DaemonSession.originConnectionUuid` for the idea-anchored session (`sessionId === directIdeaUuid`) — rather than fanning out to an arbitrary online instance of the agent, whenever the connection selection would otherwise fall to agent-overall online-first. This direction SHALL apply to the autonomous idea-anchored trigger family: the elaboration-resolve / "Verify Elaborate" handoff wake (`elaboration_verified`), the proposal-review wakes (`proposal_approved` and `proposal_rejected`), the idea-claimed wake (`idea_claimed`), the elaboration request/answer wakes (`elaboration_requested` / `elaboration_answered`), and the task-assignment wakes (`task_assigned` / `task_verified` / `task_reopened`) — every wake that resolves to an Idea anchor and is not already pinned. It SHALL ALSO apply to an un-pinned `mentioned` wake, anchored on the mention's **root Idea** (resolved via the shared root-idea resolver), but ONLY when the mentioned agent is that root Idea's assignee agent — i.e. the idea's existing session belongs to the mentioned agent. When the mentioned agent is a different agent, or the mention has no root Idea, this upgrade SHALL NOT apply (the idea's session origin belongs to another agent) and resolution SHALL fall through to the lower-priority steps (project-owner pin, then online-first). A `mentioned` wake that carries an explicit `(host, cwd)` pin SHALL still resolve as that hard pin and skip this upgrade. It SHALL NOT apply to a `human_instruction` wake (whose exact target session and live delivery are resolved by the instruction send path, not the wake chokepoint).
+An autonomous, idea-anchored wake SHALL be directed to the daemon instance where that idea's conversation already lives — its existing `DaemonSession.originConnectionUuid` for the idea-anchored session (`sessionId === directIdeaUuid`) — rather than fanning out to an arbitrary online instance of the agent, whenever the connection selection would otherwise fall to agent-overall online-first. This direction SHALL apply to the autonomous idea-anchored trigger family: the elaboration-resolve / "Verify Elaborate" handoff wake (`elaboration_verified`), the proposal-review wakes (`proposal_approved` and `proposal_rejected`), the idea-claimed wake (`idea_claimed`), the elaboration request/answer wakes (`elaboration_requested` / `elaboration_answered`), and the task-assignment wakes (`task_assigned` / `task_verified` / `task_reopened`) — every wake that resolves to an Idea anchor and is not already pinned. For an unpinned `mentioned` wake, the session lookup SHALL use the direct Idea and the mentioned agent. It SHALL use that agent's online origin for the Idea when one exists. If the mention has no direct Idea or the recipient has no online origin for it, resolution SHALL continue to the project-owner preference and then online-first. A `mentioned` wake that carries an explicit `(host, cwd)` pin SHALL still resolve as that hard pin and skip this upgrade. It SHALL NOT apply to a `human_instruction` wake (whose exact target session and live delivery are resolved by the instruction send path, not the wake chokepoint).
 
 An Idea assignment stores an instance pin as `assigneeType = "agent_instance"` and `assigneeUuid = AgentInstance.uuid`. Mention and Task or Idea assignment pins are hard and take precedence over the session origin. An online pin directs the wake to that instance. An offline pin leaves the notification notify-only and skips the session-origin fallback, even when that origin is online.
 
@@ -371,19 +371,19 @@ For an eligible wake without a hard pin, an online session origin takes preceden
 - **WHEN** an `elaboration_verified` wake is dispatched
 - **THEN** it MUST fall back to online-first selection (the offline origin is not wakeable and is not queued)
 
-#### Scenario: An un-pinned mention to the idea's assignee agent is redirected to the idea session origin
+#### Scenario: An unpinned mention is directed to the recipient's Idea session origin
 
-- **GIVEN** an agent that is the root Idea's assignee, with two online instances, one of which is that idea's ONLINE session origin
+- **GIVEN** an agent with two online instances, one of which is the origin of that agent's session for the direct Idea
 - **AND** a `mentioned` notification (on that idea or its comments) that carries no explicit pin
 - **WHEN** the wake selects a connection
 - **THEN** it MUST be redirected to the idea's session origin connection (a target is stamped and the other instance suppresses the wake) rather than agent-overall online-first
 
-#### Scenario: An un-pinned mention to a non-assignee agent is not redirected to the idea session origin
+#### Scenario: An unpinned mention falls back when the Idea session belongs to a different agent
 
-- **GIVEN** a `mentioned` notification, carrying no explicit pin, for an agent that is NOT the root Idea's assignee agent (the idea's session belongs to a different agent)
+- **GIVEN** an unpinned `mentioned` notification whose recipient has no online session origin for the direct Idea
+- **AND** a different agent has an online session origin for that Idea
 - **WHEN** the wake selects a connection
-- **THEN** the idea-session-origin upgrade MUST NOT apply (that session belongs to another agent)
-- **AND** resolution MUST fall through to the project-owner-pin fallback and then to online-first
+- **THEN** selection MUST continue to the recipient's project-folder preference and then online-first
 
 #### Scenario: A human instruction is not re-targeted by the wake chokepoint
 
