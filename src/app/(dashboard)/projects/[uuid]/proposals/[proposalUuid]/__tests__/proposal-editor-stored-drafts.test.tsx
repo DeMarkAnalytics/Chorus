@@ -70,9 +70,9 @@ vi.mock("@/components/ui/select", async () => {
         </List.Provider>
       );
     },
-    SelectTrigger: ({ ref }: { ref?: React.Ref<{ focus: (options?: FocusOptions) => void }> }) => {
+    SelectTrigger: ({ ref }: { ref?: React.Ref<{ focus: () => void }> }) => {
       const list = React.useContext(List);
-      React.useImperativeHandle(ref, () => ({ focus: (options?: FocusOptions) => list?.current?.focus(options) }));
+      React.useImperativeHandle(ref, () => ({ focus: () => list?.current?.focus() }));
       return null;
     },
     SelectValue: () => null,
@@ -481,6 +481,7 @@ describe("the realtime refresh", () => {
     server.docs = [...server.docs, { uuid: "f", type: "prd", title: "Agent document", content: "Body" }];
     await save();
     expect(card("Fifth")).toBeTruthy();
+    expect(screen.getByText("Agent document")).toBeTruthy();
     expect(presence.mark).not.toHaveBeenCalled();
     await user.click(document.querySelector(".fixed.inset-0")!);
     await act(() => realtime.notify!({ action: "updated" }));

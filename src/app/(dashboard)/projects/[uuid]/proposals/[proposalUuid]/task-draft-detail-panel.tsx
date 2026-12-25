@@ -131,7 +131,7 @@ export function TaskDraftDetailPanel({
   useEffect(() => {
     if (isPending || !addsDependency.current) return;
     addsDependency.current = false;
-    if (document.activeElement === document.body) dependencyPickerRef.current?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) dependencyPickerRef.current?.focus();
   }, [isPending]);
 
   // Form state. `loaded` holds the values the form was filled with: a save compares with them and not with
