@@ -1106,6 +1106,25 @@
     }
   },
   "proposals": {
+    "repositories": {
+      "title": "仓库",
+      "inputLabel": "仓库",
+      "placeholder": "owner/name 或链接",
+      "add": "添加",
+      "remove": "移除 {repo}",
+      "help": "此提案会更改的仓库。批准后会复制到想法中。",
+      "helpDocument": "此提案会更改的仓库。",
+      "readOnly": "只有提案处于草稿状态时才能更改此列表。",
+      "empty": "未列出仓库。如果提案不更改任何仓库，可以留空。",
+      "emptyReadOnly": "未列出仓库。",
+      "saveFailed": "无法保存列表。请重试。",
+      "errors": {
+        "unknown_host": "只能列出 {hosts} 上的仓库。",
+        "invalid": "请以 owner/name 或链接的形式输入仓库。",
+        "duplicate": "此仓库已在列表中。",
+        "too_many": "一个提案最多可列出 {max} 个仓库。"
+      }
+    },
     "pageTitle": "提案",
     "subtitle": "审核和批准 AI 生成的提案",
     "all": "全部",
@@ -1247,6 +1266,7 @@
     "E-DEP-CYCLE": "任务草稿存在循环依赖：{cycle}",
     "W-IMPL": "没有任务标记为实现工作。提交前请确认已有任务涵盖实现工作。",
     "I-KIND": "尚无任务声明 kind，无法检查实现工作的覆盖情况。请将每个任务的 kind 设为 implementation、verification、docs 或 other。",
+    "I-REPOSITORIES": "未列出仓库。请在“仓库”下列出此提案会更改的仓库。如果提案不更改任何仓库，可以留空。",
     "E-UI-MARK": "想法“{title}”尚未说明是否包含 UI。请在该想法上设置“包含 UI”。",
     "E-DESIGN-MISSING": "{ideas, select, one {想法“{title}”包含 UI} many {想法“{title}”和另外 {more} 个想法包含 UI} other {此提案包含 UI}}，但没有关联设计画框。请在“设计稿”中关联画框、页面或组件。仅关联整个文件不算。",
     "E-DESIGN-CAPTURE": "画框“{title}”还没有已捕获的图片。请在“设计稿”中刷新。",

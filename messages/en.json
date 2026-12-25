@@ -1106,6 +1106,25 @@
     }
   },
   "proposals": {
+    "repositories": {
+      "title": "Repositories",
+      "inputLabel": "Repository",
+      "placeholder": "owner/name or a link",
+      "add": "Add",
+      "remove": "Remove {repo}",
+      "help": "The repositories this proposal changes. Approval copies them to the idea.",
+      "helpDocument": "The repositories this proposal changes.",
+      "readOnly": "The list can change only while the proposal is a draft.",
+      "empty": "No repositories listed. A proposal that changes no repository can leave this empty.",
+      "emptyReadOnly": "No repositories listed.",
+      "saveFailed": "The list could not be saved. Try again.",
+      "errors": {
+        "unknown_host": "Only repositories on {hosts} can be listed.",
+        "invalid": "Enter a repository as owner/name, or its link.",
+        "duplicate": "This repository is in the list already.",
+        "too_many": "A proposal can list up to {max} repositories."
+      }
+    },
     "pageTitle": "Proposals",
     "subtitle": "Review and approve AI-generated proposals",
     "all": "All",
@@ -1247,6 +1266,7 @@
     "E-DEP-CYCLE": "Task drafts form a dependency cycle: {cycle}",
     "W-IMPL": "No task is marked as implementation work. Confirm that implementation is covered by an existing task before submitting.",
     "I-KIND": "No task has a declared kind; implementation coverage cannot be checked. Set each task's kind to implementation, verification, docs, or other.",
+    "I-REPOSITORIES": "No repositories are listed. List the ones this proposal changes under Repositories. A proposal that changes no repository can leave this empty.",
     "E-UI-MARK": "Idea \"{title}\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea.",
     "E-DESIGN-MISSING": "{ideas, select, one {Idea \"{title}\" includes UI} many {Idea \"{title}\" and {more} more include UI} other {This proposal includes UI}}, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count.",
     "E-DESIGN-CAPTURE": "Frame \"{title}\" has no captured image yet. Refresh it under Designs.",

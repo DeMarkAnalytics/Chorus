@@ -621,6 +621,7 @@ model Proposal {
   // Container contents (can include both documents and tasks)
   documentDrafts Json? // Document draft list [{type, title, content}]
   taskDrafts     Json? // Task draft list [{title, description, storyPoints, priority, acceptanceCriteria}]
+  repositories   Json? // Repositories this proposal changes [{hostId, repo, url}]; approval copies them to the idea
 
   // Status and approval
   status         String    @default("draft") // draft | pending | approved | rejected | revised

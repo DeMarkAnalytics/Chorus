@@ -33,6 +33,7 @@ import { openRoundNumber } from "@/types/question-round";
 import { toApprovalScope } from "@/lib/approval-scope";
 import { ProposalEditor } from "./proposal-editor";
 import { SourceIdeasCard } from "./source-ideas-card";
+import { RepositoriesCard } from "./repositories-card";
 import { ProposalValidationChecklist } from "./proposal-validation-checklist";
 import { DiscussionDrawer } from "./discussion-drawer";
 import { ReferencesSection } from "@/components/references-section";
@@ -364,6 +365,14 @@ export default async function ProposalDetailPage({ params }: PageProps) {
               requireDesign={project.requireDesign}
             />
           )}
+
+          <RepositoriesCard
+            proposalUuid={proposalUuid}
+            repositories={proposal.repositories}
+            status={proposal.status}
+            canEditProject={canEdit}
+            basedOnIdea={proposal.inputType === "idea"}
+          />
 
           {/* References Card — external evidence linked to this proposal */}
           <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">

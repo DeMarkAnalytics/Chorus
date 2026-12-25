@@ -81,6 +81,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     notes: z.string().optional().describe("Optional one-line summary of why this reference is relevant — keep it to a single concise sentence (~200 chars, ≤2 lines); the UI clamps the display to 2 lines. Stored verbatim; no fetch."),
   });
 
+  const repositoryList = zArray(z.string()).describe("Repositories the Proposal changes, each as Owner/Name or its link (up to 20)");
+
   // chorus_claim_idea - Claim an Idea
   registerPermissionedTool(
     server,
@@ -197,9 +199,10 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         inputType: z.enum(["idea", "document"]).describe("Input source type"),
         inputUuids: zArray(z.string()).describe("Input UUID list"),
         references: zArray(referenceInlineItemSchema).optional().describe("Optional reference artifacts to attach to the new proposal (fail-soft per item)"),
+        repositories: repositoryList.optional(),
       }),
     },
-    async ({ projectUuid, title, description, inputType, inputUuids, references }) => {
+    async ({ projectUuid, title, description, inputType, inputUuids, references, repositories }) => {
       // Validate project exists
       if (!(await projectExists(auth.companyUuid, projectUuid))) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
@@ -239,6 +242,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         description,
         inputType,
         inputUuids,
+        repositories,
         createdByUuid: auth.actorUuid,
         createdByType: "agent",
       });
@@ -608,6 +612,32 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       } catch (error) {
         return {
           content: [{ type: "text", text: `Failed to add task draft: ${error instanceof Error ? error.message : "Unknown error"}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // chorus_pm_set_proposal_repositories - Replace the repository list of a draft Proposal
+  registerPermissionedTool(
+    server,
+    auth,
+    "proposal:write",
+    "chorus_pm_set_proposal_repositories",
+    {
+      description: "Set the repositories a draft Proposal changes, so that the approver sees them. This replaces the whole list; an empty list clears it. Approval copies the list to the Idea. A repository named twice, or on an unknown Git host, is refused and nothing changes.",
+      inputSchema: z.object({
+        proposalUuid: z.string().describe("Proposal UUID"),
+        repositories: repositoryList,
+      }),
+    },
+    async ({ proposalUuid, repositories }) => {
+      try {
+        const proposal = await proposalService.setProposalRepositories(proposalUuid, auth.companyUuid, repositories);
+        return { content: [{ type: "text", text: JSON.stringify({ proposalUuid: proposal.uuid, repositories: proposal.repositories }, null, 2) }] };
+      } catch (error) {
+        return {
+          content: [{ type: "text", text: `Failed to set the repositories: ${error instanceof Error ? error.message : "Unknown error"}` }],
           isError: true,
         };
       }

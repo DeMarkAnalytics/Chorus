@@ -34,7 +34,8 @@ function linkSegments(input: string): string[] | null {
 }
 
 function parseRepository(input: string) {
-  const text = input.trim();
+  // A link copied without its "https://".
+  const text = input.trim().replace(/^github\.com\//i, `${WEB_ORIGIN}/`);
   const segments = text.includes(":") ? linkSegments(text) : text.split("/");
   return segments?.length === 2 ? repository(segments[0], segments[1]) : null;
 }

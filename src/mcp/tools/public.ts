@@ -804,7 +804,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     "chorus_get_proposal",
     {
       description:
-        "Get a single Proposal, sliced into one section to avoid oversized payloads. Start with the default `basic` view to see what exists, then drill into a heavier section using the same `proposalUuid`.",
+        "Get a single Proposal and the `repositories[]` it changes, sliced into one section to avoid oversized payloads. Start with the default `basic` view to see what exists, then drill into a heavier section using the same `proposalUuid`.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         section: z

@@ -55,7 +55,7 @@ describe.skipIf(!databaseUrl)("branch records at the same moment as other writes
   const waiters = (count: number) => vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(count), { timeout: 5_000, interval: 10 });
 
   /** Starts the calls in order while the row is locked, each once the one before waits for a lock. `meanwhile` runs before the row is released. */
-  async function together(table: "Project" | "Idea", uuid: string, calls: (() => Promise<unknown>)[], meanwhile?: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+  async function together(table: "Project" | "Idea" | "Proposal", uuid: string, calls: (() => Promise<unknown>)[], meanwhile?: (tx: Prisma.TransactionClient) => Promise<unknown>) {
     let settled: Promise<PromiseSettledResult<unknown>[]> | undefined;
     const started: Promise<unknown>[] = [];
     await db.$transaction(async (tx) => {
@@ -151,5 +151,59 @@ describe.skipIf(!databaseUrl)("branch records at the same moment as other writes
       await expect(db.$queryRaw`SELECT 1 AS free FROM "Task" WHERE "uuid" = ${taskUuid} FOR UPDATE NOWAIT`).resolves.toEqual([{ free: 1 }]);
     });
     expect(result).toMatchObject({ status: "fulfilled" });
+  });
+
+  describe("a proposal that lists the repository", () => {
+    let proposalUuid: string;
+    const approve = () => service.proposals.approveProposal(proposalUuid, w.companyUuid, w.person.actorUuid, null, "user");
+    const revoke = () => service.proposals.revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid);
+    const repositories = () => db.ideaRepository.findMany({ where: { companyUuid: w.companyUuid }, include: { branches: true } });
+
+    beforeEach(async () => {
+      proposalUuid = await w.newProposal([ideaUuid], { status: "draft" });
+      await service.proposals.setProposalRepositories(proposalUuid, w.companyUuid, ["acme/web", "acme/unused"]);
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "pending" } });
+    });
+
+    it("keeps both repositories when two people add one at once", async () => {
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "draft" } });
+      const add = (repo: string) => () => service.proposals.addProposalRepository(proposalUuid, w.companyUuid, repo);
+      await together("Proposal", proposalUuid, [add("acme/api"), add("acme/ios")]);
+      const { repositories } = (await service.proposals.getProposal(w.companyUuid, proposalUuid))!;
+      expect(repositories.map(({ repo }) => repo)).toEqual(["acme/web", "acme/unused", "acme/api", "acme/ios"]);
+    });
+
+    it.each([true, false])("revoking keeps a repository only if its branch was recorded before (record first: %s)", async (recordFirst) => {
+      await approve();
+      const task = await db.task.findFirstOrThrow({ where: { proposalUuid } });
+      const recording = () => record({ taskUuid: task.uuid });
+      const results = await together("Idea", ideaUuid, recordFirst ? [recording, revoke] : [revoke, recording]);
+      expect(results).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
+      expect(await repositories()).toMatchObject([{ repo: "acme/web", proposalUuid: recordFirst ? proposalUuid : null, branches: [{ branch: "feat/a" }] }]);
+      expect(await orphans()).toBe(0);
+    });
+
+    it.each([true, false])("approving and recording leave one repository, with the origin of the first (record first: %s)", async (recordFirst) => {
+      const results = await together("Idea", ideaUuid, recordFirst ? [record, approve] : [approve, record]);
+      expect(results).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
+      const found = await repositories();
+      expect(found).toHaveLength(2);
+      expect(found.find(({ repo }) => repo === "acme/web")).toMatchObject({ proposalUuid: recordFirst ? null : proposalUuid, branches: [{ branch: "feat/a" }] });
+    });
+
+    it.each(["approve", "revoke"].flatMap((action) => [true, false].map((actionFirst) => ({ action, actionFirst }))))(
+      "deleting the project doesn't deadlock with $action (it starts first: $actionFirst)",
+      async ({ action, actionFirst }) => {
+        if (action === "revoke") await approve();
+        const act = action === "approve" ? approve : revoke;
+        const remove = () => service.projects.deleteProject(w.companyUuid, w.projectUuid, w.person);
+        const results = await together("Idea", ideaUuid, actionFirst ? [act, remove] : [remove, act]);
+        const [acted, removed] = actionFirst ? results : [...results].reverse();
+        expect(removed).toMatchObject({ status: "fulfilled" });
+        expect(JSON.stringify(acted) + (acted.status === "rejected" ? String(acted.reason) : "")).not.toMatch(/deadlock|40P01|P2034/);
+        expect(await repositories()).toEqual([]);
+        expect(await db.task.count({ where: { projectUuid: w.projectUuid } })).toBe(0);
+      },
+    );
   });
 });

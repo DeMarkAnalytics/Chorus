@@ -47,11 +47,11 @@ afterEach(() => {
 describe("links", () => {
   const app = { repo: "Acme/app.js", url: "https://github.com/Acme/app.js" };
 
-  it.each(["Acme/app.js", " Acme/app.js ", "https://github.com/Acme/app.js", "https://github.com/Acme/app.js/", "https://github.com/Acme/app.js.git"])(
+  it.each(["Acme/app.js", " Acme/app.js ", "https://github.com/Acme/app.js", "https://github.com/Acme/app.js/", "https://github.com/Acme/app.js.git", "github.com/Acme/app.js"])(
     "reads the repository %j", input => expect(github.parseRepository(input)).toEqual(app));
 
   it.each([
-    "", "app", "a/b/c", "/app", "Acme/", "Acme/..", "Acme/a b", "-acme/app", "http://github.com/Acme/app", "https://gitlab.com/Acme/app",
+    "", "app", "a/b/c", "github.com/Acme", "gitlab.com/Acme/app", "/app", "Acme/", "Acme/..", "Acme/a b", "-acme/app", "http://github.com/Acme/app", "https://gitlab.com/Acme/app",
     "https://github.com.evil.test/Acme/app", "https://evil.test/github.com/Acme/app", "https://user:pw@github.com/Acme/app", "https://github.com:8443/Acme/app",
     "https://api.github.com/Acme/app", "git@github.com:Acme/app.git", "https://github.com/Acme/app/pull/1", "https://github.com/Acme/a%2Fb", "https://",
   ])("refuses the repository %j", input => expect(github.parseRepository(input)).toBeNull());

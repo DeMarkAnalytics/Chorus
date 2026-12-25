@@ -55,6 +55,7 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_pm_update_task_draft` | `proposal:write` |
 | `chorus_pm_remove_document_draft` | `proposal:write` |
 | `chorus_pm_remove_task_draft` | `proposal:write` |
+| `chorus_pm_set_proposal_repositories` | `proposal:write` |
 | `chorus_pm_reject_proposal` | `proposal:write` |
 | `chorus_pm_revoke_proposal` | `proposal:write` |
 | `chorus_pm_assign_task` | `proposal:write` |
@@ -540,7 +541,7 @@ The value is fixed in the transaction that starts the idea's first task: a task 
 
 **Usage**: Start with `basic` to see what exists cheaply, then drill into `documents` or `tasks` using the same `proposalUuid`.
 
-**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
+**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field) `repositories[]` (`{ hostId, repo, url }`, the repositories the proposal changes) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
 
 ### chorus_list_tasks
 
@@ -1682,6 +1683,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | documentDrafts | array | No | List of document drafts |
 | taskDrafts | array | No | List of task drafts |
 | references | array | No | Reference artifacts to attach to the new proposal inline: `[{ type, url, title, notes? }]`. Fail-soft per item — a bad ref is skipped and reported in `referenceErrors`, not created. |
+| repositories | string[] | No | The repositories the proposal changes, as in [`chorus_pm_set_proposal_repositories`](#chorus_pm_set_proposal_repositories). If one is refused, no proposal is created. |
 
 **Theme guard**: When `inputType = "idea"`, the request is rejected if **any** input idea has `isContainer = true` (single or mixed input set), and no proposal row is written. Themes are grouping nodes, not deliverables — derive a child idea (`chorus_pm_create_idea` with `parentUuid`) and create the proposal on the child. Enforced at the service layer (`createProposal`), the single choke point for all creation paths.
 
@@ -1953,6 +1955,24 @@ logical agent without emitting a duplicate `assigned` Activity.
 | draftUuid | string | Yes | Task draft UUID |
 
 **Output**: Updated Proposal JSON
+
+### chorus_pm_set_proposal_repositories
+
+**Description**: Set the repositories a draft Proposal changes, so that the approver sees them on the proposal page. The call replaces the whole list, and an empty list clears it.
+
+**Required Permission**: `proposal:write`
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| proposalUuid | string | Yes | Proposal UUID (must be a draft) |
+| repositories | string[] | Yes | Up to 20 repositories, each as `Owner/Name` or its link |
+
+A repository named twice (upper and lower case are the same) or on an unknown Git host is refused, and the list stays as it was.
+
+Approval copies the list to the Idea the proposal is based on. A repository the Idea has already keeps its origin. Revoking the approval removes the repositories it added that have no recorded branch. `chorus_pm_validate_proposal` gives the information issue `I-REPOSITORIES` for a proposal with tasks and an empty list; it never blocks submitting.
+
+**Output**: `{ proposalUuid, repositories: [{ hostId, repo, url }] }`
 
 ### chorus_pm_assign_task
 

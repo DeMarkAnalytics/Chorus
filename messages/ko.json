@@ -1106,6 +1106,25 @@
     }
   },
   "proposals": {
+    "repositories": {
+      "title": "저장소",
+      "inputLabel": "저장소",
+      "placeholder": "owner/name 또는 링크",
+      "add": "추가",
+      "remove": "{repo} 제거",
+      "help": "이 제안이 변경하는 저장소입니다. 승인하면 아이디어에 복사됩니다.",
+      "helpDocument": "이 제안이 변경하는 저장소입니다.",
+      "readOnly": "제안이 초안일 때만 목록을 변경할 수 있습니다.",
+      "empty": "등록된 저장소가 없습니다. 저장소를 변경하지 않는 제안은 비워 두어도 됩니다.",
+      "emptyReadOnly": "등록된 저장소가 없습니다.",
+      "saveFailed": "목록을 저장할 수 없습니다. 다시 시도하세요.",
+      "errors": {
+        "unknown_host": "{hosts}의 저장소만 등록할 수 있습니다.",
+        "invalid": "저장소를 owner/name 또는 링크로 입력하세요.",
+        "duplicate": "이미 목록에 있는 저장소입니다.",
+        "too_many": "제안 하나에 저장소를 최대 {max}개까지 등록할 수 있습니다."
+      }
+    },
     "pageTitle": "제안",
     "subtitle": "AI가 생성한 제안을 검토하고 승인하세요",
     "all": "전체",
@@ -1247,6 +1266,7 @@
     "E-DEP-CYCLE": "작업 초안에 순환 의존성이 있습니다: {cycle}",
     "W-IMPL": "구현 작업으로 표시된 작업이 없습니다. 제출 전에 기존 작업이 구현을 포함하는지 확인하세요.",
     "I-KIND": "종류(kind)가 지정된 작업이 없어 구현 작업의 포함 여부를 확인할 수 없습니다. 각 작업의 kind를 implementation, verification, docs 또는 other로 설정하세요.",
+    "I-REPOSITORIES": "등록된 저장소가 없습니다. 이 제안이 변경하는 저장소를 “저장소”에 등록하세요. 저장소를 변경하지 않는 제안은 비워 두어도 됩니다.",
     "E-UI-MARK": "아이디어 \"{title}\"에 UI 포함 여부가 설정되지 않았습니다. 아이디어에서 \"UI 포함\"을 설정하세요.",
     "E-DESIGN-MISSING": "{ideas, select, one {아이디어 \"{title}\"에 UI가 포함되지만} many {아이디어 \"{title}\" 외 {more}개에 UI가 포함되지만} other {이 제안에 UI가 포함되지만}} 연결된 디자인 프레임이 없습니다. \"디자인\"에서 프레임, 페이지 또는 컴포넌트를 연결하세요. 파일 전체 링크는 인정되지 않습니다.",
     "E-DESIGN-CAPTURE": "프레임 \"{title}\"에 아직 캡처된 이미지가 없습니다. \"디자인\"에서 새로 고침하세요.",

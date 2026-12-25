@@ -5,12 +5,13 @@ import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { PULL_REQUEST_STATUSES, type GitHostProvider } from "@/services/git-hosts/provider";
-import { getGitHost, listGitHosts } from "@/services/git-hosts/registry";
+import { getGitHost } from "@/services/git-hosts/registry";
 import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { isValidBranchName } from "./branch-name";
 import { changedMeanwhile, conflict, lockIdea, noteChange, withTasks, type Idea, type LinkedTasks } from "./change";
 import { startRefresh } from "./refresh";
+import { parseRepository } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
 import { branchViews, directIdeasOfTasks, type TaskBranchView } from "./view.service";
 
@@ -40,14 +41,6 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   if (result.success) return result.data;
   const [{ path, message }] = result.error.issues;
   throw unprocessable(path.length ? `${path.join(".")}: ${message}` : message);
-}
-
-function parseRepository(input: string) {
-  for (const host of listGitHosts()) {
-    const found = host.parseRepository(input);
-    if (found) return { host, ...found, repoKey: found.repo.toLowerCase() };
-  }
-  throw unprocessable(`Unknown repository. Give it as Owner/Name, or as a link on ${listGitHosts().map((host) => host.displayName).join(" or ")}.`);
 }
 
 function parsePullRequest(host: GitHostProvider | undefined, repoKey: string, url: string) {
