@@ -76,13 +76,8 @@ export function AgentPermissionPicker({
   const t = useTranslations();
 
   const selectedPreset: SelectedPreset = preset ?? "custom";
-  // When a role preset is active, the checked state reflects that preset's
-  // permission set so users see the effect of their choice. In custom mode
-  // it comes from the raw `permissions` prop.
-  const granted =
-    selectedPreset === "custom"
-      ? new Set<Permission>(permissions)
-      : computeEffectivePermissions([], ROLE_PRESETS[selectedPreset]);
+  // What is stored, with the design levels it includes. `checked` is the part the owner can pass on.
+  const granted = computeEffectivePermissions([], selectedPreset === "custom" ? permissions : ROLE_PRESETS[selectedPreset]);
   const checked = limitDesignPermissions(granted, ownerDesignPermissions);
 
   function handlePresetChange(value: string) {

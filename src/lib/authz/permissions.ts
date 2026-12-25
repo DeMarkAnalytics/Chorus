@@ -47,7 +47,7 @@ export function reassignedPermissions(
   return assignedPermissions(roles, custom ?? previous.filter(p => !p.startsWith("design:")));
 }
 
-// What the roles and stored grants add up to. For what an agent may do, use computeAgentPermissions.
+// What the roles and stored grants add up to. Use computeAgentPermissions for an agent's design access.
 export function computeEffectivePermissions(
   roles: readonly string[] | null | undefined,
   customPermissions: readonly string[] | null | undefined,

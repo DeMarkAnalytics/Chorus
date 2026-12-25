@@ -95,7 +95,7 @@ Only design grants inherit lower levels. `design:admin` implies `design:write`, 
 
 Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
-Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
+Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. An agent never has more design access than its owner (see [PERMISSIONS.md](./PERMISSIONS.md)). Project access checks still apply.
 
 Custom agents layer additional permission bits on top of any preset (e.g. a Developer agent with `task:admin` to self-verify, or a read-only auditor with only `*:read`). MCP tool visibility is driven by the effective set; REST routes gate via `requireAgentPermission("resource:action", ...)`.
 

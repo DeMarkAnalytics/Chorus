@@ -124,6 +124,13 @@ describe("AgentPermissionPicker", () => {
     expect(checkedCount()).toBe(15);
   });
 
+  it("ticks the lower design levels with a higher one", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "custom", permissions: [] }} ownerDesignPermissions={["design:read", "design:write", "design:admin"]} />);
+    await user.click(cellCheckbox("Design", "Admin"));
+    for (const level of ["Read", "Write", "Admin"]) expect(cellCheckbox("Design", level).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("removes the higher design levels, shown or not, when a lower one is unticked", async () => {
     const change = vi.fn();
     const user = userEvent.setup();

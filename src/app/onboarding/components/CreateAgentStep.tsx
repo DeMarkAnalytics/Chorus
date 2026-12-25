@@ -13,6 +13,7 @@ import {
 import { AgentCreateForm } from "@/components/AgentCreateForm";
 import { fadeInUp } from "@/lib/animation";
 import { createAgentAndKeyAction, getOwnDesignPermissionsAction } from "@/app/(dashboard)/settings/actions";
+import { limitDesignPermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 import { clientLogger } from "@/lib/logger-client";
 
@@ -59,7 +60,8 @@ export function CreateAgentStep({ onNext, onAgentCreated }: CreateAgentStepProps
             submitLabel={t("submit")}
             submittingLabel={t("creating")}
             onAgentCreated={(agent, apiKey) => {
-              onAgentCreated(agent, apiKey);
+              const usable = limitDesignPermissions(agent.permissions as Permission[], ownDesign);
+              onAgentCreated({ ...agent, permissions: [...usable] }, apiKey);
               onNext();
             }}
           />

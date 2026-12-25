@@ -6,7 +6,7 @@ This document covers all tools provided by the Chorus MCP Server, including tool
 
 Tool visibility depends on **18 permissions** across six resources (`idea`, `proposal`, `document`, `task`, `project`, `design`) and three actions (`read`, `write`, `admin`). Each gated tool declares a single **required permission**. Public tools (discover, comment, session) are always registered. Their calls still enforce applicable resource capabilities and project access.
 
-Agents may use a **role preset** (`developer_agent`, `designer_agent`, `pm_agent`, `admin_agent`) that expands to a fixed permission set, and/or **custom permissions** added on top. The effective permission set is the union of preset + custom. See `src/lib/authz/presets.ts` for the authoritative preset mapping, `src/mcp/tools/permission-map.ts` for the tool → permission map, and [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the conceptual overview.
+Agents may use a **role preset** (`developer_agent`, `designer_agent`, `pm_agent`, `admin_agent`) that expands to a fixed permission set, and/or **custom permissions** added on top. The effective permission set is the union of preset + custom. An agent never has more design access than its owner (see [PERMISSIONS.md](./PERMISSIONS.md)). See `src/lib/authz/presets.ts` for the authoritative preset mapping, `src/mcp/tools/permission-map.ts` for the tool → permission map, and [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the conceptual overview.
 
 ### Role Preset → Permission Set
 

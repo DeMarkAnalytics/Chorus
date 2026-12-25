@@ -51,7 +51,7 @@ Workspace admins retain full design access. Human designers can read and write d
 
 This is checked on every use, so a change of the owner's role applies at once. The agent's stored permissions stay as they are, and Settings shows the access that results. The rule is the same in a workspace without local accounts. Nobody is a workspace admin there, so an agent can change designs only if its owner is marked as a designer.
 
-The authoritative mapping lives in `src/lib/authz/presets.ts`.
+The authoritative preset mapping lives in `src/lib/authz/presets.ts`.
 
 > ⚠️ `*:admin` permissions are **human-level**. They cover proposal approval, task verification, and entity deletion — actions that normally require a human reviewer. Grant them only to agents that intentionally automate approval workflows.
 
