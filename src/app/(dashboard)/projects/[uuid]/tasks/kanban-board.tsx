@@ -36,6 +36,7 @@ import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
 import { visibleUnresolvedLinks } from "@/lib/task-links";
+import { totalTaskStoryPoints } from "@/lib/task-story-points";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
 import { STATUS_I18N } from "../graph/node-status";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
@@ -253,12 +254,6 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     return tasks.filter((task) => statuses.includes(task.status));
   };
 
-  const getColumnHours = (statuses: string[]) => {
-    return getTasksForColumn(statuses).reduce(
-      (sum, task) => sum + (task.storyPoints || 0),
-      0
-    );
-  };
 
   const handleDragStart = () => {
     setIsDragging(true);
@@ -357,6 +352,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
         {columnConfigs.map((column) => {
           const columnTasks = getTasksForColumn(column.statuses);
+          const columnHours = totalTaskStoryPoints(columnTasks);
           return (
             <div
               key={column.id}
@@ -375,7 +371,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                     </span>
                   )}
                 </div>
-                {getColumnHours(column.statuses) > 0 && (
+                {columnHours > 0 && (
                   <span className="flex items-center gap-1 text-xs text-[#9A9A9A]">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -390,7 +386,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                       <circle cx="12" cy="12" r="10" />
                       <polyline points="12 6 12 12 16 14" />
                     </svg>
-                    {getColumnHours(column.statuses)}h
+                    {columnHours}h
                   </span>
                 )}
               </div>

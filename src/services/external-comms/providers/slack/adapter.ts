@@ -146,6 +146,7 @@ export class SlackProvider implements ExternalChannelProvider {
   readonly id = "slack";
   readonly capabilities = slackPlatform.capabilities;
   readonly text = slackPlatform.text;
+  readonly idProblem = slackPlatform.idProblem;
   readonly isDirectMessage = slackPlatform.isDirectMessage;
   readonly messageTime = slackPlatform.messageTime;
   readonly positionAt = slackPlatform.positionAt;
@@ -289,8 +290,7 @@ export class SlackProvider implements ExternalChannelProvider {
   }
 
   isDefinitiveSendRejection(error: unknown): boolean {
-    return error instanceof ReplayRateLimited || error instanceof WebAPIRateLimitedError ||
-      error instanceof ExternalThreadUnavailable ||
+    return error instanceof WebAPIRateLimitedError ||
       (error instanceof WebAPIPlatformError && typeof error.data.error === "string" &&
         definitePostRejections.has(error.data.error));
   }

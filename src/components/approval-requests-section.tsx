@@ -4,7 +4,7 @@
 // Open requests come first, with answer buttons for the people who may answer; closed ones follow
 // with their result. Renders nothing while the item has no requests.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Bot, Clock, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -17,13 +17,14 @@ import {
 } from "@/components/approval-request-card";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { usePendingCount } from "@/contexts/pending-count-context";
+import { useReplyOrder } from "@/hooks/use-reply-order";
 import { formatDateTime } from "@/lib/format-date";
 import { elapsedBucket } from "@/lib/pending-time";
 import { getApprovalRequestsAction } from "@/app/(dashboard)/pending/approval-request-actions";
 import type {
   ApprovalOption,
+  ApprovalRequestForPage,
   ApprovalRequestForViewer,
-  ApprovalRequestView,
   ApprovalTargetType,
 } from "@/types/approval-request";
 
@@ -70,37 +71,20 @@ export function ApprovalRequestsSection({
     option: ApprovalOption;
   } | null>(null);
 
-  // A reply sets the list only for the item still shown, and only when no newer reply for that
-  // item has come back already. So a reload for the item the person has left, or an older reply,
-  // changes nothing. The order is recorded for an item the person has left too, so an old reply
-  // cannot be used after they come back.
-  const shown = useRef(target);
-  useLayoutEffect(() => {
-    shown.current = target;
-  }, [target]);
-  const started = useRef(0);
-  const used = useRef(new Map<string, number>());
-  const claim = useCallback(
-    (mine: number) => {
-      if (mine < (used.current.get(target) ?? 0)) return false;
-      used.current.set(target, mine);
-      return shown.current === target;
-    },
-    [target],
-  );
+  const order = useReplyOrder(target);
   const load = useCallback(async () => {
-    const mine = ++started.current;
+    const mine = order.start();
     const result = await getApprovalRequestsAction(targetType, targetUuid).catch(() => null);
     if (result?.success) {
-      if (!claim(mine)) return;
+      if (!order.accept(mine)) return;
       setLoaded({ target, requests: result.data });
       setNow(Date.now());
     } else if (result?.code === "NOT_FOUND") {
       // The item is gone, or no longer this person's to open: stop showing its requests.
-      if (claim(mine)) setLoaded({ target, requests: [] });
+      if (order.accept(mine)) setLoaded({ target, requests: [] });
     }
     // Any other failed reload keeps what is shown; the next live update tries again.
-  }, [target, targetType, targetUuid, claim]);
+  }, [target, targetType, targetUuid, order]);
 
   useEffect(() => {
     setShowAllPast(false);
@@ -130,10 +114,10 @@ export function ApprovalRequestsSection({
     void load();
   };
 
-  const onAnswered = (answered: ApprovalRequestView) => {
+  const onAnswered = (answered: ApprovalRequestForPage) => {
     // Show the result at once; the reload confirms it. A load that started before the answer
     // holds the request as still open, so it no longer counts.
-    claim(++started.current);
+    order.outdateRunning();
     setLoaded((prev) =>
       prev?.target === target
         ? {
@@ -150,8 +134,6 @@ export function ApprovalRequestsSection({
     <ApprovalAnswerDialog
       request={answering.request}
       option={answering.option}
-      targetType={targetType}
-      targetUuid={targetUuid}
       askerName={answering.request.createdByName}
       onCancel={closeAnswering}
       onAnswered={onAnswered}

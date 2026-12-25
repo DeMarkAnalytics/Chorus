@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { motion } from "framer-motion";
 import {
@@ -11,7 +12,9 @@ import {
 } from "@/components/ui/card";
 import { AgentCreateForm } from "@/components/AgentCreateForm";
 import { fadeInUp } from "@/lib/animation";
-import { createAgentAndKeyAction } from "@/app/(dashboard)/settings/actions";
+import { createAgentAndKeyAction, getOwnDesignPermissionsAction } from "@/app/(dashboard)/settings/actions";
+import type { Permission } from "@/lib/authz/types";
+import { clientLogger } from "@/lib/logger-client";
 
 interface CreatedAgent {
   uuid: string;
@@ -27,6 +30,13 @@ interface CreateAgentStepProps {
 
 export function CreateAgentStep({ onNext, onAgentCreated }: CreateAgentStepProps) {
   const t = useTranslations("onboarding.createAgent");
+  const [ownDesign, setOwnDesign] = useState<Permission[]>(["design:read"]);
+
+  useEffect(() => {
+    getOwnDesignPermissionsAction().then(setOwnDesign).catch((error) => {
+      clientLogger.error("Failed to load design permissions:", error);
+    });
+  }, []);
 
   return (
     <motion.div
@@ -45,6 +55,7 @@ export function CreateAgentStep({ onNext, onAgentCreated }: CreateAgentStepProps
           <AgentCreateForm
             embedded
             createAgentAndKey={createAgentAndKeyAction}
+            ownerDesignPermissions={ownDesign}
             submitLabel={t("submit")}
             submittingLabel={t("creating")}
             onAgentCreated={(agent, apiKey) => {

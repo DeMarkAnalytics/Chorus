@@ -4,6 +4,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { prisma } from "./prisma";
+import type { AgentOwnerAccess } from "@/lib/authz/permissions";
 import type { ApiKeyValidationResult } from "@/types/auth";
 import logger from "@/lib/logger";
 import { getUserAccountState } from "@/services/local-user.service";
@@ -88,12 +89,14 @@ export async function validateApiKey(
 
     if (apiKey.agent.builtInKind) return { valid: false, error: "Built-in agents cannot authenticate" };
 
+    let owner: AgentOwnerAccess | null = null;
     if (apiKey.agent.ownerUuid) {
-      const owner = await getUserAccountState(apiKey.agent.companyUuid, apiKey.agent.ownerUuid);
-      if (!owner || owner.companyUuid !== apiKey.agent.companyUuid || owner.deletedAt || owner.status !== "active" ||
-          (owner.authType === "local" && (!owner.company.localAuthEnabled || owner.company.oidcEnabled))) {
+      const account = await getUserAccountState(apiKey.agent.companyUuid, apiKey.agent.ownerUuid);
+      if (!account || account.companyUuid !== apiKey.agent.companyUuid || account.deletedAt || account.status !== "active" ||
+          (account.authType === "local" && (!account.company.localAuthEnabled || account.company.oidcEnabled))) {
         return { valid: false, error: "Agent owner is not eligible" };
       }
+      owner = { authType: account.authType, workspaceAdmin: account.workspaceAdmin, designer: account.designer };
     }
 
     // Update last used time (async, fire-and-forget) - use uuid
@@ -116,6 +119,7 @@ export async function validateApiKey(
         roles: apiKey.agent.roles,
         permissions: apiKey.agent.permissions,
         ownerUuid: apiKey.agent.ownerUuid,
+        owner,
       },
       apiKey: {
         uuid: apiKey.uuid,

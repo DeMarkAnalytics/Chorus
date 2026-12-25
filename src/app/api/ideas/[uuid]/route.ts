@@ -64,6 +64,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       status?: string;
       isContainer?: boolean;
       includesUi?: boolean | null;
+      useFeatureBranch?: boolean | null;
     }>(request);
 
     // Build update data
@@ -73,6 +74,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       status?: string;
       isContainer?: boolean;
       includesUi?: boolean | null;
+      useFeatureBranch?: boolean | null;
     } = {};
 
     // Title validation
@@ -116,6 +118,14 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         return errors.validationError({ includesUi: "includesUi must be a boolean or null" });
       }
       updateData.includesUi = body.includesUi;
+    }
+
+    // Feature branch choice; the service refuses a change after work has started, and an agent changing a person's choice.
+    if (body.useFeatureBranch !== undefined) {
+      if (body.useFeatureBranch !== null && typeof body.useFeatureBranch !== "boolean") {
+        return errors.validationError({ useFeatureBranch: "useFeatureBranch must be a boolean or null" });
+      }
+      updateData.useFeatureBranch = body.useFeatureBranch;
     }
 
     const updated = await updateIdea(idea.uuid, auth.companyUuid, updateData, {

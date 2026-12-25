@@ -40,7 +40,18 @@ Developer agents always have `design:read`, including existing ones. Existing PM
 
 Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
-The authoritative mapping lives in `src/lib/authz/presets.ts`.
+**An agent never has more design access than its owner.** Its design access is the part of its own design permissions that its owner also has. The other five resources don't depend on the owner.
+
+| Owner | The most design access the agent can have |
+|---|---|
+| Workspace admin | `design:admin` |
+| Designer | `design:write` |
+| Any other member | `design:read` |
+| No owner | `design:read` |
+
+This is checked on every use, so a change of the owner's role applies at once. The agent's stored permissions stay as they are, and Settings shows the access that results. The rule is the same in a workspace without local accounts. Nobody is a workspace admin there, so an agent can change designs only if its owner is marked as a designer.
+
+The authoritative preset mapping lives in `src/lib/authz/presets.ts`.
 
 > ⚠️ `*:admin` permissions are **human-level**. They cover proposal approval, task verification, and entity deletion — actions that normally require a human reviewer. Grant them only to agents that intentionally automate approval workflows.
 
@@ -49,8 +60,10 @@ The authoritative mapping lives in `src/lib/authz/presets.ts`.
 No agent permission, including `*:admin`, allows these:
 
 - Changing a project's design settings (`requireDesign`, `designerAgentUuid`). A person needs the right to manage the project. The designer must be an agent with `design:write`, `task:write` and `document:write`.
+- Changing a project's default for feature branches (`featureBranchPerIdea`). A person needs the right to manage the project.
 - Waiving a proposal's design, or undoing the waiver. A person needs editor access to the project, the same right as approving. Waiving also needs read access to every input idea that still exists, and is possible only on a draft whose project requires a design and whose input ideas include UI or were deleted. Undoing needs editor access only.
 - Changing an idea's "includes UI" mark after a person has set it.
+- Changing or clearing an idea's feature branch choice (`useFeatureBranch`) after a person has set it. After work on the idea has started, nobody can change it, except on a theme, where it is only the default for child ideas.
 
 ### The `Custom` option
 
@@ -68,18 +81,19 @@ An Agent's **effective permission set** is what actually decides what the agent 
 
 ```typescript
 // src/lib/authz/permissions.ts
-computeEffectivePermissions(
-  roles,             // e.g. ["developer_agent"]
-  customPermissions, // e.g. ["task:admin"]
-): Set<Permission>
+computeAgentPermissions({
+  roles,       // e.g. ["developer_agent"]
+  permissions, // e.g. ["task:admin"]
+  owner,       // select it with AGENT_OWNER_ACCESS; null without an owner
+}): Set<Permission>
 ```
 
-The function returns the **union** of:
+The function starts from `computeEffectivePermissions(roles, permissions)`, the **union** of:
 
 1. Every preset named in `roles[]`, excluding the PM and Admin design defaults. Those apply only when stored in `permissions[]`, which happens at assignment.
 2. Every entry in `customPermissions[]` that passes `isValidPermission` (invalid strings are silently dropped — see `src/lib/authz/permissions.ts`).
 
-Chorus then expands inherited design permissions. Legacy role names (`pm`, `developer`, `designer`, `admin`) are normalized to their `_agent` form and resolve to the same presets.
+Chorus then expands inherited design permissions and removes those the owner does not have. Legacy role names (`pm`, `developer`, `designer`, `admin`) are normalized to their `_agent` form and resolve to the same presets.
 
 ### Example
 
@@ -194,7 +208,7 @@ The permission picker appears in three places, all sharing one component (`src/c
 2. **Settings → Agents → Create** — creating a new Agent.
 3. **Settings → Agents → Edit** — editing an existing Agent.
 
-The picker renders the 6 × 3 grid with a preset selector on top. Clicking a preset fills the grid; any checkbox toggle that diverges from the preset flips the selector to **Custom** automatically. The Admin column (`*:admin`) is always interactive — toggling it on a preset doesn't lock the form, it just shifts to Custom with the admin bit included.
+The picker renders the 6 × 3 grid with a preset selector on top. Clicking a preset fills the grid; any checkbox toggle that diverges from the preset flips the selector to **Custom** automatically. The Admin column (`*:admin`) is always interactive — toggling it on a preset doesn't lock the form, it just shifts to Custom with the admin bit included. Design boxes are the exception: those above the signed-in person's own design access are unticked and disabled.
 
 ---
 
@@ -220,7 +234,7 @@ Then:
 |---|---|
 | Permission types (`Resource`, `Action`, `Permission`, `ALL_PERMISSIONS`) | `src/lib/authz/types.ts` |
 | Role preset → permission set mapping | `src/lib/authz/presets.ts` |
-| `computeEffectivePermissions`, `groupPermissionsByResource` | `src/lib/authz/permissions.ts` |
+| `computeAgentPermissions`, `computeEffectivePermissions`, `groupPermissionsByResource` | `src/lib/authz/permissions.ts` |
 | `hasPermission`, `requireAgentPermission`, `checkAgentPermission` | `src/lib/auth.ts` |
 | MCP tool → required-permission map | `src/mcp/tools/permission-map.ts` |
 | `registerPermissionedTool` | `src/mcp/tools/register-helpers.ts` |

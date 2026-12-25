@@ -1,4 +1,5 @@
 // Handing an in-progress task to another agent, and releasing one, through the services and the MCP tools.
+// Also what the previous owner left open on a task that changes hands while it is only assigned.
 // Runs the real services on an in-memory database. With RESEARCH_DATABASE_URL it runs on PostgreSQL too, where
 // two calls really overlap; PGlite has one connection, so there they take turns.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string
 import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import { buildMentionMarker } from "@/lib/mention-format";
 import { registerAdminTools } from "@/mcp/tools/admin";
+import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { enablePresence } from "@/mcp/tools/presence";
 import * as activityService from "@/services/activity.service";
@@ -23,10 +25,11 @@ import { recordNotice } from "@/services/external-comms/notice-thread";
 import { parseMentions } from "@/services/mention.service";
 import { handleActivity } from "@/services/notification-listener";
 import { NOTIFICATION_ACTION_TO_TURN_TRIGGER } from "@/services/notification-turn";
-import { openRound } from "@/services/question-round.service";
+import { openRound, resolveRound, withdrawRound } from "@/services/question-round.service";
 import { findOpenRoundUuid } from "@/services/question-round-gate";
 import * as researchEligibility from "@/services/research-eligibility.service";
 import { getResearchEligibility } from "@/services/research-eligibility.service";
+import { claimTask, releaseTask, updateTask } from "@/services/task.service";
 import { handoffTask, MAX_HANDOFF_REASON_LENGTH, MAX_QUOTED_COMMENT_LENGTH, releaseInProgressTask } from "@/services/task-handoff.service";
 import { countLockWaits, mcpTools, startDatabase, startPostgresDatabase } from "../design-plugins/__tests__/design-database-kit";
 
@@ -147,6 +150,21 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
     releaseInProgressTask({ companyUuid, taskUuid, reason: REASON, actor: actorOf(admin) as never, auth: admin, ...extra });
   const refusal = (call: Promise<unknown>): Promise<Refusal | null> =>
     call.then(() => null, (error: Refusal) => ({ code: error.code, status: error.status, message: error.message }));
+
+  /** A task that has an owner who has not started it. */
+  const assignedTask = (pin: Owner = ownedBy(homer)) => startedTask(pin, { status: "assigned" });
+  /** The ordinary assignment, as the claim route, the task panel and chorus_claim_task make it. */
+  const assign = (taskUuid: string, to: AgentAuthContext | UserAuthContext = riker, extra: Partial<Parameters<typeof claimTask>[0]> = {}) =>
+    claimTask({
+      companyUuid, taskUuid, assigneeType: to.type, assigneeUuid: to.actorUuid, assignedByType: "user", assignedByUuid: owner.actorUuid, ...extra,
+    });
+  /** A question round on the task that Homer opened; pending unless `extra` says otherwise. */
+  const homersRound = (taskUuid: string, extra: { roundNumber?: number; status?: string } = {}) => db.questionRound.create({
+    data: { companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber: 1, createdByType: "agent", createdByUuid: homer.actorUuid, ...extra },
+  });
+  /** The owner's own status change, as chorus_update_task makes it. */
+  const setStatus = (taskUuid: string, by: AgentAuthContext, status: "in_progress" | "to_verify") =>
+    updateTask(taskUuid, { status }, { actorType: "agent", actorUuid: by.actorUuid, auth: by });
 
   /** An approval request on the task. It goes to the agent's owner, as when no addressee is named. */
   const ask = async (taskUuid: string, by: AgentAuthContext, question = "Merge it?") => (await createRequest({
@@ -843,6 +861,210 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await answerNotices(requestUuid)).toEqual([{ to: riker.actorUuid, turns: 1 }]);
       expect(await turnsOf(homer)).toEqual([]);
     });
+
+    // A status change to open leaves the assignee on the task, so an open task can still name one. A claim takes nothing over from it.
+    describe("of an open task that still names an assignee", () => {
+      const openAndNamed = (pin: Owner) => startedTask(pin, { status: "open" });
+
+      it.each(Object.entries(previousOwners))("a claim of an open task that still names %s leaves its question rounds with it", async (_who, make) => {
+        const { pin, self } = await make();
+        const taskUuid = await openAndNamed(pin);
+        const { read, before } = await rounds(taskUuid, self);
+
+        await assign(taskUuid);
+
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+        expect(await read()).toEqual(before);
+      });
+
+      it.each(askers)("a claim of an open task that still names %s leaves its approval requests with it", async (_who, make) => {
+        const taskUuid = await openAndNamed((await make()).pin);
+        const { read, before } = await requests(taskUuid);
+
+        await assign(taskUuid);
+
+        expect(await read()).toEqual(before);
+      });
+
+      it("an assigned task whose status is set back to open and that is then claimed: nothing moves, and the opener can still withdraw", async () => {
+        const taskUuid = await assignedTask();
+        const { read, before } = await rounds(taskUuid, actorOf(homer));
+        const asked = await requests(taskUuid);
+        await updateTask(taskUuid, { status: "open" }, { actorType: "user", actorUuid: owner.actorUuid, auth: owner }, "assigned");
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "open", ...ownedBy(homer) });
+
+        await assign(taskUuid);
+
+        expect(await read()).toEqual(before);
+        expect(await asked.read()).toEqual(asked.before);
+        expect(await withdraw(asked.uuids.first, homer)).toMatchObject({ status: "withdrawn", createdByUuid: homer.actorUuid });
+      });
+    });
+
+    // The ordinary assignment and release take a task that is assigned and not started. They follow the rules above.
+    describe("of a task that is assigned and not started", () => {
+      const moved = (to: { type: string; actorUuid: string }) => ({ by: `${to.type}:${to.actorUuid}`, withdrawn: false });
+
+      it.each(Object.entries(previousOwners))("an assignment to another agent moves the open question rounds of %s to the new owner", async (_who, make) => {
+        const { pin, self } = await make();
+        const taskUuid = await assignedTask(pin);
+        const { read, before } = await rounds(taskUuid, self);
+
+        await assign(taskUuid);
+
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+        expect(await read()).toEqual({
+          pending: { status: "pending_answers", ...moved(riker) }, answered: { status: "answered", ...moved(riker) },
+          resolved: before.resolved, foreign: before.foreign,
+        });
+      });
+
+      it("the assign tool moves them too, and a person who takes the task gets them", async () => {
+        const byTool = await assignedTask();
+        const tool = await rounds(byTool, actorOf(homer));
+        expect(await tools(bob).call("chorus_pm_assign_task", { taskUuid: byTool, agentUuid: riker.actorUuid })).toMatchObject({ isError: false });
+        expect(await tool.read()).toMatchObject({ pending: moved(riker), answered: moved(riker), resolved: tool.before.resolved, foreign: tool.before.foreign });
+
+        const byPerson = await assignedTask();
+        const person = await rounds(byPerson, actorOf(homer));
+        await assign(byPerson, member);
+        expect(await person.read()).toMatchObject({ pending: moved(member), answered: moved(member), resolved: person.before.resolved, foreign: person.before.foreign });
+      });
+
+      it("a task handed off with an open round and assigned again before work starts: the last owner closes the round and submits", async () => {
+        const taskUuid = await startedTask();
+        const pending = (await homersRound(taskUuid)).uuid;
+        const answered = (await homersRound(taskUuid, { roundNumber: 2, status: "answered" })).uuid;
+        await handoff(taskUuid);
+        await assign(taskUuid, bystander);
+
+        await setStatus(taskUuid, bystander, "in_progress");
+        const submit = () => setStatus(taskUuid, bystander, "to_verify");
+        expect(await refusal(submit())).toMatchObject({ code: "OPEN_QUESTION_ROUND", status: 409 });
+        // Neither earlier owner can close them any more.
+        for (const earlier of [homer, riker]) {
+          await expect(withdrawRound({ companyUuid, roundUuid: pending, actor: actorOf(earlier) })).rejects.toMatchObject({ code: "NOT_OWNER" });
+        }
+
+        await withdrawRound({ companyUuid, roundUuid: pending, actor: actorOf(bystander) });
+        await resolveRound({ companyUuid, roundUuid: answered, actor: actorOf(bystander) });
+
+        expect(await submit()).toMatchObject({ status: "to_verify" });
+      });
+
+      it.each(Object.entries(previousOwners))("a release withdraws the open question rounds of %s", async (_who, make) => {
+        const { pin, self } = await make();
+        const taskUuid = await assignedTask(pin);
+        const { read, before } = await rounds(taskUuid, self);
+
+        await releaseTask(taskUuid);
+
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+        const withdrawn = { status: "withdrawn", by: `${self.type}:${self.uuid}`, withdrawn: true };
+        expect(await read()).toEqual({ pending: withdrawn, answered: withdrawn, resolved: before.resolved, foreign: before.foreign });
+      });
+
+      it("the release tool withdraws them too, and the next owner submits", async () => {
+        const taskUuid = await assignedTask();
+        const { read } = await rounds(taskUuid, actorOf(homer));
+        // Only the previous owner's rounds are in the way here.
+        await db.questionRound.updateMany({ where: { targetUuid: taskUuid, createdByType: "user" }, data: { status: "resolved" } });
+
+        const released = await mcpTools((server) => registerDeveloperTools(server, homer)).call("chorus_release_task", { taskUuid });
+        expect(released).toMatchObject({ isError: false });
+
+        expect(await read()).toMatchObject({ pending: { status: "withdrawn" }, answered: { status: "withdrawn" } });
+        await assign(taskUuid);
+        await setStatus(taskUuid, riker, "in_progress");
+        expect(await setStatus(taskUuid, riker, "to_verify")).toMatchObject({ status: "to_verify" });
+      });
+
+      it.each(askers)("an assignment to another agent moves the open approval requests of %s to the new owner", async (_who, make) => {
+        const taskUuid = await assignedTask((await make()).pin);
+        const { read, before } = await requests(taskUuid);
+
+        await assign(taskUuid);
+
+        const mine = { status: "open", by: riker.actorUuid, withdrawn: false };
+        expect(await read()).toEqual({ first: mine, second: mine, answered: before.answered, foreign: before.foreign });
+      });
+
+      it("a moved request is the new owner's: it can withdraw it, an answer starts it, and a Slack reply reaches it", async () => {
+        const taskUuid = await assignedTask();
+        await online(homer, "/homer");
+        await online(riker, "/work");
+        const requestUuid = await ask(taskUuid, homer, "Merge it?");
+        const other = await ask(taskUuid, homer, "Deploy it?");
+        const notice = await slackNotice(requestUuid, "2.1");
+        await notice.send();
+
+        await assign(taskUuid);
+
+        expect(await notice.route()).toMatchObject({ agentUuid: riker.actorUuid, entityType: "task", entityUuid: taskUuid });
+        expect(await answer(requestUuid)).toMatchObject({ status: "answered", createdByUuid: riker.actorUuid, createdByName: "Riker" });
+        expect(await answerNotices(requestUuid)).toEqual([{ to: riker.actorUuid, turns: 1 }]);
+        expect(await turnsOf(homer)).toEqual([]);
+        await expect(withdraw(other, homer)).rejects.toMatchObject({ code: "NOT_ALLOWED" });
+        expect(await withdraw(other, riker)).toMatchObject({ status: "withdrawn", createdByUuid: riker.actorUuid });
+      });
+
+      it.each(askers)("a release withdraws the open approval requests of %s", async (_who, make) => {
+        const taskUuid = await assignedTask((await make()).pin);
+        const { uuids, read, before } = await requests(taskUuid);
+
+        await releaseTask(taskUuid);
+
+        const withdrawn = { status: "withdrawn", by: homer.actorUuid, withdrawn: true };
+        expect(await read()).toEqual({ first: withdrawn, second: withdrawn, answered: before.answered, foreign: before.foreign });
+        await expect(answer(uuids.first)).rejects.toMatchObject({ code: "ALREADY_CLOSED" });
+      });
+
+      it("a person cannot have an approval request, so an assignment to a person leaves each one with the agent that raised it", async () => {
+        const taskUuid = await assignedTask();
+        const { read, before } = await requests(taskUuid);
+        await assign(taskUuid, member);
+        expect(await read()).toEqual(before);
+      });
+
+      /** The owner the task has, and an assignment that names the same person or agent again. */
+      const sameOwner: Record<string, () => Promise<{ pin: Owner; to: AgentAuthContext | UserAuthContext; extra?: Parameters<typeof assign>[2] }>> = {
+        "the same agent, in another folder": async () => ({
+          pin: ownedBy(homer), to: homer, extra: { cwdSource: "project", cwdHost: HOST, runtimeCwd: "/elsewhere" },
+        }),
+        "one of the agent's instances": async () => ({
+          pin: ownedBy(homer), to: homer, extra: { instanceUuid: (await online(homer, "/homer")).instanceUuid },
+        }),
+        "the agent behind the instance that had it": async () => ({
+          pin: { assigneeType: "agent_instance", assigneeUuid: (await online(homer, "/homer")).instanceUuid }, to: homer,
+        }),
+        "the same person": async () => ({ pin: { assigneeType: "user", assigneeUuid: member.actorUuid }, to: member }),
+      };
+
+      it.each(Object.entries(sameOwner))("an assignment to %s changes no round and no request", async (_who, make) => {
+        const { pin, to, extra } = await make();
+        const taskUuid = await assignedTask(pin);
+        const asked = await rounds(taskUuid, actorOf(to));
+        const raised = await requests(taskUuid);
+
+        await assign(taskUuid, to, extra);
+
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "assigned", runtimeCwd: extra?.runtimeCwd ?? null });
+
+        expect(await asked.read()).toEqual(asked.before);
+        expect(await raised.read()).toEqual(raised.before);
+      });
+
+      it("a first assignment of an open task changes no round and no request", async () => {
+        const taskUuid = await startedTask(null, { status: "open" });
+        const asked = await rounds(taskUuid, actorOf(homer));
+        const raised = await requests(taskUuid);
+
+        await assign(taskUuid);
+
+        expect(await asked.read()).toEqual(asked.before);
+        expect(await raised.read()).toEqual(raised.before);
+      });
+    });
   });
 
   describe("what is refused", () => {
@@ -1041,13 +1263,17 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
   describe("two callers, and a failure part way", () => {
     const waiters = (count: number) => vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(count), { timeout: 4_000, interval: 10 });
 
-    /** Starts the calls so that all of them wait for the project's lock before the first one writes. */
-    async function together<T>(calls: (() => Promise<T>)[]): Promise<PromiseSettledResult<T>[]> {
+    /**
+     * Starts the calls so that all of them wait for one lock before the first one writes: the project's, or the
+     * row of `taskUuid` for calls that take no project lock.
+     */
+    async function together<T>(calls: (() => Promise<T>)[], taskUuid?: string): Promise<PromiseSettledResult<T>[]> {
       if (!overlaps) return Promise.allSettled(calls.map((call) => call()));
       const started: Promise<T>[] = [];
       let settled: Promise<PromiseSettledResult<T>[]> | undefined;
       await db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT 1 AS locked FROM "Project" WHERE "uuid" = ${projectUuid} FOR UPDATE`;
+        if (taskUuid) await tx.$queryRaw`SELECT 1 AS locked FROM "Task" WHERE "uuid" = ${taskUuid} FOR UPDATE`;
+        else await tx.$queryRaw`SELECT 1 AS locked FROM "Project" WHERE "uuid" = ${projectUuid} FOR UPDATE`;
         for (const call of calls) {
           started.push(call());
           settled = Promise.allSettled(started);
@@ -1332,6 +1558,231 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await db.activity.count({ where: { targetUuid: taskUuid, action: "questions_opened" } })).toBe(1);
       expect(bus.emitChange).toHaveBeenCalledWith(expect.objectContaining({ entityType: "task", entityUuid: taskUuid, action: "updated" }));
       expect(await taskRow(taskUuid)).toMatchObject({ status: "in_progress", ...ownedBy(homer) });
+    });
+
+    // A close reads the round and checks its opener with no lock; the opener is checked again in the update itself.
+    describe("the previous owner closes a round that has just moved to the new owner", () => {
+      const moves: [string, () => Promise<string>, (taskUuid: string) => Promise<unknown>][] = [
+        ["a hand-off", () => startedTask(), (taskUuid) => handoff(taskUuid)],
+        ["an assignment of an assigned task", () => assignedTask(), (taskUuid) => assign(taskUuid)],
+      ];
+      const closes = [
+        { verb: "withdraw", status: "pending_answers", close: withdrawRound, done: "questions_withdrawn" },
+        { verb: "resolve", status: "answered", close: resolveRound, done: "questions_resolved" },
+      ] as const;
+      const cases = moves.flatMap(([name, task, move]) => closes.map((close) => [name, close.verb, { task, move, ...close }] as const));
+      type Case = (typeof cases)[number][2];
+      const closeAs = (close: typeof withdrawRound, roundUuid: string, by: AgentAuthContext) =>
+        close({ companyUuid, roundUuid, actor: actorOf(by) });
+
+      /** Runs `move` whole after `close` has read the round, and with it the opener, and before it closes the round. */
+      async function afterOpenerCheck<T>(move: () => Promise<unknown>, close: () => Promise<T>): Promise<PromiseSettledResult<T>> {
+        const find = db.questionRound.findUnique.bind(db.questionRound);
+        const read = vi.spyOn(db.questionRound, "findUnique").mockImplementationOnce((async (args: never) => {
+          const round = await find(args);
+          await move();
+          return round;
+        }) as never);
+        const [result] = await Promise.allSettled([close()]);
+        expect(read).toHaveBeenCalled();
+        return result;
+      }
+      /** The round is the new owner's and as open as it was; the previous owner's close left no trace. */
+      async function expectStillRikers(taskUuid: string, { status, done }: Case) {
+        expect(await roundsOf(taskUuid)).toMatchObject([
+          { status, createdByType: "agent", createdByUuid: riker.actorUuid, withdrawnAt: null, resolvedAt: null, resolvedByUuid: null },
+        ]);
+        expect(await db.activity.count({ where: { targetUuid: taskUuid, action: done } })).toBe(0);
+      }
+
+      it.each(cases)("%s between the opener check and the %s: the close is refused and the round stays open", async (_name, _verb, round) => {
+        const taskUuid = await round.task();
+        const roundUuid = (await homersRound(taskUuid, { status: round.status })).uuid;
+
+        const closed = await afterOpenerCheck(() => round.move(taskUuid), () => closeAs(round.close, roundUuid, homer));
+
+        expect(closed).toMatchObject({
+          status: "rejected", reason: { code: "NOT_OWNER", message: `Only the opener can ${round.verb} this question round` },
+        });
+        await expectStillRikers(taskUuid, round);
+        // The new owner closes it.
+        expect(await closeAs(round.close, roundUuid, riker)).toMatchObject({ status: round.verb === "withdraw" ? "withdrawn" : "resolved" });
+        expect(await db.activity.count({ where: { targetUuid: taskUuid, action: round.done, actorUuid: riker.actorUuid } })).toBe(1);
+      });
+
+      // On PostgreSQL the close waits for the row the move has changed and not yet committed; it had read the old opener.
+      it.each(cases)("while %s is saved, a %s that starts is refused and the round stays open", async (_name, _verb, round) => {
+        const taskUuid = await round.task();
+        const roundUuid = (await homersRound(taskUuid, { status: round.status })).uuid;
+
+        const closed = await refusal(whileLocked(() => round.move(taskUuid), () => closeAs(round.close, roundUuid, homer)));
+
+        expect(closed).toMatchObject({ code: "NOT_OWNER", message: `Only the opener can ${round.verb} this question round` });
+        await expectStillRikers(taskUuid, round);
+      });
+
+      it.each(closes.map((close) => [close.verb, close] as const))("a %s of a round that someone else closed after the opener check still says that it changed state", async (_verb, { status, close }) => {
+        const taskUuid = await assignedTask();
+        const roundUuid = (await homersRound(taskUuid, { status })).uuid;
+
+        const closed = await afterOpenerCheck(
+          () => db.questionRound.update({ where: { uuid: roundUuid }, data: { status: "withdrawn", withdrawnAt: new Date() } }),
+          () => closeAs(close, roundUuid, homer),
+        );
+
+        expect(closed).toMatchObject({ status: "rejected", reason: { code: "ROUND_CLOSED", message: "Round changed state; reload it" } });
+      });
+    });
+
+    // The other order: the opener's close is saved after the change has read the round as open and before it writes it.
+    describe.runIf(overlaps)("a round that its opener closes while the task leaves it", () => {
+      const withdrawn = () => ({ status: "withdrawn", withdrawnAt: new Date() });
+      const resolved = () => ({ status: "resolved", resolvedAt: new Date(), resolvedByUuid: homer.actorUuid });
+      const changes: [string, () => Promise<string>, (taskUuid: string) => Promise<unknown>][] = [
+        ["a hand-off", () => startedTask(), (taskUuid) => handoff(taskUuid)],
+        ["an assignment of an assigned task", () => assignedTask(), (taskUuid) => assign(taskUuid)],
+        ["a release of an in-progress task", () => startedTask(), (taskUuid) => release(taskUuid)],
+        ["a release of an assigned task", () => assignedTask(), (taskUuid) => releaseTask(taskUuid)],
+      ];
+      const cases = changes.flatMap(([name, task, change]) => [
+        [name, "withdrawn", { task, change, status: "pending_answers", closed: withdrawn }] as const,
+        [name, "resolved", { task, change, status: "answered", closed: resolved }] as const,
+      ]);
+
+      /**
+       * Holds the round's row, starts `change` and waits until it wants to write that row, having read the round
+       * as open. Then closes the round and lets go, which is what the opener's call does without a task lock.
+       */
+      async function closedBeforeTheWrite(roundUuid: string, closed: Record<string, unknown>, change: () => Promise<unknown>) {
+        let changing: Promise<PromiseSettledResult<unknown>[]> | undefined;
+        await db.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 AS locked FROM "QuestionRound" WHERE "uuid" = ${roundUuid} FOR UPDATE`;
+          changing = Promise.allSettled([change()]);
+          await waiters(1);
+          await tx.questionRound.update({ where: { uuid: roundUuid }, data: closed });
+        }, { timeout: 15_000 });
+        const [result] = await changing!;
+        if (result.status === "rejected") throw result.reason;
+      }
+
+      it.each(cases)("%s leaves a round that was %s in between as its opener closed it", async (_name, _closed, round) => {
+        const taskUuid = await round.task();
+        const roundUuid = (await homersRound(taskUuid, { status: round.status })).uuid;
+        const closed = round.closed();
+
+        await closedBeforeTheWrite(roundUuid, closed, () => round.change(taskUuid));
+
+        // The task changed hands or lost its owner; the round did neither, and was not withdrawn a second time.
+        expect((await taskRow(taskUuid)).assigneeUuid).not.toBe(homer.actorUuid);
+        expect(await roundsOf(taskUuid)).toMatchObject([{
+          createdByType: "agent", createdByUuid: homer.actorUuid, resolvedAt: null, resolvedByUuid: null, withdrawnAt: null, ...closed,
+        }]);
+        // Neither comment counts it.
+        expect((await commentsOf(taskUuid)).map((comment) => comment.content).join("\n")).not.toContain("question round");
+      });
+    });
+
+    // The ordinary assignment and release of an assigned task lock the task row, and nothing before it.
+    describe("an assigned task", () => {
+      /** The open rounds on the task, as "type:uuid" of who has each. */
+      const openRoundOwners = async (taskUuid: string) =>
+        (await roundsOf(taskUuid)).filter((round) => round.status !== "withdrawn").map((round) => `${round.createdByType}:${round.createdByUuid}`);
+
+      it("an assignment that starts while the owner's round is being saved waits, and takes the round along", async () => {
+        const taskUuid = await assignedTask();
+
+        await whileLocked(() => openRoundAs(taskUuid, homer), () => assign(taskUuid));
+
+        expect(await roundsOf(taskUuid)).toMatchObject([
+          { roundNumber: 1, status: "pending_answers", createdByType: "agent", createdByUuid: riker.actorUuid, questions: [{ questionId: "q1" }] },
+        ]);
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+      });
+
+      it("a release that starts while the owner's round is being saved waits, and withdraws the round", async () => {
+        const taskUuid = await assignedTask();
+
+        await whileLocked(() => openRoundAs(taskUuid, homer), () => releaseTask(taskUuid));
+
+        expect(await roundsOf(taskUuid)).toMatchObject([{ status: "withdrawn", createdByUuid: homer.actorUuid }]);
+        expect(await findOpenRoundUuid("task", taskUuid, companyUuid)).toBeNull();
+      });
+
+      it("two assignments at once: the open round and the open request end with the agent that has the task", async () => {
+        const taskUuid = await assignedTask();
+        await homersRound(taskUuid);
+        const requestUuid = await ask(taskUuid, homer);
+
+        const results = await together([() => assign(taskUuid), () => assign(taskUuid, bystander)], taskUuid);
+
+        expect(outcomes(results)).toEqual(["done", "done"]);
+        const winner = (await taskRow(taskUuid)).assigneeUuid!;
+        expect([riker.actorUuid, bystander.actorUuid]).toContain(winner);
+        expect(await openRoundOwners(taskUuid)).toEqual([`agent:${winner}`]);
+        expect(await requestRow(requestUuid)).toMatchObject({ status: "open", createdByUuid: winner });
+      });
+
+      // Where two calls overlap, they get the task row in the order they asked for it.
+      const pairs: Array<[string, Array<(taskUuid: string) => Promise<unknown>>]> = [
+        ["an assignment and then a release", [(taskUuid) => assign(taskUuid), (taskUuid) => releaseTask(taskUuid)]],
+        ["a release and then an assignment", [(taskUuid) => releaseTask(taskUuid), (taskUuid) => assign(taskUuid)]],
+      ];
+
+      it.each(pairs)("%s at once: no open round or request is left with an earlier owner", async (_order, calls) => {
+        const taskUuid = await assignedTask();
+        await homersRound(taskUuid);
+        const requestUuid = await ask(taskUuid, homer);
+
+        const results = await together(calls.map((call) => () => call(taskUuid)), taskUuid);
+
+        // An open task can be assigned, and an assigned one released, so the second call goes through too.
+        expect(outcomes(results)).toEqual(["done", "done"]);
+        // Either way the round was withdrawn: from Homer before the task had a new owner, or from Riker after.
+        expect(await openRoundOwners(taskUuid)).toEqual([]);
+        const task = await taskRow(taskUuid);
+        const request = await requestRow(requestUuid);
+        if (task.status === "open") {
+          // Assigned first, then released from the new owner.
+          expect(request).toMatchObject({ status: "withdrawn", createdByUuid: riker.actorUuid });
+        } else {
+          // Released first.
+          expect(task).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+          expect(request).toMatchObject({ status: "withdrawn", createdByUuid: homer.actorUuid });
+        }
+      });
+
+      it("an answer that waits for an assignment starts the new owner, and tells the previous owner nothing", async () => {
+        const taskUuid = await assignedTask();
+        await online(homer, "/homer");
+        await online(riker, "/work");
+        const requestUuid = await ask(taskUuid, homer);
+
+        const answered = await whileLocked(() => assign(taskUuid), () => answer(requestUuid));
+
+        expect(answered).toMatchObject({ status: "answered", createdByUuid: riker.actorUuid, createdByName: "Riker" });
+        expect(await answerNotices(requestUuid)).toEqual([{ to: riker.actorUuid, turns: 1 }]);
+        expect(await turnsOf(homer)).toEqual([]);
+      });
+
+      it("an assignment through the tool that fails while it records the activity changes nothing", async () => {
+        const taskUuid = await assignedTask();
+        const round = (await homersRound(taskUuid)).uuid;
+        const request = await ask(taskUuid, homer);
+        const before = {
+          task: await taskRow(taskUuid),
+          round: await db.questionRound.findUniqueOrThrow({ where: { uuid: round } }),
+          request: await requestRow(request),
+        };
+        bus.emitChange.mockClear();
+        vi.spyOn(activityService, "createTaskAssignmentActivityInTx").mockRejectedValueOnce(new Error("the activity store is down"));
+
+        await expect(tools(bob).call("chorus_pm_assign_task", { taskUuid, agentUuid: riker.actorUuid })).rejects.toThrow("the activity store is down");
+
+        expect(await taskRow(taskUuid)).toEqual(before.task);
+        expect(await db.questionRound.findUniqueOrThrow({ where: { uuid: round } })).toEqual(before.round);
+        expect(await requestRow(request)).toEqual(before.request);
+        expect(bus.emitChange).not.toHaveBeenCalled();
+      });
     });
 
     it("an answer starts again when another wake took the agent's new session first, and gives up after three tries", async () => {

@@ -10,6 +10,7 @@ import {
 } from "@open-pencil/cloud/client";
 
 import { decodeRevision, KIT_LIBRARY } from "./kit.mjs";
+import { causes } from "./report.mjs";
 
 /** The token in a file that only its owner can read. Never put the token itself in a message. */
 export async function readToken(path) {
@@ -21,11 +22,36 @@ export async function readToken(path) {
   return token;
 }
 
+// Failures worth trying again later: nothing answers, the connection closes, or the name lookup failed for now.
+const NO_ANSWER = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EAI_AGAIN",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+
+/**
+ * Whether discovery failed in a way worth trying again later. The client also calls an untrusted
+ * certificate and a host name that doesn't exist "unreachable", and waiting fixes neither.
+ */
+function isDown(error) {
+  if (error.reason !== "unreachable") return false;
+  // An answer with a 5xx status: the client gives that error no cause.
+  if (!error.cause) return true;
+  return [...causes(error.cause)].some((e) => NO_ANSWER.has(e.code) || e.name === "TimeoutError");
+}
+
 export async function connect(server, tokenFile) {
   const accessToken = await readToken(tokenFile);
-  const { apiURL } = await discoverCloud(server);
+  const { apiURL } = await discoverCloud(server).catch((error) => {
+    throw new Error(`OpenPencil at ${server} ${isDown(error) ? "can't be reached" : "can't be used"}`, { cause: error });
+  });
   if (new URL(apiURL).origin !== new URL(server).origin)
-    throw new Error(`${server} says its API is at ${apiURL}. Pass that address to --server if you trust it with the token`);
+    throw new Error(`${server} says its API is at ${apiURL}. Use that address as the server if you trust it with the token`);
   return createCloudAPIClient(apiURL, { accessToken });
 }
 

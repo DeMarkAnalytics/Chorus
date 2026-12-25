@@ -20,6 +20,7 @@ import {
   ProposalValidationError,
   type DocumentDraft,
   type TaskDraft,
+  type TaskDraftUpdates,
   type ValidationIssue,
 } from "@/services/proposal.service";
 import { createActivity } from "@/services/activity.service";
@@ -370,14 +371,7 @@ export async function updateDocumentDraftAction(
 export async function updateTaskDraftAction(
   proposalUuid: string,
   draftUuid: string,
-  updates: {
-    title?: string;
-    description?: string;
-    storyPoints?: number;
-    priority?: string;
-    acceptanceCriteriaItems?: Array<{ description: string; required?: boolean }>;
-    dependsOnDraftUuids?: string[];
-  }
+  updates: Pick<TaskDraftUpdates, "title" | "description" | "storyPoints" | "priority" | "acceptanceCriteriaItems" | "dependsOnDraftUuids">
 ) {
   const auth = await getServerAuthContext();
   if (!auth) {

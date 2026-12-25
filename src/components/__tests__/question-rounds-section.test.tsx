@@ -178,6 +178,19 @@ describe("QuestionRoundsSection on a Task", () => {
     expect(screen.queryByText("English server text")).toBeNull();
   });
 
+  it("ignores an older reply that lands after a newer one for the same task", async () => {
+    const replies: ((value: unknown) => void)[] = [];
+    mocks.getRounds.mockImplementation(() => new Promise((resolve) => { replies.push(resolve); }));
+    const onState = renderSection();
+    act(() => mocks.onEntityEvent?.());
+    expect(replies).toHaveLength(2);
+    await act(async () => replies[1](loaded([round("resolved")])));
+    expect(onState).toHaveBeenLastCalledWith(null);
+    await act(async () => replies[0](loaded([round("pending_answers")])));
+    expect(onState).toHaveBeenLastCalledWith(null);
+    expect(onState).not.toHaveBeenCalledWith(2);
+  });
+
   it("translates a withdraw refusal", async () => {
     mocks.getRounds.mockResolvedValue(loaded([round("pending_answers")], OPENER));
     mocks.withdraw.mockResolvedValue({ success: false, code: "ROUND_NOT_FOUND", error: "English server text" });

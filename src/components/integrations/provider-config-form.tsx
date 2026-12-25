@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Hash } from "lucide-react";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth-client";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +13,7 @@ import type { FieldView } from "@/services/external-comms/config/schema";
 import { ConfigField, type UserOption } from "./config-field";
 import { buildPatch, initialDrafts, type Draft, type Drafts, type LocalError } from "./form-state";
 import { Notice } from "./notice";
+import { providerIcon } from "./provider-icon";
 import { problemText } from "./server-messages";
 
 // `unconfirmed`: no usable answer came back, so the save may or may not have been applied.
@@ -38,6 +38,7 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
   const t = useTranslations();
   const ti = useTranslations("integrations");
   const locale = useLocale();
+  const Icon = providerIcon(view.provider);
   const [drafts, setDrafts] = useState<Drafts>(() => initialDrafts(view.fields));
   const [failure, setFailure] = useState<Failure | null>(null);
   const [saving, setSaving] = useState(false);
@@ -123,7 +124,7 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
     <Card className="gap-5 p-6 shadow-none">
       <form className="space-y-5" onSubmit={save} noValidate aria-label={ti("formLabel", { name })}>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary"><Hash className="size-[18px]" aria-hidden="true" /></span>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary"><Icon className="size-[18px]" aria-hidden="true" /></span>
           <div className="min-w-48 flex-1">
             <h2 className="text-base font-semibold text-foreground">{name}</h2>
             <p className="text-xs text-muted-foreground">{ti("hotReload")}</p>

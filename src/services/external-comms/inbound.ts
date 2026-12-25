@@ -295,7 +295,7 @@ export class InboundQueue {
     for (const row of pending) {
       if (!current()) return;
       const where = { provider_channel_ts: { provider: row.provider, channel: row.channel, ts: row.ts } };
-      const audit = { channel: row.channel, ts: null, permalink: null, entity: null };
+      const audit = { provider: row.provider, channel: row.channel, ts: null, permalink: null, entity: null };
       let sent: SentMessage;
       // Taken off the queue first, so a crash during the send cannot repeat it either.
       if (rejected) await prisma.externalInboundEvent.update({ where, data: { feedbackRetryAt: null } });

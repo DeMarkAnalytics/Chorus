@@ -23,7 +23,7 @@ import { usePresence, injectPresence } from "@/hooks/use-presence";
 import { useDarkClass } from "@/hooks/use-dark-class";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
-import { findNew, findDeleted, shouldRefresh } from "./draft-diff";
+import { findNew, findDeleted, shouldRefresh, withGone } from "./draft-diff";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { getProposalDraftsAction } from "./actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,7 +52,7 @@ import {
   removeDocumentDraftAction,
   updateTaskDraftAction,
 } from "./actions";
-import { TaskDraftDetailPanel } from "./task-draft-detail-panel";
+import { TaskDraftDetailPanel, type StoredDrafts } from "./task-draft-detail-panel";
 import { clientLogger } from "@/lib/logger-client";
 import { useCanEditProject } from "@/contexts/project-access-context";
 
@@ -115,13 +115,14 @@ interface TaskDraftNodeData {
   [key: string]: unknown;
 }
 
-function TaskDraftNode({ data }: NodeProps<Node<TaskDraftNodeData>>) {
+// `isConnectable` carries the graph's `nodesConnectable` to the handles; a handle without it always takes a connection.
+function TaskDraftNode({ data, isConnectable }: NodeProps<Node<TaskDraftNodeData>>) {
   const t = useTranslations();
   const prio = priorityColors[data.priority || "medium"] || priorityColors.medium;
 
   return (
     <div className="rounded-lg border-2 border-[#E5E2DC] dark:border-[#2a2a2e] bg-card px-4 py-3 shadow-sm min-w-[200px] max-w-[260px] cursor-pointer hover:border-primary transition-colors">
-      <Handle type="target" position={Position.Top} className="!bg-primary !w-2 !h-2" />
+      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-primary !w-2 !h-2" />
       <div className="flex items-center gap-2 mb-1.5">
         {data.priority && (
           <Badge className={`text-[10px] border-0 ${prio.bg} ${prio.text}`}>
@@ -132,7 +133,7 @@ function TaskDraftNode({ data }: NodeProps<Node<TaskDraftNodeData>>) {
       <p className="text-xs font-medium text-foreground leading-snug line-clamp-2">
         {data.title}
       </p>
-      <Handle type="source" position={Position.Bottom} className="!bg-primary !w-2 !h-2" />
+      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-primary !w-2 !h-2" />
     </div>
   );
 }
@@ -218,6 +219,10 @@ export function ProposalEditor({
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
 
+  // The drafts as the realtime refresh last saw them. One that came onto the page with an action's answer is still new to it.
+  const refreshedDocsRef = useRef(docs);
+  const refreshedTasksRef = useRef(tasks);
+
   // Refs for delete animation: track latest fetched data so timeout never applies stale data
   const pendingDocsRef = useRef<DocumentDraft[] | null>(null);
   const pendingTasksRef = useRef<TaskDraft[] | null>(null);
@@ -242,6 +247,30 @@ export function ProposalEditor({
   const [error, setError] = useState<string | null>(null);
   const [dagError, setDagError] = useState<string | null>(null);
 
+  // Shows the drafts as they are stored now. The realtime refresh below is skipped while the panel or the dialog is
+  // open, so a draft action hands its answer to this as well.
+  const showStoredDrafts = useCallback((stored: StoredDrafts | undefined) => {
+    if (!stored) return;
+    const storedDocs = stored.documentDrafts ?? [];
+    const storedTasks = stored.taskDrafts ?? [];
+    const shownDocs = docsRef.current ?? [];
+    const shownTasks = tasksRef.current ?? [];
+    const gone = [...findDeleted(shownDocs, storedDocs), ...findDeleted(shownTasks, storedTasks)];
+    // The end of every fade-out applies these refs, so it shows the newest stored drafts and not the ones it started with.
+    pendingDocsRef.current = storedDocs;
+    pendingTasksRef.current = storedTasks;
+    // The drafts that stay show their stored values at once. Those that are gone keep their places until they have faded out.
+    setDocs(withGone(shownDocs, storedDocs));
+    setTasks(withGone(shownTasks, storedTasks));
+    if (gone.length === 0) return;
+    setDeletingIds(new Set(gone));
+    setTimeout(() => {
+      setDocs(pendingDocsRef.current);
+      setTasks(pendingTasksRef.current);
+      setDeletingIds(new Set());
+    }, 500);
+  }, []);
+
   // Only allow editing for draft proposals
   // Viewers never get draft-editing affordances (UX only — server enforces).
   const canEditProject = useCanEditProject();
@@ -255,13 +284,21 @@ export function ProposalEditor({
 
     try {
       const latest = await getProposalDraftsAction(proposalUuid);
+      // A read that failed answers empty lists, also when the proposal is gone or no longer open to this user.
+      // They must not empty the page. The server decides what the page shows now.
+      if (latest.status === null) {
+        router.refresh();
+        return;
+      }
       const oldDocs = docsRef.current ?? [];
       const oldTasks = tasksRef.current ?? [];
       const latestDocs = latest.documentDrafts ?? [];
       const latestTasks = latest.taskDrafts ?? [];
 
       // Inject sub-entity presence for newly created drafts
-      const allNewIds = [...findNew(oldDocs, latestDocs), ...findNew(oldTasks, latestTasks)];
+      const allNewIds = [...findNew(refreshedDocsRef.current ?? [], latestDocs), ...findNew(refreshedTasksRef.current ?? [], latestTasks)];
+      refreshedDocsRef.current = latestDocs;
+      refreshedTasksRef.current = latestTasks;
       if (allNewIds.length > 0) {
         const currentPresence = getPresence("proposal", proposalUuid);
         const agent = currentPresence[0];
@@ -280,27 +317,7 @@ export function ProposalEditor({
         }
       }
 
-      // Delete animation: mark deleting, then remove after fade-out
-      const allDeleted = [...findDeleted(oldDocs, latestDocs), ...findDeleted(oldTasks, latestTasks)];
-      if (allDeleted.length > 0) {
-        // Store latest data in refs so the timeout always applies the most recent fetch
-        pendingDocsRef.current = latestDocs;
-        pendingTasksRef.current = latestTasks;
-        setDeletingIds(new Set(allDeleted));
-        setTimeout(() => {
-          setDocs(pendingDocsRef.current ?? latestDocs);
-          setTasks(pendingTasksRef.current ?? latestTasks);
-          pendingDocsRef.current = null;
-          pendingTasksRef.current = null;
-          setDeletingIds(new Set());
-        }, 500);
-      } else {
-        // Also update pending refs in case a delete timeout is in flight
-        pendingDocsRef.current = latestDocs;
-        pendingTasksRef.current = latestTasks;
-        setDocs(latestDocs);
-        setTasks(latestTasks);
-      }
+      showStoredDrafts({ documentDrafts: latestDocs, taskDrafts: latestTasks });
 
       // Refresh server components when status changes or draft count changes in draft status
       if (shouldRefresh(status, latest.status, oldDocs.length, latestDocs.length, oldTasks.length, latestTasks.length)) {
@@ -357,7 +374,8 @@ export function ProposalEditor({
 
   const onConnect = useCallback(
     async (connection: Connection) => {
-      if (!connection.source || !connection.target || !canEdit) return;
+      // One draft change at a time, here and in the panel: the new list is built from the drafts that the last answer stored.
+      if (!connection.source || !connection.target || !canEdit || isPending) return;
       if (connection.source === connection.target) return;
       setDagError(null);
 
@@ -406,13 +424,14 @@ export function ProposalEditor({
           dependsOnDraftUuids: newDeps,
         });
         if (result.success) {
+          showStoredDrafts(result.proposal);
           router.refresh();
         } else {
           setDagError(result.error || t("proposals.failedToAddDependency"));
         }
       });
     },
-    [canEdit, tasks, proposalUuid, router, startTransition, t]
+    [canEdit, isPending, tasks, proposalUuid, router, startTransition, t, showStoredDrafts]
   );
 
   const onNodeClick = useCallback((_event: React.MouseEvent, node: Node) => {
@@ -475,6 +494,7 @@ export function ProposalEditor({
 
       if (result.success) {
         setShowDocDialog(false);
+        showStoredDrafts(result.proposal);
         router.refresh();
       } else {
         setError(result.error || t("proposals.failedToSaveDocDraft"));
@@ -488,6 +508,7 @@ export function ProposalEditor({
     startTransition(async () => {
       const result = await removeDocumentDraftAction(proposalUuid, doc.uuid);
       if (result.success) {
+        showStoredDrafts(result.proposal);
         router.refresh();
       }
     });
@@ -754,6 +775,7 @@ export function ProposalEditor({
                   onNodesChange={onNodesChange}
                   onEdgesChange={onEdgesChange}
                   onConnect={onConnect}
+                  nodesConnectable={!isPending}
                   onNodeClick={onNodeClick}
                   nodeTypes={dagNodeTypes}
                   fitView
@@ -862,17 +884,19 @@ export function ProposalEditor({
           allTaskDrafts={tasks || []}
           proposalUuid={proposalUuid}
           canEdit={canEdit}
+          transition={[isPending, startTransition]}
           onClose={() => {
             setSelectedTaskDraftUuid(null);
             setShowCreateTaskPanel(false);
           }}
-          onSaved={() => {
-            // After create, close the create panel
+          onSaved={(stored) => {
+            showStoredDrafts(stored);
             if (showCreateTaskPanel) {
               setShowCreateTaskPanel(false);
             }
           }}
-          onDeleted={() => {
+          onDeleted={(stored) => {
+            showStoredDrafts(stored);
             setSelectedTaskDraftUuid(null);
             setShowCreateTaskPanel(false);
           }}

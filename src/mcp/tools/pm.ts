@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
 import { projectExists } from "@/services/project.service";
 import * as ideaService from "@/services/idea.service";
+import { assertFeatureBranchEditable } from "@/services/idea-feature-branch.service";
 import * as proposalService from "@/services/proposal.service";
 import { TASK_DRAFT_KINDS } from "@/types/task-draft";
 import * as documentService from "@/services/document.service";
@@ -1350,10 +1351,11 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         parentUuid: z.string().optional().describe("Same-project parent Idea to derive from (single-parent lineage)"),
         isContainer: z.boolean().optional().describe("Mark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Defaults to false."),
         includesUi: z.boolean().optional().describe("Whether the idea adds or changes UI. Omit when it is not clear yet; projects that require a design need it before a proposal is submitted."),
+        useFeatureBranch: z.boolean().optional().describe("Whether this idea uses its own feature branch; on a theme, the default for its child ideas. Omit to use the default of its theme or project."),
         references: zArray(referenceInlineItemSchema).optional().describe("Optional reference artifacts to attach to the new idea (fail-soft per item)"),
       }),
     },
-    async ({ projectUuid, title, content, parentUuid, isContainer, includesUi, references }) => {
+    async ({ projectUuid, title, content, parentUuid, isContainer, includesUi, useFeatureBranch, references }) => {
       const exists = await projectExists(auth.companyUuid, projectUuid);
       if (!exists) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
@@ -1369,6 +1371,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           parentUuid: parentUuid ?? null,
           isContainer,
           includesUi,
+          useFeatureBranch,
           createdByType: "agent",
         });
 
@@ -1416,7 +1419,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "idea:write",
     "chorus_edit_idea",
     {
-      description: "Edit an existing Idea's title, description (content), lineage parent (`parentUuid`), theme flag (`isContainer`), and/or UI mark (`includesUi`). Provide at least one field. Does not change status.",
+      description: "Edit an existing Idea's title, description (content), lineage parent (`parentUuid`), theme flag (`isContainer`), UI mark (`includesUi`), and/or feature branch choice (`useFeatureBranch`). Provide at least one field. Does not change status.",
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID to edit"),
         title: z.string().optional().describe("New title (omit to leave unchanged)"),
@@ -1424,12 +1427,13 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         parentUuid: z.string().nullable().optional().describe("Same-project parent Idea to reparent under; null detaches to top-level; omit to leave unchanged"),
         isContainer: z.boolean().optional().describe("Mark/unmark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Freely reversible; omit to leave unchanged."),
         includesUi: z.boolean().nullable().optional().describe("Whether the idea adds or changes UI; null clears it; omit to leave unchanged. Refused when a person set a different value: ask a person to change it."),
+        useFeatureBranch: z.boolean().nullable().optional().describe("Whether this idea uses its own feature branch; on a theme, the default for its child ideas. null uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and after work on the idea has started."),
       }),
     },
-    async ({ ideaUuid, title, content, parentUuid, isContainer, includesUi }) => {
-      if (title === undefined && content === undefined && parentUuid === undefined && isContainer === undefined && includesUi === undefined) {
+    async ({ ideaUuid, title, content, parentUuid, isContainer, includesUi, useFeatureBranch }) => {
+      if ([title, content, parentUuid, isContainer, includesUi, useFeatureBranch].every((field) => field === undefined)) {
         return {
-          content: [{ type: "text", text: "Provide at least one of title, content, parentUuid, isContainer, or includesUi to edit." }],
+          content: [{ type: "text", text: "Provide at least one of title, content, parentUuid, isContainer, includesUi, or useFeatureBranch to edit." }],
           isError: true,
         };
       }
@@ -1440,8 +1444,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Idea not found" }], isError: true };
       }
       try {
-        // Refuse before the reparent below, so a locked mark leaves the idea unchanged.
+        // Refuse before the reparent below, so a locked mark or choice leaves the idea unchanged.
         ideaService.assertUiMarkEditable(existing, includesUi, "agent");
+        assertFeatureBranchEditable({ ...existing, isContainer: isContainer ?? existing.isContainer }, useFeatureBranch, "agent");
         // Lineage parent change goes through setIdeaParent so the cycle +
         // same-project guards apply (a bare update would let a cyclic edge in).
         // Only invoked when parentUuid is explicitly present (null = detach).
@@ -1454,7 +1459,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         // Title/content/container edit (title/content changes record the
         // "edited" activity). Skipped when only the parent changed.
         let title_ = existing.title;
-        if (title !== undefined || content !== undefined || isContainer !== undefined || includesUi !== undefined) {
+        if ([title, content, isContainer, includesUi, useFeatureBranch].some((field) => field !== undefined)) {
           const updated = await ideaService.updateIdea(
             ideaUuid,
             auth.companyUuid,
@@ -1463,6 +1468,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
               ...(content !== undefined ? { content: content || null } : {}),
               ...(isContainer !== undefined ? { isContainer } : {}),
               ...(includesUi !== undefined ? { includesUi } : {}),
+              ...(useFeatureBranch !== undefined ? { useFeatureBranch } : {}),
             },
             { actorType: "agent", actorUuid: auth.actorUuid, auth },
           );

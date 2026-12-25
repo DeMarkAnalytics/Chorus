@@ -30,6 +30,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { ElaborationView } from "./elaboration-view";
 import { ProposalView, type ProposalData } from "./proposal-view";
 import { OverviewTimeline } from "./overview-timeline";
+import { FeatureBranchCard } from "./feature-branch-card";
 import { IncludesUiCard } from "./includes-ui-card";
 import { ReportsList } from "./reports-list";
 import { TaskListView } from "./task-list-view";
@@ -254,6 +255,8 @@ function IdeaDetailPanelContent({
   // The idea's project requires a design for UI ideas; drives the "Includes UI" card.
   const [requireDesign, setRequireDesign] = useState(false);
   const [isSavingUiMark, setIsSavingUiMark] = useState(false);
+  // Shown instead of the stored choice until its save has ended; undefined while none is saving.
+  const [savingBranchChoice, setSavingBranchChoice] = useState<boolean | null | undefined>();
 
   // Top-level data: proposals and tasks
   const [proposals, setProposals] = useState<ProposalData[]>([]);
@@ -379,6 +382,7 @@ function IdeaDetailPanelContent({
         setIdea(result.data);
         setRequireDesign(result.requireDesign);
         setError(null);
+        return result.data;
       } else {
         setError(tTracker(result.error === "Not found" ? "panel.notFound" : "panel.loadFailed"));
       }
@@ -714,6 +718,20 @@ function IdeaDetailPanelContent({
     }
   };
 
+  // Kept apart from the idea, so a refresh that brings the fixed value during the save is not overwritten.
+  const handleFeatureBranchChange = async (next: boolean | null) => {
+    if (!idea) return;
+    setSavingBranchChoice(next);
+    const result = await updateIdeaAction({ ideaUuid: idea.uuid, projectUuid, useFeatureBranch: next }).catch(() => null);
+    const reason = result && "reason" in result ? result.reason : undefined;
+    const stored = result?.success || reason ? await fetchIdea() : undefined;
+    setSavingBranchChoice(undefined);
+    if (result?.success) return;
+    // A start that lands during the save can answer without the "fixed" reason; the stored idea tells.
+    const started = reason === "featureBranchFixed" || (stored?.featureBranch?.fixed && !stored.isContainer);
+    toast.error(t(started ? "ideaTracker.featureBranch.startedMeanwhile" : "ideas.updateFailed"));
+  };
+
   const status = idea?.derivedStatus || "todo";
   const isContainer = idea?.isContainer === true;
   const canAssign = idea !== null && canEdit;
@@ -988,6 +1006,14 @@ function IdeaDetailPanelContent({
                           canEdit={canEdit}
                           saving={isSavingUiMark}
                           onChange={handleUiMarkChange}
+                        />
+                      )}
+                      {idea.featureBranch && (
+                        <FeatureBranchCard
+                          featureBranch={idea.featureBranch}
+                          canEdit={canEdit}
+                          saving={savingBranchChoice}
+                          onChange={handleFeatureBranchChange}
                         />
                       )}
                       <OverviewTimeline

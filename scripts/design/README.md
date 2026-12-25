@@ -1,10 +1,11 @@
 # Design conversion
 
 Moves `docs/design.pen` (Pencil) into OpenPencil: one `.fig` per area, plus a UI Kit that the areas use as a library.
+After the move, `export.mjs` copies the OpenPencil documents back into the repo at each release.
 These scripts have their own dependencies, so nothing here reaches the app:
 
 ```sh
-npm ci --prefix scripts/design
+npm ci --prefix scripts/design --ignore-scripts
 ```
 
 ## Convert
@@ -25,6 +26,23 @@ version of it.
 | `--previous-revision` | none | The kit version now on the server, when publishing a newer one. |
 | `--jobs` | up to 5 | How many areas to convert at once. |
 
+It repairs what OpenPencil would read differently from what the design says:
+
+- a `line` layer, which its reader takes for an empty frame, becomes a line;
+- text marked `underline` or `strikethrough` is drawn that way;
+- a character no font has, such as ▸ ▾ ◉, is drawn in Cascadia Code, which doesn't make the line taller;
+- a layer that fills a frame along the axis the frame takes from its children gets the size of its content, not 100 px;
+- a row with `space_between` and a gap keeps the gap when one child fills the row;
+- a layer stretched across a frame that takes that size from its other children follows them, not a stale size. A frame
+  inside an instance is left as its component has it;
+- a border inside a frame that the frame's own layers cover is shown again. OpenPencil draws a frame's border under its
+  layers. A frame with auto layout counts the border in its padding, so its layers start inside it, as with a CSS
+  border; a frame that fits its content grows by the border. A frame that this uncovers nothing of, because its layers
+  are placed by hand, goes back to how it was. Where a whole side is still covered, in a frame without auto layout or
+  one whose layers keep their size, the border moves to a layer named `Border` on top. So does a side that was
+  covered whole and is covered as far as before, where a frame that fits its content only grew past the layer placed
+  by hand over it. A side covered only in part stays as it is.
+
 It needs the network, for icons and Google fonts. It stops when:
 
 - a top-level item is missing from the map, a component is outside the kit, or two kit components share a name;
@@ -32,14 +50,19 @@ It needs the network, for icons and Google fonts. It stops when:
 - the text of a note is lost, or a variable changes color;
 - an instance or variable does not point at the kit, or a screen replaced what is inside a kit component;
 - an image, icon or font can't be loaded and is not listed under `knownGaps`. That includes images outside the design
-  file's folder or on the web, and any named icon that came out empty.
+  file's folder or on the web, and any named icon that came out empty;
+- a character is in no font, the symbol font included, and is not listed under `knownGaps.characters`;
+- a `line`, text marked `underline` or `strikethrough`, or a covered border is inside a component or an instance, where
+  the repair would miss the copies;
+- a text is marked both `underline` and `strikethrough`, of which OpenPencil draws one;
+- a whole side of a border is still under the frame's own layers in a written file.
 
 ### Frame map
 
 ```json
 {
   "areas": { "ui-kit": "UI Kit", "tasks": "Tasks" },
-  "knownGaps": { "fonts": ["SF Pro"], "images": [], "icons": [] },
+  "knownGaps": { "fonts": ["SF Pro"], "images": [], "icons": [], "characters": [] },
   "frames": { "<Pencil ID>": { "name": "Task list", "area": "tasks", "action": "move" } }
 }
 ```
@@ -60,6 +83,32 @@ private certificate authority, set `NODE_EXTRA_CA_CERTS=<ca.pem>`.
 
 It refuses to save over a document that already has a saved version. `--replace` allows that, **and discards what people
 changed there since**.
+
+## Export
+
+```sh
+node scripts/design/export.mjs --token-file <file>
+```
+
+Copies each document listed in `docs/design/documents.json` into that folder as a `.fig` file. The release steps say
+when to run it and whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
+
+- A document whose saved version is the one already copied is skipped.
+- Each new copy is recorded in the list, with its revision and the day (UTC), as soon as it is written. A run that
+  stops halfway can be run again.
+- It ends by printing what to put in the release notes. `--notes` prints only that, without asking the server.
+- `--list <file>` reads another list and writes beside it, for a rehearsal against another server.
+- It says the server "can't be reached" only when nothing answers there, the connection closes, the name lookup
+  failed for now, or the server answers with a 5xx status. Those are worth trying again later. Anything else, such as
+  a host name that doesn't exist, a certificate this machine doesn't trust or a 404, is "can't be used", with the
+  reason after it.
+
+The token file and `NODE_EXTRA_CA_CERTS` are as for the upload; read access is enough.
+
+## Archive check
+
+`docs/design.pen` must stay as it was when the design moved. `__tests__/archive.test.mjs` compares it with
+`docs/design.pen.sha256`; `docs/design/README.md` says when that checksum may change.
 
 ## OpenPencil version
 

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { AGENT_TEAM_ROLES, getAgentTeamRoleEligibility } from "@/lib/agent-team-roles";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { AGENT_OWNER_ACCESS, computeAgentPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { AuthContext } from "@/types/auth";
 import type { AgentTeamCandidateDto, AgentTeamDto, AgentTeamMemberInput, AgentTeamRole } from "@/types/agent-team";
 import type { ErrorCodeType } from "@/lib/api-response";
@@ -155,11 +155,11 @@ export async function getAgentTeam(auth: AuthContext, uuid: string) {
 
 export async function listAgentTeamCandidates(auth: AuthContext): Promise<AgentTeamCandidateDto[]> {
   const agents = await prisma.agent.findMany({
-    where: scopeFor(auth), select: agentSelect, orderBy: [{ name: "asc" }, { uuid: "asc" }],
+    where: scopeFor(auth), select: { ...agentSelect, owner: AGENT_OWNER_ACCESS }, orderBy: [{ name: "asc" }, { uuid: "asc" }],
   });
   return agents.map((agent) => ({
     uuid: agent.uuid, name: agent.name,
-    effectivePermissions: [...computeEffectivePermissions(agent.roles, agent.permissions)],
+    effectivePermissions: [...computeAgentPermissions(agent)],
   }));
 }
 

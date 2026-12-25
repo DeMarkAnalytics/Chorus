@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
+import { WithOutsideHost } from "@/components/outside-host";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isKnownReferenceType, referenceTypeConfig } from "@/components/reference-type-config";
 import type { CitationStore } from "@/lib/reference-citation-store";
@@ -12,10 +13,13 @@ import { cn } from "@/lib/utils";
 export function ReferenceCitation({
   uuid,
   store,
+  guardOutside = false,
   children,
 }: {
   uuid: string;
   store: CitationStore;
+  /** See `MarkdownContent`. */
+  guardOutside?: boolean;
   children: ReactNode;
 }) {
   const t = useTranslations();
@@ -72,7 +76,7 @@ export function ReferenceCitation({
     children: <>[{children}]</>,
   };
 
-  return (
+  const citation = (
     <Tooltip>
       <TooltipTrigger asChild>
         {sameTab ? <ChorusLink {...link} href={chorusHref} /> : (
@@ -105,4 +109,6 @@ export function ReferenceCitation({
       </TooltipContent>
     </Tooltip>
   );
+  if (!guardOutside) return citation;
+  return <WithOutsideHost url={sameTab ? undefined : href}>{citation}</WithOutsideHost>;
 }

@@ -3,7 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { NextRequest, NextResponse } from "next/server";
-import { withErrorHandler, parseBody } from "@/lib/api-handler";
+import { withErrorHandler, parseObjectBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { isValidTaskStoryPoints, TASK_STORY_POINTS_ERROR } from "@/lib/task-story-points";
 import { getAuthContext, isUser, isAssignee, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
@@ -62,7 +62,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       return errors.notFound("Task");
     }
 
-    const body = await parseBody<{
+    const body = await parseObjectBody<{
       title?: unknown;
       description?: unknown;
       status?: string;
