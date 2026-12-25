@@ -64,7 +64,7 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
   const [mcpUrl, setMcpUrl] = useState(initial.mcpUrl);
   const [rest, setRest] = useState(initial.rest);
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState<"config" | "toggle" | null>(null);
+  const [saving, setSaving] = useState(false);
   const [actors, setActors] = useState<LinkedActor[]>([]);
 
   const loadActors = useCallback(() => {
@@ -73,35 +73,36 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
   }, [provider.id]);
   useEffect(loadActors, [loadActors]);
 
+  // Resolves to the settings as stored, or to undefined when the request was refused.
   async function put(body: { enabled?: boolean; config?: Record<string, unknown> }) {
-    setSaving(body.config ? "config" : "toggle");
+    setSaving(true);
     setError("");
     try {
       const saved = await request<DesignPluginConfigDto>(`/api/design/config/${provider.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
-      // The server normalises addresses when it stores them. An enable/disable save sends no config, so it leaves unsaved text alone.
-      // The fields are read-only while a config save runs, so this replaces nothing typed after the click.
-      if (body.config) {
-        const stored = configFields(saved.config);
-        setMcpUrl(stored.mcpUrl);
-        setRest(stored.rest);
-      }
       toast.success(t("saved"));
       onChanged();
+      return saved;
     } catch (caught) {
       setError(errorText(caught));
     } finally {
-      setSaving(null);
+      setSaving(false);
     }
   }
 
-  function saveConfig(event: FormEvent) {
+  async function saveConfig(event: FormEvent) {
     event.preventDefault();
     let parsed: unknown = {};
     if (rest.trim()) {
       try { parsed = JSON.parse(rest); } catch { setError(t("invalidJson")); return; }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) { setError(t("invalidJson")); return; }
     }
-    void put({ config: { ...(parsed as Record<string, unknown>), ...(mcpUrl.trim() ? { mcpUrl: mcpUrl.trim() } : {}) } });
+    const saved = await put({ config: { ...(parsed as Record<string, unknown>), ...(mcpUrl.trim() ? { mcpUrl: mcpUrl.trim() } : {}) } });
+    if (!saved) return;
+    // The server normalises addresses when it stores them. Show the stored text in each field,
+    // unless the admin has typed in it since the click (`mcpUrl` and `rest` are the submitted text here).
+    const stored = configFields(saved.config);
+    setMcpUrl((now) => (now === mcpUrl ? stored.mcpUrl : now));
+    setRest((now) => (now === rest ? stored.rest : now));
   }
 
   async function revokeActor(actor: LinkedActor) {
@@ -122,7 +123,7 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
           <CardTitle>{provider.displayName}</CardTitle>
           <CardDescription>{provider.enabled ? t("enabledState") : t("disabledState")}</CardDescription>
         </div>
-        <Button variant={provider.enabled ? "outline" : "default"} size="sm" disabled={saving !== null}
+        <Button variant={provider.enabled ? "outline" : "default"} size="sm" disabled={saving}
           aria-label={`${provider.enabled ? t("disable") : t("enable")} ${provider.displayName}`}
           onClick={() => void put({ enabled: !provider.enabled })}>
           {provider.enabled ? t("disable") : t("enable")}
@@ -132,15 +133,15 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
         <form className="space-y-3" onSubmit={saveConfig}>
           <div className="space-y-1.5">
             <Label htmlFor={`mcp-url-${provider.id}`}>{t("mcpUrl")}</Label>
-            <Input id={`mcp-url-${provider.id}`} value={mcpUrl} readOnly={saving === "config"} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://" />
+            <Input id={`mcp-url-${provider.id}`} value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://" />
             <p className="text-xs text-muted-foreground">{t("mcpUrlHint")}</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`config-${provider.id}`}>{t("otherConfig")}</Label>
-            <Textarea id={`config-${provider.id}`} value={rest} readOnly={saving === "config"} onChange={(e) => setRest(e.target.value)} rows={4} className="font-mono text-xs" />
+            <Textarea id={`config-${provider.id}`} value={rest} onChange={(e) => setRest(e.target.value)} rows={4} className="font-mono text-xs" />
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" size="sm" disabled={saving !== null}>{t("saveConfig")}</Button>
+          <Button type="submit" size="sm" disabled={saving}>{t("saveConfig")}</Button>
         </form>
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t("linkedTokens")}</h3>

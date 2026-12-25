@@ -175,19 +175,21 @@ describe("design plugins settings page", () => {
     expect(JSON.parse(writes()[0][1].body).config).toEqual({ baseUrl: "https://pencil.example/cloud/", workspaceId, mcpUrl: "https://pencil.example/cloud/mcp/" });
   });
 
-  it("makes both fields read-only while a config save runs, so the stored values replace nothing typed meanwhile", async () => {
+  it("keeps text typed in a field while the save runs, and shows the stored text in the field left alone", async () => {
     let reply!: () => void;
-    const user = setup(providers(), { hold: new Promise<void>((resolve) => { reply = resolve; }) });
+    const user = setup(providers(), { store: () => ({ mcpUrl: MCP }), hold: new Promise<void>((resolve) => { reply = resolve; }) });
     mount();
     const mcpUrl = await screen.findByLabelText("MCP URL override (optional)");
     const other = screen.getByLabelText("Other settings (JSON)");
+    await user.type(mcpUrl, "/");
     await user.click(screen.getByRole("button", { name: "Save settings" }));
-
-    expect(mcpUrl).toHaveAttribute("readonly");
-    expect(other).toHaveAttribute("readonly");
+    await user.click(other);
+    await user.paste(TYPED_JSON);
     reply();
-    await waitFor(() => expect(mcpUrl).not.toHaveAttribute("readonly"));
-    expect(other).not.toHaveAttribute("readonly");
+
+    await waitFor(() => expect(mcpUrl).toHaveValue(MCP));
+    expect(other).toHaveValue(TYPED_JSON);
+    expect(JSON.parse(writes()[0][1].body)).toEqual({ config: { mcpUrl: `${MCP}/` } });
   });
 
   it("keeps the typed text when the server refuses the save", async () => {
@@ -217,13 +219,14 @@ describe("design plugins settings page", () => {
     await user.paste(TYPED_JSON);
     await user.click(screen.getByRole("button", { name: "Disable Fake design provider" }));
     await user.type(mcpUrl, "more");
+    await user.type(other, " ");
     reply();
 
     // The toggle's reply carries the stored config, and the provider list reloads with the provider off.
     expect(await screen.findByRole("button", { name: "Enable Fake design provider" })).toBeInTheDocument();
     expect(JSON.parse(writes()[0][1].body)).toEqual({ enabled: false });
     expect(mcpUrl).toHaveValue(`${MCP}/typed/more`);
-    expect(other).toHaveValue(TYPED_JSON);
+    expect(other).toHaveValue(`${TYPED_JSON} `);
   });
 
   it("rejects invalid JSON locally and renders in Chinese", async () => {
