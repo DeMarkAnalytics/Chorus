@@ -254,7 +254,6 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     return tasks.filter((task) => statuses.includes(task.status));
   };
 
-  const getColumnHours = (statuses: string[]) => totalTaskStoryPoints(getTasksForColumn(statuses));
 
   const handleDragStart = () => {
     setIsDragging(true);
@@ -353,6 +352,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
         {columnConfigs.map((column) => {
           const columnTasks = getTasksForColumn(column.statuses);
+          const columnHours = totalTaskStoryPoints(columnTasks);
           return (
             <div
               key={column.id}
@@ -371,7 +371,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                     </span>
                   )}
                 </div>
-                {getColumnHours(column.statuses) > 0 && (
+                {columnHours > 0 && (
                   <span className="flex items-center gap-1 text-xs text-[#9A9A9A]">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -386,7 +386,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                       <circle cx="12" cy="12" r="10" />
                       <polyline points="12 6 12 12 16 14" />
                     </svg>
-                    {getColumnHours(column.statuses)}h
+                    {columnHours}h
                   </span>
                 )}
               </div>

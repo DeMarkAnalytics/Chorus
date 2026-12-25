@@ -72,40 +72,35 @@ describe.each<[string, unknown]>([
 describe("POST /api/projects/[uuid]/proposals", () => {
   const wrongTypes: [string, unknown][] = [["a number", 5], ["zero", 0], ["an object", {}], ["a list", ["New"]], ["true", true], ["false", false]];
   const create = (over: object) => callRoute(createProposalRoute, { uuid: world.projectUuid }, proposal(over));
+  const refuses = async (over: object, details: object) => {
+    const { status, body } = await create(over);
+    expect({ status, details: body.error.details }).toEqual({ status: 422, details });
+    expect((await saved()).proposals).toEqual([]);
+  };
 
   it.each(wrongTypes)("refuses a title that is %s and saves nothing", async (_kind, title) => {
-    const { status, body } = await create({ title });
-    expect({ status, details: body.error.details }).toEqual({ status: 422, details: { title: "Title must be a string" } });
-    expect((await saved()).proposals).toEqual([]);
+    await refuses({ title }, { title: "Title must be a string" });
   });
 
   it.each(wrongTypes)("refuses a description that is %s and saves nothing", async (_kind, description) => {
-    const { status, body } = await create({ description });
-    expect({ status, details: body.error.details }).toEqual({ status: 422, details: { description: "Description must be a string" } });
-    expect((await saved()).proposals).toEqual([]);
+    await refuses({ description }, { description: "Description must be a string" });
   });
 
   it.each<[string, unknown[]]>([
     ["a number", [5]], ["null", [null]], ["an object", [{ not: "x" }]], ["a list", [[]]], ["a number after the idea", ["idea", 5]],
   ])("refuses an input that is %s and saves nothing", async (_kind, inputs) => {
-    const { status, body } = await create({ inputUuids: inputs.map((input) => input === "idea" ? ideaUuid : input) });
-    expect({ status, details: body.error.details }).toEqual({ status: 422, details: { inputUuids: "Input UUIDs must be strings" } });
-    expect((await saved()).proposals).toEqual([]);
+    await refuses({ inputUuids: inputs.map((input) => input === "idea" ? ideaUuid : input) }, { inputUuids: "Input UUIDs must be strings" });
   });
 
   it.each<[string, unknown]>([["missing", undefined], ["null", null], ["an empty list", []], ["text", "idea"], ["an object", {}]])(
     "asks for inputs that are %s", async (_kind, inputUuids) => {
-      const { status, body } = await create({ inputUuids });
-      expect({ status, details: body.error.details }).toEqual({ status: 422, details: { inputUuids: "Input UUIDs are required" } });
-      expect((await saved()).proposals).toEqual([]);
+      await refuses({ inputUuids }, { inputUuids: "Input UUIDs are required" });
     },
   );
 
   it.each<[string, object]>([["missing", { title: undefined }], ["null", { title: null }], ["empty", { title: "" }], ["blank", { title: " \n" }]])(
     "asks for a title that is %s", async (_kind, over) => {
-      const { status, body } = await create(over);
-      expect({ status, details: body.error.details }).toEqual({ status: 422, details: { title: "Title is required" } });
-      expect((await saved()).proposals).toEqual([]);
+      await refuses(over, { title: "Title is required" });
     },
   );
 

@@ -88,24 +88,68 @@ it.each([
   await user.click(screen.getByRole("button", { name: /common\.save/ }));
 
   await waitFor(() => expect(save).toHaveBeenCalled());
-  const { acceptanceCriteriaItems: _criteria, description: _description, priority: _priority, ...sent } = save.mock.calls[0][2];
+  const { acceptanceCriteriaItems: _criteria, priority: _priority, ...sent } = save.mock.calls[0][2];
   expect(sent).toEqual({ title: "Renamed", ...expected });
 });
 
-it.each([["leaves story points out of a new draft whose field is empty", "", {}], ["sends the story points of a new draft", "2.5", { storyPoints: 2.5 }]])(
-  "%s", async (_name, typed, expected) => {
-    render(<TaskDraftDetailPanel taskDraft={null} allTaskDrafts={[]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
-    const user = userEvent.setup();
+// An unchanged description is not sent, so the draft keeps it exactly as it is stored.
+it.each([
+  ["leaves out a description that was not changed", undefined, {}],
+  ["sends a changed description without the spaces around it", "  new text ", { description: "new text" }],
+  ["sends null for a description that was cleared", "", { description: null }],
+  ["sends null for a description that was replaced by spaces", "   ", { description: null }],
+])("%s", async (_name, typed, expected) => {
+  const draft = { uuid: "d1", title: "Draft", description: " stored text\n", acceptanceCriteriaItems: [{ description: "works" }] };
+  render(<TaskDraftDetailPanel taskDraft={draft} allTaskDrafts={[draft]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+  const user = userEvent.setup();
 
-    await user.type(screen.getByLabelText(/proposals\.taskTitle/), "New");
-    if (typed) await user.type(screen.getByLabelText("proposals.taskStoryPoints"), typed);
-    await user.click(screen.getByRole("button", { name: /common\.create/ }));
+  await user.click(screen.getAllByRole("button", { name: /common\.edit/ })[0]);
+  const title = screen.getByDisplayValue("Draft");
+  await user.clear(title);
+  await user.type(title, "Renamed");
+  if (typed !== undefined) {
+    const description = screen.getByLabelText("proposals.taskDescription");
+    await user.clear(description);
+    if (typed) await user.type(description, typed);
+  }
+  await user.click(screen.getByRole("button", { name: /common\.save/ }));
 
-    await waitFor(() => expect(add).toHaveBeenCalled());
-    const { description: _description, priority: _priority, ...sent } = add.mock.calls[0][1];
-    expect(sent).toEqual({ title: "New", ...expected });
-  },
-);
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  const { acceptanceCriteriaItems: _criteria, priority: _priority, ...sent } = save.mock.calls[0][2];
+  expect(sent).toEqual({ title: "Renamed", ...expected });
+});
+
+it("hands the drafts that the save answered to its owner", async () => {
+  const draft = { uuid: "d1", title: "Draft", acceptanceCriteriaItems: [{ description: "works" }] };
+  const stored = { taskDrafts: [{ ...draft, title: "Stored" }], documentDrafts: [] };
+  save.mockResolvedValue({ success: true, proposal: stored });
+  const onSaved = vi.fn();
+  render(<TaskDraftDetailPanel taskDraft={draft} allTaskDrafts={[draft]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={onSaved} />);
+  const user = userEvent.setup();
+
+  await user.click(screen.getAllByRole("button", { name: /common\.edit/ })[0]);
+  await user.click(screen.getByRole("button", { name: /common\.save/ }));
+
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith(stored));
+});
+
+it.each([
+  ["leaves story points out of a new draft whose field is empty", "proposals.taskStoryPoints", "", {}],
+  ["sends the story points of a new draft", "proposals.taskStoryPoints", "2.5", { storyPoints: 2.5 }],
+  ["leaves the description out of a new draft whose field holds only spaces", "proposals.taskDescription", "   ", {}],
+  ["sends the description of a new draft without the spaces around it", "proposals.taskDescription", " why ", { description: "why" }],
+])("%s", async (_name, field, typed, expected) => {
+  render(<TaskDraftDetailPanel taskDraft={null} allTaskDrafts={[]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+  const user = userEvent.setup();
+
+  await user.type(screen.getByLabelText(/proposals\.taskTitle/), "New");
+  if (typed) await user.type(screen.getByLabelText(field), typed);
+  await user.click(screen.getByRole("button", { name: /common\.create/ }));
+
+  await waitFor(() => expect(add).toHaveBeenCalled());
+  const { priority: _priority, ...sent } = add.mock.calls[0][1];
+  expect(sent).toEqual({ title: "New", ...expected });
+});
 
 it("limits the story points field to the shared range", async () => {
   const draft = { uuid: "d1", title: "Draft", storyPoints: 3, acceptanceCriteriaItems: [{ description: "works" }] };

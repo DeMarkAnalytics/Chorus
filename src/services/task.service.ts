@@ -924,7 +924,7 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
 }
 
 /** Refuses criteria that `normalizeAcceptanceCriteria` cannot read. The dashboard actions pass a caller's criteria on unparsed. */
-function assertAcceptanceCriteriaItems(items: unknown): asserts items is AcceptanceCriteriaItemInput[] | undefined | null {
+function assertAcceptanceCriteriaItems(items: unknown): void {
   if (!areAcceptanceCriteriaItems(items)) {
     throw new ApiError("VALIDATION_ERROR", ACCEPTANCE_CRITERIA_SHAPE_MESSAGE, 422, { acceptanceCriteriaItems: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE });
   }

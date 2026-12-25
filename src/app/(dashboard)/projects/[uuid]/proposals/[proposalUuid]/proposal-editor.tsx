@@ -52,7 +52,7 @@ import {
   removeDocumentDraftAction,
   updateTaskDraftAction,
 } from "./actions";
-import { TaskDraftDetailPanel } from "./task-draft-detail-panel";
+import { TaskDraftDetailPanel, type StoredDrafts } from "./task-draft-detail-panel";
 import { clientLogger } from "@/lib/logger-client";
 import { useCanEditProject } from "@/contexts/project-access-context";
 
@@ -242,6 +242,19 @@ export function ProposalEditor({
   const [error, setError] = useState<string | null>(null);
   const [dagError, setDagError] = useState<string | null>(null);
 
+  // The drafts as they are stored now. The realtime refresh below is skipped while the panel or the dialog is open,
+  // so a draft action hands its answer to this, or the page would keep the values from before the save.
+  const showStoredDrafts = useCallback((stored: StoredDrafts | undefined) => {
+    if (!stored) return;
+    const storedDocs = stored.documentDrafts ?? [];
+    const storedTasks = stored.taskDrafts ?? [];
+    // A delete animation that is still running applies these refs when it ends.
+    pendingDocsRef.current = storedDocs;
+    pendingTasksRef.current = storedTasks;
+    setDocs(storedDocs);
+    setTasks(storedTasks);
+  }, []);
+
   // Only allow editing for draft proposals
   // Viewers never get draft-editing affordances (UX only — server enforces).
   const canEditProject = useCanEditProject();
@@ -295,11 +308,7 @@ export function ProposalEditor({
           setDeletingIds(new Set());
         }, 500);
       } else {
-        // Also update pending refs in case a delete timeout is in flight
-        pendingDocsRef.current = latestDocs;
-        pendingTasksRef.current = latestTasks;
-        setDocs(latestDocs);
-        setTasks(latestTasks);
+        showStoredDrafts({ documentDrafts: latestDocs, taskDrafts: latestTasks });
       }
 
       // Refresh server components when status changes or draft count changes in draft status
@@ -406,13 +415,14 @@ export function ProposalEditor({
           dependsOnDraftUuids: newDeps,
         });
         if (result.success) {
+          showStoredDrafts(result.proposal);
           router.refresh();
         } else {
           setDagError(result.error || t("proposals.failedToAddDependency"));
         }
       });
     },
-    [canEdit, tasks, proposalUuid, router, startTransition, t]
+    [canEdit, tasks, proposalUuid, router, startTransition, t, showStoredDrafts]
   );
 
   const onNodeClick = useCallback((_event: React.MouseEvent, node: Node) => {
@@ -475,6 +485,7 @@ export function ProposalEditor({
 
       if (result.success) {
         setShowDocDialog(false);
+        showStoredDrafts(result.proposal);
         router.refresh();
       } else {
         setError(result.error || t("proposals.failedToSaveDocDraft"));
@@ -488,6 +499,7 @@ export function ProposalEditor({
     startTransition(async () => {
       const result = await removeDocumentDraftAction(proposalUuid, doc.uuid);
       if (result.success) {
+        showStoredDrafts(result.proposal);
         router.refresh();
       }
     });
@@ -866,13 +878,15 @@ export function ProposalEditor({
             setSelectedTaskDraftUuid(null);
             setShowCreateTaskPanel(false);
           }}
-          onSaved={() => {
+          onSaved={(stored) => {
+            showStoredDrafts(stored);
             // After create, close the create panel
             if (showCreateTaskPanel) {
               setShowCreateTaskPanel(false);
             }
           }}
-          onDeleted={() => {
+          onDeleted={(stored) => {
+            showStoredDrafts(stored);
             setSelectedTaskDraftUuid(null);
             setShowCreateTaskPanel(false);
           }}

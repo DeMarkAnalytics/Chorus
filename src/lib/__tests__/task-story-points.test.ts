@@ -18,9 +18,4 @@ describe("totalTaskStoryPoints", () => {
   ])("adds %s without floating-point digits", (_name, points, total) => {
     expect(totalTaskStoryPoints(tasks(...points))).toBe(total);
   });
-
-  it("differs from the plain sum, which is what the board showed", () => {
-    expect(0.1 + 0.2).not.toBe(0.3);
-    expect(String(totalTaskStoryPoints(tasks(0.1, 0.2)))).toBe("0.3");
-  });
 });

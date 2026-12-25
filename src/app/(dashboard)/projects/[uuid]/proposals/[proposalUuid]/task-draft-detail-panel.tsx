@@ -39,6 +39,7 @@ import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { storedDraftCriteria } from "@/lib/acceptance-criteria";
 import { TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-points";
+import type { ProposalResponse } from "@/services/proposal.service";
 import {
   addTaskDraftAction,
   updateTaskDraftAction,
@@ -68,14 +69,18 @@ const priorityColors: Record<string, { bg: string; text: string }> = {
   low: { bg: "bg-secondary", text: "text-muted-foreground" },
 };
 
+/** The drafts of the proposal as a draft action answers them after it has stored a change. */
+export type StoredDrafts = Pick<ProposalResponse, "documentDrafts" | "taskDrafts">;
+
 interface TaskDraftDetailPanelProps {
   taskDraft: TaskDraft | null; // null = create mode
   allTaskDrafts: TaskDraft[];
   proposalUuid: string;
   canEdit: boolean;
   onClose: () => void;
-  onSaved: () => void;
-  onDeleted?: () => void;
+  // Both receive the stored drafts. The owner must show them, because the next change in this panel is built on `taskDraft`.
+  onSaved: (stored?: StoredDrafts) => void;
+  onDeleted?: (stored?: StoredDrafts) => void;
 }
 
 export function TaskDraftDetailPanel({
@@ -188,11 +193,9 @@ export function TaskDraftDetailPanel({
       // Filter out empty criteria items
       const validCriteriaItems = editCriteriaItems.filter((item) => item.description.trim().length > 0);
 
-      const storyPointsChanged = editStoryPoints !== (taskDraft?.storyPoints?.toString() || "");
       const storyPoints = editStoryPoints ? parseFloat(editStoryPoints) : null;
       const taskData = {
         title: editTitle.trim(),
-        description: editDescription.trim() || undefined,
         priority: editPriority,
         ...(validCriteriaItems.length > 0 && {
           acceptanceCriteriaItems: validCriteriaItems.map((item) => ({ description: item.description.trim(), required: item.required ?? true })),
@@ -204,17 +207,25 @@ export function TaskDraftDetailPanel({
 
       let result;
       if (isCreateMode) {
-        result = await addTaskDraftAction(proposalUuid, { ...taskData, ...(storyPoints !== null && { storyPoints }) });
+        const description = editDescription.trim();
+        result = await addTaskDraftAction(proposalUuid, { ...taskData, ...(description && { description }), ...(storyPoints !== null && { storyPoints }) });
       } else {
-        // Sent only when the field was changed, so a draft keeps story points that were stored before the limits were checked.
+        // The description and the story points are sent only when the field was changed. The draft then keeps a description
+        // exactly as it is stored, and story points that were stored before the limits were checked.
         // A cleared field is sent as null: a server action drops a value that is undefined.
-        result = await updateTaskDraftAction(proposalUuid, taskDraft!.uuid, { ...taskData, ...(storyPointsChanged && { storyPoints }) });
+        const descriptionChanged = editDescription !== (taskDraft!.description || "");
+        const storyPointsChanged = editStoryPoints !== (taskDraft!.storyPoints?.toString() || "");
+        result = await updateTaskDraftAction(proposalUuid, taskDraft!.uuid, {
+          ...taskData,
+          ...(descriptionChanged && { description: editDescription.trim() || null }),
+          ...(storyPointsChanged && { storyPoints }),
+        });
       }
 
       if (result.success) {
         setIsEditing(false);
         router.refresh();
-        onSaved();
+        onSaved(result.proposal);
       } else {
         setError(result.error || t("proposals.failedToSaveTaskDraft"));
       }
@@ -227,7 +238,7 @@ export function TaskDraftDetailPanel({
       const result = await removeTaskDraftAction(proposalUuid, taskDraft.uuid);
       if (result.success) {
         router.refresh();
-        onDeleted?.();
+        onDeleted?.(result.proposal);
       }
     });
   };
@@ -255,7 +266,7 @@ export function TaskDraftDetailPanel({
       });
       if (result.success) {
         router.refresh();
-        onSaved();
+        onSaved(result.proposal);
       } else {
         setError(result.error || t("proposals.failedToAddDependency"));
       }
@@ -279,7 +290,7 @@ export function TaskDraftDetailPanel({
       });
       if (result.success) {
         router.refresh();
-        onSaved();
+        onSaved(result.proposal);
       } else {
         setError(result.error || t("proposals.failedToAddDependency"));
       }

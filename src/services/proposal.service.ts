@@ -154,7 +154,7 @@ export interface TaskDraft {
 export type DocumentDraftInput = Omit<DocumentDraft, "uuid"> & { uuid?: string };
 export type TaskDraftInput = Omit<TaskDraft, "uuid"> & { uuid?: string };
 /** What an update may change in a task draft. Null story points clear the stored value. */
-export type TaskDraftUpdates = Partial<Omit<TaskDraft, "uuid" | "storyPoints">> & { storyPoints?: number | null };
+export type TaskDraftUpdates = Partial<Omit<TaskDraft, "uuid" | "description" | "storyPoints">> & { description?: string | null; storyPoints?: number | null };
 
 export interface ProposalCreateParams {
   companyUuid: string;
@@ -1630,9 +1630,11 @@ export async function updateTaskDraft(
         }
       }
 
-      // Null story points leave the draft without any, as an undefined value does. A server action cannot deliver undefined.
-      const { storyPoints, ...otherUpdates } = appliedUpdates;
+      // A null description or null story points leave the draft without that field, as an undefined value does.
+      // A server action cannot deliver undefined.
+      const { description, storyPoints, ...otherUpdates } = appliedUpdates;
       const draft: TaskDraft = { ...existingDrafts[draftIndex], ...otherUpdates };
+      if ("description" in appliedUpdates) draft.description = description ?? undefined;
       if ("storyPoints" in appliedUpdates) draft.storyPoints = storyPoints ?? undefined;
       existingDrafts[draftIndex] = draft;
       const updated = await tx.proposal.update({
