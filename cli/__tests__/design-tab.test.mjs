@@ -485,12 +485,14 @@ it("keeps the live editing and submission sequence on every published skill surf
       const content = await readFile(path, "utf8");
       let cursor = content.indexOf("#### Live editing in OpenPencil Cloud");
       expect(cursor, path).toBeGreaterThan(0);
-      for (const step of ["design:admin", "`expectedBaseUrl` (the token's server; must match `config.baseUrl` in `GET /api/design/providers`) to `PUT /api/design/credentials/openpencil`", "remove the grant", "/mcp",
+      for (const step of ["workspace admin", "`design:admin`", "OpenPencil server address", "`expectedBaseUrl`", "`PUT /api/design/credentials/openpencil`", "remove the grant", "/mcp",
         "design-tab start", "Edit", "design-tab save", "design_list_assets", "design_snapshot",
         "sourceSavedAt", "designer_agent", "proposal:write", "design-tab stop"]) {
         cursor = content.indexOf(step, cursor + 1);
         expect(cursor, path + " missing " + step).toBeGreaterThan(0);
       }
+      // Only a workspace admin can read it, so an agent can't follow a step that points there.
+      expect(content, path).not.toContain("config.baseUrl");
     }
   }
 });
