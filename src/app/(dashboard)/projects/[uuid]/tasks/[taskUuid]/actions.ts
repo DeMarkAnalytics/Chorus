@@ -529,8 +529,8 @@ export async function createTaskAction(input: CreateTaskInput) {
       ideaUuid,
       createdByUuid: auth.actorUuid,
     };
-    // A person may create a task without criteria; criteria they did enter are saved with it.
     if (!areAcceptanceCriteriaItems(input.acceptanceCriteriaItems)) return { success: false, error: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE };
+    // A person may create a task without criteria; criteria they did enter are saved with it.
     const acceptanceCriteriaItems = normalizeAcceptanceCriteria(input.acceptanceCriteriaItems);
     const task = acceptanceCriteriaItems.length > 0
       ? (await createTaskBatch([{ ...params, acceptanceCriteriaItems }]))[0]
