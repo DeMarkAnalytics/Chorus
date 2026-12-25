@@ -1151,13 +1151,16 @@ export async function buildPendingItems(
           where: {
             wakeError: { not: Prisma.DbNull },
             session: { companyUuid, agentUuid: { in: ownedAgentUuids } },
-            OR: crashedRuns.map((run) => ({
-              endedAt: {
+            OR: crashedRuns.map((run) => {
+              const sameStop = {
                 gte: new Date(run.updatedAt.getTime() - SAME_STOP_WINDOW_MS),
                 lte: new Date(run.updatedAt.getTime() + SAME_STOP_WINDOW_MS),
-              },
-              OR: [{ executionUuid: run.uuid }, { executionUuid: null, session: { agentUuid: run.agentUuid } }],
-            })),
+              };
+              return { AND: [
+                { OR: [{ endedAt: sameStop }, { endedAt: null, createdAt: sameStop }] },
+                { OR: [{ executionUuid: run.uuid }, { executionUuid: null, session: { agentUuid: run.agentUuid } }] },
+              ] };
+            }),
           },
           select: { ...FAILED_TURN_SELECT, session: { select: SESSION_SELECT } },
         })

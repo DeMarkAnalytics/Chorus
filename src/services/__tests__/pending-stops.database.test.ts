@@ -225,6 +225,12 @@ describe("stops in the Pending list", { timeout: 20_000 }, () => {
       expect(items.map((item) => item.key).sort()).toEqual([runKey(byPerson), runKey(resumed)].sort());
       for (const item of items) expect(item.reasonParams).not.toHaveProperty("errorText");
     });
+
+    it("shows the error text of a failed turn without an end time", async () => {
+      const run = await newRun();
+      await failedTurn(await newSession(`task:${taskUuid}`), { executionUuid: run, createdAt: at(STOP - 1), endedAt: null });
+      expect((await list())[0]).toMatchObject({ key: runKey(run), reasonParams: { errorText: LIMIT.message } });
+    });
   });
 
   describe("a failed turn whose run isn't interrupted", () => {
