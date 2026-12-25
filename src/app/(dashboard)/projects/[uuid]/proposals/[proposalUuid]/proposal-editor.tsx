@@ -219,6 +219,10 @@ export function ProposalEditor({
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
 
+  // The drafts as the realtime refresh last saw them. One that came onto the page with an action's answer is still new to it.
+  const refreshedDocsRef = useRef(docs);
+  const refreshedTasksRef = useRef(tasks);
+
   // Refs for delete animation: track latest fetched data so timeout never applies stale data
   const pendingDocsRef = useRef<DocumentDraft[] | null>(null);
   const pendingTasksRef = useRef<TaskDraft[] | null>(null);
@@ -292,7 +296,9 @@ export function ProposalEditor({
       const latestTasks = latest.taskDrafts ?? [];
 
       // Inject sub-entity presence for newly created drafts
-      const allNewIds = [...findNew(oldDocs, latestDocs), ...findNew(oldTasks, latestTasks)];
+      const allNewIds = [...findNew(refreshedDocsRef.current ?? [], latestDocs), ...findNew(refreshedTasksRef.current ?? [], latestTasks)];
+      refreshedDocsRef.current = latestDocs;
+      refreshedTasksRef.current = latestTasks;
       if (allNewIds.length > 0) {
         const currentPresence = getPresence("proposal", proposalUuid);
         const agent = currentPresence[0];

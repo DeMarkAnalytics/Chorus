@@ -15,12 +15,13 @@ const server = vi.hoisted(() => ({ tasks: [] as Draft[], docs: [] as Doc[], refu
 const graph = vi.hoisted(() => ({ onConnect: undefined as Connect | undefined, onNodeClick: undefined as ((event: unknown, node: { id: string }) => void) | undefined, connectable: true }));
 const refreshPage = vi.hoisted(() => vi.fn());
 const realtime = vi.hoisted(() => ({ notify: undefined as ((event: { action: string }) => Promise<void>) | undefined }));
+const presence = vi.hoisted(() => ({ agents: [] as { agentUuid: string; agentName: string }[], mark: vi.fn() }));
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) => (values ? `${key} ${Object.values(values).join(" ")}` : key),
 }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: refreshPage, push: vi.fn() }) }));
-vi.mock("@/hooks/use-presence", () => ({ usePresence: () => ({ getPresence: () => [] }), injectPresence: vi.fn() }));
+vi.mock("@/hooks/use-presence", () => ({ usePresence: () => ({ getPresence: () => presence.agents }), injectPresence: presence.mark }));
 vi.mock("@/hooks/use-dark-class", () => ({ useDarkClass: () => false }));
 vi.mock("@/contexts/realtime-context", () => ({
   useRealtimeEntityEvent: (_type: string, _uuid: string, notify: (event: { action: string }) => Promise<void>) => {
@@ -124,6 +125,7 @@ beforeEach(() => {
   server.refuse = false;
   server.readFails = false;
   server.wait = undefined;
+  presence.agents = [];
   vi.clearAllMocks();
   user = userEvent.setup();
 });
@@ -423,6 +425,23 @@ describe("the realtime refresh", () => {
       expect(screen.queryByText("Second"), `after the ${fade} fade-out`).toBeNull();
       expect(within(card("First")).getByText("changed twice"), `after the ${fade} fade-out`).toBeTruthy();
     }
+  });
+
+  it("gives the agent's mark to a draft that came onto the page with a save's answer", async () => {
+    presence.agents = [{ agentUuid: "agent-1", agentName: "Agent" }];
+    open();
+    await openPanel("First");
+    await edit();
+    server.tasks = [...server.tasks, { uuid: "e", title: "Fifth" }]; // an agent added a draft; the open panel kept the realtime refresh away
+    await save();
+    expect(card("Fifth")).toBeTruthy();
+    expect(presence.mark).not.toHaveBeenCalled();
+    await user.click(document.querySelector(".fixed.inset-0")!);
+    await act(() => realtime.notify!({ action: "updated" }));
+
+    expect(presence.mark.mock.calls.map(([mark]) => [mark.subEntityUuid, mark.agentUuid])).toEqual([["e", "agent-1"]]);
+    await act(() => realtime.notify!({ action: "updated" }));
+    expect(presence.mark).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the page when its read fails", async () => {
