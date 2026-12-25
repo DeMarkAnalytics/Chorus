@@ -679,13 +679,13 @@
       "name": "Modal - Create Schedule — Dark",
       "area": "schedules",
       "action": "archive",
-      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
+      "reason": "Replaced by the tabbed schedule form in schTabOvrDark000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch01032": {
       "name": "Modal - Edit Schedule — Dark",
       "area": "schedules",
       "action": "archive",
-      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
+      "reason": "Replaced by the tabbed schedule form in schTabOvrDark000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch01171": {
       "name": "Drawer - Schedule Run History — Dark",
