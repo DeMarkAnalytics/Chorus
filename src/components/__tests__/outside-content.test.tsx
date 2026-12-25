@@ -3,7 +3,7 @@
 // The Markdown parser, sanitizer and renderer are real.
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../messages/en.json";
 import { CollapsibleMarkdown } from "@/components/collapsible-markdown";
@@ -37,6 +37,9 @@ describe("OutsideHost", () => {
     ["Local", "http://localhost:3000/x", " (localhost:3000)"],
     ["https://github.com/a", "https://github.com/a", null],
     ["www.example.com", "http://www.example.com", null],
+    ["github.com/a", "//evil.example/x", " (evil.example)"],
+    ["github.com/a", "irc://evil.example/x", " (evil.example)"],
+    ["evil.example/\u200f/github.com/a", "https://evil.example/x", " (evil.example)"],
     ["Mail", "mailto:a@example.com", null],
     ["Broken", "http://", null],
   ])("%s -> %s", (label, url, expected) => {
@@ -44,7 +47,7 @@ describe("OutsideHost", () => {
     expect(screen.queryByTestId("outside-host")?.textContent ?? null).toBe(expected);
   });
 
-  it("has no host for anything but http and https", () => {
+  it("has no host for an address without one", () => {
     expect(["javascript:alert(1)", "data:text/html,x", undefined].map(hostOf)).toEqual(["", "", ""]);
   });
 });
@@ -52,12 +55,46 @@ describe("OutsideHost", () => {
 describe("guarded Markdown links", () => {
   it("names the host of each link that leaves Chorus, and of none that stays", () => {
     show("[Pull request](https://github.com/a/b) and [**bold**](https://evil.example/x), [a task](/projects/p/tasks/t), https://example.com/y");
-    expect(hosts()).toEqual([" (github.com)", " (evil.example)"]);
+    expect(hosts()).toEqual([" (github.com)", "(evil.example) "]);
   });
 
   it("covers a link written as HTML", () => {
     show('<a href="https://one.example/">one</a>');
     expect(hosts()).toEqual([" (one.example)"]);
+  });
+
+  it.each(["/.//evil.example/x", ".//evil.example/x"])("names the host of %s, which leaves Chorus without a scheme", (url) => {
+    show(`[github.com/a](${url})`);
+    expect(hosts()).toEqual([" (evil.example)"]);
+  });
+
+  it.each([
+    ["line breaks", `[github.com/a${"<br>".repeat(6)}](https://evil.example/x)`],
+    ["many characters", `[github.com/a${"\u00a0".repeat(60)}](https://evil.example/x)`],
+  ])("puts the host first when a label with %s could push it out of the collapsed box", (_name, text) => {
+    expect(show(text).textContent?.trim()).toMatch(/^\(evil\.example\) github\.com\/a/);
+  });
+
+  describe("citations", () => {
+    const REF = "11111111-1111-4111-8111-111111111111";
+    const cite = (url: string, guardOutside = true) => {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: { uuid: REF, type: "url", title: "T", url, notes: null } })));
+      return show(`[github.com](ref:${REF})`, guardOutside);
+    };
+    const ready = (root: ParentNode) => waitFor(() => expect(root.querySelector("[data-citation-state=ready]")).not.toBeNull());
+
+    it("names the host of the page a citation opens", async () => {
+      await ready(cite("https://evil.example/x"));
+      expect(hosts()).toEqual([" (evil.example)"]);
+    });
+
+    it("names none for a citation of a Chorus page, or in other text", async () => {
+      await ready(cite(`${window.location.origin}/projects/p`));
+      expect(hosts()).toEqual([]);
+      cleanup();
+      await ready(cite("https://evil.example/x", false));
+      expect(hosts()).toEqual([]);
+    });
   });
 
   it("changes nothing for other text", () => {
@@ -92,7 +129,14 @@ describe("guarded Markdown images", () => {
     const root = show("[![Build](https://img.example/badge.svg)](https://ci.example/run)");
     expect(loads(root)).toEqual([]);
     expect(root.querySelectorAll("[data-streamdown=link]")).toHaveLength(1);
-    expect(hosts()).toEqual([" (ci.example)"]);
+    expect(hosts()).toEqual(["(ci.example) "]);
+  });
+
+  it("keeps a link to a Chorus page around an outside image as the only link", () => {
+    const root = show("[![Build](https://img.example/badge.svg)](/projects/p/tasks/t)");
+    expect(loads(root)).toEqual([]);
+    expect(root.querySelectorAll("a, button")).toHaveLength(1);
+    expect(root.querySelector("a")?.textContent).toBe("Image not loaded: Build");
   });
 
   it("still draws an image from this server, and makes an address without a scheme one of its own", () => {

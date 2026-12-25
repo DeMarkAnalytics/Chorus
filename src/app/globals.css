@@ -185,7 +185,7 @@
   background-color: var(--swatch-dark);
 }
 
-/* Streamdown code block fixes - Tailwind @source can't extract all classes from streamdown chunks */
+/* Streamdown code block fixes. One of its classes is malformed (`bg-[var(--sdm-bg,inherit]`), so Tailwind skips it. */
 /* Shiki syntax highlighting token colors */
 pre code span[style*="--sdm-c"] {
   color: var(--sdm-c);

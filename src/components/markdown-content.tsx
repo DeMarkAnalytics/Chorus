@@ -12,7 +12,7 @@ import { useTranslations } from "next-intl";
 
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { FrontmatterCard } from "@/components/frontmatter-card";
-import { OutsideHost, plainText } from "@/components/outside-host";
+import { plainText, WithOutsideHost } from "@/components/outside-host";
 import { ReferenceCitation } from "@/components/reference-citation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createCitationStore, type CitationStore } from "@/lib/reference-citation-store";
@@ -98,7 +98,7 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
       const { node, ...linkProps } = props;
       void node;
       const chorusHref = useChorusHref(props.href);
-      return chorusHref !== null && !customLink ? (
+      const link = chorusHref !== null && !customLink ? (
         // Same look as Streamdown's own link.
         <ChorusLink
           {...linkProps}
@@ -107,17 +107,15 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
           className={cn("wrap-anywhere font-medium text-primary underline", props.className)}
         />
       ) : uuid ? (
-        <ReferenceCitation uuid={uuid} store={store}>
+        <ReferenceCitation uuid={uuid} store={store} guardOutside={guardOutside}>
           {props.children}
         </ReferenceCitation>
       ) : props.href === undefined || !NormalLink ? (
         <span className="text-muted-foreground">{props.children}</span>
-      ) : (
-        <>
-          <InsideLinkContext.Provider value={true}><NormalLink {...props} /></InsideLinkContext.Provider>
-          {guardOutside && <OutsideHost url={props.href} label={plainText(props.children)} />}
-        </>
-      );
+      ) : guardOutside ? (
+        <WithOutsideHost url={props.href} label={plainText(props.children)}><NormalLink {...props} /></WithOutsideHost>
+      ) : <NormalLink {...props} />;
+      return <InsideLinkContext.Provider value={true}>{link}</InsideLinkContext.Provider>;
     }
     return {
       ...components,
