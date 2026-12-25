@@ -192,6 +192,17 @@ describe("reading pull requests", () => {
     expect((await github.readPullRequests(ctx(), refs(2))).map(result => result.ok || result.code)).toEqual(["no_access", "upstream"]);
   });
 
+  it.each([
+    ["path", { type: "INTERNAL", message: "Something failed", path: null }],
+    ["type", { type: null, message: "Something failed", path: ["r1", "pullRequest"] }],
+    ["message", { type: "INTERNAL", message: null, path: ["r1", "pullRequest"] }],
+  ])("reads the other PRs when an error has null as its %s", async (_, error) => {
+    fetchMock.mockResolvedValueOnce(json({ data: { r0: { pullRequest: pr() }, r1: { pullRequest: null } }, errors: [error] }));
+    const [first, second] = await github.readPullRequests(ctx(), refs(2));
+    expect(first).toMatchObject({ ok: true, status: "open" });
+    expect(second).toMatchObject({ ok: false, code: "upstream" });
+  });
+
   it("keeps what was read when GitHub stops the query half way", async () => {
     fetchMock.mockResolvedValueOnce(json({ data: { r0: { pullRequest: pr() }, r1: null }, errors: [{ type: "RESOURCE_LIMITS_EXCEEDED", message: "Resource limits" }] }));
     expect((await github.readPullRequests(ctx(), refs(2))).map(result => result.ok || result.code)).toEqual([true, "upstream"]);

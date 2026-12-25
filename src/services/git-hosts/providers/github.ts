@@ -54,7 +54,7 @@ function validateToken(token: string): { ok: true } | { ok: false; error: string
     : { ok: false, error: "Use a fine-grained personal access token. It starts with github_pat_. A classic token that can read private repositories can also write to them." };
 }
 
-const errorSchema = z.object({ type: z.string().optional(), message: z.string().optional(), path: z.array(z.union([z.string(), z.number()])).optional() });
+const errorSchema = z.object({ type: z.string().nullish(), message: z.string().nullish(), path: z.array(z.union([z.string(), z.number()])).nullish() });
 const bodySchema = z.object({ data: z.record(z.string(), z.unknown()).nullish(), errors: z.array(errorSchema).nullish() });
 type GraphqlError = z.infer<typeof errorSchema>;
 type Answer = { data: Record<string, unknown>; errors: GraphqlError[]; headers: Headers };
