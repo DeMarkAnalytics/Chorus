@@ -116,7 +116,13 @@ function drawLines(graph, doc) {
 
 /** The .pen reader leaves out underline and strikethrough, because pen.dev did not draw them. The designs ask for them. */
 function decorateText(graph, doc) {
-  const decorated = (layer) => layer.type === "text" && (layer.underline || layer.strikethrough);
+  const marked = (layer) => layer.underline || layer.strikethrough;
+  // What an instance changes in its own copy of a layer holds only the change, so it names no type.
+  for (const instance of walk(doc.children))
+    for (const [id, change] of Object.entries(instance.descendants ?? {}))
+      if (change.type === undefined && marked(change))
+        throw new Error(`text ${id} is in a component or an instance, where its repair would miss the copies`);
+  const decorated = (layer) => layer.type === "text" && marked(layer);
   for (const [layer, node] of readAs(graph, doc, decorated))
     graph.updateNode(node.id, { textDecoration: layer.underline ? "UNDERLINE" : "STRIKETHROUGH" });
 }

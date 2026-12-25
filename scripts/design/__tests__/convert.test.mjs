@@ -227,6 +227,9 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     await expect(convertChanged((doc) => doc.children[1].children.push(text("glyph", "𓀀")))).rejects.toThrow(/Screens: characters 𓀀/);
     const edge = { type: "line", id: "edge", width: 10, height: 0, stroke: "#000000", strokeWidth: 1 };
     await expect(convertChanged((doc) => doc.children[0].children.push(edge))).rejects.toThrow(/line edge is in a component/);
+    // An instance that underlines its own copy of the component's text names only the change.
+    const underlined = (doc) => (doc.children[1].children.find((layer) => layer.id === "chipL").descendants = { kitLabel: { underline: true } });
+    await expect(convertChanged(underlined)).rejects.toThrow(/text kitLabel is in a component or an instance/);
   });
 
   it("sizes a panel that fills a frame with no height, and a bar stretched along a row, by the content beside them", async () => {
@@ -287,6 +290,7 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
         box("topOnly", { ...border, strokeWidth: { top: 1 }, x: 360, y: 0, width: 100, height: 60, layout: "vertical", padding: [12, 0, 0, 0], children: [fills("inTopOnly")] }),
         box("outside", { ...border, strokeAlignment: "outer", x: 480, y: 0, width: 100, height: 60, layout: "vertical", children: [fills("inOutside")] }),
         box("ruled", { ...border, x: 0, y: 100, width: 100, height: 60, layout: "vertical", padding: [20, 0], children: [rule] }),
+        box("clear", { ...border, stroke: "#E5E0D800", x: 240, y: 100, width: 100, height: 60, layout: "vertical", children: [fills("inClear")] }),
         box("veiled", { ...border, x: 120, y: 100, width: 100, height: 60, layout: "none", children: [box("veil", { x: 0, y: 0, width: 100, height: 60, opacity: 0.3, children: [small("inVeil")] })] }),
       ],
       "borders",
@@ -301,7 +305,9 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     // Nothing reached these borders: padding keeps the layer off it, there is none on the covered
     // sides, it lies outside the frame, or only a divider ends on it.
     // The border also shows through a layer that is not fully opaque, and through what is inside it.
-    for (const name of ["roomy", "topOnly", "outside", "ruled", "veiled"]) expect(layers[name].strokesIncludedInLayout, name).toBe(false);
+    // Nor is there anything to show of a border in a fully see-through color, which the reader gives no opacity.
+    for (const name of ["roomy", "topOnly", "outside", "ruled", "veiled", "clear"]) expect(layers[name].strokesIncludedInLayout, name).toBe(false);
+    expect(place(layers.inClear)).toEqual({ x: 0, y: 0, width: 100, height: 60 });
     expect(place(layers.inRoomy)).toEqual({ x: 8, y: 8, width: 40, height: 20 });
     expect(place(layers.inTopOnly)).toEqual({ x: 0, y: 12, width: 100, height: 48 });
     expect(place(layers.rule)).toEqual({ x: 0, y: 20, width: 100, height: 1 });
