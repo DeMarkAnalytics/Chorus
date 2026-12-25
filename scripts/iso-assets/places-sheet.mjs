@@ -73,10 +73,7 @@ export function sheetCases(scene, layout) {
   if (board) {
     const prop = props.get(board.prop);
     // The first three of the board's places that are not against it: two of them step up to write, the third watches.
-    const back = layout.zones.whiteboard.slots
-      .slice(board.first, board.first + scene.layout.BOARD_PLACES)
-      .filter((s) => !board.write.some((w) => w.tx === s.tx && w.ty === s.ty))
-      .slice(0, 3);
+    const back = scene.targets.watchSlots(board, layout.zones.whiteboard.slots).slice(0, 3);
     cases.push({
       id: 'whiteboard',
       art: scene.assets.propArtId(prop),
@@ -128,10 +125,7 @@ export function composeCase(scene, layout, statics, sheetCase) {
   const targets = scene.targets.sceneTargets(sheetCase.agents, layout).targets;
   const activity = new Map(sheetCase.agents.map((a) => [a.key, a.activity]));
   const seats = new Map(sheetCase.agents.map((a) => [a.key, layout.zones[a.zone].slots[a.home].prop]));
-  const agents = targets.map((t) => {
-    const pose = { key: t.key, ...scene.motion.settledPosition(t), facing: t.facing, walking: false, step: 0, clip: t.clip, under: t.under, sit: t.sit };
-    return scene.scene.agentItem(pose, t.key, 1, activity.get(t.key), true);
-  });
+  const agents = targets.map((t) => scene.scene.agentItem(scene.motion.settledPose(t), t.key, 1, activity.get(t.key), true));
   const furniture = statics.filter((s) => s.kind === 'prop' && near(s, sheetCase.focus));
   for (const item of scene.depth.mergeDrawables(furniture, agents)) {
     if (item.kind === 'prop') {
@@ -148,8 +142,8 @@ export function composeCase(scene, layout, statics, sheetCase) {
 
 /** The rows of a character frame that a body lowered `sit` metres onto its seat is cut at: hip line and drop, in px. */
 export function seatedRows(scene, sheet, sit) {
-  const perM = -scene.projection.gridToScreen(0, 0, 1).sy;
-  return { hip: Math.round(sheet.anchor.y - scene.characters.SEATED_HIP_M * perM), drop: Math.round(sit * perM) };
+  const perM = scene.scene.PX_PER_M_HEIGHT;
+  return { hip: scene.characters.seatedHipRow(sheet.anchor.y, perM), drop: Math.round(sit * perM) };
 }
 
 // A frame redrawn as the scene draws a seated body: everything above the hip line moved down by `drop`, the legs

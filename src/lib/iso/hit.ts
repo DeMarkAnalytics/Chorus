@@ -45,9 +45,10 @@ function inFootprint(sx: number, sy: number, d: HitDrawable, camera: Camera): bo
 
 function inSprite(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {
   if (!d.sprite) return false;
-  const base = gridToScreen(d.gx, d.gy, (d.gz ?? 0) + (d.lift ?? 0), camera);
+  const z = (d.gz ?? 0) + (d.lift ?? 0);
+  const base = gridToScreen(d.gx, d.gy, z, camera);
   const k = camera.pxPerM / DEFAULT_CAMERA.pxPerM;
-  const drop = d.sit ? base.sy - gridToScreen(d.gx, d.gy, (d.gz ?? 0) + (d.lift ?? 0) + d.sit, camera).sy : 0;
+  const drop = d.sit ? base.sy - gridToScreen(d.gx, d.gy, z + d.sit, camera).sy : 0;
   return (
     sx >= base.sx + d.sprite.left * k &&
     sx <= base.sx + d.sprite.right * k &&

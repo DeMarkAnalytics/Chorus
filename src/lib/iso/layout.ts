@@ -212,10 +212,7 @@ const BOARD_SLOTS: readonly { dx: number; dy: number; facing: Facing8 }[] = [
 ];
 export const BOARD_PLACES = BOARD_SLOTS.length;
 // The two tiles against a board, where the hand reaches it: the tiles of the first and fourth standing places.
-const BOARD_WRITE: readonly { dx: number; dy: number; facing: Facing8 }[] = [
-  { dx: 1, dy: 1, facing: "nw" },
-  { dx: 1, dy: 2, facing: "nw" },
-];
+const BOARD_WRITE = [BOARD_SLOTS[0], BOARD_SLOTS[3]];
 
 // The L-shaped plan: whiteboards run down the back-left wall and the library along the back-right wall; desks, waiting
 // and the arcade sit side by side in the centre, behind a one-tile corridor. Every zone has a fixed origin, so a slot

@@ -2,11 +2,11 @@
 
 import { drawContactShadow, floorAssetId, propArtId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
 import { FLAT_KINDS, propDrawable, type IsoLayout } from "@/lib/iso/layout";
-import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
+import { AGENT_HEIGHT_M, PX_PER_M_HEIGHT, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { getAgentColor } from "@/lib/agent-color";
-import { CLIP_HEAD_M, SEATED_HIP_M, clipFor } from "@/lib/iso/characters";
+import { CLIP_HEAD_M, clipFor, seatedHipRow } from "@/lib/iso/characters";
 import { hashKey } from "@/lib/pixel-scene-layout";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 
@@ -94,8 +94,8 @@ function drawSeated(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, s
   const src = sprite.src ?? { x: 0, y: 0 };
   // CSS px per bitmap px, and bitmap px per metre of height.
   const k = r.h / sprite.h;
-  const perM = -gridToScreen(0, 0, 1).sy * sprite.dpr;
-  const hip = Math.round(sprite.anchor.y - SEATED_HIP_M * perM);
+  const perM = PX_PER_M_HEIGHT * sprite.dpr;
+  const hip = seatedHipRow(sprite.anchor.y, perM);
   const drop = sit * perM * k;
   const legs = sprite.anchor.y - hip;
   // Feet first, then the legs, then the body: each part starts a bitmap row early and the next one covers it, so no
@@ -328,7 +328,8 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   const heads = new Map<string, number>();
   // Furniture drawn over something else: a seat over its occupant, a desk over the chair and the agent pulled up to it.
   // It casts its shadow before what it covers is drawn, or the shadow would lie across the occupant's legs.
-  const covering = coveringProps(order);
+  const props = new Map<string, StaticItem>();
+  for (const item of order) if (item.kind !== "agent") props.set(item.id, item);
   const shadowed = new Set<string>();
   // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
   const shadow = (item: StaticItem) => {
@@ -336,10 +337,10 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
     drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
     // Once only: not again when its own turn comes, over what it covers.
-    if (covering.has(item.id)) shadowed.add(item.id);
+    shadowed.add(item.id);
   };
   for (const item of order) {
-    const cover = item.under === undefined ? undefined : covering.get(item.under);
+    const cover = item.under === undefined ? undefined : props.get(item.under);
     if (cover) shadow(cover);
     if (item.kind === "agent") {
       heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
@@ -355,15 +356,6 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   for (const { sprite, rect } of placed.values()) ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
   drawZoneLabels(ctx, boxes);
   return placed;
-}
-
-/** The props of `order` that another item of it is drawn under, by id. */
-function coveringProps(order: readonly (StaticItem | AgentItem)[]): Map<string, StaticItem> {
-  const ids = new Set<string>();
-  for (const item of order) if (item.under !== undefined) ids.add(item.under);
-  const covers = new Map<string, StaticItem>();
-  for (const item of order) if (item.kind !== "agent" && ids.has(item.id)) covers.set(item.id, item);
-  return covers;
 }
 
 /** Draw one agent and return the height of its head in metres, where its name tag goes. */

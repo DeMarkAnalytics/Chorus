@@ -2,7 +2,7 @@
 // of its seat, and every character clip is anchored on the rig's rest pose, so a seated agent's hips are not over the
 // anchor: each place moves the agent a little from the tile centre. Slot tiles, paths and walls are not affected.
 
-import type { Facing8 } from "@/lib/iso/path";
+import { MOVES, type Facing8 } from "@/lib/iso/path";
 
 export interface PlaceSpec {
   // Metres from the tile centre along the way the agent faces; below zero is back, into a seat.
@@ -12,8 +12,8 @@ export interface PlaceSpec {
   // Metres a seated body is lowered onto the seat while its feet stay on the floor: the legs are drawn shorter. The
   // seated clips sit higher than a task chair, which leaves the hands well above the desk.
   sit?: number;
-  // The furniture stands between the viewer and an agent that faces away ("ne" or "nw"): the back of a chair, or a
-  // stool the agent stands beyond. It is then drawn over the agent.
+  // The furniture stands between the viewer and an agent that faces away (see `facesAway`): the back of a chair, or
+  // a stool the agent stands beyond. It is then drawn over the agent.
   hides: boolean;
 }
 
@@ -37,26 +37,19 @@ export const PLACES = {
   board: { forward: 0.85, up: 0, hides: false },
 } as const satisfies Record<string, PlaceSpec>;
 
-export type PlaceId = keyof typeof PLACES;
-
 /** The place a piece of furniture makes: by its art id, else by its kind; undefined for furniture nobody settles at. */
 export function placeFor(kind: string, artId: string): PlaceSpec | undefined {
   const table: Record<string, PlaceSpec> = PLACES;
   return Object.hasOwn(table, artId) ? table[artId] : Object.hasOwn(table, kind) ? table[kind] : undefined;
 }
 
-const DIAGONAL = Math.SQRT1_2;
-// Unit vector of each facing in grid metres (gx grows down-right on screen, gy down-left), as path.ts MOVES steps.
-export const FACING_VECTOR: Record<Facing8, { gx: number; gy: number }> = {
-  ne: { gx: 0, gy: -1 },
-  se: { gx: 1, gy: 0 },
-  sw: { gx: 0, gy: 1 },
-  nw: { gx: -1, gy: 0 },
-  n: { gx: -DIAGONAL, gy: -DIAGONAL },
-  e: { gx: DIAGONAL, gy: -DIAGONAL },
-  s: { gx: DIAGONAL, gy: DIAGONAL },
-  w: { gx: -DIAGONAL, gy: DIAGONAL },
-};
+// Unit vector of each facing in grid metres (gx grows down-right on screen, gy down-left), from the pathfinder's moves.
+export const FACING_VECTOR = Object.fromEntries(
+  MOVES.map((m) => {
+    const unit = m.dx !== 0 && m.dy !== 0 ? Math.SQRT1_2 : 1;
+    return [m.facing, { gx: m.dx * unit, gy: m.dy * unit }];
+  }),
+) as Record<Facing8, { gx: number; gy: number }>;
 
 /** True when an agent facing this way has its back to the viewer. */
 export const facesAway = (facing: Facing8): boolean => facing === "ne" || facing === "nw" || facing === "n";

@@ -78,6 +78,15 @@ export function settledPosition(target: MotionTarget): { gx: number; gy: number;
   return { gx: c.gx + (target.dx ?? 0), gy: c.gy + (target.dy ?? 0), gz: target.dz ?? 0 };
 }
 
+/** The pose of an agent settled at `target`: where it settles, and the place's clip, cover and seat depth. */
+export function settledPose(target: MotionTarget, { gx, gy, gz }: { gx: number; gy: number; gz: number } = settledPosition(target)): AgentPose {
+  const pose: AgentPose = { key: target.key, gx, gy, gz, facing: target.facing, walking: false, step: 0 };
+  if (target.clip) pose.clip = target.clip;
+  if (target.under) pose.under = target.under;
+  if (target.sit) pose.sit = target.sit;
+  return pose;
+}
+
 function toWalk(points: Point[], start: number): Walk {
   const along = [0];
   for (let i = 1; i < points.length; i++) {
@@ -153,12 +162,7 @@ export class IsoMotion {
           continue;
         }
       }
-      const { target } = state;
-      const pose: AgentPose = { key: target.key, gx: state.gx, gy: state.gy, gz: state.gz, facing: target.facing, walking: false, step: 0 };
-      if (target.clip) pose.clip = target.clip;
-      if (target.under) pose.under = target.under;
-      if (target.sit) pose.sit = target.sit;
-      poses.push(pose);
+      poses.push(settledPose(state.target, state));
     }
     return poses;
   }

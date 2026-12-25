@@ -32,7 +32,7 @@ const AGENT_FOOTPRINT = 0.4;
 // Height of the 2D placeholder character, used when the character atlases are not loaded.
 export const AGENT_HEIGHT_M = 1.2;
 // Screen px per metre of height at DPR 1 and scene scale 1.
-const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
+export const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
 // Where the character stands in its sprite frame, relative to the base centre, at DPR 1 and scene scale 1.
 // Where the drawn character stands in its frame: the 2D placeholder block, or the taller atlas character once loaded.
 // Click bounds follow what is drawn, so a fallback agent does not take clicks meant for what stands behind it.

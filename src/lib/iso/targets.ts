@@ -35,13 +35,17 @@ function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: IsoProp): 
   return t;
 }
 
-// A board's spots: the two against it, then the standing places of its group that are on neither of those tiles.
+/** The standing places of a board's group that are not on one of its two writing tiles, of the whiteboard zone's `slots`. */
+export function watchSlots(board: IsoBoard, slots: readonly IsoSlot[]): IsoSlot[] {
+  return slots.slice(board.first, board.first + BOARD_PLACES).filter((slot) => !board.write.some((w) => w.tx === slot.tx && w.ty === slot.ty));
+}
+
+// A board's spots: the two against it, then the places to watch from.
 function boardSpots(board: IsoBoard, slots: readonly IsoSlot[]): Spot[] {
-  const spots: Spot[] = board.write.map((w, i) => ({ ...w, id: `${board.prop}:write:${i}`, writing: true }));
-  for (const slot of slots.slice(board.first, board.first + BOARD_PLACES)) {
-    if (!board.write.some((w) => w.tx === slot.tx && w.ty === slot.ty)) spots.push({ tx: slot.tx, ty: slot.ty, facing: slot.facing, id: slot.key, writing: false });
-  }
-  return spots;
+  return [
+    ...board.write.map((w, i) => ({ ...w, id: `${board.prop}:write:${i}`, writing: true })),
+    ...watchSlots(board, slots).map((slot) => ({ tx: slot.tx, ty: slot.ty, facing: slot.facing, id: slot.key, writing: false })),
+  ];
 }
 
 /**
