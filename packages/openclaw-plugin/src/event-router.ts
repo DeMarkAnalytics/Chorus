@@ -443,7 +443,7 @@ export class ChorusEventRouter {
       `Review the answers with chorus_get_elaboration, then either:\n` +
       `- Call chorus_validate_elaboration with empty issues [] to resolve and proceed to proposal creation\n` +
       `- Call chorus_validate_elaboration with issues + followUpQuestions for another round\n\n` +
-      `After reviewing, confirm your understanding with the answerer before you resolve, as Step 5 of the idea skill describes (an approval request).\n` +
+      `After reviewing, confirm your understanding with the answerer before you resolve: follow "Review answers and confirm with the owner" in the idea skill (an approval request, chorus_request_approval).\n` +
       mentionGuidance,
       this.contextKeyFor("elaboration_answered", n.entityUuid),
       n,

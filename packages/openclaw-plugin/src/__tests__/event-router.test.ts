@@ -117,6 +117,8 @@ describe("ChorusEventRouter.dispatch", () => {
     ["task_reopened", "task", "reopened"],
     ["elaboration_requested", "idea", "Elaboration requested"],
     ["elaboration_answered", "idea", "Elaboration answers submitted"],
+    // The confirmation before resolving is an approval request (the idea skill's step), not an @mention.
+    ["elaboration_answered", "idea", '"Review answers and confirm with the owner" in the idea skill (an approval request, chorus_request_approval)'],
     // Stage-advance wakes (sync-openclaw-plugin-wake-events): mirror the daemon's
     // cli/prompts.mjs contracts. The needle is the distinctive instruction of each.
     ["elaboration_verified", "idea", "WRITE THE PROPOSAL"],
