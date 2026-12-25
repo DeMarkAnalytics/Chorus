@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useCallback, useMemo, useEffect, useRef } from "react";
+import { useState, useTransition, useCallback, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import {
@@ -185,6 +185,8 @@ interface ProposalEditorProps {
   status: string;
   documentDrafts: DocumentDraft[] | null;
   taskDrafts: TaskDraft[] | null;
+  /** Rendered between the Document Drafts and Task Drafts cards. */
+  designsSection?: ReactNode;
   onStatusChange?: (status: string) => void;
 }
 
@@ -193,6 +195,7 @@ export function ProposalEditor({
   status,
   documentDrafts: initialDocDrafts,
   taskDrafts: initialTaskDrafts,
+  designsSection,
   onStatusChange,
 }: ProposalEditorProps) {
   const t = useTranslations();
@@ -611,6 +614,8 @@ export function ProposalEditor({
           )}
         </CardContent>
       </Card>
+
+      {designsSection}
 
       {/* Task Drafts Section */}
       <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
