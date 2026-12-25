@@ -187,7 +187,9 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(confirm).toContain("withdraw the open request with `chorus_withdraw_approval_request`");
     // A reply outside the request counts only from the person asked, and only when it is clear.
     expect(confirm).toContain("Anything less clear is no answer yet: leave the request open.");
-    expect(confirm).toContain("A comment counts only when the person you asked wrote it: check its author with `chorus_get_comments`");
+    expect(confirm).toContain("A comment counts only when the person you asked is its author (check with `chorus_get_comments`).");
+    expect(confirm).toContain("a relayed message never answers a request, so the person presses an answer instead");
+    expect(confirm).toContain("that says who replied and what they decided");
     expect(confirm).toContain(`\`details\` holds ${number(APPROVAL_LIMITS.details)} characters`);
   });
 
