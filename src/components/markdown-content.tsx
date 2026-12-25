@@ -8,9 +8,11 @@ import {
   Block, Streamdown, defaultRehypePlugins, defaultUrlTransform,
   type BlockProps, type Components, type UrlTransform,
 } from "streamdown";
+import { useTranslations } from "next-intl";
 
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { FrontmatterCard } from "@/components/frontmatter-card";
+import { OutsideHost, plainText } from "@/components/outside-host";
 import { ReferenceCitation } from "@/components/reference-citation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createCitationStore, type CitationStore } from "@/lib/reference-citation-store";
@@ -25,6 +27,8 @@ import {
 const CitationContext = createContext<CitationStore | null>(null);
 // True when the caller draws links itself (`components.a`).
 const CustomLinkContext = createContext(false);
+const GuardOutsideContext = createContext(false);
+const InsideLinkContext = createContext(false);
 const citationUrlTransform: UrlTransform = (url, key, node) => {
   // Streamdown's transform is currently an identity function: its sanitizer
   // handles safety. Explicitly reject invalid refs after extending that schema.
@@ -60,9 +64,24 @@ function footnoteTargets({ scope }: { scope: string }) {
   return visit;
 }
 
+/** An image from this server is drawn; any other is a link to it, so opening the text requests nothing. */
+function guardedImage(NormalImage: ElementType<ComponentProps<"img">> | undefined, Link: ElementType<ComponentProps<"a">>) {
+  return function GuardedImage(props: ComponentProps<"img"> & { node?: unknown }) {
+    const t = useTranslations("markdown");
+    const insideLink = useContext(InsideLinkContext);
+    const src = typeof props.src === "string" ? props.src : undefined;
+    const chorusSrc = useChorusHref(src);
+    if (!src) return null;
+    if (chorusSrc !== null) return NormalImage ? <NormalImage {...props} src={chorusSrc} /> : null;
+    const label = props.alt ? t("imageNotLoaded", { name: props.alt }) : t("unnamedImageNotLoaded");
+    return insideLink ? <span>{label}</span> : <Link href={src}>{label}</Link>;
+  };
+}
+
 function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
   const store = useContext(CitationContext)!;
   const customLink = useContext(CustomLinkContext);
+  const guardOutside = useContext(GuardOutsideContext);
   const scope = useId().replace(/\W/g, "");
   const hasFootnotes = props.content.includes("[^");
   // Block receives Streamdown's merged components, including its private default
@@ -93,10 +112,23 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
         </ReferenceCitation>
       ) : props.href === undefined || !NormalLink ? (
         <span className="text-muted-foreground">{props.children}</span>
+      ) : guardOutside ? (
+        <>
+          <InsideLinkContext.Provider value={true}><NormalLink {...props} /></InsideLinkContext.Provider>
+          <OutsideHost url={props.href} label={plainText(props.children)} />
+        </>
       ) : <NormalLink {...props} />;
     }
-    return { ...components, a: CitationLink } as Components;
-  }, [components, customLink, store]);
+    return {
+      ...components,
+      a: CitationLink,
+      // A <picture> can name its images on <source> too.
+      ...(guardOutside && {
+        img: guardedImage(components?.img as ElementType<ComponentProps<"img">> | undefined, CitationLink),
+        source: () => null,
+      }),
+    } as Components;
+  }, [components, customLink, guardOutside, store]);
   // Extend the already-resolved sanitizer, after Streamdown adds custom tags.
   const plugins = useMemo(() => {
     let patched = false;
@@ -139,6 +171,11 @@ export interface MarkdownContentProps {
   allowedTags?: Record<string, string[]>;
   /** Tags whose children are treated as plain text (no markdown parsing). */
   literalTagContent?: string[];
+  /**
+   * For text that must not mislead or report its reader: a link that leaves Chorus names its host,
+   * and no image is loaded from outside. A diagram can load images too, so it stays as its source.
+   */
+  guardOutside?: boolean;
 }
 
 function useDarkClass(): boolean {
@@ -161,6 +198,7 @@ export function MarkdownContent({
   components,
   allowedTags,
   literalTagContent,
+  guardOutside = false,
 }: MarkdownContentProps) {
   const isDark = useDarkClass();
   const [citations] = useState(createCitationStore);
@@ -185,7 +223,10 @@ export function MarkdownContent({
   // Theme-aware plugin set: the code plugin must emit dark Shiki vars in dark
   // (see streamdown-plugins.ts). Memoized so the plugin instance is stable per
   // theme; the `key` below already forces a remount + re-tokenize on flip.
-  const plugins = useMemo(() => streamdownPluginsFor(isDark), [isDark]);
+  const plugins = useMemo(() => {
+    const all = streamdownPluginsFor(isDark);
+    return guardOutside ? { code: all.code } : all;
+  }, [guardOutside, isDark]);
 
   // Mermaid caches its singleton inside Streamdown; passing a new `mermaid` prop
   // updates config but does not re-paint already-rendered SVGs. The `key` forces
@@ -197,6 +238,7 @@ export function MarkdownContent({
   return (
     <CitationContext.Provider value={citations}>
       <CustomLinkContext.Provider value={!!components?.a}>
+      <GuardOutsideContext.Provider value={guardOutside}>
       <TooltipProvider>
         {entries && <FrontmatterCard entries={entries} />}
         <Streamdown
@@ -213,6 +255,7 @@ export function MarkdownContent({
           {body}
         </Streamdown>
       </TooltipProvider>
+      </GuardOutsideContext.Provider>
       </CustomLinkContext.Provider>
     </CitationContext.Provider>
   );

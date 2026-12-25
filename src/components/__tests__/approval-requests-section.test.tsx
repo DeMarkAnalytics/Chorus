@@ -39,8 +39,8 @@ const NOW = new Date("2026-12-24T12:00:00.000Z");
 
 function request(over: Partial<ApprovalRequestForViewer> = {}): ApprovalRequestForViewer {
   return {
-    uuid: "req-open", companyUuid: "c", targetType: "task", targetUuid: "task-1",
-    question: "Merge it now?", details: "Tests are green.", reference: null,
+    uuid: "req-open", targetType: "task", targetUuid: "task-1",
+    question: "Merge it now?", details: "Tests are green.",
     options: [{ id: "merge", label: "Merge" }, { id: "hold", label: "Hold" }],
     recommendedOptionId: "merge", links: [], addressees: [{ type: "user", uuid: "u-olive" }],
     status: "open", createdByUuid: "a-marvin", createdByName: "Marvin",
@@ -257,7 +257,9 @@ describe("ApprovalRequestsSection", () => {
     const theirs = answered({ uuid: "req-open", question: "Merge it now?", answeredByName: "Ada Admin" });
     mocks.getApprovalRequestsAction.mockResolvedValueOnce(loaded(request()));
     mocks.getApprovalRequestsAction.mockResolvedValue(loaded(theirs));
-    mocks.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
+    mocks.answerApprovalRequestAction.mockResolvedValue({
+      success: false, code: "ALREADY_CLOSED", error: "closed", closed: { request: answered({ uuid: "req-open", answeredByName: "Ada Admin" }), answeredByCaller: false },
+    });
     render(<Section />);
     await section();
     fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
@@ -604,7 +606,9 @@ describe("ApprovalRequestsSection", () => {
 
     it("says who answered when the person confirms, then reloads once on close", async () => {
       await openThenLoseTheRequest(theirs());
-      mocks.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
+      mocks.answerApprovalRequestAction.mockResolvedValue({
+      success: false, code: "ALREADY_CLOSED", error: "closed", closed: { request: answered({ uuid: "req-open", answeredByName: "Ada Admin" }), answeredByCaller: false },
+    });
       fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
       expect((await screen.findByTestId("approval-already-closed")).textContent).toContain("Ada Admin");
       const loads = mocks.getApprovalRequestsAction.mock.calls.length;

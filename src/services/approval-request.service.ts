@@ -14,10 +14,12 @@ import {
   type ApprovalLink,
   type ApprovalOption,
   type ApprovalRequestErrorCode,
+  type ApprovalRequestForPage,
   type ApprovalRequestForViewer,
   type ApprovalRequestStatus,
   type ApprovalRequestView,
   type ApprovalTargetType,
+  type ClosedApprovalRequest,
 } from "@/types/approval-request";
 import { addressesUser } from "@/types/question-round";
 import { createActivityInTx } from "./activity.service";
@@ -220,6 +222,13 @@ function toView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: A
   };
 }
 
+function forPage(view: ApprovalRequestView): ApprovalRequestForPage {
+  const { companyUuid, reference, ...page } = view;
+  void companyUuid;
+  void reference;
+  return page;
+}
+
 /** The asking agent and, once answered, the person who answered: the names a view shows. */
 const viewActors = (r: ApprovalRequest) => [
   { type: "agent", uuid: r.createdByUuid },
@@ -260,11 +269,12 @@ export async function countForTarget({ companyUuid, targetType, targetUuid }: Ta
   return prisma.approvalRequest.count({ where: { companyUuid, targetType, targetUuid } });
 }
 
-/** The newest requests an item's page loads; an item rarely has more than a few. */
+/** The newest requests an item's page loads, besides older open ones; an item rarely has more than a few. */
 export const VIEWER_LIST_MAX = 100;
 
 /**
- * The requests on one item for its page, newest first, with what this viewer may do.
+ * The requests on one item for its page, newest first, with what this viewer may do. Every open
+ * request is in it, also one older than the newest VIEWER_LIST_MAX.
  * NOT_FOUND when the item is missing or in a project the viewer cannot see. That is decided on
  * the read of the item made here, so an item moved to a hidden project after the caller's own
  * access check does not show its requests.
@@ -274,21 +284,25 @@ export async function listForViewer(
   { targetType, targetUuid }: Omit<TargetFilter, "companyUuid">,
 ): Promise<ApprovalRequestForViewer[]> {
   const { companyUuid } = auth;
+  const where = { companyUuid, targetType, targetUuid };
   const [target, requests] = await Promise.all([
     visibleTarget(auth, { targetType, targetUuid }),
-    prisma.approvalRequest.findMany({
-      where: { companyUuid, targetType, targetUuid }, orderBy: { id: "desc" }, take: VIEWER_LIST_MAX,
-    }),
+    prisma.approvalRequest.findMany({ where, orderBy: { id: "desc" }, take: VIEWER_LIST_MAX }),
   ]);
   if (!target) throw new ApprovalRequestError("NOT_FOUND", "Item not found");
   if (requests.length === 0) return [];
+  if (requests.length === VIEWER_LIST_MAX) {
+    requests.push(...await prisma.approvalRequest.findMany({
+      where: { ...where, status: "open", id: { lt: requests[requests.length - 1].id } }, orderBy: { id: "desc" },
+    }));
+  }
   const people = (r: ApprovalRequest) => rows<ApprovalAddressee>(r.addressees);
   const names = await batchResolveActorIdentities(companyUuid, requests.flatMap((r) => [
     ...viewActors(r),
     ...people(r).map((a) => ({ type: "user", uuid: a.uuid })),
   ]));
   return requests.map((r) => {
-    const view = toView(r, target, names);
+    const view = forPage(toView(r, target, names));
     return {
       ...view,
       canAnswer: auth.type === "user" && view.status === "open" && !view.unavailable && isAnswerer(auth, r.addressees),
@@ -432,7 +446,7 @@ interface AnswerParams {
  * hand-off of the task reads the request again: it must wake the new owner and never the previous one. An
  * attempt that fails this way has written nothing, so it can start again.
  */
-export async function answerRequest(params: AnswerParams): Promise<ApprovalRequestView> {
+export async function answerRequest(params: AnswerParams): Promise<ApprovalRequestForPage> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await answerOnce(params);
@@ -448,7 +462,7 @@ export async function answerRequest(params: AnswerParams): Promise<ApprovalReque
   }
 }
 
-async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): Promise<ApprovalRequestView> {
+async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): Promise<ApprovalRequestForPage> {
   if (auth.type !== "user") throw new ApprovalRequestError("NOT_ALLOWED", "Only a person can answer an approval request");
   const { companyUuid } = auth;
   const request = await findRequest(companyUuid, requestUuid);
@@ -523,7 +537,23 @@ async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): 
   }
   if (!saved) throw new Error("The approval answer was not committed");
   announce(saved.request, target.projectUuid, actor.uuid, saved.publish);
-  return toView(saved.request, target, names);
+  return forPage(toView(saved.request, target, names));
+}
+
+/** How a request closed, for a person whose answer came too late. Null while it is open, or when they cannot open its item. */
+export async function getClosedRequest(auth: AuthContext, requestUuid: string): Promise<ClosedApprovalRequest | null> {
+  const { companyUuid } = auth;
+  const request = await prisma.approvalRequest.findFirst({ where: { companyUuid, uuid: requestUuid } });
+  if (!request || request.status === "open") return null;
+  const [target, names] = await Promise.all([
+    visibleTarget(auth, request),
+    batchResolveActorIdentities(companyUuid, viewActors(request)),
+  ]);
+  if (!target) return null;
+  return {
+    request: forPage(toView(request, target, names)),
+    answeredByCaller: auth.type === "user" && request.answeredByUuid === auth.actorUuid,
+  };
 }
 
 /** The agent that has the open request takes it back: the one that asked, or the one a hand-off gave it to. */

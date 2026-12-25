@@ -365,6 +365,16 @@ const requestItem = item({
     links: [{ label: "Pull request", url: "https://example.com/pr/190" }],
   },
 });
+const closedByAda = {
+  success: false, code: "ALREADY_CLOSED", error: "closed",
+  closed: {
+    answeredByCaller: false,
+    request: {
+      uuid: "r1", status: "answered", options: requestItem.request!.options, selectedOptionId: "hold", note: null,
+      answeredByName: "Ada Admin", answeredAt: "2026-11-28T11:00:00.000Z", withdrawnAt: null, createdByName: "Marvin",
+    },
+  },
+};
 const savedAnswer = { uuid: "r1", status: "answered", selectedOptionId: "merge" };
 const listReply = (items: PendingItem[]) => ({ ok: true, json: async () => ({ success: true, data: { items } }) });
 
@@ -468,21 +478,14 @@ describe("PendingList approval requests", () => {
   });
 
   it("shows who answered first, with no error, then reloads the list and the count", async () => {
-    requestActions.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
-    requestActions.getApprovalRequestsAction.mockResolvedValue({
-      success: true,
-      data: [{
-        uuid: "r1", status: "answered", options: requestItem.request!.options, selectedOptionId: "hold", note: null,
-        answeredByName: "Ada Admin", answeredAt: "2026-11-28T11:00:00.000Z", withdrawnAt: null, createdByName: "Marvin",
-      }],
-    });
+    requestActions.answerApprovalRequestAction.mockResolvedValue(closedByAda);
     mockAuthFetch.mockResolvedValue(listReply([]));
     renderList([requestItem]);
     fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
     fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
 
     const closed = await screen.findByTestId("approval-already-closed");
-    expect(requestActions.getApprovalRequestsAction).toHaveBeenCalledWith("task", "t9");
+    expect(requestActions.getApprovalRequestsAction).not.toHaveBeenCalled();
     expect(closed.textContent).toContain("Hold until Monday");
     expect(closed.textContent).toContain("Ada Admin");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -564,14 +567,7 @@ describe("PendingList approval requests", () => {
 
     it("says who answered when the person confirms, and reloads once when they close it", async () => {
       await openThenLoseTheRequest();
-      requestActions.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
-      requestActions.getApprovalRequestsAction.mockResolvedValue({
-        success: true,
-        data: [{
-          uuid: "r1", status: "answered", options: requestItem.request!.options, selectedOptionId: "hold", note: null,
-          answeredByName: "Ada Admin", answeredAt: "2026-11-28T11:00:00.000Z", withdrawnAt: null, createdByName: "Marvin",
-        }],
-      });
+      requestActions.answerApprovalRequestAction.mockResolvedValue(closedByAda);
       fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
       expect((await screen.findByTestId("approval-already-closed")).textContent).toContain("Ada Admin");
       fireEvent.click(screen.getByTestId("approval-dialog-close"));

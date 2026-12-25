@@ -23,27 +23,25 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { CollapsibleMarkdown } from "@/components/collapsible-markdown";
+import { OutsideHost } from "@/components/outside-host";
 import { formatDateTime } from "@/lib/format-date";
 import { safeReferenceUrl } from "@/lib/reference-citations";
-import {
-  answerApprovalRequestAction,
-  getApprovalRequestsAction,
-} from "@/app/(dashboard)/pending/approval-request-actions";
+import { answerApprovalRequestAction } from "@/app/(dashboard)/pending/approval-request-actions";
 import {
   APPROVAL_LIMITS,
   type ApprovalOption,
   type ApprovalRequestActionErrorCode,
-  type ApprovalRequestView,
-  type ApprovalTargetType,
+  type ApprovalRequestForPage,
+  type ClosedApprovalRequest,
 } from "@/types/approval-request";
 
 type CardRequest = Pick<
-  ApprovalRequestView,
+  ApprovalRequestForPage,
   "uuid" | "question" | "details" | "options" | "recommendedOptionId" | "links"
 >;
 
 type Outcome = Pick<
-  ApprovalRequestView,
+  ApprovalRequestForPage,
   "status" | "options" | "selectedOptionId" | "note" | "answeredByName" | "answeredAt" | "withdrawnAt" | "createdByName"
 >;
 
@@ -96,7 +94,7 @@ export function ApprovalRequestCard({ request, onChoose, meta, children }: Appro
       {meta}
 
       {request.details && (
-        <CollapsibleMarkdown content={request.details} className={`text-sm text-muted-foreground ${BACKGROUND} ${WRAP_ANYWHERE}`} />
+        <CollapsibleMarkdown guardOutside content={request.details} className={`text-sm text-muted-foreground ${BACKGROUND} ${WRAP_ANYWHERE}`} />
       )}
 
       {links.length > 0 && (
@@ -170,23 +168,25 @@ export function ApprovalRequestCard({ request, onChoose, meta, children }: Appro
   );
 }
 
-/** A link on a request: a Chorus page opens in the same tab, any other address in a new one. */
+/** A link on a request: a Chorus page opens in the same tab, any other address in a new one and with its host shown. */
 function RequestLink({ url, label }: { url: string; label: string }) {
   const chorusHref = useChorusHref(url);
   const className = `inline-flex max-w-full items-start gap-1 text-primary hover:underline ${WRAP_ANYWHERE}`;
-  const text = <span className="min-w-0">{label}</span>;
   if (chorusHref !== null) {
     return (
       <ChorusLink href={chorusHref} className={className}>
         <Link2 className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-        {text}
+        <span className="min-w-0">{label}</span>
       </ChorusLink>
     );
   }
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
       <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-      {text}
+      <span className="min-w-0">
+        <bdi>{label}</bdi>
+        <OutsideHost url={url} label={label} />
+      </span>
     </a>
   );
 }
@@ -238,15 +238,12 @@ interface ApprovalAnswerDialogProps {
   request: CardRequest;
   /** The answer the person pressed. */
   option: ApprovalOption;
-  /** The item the request is on. */
-  targetType: ApprovalTargetType;
-  targetUuid: string;
   /** The asking agent; null when it was removed. */
   askerName: string | null;
   /** Closed without sending. */
   onCancel: () => void;
   /** The answer was saved. */
-  onAnswered: (request: ApprovalRequestView) => void;
+  onAnswered: (request: ApprovalRequestForPage) => void;
   /** Closed after the request changed under the viewer, or can no longer be answered: reload. */
   onStale: () => void;
 }
@@ -255,8 +252,6 @@ interface ApprovalAnswerDialogProps {
 export function ApprovalAnswerDialog({
   request,
   option,
-  targetType,
-  targetUuid,
   askerName,
   onCancel,
   onAnswered,
@@ -266,8 +261,8 @@ export function ApprovalAnswerDialog({
   const noteId = useId();
   const [note, setNote] = useState("");
   const [error, setError] = useState<ApprovalRequestActionErrorCode | null>(null);
-  // Someone else closed the request first: the result when it could be read, else "unknown".
-  const [closed, setClosed] = useState<Outcome | "unknown" | null>(null);
+  // The request closed before this answer: how, when that could be read, else "unknown".
+  const [closed, setClosed] = useState<ClosedApprovalRequest | "unknown" | null>(null);
   // Plain state, not a transition: the result and the end of sending must show in the same render.
   const [isPending, setIsPending] = useState(false);
   const terminal = error !== null && TERMINAL_CODES.has(error);
@@ -287,9 +282,7 @@ export function ApprovalAnswerDialog({
     }
     if (result.code === "ALREADY_CLOSED") {
       // Not a failure: show who closed it and how.
-      const list = await getApprovalRequestsAction(targetType, targetUuid).catch(() => null);
-      const current = list?.success ? list.data.find((r) => r.uuid === request.uuid && r.status !== "open") : undefined;
-      setClosed(current ?? "unknown");
+      setClosed(result.closed ?? "unknown");
     } else {
       setError(result.code);
     }
@@ -324,12 +317,14 @@ export function ApprovalAnswerDialog({
               <span className="min-w-0">
                 {closed === "unknown"
                   ? t("alreadyClosed.unknown")
-                  : closed.status === "withdrawn"
+                  : closed.request.status === "withdrawn"
                     ? t("alreadyClosed.withdrawn")
-                    : t("alreadyClosed.answered")}
+                    : closed.answeredByCaller
+                      ? t("alreadyClosed.answeredByYou")
+                      : t("alreadyClosed.answered")}
               </span>
             </p>
-            {closed !== "unknown" && <ApprovalRequestOutcome request={closed} />}
+            {closed !== "unknown" && <ApprovalRequestOutcome request={closed.request} />}
           </div>
         ) : (
           <>

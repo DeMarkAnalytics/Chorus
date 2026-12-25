@@ -94,6 +94,8 @@ export function RealtimeProvider({ projectUuid, children }: RealtimeProviderProp
     entitySubscribersRef.current.forEach((cb) => cb(event));
   }, []);
 
+  // Events were missed while the stream was down: tell every subscriber to read again. An empty
+  // `entityUuid` means "any item of this type".
   const notifyCatchUp = useCallback(() => {
     notify();
     for (const entityType of [
@@ -405,7 +407,9 @@ export function useExecutionSubscription(
 
 /**
  * Subscribe to SSE events for a specific entity. The callback fires only when
- * events match the given entityType and entityUuid. Does NOT fire on mount.
+ * events match the given entityType and entityUuid, and once after the stream
+ * reconnects (with an empty `entityUuid`), because an event for the entity can
+ * have been missed. Does NOT fire on mount.
  * No-ops gracefully outside RealtimeProvider.
  */
 export function useRealtimeEntityEvent(
@@ -420,7 +424,8 @@ export function useRealtimeEntityEvent(
   useEffect(() => {
     if (!context) return;
     const handler = (event: RealtimeEvent) => {
-      if (event.entityType === entityType && event.entityUuid === entityUuid) {
+      const matches = event.entityUuid === entityUuid || event.entityUuid === "";
+      if (event.entityType === entityType && matches) {
         callbackRef.current(event);
       }
     };

@@ -33,7 +33,11 @@ vi.mock("../panels/set-parent-dialog", () => ({ SetParentDialog: ({ open }: { op
 vi.mock("../new-idea-dialog", () => ({ NewIdeaDialog: ({ open }: { open: boolean }) => open ? <div role="dialog">Derive</div> : null }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({ AssignIdeaModal: () => null }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
-vi.mock("@/components/approval-requests-section", () => ({ ApprovalRequestsSection: () => null }));
+vi.mock("@/components/approval-requests-section", () => ({
+  ApprovalRequestsSection: (props: { targetType: string; targetUuid: string }) => (
+    <div data-testid="approval-requests" data-target={`${props.targetType}:${props.targetUuid}`} />
+  ),
+}));
 vi.mock("@/components/active-session-indicator", () => ({ ActiveSessionIndicator: () => null }));
 
 const idea = { uuid: "idea-1", title: "Test idea", content: "Body", status: "elaborating", derivedStatus: "researching", badgeHint: null, createdAt: "2026-09-01T00:00:00Z", assignee: { type: "agent", uuid: "agent-1", name: "Agent" }, elaborationStatus: "validating", isContainer: false };
@@ -61,6 +65,13 @@ async function open(user: ReturnType<typeof userEvent.setup>) { await user.click
 
 // Real Radix interactions take ~1s each; under full-suite parallel load they can exceed the 5s default.
 describe("Tracker panel action integration", { timeout: 20_000 }, () => {
+  it("shows the idea's approval requests, outside the tabs", async () => {
+    render(<Panel />);
+    const approvals = await screen.findByTestId("approval-requests");
+    expect(approvals.getAttribute("data-target")).toBe("idea:idea-1");
+    expect(approvals.closest("[role=tabpanel]")).toBeNull();
+  });
+
   it("has independent Close, no footer, and inline Save/Cancel while editing", async () => {
     const user = userEvent.setup(); const view = render(<Panel />); await open(user);
     expect(view.container.querySelector(".border-t")).toBeNull();

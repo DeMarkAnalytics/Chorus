@@ -4,20 +4,22 @@ import logger from "@/lib/logger";
 import { areIds, isBoundedString } from "@/lib/action-args";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
-import { answerRequest, ApprovalRequestError, listForViewer } from "@/services/approval-request.service";
+import { answerRequest, ApprovalRequestError, getClosedRequest, listForViewer } from "@/services/approval-request.service";
 import {
   APPROVAL_LIMITS,
   isApprovalTargetType,
   type ApprovalRequestActionErrorCode,
+  type ApprovalRequestForPage,
   type ApprovalRequestForViewer,
-  type ApprovalRequestView,
   type ApprovalTargetType,
+  type ClosedApprovalRequest,
 } from "@/types/approval-request";
 
-// `error` is English for logs; clients translate `code`. ALREADY_CLOSED means reload, not failure.
+// `error` is English for logs; clients translate `code`. ALREADY_CLOSED is not a failure: `closed`
+// says how the request closed, and is left out when that could not be read.
 export type AnswerApprovalRequestResult =
-  | { success: true; data: ApprovalRequestView }
-  | { success: false; code: ApprovalRequestActionErrorCode; error: string };
+  | { success: true; data: ApprovalRequestForPage }
+  | { success: false; code: ApprovalRequestActionErrorCode; error: string; closed?: ClosedApprovalRequest };
 
 /** The only way to answer an approval request. `answerRequest` checks who may. */
 export async function answerApprovalRequestAction(
@@ -33,7 +35,15 @@ export async function answerApprovalRequestAction(
   try {
     return { success: true, data: await answerRequest({ auth, requestUuid, optionId, note }) };
   } catch (error) {
-    if (error instanceof ApprovalRequestError) return { success: false, code: error.code, error: error.message };
+    if (error instanceof ApprovalRequestError) {
+      const failure = { success: false as const, code: error.code, error: error.message };
+      if (error.code !== "ALREADY_CLOSED") return failure;
+      const closed = await getClosedRequest(auth, requestUuid).catch((err: unknown) => {
+        logger.warn({ err, requestUuid }, "Failed to read how the approval request closed");
+        return null;
+      });
+      return closed ? { ...failure, closed } : failure;
+    }
     logger.error({ err: error, requestUuid }, "Failed to answer approval request");
     return { success: false, code: "FAILED", error: "Failed to answer the request" };
   }

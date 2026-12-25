@@ -1817,6 +1817,7 @@
     "alreadyClosed": {
       "title": "이미 닫힌 요청입니다",
       "answered": "다른 사용자가 먼저 이 요청에 답변했습니다. 내 답변은 저장되지 않았습니다.",
+      "answeredByYou": "이미 이 요청에 답변했습니다. 첫 번째 답변만 유효하며, 이번 답변은 저장되지 않았습니다.",
       "withdrawn": "답변하기 전에 이 요청이 철회되었습니다. 내 답변은 저장되지 않았습니다.",
       "unknown": "답변하기 전에 이 요청이 답변되었거나 철회되었습니다. 내 답변은 저장되지 않았습니다."
     },
@@ -2871,7 +2872,9 @@
     "docsAria": "Chorus 문서 사이트 열기(새 탭에서 열림)"
   },
   "markdown": {
-    "frontmatterLabel": "문서 메타데이터"
+    "frontmatterLabel": "문서 메타데이터",
+    "imageNotLoaded": "이미지를 불러오지 않음: {name}",
+    "unnamedImageNotLoaded": "이미지를 불러오지 않음"
   },
   "research": {
     "button": "리서치",
