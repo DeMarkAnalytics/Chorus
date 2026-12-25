@@ -61,6 +61,7 @@ const mockPrisma = vi.hoisted(() => {
     user: { findFirst: vi.fn() },
     agent: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn(),
     activity: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn() },
     proposal: { findFirst: vi.fn() },
     idea: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -1900,12 +1901,13 @@ describe("updateTask", () => {
   it("rejects a project move before recording history, even if a later write could succeed", async () => {
     mockPrisma.task.findUnique
       .mockResolvedValueOnce(rawTask({ projectUuid: PROJECT_UUID, status: "to_verify" }))
+      .mockResolvedValueOnce(rawTask({ projectUuid: PROJECT_UUID, status: "to_verify" }))
       .mockResolvedValueOnce(rawTask({ projectUuid: "destination", status: "to_verify", proposalUuid: null }));
     mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations({ status: "done" }));
 
     await expect(updateTask(TASK_UUID, { status: "done" })).rejects.toMatchObject({ status: 409 });
     expect(mockPrisma.$queryRaw.mock.calls[1][0].join("?")).toMatch(/FROM "Task"[\s\S]*FOR UPDATE/);
-    expect(mockPrisma.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(mockPrisma.task.findUnique.mock.invocationCallOrder[1]);
+    expect(mockPrisma.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(mockPrisma.task.findUnique.mock.invocationCallOrder[2]);
     expect(mockPrisma.activity.create).not.toHaveBeenCalled();
     expect(mockPrisma.task.update).not.toHaveBeenCalled();
     expect(mockEventBus.emitChange).not.toHaveBeenCalled();

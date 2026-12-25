@@ -131,6 +131,8 @@ export interface ProjectUpdateParams {
   // From resolveProjectDesignUpdate, which checks the caller and the values.
   requireDesign?: boolean;
   designerAgentUuid?: string | null;
+  // From resolveProjectFeatureBranchUpdate.
+  featureBranchPerIdea?: boolean;
 }
 
 // List projects query
@@ -177,6 +179,7 @@ export async function getProject(companyUuid: string, uuid: string) {
       name: true,
       description: true,
       doneVisibleDays: true,
+      featureBranchPerIdea: true,
       groupUuid: true,
       createdAt: true,
       updatedAt: true,
@@ -206,7 +209,7 @@ export async function projectExists(companyUuid: string, projectUuid: string): P
 export async function getProjectByUuid(companyUuid: string, uuid: string) {
   return prisma.project.findFirst({
     where: { uuid, companyUuid },
-    select: { uuid: true, name: true },
+    select: { uuid: true, name: true, featureBranchPerIdea: true },
   });
 }
 
@@ -295,6 +298,7 @@ export async function updateProject(companyUuid: string, uuid: string, data: Pro
         name: true,
         description: true,
         doneVisibleDays: true,
+        featureBranchPerIdea: true,
         createdAt: true,
         updatedAt: true,
       },

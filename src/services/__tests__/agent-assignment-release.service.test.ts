@@ -6,6 +6,7 @@ const mockTx = vi.hoisted(() => ({
   task: { findMany: vi.fn(), update: vi.fn() },
   idea: { findMany: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
   proposal: { findMany: vi.fn() },
+  $queryRaw: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockTx }));
 

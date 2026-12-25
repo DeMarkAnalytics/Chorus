@@ -281,6 +281,8 @@ export async function updateProjectWithAgentCwds(params: {
   agentCwds: ProjectAgentCwdMutations;
   // From resolveProjectDesignUpdate, which checks the caller and the values.
   design?: { requireDesign?: boolean; designerAgentUuid?: string | null };
+  // From resolveProjectFeatureBranchUpdate.
+  featureBranchPerIdea?: boolean;
   auth?: AuthContext;
 }) {
   if (params.doneVisibleDays !== undefined && !isDoneVisibleDays(params.doneVisibleDays)) {
@@ -314,6 +316,7 @@ export async function updateProjectWithAgentCwds(params: {
         ...(params.description !== undefined ? { description: params.description } : {}),
         ...(params.doneVisibleDays !== undefined ? { doneVisibleDays: params.doneVisibleDays } : {}),
         ...params.design,
+        ...(params.featureBranchPerIdea !== undefined ? { featureBranchPerIdea: params.featureBranchPerIdea } : {}),
       },
       select: {
         uuid: true,

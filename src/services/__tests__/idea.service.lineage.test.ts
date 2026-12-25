@@ -28,7 +28,7 @@ const {
     activity: { updateMany: vi.fn(), count: vi.fn() },
     designLink: { updateMany: vi.fn() },
     referenceArtifact: { groupBy: vi.fn() },
-    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[]) => Promise.resolve(uuids.map((uuid) => ({ uuid })))),
+    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[] | string) => Promise.resolve([uuids].flat().map((uuid) => ({ uuid })))),
     $transaction: vi.fn(),
   },
   mockEventBus: { emitChange: vi.fn() },
