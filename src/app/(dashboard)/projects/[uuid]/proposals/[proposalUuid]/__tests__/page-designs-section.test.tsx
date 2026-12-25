@@ -46,11 +46,7 @@ vi.mock("../proposal-actions", () => ({ ProposalActions: () => null }));
 vi.mock("../proposal-validation-checklist", () => ({ ProposalValidationChecklist: () => <div data-testid="checklist" /> }));
 vi.mock("../discussion-drawer", () => ({ DiscussionDrawer: () => null }));
 vi.mock("@/components/question-rounds-section", () => ({ QuestionRoundsSection: () => null }));
-vi.mock("@/components/approval-requests-section", () => ({
-  ApprovalRequestsSection: (props: { targetType: string; targetUuid: string }) => (
-    <div data-testid="approval-requests" data-target={`${props.targetType}:${props.targetUuid}`} />
-  ),
-}));
+vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: () => null }));
 vi.mock("@/components/formatted-date-time", () => ({ FormattedDateTime: () => null }));

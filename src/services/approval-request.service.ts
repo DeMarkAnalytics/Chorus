@@ -194,10 +194,9 @@ const rows = <T>(value: unknown) => (Array.isArray(value) ? value as T[] : []);
 
 type ActorNames = Awaited<ReturnType<typeof batchResolveActorIdentities>>;
 
-function toView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: ActorNames): ApprovalRequestView {
+function toPageView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: ActorNames): ApprovalRequestForPage {
   return {
     uuid: r.uuid,
-    companyUuid: r.companyUuid,
     targetType: r.targetType as ApprovalTargetType,
     targetUuid: r.targetUuid,
     question: r.question,
@@ -205,7 +204,6 @@ function toView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: A
     options: rows<ApprovalOption>(r.options),
     recommendedOptionId: r.recommendedOptionId,
     links: rows<ApprovalLink>(r.links),
-    reference: r.reference,
     addressees: rows<ApprovalAddressee>(r.addressees),
     status: r.status as ApprovalRequestStatus,
     createdByUuid: r.createdByUuid,
@@ -222,11 +220,9 @@ function toView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: A
   };
 }
 
-function forPage(view: ApprovalRequestView): ApprovalRequestForPage {
-  const { companyUuid, reference, ...page } = view;
-  void companyUuid;
-  void reference;
-  return page;
+/** The view for agents. A page gets `toPageView`. */
+function toView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: ActorNames): ApprovalRequestView {
+  return { ...toPageView(r, target, names), companyUuid: r.companyUuid, reference: r.reference };
 }
 
 /** The asking agent and, once answered, the person who answered: the names a view shows. */
@@ -302,7 +298,7 @@ export async function listForViewer(
     ...people(r).map((a) => ({ type: "user", uuid: a.uuid })),
   ]));
   return requests.map((r) => {
-    const view = forPage(toView(r, target, names));
+    const view = toPageView(r, target, names);
     return {
       ...view,
       canAnswer: auth.type === "user" && view.status === "open" && !view.unavailable && isAnswerer(auth, r.addressees),
@@ -537,7 +533,7 @@ async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): 
   }
   if (!saved) throw new Error("The approval answer was not committed");
   announce(saved.request, target.projectUuid, actor.uuid, saved.publish);
-  return forPage(toView(saved.request, target, names));
+  return toPageView(saved.request, target, names);
 }
 
 /** How a request closed, for a person whose answer came too late. Null while it is open, or when they cannot open its item. */
@@ -551,7 +547,7 @@ export async function getClosedRequest(auth: AuthContext, requestUuid: string): 
   ]);
   if (!target) return null;
   return {
-    request: forPage(toView(request, target, names)),
+    request: toPageView(request, target, names),
     answeredByCaller: auth.type === "user" && request.answeredByUuid === auth.actorUuid,
   };
 }

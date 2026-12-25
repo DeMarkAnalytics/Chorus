@@ -1,13 +1,9 @@
 import { Children, type ReactNode } from "react";
+import { httpOrigin } from "@/lib/chorus-link";
 
 /** The host of an http(s) address, with its port; "" for any other. Other scripts show as `xn--…`. */
 export function hostOf(url: string | undefined): string {
-  try {
-    const { protocol, host } = new URL(url ?? "");
-    return protocol === "https:" || protocol === "http:" ? host : "";
-  } catch {
-    return "";
-  }
+  return httpOrigin(url)?.replace(/^https?:\/\//, "") ?? "";
 }
 
 /** The text of a link's children, or "" when they are more than text. */

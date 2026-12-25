@@ -112,12 +112,12 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
         </ReferenceCitation>
       ) : props.href === undefined || !NormalLink ? (
         <span className="text-muted-foreground">{props.children}</span>
-      ) : guardOutside ? (
+      ) : (
         <>
           <InsideLinkContext.Provider value={true}><NormalLink {...props} /></InsideLinkContext.Provider>
-          <OutsideHost url={props.href} label={plainText(props.children)} />
+          {guardOutside && <OutsideHost url={props.href} label={plainText(props.children)} />}
         </>
-      ) : <NormalLink {...props} />;
+      );
     }
     return {
       ...components,

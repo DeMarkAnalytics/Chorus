@@ -36,13 +36,13 @@ export async function answerApprovalRequestAction(
     return { success: true, data: await answerRequest({ auth, requestUuid, optionId, note }) };
   } catch (error) {
     if (error instanceof ApprovalRequestError) {
-      const failure = { success: false as const, code: error.code, error: error.message };
-      if (error.code !== "ALREADY_CLOSED") return failure;
-      const closed = await getClosedRequest(auth, requestUuid).catch((err: unknown) => {
-        logger.warn({ err, requestUuid }, "Failed to read how the approval request closed");
-        return null;
-      });
-      return closed ? { ...failure, closed } : failure;
+      const closed = error.code === "ALREADY_CLOSED"
+        ? await getClosedRequest(auth, requestUuid).catch((err: unknown) => {
+            logger.warn({ err, requestUuid }, "Failed to read how the approval request closed");
+            return null;
+          })
+        : null;
+      return { success: false, code: error.code, error: error.message, ...(closed && { closed }) };
     }
     logger.error({ err: error, requestUuid }, "Failed to answer approval request");
     return { success: false, code: "FAILED", error: "Failed to answer the request" };

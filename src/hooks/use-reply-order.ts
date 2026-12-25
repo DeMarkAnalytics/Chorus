@@ -17,9 +17,8 @@ interface ReplyOrder {
 }
 
 /**
- * Keeps an old reply from replacing a newer one in a list that reloads. Replies can come back in any
- * order, and after the person has moved to another item. `key` names what the list belongs to; the
- * order is kept for each key, so an old reply cannot be used after the person comes back either.
+ * Keeps an old reply from replacing a newer one in a list that reloads. `key` names the item the
+ * list belongs to; each key has its own order, also while another item is shown.
  */
 export function useReplyOrder(key: string): ReplyOrder {
   const shown = useRef(key);

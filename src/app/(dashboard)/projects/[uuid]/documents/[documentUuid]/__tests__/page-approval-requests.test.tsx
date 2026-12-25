@@ -23,11 +23,7 @@ vi.mock("../document-comments", () => ({ DocumentComments: () => null }));
 vi.mock("@/components/question-rounds-section", () => ({ QuestionRoundsSection: () => null }));
 vi.mock("@/components/design-links/designs-panel", () => ({ DesignsPanel: () => null }));
 vi.mock("@/components/formatted-date-time", () => ({ FormattedDateTime: () => null }));
-vi.mock("@/components/approval-requests-section", () => ({
-  ApprovalRequestsSection: (props: { targetType: string; targetUuid: string }) => (
-    <div data-testid="approval-requests" data-target={`${props.targetType}:${props.targetUuid}`} />
-  ),
-}));
+vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 
 import DocumentDetailPage from "../page";
 

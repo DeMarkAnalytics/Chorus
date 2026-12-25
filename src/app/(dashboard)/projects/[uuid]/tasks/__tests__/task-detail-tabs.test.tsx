@@ -57,11 +57,7 @@ vi.mock("@/components/unified-comments", () => ({
   },
 }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
-vi.mock("@/components/approval-requests-section", () => ({
-  ApprovalRequestsSection: (props: { targetType: string; targetUuid: string }) => (
-    <div data-testid="approval-requests" data-target={`${props.targetType}:${props.targetUuid}`} />
-  ),
-}));
+vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
