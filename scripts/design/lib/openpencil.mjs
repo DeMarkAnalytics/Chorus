@@ -36,7 +36,11 @@ const io = new IORegistry(BUILTIN_IO_FORMATS);
 
 const pageIds = (graph) => graph.getPages(true).map((page) => page.id);
 
-export const layOut = (graph) => layoutAuthoredNodes(graph, pageIds(graph));
+/** Lays the document out again. Every pass starts the stretched layers from nothing: see `resetStretched`. */
+export function layOut(graph) {
+  resetStretched(graph);
+  layoutAuthoredNodes(graph, pageIds(graph));
+}
 
 /**
  * The .pen reader keeps an instance's own stroke width only on the paint. Unrecorded, the next sync
@@ -156,8 +160,9 @@ function giveSymbolFont(graph) {
 
 /**
  * A layer that stretches across a frame, where the frame takes that size from its other children, keeps
- * the size the first layout gave it, before any text was measured. The frame then takes that stale size
- * too. Starting the layer from nothing lets the frame take the size of the others, as the design says.
+ * the size an earlier layout gave it: the first, before any text was measured, or one where the text beside
+ * it took more lines. The frame then takes that stale size too. Starting the layer from nothing lets the
+ * frame take the size of the others, as the design says. A frame in an instance is left to its component.
  */
 function resetStretched(graph) {
   for (const frame of graph.nodes.values()) {
@@ -334,7 +339,6 @@ export async function readPen(doc, assetRoot) {
   // Loads the symbol font. One that does not load is among the missing fonts below.
   if (symbols.size > 0) status = await measureDocumentText(graph);
   const characters = [...symbols].filter((character) => !draws(SYMBOL_FONT, "Regular", character));
-  resetStretched(graph);
   layOut(graph);
   showBorders(graph);
   // The .pen reader leaves the index empty, and without it components look unused.

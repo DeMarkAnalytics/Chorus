@@ -312,6 +312,29 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     expect(coveredBorder(graph, layers.lined)).toBeNull();
   });
 
+  it("keeps a stretched bar at the height of the text beside it when a border layer gives the text its width back", async () => {
+    const row = (width) =>
+      box(`row${width}`, { width: "fill_container", gap: 8, children: [
+        box(`bar${width}`, { width: 3, height: "fill_container", fill: "#C67A52" }),
+        box(`column${width}`, { width: "fill_container", layout: "vertical", children: [
+          text(`words${width}`, "Several words that wrap over a few lines here, and then over a few more.", { width: "fill_container", textGrowth: "fixed-width" }),
+        ] }),
+      ] });
+    // The header is placed by hand, so it still covers the top border when the border takes room.
+    const header = (width) => box(`header${width}`, { layoutPosition: "absolute", x: 0, y: 0, width, height: 10 });
+    const card = (width, i) =>
+      box(`card${width}`, { ...border, x: i * 130, y: 0, width, layout: "vertical", padding: [10, 0, 0, 0], children: [header(width), row(width)] });
+    // At 103, 104 and 123 px the text takes one line more while the border takes room; at 110 px it does not.
+    const widths = [103, 104, 110, 123];
+    const { graph, layers } = await convertBoxes(widths.map(card), "border-wrap");
+    for (const width of widths) {
+      const height = layers[`words${width}`].height;
+      expect(graph.getChildren(layers[`card${width}`].id).at(-1).name, width).toBe("Border");
+      for (const name of ["column", "bar", "row"]) expect(layers[`${name}${width}`].height, `${name} in ${width}`).toBe(height);
+      expect(layers[`card${width}`].height, width).toBe(10 + height);
+    }
+  });
+
   it("fails when a covered border is in a component, where the repair would miss the copies", async () => {
     const change = (doc) => {
       doc.children[0].strokeAlignment = "inner";
