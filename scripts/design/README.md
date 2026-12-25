@@ -98,9 +98,10 @@ when to run it and whose token to use (`.claude/skills/release/SKILL.md`, step 4
   stops halfway can be run again.
 - It ends by printing what to put in the release notes. `--notes` prints only that, without asking the server.
 - `--list <file>` reads another list and writes beside it, for a rehearsal against another server.
-- It says the server "can't be reached" only when nothing answers there, the name lookup failed for now, or the
-  server answers with an error of its own. Those are worth trying again later. A host name that doesn't exist, or a
-  certificate this machine doesn't trust, is "can't be used", with the reason after it.
+- It says the server "can't be reached" only when nothing answers there, the connection closes, the name lookup
+  failed for now, or the server answers with a 5xx status. Those are worth trying again later. Anything else, such as
+  a host name that doesn't exist, a certificate this machine doesn't trust or a 404, is "can't be used", with the
+  reason after it.
 
 The token file and `NODE_EXTRA_CA_CERTS` are as for the upload; read access is enough.
 

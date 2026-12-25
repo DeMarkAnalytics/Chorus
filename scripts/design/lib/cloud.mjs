@@ -22,7 +22,7 @@ export async function readToken(path) {
   return token;
 }
 
-// How a request fails when nothing answers at the address.
+// Failures worth trying again later: nothing answers, the connection closes, or the name lookup failed for now.
 const NO_ANSWER = new Set([
   "ECONNREFUSED",
   "ECONNRESET",
@@ -35,10 +35,8 @@ const NO_ANSWER = new Set([
 ]);
 
 /**
- * Whether discovery failed because the server is down, which is the one failure worth trying again later.
- * The client calls every failed request "unreachable", so that also covers a certificate this machine
- * doesn't trust and a host name that doesn't exist. Waiting fixes neither. A name lookup that failed for
- * now (EAI_AGAIN) is worth trying again.
+ * Whether discovery failed in a way worth trying again later. The client also calls an untrusted
+ * certificate and a host name that doesn't exist "unreachable", and waiting fixes neither.
  */
 function isDown(error) {
   if (error.reason !== "unreachable") return false;
