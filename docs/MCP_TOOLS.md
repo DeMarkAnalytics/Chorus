@@ -115,7 +115,7 @@ For agents that rely on the preset alone (no custom permissions), this is the re
 
 | Role | Tool Set |
 |------|----------|
-| Developer Agent | Public + Session + Developer (`task:write` tools) |
+| Developer Agent | Public + Session + design list tools + Developer (`task:write` tools) |
 | Designer Agent | Public + Session + design tools and the tools granted by `document:write` |
 | PM Agent | Public + Session + design list tools + PM (`idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` tools — includes Developer's `task:write` tools and `project:write` project-management tools) |
 | Admin Agent | Public + Session + PM + Developer + Admin (all 18 permissions) |
