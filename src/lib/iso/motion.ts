@@ -2,7 +2,7 @@
 
 import type { ClipId } from "@/lib/iso/characters";
 import { tileCentre } from "@/lib/iso/layout";
-import { findPath, headingFromGrid, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
+import { findPath, headingFromGrid, tileKey, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
 
 export interface MotionTarget {
   key: string;
@@ -19,7 +19,8 @@ export interface MotionTarget {
   sit?: number;
   // The clip while settled, when the place decides it and not the agent's activity (a watcher at a whiteboard stands).
   clip?: ClipId;
-  // The prop drawn over the settled agent: a seat with its back to the viewer.
+  // The prop drawn over the settled agent: a seat with its back to the viewer, or the desk in front of a chair that
+  // faces the viewer.
   under?: string;
   // The prop that also stays in front of the agent on the walk leg into and out of the place: a desk between its
   // chair and the viewer. A seat with its back to the viewer is not one: the walker steps out in front of it.
@@ -53,7 +54,8 @@ interface Point {
   gz: number;
   // Facing of the move that arrives here.
   facing: Facing8;
-  tile?: Tile;
+  // The tile this point is on. The first point of a walk is where the agent was, anywhere on its tile.
+  tile: Tile;
   // The first and last points only: the prop that stays in front of the agent on the leg from or to its place.
   under?: string;
 }
@@ -138,6 +140,25 @@ export class IsoMotion {
     return false;
   }
 
+  /**
+   * The tiles an agent has yet to leave, as of the last `poses`: the one it is settled on, or the one it is walking
+   * off and the rest of its walk. Undefined for an agent that is not in the scene.
+   */
+  route(key: string): { settled: boolean; tiles: readonly Tile[] } | undefined {
+    const state = this.states.get(key);
+    if (!state) return undefined;
+    if (!state.walk) return { settled: true, tiles: [state.tile] };
+    return { settled: false, tiles: state.walk.points.slice(state.leg - 1).map((p) => p.tile) };
+  }
+
+  /** True when every agent stands on, and has yet to cross, only tiles of `walkable`. */
+  within(walkable: ReadonlySet<number>): boolean {
+    for (const key of this.states.keys()) {
+      if (!this.route(key)!.tiles.every((t) => walkable.has(tileKey(t.tx, t.ty)))) return false;
+    }
+    return true;
+  }
+
   /** Every agent's pose at `now`; finished walks end here. */
   poses(now: number): AgentPose[] {
     const poses: AgentPose[] = [];
@@ -196,13 +217,15 @@ export class IsoMotion {
   // between tile centres on the floor; its first leg leaves the old place and its last leg ends in the new one.
   private replan(state: State, nav: NavGrid, now: number, cover?: string): void {
     const { target } = state;
-    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, under: cover };
+    // Mid-walk it is between the last point it passed and the next: it has not left the tile behind it yet.
+    const on = state.walk ? state.walk.points[state.leg - 1].tile : state.tile;
+    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, tile: on, under: cover };
     // The agent has not moved: a second change of place before the next frame starts from the same cover.
     state.cover = cover;
     const points: Point[] = [here];
     let from = state.tile;
     const ahead = state.walk?.points[state.leg];
-    if (ahead?.tile) {
+    if (ahead) {
       // The tile's centre, not the point itself: the last point of a walk is the old place, off the centre.
       from = ahead.tile;
       points.push({ ...tileCentre(from.tx, from.ty), gz: 0, facing: ahead.facing, tile: from });

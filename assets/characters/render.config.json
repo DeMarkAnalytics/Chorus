@@ -30,19 +30,19 @@
       "file": "anim-idle-wait.glb",
       "start": 0.47,
       "period": 1.5,
-      "frames": 5
+      "frames": 4
     },
     "type": {
       "file": "anim-type.glb",
       "start": 0,
       "period": 1,
-      "frames": 6
+      "frames": 5
     },
     "read": {
       "file": "anim-read.glb",
       "start": 0.1,
       "period": 1,
-      "frames": 4
+      "frames": 3
     },
     "write": {
       "file": "anim-write.glb",
@@ -55,6 +55,16 @@
       "start": 0.07,
       "period": 1.17,
       "frames": 8
+    },
+    "sit-wait": {
+      "file": "anim-sit-wait.glb",
+      "start": 10.1333,
+      "period": 1,
+      "frames": 3,
+      "shift": [
+        -0.21,
+        0.32
+      ]
     }
   },
   "substitutions": {
@@ -62,6 +72,7 @@
     "read": "text-to-motion: no reading preset (searches: read, book). Closest preset, not used: 32/33 Chair Sit Idle.",
     "write": "text-to-motion (take 3): no writing/whiteboard preset (searches: writ, point, draw, paint, wip, clean, knock, and the 45 DailyActions/Interacting presets). Closest preset, not used: 310 Talk with Left Hand Raised.",
     "play": "text-to-motion: no arcade preset (searches: play, game). Only match was 45 Indoor Play (not arcade-specific), not used.",
-    "idle-wait": "preset 243 Idle 3 replaces preset 0 Idle, which turned the hips -82..+12 deg and showed its back mid-loop; presets 11 (arm held out stiffly) and 244 (14 s, head-down fidget) were also tried."
+    "idle-wait": "preset 243 Idle 3 replaces preset 0 Idle, which turned the hips -82..+12 deg and showed its back mid-loop; presets 11 (arm held out stiffly) and 244 (14 s, head-down fidget) were also tried.",
+    "sit-wait": "preset 33 Chair Sit Idle Male, the upright part only (hands in the lap); the window runs past the end of the source clip, which loops. From 1.5 s to 7.3 s the preset leans forward with the chin on a hand, not used."
   }
 }

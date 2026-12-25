@@ -66,7 +66,8 @@ export interface IsoProp {
   // the area it belongs to. The footprint still sizes the room.
   at?: { gx: number; gy: number };
   // Id of a prop that is drawn over this one whatever their footprints say: the desk a chair is pulled up to, when
-  // the desk is the nearer of the two.
+  // the desk is the nearer of the two. An agent in that chair, and on its way into or out of it, is drawn under the
+  // same desk (targets.ts).
   under?: string;
 }
 
@@ -267,7 +268,7 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
       const y = back ? y0 : y0 + 2;
       const props = [seat("wait", 1 + col, y, back ? "sw" : "ne")];
       if (back && col === 0) props.push(flat("rug", 1, y0 + 1, 3, 1, 90));
-      return { slot: { dx: 1 + col, dy: y, seated: false, facing: back ? "sw" : "ne" }, props };
+      return { slot: { dx: 1 + col, dy: y, seated: true, facing: back ? "sw" : "ne" }, props };
     },
     decor: [block("cooler", 0, 0), block("coffee", 2, 0), block("plant", 4, 0)],
   },
@@ -329,9 +330,14 @@ export function layoutCapacity(onlineCount: number): number {
   return Math.max(MIN_CAPACITY, Math.ceil((count * 11) / 10));
 }
 
+/** Slots per zone of the layout for `onlineCount` agents that also keeps `minCapacity` slots (clamped like the count). */
+export function roomCapacity(onlineCount: number, minCapacity = 0): number {
+  return Math.max(layoutCapacity(onlineCount), Math.min(minCapacity, layoutCapacity(MAX_AGENTS)));
+}
+
 /** `minCapacity` keeps slots a caller has already handed out; it never shrinks the layout below that many (clamped like the count). */
 export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayout {
-  const capacity = Math.max(layoutCapacity(onlineAgentCount), Math.min(minCapacity, layoutCapacity(MAX_AGENTS)));
+  const capacity = roomCapacity(onlineAgentCount, minCapacity);
   const zones = {} as Record<ZoneId, IsoZone>;
   const props: IsoProp[] = [];
   const boards: IsoBoard[] = [];

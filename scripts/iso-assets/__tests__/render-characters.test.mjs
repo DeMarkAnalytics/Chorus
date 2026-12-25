@@ -28,6 +28,23 @@ describe('render-characters helpers', () => {
     expect(errs).toMatch(/maskLevels/);
   });
 
+  it('takes a clip shift of two numbers, and nothing else', () => {
+    expect(cfg.clips['sit-wait'].shift).toHaveLength(2);
+    for (const shift of [[0.1], [0.1, 0.2, 0.3], [0.1, 'x'], [0.1, NaN], 0.1, null]) {
+      const bad = structuredClone(cfg);
+      bad.clips.read.shift = shift;
+      expect(validateConfig(bad), JSON.stringify(shift)).toEqual(['clips.read.shift must be [x, z] in metres']);
+    }
+  });
+
+  it('records a clip shift with the sampling, and only for a clip that has one', () => {
+    for (const [name, c] of Object.entries(cfg.clips)) {
+      expect(json.render.sampling[name].shift, name).toEqual(c.shift);
+      expect('shift' in json.render.sampling[name], name).toBe(c.shift !== undefined);
+    }
+    expect(json.render.sampling['sit-wait'].shift).toEqual(cfg.clips['sit-wait'].shift);
+  });
+
   it('samples one loop without repeating its first frame, and derives fps from it', () => {
     expect(sampleTimes({ start: 0.5, period: 1, frames: 4 })).toEqual([0.5, 0.75, 1, 1.25]);
     expect(clipFps({ period: 1.4, frames: 8 })).toBe(5.71);

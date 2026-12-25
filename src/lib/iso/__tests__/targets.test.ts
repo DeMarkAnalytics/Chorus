@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { propArtId } from "@/lib/iso/assets";
 import { BOARD_PLACES, buildLayout, navGridFromLayout, propDrawable, type IsoLayout } from "@/lib/iso/layout";
 import { settledPosition, type MotionTarget } from "@/lib/iso/motion";
-import { FACING_VECTOR, PLACES, facesAway, placeFor, settledOffset, type PlaceSpec } from "@/lib/iso/places";
-import { sceneTargets, type BoardCrew } from "@/lib/iso/targets";
+import { FACING_VECTOR, PLACES, WAITING_PLACES, facesAway, placeFor, settledOffset, type PlaceSpec } from "@/lib/iso/places";
+import { sceneTargets, seatTarget, spotTarget, type BoardCrew } from "@/lib/iso/targets";
 import type { AgentActivity } from "@/lib/agent-activity";
 import { ACTIVITY_ZONE, type PlacedAgent } from "@/lib/pixel-scene-layout";
 
@@ -31,7 +31,14 @@ describe("places", () => {
     }
     expect(placeFor("libseat", "libseat-b")).toBe(PLACES["libseat-b"]);
     expect(placeFor("wait", "wait-b")).toBe(PLACES.wait);
+    // A waiting agent has a place of its own in a library seat, and the stool's on a stool.
+    expect(placeFor("libseat", "libseat-b", true)).toBe(WAITING_PLACES["libseat-b"]);
+    expect(placeFor("libseat", "libseat-a", true)).toBe(WAITING_PLACES["libseat-a"]);
+    expect(placeFor("wait", "wait-a", true)).toBe(PLACES.wait);
+    expect(placeFor("chair", "chair-a", true)).toBe(PLACES["chair-a"]);
     expect(placeFor("desk", "desk-a")).toBeUndefined();
+    expect(placeFor("desk", "desk-a", true)).toBeUndefined();
+    expect(placeFor("constructor", "toString", true)).toBeUndefined();
     // Not a property the table inherits.
     expect(placeFor("toString", "constructor")).toBeUndefined();
   });
@@ -45,15 +52,16 @@ describe("places", () => {
       expect(seat.dy).toBeCloseTo(PLACES["libseat-b"].forward * v.gy);
       expect(seat.dz).toBe(PLACES["libseat-b"].up);
       expect(seat.hidden).toBe(facesAway(facing));
-      // Nothing hides a player from behind.
+      // Nothing hides a player from behind, and a stool has no back to hide its agent.
       expect(settledOffset(PLACES.arcade, facing).hidden).toBe(false);
+      expect(settledOffset(PLACES.wait, facing).hidden).toBe(false);
     }
     // Back is away from the facing: a seat facing the camera ("sw", +gy) moves its occupant to -gy, and the other way round.
     expect(settledOffset(PLACES["libseat-b"], "sw").dy).toBeLessThan(0);
     expect(settledOffset(PLACES["libseat-b"], "ne").dy).toBeGreaterThan(0);
-    // A task chair lowers the body onto its seat and leaves the feet on the floor; no other place does.
+    // A task chair and a stool lower the body onto the seat and leave the feet on the floor; no other place does.
     expect(settledOffset(PLACES["chair-a"], "sw")).toEqual({ dx: 0, dy: 0, dz: 0, sit: PLACES["chair-a"].sit, hidden: false });
-    for (const [id, place] of Object.entries(PLACES)) expect(settledOffset(place, "sw").sit > 0, id).toBe(id.startsWith("chair-"));
+    for (const [id, place] of Object.entries(PLACES)) expect(settledOffset(place, "sw").sit > 0, id).toBe(id.startsWith("chair-") || id === "wait");
     expect(settledOffset(PLACES.arcade, "ne").dy).toBeLessThan(0);
     for (const place of Object.values(PLACES)) expect(Object.is(settledOffset(place, "ne").dx, 0)).toBe(true);
   });
@@ -82,7 +90,7 @@ describe("sceneTargets", () => {
       for (const slot of zone.slots) {
         const [t] = sceneTargets([agent("a", activity, slot.index)], layout).targets;
         const prop = props.get(slot.prop!)!;
-        const place = placeFor(prop.kind, propArtId(prop))!;
+        const place = placeFor(prop.kind, propArtId(prop), activity === "waiting")!;
         const want = settledOffset(place, slot.facing);
         expect(t, slot.key).toMatchObject({ key: "a", tx: slot.tx, ty: slot.ty, facing: slot.facing });
         // From where a seat is drawn when that is not the middle of the slot's tile (a desk chair), else from the tile.
@@ -93,8 +101,8 @@ describe("sceneTargets", () => {
         expect(at.gz, slot.key).toBe(want.dz);
         // Covered by its seat when it faces away, else by whatever covers the seat.
         expect(t.under, slot.key).toBe(want.hidden ? prop.id : prop.under);
-        // The activity picks the clip here.
-        expect(t.clip).toBeUndefined();
+        // The activity picks the clip here, but for a waiting agent: seated, it plays the seated waiting clip.
+        expect(t.clip, slot.key).toBe(activity === "waiting" ? "sit-wait" : undefined);
       }
     }
   });
@@ -137,21 +145,61 @@ describe("sceneTargets", () => {
     }
   });
 
-  it("stands a waiting agent in front of its stool, facing the rug, clear of the stool and off its tile centre", () => {
+  it("sits a waiting agent on its own stool, facing the rug, drawn over the stool in both rows", () => {
     const zone = layout.zones.waiting;
     for (const slot of zone.slots.slice(0, 6)) {
       const [t] = sceneTargets([agent("a", "waiting", slot.index)], layout).targets;
       const at = settledPosition(t);
-      // Back row faces +gy and front row -gy: both stand towards the rug between the rows.
-      const rug = layout.props.find((p) => p.zone === "waiting" && p.kind === "rug" && p.index === 0)!;
-      const rugY = rug.ty + rug.d / 2;
-      expect(Math.abs(at.gy - rugY), slot.key).toBeLessThan(Math.abs(slot.ty + 0.5 - rugY));
-      expect(Math.hypot(at.gx - (slot.tx + 0.5), at.gy - (slot.ty + 0.5)), slot.key).toBeGreaterThanOrEqual(0.4);
+      // On the stool: within a hand of the middle of its tile, which is the middle of the stool.
+      expect(Math.hypot(at.gx - (slot.tx + 0.5), at.gy - (slot.ty + 0.5)), slot.key).toBeLessThanOrEqual(0.1);
+      expect([t.tx, t.ty, t.facing]).toEqual([slot.tx, slot.ty, slot.facing]);
+      // Feet on the floor, the body lowered a little onto the seat.
       expect(at.gz).toBe(0);
-      // The stool stands between the viewer and an agent of the front row.
-      expect(t.under).toBe(slot.facing === "ne" ? slot.prop : undefined);
+      expect(t.sit, slot.key).toBe(PLACES.wait.sit);
+      expect(t.clip).toBe("sit-wait");
+      // A stool has no back: nothing is drawn over the agent, in the row that faces away either.
+      expect(t.under).toBeUndefined();
       expect(t.walkUnder).toBeUndefined();
     }
+  });
+
+  it("gives a waiting agent the target it is handed, and its own stool without one", () => {
+    const seat = layout.zones.library.slots[1];
+    const waiting = agent("w", "waiting", 2);
+    const elsewhere = seatTarget("w", seat, props.get(seat.prop!), true);
+    const { targets } = sceneTargets([agent("r", "researching", 0), waiting, agent("x", "waiting", 3)], layout, undefined, new Map([["w", elsewhere]]));
+    expect(targets.map((t) => t.key)).toEqual(["r", "w", "x"]);
+    expect(targets[1]).toBe(elsewhere);
+    expect(targets[2]).toMatchObject({ tx: layout.zones.waiting.slots[3].tx, ty: layout.zones.waiting.slots[3].ty, clip: "sit-wait" });
+    // A target for an agent that is not waiting is not used.
+    const other = sceneTargets([agent("r", "researching", 0)], layout, undefined, new Map([["q", elsewhere]])).targets;
+    expect(other).toHaveLength(1);
+    expect(other[0].clip).toBeUndefined();
+  });
+
+  it("seats a waiting agent in a library seat with the seated waiting clip and that seat's waiting place", () => {
+    for (const slot of layout.zones.library.slots.slice(0, 6)) {
+      const prop = props.get(slot.prop!)!;
+      const reading = seatTarget("a", slot, prop);
+      const waiting = seatTarget("a", slot, prop, true);
+      const art = propArtId(prop) as keyof typeof WAITING_PLACES;
+      const want = settledOffset(WAITING_PLACES[art], slot.facing);
+      const at = settledPosition(waiting);
+      expect(at.gx, slot.key).toBeCloseTo(slot.tx + 0.5 + want.dx, 12);
+      expect(at.gy, slot.key).toBeCloseTo(slot.ty + 0.5 + want.dy, 12);
+      expect(at.gz, slot.key).toBe(want.dz);
+      expect(waiting.clip).toBe("sit-wait");
+      expect(reading.clip).toBeUndefined();
+      // The seat hides a waiting agent with its back to the viewer as it hides a reader.
+      expect(waiting.under, slot.key).toBe(reading.under);
+      expect([waiting.tx, waiting.ty, waiting.facing]).toEqual([slot.tx, slot.ty, slot.facing]);
+      // Still inside the seat's footprint, so the two sort as occupant and seat.
+      expect(Math.abs(WAITING_PLACES[art].forward) + 0.2, art).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it("stands an agent on a spot in the middle of its tile, with nothing over it", () => {
+    expect(spotTarget("a", { tx: 7, ty: 4, facing: "e" })).toEqual({ key: "a", tx: 7, ty: 4, facing: "e" });
   });
 
   it("puts all three players of a bank on its rugs, within reach of the cabinets", () => {

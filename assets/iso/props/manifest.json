@@ -2529,10 +2529,10 @@
         "sha256": "b4b65ebd73c301afbef5f07a5de4feaa41f25d0b152be415044160b54155c69e"
       },
       "committed": {
-        "bytes": 103764,
+        "bytes": 103508,
         "tris": 2940,
         "texture": 1024,
-        "sha256": "6b2ff3022d81939578641c867f3b066b727e78a4228ce1a71a7cb0d97bf4a24a"
+        "sha256": "3bcf6d06956939b0941d3fcba519ab1a86dbd2a9f72e97a036d30f4d196de1bd"
       },
       "footprint": {
         "w": 1,
@@ -2544,16 +2544,17 @@
         "anchorY": 190
       },
       "sizing": {
-        "method": "uniform fit inside [w, h, d]",
+        "method": "uniform fit inside [w, h, d]; height set to spec",
         "targetM": [
           0.5,
           0.45,
           0.5
         ],
+        "why": "the uniform fit left the pouf 0.215 m high, and a seated agent floated above it; it now stands at its planned 0.45 m, the height of the stool",
         "scale": 0.5257,
         "finalM": [
           0.5,
-          0.215,
+          0.45,
           0.499
         ]
       },

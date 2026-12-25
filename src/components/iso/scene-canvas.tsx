@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import { CharacterProvider, DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
 import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
-import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
+import { buildLayout, navGridFromLayout, roomCapacity } from "@/lib/iso/layout";
 import { IsoMotion, type AgentPose } from "@/lib/iso/motion";
 import { drawFloor, drawItems, sceneSpriteDpr, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type StaticItem } from "@/lib/iso/scene";
 import { sceneTargets, type BoardCrew } from "@/lib/iso/targets";
+import { Waiting } from "@/lib/iso/waiting";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 import type { PixelFallbackReason } from "@/lib/pixel-view-mode";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,8 @@ export function slotsInUse(agents: readonly PlacedAgent[]): number {
 
 // Character clips redraw at this rate when nothing walks; the fastest clip runs under 7 fps.
 const CLIP_REDRAW_MS = 1000 / 12;
-// Below this drawn height (CSS px) a clip's motion cannot be seen, so a still scene stops redrawing for it.
+// Below this drawn height (CSS px) a clip's motion cannot be seen, so a still scene stops redrawing for it, and
+// waiting agents stay where they are.
 const CLIP_MIN_HEIGHT_PX = 20;
 
 // What a frame drew that only changes when an agent moves or the scene changes: reused by clip-only redraws.
@@ -114,6 +116,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [motion] = useState(() => new IsoMotion());
+  // Where the waiting agents sit and wander. Each viewer's browser decides for itself.
+  const [waiting] = useState(() => new Waiting(Math.random));
   const reducedMotion = useReducedMotion();
   const widthRef = useRef(0);
   // Height of the box the scene may use, or 0 before it is known (then the width alone sizes the scene).
@@ -128,27 +132,32 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
   // Name tag rectangles from the last frame drawn: clicks and hovers reuse them instead of re-placing every tag.
   const tagsRef = useRef<ReadonlyMap<string, PlacedTag>>(new Map());
 
-  // The layout depends only on these two numbers, so a roster refresh that changes neither keeps it (and any walks).
+  // The room the roster needs depends only on these two numbers, so a refresh that changes neither keeps it (and any
+  // walks). The room drawn grows to that at once, but a smaller roster only shrinks it once nobody is left in the part
+  // that goes away (see `settle`): a waiting agent can sit or stand anywhere, and a tile that stops being floor under
+  // an agent would make it jump. `held` is the size the room was last drawn at.
   const count = agents.length;
-  const inUse = slotsInUse(agents);
-  const layout = useMemo(() => buildLayout(count, inUse), [count, inUse]);
+  const keepCapacity = roomCapacity(count, slotsInUse(agents));
+  const [held, setHeld] = useState(keepCapacity);
+  const capacity = Math.max(keepCapacity, held);
+  useEffect(() => {
+    setHeld((was) => Math.max(was, keepCapacity));
+  }, [keepCapacity]);
+  const layout = useMemo(() => buildLayout(0, capacity), [capacity]);
+  const keep = useMemo(() => (keepCapacity === capacity ? layout : buildLayout(0, keepCapacity)), [keepCapacity, capacity, layout]);
   const nav = useMemo(() => navGridFromLayout(layout), [layout]);
   const statics = useMemo(() => buildStatics(layout), [layout]);
   const roster = useMemo(() => new Map(agents.map((a) => [a.key, a])), [agents]);
+  const waiters = useMemo(() => agents.filter((a) => a.zone === "waiting"), [agents]);
+  // The library seats researchers have: a waiting agent never keeps one of those.
+  const readers = useMemo(() => new Set(agents.filter((a) => a.zone === "library").map((a) => a.home)), [agents]);
 
-  const live = useRef({ layout, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) });
-  live.current = { layout, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) };
+  const live = useRef({ agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) });
+  live.current = { agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) };
   const lastDrawRef = useRef(-Infinity);
   const frameRef = useRef<FrameCache | null>(null);
   // Who holds which spot at each whiteboard, so a roster refresh moves nobody without need.
   const crewRef = useRef<BoardCrew>(new Map());
-
-  useEffect(() => {
-    const { targets, crew } = sceneTargets(agents, layout, crewRef.current);
-    crewRef.current = crew;
-    motion.update(targets, nav, performance.now(), reducedMotion);
-    dirtyRef.current = true;
-  }, [agents, layout, nav, motion, reducedMotion]);
 
   useEffect(() => {
     dirtyRef.current = true;
@@ -158,6 +167,34 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
     () => fitScene(live.current.layout.bounds, widthRef.current, live.current.layout.floors, heightRef.current > 0 ? heightRef.current : undefined),
     [],
   );
+
+  // Lets the waiting agents arrive, get up and move on, and gives every agent its place. `always` sets the places
+  // whether or not a waiting agent moved: after a new roster or layout. Then lets the room shrink once it can.
+  const settle = useCallback(
+    (now: number, always: boolean) => {
+      const { agents, waiters, readers, layout, keep, nav, collapsed, reducedMotion } = live.current;
+      // Nobody sees the agents move while the scene is collapsed, the tab hidden or the characters too small.
+      const running =
+        !collapsed &&
+        document.visibilityState !== "hidden" &&
+        widthRef.current > 0 &&
+        characterHeightPx(sceneView().camera.pxPerM / PX_PER_M) >= CLIP_MIN_HEIGHT_PX;
+      const moved = waiting.update({ now, running, reducedMotion, layout, keep, nav, waiting: waiters, readers, route: (key) => motion.route(key) });
+      if (always || moved.changed) {
+        const { targets, crew } = sceneTargets(agents, layout, crewRef.current, moved.targets);
+        crewRef.current = crew;
+        motion.update(targets, nav, now, reducedMotion);
+        dirtyRef.current = true;
+      }
+      // Every seat and spot in use, the tile each agent is on and the rest of its walk are in the smaller room.
+      if (layout !== keep && waiting.within(keep) && motion.within(keep.walkable)) setHeld(keep.capacity);
+    },
+    [motion, waiting, sceneView],
+  );
+
+  useEffect(() => {
+    settle(performance.now(), true);
+  }, [agents, layout, keep, nav, reducedMotion, settle]);
 
   // Sizes and reads the box the scene may draw in. The box's height never comes from the canvas (which is positioned
   // over it): it is the height the scene wants at this width, less whatever the parent cannot give, or all the parent
@@ -303,6 +340,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       }
       // A window dragged to another monitor changes the DPR without a resize.
       if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
+      settle(now, false);
       // A new size, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.
       if (dirtyRef.current) loadProps();
       const { collapsed, reducedMotion, roster } = live.current;
@@ -334,7 +372,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [draw, measure, motion, sceneView]);
+  }, [draw, measure, motion, sceneView, settle]);
 
   const hits = useCallback(
     (event: MouseEvent<HTMLCanvasElement>) => {

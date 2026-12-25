@@ -157,6 +157,76 @@ describe("IsoMotion", () => {
     expect(pose(m, 10_000)).toMatchObject({ gx: 9.5, gy: 0.5, walking: false });
   });
 
+  it("tells the tile a settled agent is on, and the tiles a walker has yet to leave", () => {
+    const m = new IsoMotion();
+    const from = slot("workstation", 4);
+    const to = slot("arcade", 4);
+    expect(m.route("a")).toBeUndefined();
+    m.update([from], nav, 0, false);
+    expect(m.route("a")).toEqual({ settled: true, tiles: [{ tx: from.tx, ty: from.ty }] });
+
+    m.update([to], nav, 0, false);
+    const whole = m.route("a")!;
+    expect(whole.settled).toBe(false);
+    expect(whole.tiles[0]).toEqual({ tx: from.tx, ty: from.ty });
+    expect(whole.tiles.at(-1)).toEqual({ tx: to.tx, ty: to.ty });
+    // Each step is to a neighbouring tile, or stays on the tile (the legs out of and into a place).
+    for (let i = 1; i < whole.tiles.length; i++) {
+      expect(Math.max(Math.abs(whole.tiles[i].tx - whole.tiles[i - 1].tx), Math.abs(whole.tiles[i].ty - whole.tiles[i - 1].ty))).toBeLessThanOrEqual(1);
+    }
+    // On the way, the first tile is always the one the agent is on or is just walking off, and the list only shrinks.
+    let left = whole.tiles.length;
+    for (let t = 16; pose(m, t).walking; t += 16) {
+      const p = pose(m, t);
+      const route = m.route("a")!;
+      expect(route.tiles.length).toBeLessThanOrEqual(left);
+      left = route.tiles.length;
+      expect(route.tiles.slice(0, 2).some((tile) => tile.tx === Math.floor(p.gx) && tile.ty === Math.floor(p.gy)), `at ${t} ms`).toBe(true);
+    }
+    expect(left).toBeLessThan(whole.tiles.length);
+    expect(m.route("a")).toEqual({ settled: true, tiles: [{ tx: to.tx, ty: to.ty }] });
+  });
+
+  it("still counts the tile a redirected walker is walking off", () => {
+    const m = new IsoMotion();
+    const from = slot("workstation", 4);
+    m.update([from], nav, 0, false);
+    m.update([slot("arcade", 4)], nav, 0, false);
+    // Half a second in, between two tile centres: turned round, it has not left the tile behind it.
+    pose(m, 500);
+    const [behind] = m.route("a")!.tiles;
+    m.update([from], nav, 500, false);
+    expect(m.route("a")!.tiles[0]).toEqual(behind);
+    expect(m.route("a")!.tiles.at(-1)).toEqual({ tx: from.tx, ty: from.ty });
+  });
+
+  it("says whether every agent is on, and bound across, only tiles of a given floor", () => {
+    const m = new IsoMotion();
+    const big = buildLayout(60);
+    const bigNav = navGridFromLayout(big);
+    const far = big.zones.workstation.slots.at(-1)!;
+    expect(layout.walkable.has(tileKey(far.tx, far.ty))).toBe(false);
+    expect(m.within(layout.walkable)).toBe(true);
+    m.update([{ key: "a", tx: far.tx, ty: far.ty, facing: far.facing }, { ...slot("library", 0), key: "b" }], bigNav, 0, false);
+    expect(m.within(big.walkable)).toBe(true);
+    expect(m.within(layout.walkable)).toBe(false);
+    // Sent to a slot of the small room: outside it until the walk has left the part only the big room has.
+    m.update([{ ...slot("workstation", 4), key: "a" }, { ...slot("library", 0), key: "b" }], bigNav, 0, false);
+    expect(m.within(layout.walkable)).toBe(false);
+    let inside = 0;
+    for (let t = 16; pose(m, t).walking; t += 16) {
+      const p = pose(m, t);
+      if (m.within(layout.walkable)) {
+        inside++;
+        expect(layout.walkable.has(tileKey(Math.floor(p.gx), Math.floor(p.gy))), `at ${t} ms`).toBe(true);
+      } else {
+        expect(inside, `back outside at ${t} ms`).toBe(0);
+      }
+    }
+    expect(inside).toBeGreaterThan(0);
+    expect(m.within(layout.walkable)).toBe(true);
+  });
+
   it("drops an agent that is no longer a target", () => {
     const m = new IsoMotion();
     m.update([slot("workstation", 4)], nav, 0, false);

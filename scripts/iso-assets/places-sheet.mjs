@@ -1,6 +1,6 @@
 // pnpm iso:places [--out <png>] [--agents <n>]
-// Contact sheet of the places agents settle in: every seat design in every direction the layout turns it, a bank of
-// arcade cabinets and a whiteboard, each with its agents. Drawn from the committed sprites with the scene's own layout,
+// Contact sheet of the places agents settle in: every seat design in every direction the layout turns it (the library
+// seats twice, with a reader and with a waiting agent), a bank of arcade cabinets and a whiteboard, each with its agents. Drawn from the committed sprites with the scene's own layout,
 // place table, depth order and projection (src/lib/iso), so it shows what the Pixel View draws. No floor, walls or
 // shadows: only furniture and bodies, at the art's native scale.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -48,8 +48,8 @@ const agent = (zone, home, key = `${zone}:${home}`) => ({ key, name: key, activi
 
 /**
  * The cells of the sheet for `layout`: one per seat design and direction among the desk, library and waiting slots
- * (the first slot of each), then the first bank of cabinets with its three players and the first whiteboard with two
- * writers and a watcher.
+ * (the first slot of each), the library ones again with a waiting agent in the seat, then the first bank of cabinets
+ * with its three players and the first whiteboard with two writers and a watcher.
  */
 export function sheetCases(scene, layout) {
   const props = new Map(layout.props.map((p) => [p.id, p]));
@@ -64,6 +64,12 @@ export function sheetCases(scene, layout) {
       const seat = scene.layout.propDrawable(props.get(slot.prop));
       cases.push({ id: `${art}-${slot.facing}`, art, facing: slot.facing, focus: { gx: seat.gx, gy: seat.gy }, agents: [agent(zone, slot.index)] });
     }
+  }
+  // A waiting agent may sit in any library seat no researcher has. It is a waiting agent with a stool of its own
+  // (`home`), sitting in `seat`.
+  for (const reading of cases.filter((c) => c.agents[0].zone === 'library')) {
+    const seat = layout.zones.library.slots[reading.agents[0].home];
+    cases.push({ ...reading, id: `${reading.id}-waiting`, waiting: true, agents: [{ ...agent('waiting', 0, `waiting-in:${seat.key}`), seat }] });
   }
   const players = layout.zones.arcade.slots.slice(0, 3);
   if (players.length === 3) {
@@ -122,9 +128,11 @@ export function composeCase(scene, layout, statics, sheetCase) {
     const d = scene.layout.propDrawable(rug);
     if (near(d, sheetCase.focus)) layers.push({ kind: 'prop', id: rug.id, asset: scene.assets.propArtId(rug), facing: rug.facing ?? 0, ...at(d.gx, d.gy) });
   }
-  const targets = scene.targets.sceneTargets(sheetCase.agents, layout).targets;
+  const props = new Map(layout.props.map((p) => [p.id, p]));
+  const elsewhere = new Map(sheetCase.agents.filter((a) => a.seat).map((a) => [a.key, scene.targets.seatTarget(a.key, a.seat, props.get(a.seat.prop), true)]));
+  const targets = scene.targets.sceneTargets(sheetCase.agents, layout, undefined, elsewhere).targets;
   const activity = new Map(sheetCase.agents.map((a) => [a.key, a.activity]));
-  const seats = new Map(sheetCase.agents.map((a) => [a.key, layout.zones[a.zone].slots[a.home].prop]));
+  const seats = new Map(sheetCase.agents.map((a) => [a.key, (a.seat ?? layout.zones[a.zone].slots[a.home]).prop]));
   const agents = targets.map((t) => scene.scene.agentItem(scene.motion.settledPose(t), t.key, 1, activity.get(t.key), true));
   const furniture = statics.filter((s) => s.kind === 'prop' && near(s, sheetCase.focus));
   for (const item of scene.depth.mergeDrawables(furniture, agents)) {
@@ -163,7 +171,7 @@ async function seated(sharp, frame, sheet, { hip, drop }) {
 const label = (c, layers) => {
   if (c.id === 'arcade-bank') return 'arcade: three players on the rugs';
   if (c.id === 'whiteboard') return 'whiteboard: two write, one watches';
-  return `${c.art}, facing ${c.facing}${layers.some((l) => l.hidden) ? ' (drawn over the agent)' : ''}`;
+  return `${c.art}, ${c.waiting ? 'waiting, ' : ''}facing ${c.facing}${layers.some((l) => l.hidden) ? ' (drawn over the agent)' : ''}`;
 };
 
 const escapeXml = (s) => s.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);

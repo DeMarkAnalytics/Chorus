@@ -7,10 +7,11 @@ import { headingFromGrid, type Facing8 } from "@/lib/iso/path";
 export const CHARACTER_VIEWS = ["S", "SE", "E", "NE", "N"] as const;
 export type CharacterView = (typeof CHARACTER_VIEWS)[number];
 
-export const CLIP_IDS = ["walk", "idle-wait", "type", "read", "write", "play"] as const;
+export const CLIP_IDS = ["walk", "idle-wait", "type", "read", "write", "play", "sit-wait"] as const;
 export type ClipId = (typeof CLIP_IDS)[number];
 
 // The state model is unchanged from proposal 3ee21b0f; each state maps to one clip, and moving between slots walks.
+// A place can name another clip for the agent settled in it: a waiting agent on a seat plays "sit-wait".
 export const ACTIVITY_CLIP: Record<AgentActivity, ClipId> = {
   working: "type",
   waiting: "idle-wait",
@@ -33,6 +34,7 @@ export const CLIP_HEAD_M: Record<ClipId, number> = {
   read: 1.45,
   write: 1.78,
   play: 1.72,
+  "sit-wait": 1.38,
 };
 // Height of the hips above the floor in the seated clips, in metres. The frame below this line is the legs: a place
 // that lowers the body onto its seat (`sit`) draws that part shorter and keeps the feet where they are.

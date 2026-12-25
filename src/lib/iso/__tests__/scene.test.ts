@@ -193,22 +193,24 @@ describe("agents merged into the statics", () => {
     before("working:0", "workstation:0:desk");
   });
 
-  it("keeps an agent on a stool in front of it, and draws one standing beyond its stool behind it", () => {
+  it("keeps an agent on a stool in front of it, and draws one standing beyond a stool behind it", () => {
     const back = layout.zones.waiting.slots[0];
     const front = layout.zones.waiting.slots[3];
     expect([back.facing, front.facing]).toEqual(["sw", "ne"]);
     for (const slot of [back, front]) {
-      // On the stool: a stool has no back, so nothing is drawn over the agent.
-      const c = tileCentre(slot.tx, slot.ty);
-      const on = mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy))]);
+      // Sitting on the stool, as the scene settles it: a stool has no back, so nothing is drawn over the agent.
+      const on = mergeDrawables(statics, [settled("waiting", slot.index)]);
       expect(index(on, "a"), slot.key).toBeGreaterThan(index(on, slot.prop!));
+      expect(settled("waiting", slot.index).pose).toMatchObject({ gz: 0, clip: "sit-wait" });
+      expect(settled("waiting", slot.index).pose.under).toBeUndefined();
     }
-    // Standing in front of it, towards the rug: for the row nearer the camera that is the far side of the stool.
-    const near = mergeDrawables(statics, [settled("waiting", back.index)]);
-    expect(index(near, "a")).toBeGreaterThan(index(near, back.prop!));
-    const far = mergeDrawables(statics, [settled("waiting", front.index)]);
-    expect(index(far, "a")).toBeLessThan(index(far, front.prop!));
-    expect(settled("waiting", front.index).pose.gz).toBe(0);
+    // Standing on the next tile: beyond the stool it is drawn behind it, like behind any furniture, and on the
+    // viewer's side in front of it.
+    const c = tileCentre(front.tx, front.ty);
+    const beyond = mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy - 1))]);
+    expect(index(beyond, "a")).toBeLessThan(index(beyond, front.prop!));
+    const nearer = mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy + 1))]);
+    expect(index(nearer, "a")).toBeGreaterThan(index(nearer, front.prop!));
   });
 
   it("draws a player in front of its cabinet and a writer in front of its board", () => {
@@ -237,6 +239,31 @@ describe("agents merged into the statics", () => {
     const shelf = layout.props.find((p) => p.kind === "shelf")!;
     const reader = mergeDrawables(statics, [agentItem(pose("a", shelf.tx + 0.5, shelf.ty + 1.5))]);
     expect(index(reader, "a")).toBeGreaterThan(index(reader, shelf.id));
+  });
+
+  it("draws an agent that walks along the back of a row of desk chairs before each chair it passes", () => {
+    // The chairs of the first row are drawn towards the walkway behind them, so a walker's footprint reaches into
+    // theirs. A walker is a point: straight behind a chair it stays behind it, for as long as its centre is behind
+    // the chair's edge.
+    const chairs = layout.zones.workstation.slots.slice(0, 4).map((s) => statics.find((p) => p.id === `${s.key}:chair`)!);
+    const edge = Math.min(...chairs.map((c) => c.gy - c.d! / 2));
+    expect(edge).toBeGreaterThan(6.5);
+    expect(edge).toBeLessThan(6.75);
+    let passed = 0;
+    for (let gx = 4.5; gx <= 13.5; gx += 0.02) {
+      const walker = agentItem({ ...pose("a", gx, 6.5), walking: true });
+      const order = mergeDrawables(statics, [walker]);
+      for (const chair of chairs) {
+        if (Math.abs(gx - chair.gx) >= chair.w! / 2) continue;
+        passed++;
+        expect(index(order, "a"), `${chair.id} at gx ${gx.toFixed(2)}`).toBeLessThan(index(order, chair.id));
+      }
+    }
+    expect(passed).toBeGreaterThan(190);
+    // It is still clicked where it is drawn, and an agent standing still keeps its footprint.
+    const walking = agentItem({ ...pose("a", 6.4, 6.5), walking: true });
+    expect(walking).toMatchObject({ point: true, w: agentItem(pose("a", 6.4, 6.5)).w });
+    expect(agentItem(pose("a", 6.4, 6.5)).point).toBeUndefined();
   });
 
   it("draws the whiteboards and the clock over the walls they hang on", () => {

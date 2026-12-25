@@ -319,7 +319,9 @@ describe("iso/layout slots", () => {
     // A bench's back side faces the camera across the desks; its front side faces away.
     expect(layout.zones.workstation.slots[0]).toMatchObject({ seated: true, facing: "sw" });
     expect(layout.zones.workstation.slots[4]).toMatchObject({ seated: true, facing: "ne" });
-    expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: false, facing: "sw" });
+    // Waiting agents sit on their stools, facing the rug between the two rows.
+    expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: true, facing: "sw" });
+    expect(layout.zones.waiting.slots[3]).toMatchObject({ seated: true, facing: "ne" });
   });
 
   it("seats every reader, because the reading clip is a seated one, and stands everyone at the boards and cabinets", () => {
