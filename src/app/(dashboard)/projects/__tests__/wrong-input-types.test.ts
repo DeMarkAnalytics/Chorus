@@ -124,7 +124,7 @@ describe("acceptance criteria of the wrong shape", () => {
     ["criteria that are text", "builds"],
     ["criteria that are an object", { description: "builds" }],
   ];
-  // `updateTask` reads these three as criteria that are not replaced, so only the two actions can refuse them.
+  // `updateTask` reads these three as criteria that are not replaced, so the service test below cannot take them.
   const wrongForActions: [string, unknown][] = [...wrong, ["criteria that are zero", 0], ["criteria that are empty text", ""], ["criteria that are false", false]];
   const refusal = { success: false, error: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE };
   const serviceRefusal = { code: "VALIDATION_ERROR", status: 422, message: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE };

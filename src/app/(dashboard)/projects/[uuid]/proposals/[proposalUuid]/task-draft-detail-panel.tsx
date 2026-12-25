@@ -225,7 +225,7 @@ export function TaskDraftDetailPanel({
         const description = editDescription.trim();
         result = await addTaskDraftAction(proposalUuid, { ...taskData, ...(description && { description }), ...(storyPoints !== null && { storyPoints }) });
       } else {
-        // A field that was not changed is not sent, so the draft keeps it exactly as it is stored.
+        // The description and the story points are sent only when changed, so the draft keeps them exactly as stored.
         // A cleared field is sent as null: a server action drops a value that is undefined.
         const description = changedText(loaded.description, editDescription);
         result = await updateTaskDraftAction(proposalUuid, taskDraft!.uuid, {

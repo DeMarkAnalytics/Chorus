@@ -412,13 +412,17 @@ describe("the realtime refresh", () => {
     server.tasks = [first, third];
     await act(() => realtime.notify!({ action: "updated" }));
     expect(card("Second").className).toContain("opacity-0");
-    server.tasks = [{ ...first, description: "changed during the fade" }, third];
-    await act(() => realtime.notify!({ action: "updated" }));
-    // The second refresh began a fade-out of its own. Only the one from the first refresh ends here.
-    endFades(1);
+    // Each refresh during the fade begins a fade-out of its own, with the drafts as they were stored then.
+    for (const text of ["changed once", "changed twice"]) {
+      server.tasks = [{ ...first, description: text }, third];
+      await act(() => realtime.notify!({ action: "updated" }));
+    }
 
-    expect(screen.queryByText("Second")).toBeNull();
-    expect(within(card("First")).getByText("changed during the fade")).toBeTruthy();
+    for (const fade of ["first", "second", "third"]) {
+      endFades(1);
+      expect(screen.queryByText("Second"), `after the ${fade} fade-out`).toBeNull();
+      expect(within(card("First")).getByText("changed twice"), `after the ${fade} fade-out`).toBeTruthy();
+    }
   });
 
   it("keeps the page when its read fails", async () => {
