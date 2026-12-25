@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { clientLogger } from "@/lib/logger-client";
 import type { NotificationPreferenceKey } from "@/services/notification.service";
 
-// The server's list of settings: a setting missing here, or unknown to the server, fails the type check.
+// Keyed by the server's list of settings, so the defaults and the copy of the response below must
+// name exactly those. A toggle for a setting the server does not know fails the type check too.
 type NotificationPreferences = Record<NotificationPreferenceKey, boolean>;
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
