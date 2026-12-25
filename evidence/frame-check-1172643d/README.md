@@ -2,10 +2,11 @@
 
 Task [1172643d](http://aluminum-falcon:8637/projects/e24293cd-260a-42f2-8bd4-5e35ad299bd0/tasks/1172643d-54ed-439f-b551-22f247b12e74). Every frame that moves to OpenPencil was converted, drawn from the converted documents and looked at.
 
-- **Design file:** `docs/design.pen` at `demark/main` `75a09029` (git blob `85d8b8f6`, SHA-256 `9fb60675…9a1b86d36`). The file is unchanged.
-- **Frame list:** Chorus#199 at `a203783a`. **244 items move** and 25 are archived. The task text says 234 of 259; the file has grown to 269 items since.
-- **Code:** `64bb241e` (Chorus#222, OpenPencil 0.19.0, with the repairs from this task). UI Kit version `84a4fbe5…`.
-- **Result:** 235 ok, 9 flagged. The full list is in [frames.md](frames.md).
+- **Design file:** `docs/design.pen` at `demark/main` `5971ece8`, last changed by `ac0ade06` (Chorus#205; git blob `f75a8ac3`, SHA-256 `13ba809d…d9714c94`). This task does not change the file.
+- **Frame list:** `scripts/design/frame-map.json` on `demark/main`, with Chorus#199 and Chorus#205 merged. **251 items move** and 25 are archived. The task text says 234 of 259; the file has grown to 276 items since.
+- **Code:** `23663c45` (Chorus#222, OpenPencil 0.19.0, with the repairs from this task). UI Kit version `84a4fbe5…`.
+- **Result:** 242 ok, 9 flagged. The full list is in [frames.md](frames.md).
+- **Added by Chorus#205:** six frames and one note. I looked at them after it merged; all seven are ok. See "New from Chorus#205" below.
 
 These pictures come from OpenPencil's own drawing code run without a browser. I did not compare them with Pencil: no Pencil pictures exist on this machine, and the task says not to open Pencil.
 
@@ -17,7 +18,7 @@ These pictures come from OpenPencil's own drawing code run without a browser. I 
 
 `dtZLz`, around the "New Idea" button. In `design.pen` the wrapper `titleActions` (`MWpP4`) has a grey fill and a black 1 px border, which look like leftover default styles. Before the border repair the button covered both. Now the border is drawn, as the data says. The convert script follows the data, so it can't tell this border from a wanted one.
 
-**This needs a decision:** remove the border from the wrapper in `design.pen` before the freeze, or remove it in OpenPencil after the move.
+**Decided by Bob:** it is cleaned up in OpenPencil during the move, as a step of the move task `4413a4b4`, right after the upload and before the final look. The step removes the black border and the "border takes room" setting from `MWpP4`, and the grey fill from both wrappers named `titleActions` (`MWpP4` and `1iywl` inside it). `design.pen` stays as it is. Until then the frame stays flagged.
 
 ![Black border](flagged-source-border.png)
 
@@ -44,7 +45,9 @@ These pictures come from OpenPencil's own drawing code run without a browser. I 
 
 ## Fixed in the convert script (49 frames, looked at again)
 
-After all repairs, 49 pictures changed. The other 195 are the same as before the repairs, pixel for pixel.
+After all repairs, 49 pictures changed. The other 195 are the same as before the repairs, pixel for pixel. These counts are for the 244 items of the first look; the seven items from Chorus#205 were looked at once, with the repairs in place.
+
+The review of Chorus#222 added fixes for cases today's file does not have (commits after `64bb241e`). They change no picture: all 243 pictures of the earlier items are the same file as before, byte for byte.
 
 | Cause | Frames |
 |---|---|
@@ -88,6 +91,14 @@ One crop per frame, before and after:
 ![Panel](fixed-panel.png)
 ![Gap](fixed-gap.png)
 ![Transcript](fixed-transcript.png)
+
+## New from Chorus#205 (6 frames and a note, all ok)
+
+`hndL000`, `hndD000` (the hand-off dialog, six states), `hnaL000`, `hnaD000` (activity rows in the task panel), `hnnL000`, `hnnD000` (notification rows), and the note `hndnote01`. Borders, icons and text are all drawn, no layer sticks out of its parent, no icon is without a name, and the note keeps its text. None of them needed a border repair.
+
+![Hand-off dialog, top part](new-205-dialog.png)
+![Activity rows](new-205-activity.png)
+![Notification rows, Dark](new-205-notifications.png)
 
 ## Ten others, one per area
 

@@ -1,6 +1,6 @@
 # Every frame that moves: ok or flagged
 
-244 items: 235 ok, 9 flagged, at code `64bb241e` (Chorus#222). "Fixed" means the convert script now repairs it, and I looked at the frame again.
+251 items: 242 ok, 9 flagged, at code `23663c45` (Chorus#222) and `docs/design.pen` as of `ac0ade06` (Chorus#205). The seven items Chorus#205 added are marked "new". "Fixed" means the convert script now repairs it, and I looked at the frame again.
 
 "Already in design.pen" lists what the comparison with the file's data found in the source itself. It is not a conversion problem.
 
@@ -100,7 +100,7 @@
 | `pdsL000` | Proposal page — Designs section (collapsible, main column) — Light | ok |  |  |
 | `pdsD000` | Proposal page — Designs section (collapsible, main column) — Dark | ok |  |  |
 
-## tasks (36)
+## tasks (41)
 
 | Frame | Name | Result | Fixed | Already in design.pen |
 |---|---|---|---|---|
@@ -140,6 +140,11 @@
 | `blockedReopenDark` | Pending — Reopen refused by dependencies — Dark | ok |  |  |
 | `leaveUnsentLight` | Dialog — Leave without sending (Chorus link with unsent text) — Light | ok |  |  |
 | `leaveUnsentDark` | Dialog — Leave without sending (Chorus link with unsent text) — Dark | ok |  |  |
+| `hndnote01` | NOTE Hand-off and release of an in-progress task — dialog, activity rows, notifi | ok (new, Chorus#205) |  |  |
+| `hndL000` | Dialog — Hand off task (states) — Light | ok (new, Chorus#205) |  |  |
+| `hndD000` | Dialog — Hand off task (states) — Dark | ok (new, Chorus#205) |  |  |
+| `hnaL000` | Task Detail Panel — Activity rows for hand-off and release — Light | ok (new, Chorus#205) |  |  |
+| `hnaD000` | Task Detail Panel — Activity rows for hand-off and release — Dark | ok (new, Chorus#205) |  |  |
 
 ## agents (34)
 
@@ -265,7 +270,7 @@
 | `ppaLN00` | Dialog - Pixel Workspace scope picker open (only projects with an agent at work) | ok |  |  |
 | `ppaDN00` | Dialog - Pixel Workspace scope picker open (only projects with an agent at work) | ok |  |  |
 
-## notifications-questions (28)
+## notifications-questions (30)
 
 | Frame | Name | Result | Fixed | Already in design.pen |
 |---|---|---|---|---|
@@ -297,3 +302,5 @@
 | `apsD000` | Item pages — Approval requests section (states) — Dark | ok |  |  |
 | `slhl0001` | Notification - Slack Inbound Health | ok | border shown again |  |
 | `slhl0100` | Notification - Slack Inbound Health — Dark | ok | border shown again |  |
+| `hnnL000` | Notification rows — Task handed off, Task released — Light | ok (new, Chorus#205) |  |  |
+| `hnnD000` | Notification rows — Task handed off, Task released — Dark | ok (new, Chorus#205) |  |  |
