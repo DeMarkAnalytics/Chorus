@@ -10,9 +10,12 @@ vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/auth", async (original) => ({ ...await original<typeof import("@/lib/auth")>(), getAuthContext: async () => state.auth }));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
 
+import { updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
 import { GET as getIdeaRoute, PATCH as patchIdeaRoute } from "@/app/api/ideas/[uuid]/route";
 import { POST as postIdeaRoute } from "@/app/api/projects/[uuid]/ideas/route";
 import { GET as getProjectRoute, PATCH as patchProjectRoute } from "@/app/api/projects/[uuid]/route";
@@ -520,9 +523,12 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
       it("a person who confirms an agent's choice", async () => {
         const { ideaUuid, begin } = await setUp();
         await choose(ideaUuid, false, agent);
-        const [started, refused] = await overlap(begin, { before: operation("Task", "update") }, () => choose(ideaUuid, false));
+        state.auth = w.person;
+        const confirm = () => updateIdeaAction({ ideaUuid, projectUuid: w.projectUuid, useFeatureBranch: false });
+        const [started, refused] = await overlap(begin, { before: operation("Task", "update") }, confirm);
         expect(started).toEqual({ value: expect.anything() });
-        expect(refused).toMatchObject(CONFLICT);
+        // The page reads the idea again then, because this refusal does not say that work has started.
+        expect(refused).toMatchObject({ value: { success: false, reason: "changedDuringSave" } });
         expect(await stored(ideaUuid)).toEqual({ useFeatureBranch: false, useFeatureBranchSetByType: "agent", featureBranchAtStart: false });
       });
     });
@@ -578,6 +584,23 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
 
       const { ideas } = await listIdeas({ companyUuid: w.companyUuid, projectUuid: w.projectUuid, skip: 0, take: 10, viewer: w.person });
       expect(ideas[0]).not.toHaveProperty("featureBranch");
+    });
+
+    it("saves the choice from the idea's page, and says why it refuses", async () => {
+      const uuid = await idea();
+      const save = (useFeatureBranch: unknown) => updateIdeaAction({ ideaUuid: uuid, projectUuid: w.projectUuid, useFeatureBranch: useFeatureBranch as boolean });
+      as(w.person);
+      expect(await save("yes")).toEqual({ success: false, error: "Invalid arguments" });
+      expect(await save(true)).toMatchObject({ success: true });
+      expect(await stored(uuid)).toMatchObject({ useFeatureBranch: true, useFeatureBranchSetByType: "user" });
+      expect(await save(null)).toMatchObject({ success: true });
+      expect(await stored(uuid)).toMatchObject({ useFeatureBranch: null, useFeatureBranchSetByType: null });
+      as(w.outsider);
+      expect(await save(true)).toMatchObject({ success: false });
+      as(w.person);
+      await startTask(await task({ ideaUuid: uuid }));
+      expect(await save(true)).toMatchObject({ success: false, reason: "featureBranchFixed" });
+      expect(await stored(uuid)).toMatchObject({ useFeatureBranch: null, featureBranchAtStart: false });
     });
 
     it("creates, reads and changes an idea's choice over MCP, and changes nothing when it refuses", async () => {
