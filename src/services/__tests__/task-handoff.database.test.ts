@@ -1521,6 +1521,80 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await taskRow(taskUuid)).toMatchObject({ status: "in_progress", ...ownedBy(homer) });
     });
 
+    // A close reads the round and checks its opener with no lock; the opener is checked again in the update itself.
+    describe("the previous owner closes a round that has just moved to the new owner", () => {
+      const moves: [string, () => Promise<string>, (taskUuid: string) => Promise<unknown>][] = [
+        ["a hand-off", () => startedTask(), (taskUuid) => handoff(taskUuid)],
+        ["an assignment of an assigned task", () => assignedTask(), (taskUuid) => assign(taskUuid)],
+      ];
+      const closes = [
+        { verb: "withdraw", status: "pending_answers", close: withdrawRound, done: "questions_withdrawn" },
+        { verb: "resolve", status: "answered", close: resolveRound, done: "questions_resolved" },
+      ] as const;
+      const cases = moves.flatMap(([name, task, move]) => closes.map((close) => [name, close.verb, { task, move, ...close }] as const));
+      type Case = (typeof cases)[number][2];
+      const closeAs = (close: typeof withdrawRound, roundUuid: string, by: AgentAuthContext) =>
+        close({ companyUuid, roundUuid, actor: actorOf(by) });
+
+      /** Runs `move` whole after `close` has read the round, and with it the opener, and before it closes the round. */
+      async function afterOpenerCheck<T>(move: () => Promise<unknown>, close: () => Promise<T>): Promise<PromiseSettledResult<T>> {
+        const find = db.questionRound.findUnique.bind(db.questionRound);
+        const read = vi.spyOn(db.questionRound, "findUnique").mockImplementationOnce((async (args: never) => {
+          const round = await find(args);
+          await move();
+          return round;
+        }) as never);
+        const [result] = await Promise.allSettled([close()]);
+        expect(read).toHaveBeenCalled();
+        return result;
+      }
+      /** The round is the new owner's and as open as it was; the previous owner's close left no trace. */
+      async function expectStillRikers(taskUuid: string, { status, done }: Case) {
+        expect(await roundsOf(taskUuid)).toMatchObject([
+          { status, createdByType: "agent", createdByUuid: riker.actorUuid, withdrawnAt: null, resolvedAt: null, resolvedByUuid: null },
+        ]);
+        expect(await db.activity.count({ where: { targetUuid: taskUuid, action: done } })).toBe(0);
+      }
+
+      it.each(cases)("%s between the opener check and the %s: the close is refused and the round stays open", async (_name, _verb, round) => {
+        const taskUuid = await round.task();
+        const roundUuid = (await homersRound(taskUuid, { status: round.status })).uuid;
+
+        const closed = await afterOpenerCheck(() => round.move(taskUuid), () => closeAs(round.close, roundUuid, homer));
+
+        expect(closed).toMatchObject({
+          status: "rejected", reason: { code: "NOT_OWNER", message: `Only the opener can ${round.verb} this question round` },
+        });
+        await expectStillRikers(taskUuid, round);
+        // The new owner closes it.
+        expect(await closeAs(round.close, roundUuid, riker)).toMatchObject({ status: round.verb === "withdraw" ? "withdrawn" : "resolved" });
+        expect(await db.activity.count({ where: { targetUuid: taskUuid, action: round.done, actorUuid: riker.actorUuid } })).toBe(1);
+      });
+
+      // On PostgreSQL the close waits for the row the move has changed and not yet committed; it had read the old opener.
+      it.each(cases)("while %s is saved, a %s that starts is refused and the round stays open", async (_name, _verb, round) => {
+        const taskUuid = await round.task();
+        const roundUuid = (await homersRound(taskUuid, { status: round.status })).uuid;
+
+        const closed = await refusal(whileLocked(() => round.move(taskUuid), () => closeAs(round.close, roundUuid, homer)));
+
+        expect(closed).toMatchObject({ code: "NOT_OWNER", message: `Only the opener can ${round.verb} this question round` });
+        await expectStillRikers(taskUuid, round);
+      });
+
+      it.each(closes.map((close) => [close.verb, close] as const))("a %s of a round that someone else closed after the opener check still says that it changed state", async (_verb, { status, close }) => {
+        const taskUuid = await assignedTask();
+        const roundUuid = (await homersRound(taskUuid, { status })).uuid;
+
+        const closed = await afterOpenerCheck(
+          () => db.questionRound.update({ where: { uuid: roundUuid }, data: { status: "withdrawn", withdrawnAt: new Date() } }),
+          () => closeAs(close, roundUuid, homer),
+        );
+
+        expect(closed).toMatchObject({ status: "rejected", reason: { code: "ROUND_CLOSED", message: "Round changed state; reload it" } });
+      });
+    });
+
     // The ordinary assignment and release of an assigned task lock the task row, and nothing before it.
     describe("an assigned task", () => {
       /** The open rounds on the task, as "type:uuid" of who has each. */
