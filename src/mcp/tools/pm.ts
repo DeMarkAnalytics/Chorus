@@ -40,7 +40,7 @@ import { enforceToolClassification } from "./collection-contract";
 import { pinActivityValue, resolveAssignmentTarget } from "@/services/assignment-target.service";
 import { handoffTask, MAX_HANDOFF_REASON_LENGTH } from "@/services/task-handoff.service";
 import { ApiError } from "@/lib/api-handler";
-import { TASK_STORY_POINTS_UNIT } from "@/lib/task-story-points";
+import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 
 // chorus_move_idea error text. A move blocked by assignees names every blocked
 // assignee (and what each holds) from the structured details, not just the
@@ -581,7 +581,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         proposalUuid: z.string().describe("Proposal UUID"),
         title: z.string().describe("Task title"),
         description: z.string().optional().describe("Task description"),
-        storyPoints: z.number().optional().describe(`Effort estimate (${TASK_STORY_POINTS_UNIT})`),
+        storyPoints: z.number().optional().describe(`Effort estimate (${TASK_STORY_POINTS_HINT})`),
         priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
         isDeploy: z.boolean().optional().describe("Mark the materialized task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
@@ -667,7 +667,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         draftUuid: z.string().describe("Task draft UUID"),
         title: z.string().optional().describe("Task title"),
         description: z.string().optional().describe("Task description"),
-        storyPoints: z.number().optional().describe(`Effort estimate (${TASK_STORY_POINTS_UNIT})`),
+        storyPoints: z.number().optional().describe(`Effort estimate (${TASK_STORY_POINTS_HINT})`),
         priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
         isDeploy: z.boolean().optional().describe("Mark or unmark the materialized task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({

@@ -6,8 +6,8 @@ import { isValidTaskStoryPoints, TASK_STORY_POINTS_ERROR } from "@/lib/task-stor
  * Call it on input only: a stored draft or schedule template must still become a task, so approval and
  * `createTaskInTx` (which a scheduled run calls) do not check.
  */
-export function assertStoryPoints(storyPoints: unknown) {
+export function assertTaskStoryPoints(storyPoints: unknown) {
   if (storyPoints !== undefined && !isValidTaskStoryPoints(storyPoints)) {
-    throw new ApiError("VALIDATION_ERROR", TASK_STORY_POINTS_ERROR, 422);
+    throw new ApiError("VALIDATION_ERROR", TASK_STORY_POINTS_ERROR, 422, { storyPoints: TASK_STORY_POINTS_ERROR });
   }
 }

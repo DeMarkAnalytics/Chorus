@@ -18,7 +18,7 @@ import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
 import { ApiError } from "@/lib/api-handler";
 import { isPrismaNotFound } from "@/lib/errors";
-import { assertStoryPoints } from "./task-story-points-guard";
+import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
 import {
@@ -60,7 +60,7 @@ function assertDraftList(field: string, value: unknown, isItem: (item: unknown) 
 function pickTaskDraftFields<T extends Partial<TaskDraftInput>>(input: T) {
   assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, isCriterion, "objects with a description and an optional boolean required");
   assertDraftList("dependsOnDraftUuids", input.dependsOnDraftUuids, (item) => typeof item === "string", "strings");
-  assertStoryPoints(input.storyPoints);
+  assertTaskStoryPoints(input.storyPoints);
   const fields = pickFields(input, TASK_DRAFT_FIELDS);
   if (input.dependsOnDraftUuids) return { ...fields, dependsOnDraftUuids: [...new Set(input.dependsOnDraftUuids)] };
   return fields;

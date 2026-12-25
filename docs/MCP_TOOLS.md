@@ -2273,7 +2273,7 @@ All eight tools require `project:admin`. Read tools require at least viewer acce
 
 When schedule detail and history together exceed the response limit, `chorus_get_schedule` can return a schedule summary with `scheduleCompacted: true` and shorten run error messages. Call again with `includeRuns: false` to retrieve the full schedule and template without the history.
 
-Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints`. A template supplied to the update tool replaces the current template in full. New tasks inherit the schedule's `isDeploy` flag when they are created.
+Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints` (agent hours, 0 to 1000). A template supplied to the update tool replaces the current template in full. New tasks inherit the schedule's `isDeploy` flag when they are created.
 
 #### Example QA sweep
 

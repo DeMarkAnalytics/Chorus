@@ -1,5 +1,6 @@
 // Every call that saves the story points of a task or a task draft refuses a value that is not null or a number from 0 to 1000.
 // Runs the real actions, route, tools and services on an in-memory database.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../../../generated/prisma/client";
 
@@ -18,7 +19,8 @@ import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import type { TaskDraft } from "@/services/proposal.service";
-import { createTaskInTx } from "@/services/task.service";
+import type { AgentAuthContext } from "@/types/auth";
+import { createScheduledTaskInTx } from "@/services/scheduled-task.service";
 import { createProposalAction } from "../[uuid]/proposals/actions";
 import { addTaskDraftAction, approveProposalAction, submitProposalAction, updateTaskDraftAction } from "../[uuid]/proposals/[proposalUuid]/actions";
 import { createTaskAction, updateTaskFieldsAction } from "../[uuid]/tasks/[taskUuid]/actions";
@@ -26,6 +28,7 @@ import { createTaskAction, updateTaskFieldsAction } from "../[uuid]/tasks/[taskU
 let db: PrismaClient;
 let stop: (() => Promise<void>) | undefined;
 let world: World;
+let agent: AgentAuthContext;
 let tools: ReturnType<typeof mcpTools>;
 let ideaUuid: string;
 let proposalUuid: string; // holds task draft t1 ("Build"), stored with 3 story points
@@ -36,7 +39,7 @@ beforeAll(async () => {
   state.db = db;
   world = await createWorld(db);
   state.auth = world.person;
-  const agent = await adminAgent(world);
+  agent = await adminAgent(world);
   tools = mcpTools((server) => {
     registerPublicTools(server, agent);
     registerPmTools(server, agent);
@@ -144,7 +147,7 @@ const entryPoints: Record<string, EntryPoint> = {
 
 const refusedCases = Object.entries(entryPoints).flatMap(([name, { save, schemaChecksType }]) =>
   [-1, 1000.5, ...(schemaChecksType ? [] : ["5"])].map((storyPoints) => ({ name, save, storyPoints })));
-const savedCases = Object.entries(entryPoints).flatMap(([name, { save }]) => [0.5, 1000].map((storyPoints) => ({ name, save, storyPoints })));
+const savedCases = Object.entries(entryPoints).flatMap(([name, { save }]) => [0, 0.5, 1000].map((storyPoints) => ({ name, save, storyPoints })));
 
 it.each(refusedCases)("$name refuses story points $storyPoints and saves nothing", async ({ save, storyPoints }) => {
   const before = await saved();
@@ -174,10 +177,13 @@ describe("a value that is already stored", () => {
       .toEqual([{ title: "Renamed", storyPoints: 5000 }]);
   });
 
-  it("still becomes a task where a scheduled run saves its stored template", async () => {
-    const { task } = await createTaskInTx(db as never, {
-      companyUuid: world.companyUuid, projectUuid: world.projectUuid, title: "Scheduled", storyPoints: 5000, createdByUuid: world.person.actorUuid,
-    });
-    expect(task.storyPoints).toBe(5000);
+  it("still becomes a task when a scheduled run saves its stored template", async () => {
+    const schedule = {
+      uuid: randomUUID(), companyUuid: world.companyUuid, projectUuid: world.projectUuid, assigneeUuid: agent.actorUuid,
+      createdByType: "user", createdByUuid: world.person.actorUuid, timezone: "UTC",
+      template: { title: "Scheduled", storyPoints: 5000, acceptanceCriteriaItems: criteria },
+    };
+    const { taskUuid: made } = await db.$transaction((tx) => createScheduledTaskInTx(tx as never, schedule, new Date(), { scheduleName: "Nightly" }));
+    expect((await db.task.findUniqueOrThrow({ where: { uuid: made } })).storyPoints).toBe(5000);
   });
 });
