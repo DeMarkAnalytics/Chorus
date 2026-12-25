@@ -78,7 +78,7 @@ function scrubOutput(result: Record<string, unknown>) {
 
 // The agent can't read the configured address, so the hint says who has it and never names it.
 const SERVER_ADDRESS_HINT =
-  " For this provider it also needs expectedBaseUrl: the server address, which the administrator gives you along with the grant. Don't take it from agentConnection.";
+  " For this provider it also needs expectedBaseUrl: the server address exactly as Settings shows it, which the administrator gives you along with the grant. Don't take it from agentConnection.";
 
 // Provider failures come back as results; `auth` also explains how the agent can store its own token.
 function present<T extends object>(result: DesignResult<T>) {

@@ -39,7 +39,7 @@ function tools(auth = agentAuth()) {
 const LINK_INPUT = { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" };
 const AUTH_ROUTE = "PUT /api/design/credentials/[providerId]";
 const AUTH_HINT = `Ask your workspace administrator to arrange credential setup for this same agent. ${AUTH_ROUTE} requires design:admin and only stores credentials for the caller.`;
-const ADDRESS_HINT = "For this provider it also needs expectedBaseUrl: the server address, which the administrator gives you along with the grant. " +
+const ADDRESS_HINT = "For this provider it also needs expectedBaseUrl: the server address exactly as Settings shows it, which the administrator gives you along with the grant. " +
   "Don't take it from agentConnection.";
 const NO_TOKENS = "Never pass tokens through MCP.";
 const linkCredential = () => setOwnCredential(asService(agentAuth(["design:admin"])), "fake", { token: "agent-secret-token", scope: "write" });

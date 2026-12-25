@@ -126,7 +126,7 @@ export interface SetCredentialInput { expectedBaseUrl?: unknown; token?: unknown
 export async function setOwnCredential(auth: AuthContext, providerId: string, input: SetCredentialInput): Promise<CredentialStatus> {
   requireDesignPermission(auth, "admin");
   const actor = credentialActorOf(auth);
-  requireProvider(providerId);
+  const { displayName } = requireProvider(providerId);
   const { enabled, config } = await getProviderConfig(auth.companyUuid, providerId);
   const binding = serverBinding(providerId, config);
   if (!enabled || binding === null) {
@@ -137,9 +137,9 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
     // Never name the configured address: only workspace admins may read it. A person with design:admin
     // is one and reads it in Settings; an agent can't, so the admin gives it the address.
     const next = auth.type === "agent"
-      ? "Send its address as expectedBaseUrl. The workspace administrator gives you that address along with the design:admin grant; don't take it from agentConnection."
+      ? "Send its address as expectedBaseUrl, exactly as Settings shows it. The workspace administrator gives you that address along with the design:admin grant; don't take it from agentConnection."
       : "Reload Settings and save again, or send the address shown there as expectedBaseUrl.";
-    throw new ApiError("CONFLICT", `Confirm the current OpenPencil server before saving a token. ${next}`, 409);
+    throw new ApiError("CONFLICT", `Confirm the current ${displayName} server before saving a token. ${next}`, 409);
   }
 
   const token = typeof input.token === "string" ? input.token.trim() : "";
