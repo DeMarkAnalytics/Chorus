@@ -103,7 +103,7 @@ describe("hand-offs and releases in the Activity list", () => {
     expect(screen.getByText("Reason: Nobody is free")).toBeTruthy();
   });
 
-  it("shows the release of an assigned task as before, without a reason line", async () => {
+  it("shows the release of an assigned task as a translated line without a reason, under both stored names", async () => {
     mocks.activities.mockResolvedValue({ activities: [row("a-1", "released"), row("a-2", "task_released")] });
     renderPanel(en, "en");
 
