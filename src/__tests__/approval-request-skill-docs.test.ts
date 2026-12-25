@@ -91,7 +91,7 @@ describe("approval request guidance in the shipped skills", () => {
       uuid: "n-1", projectUuid: "p-1", entityType: "task", entityUuid: "t-1", entityTitle: "Alpha", action: "mentioned",
       message: "Answer: Yes", actorType: "user", actorUuid: "u-1", actorName: "Olive", approvalRequestUuid: "<uuid>",
     });
-    expect(prompt).toContain("[Chorus] Approval answer to request <uuid>,");
+    expect(prompt).toContain("[Chorus] Approval answer to request <uuid> (");
     for (const text of [section(trees[0].overview, "overview"), read("docs/MCP_TOOLS.md")]) {
       expect(text).toContain("`Approval answer to request <uuid>`");
       expect(text).toMatch(/\*\*Confirm .*marked or not\.\*\*/);

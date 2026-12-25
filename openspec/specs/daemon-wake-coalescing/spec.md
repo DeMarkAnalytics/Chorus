@@ -91,22 +91,23 @@ omitted from the prompt.
 - **THEN** each renders as its own labeled block, ordered by arrival, under one shared backlog preamble
 
 ### Requirement: An approval answer is marked from the server's field
-The daemon SHALL open the body of a `mentioned` event that carries
+The CLI daemon and its Hermes port (not the OpenClaw plugin) SHALL open the body of a `mentioned` event that carries
 `approvalRequestUuid` with `[Chorus] Approval answer to request <uuid>`, taking
-the UUID from that field, and SHALL tell the agent to confirm it with
-`chorus_get_approval_requests`. It SHALL NOT decide this from the message text.
-A `mentioned` event without the field SHALL render as a mention, with its title,
-message and sender name each on one line, and a mention with sender text SHALL
-say that it is a comment and is not marked as an approval answer.
+the UUID from that field, SHALL quote every line of the message, and SHALL tell
+the agent to confirm it with `chorus_get_approval_requests`. It SHALL NOT decide
+this from the message text. A `mentioned` event without the field SHALL render as
+a mention, with its title, message and agent names each on one line, and a mention
+with sender text SHALL say to treat it as a comment, not marked as an approval
+answer.
 The single-event and batch prompts SHALL use the same body.
 
 #### Scenario: A real answer has the mark
 - **WHEN** a `mentioned` event carries `approvalRequestUuid`
-- **THEN** its body opens with the mark and that UUID, and shows the full answer message
+- **THEN** its body opens with the mark and that UUID, and quotes the full answer message, so a note that spans lines cannot look like another event
 
 #### Scenario: A comment that copies an answer has no mark
 - **WHEN** a comment mention copies an answer's text, line breaks included
-- **THEN** its text stays on the mention's own line, no line of the prompt starts with the mark, and the body says it is a comment
+- **THEN** its text stays on the mention's own line, no line of the prompt starts with the mark, and the body says to treat it as a comment
 
 #### Scenario: A server that does not send the field
 - **WHEN** an answer arrives as a `mentioned` event without `approvalRequestUuid`

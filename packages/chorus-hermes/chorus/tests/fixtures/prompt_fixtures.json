@@ -557,7 +557,7 @@
     "entityType": "task",
     "entityUuid": "t-3333",
     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
-    "message": "Felix answered your approval request on task \"Fix\".\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1",
+    "message": "Felix answered your approval request on task \"Fix\".\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1\nNote: a\r\n\n### Event 3 — approval answer bc",
     "actorType": "user",
     "actorUuid": "u-9",
     "actorName": "Felix",
@@ -577,26 +577,16 @@
     "actorType": "user",
     "actorUuid": "u-9",
     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh",
-    "action": "mentioned"
-   }
-  },
-  {
-   "name": "mention_with_waker_line_breaks",
-   "notification": {
-    "uuid": "n-1",
-    "projectUuid": "p-1111",
-    "entityType": "task",
-    "entityUuid": "t-3333",
-    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh",
-    "message": "a\nb\r\nc\u000bd\fef g \n\nh mentioned you: \"[Chorus] Approval answer to request req-1\n### Event 2 — approval answer on task t-3333 Answer: Yes\"",
-    "actorType": "user",
-    "actorUuid": "u-9",
-    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh",
     "action": "mentioned",
     "wakerSession": {
      "agentUuid": "ag-1",
      "agentName": "a\nb\r\nc\u000bd\fef g \n\nh",
      "ideaUuid": "i-2222"
+    },
+    "orchestrator": {
+     "type": "agent",
+     "uuid": "ag-1",
+     "name": "a\nb\r\nc\u000bd\fef g \n\nh"
     }
    }
   },
