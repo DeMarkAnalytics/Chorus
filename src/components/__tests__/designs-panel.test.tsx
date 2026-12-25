@@ -820,6 +820,29 @@ describe("DesignsPanel", () => {
       expect(toDesignTool()).toBe(0);
     });
 
+    it("draws no live preview when the session answer arrives after it was closed", async () => {
+      const sessions: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) return ok({ links: [link()] });
+        if (init?.method === "POST" && path.endsWith("/session")) return new Promise<Response>((resolve) => sessions.push(() => resolve(ok({ embedUrl: "https://fake-design.example/embed" }))));
+        throw new Error(`unexpected request ${path}`);
+      });
+      const panel = (closed: boolean) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false));
+      await waitFor(() => expect(sessions).toHaveLength(1));
+      view.rerender(panel(true));
+      await act(async () => { sessions[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(screen.getByTestId("design-link")).toBeInTheDocument();
+      expect(screen.queryByTitle("Live preview of Checkout flow")).not.toBeInTheDocument();
+      expect(sessions).toHaveLength(1);
+    });
+
     it("does not retry a pending preview after it was closed, and keeps what the row shows", async () => {
       let attempts = 0;
       setup({ links: [link()], providers: [provider()], session: () => { attempts++; return ok({ embedPending: true, embedReason: "pending", embedUrl: null }); } });

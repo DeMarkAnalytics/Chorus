@@ -19,7 +19,7 @@ interface DesignLinkCardProps {
   // Reloads the link list; called after a refresh (a failed one adds an error snapshot) and after an unlink.
   onChanged: () => unknown;
   onAddFrames?: () => void;
-  // The panel is closed and shows the card only until its closing animation ends: the card asks for no preview or session.
+  // The panel is closed and shows the card only until its closing animation ends: the card asks for no preview or session and draws no new live preview.
   closed?: boolean;
 }
 
@@ -68,7 +68,8 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
       if (closedNow.current) return;
       try {
         const data: DesignPreviewData = await (canWrite ? designApi.session(link.uuid) : designApi.preview(link.uuid));
-        if (cancelled) return;
+        // An answer that arrives after closing is dropped too: it would draw the live preview, which loads the design tool.
+        if (cancelled || closedNow.current) return;
         // Back off through the 60-second claim lifetime. A crashed owner can then be replaced.
         if (data.embedReason === "pending") {
           if (attempt >= 6) {
