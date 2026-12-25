@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
-import { SlackProvider } from "../slack";
+import { SlackProvider } from "../providers/slack/adapter";
 import { SocketWatchdog } from "../watchdog";
 
 class TestSocket extends EventEmitter {

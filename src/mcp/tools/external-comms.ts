@@ -12,7 +12,7 @@ import {
   type ExternalAudit,
 } from "@/services/external-comms/outbound";
 import { writeExternalAudit } from "@/services/external-comms/audit";
-import { requireSlackWorkspace } from "@/services/external-comms/routing";
+import { requireWorkspace } from "@/services/external-comms/routing";
 import type { ExternalChannelProvider } from "@/services/external-comms/provider";
 import type { AgentAuthContext } from "@/types/auth";
 import {
@@ -74,7 +74,7 @@ export function registerExternalCommsTools(server: McpServer, auth: AgentAuthCon
         const provider = slackOutboundProvider();
         const input = inputSchema.safeParse(raw);
         if (!input.success) throw new Error(`Invalid arguments for chorus_external_${action}: ${z.prettifyError(input.error)}`);
-        await requireSlackWorkspace(auth.companyUuid);
+        await requireWorkspace("slack", auth.companyUuid);
         const targetChannel = channel.safeParse(input.data.channel).data;
         if (targetChannel?.startsWith("D")) {
           await requireSlackDmAccess(provider, auth, targetChannel, threadTs.safeParse(input.data.threadTs).data);

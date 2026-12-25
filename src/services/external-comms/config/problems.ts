@@ -64,6 +64,14 @@ export const configProblem = defineProblems("", {
   secretsKeyMissing: "CHORUS_SECRETS_KEY is not set",
 });
 
+/** A provider's `prepare` throws this when its service does not accept the settings. Nothing is saved. */
+export class ConfigReloadError extends Error {
+  constructor(readonly problem: Problem, readonly fields: FieldProblems = {}) {
+    super(problem.message);
+    this.name = "ConfigReloadError";
+  }
+}
+
 const ref = ({ code, params }: Problem): ProblemRef => ({ code, ...(params && { params }) });
 const mapValues = <T>(problems: FieldProblems, pick: (problem: Problem) => T) =>
   Object.fromEntries(Object.entries(problems).map(([key, problem]) => [key, pick(problem)]));

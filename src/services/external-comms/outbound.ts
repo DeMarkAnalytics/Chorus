@@ -6,7 +6,7 @@ import { agentIcon } from "./agent-icon";
 import { externalProviders } from "./index";
 import { storeOutboundPost } from "./outbound-receipts";
 import type { ExternalChannelProvider, ReadRequest, SendRequest } from "./provider";
-import { slackSettings } from "./slack-settings";
+import { commonSettings } from "./registry";
 
 const log = logger.child({ module: "external-comms.outbound" });
 
@@ -24,7 +24,7 @@ export interface ExternalAudit {
 }
 
 export function slackOutboundProvider(): ExternalChannelProvider {
-  if (!slackSettings().enabled) {
+  if (!commonSettings("slack").enabled) {
     throw new Error("Slack external communications is disabled");
   }
   const provider = externalProviders.get("slack");

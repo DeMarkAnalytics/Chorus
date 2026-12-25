@@ -3,7 +3,7 @@ import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { InboundQueue } from "./inbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type ReadRequest } from "./provider";
-import { configuredSlackCompany } from "./routing";
+import { configuredCompany } from "./routing";
 
 const log = logger.child({ module: "external-outbound-receipts" });
 const SEND_WINDOW_MS = 30_000;
@@ -39,7 +39,7 @@ export async function reconcileOutboundReceipts(
   current: () => boolean,
 ): Promise<ReadRequest | undefined> {
   if (!provider.findRelayedMessage || !current()) return;
-  const companyUuid = await configuredSlackCompany();
+  const companyUuid = await configuredCompany(provider.id);
   if (!companyUuid || !current()) return;
 
   const now = Date.now();
