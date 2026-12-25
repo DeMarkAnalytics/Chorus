@@ -6,16 +6,16 @@ import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { buildPendingItems, type BuildPendingOptions } from "@/services/pending-actions.service";
 import { linkedAdmins } from "./admin-relay-enqueue";
-import { configuredSlackCompany } from "./routing";
-import { slackSettings } from "./slack-settings";
+import { commonSettings } from "./registry";
+import { configuredCompany } from "./routing";
 
 const log = logger.child({ module: "external-user-notices" });
 const PROVIDER = "slack";
 
 /** The workspace that gets notices, if any. Embedded PGlite never runs the sender. */
 async function noticeCompany(db: ExtendedTransactionClient = prisma) {
-  if (!slackSettings().enabled || process.env.CHORUS_USE_PGLITE === "1") return;
-  return configuredSlackCompany(db);
+  if (!commonSettings(PROVIDER).enabled || process.env.CHORUS_USE_PGLITE === "1") return;
+  return configuredCompany(PROVIDER, db);
 }
 
 /** Queues one message per addressee in the transaction that raises the request. The sender checks project access. */

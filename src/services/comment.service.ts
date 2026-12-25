@@ -15,7 +15,7 @@ import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import type { AuthContext } from "@/types/auth";
 import { enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
-import { slackSettings } from "@/services/external-comms/slack-settings";
+import { commonSettings } from "@/services/external-comms/registry";
 
 export interface CommentListParams {
   companyUuid: string;
@@ -288,7 +288,7 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
-  const slackMentions = authorType === "agent" && slackSettings().enabled
+  const slackMentions = authorType === "agent" && commonSettings("slack").enabled
     ? mentionService.parseMentions(content) : [];
   const { comment, hintUsed } = slackMentions.length ? await prisma.$transaction(async tx => {
     const row = await insertComment(tx, params);

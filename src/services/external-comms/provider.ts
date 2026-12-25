@@ -1,3 +1,6 @@
+import type { ProviderConfigDeclaration } from "./config/schema";
+import type { CommonSettings, ConfigValues } from "./settings";
+
 export interface Conversation {
   channel: string;
   thread?: string;
@@ -80,9 +83,15 @@ export interface ProviderLifecycle {
 
 export interface ExternalChannelProvider {
   readonly id: string;
+  connect(lifecycle: ProviderLifecycle): Promise<void>;
+  disconnect(): Promise<void>;
+  /** Takes new credentials. They are used from the next `connect()`. */
+  configure(values: ConfigValues): void;
   send(request: SendRequest): Promise<SentMessage>;
   isDefinitiveSendRejection?(error: unknown): boolean;
   read(request: ReadRequest): Promise<ReadPage>;
+  /** Like `read`, for replay: only what people wrote, and only messages of the requested conversation. */
+  readInbound(request: ReadRequest): Promise<ReadPage>;
   openDirectMessage(user: string, options?: { reportOutboundFailure?: boolean }): Promise<string>;
   /** What our own message at the root of a thread was about: an agent's item, or a user notice. */
   ownThreadRoute?(conversation: Conversation & { thread: string }): Promise<{
@@ -96,6 +105,26 @@ export interface ExternalChannelProvider {
   subscribe(request: Subscription): Promise<void>;
   onInbound(receiver: InboundReceiver): () => void;
   health(): ExternalProviderHealth;
+}
+
+export interface ProviderHooks {
+  subscribe(request: Subscription): Promise<void>;
+  onOutbound(result: NonNullable<ExternalProviderHealth["lastOutbound"]>): Promise<void>;
+}
+
+/** What a provider supplies. Add it to `providers/index.ts`. */
+export interface ExternalProviderModule {
+  readonly id: string;
+  readonly displayName: string;
+  /** What health notices call the live connection. */
+  readonly connectionName: string;
+  readonly declaration: ProviderConfigDeclaration;
+  commonSettings(values: ConfigValues): CommonSettings;
+  /** Changes when the connection must be rebuilt. Core also rebuilds it when the admin user changes. */
+  connectionKey(values: ConfigValues): string;
+  /** Why these settings cannot run a connection, for the log. */
+  startProblem?(values: ConfigValues): string | undefined;
+  create(values: ConfigValues, hooks: ProviderHooks): ExternalChannelProvider;
 }
 
 export class ProviderRegistry {

@@ -1,5 +1,5 @@
 import { capabilityReport, reportCapabilities } from "@/services/agent-capabilities.service";
-import { getSlackHealth } from "@/services/external-comms/health";
+import { getProviderHealth } from "@/services/external-comms/health";
 // src/mcp/tools/public.ts
 // Public MCP tools - available to all Agents (ARCHITECTURE.md §5.2)
 // UUID-Based Architecture: All operations use UUIDs
@@ -918,7 +918,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     description: "Check Slack inbound and outbound health, including last event age, recent socket errors, and the last client rebuild.",
     inputSchema: z.object({}),
   }, async () => {
-    const health = await getSlackHealth(auth);
+    const health = await getProviderHealth("slack", auth);
     return {
       isError: "error" in health,
       content: [{ type: "text", text: JSON.stringify(health, null, 2) }],

@@ -29,12 +29,12 @@ vi.mock("@/lib/logger", async importOriginal => {
   return { ...(await importOriginal<typeof import("@/lib/logger")>()), default: quiet, createRequestLogger: () => quiet };
 });
 vi.mock("../../index", () => ({ startExternalComms: mocks.startExternalComms }));
-vi.mock("../../routing", () => ({
-  boundSlackCompany: async () => process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || mocks.served,
+vi.mock("../../targets", () => ({
+  boundCompany: async () => process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || mocks.served,
   findTarget: async (_db: unknown, _type: string, uuid: string, companyUuid: string) => mocks.targets.has(`${companyUuid}:${uuid}`) ? { uuid } : null,
 }));
-vi.mock("../../slack", async importOriginal => ({
-  ...(await importOriginal<typeof import("../../slack")>()),
+vi.mock("../../providers/slack/adapter", async importOriginal => ({
+  ...(await importOriginal<typeof import("../../providers/slack/adapter")>()),
   verifySlackTokens: mocks.verify,
 }));
 vi.mock("@/lib/prisma", () => {
@@ -73,14 +73,20 @@ vi.mock("@/lib/prisma", () => {
 
 import { GET as GET_CONFIG, PUT as PUT_CONFIG } from "@/app/api/external-comms/config/[provider]/route";
 import { GET as GET_MAPPABLE } from "@/app/api/external-comms/config/[provider]/users/route";
-import { SlackTokenRejected } from "../../slack";
-import { problemTemplates, type ProblemRef } from "../problems";
-import { ConfigReloadError } from "../runtime";
-import { slackCompanyUuid, slackSettings, resetSlackSettings } from "../../slack-settings";
-import { loadSlackSettings } from "../service";
+import { SlackTokenRejected } from "../../providers/slack/adapter";
+import { ConfigReloadError, problemTemplates, type ProblemRef } from "../problems";
+import { slackModule } from "../../providers/slack";
+import { providerCompanyUuid } from "../../registry";
+import { currentValues, resetSettings, savedCompanyUuid } from "../../settings";
+import { loadProviderSettings } from "../service";
 import { SocketWatchdog } from "../../watchdog";
 import { validateField } from "../schema";
-import { SLACK_FIELDS, slackProblem } from "../slack-config";
+import { SLACK_FIELDS, slackCommonSettings, slackProblem, slackTokens } from "../../providers/slack/settings";
+
+const slackSettings = () => {
+  const values = currentValues(slackModule);
+  return { ...slackCommonSettings(values), ...slackTokens(values) };
+};
 
 const KEY = randomBytes(32).toString("base64");
 const company = "11111111-1111-4111-8111-111111111111";
@@ -127,7 +133,7 @@ beforeEach(() => {
   mocks.served = undefined;
   mocks.targets = new Set();
   mocks.connection = null;
-  resetSlackSettings();
+  resetSettings("slack");
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
@@ -360,12 +366,12 @@ describe("hot reload", () => {
   });
 
   it("does not touch stored subscriptions when it reloads", async () => {
-    const { SlackProvider } = await import("../../slack");
+    const { SlackProvider } = await import("../../providers/slack/adapter");
     const subscriptions: unknown[] = [{ channel: "C1", thread: "1.1" }, { channel: "C2", thread: "2.2" }];
     const provider = new SlackProvider({ appToken: APP, botToken: BOT, subscribe: async request => { subscriptions.push(request); } });
     const before = subscriptions.length;
     expect((await put({ botToken: "xoxb-rotated", appToken: "xapp-rotated", enabled: true, adminUserId: "UADMIN1" })).status).toBe(200);
-    provider.setTokens({ appToken: "xapp-rotated", botToken: "xoxb-rotated" });
+    provider.configure({ appToken: "xapp-rotated", botToken: "xoxb-rotated" });
     expect(subscriptions).toHaveLength(before);
     expect(slackSettings()).toEqual(expect.objectContaining({ enabled: true, botToken: "xoxb-rotated" }));
   });
@@ -380,6 +386,16 @@ describe("hot reload", () => {
     expect((await res.json()).error.details.errors.botToken).toBe("Slack rejected the bot token");
     expect(stored()).toBe(before);
     expect(slackSettings()).toEqual(settings);
+  });
+
+  it("still names the rejected token after another bundle has loaded its own copy of the providers", async () => {
+    vi.resetModules();
+    expect((await import("../problems")).ConfigReloadError).not.toBe(ConfigReloadError);
+    await import("../../registry");
+    mocks.verify.mockRejectedValueOnce(new SlackTokenRejected("botToken"));
+    const res = await put({ enabled: true, botToken: BOT, appToken: APP, adminUserId: "U0ADMIN" });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.details.errors).toEqual({ botToken: "Slack rejected the bot token" });
   });
 
   it("keeps the old config when saving fails after a successful prepare", async () => {
@@ -567,9 +583,9 @@ describe("review follow-ups", () => {
     await put({ opsEntity: `task:${own}` });
     const row = mocks.rows.get("slack")!;
     mocks.rows.set("slack", { ...row, values: { ...(row.values as object), defaultDmEntity: `task:${foreign}` } });
-    const loaded = await loadSlackSettings();
-    expect(loaded?.settings.defaultDmEntity).toBeUndefined();
-    expect(loaded?.settings.opsEntity).toBe(`task:${own}`);
+    const loaded = slackCommonSettings((await loadProviderSettings(slackModule))!.values);
+    expect(loaded.defaultDmEntity).toBeUndefined();
+    expect(loaded.opsEntity).toBe(`task:${own}`);
   });
 
   it("still checks cross-field rules when an unrelated field already has an error", async () => {
@@ -588,21 +604,21 @@ describe("review follow-ups", () => {
   it("does not apply a row saved for a workspace the deployment is no longer bound to", async () => {
     await put({ watchdogErrorStorm: 5 });
     vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
-    const loaded = await loadSlackSettings();
-    expect(loaded?.settings.watchdog.errorStormCount).toBe(20);
+    const loaded = await loadProviderSettings(slackModule);
+    expect(slackCommonSettings(loaded!.values).watchdog.errorStormCount).toBe(20);
     // The sync loop keys on the saved row, so an ignored row is not re-read every tick.
     expect(loaded?.updatedAt).toBe(+(mocks.rows.get("slack")!.updatedAt as Date));
   });
 
   it("carries the saved row's workspace into the running settings, with env still winning", async () => {
     expect((await put({ watchdogErrorStorm: 5 })).status).toBe(200);
-    expect(slackSettings().companyUuid).toBe(company);
-    expect(slackCompanyUuid()).toBe(company);
+    expect(savedCompanyUuid("slack")).toBe(company);
+    expect(providerCompanyUuid("slack")).toBe(company);
     vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "env-company");
-    expect(slackCompanyUuid()).toBe("env-company");
+    expect(providerCompanyUuid("slack")).toBe("env-company");
     vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", undefined);
     mocks.rows.set("slack", { ...mocks.rows.get("slack")!, companyUuid: company });
-    expect((await loadSlackSettings())?.settings.companyUuid).toBe(company);
+    expect((await loadProviderSettings(slackModule))?.companyUuid).toBe(company);
   });
 
   it("replaces a row saved for another workspace after the deployer rebinds, carrying none of its data", async () => {

@@ -80,9 +80,20 @@ async function certificates(host) {
   return { E2E_CA_PEM: read("ca.pem"), E2E_CERT_PEM: read("tls.pem"), E2E_KEY_PEM: read("tls.key") };
 }
 
+// Not loopback. Chrome counts a loopback page as secure, so OpenPencil's service worker answers
+// the embedded preview, with the editor's page, which can't be framed.
+async function bridgeAddress() {
+  assert(process.platform === "linux", "Set E2E_HOST to an address of this machine, not a loopback one.");
+  const { stdout } = await exec("docker", ["network", "inspect", "bridge", "-f", "{{range .IPAM.Config}}{{println .Gateway}}{{end}}"]);
+  const address = stdout.split("\n").find(line => /^[\d.]+$/.test(line));
+  assert(address, "Docker's bridge has no address. Set E2E_HOST to an address of this machine, not a loopback one.");
+  return address;
+}
+
 // Writes the addresses, certificates and secrets, then starts every container.
 export async function start() {
   assert(!existsSync(workDir), `${workDir} exists. Run down first.`);
+  const host = process.env.E2E_HOST ?? await bridgeAddress();
   const image = process.env.CHORUS_IMAGE ?? "chorus-openpencil-e2e:local";
   if (!process.env.CHORUS_IMAGE) {
     console.log("Building the Chorus image (several minutes). Set CHORUS_IMAGE to reuse one.");
@@ -90,7 +101,6 @@ export async function start() {
   }
   mkdirSync(join(process.env.HOME, ".cache"), { recursive: true });
   mkdirSync(workDir, { mode: 0o700 });
-  const host = process.env.E2E_HOST ?? "127.0.0.1";
   const port = Number(process.env.E2E_PORT ?? 18840);
   const rootPassword = randomBytes(18).toString("hex");
   const env = {

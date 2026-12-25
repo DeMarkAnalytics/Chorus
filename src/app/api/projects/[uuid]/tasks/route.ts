@@ -5,6 +5,7 @@
 import { NextRequest } from "next/server";
 import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
+import { isValidTaskStoryPoints, TASK_STORY_POINTS_ERROR } from "@/lib/task-story-points";
 import { getAuthContext, isUser, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
 import { requireProjectAccess } from "@/services/project-access.service";
 import { listTasks, createTask } from "@/services/task.service";
@@ -76,7 +77,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       title: string;
       description?: string;
       priority?: string;
-      storyPoints?: number;
+      storyPoints?: unknown;
       ideaUuid?: string | null;
       isDeploy?: boolean;
     }>(request);
@@ -97,9 +98,9 @@ export const POST = withErrorHandler<{ uuid: string }>(
 
     // Validate storyPoints (unit: agent hours)
     const storyPoints = body.storyPoints;
-    if (storyPoints !== undefined && (storyPoints < 0 || storyPoints > 1000)) {
+    if (storyPoints !== undefined && !isValidTaskStoryPoints(storyPoints)) {
       return errors.validationError({
-        storyPoints: "Story points must be between 0 and 1000 agent hours",
+        storyPoints: TASK_STORY_POINTS_ERROR,
       });
     }
 

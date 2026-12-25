@@ -13,7 +13,7 @@ import { recordNotice } from "./notice-thread";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ReplayRateLimited, type ExternalChannelProvider, type SendRequest, type SentMessage } from "./provider";
 import { approvalRequestMessage, pendingSummaryMessage } from "./relay-message";
-import { ageLabel, configuredSlackCompany } from "./routing";
+import { ageLabel, configuredCompany } from "./routing";
 import { waitingRequests, wantsDigest } from "./user-notices-enqueue";
 
 const log = logger.child({ module: "external-user-notices" });
@@ -124,7 +124,7 @@ async function deliverNotice(
 }
 
 export async function drainUserNotices(provider: ExternalChannelProvider, current: () => boolean) {
-  const companyUuid = await configuredSlackCompany();
+  const companyUuid = await configuredCompany(provider.id);
   if (!companyUuid) return;
   for (let count = 0; count < BATCH && current(); count++) {
     const nextAttemptAt = new Date(Date.now() + LEASE_MS);

@@ -46,7 +46,7 @@ function parseFile(bytes, signal) {
       resolve(layers);
       worker.terminate();
     });
-    worker.once("error", () => reject(new TabError("Cannot parse the saved file. Check @open-pencil/core@0.18.0.")));
+    worker.once("error", () => reject(new TabError("Cannot parse the saved file. Check @open-pencil/core@0.19.0.")));
     worker.once("exit", () => {
       signal.removeEventListener("abort", cancel);
       reject(new TabError("Saved file parser stopped."));

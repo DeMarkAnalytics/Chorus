@@ -10,8 +10,9 @@ import { InboundQueue } from "./inbound";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type SentMessage } from "./provider";
 import { relayMessage, slackText } from "./relay-message";
-import { DEPLOY_REMINDER, configuredSlackCompany, findTarget } from "./routing";
-import { slackSettings } from "./slack-settings";
+import { commonSettings } from "./registry";
+import { DEPLOY_REMINDER, configuredCompany } from "./routing";
+import { findTarget } from "./targets";
 
 const log = logger.child({ module: "external-admin-relay" });
 const LEASE_MS = 120_000;
@@ -22,7 +23,7 @@ type RelayLease = { uuid: string; nextAttemptAt: Date };
 
 async function authorizedComment(job: ExternalAdminRelay) {
   const { companyUuid, commentUuid, userUuid, externalUser, provider, agentUuid, entityType, entityUuid } = job;
-  if (job.legacyAlias && externalUser !== slackSettings().adminUserId) return;
+  if (job.legacyAlias && externalUser !== commonSettings(provider).adminUser) return;
   const [identity, admin, comment] = await Promise.all([
     prisma.externalUserIdentity.findUnique({
       where: { provider_companyUuid_userUuid: { provider, companyUuid, userUuid }, externalUser },
@@ -177,7 +178,7 @@ async function deliverAdminRelay(
 }
 
 export async function drainAdminRelays(provider: ExternalChannelProvider, current: () => boolean) {
-  const companyUuid = await configuredSlackCompany();
+  const companyUuid = await configuredCompany(provider.id);
   if (!companyUuid) return;
   const now = new Date(Date.now());
   // An earlier send can still establish the thread, even while leased or backing off.

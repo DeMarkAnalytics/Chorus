@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
+import { isValidTaskStoryPoints, TASK_STORY_POINTS_ERROR } from "@/lib/task-story-points";
 import { getAuthContext, isUser, isAssignee, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
 import {
   getTask,
@@ -62,8 +63,8 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     const body = await parseBody<{
-      title?: string;
-      description?: string;
+      title?: unknown;
+      description?: unknown;
       status?: string;
       priority?: string;
       storyPoints?: unknown;
@@ -85,6 +86,9 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
 
     // Title validation
     if (body.title !== undefined) {
+      if (typeof body.title !== "string") {
+        return errors.validationError({ title: "Title must be a string" });
+      }
       if (body.title.trim() === "") {
         return errors.validationError({ title: "Title cannot be empty" });
       }
@@ -93,6 +97,9 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
 
     // Description update
     if (body.description !== undefined) {
+      if (typeof body.description !== "string") {
+        return errors.validationError({ description: "Description must be a string" });
+      }
       updateData.description = body.description.trim() || null;
     }
 
@@ -110,12 +117,9 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     // Story Points validation (unit: agent hours)
     const storyPoints = body.storyPoints;
     if (storyPoints !== undefined) {
-      if (
-        storyPoints !== null &&
-        (typeof storyPoints !== "number" || !Number.isFinite(storyPoints) || storyPoints < 0 || storyPoints > 1000)
-      ) {
+      if (!isValidTaskStoryPoints(storyPoints)) {
         return errors.validationError({
-          storyPoints: "Story points must be a number between 0 and 1000 agent hours",
+          storyPoints: TASK_STORY_POINTS_ERROR,
         });
       }
       updateData.storyPoints = storyPoints;
