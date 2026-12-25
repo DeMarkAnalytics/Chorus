@@ -95,9 +95,16 @@ interface NotificationDetail {
 
 const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g;
 
-// Twins of oneLine / quoteLines in cli/prompt-text.mjs, which this package cannot import.
+// Twins of oneLine, quoteLines and approvalNote in cli/prompt-text.mjs, which this package cannot import.
 const oneLine = (value: string): string => `${value}`.replace(LINE_BREAKS, " ");
 const quoteLines = (value: string): string => `> ${`${value}`.replace(LINE_BREAKS, "\n> ")}`;
+
+function approvalNote(message: string, title: string): string | null {
+  const text = typeof message === "string" ? message : "";
+  const subject = `Proposal "${title}"`;
+  const at = text.indexOf("Note: ", text.startsWith(subject) ? subject.length : 0);
+  return at < 0 ? null : text.slice(at + "Note: ".length);
+}
 
 /** The title and names on one line each, so no handler can let them add lines to a prompt. */
 function withOneLineNames(n: NotificationDetail): NotificationDetail {
@@ -253,7 +260,7 @@ export class ChorusEventRouter {
           this.handleProposalRejected(notification, attribution);
           break;
         case "proposal_approved":
-          this.handleProposalApproved(notification, attribution);
+          this.handleProposalApproved(notification, attribution, approvalNote(found.message, found.entityTitle));
           break;
         case "idea_claimed":
           this.handleIdeaClaimed(notification, attribution);
@@ -415,10 +422,10 @@ export class ChorusEventRouter {
     );
   }
 
-  private handleProposalApproved(n: NotificationDetail, attr: WakeAttribution): void {
+  private handleProposalApproved(n: NotificationDetail, attr: WakeAttribution, note: string | null): void {
     const mentionGuidance = this.buildMentionGuidance(n, "proposal");
 
-    const reviewInfo = n.message.includes("Note: ") ? ` Review note:\n${quoteLines(n.message.split("Note: ").pop() ?? "")}\n\n` : " ";
+    const reviewInfo = note === null ? " " : ` Review note:\n${quoteLines(note)}\n\n`;
     this.wakeWithHandoff(
       `[Chorus] Proposal '${n.entityTitle}' was APPROVED (proposalUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid})!${reviewInfo}Documents and tasks have been created. ` +
       `Use chorus_get_available_tasks with projectUuid: "${n.projectUuid}" to see the new tasks ready for work.\n` +

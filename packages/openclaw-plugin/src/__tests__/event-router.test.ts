@@ -250,6 +250,7 @@ describe("ChorusEventRouter.dispatch", () => {
   it.each([
     ["proposal_rejected", "Reason: split it:\n\n- one", " Review note:\n> Reason: split it:\n> - one\n\nUse chorus_get_proposal"],
     ["proposal_approved", "Approved. Note: ship it\n- one", " Review note:\n> ship it\n> - one\n\nDocuments and tasks"],
+    ["proposal_approved", "Approved. Note: a\nNote: b", " Review note:\n> a\n> Note: b\n\nDocuments and tasks"],
     ["proposal_approved", "Approved", "! Documents and tasks"],
   ])("%s shows the review note %j as a quote", async (action, message, expected) => {
     expect(await promptFor({ action, entityType: "proposal", message })).toContain(expected);

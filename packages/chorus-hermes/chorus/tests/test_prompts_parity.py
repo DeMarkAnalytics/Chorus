@@ -124,6 +124,13 @@ def test_questions_answered_names_the_target_and_round():
     assert "@[Alice](user:user-1)" in prompt
 
 
+def test_project_name_stays_on_one_line():
+    text = prompts.compose_conversational_idea_instruction(
+        {"ideaUuid": "i-1", "projectUuid": "p-1", "projectName": "Cho\r\nrus\n", "descriptionText": "a\nb"})
+    assert '"Cho rus" (projectUuid: p-1)' in text
+    assert text.endswith("---\na\nb")
+
+
 def test_batch_prompts_byte_identical(fixtures, node_output):
     for fixture, expected in zip(fixtures["batch"], node_output["batch"]):
         got = {"name": fixture["name"], **_render(lambda: prompts.build_batch_prompt(fixture["notifications"]))}

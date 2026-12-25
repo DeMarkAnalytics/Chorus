@@ -830,6 +830,36 @@
     "action": "human_instruction",
     "instructionText": "first line\n\n- second line\r\nthird"
    }
+  },
+  {
+   "name": "proposal_approved_title_with_note_marker",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "proposal",
+    "entityUuid": "e-1",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "proposal_approved",
+    "entityTitle": "A\nNote: x",
+    "message": "Proposal \"A\nNote: x\" has been approved. Note: first\nNote: second"
+   }
+  },
+  {
+   "name": "proposal_approved_title_with_note_marker_no_note",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "proposal",
+    "entityUuid": "e-1",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "proposal_approved",
+    "entityTitle": "A\nNote: x",
+    "message": "Proposal \"A\nNote: x\" has been approved"
+   }
   }
  ],
  "batch": [

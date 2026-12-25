@@ -191,7 +191,7 @@ class ChorusAdapterCore:
             self._set_fatal_error("chorus_no_owner", "Chorus agent has no owner", retryable=False)
             return False
         self.owner_uuid = owner["uuid"]
-        self.owner_name = owner.get("name") if isinstance(owner.get("name"), str) else None
+        self.owner_name = one_line(owner["name"]) if isinstance(owner.get("name"), str) else None
         self.agent_uuid = agent.get("uuid") if isinstance(agent.get("uuid"), str) else None
         self._seed_allowlist()
         _ADAPTERS.add(self)

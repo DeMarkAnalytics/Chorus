@@ -298,15 +298,15 @@ The daemon wake prompt for a `proposal_approved` notification SHALL surface the 
 #### Scenario: Approve wake surfaces the note
 
 - **WHEN** a reviewer approves a proposal with a review note and the assigned daemon agent is woken for `proposal_approved`
-- **THEN** the wake prompt includes the reviewer's note text inline, so the daemon can act on the reviewer's opinion without separately fetching the proposal.
+- **THEN** the wake prompt includes the reviewer's whole note, quoted line by line, so the daemon can act on the reviewer's opinion without separately fetching the proposal.
 
 #### Scenario: Approve wake without a note is unchanged
 
 - **WHEN** a reviewer approves a proposal without a review note
 - **THEN** the wake prompt renders without a note (no empty/placeholder note text) and still directs the daemon to find the now-unblocked tasks.
 
-#### Scenario: Reject wake note delivery is unchanged
+#### Scenario: Reject wake surfaces the reason
 
 - **WHEN** a reviewer rejects a proposal with a reason
-- **THEN** the `proposal_rejected` wake prompt continues to embed that reason inline exactly as before this change.
+- **THEN** the `proposal_rejected` wake prompt includes that reason, quoted line by line.
 

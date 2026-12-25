@@ -14,7 +14,7 @@
 // also names the CHORUS_DAEMON_HEADLESS=1 env signal the spawner sets.
 
 import { buildOperationPrompt } from "./operation.mjs";
-import { oneLine, quoteLines } from "./prompt-text.mjs";
+import { approvalNote, oneLine, quoteLines } from "./prompt-text.mjs";
 import { parseScopedAnchor } from "./session-anchor.mjs";
 
 /**
@@ -443,15 +443,9 @@ function buildPromptBody(n) {
         `chorus_pm_validate_proposal and chorus_pm_submit_proposal to resubmit.\n${mentionGuidance(n, "proposal")}`
       );
     case "proposal_approved": {
-      // Surface the approver's note inline, symmetric with proposal_rejected — so the
-      // daemon knows the reviewer's opinion without a follow-up chorus_get_proposal
-      // fetch. The server bakes the note into n.message as "... approved. Note: <note>"
-      // (buildMessage in notification-listener.ts); an approve WITHOUT a note has no
-      // "Note: " marker, so the prompt has no review note. This
-      // mirrors the OpenClaw plugin's proposal_approved handler (event-router.ts).
-      const reviewInfo = n.message?.includes("Note: ")
-        ? ` Review note:\n${quoteLines(n.message.split("Note: ").pop())}\n\n`
-        : " ";
+      // The server puts the approver's note in the message (buildMessage in notification-listener.ts).
+      const note = approvalNote(n.message, n.entityTitle);
+      const reviewInfo = note === null ? " " : ` Review note:\n${quoteLines(note)}\n\n`;
       return (
         `[Chorus] Proposal '${title}' was APPROVED (proposalUuid: ${n.entityUuid}, ` +
         `projectUuid: ${n.projectUuid}).${reviewInfo}Its documents and tasks have been created. Use ` +

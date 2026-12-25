@@ -13,7 +13,8 @@
 // lists `packages` — so a guard here runs in the main CI and can read BOTH sources.
 //
 // It checks action coverage, and that text from people adds no lines. It never checks prompt-text
-// equality: q4=c deliberately lets the two hosts word their prompts differently (the plugin keeps its own voice; no headless preamble).
+// equality: q4=c deliberately lets the two hosts word their prompts differently (the plugin keeps
+// its own voice; no headless preamble).
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -121,6 +122,13 @@ describe("OpenClaw plugin prompts: text from people and agents adds no lines", (
       expect(unquoted(text)).toEqual(unquoted(await prompt(action, block.replace(/\n+/g, " "))));
       expect(lines(text).filter((line) => line.startsWith("[Chorus] Approval answer"))).toEqual([]);
     }
+  });
+
+  it("shows the approver's whole note, and never the title as a note", async () => {
+    const title = "A\nNote: x";
+    const approved = (rest) => prompt("proposal_approved", title, { message: `Proposal "${title}" has been approved${rest}` });
+    expect(await approved(". Note: first\nNote: second")).toContain("Review note:\n> first\n> Note: second\n");
+    expect(await approved("")).not.toContain("Review note:");
   });
 
   it("marks a real answer from the server's field and quotes its message", async () => {

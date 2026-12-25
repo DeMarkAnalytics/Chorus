@@ -620,6 +620,16 @@ describe("text from people and agents adds no lines, in every event", () => {
     expect(prompt).toContain(` Review note:\n${quotedBefore}split it:\n> - one\n> - two\n\n`);
   });
 
+  it.each([
+    ["P", "has been approved. Note: first\nNote: second", "Review note:\n> first\n> Note: second\n"],
+    ["A\nNote: x", "has been approved. Note: real", "Review note:\n> real\n"],
+    ["A Note: x", "has been approved", null],
+  ])("shows the approver's whole note, and never the title %j as a note", (entityTitle, rest, expected) => {
+    const prompt = buildPrompt(mk({ action: "proposal_approved", entityTitle, message: `Proposal "${entityTitle}" ${rest}` }));
+    if (expected) expect(prompt).toContain(expected);
+    else expect(prompt).not.toContain("Review note:");
+  });
+
   it("keeps the line breaks of a human instruction, alone and in a batch", () => {
     const instructionText = "First\n\n- one\r\n- two\u2028three";
     const n = mk({ action: "human_instruction", instructionText });

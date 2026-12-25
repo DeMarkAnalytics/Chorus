@@ -103,6 +103,14 @@ def _quote_lines(text: str) -> str:
     return "> " + _LINE_BREAKS.sub("\n> ", text)
 
 
+def _approval_note(message: Any, title: str) -> Optional[str]:
+    """``approvalNote``: the approver's note, skipping the title, which can contain "Note: " itself."""
+    text = message if isinstance(message, str) else ""
+    subject = f'Proposal "{title}"'
+    at = text.find("Note: ", len(subject) if text.startswith(subject) else 0)
+    return None if at < 0 else text[at + len("Note: "):]
+
+
 def _is_approval_answer(n: Mapping[str, Any]) -> bool:
     """``isApprovalAnswer``: the server marks the wake; the message text is never inspected."""
     request_uuid = _g(n, "approvalRequestUuid")
@@ -431,10 +439,8 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
             f"chorus_pm_validate_proposal and chorus_pm_submit_proposal to resubmit.\n{_mention_guidance(n, 'proposal')}"
         )
     if action == "proposal_approved":
-        message = _g(n, "message")
-        review_info = " "
-        if isinstance(message, str) and "Note: " in message:
-            review_info = f' Review note:\n{_quote_lines(message.split("Note: ")[-1])}\n\n'
+        note = _approval_note(_g(n, "message"), _f(n, "entityTitle"))
+        review_info = " " if note is None else f" Review note:\n{_quote_lines(note)}\n\n"
         return (
             f"[Chorus] Proposal '{title}' was APPROVED (proposalUuid: {uuid}, "
             f"projectUuid: {project}).{review_info}Its documents and tasks have been created. Use "
