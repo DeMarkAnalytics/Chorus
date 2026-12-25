@@ -395,6 +395,17 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       }
     });
 
+    it("still sends a mention, a request and feedback when not even their links fit", async () => {
+      capabilities.maxTextLength = 60;
+      await mention("Hi");
+      await raise();
+      await drainRelays();
+      await drainNotices();
+      await receive("Yes", (await notices())[0].ts!);
+      expect(texts()).toEqual(Array(3).fill("Open Chorus to read a message that is too long to show here"));
+      expect([...await relays(), ...await notices()].every(job => job.nextAttemptAt === null)).toBe(true);
+    });
+
     it("refuses an agent's own message before sending, and states the limit", async () => {
       await expect(postExternal(provider, auth(), { channel }, "x".repeat(1_990), audit()))
         .rejects.toThrow("The text is too long. Plain Chat accepts at most 1989 characters here.");

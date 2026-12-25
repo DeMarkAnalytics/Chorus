@@ -8,7 +8,7 @@ import { findNotice, recordQuestion } from "./admin-thread";
 import { recordNotice } from "./notice-thread";
 import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
 import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
-import { noticeReplyFeedback } from "./relay-message";
+import { noticeReplyFeedback, withinLimit } from "./relay-message";
 import { providerCompanyUuid, providerModule } from "./registry";
 import { defaultDmTarget, findTarget, type Target } from "./targets";
 
@@ -323,7 +323,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
     const windowMs = typeof quietWindow === "function" ? quietWindow() : quietWindow;
     const thread = message.thread ? await threadRoutes(db, event, windowMs, provider) : null;
     const pointer = thread?.inNotice && noticeReplyFeedback(provider.text);
-    const failure = { thread: threaded ? message.thread : undefined, text: [provider.text.errorMark + " Couldn't send that to Chorus.", pointer].filter(Boolean).join(" ") };
+    const failure = { thread: threaded ? message.thread : undefined, text: withinLimit(provider, [provider.text.errorMark + " Couldn't send that to Chorus.", pointer].filter(Boolean).join(" ")) };
     const direct = !thread?.matched && inDm ? await defaultRoute(db, event) : null;
     if (!thread?.groups.length && !direct) {
       return { countAsActivity: false, feedback: thread?.matched || inDm ? failure : undefined };
@@ -364,7 +364,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
         ? { channel: message.channel, thread: message.ts } : undefined,
       commentUuids: deliveries.map(delivery => delivery.uuid),
       publish: async () => { await Promise.all(deliveries.map(delivery => delivery.publish())); },
-      feedback: feedback ? { thread: threaded ? message.thread ?? message.ts : undefined, text: feedback } : undefined,
+      feedback: feedback ? { thread: threaded ? message.thread ?? message.ts : undefined, text: withinLimit(provider, feedback) } : undefined,
     };
   };
 }
