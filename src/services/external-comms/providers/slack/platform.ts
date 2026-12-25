@@ -32,37 +32,50 @@ function userMention(id: string): string {
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// A fence at the start of a line, closed by a fence that is at least as long or by the end of the text,
-// or a span between two equally long runs of backticks.
-const CODE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:\1[`~]*|(?![\s\S]))|(?<!`)(`{3,})(?!`)[\s\S]*?(?<!`)\2(?!`)|(?<!`)(`{1,2})(?!`)[^\n]*?(?<!`)\3(?!`)/gm;
-
-// The text in brackets can hold one more pair of brackets. No pattern here may take quadratic time: a comment has no length limit.
+// Comments have no length limit, so none of these patterns may take quadratic time.
+/** The opening fence of a code block, also in a quote or a list item. */
+const FENCE = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}(?!`)(?!.*`)|~{3,}(?!~)(?!.*~))/;
+/** Text between two equally long runs of backticks: on one line, or in one paragraph for three or more. */
+const INLINE_CODE = /(?<!`)(`{1,2})(?!`)[^\n]*?(?<!`)\1(?!`)|(?<!`)(`{3,8})(?!`)(?:(?!\n[ \t\r]*\n)[\s\S])*?(?<!`)\2(?!`)/g;
+// The text in brackets can hold one more pair of brackets, and an address one pair of parentheses.
 const BRACKETS = String.raw`\[((?:[^[\]\r\n]|\[[^[\]\r\n]*\])*)\]`;
-const CHORUS_MENTION = new RegExp(String.raw`@${BRACKETS}\((?:agent|user):[^)]{1,200}\)`, "g");
-const USER_MENTION = new RegExp(String.raw`@${BRACKETS}\(external:([^)\r\n]{0,200})\)`, "g");
-const LINK = new RegExp(String.raw`${BRACKETS}\((https?:\/\/(?:[^\s()|]|\([^\s()|]*\))+)\)`, "g");
+const CHORUS_MENTION = new RegExp(String.raw`@${BRACKETS}\((?:agent|user):[^()\r\n]+\)`, "g");
+const USER_MENTION = new RegExp(String.raw`@${BRACKETS}\(external:([^()\r\n]*)\)`, "g");
+const LINK = new RegExp(String.raw`${BRACKETS}\((https?:\/\/(?:[^\s()|\uE000]|\([^\s()|\uE000]*\))+)\)`, "g");
 
-function proseToSlack(text: string, mentions: boolean): string {
+function proseToSlack(markdown: string, mentions: boolean): string {
+  // Inline code is taken out first and put back unchanged, so bold and links can go around it.
+  const codes: string[] = [];
+  const text = escape(markdown.replace(/\uE000/g, "").replace(INLINE_CODE, code => `\uE000${codes.push(code) - 1}\uE000`));
   return (mentions ? text.replace(USER_MENTION, (_, _name, id: string) => userMention(id)) : text)
     // Bold inside a heading would nest, because Slack shows both as single asterisks.
-    .replace(/^#{1,6}[ \t]+(\S.*)$/gm, (_, heading: string) => {
-      const title = heading.replace(/\*\*/g, "").trimEnd();
-      return "*" + title + "*" + (heading.endsWith(" ") ? " " : "");
-    })
+    .replace(/^#{1,6}[ \t]+(\S.*)$/gm, (_, heading: string) => "*" + heading.replace(/\*\*/g, "").trimEnd() + "*")
     .replace(/\*\*(?=\S)((?:[^*\n]|\*(?!\*))+?)(?<=\S)\*\*/g, "*$1*")
-    .replace(LINK, (match, label: string, url: string) => label ? "<" + url + "|" + label + ">" : match);
+    .replace(LINK, (match, label: string, url: string) => label ? "<" + url + "|" + label + ">" : match)
+    .replace(/\uE000(\d+)\uE000/g, (_, index: string) => escape(codes[Number(index)]));
 }
 
 /** Convert Markdown to Slack mrkdwn: Chorus mentions become names, and code keeps its own Markdown. */
 export function slackText(content: string, { mentions = false } = {}): string {
-  const text = escape(content.replace(CHORUS_MENTION, "@$1"));
   let converted = "";
-  let end = 0;
-  for (const code of text.matchAll(CODE)) {
-    converted += proseToSlack(text.slice(end, code.index), mentions) + code[0];
-    end = code.index + code[0].length;
+  let prose = "";
+  let block = "";
+  let fence: string | undefined;
+  for (const line of content.replace(CHORUS_MENTION, "@$1").split(/(?<=\n)/)) {
+    if (fence) {
+      block += line;
+      if (!line.trimEnd().endsWith(fence)) continue;
+      converted += escape(block);
+      block = "";
+      fence = undefined;
+    } else if ((fence = FENCE.exec(line)?.[1])) {
+      converted += proseToSlack(prose, mentions);
+      prose = "";
+      block = line;
+    } else prose += line;
   }
-  return converted + proseToSlack(text.slice(end), mentions);
+  // A block that is never closed runs to the end of the text.
+  return converted + proseToSlack(prose, mentions) + escape(block);
 }
 
 const AGENT_EMOJI = [

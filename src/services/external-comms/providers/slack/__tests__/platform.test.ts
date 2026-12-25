@@ -59,6 +59,9 @@ describe("a mention of a Slack user", () => {
     ["a fence", "```\n@[Bill](external:U012)\n```"],
     ["a longer fence around a fence", "````\n```\n@[Bill](external:U012)\n```\n@[Bill](external:U012)\n````"],
     ["a tilde fence", "~~~md\n@[Bill](external:U012)\n~~~"],
+    ["a fence with its own marks inside a line", "```js\nconst s = \"```\";\n@[Bill](external:U012)\n```"],
+    ["a fence in a list", "- ~~~\n  @[Bill](external:U012)\n  ~~~"],
+    ["a fence in a quote", "> ```\n> @[Bill](external:U012)\n> ```"],
     ["a fence that is never closed", "```\n@[Bill](external:<externalUserId>)\n\nmore"],
   ])("stays text in %s, and pings before it", (_, code) => {
     const shown = code.replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -69,6 +72,21 @@ describe("a mention of a Slack user", () => {
     expect(body("```\na\n```\n`b` @[Bill](external:U012)", { mentions: true })).toBe("```\na\n```\n`b` <@U012>");
     expect(body("```a``` @[Bill](external:U012)", { mentions: true })).toBe("```a``` <@U012>");
     expect(body("it` @[Bill](external:U012)", { mentions: true })).toBe("it` <@U012>");
+  });
+
+  it.each([
+    ["a stray fence mark before a block", "The ``` was missing.\n\n```diff\n+x\n```\n\n"],
+    ["a block that contains fence marks", "```sh\ngrep -n '```' README.md\n```\n\n"],
+    ["a block in a list", "- ~~~\n  x\n  ~~~\n"],
+    ["a block closed at the end of a line", "```a\nb```\n"],
+    ["a block with Windows line ends", "```\r\nx\r\n```\r\n"],
+  ])("pings after %s", (_, before) => {
+    expect(body(`${before}**Ready** @[Bill](external:U012)`, { mentions: true })).toBe(`${before}*Ready* <@U012>`);
+  });
+
+  it("shows the name of an agent that is pinned to a long folder", () => {
+    const pin = `11111111-1111-4111-8111-111111111111?cwd=${encodeURIComponent("/home/dev/work".repeat(50))}&host=devbox`;
+    expect(body(`@[Bob](agent:${pin}) hi`)).toBe("@Bob hi");
   });
 
   it("works for a name with brackets", () => {
@@ -88,16 +106,29 @@ describe("Markdown for Slack", () => {
     ["[Foo](https://a.test/Foo_(bar)) (see)", "<https://a.test/Foo_(bar)|Foo> (see)"],
     ["([Foo](https://a.test/x))", "(<https://a.test/x|Foo>)"],
     ["[see [1]](https://a.test/x)", "<https://a.test/x|see [1]>"],
+    ["**`a`** and **b `c**` d**", "*`a`* and *b `c**` d*"],
+    ["## The `a` step", "*The `a` step*"],
+    ["[`a`](https://a.test/x)", "<https://a.test/x|`a`>"],
+    ["@[`a`](agent:x) `b` \uE0000\uE000", "@`a` `b` 0"],
     ["**a*b** and **c**", "*a*b* and *c*"],
     ["[](https://a.test/x)", "[](https://a.test/x)"],
   ])("converts %s", (markdown, markup) => {
     expect(body(markdown)).toBe(markup);
   });
 
+  const expectQuick = (text: string) => {
+    const started = performance.now();
+    body(text);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  };
+
   // A comment has no length limit, so no pattern may take quadratic time.
   it.each(["@[", "[", "@[a](user:", "@[a](external:", "[a](https://a.test/(", "**a ", "`` ` ", "~~~~ ", "[[a]"])("converts a long run of %j quickly", unit => {
-    const started = performance.now();
-    body(unit.repeat(200_000 / unit.length));
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expectQuick(unit.repeat(200_000 / unit.length));
+  });
+
+  it("converts runs of backticks that never match quickly", () => {
+    expectQuick(Array.from({ length: 630 }, (_, index) => "`".repeat(index + 1) + "a").join(""));
+    expectQuick("`".repeat(100_000) + "a`" + "a".repeat(100_000));
   });
 });

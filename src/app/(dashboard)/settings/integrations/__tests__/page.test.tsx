@@ -466,6 +466,19 @@ describe("integrations settings page", () => {
     expect(screen.getByLabelText("Errors before rebuild")).toHaveValue("7");
   });
 
+  it("keeps edits, and loads nothing again, when the server page is refreshed", async () => {
+    const user = setup();
+    const page = () => <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><IntegrationsSettings providers={[{ id: "slack", displayName: "Slack" }]} /></NextIntlClientProvider>;
+    const { rerender } = render(page());
+    await user.type(await screen.findByLabelText("Admin Slack user"), "U0EDIT");
+    const loads = () => authFetch.mock.calls.filter(([url]) => url === URL).length;
+    const before = loads();
+    rerender(page());
+    await act(async () => {});
+    expect(screen.getByLabelText("Admin Slack user")).toHaveValue("U0EDIT");
+    expect(loads()).toBe(before);
+  });
+
   it("renders in Chinese, including API errors", async () => {
     const user = setup(slackView({ env: { SLACK_APP_TOKEN: "xapp-1" } }));
     put = () => fail(422, "VALIDATION_ERROR", "invalidConfig", { adminUserId: "slack.required" });

@@ -78,7 +78,7 @@ to several enabled providers gets messages from the first one only. An answer to
 - Core does all reconnecting, with the delays from the settings. Switch off the reconnecting of the service's SDK.
 - `disconnect()` can be called when nothing is connected.
 - `configure(values)` brings new credentials. Sends and reads use them at once, the live connection from the next `connect()`.
-- `health().lastInboundAt` is the time of the last event from the service. Health notices and `chorus_external_health` use it.
+- `health().lastInboundAt` is the time of the last event from the service. `chorus_external_health` reports its age.
 
 ### Direct messages
 
