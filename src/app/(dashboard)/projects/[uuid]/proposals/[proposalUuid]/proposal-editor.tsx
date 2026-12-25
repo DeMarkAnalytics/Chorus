@@ -226,6 +226,8 @@ export function ProposalEditor({
   // Refs for delete animation: track latest fetched data so timeout never applies stale data
   const pendingDocsRef = useRef<DocumentDraft[] | null>(null);
   const pendingTasksRef = useRef<TaskDraft[] | null>(null);
+  // Each of these has a timer of its own, so a draft that goes later still fades out for its full time.
+  const fadingIdsRef = useRef<Set<string>>(new Set());
 
   // View toggle state
   const [taskView, setTaskView] = useState<"cards" | "dag">("cards");
@@ -262,12 +264,16 @@ export function ProposalEditor({
     // The drafts that stay show their stored values at once. Those that are gone keep their places until they have faded out.
     setDocs(withGone(shownDocs, storedDocs));
     setTasks(withGone(shownTasks, storedTasks));
-    if (gone.length === 0) return;
+    const ending = new Set(gone.filter((uuid) => !fadingIdsRef.current.has(uuid)));
+    if (ending.size === 0) return;
+    ending.forEach((uuid) => fadingIdsRef.current.add(uuid));
     setDeletingIds(new Set(gone));
     setTimeout(() => {
-      setDocs(pendingDocsRef.current);
-      setTasks(pendingTasksRef.current);
-      setDeletingIds(new Set());
+      ending.forEach((uuid) => fadingIdsRef.current.delete(uuid));
+      const isLeft = (draft: { uuid: string }) => !ending.has(draft.uuid);
+      setDocs((shown) => withGone((shown ?? []).filter(isLeft), pendingDocsRef.current ?? []));
+      setTasks((shown) => withGone((shown ?? []).filter(isLeft), pendingTasksRef.current ?? []));
+      setDeletingIds((ids) => new Set([...ids].filter((uuid) => !ending.has(uuid))));
     }, 500);
   }, []);
 

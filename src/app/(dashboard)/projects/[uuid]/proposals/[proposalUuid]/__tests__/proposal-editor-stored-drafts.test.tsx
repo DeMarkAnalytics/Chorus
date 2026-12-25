@@ -452,23 +452,39 @@ describe("the realtime refresh", () => {
     expect(within(card("First")).getByText("changed elsewhere")).toBeTruthy();
   });
 
+  it("gives each draft its full fade-out when a second one goes while the first is fading", async () => {
+    const endFades = holdFades();
+    open();
+    server.tasks = [first, third];
+    await act(() => realtime.notify!({ action: "updated" }));
+    server.tasks = [first];
+    await act(() => realtime.notify!({ action: "updated" }));
+    expect(card("Second").className).toContain("opacity-0");
+    expect(card("Third").className).toContain("opacity-0");
+
+    endFades(1);
+    expect(screen.queryByText("Second")).toBeNull();
+    expect(card("Third").className).toContain("opacity-0");
+    endFades(1);
+    expect(screen.queryByText("Third")).toBeNull();
+    expect(card("First").className).not.toContain("opacity-0");
+  });
+
   it("shows the newest drafts when a fade-out that began before them ends", async () => {
     const endFades = holdFades();
     open();
     server.tasks = [first, third];
     await act(() => realtime.notify!({ action: "updated" }));
     expect(card("Second").className).toContain("opacity-0");
-    // Each refresh during the fade begins a fade-out of its own, with the drafts as they were stored then.
+    // Neither refresh during the fade begins another one for the same draft.
     for (const text of ["changed once", "changed twice"]) {
       server.tasks = [{ ...first, description: text }, third];
       await act(() => realtime.notify!({ action: "updated" }));
     }
 
-    for (const fade of ["first", "second", "third"]) {
-      endFades(1);
-      expect(screen.queryByText("Second"), `after the ${fade} fade-out`).toBeNull();
-      expect(within(card("First")).queryByText("changed twice"), `after the ${fade} fade-out`).not.toBeNull();
-    }
+    endFades();
+    expect(screen.queryByText("Second")).toBeNull();
+    expect(within(card("First")).queryByText("changed twice")).not.toBeNull();
   });
 
   it("gives the agent's mark to each draft that came onto the page with a save's answer", async () => {
