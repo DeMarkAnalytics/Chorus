@@ -25,6 +25,8 @@ export interface HitDrawable extends Drawable {
   // Metres the sprite is drawn above its base point (below zero: sunk into a seat). Apart from `gz`, which also
   // decides the draw order.
   lift?: number;
+  // Metres the top of the sprite is lowered while its base stays: a body lowered onto its seat.
+  sit?: number;
   // The agent's name tag as drawn: a click on it selects the agent, as labels did in the flat scene.
   tag?: ScreenRect;
 }
@@ -45,10 +47,11 @@ function inSprite(sx: number, sy: number, d: HitDrawable, camera: Camera): boole
   if (!d.sprite) return false;
   const base = gridToScreen(d.gx, d.gy, (d.gz ?? 0) + (d.lift ?? 0), camera);
   const k = camera.pxPerM / DEFAULT_CAMERA.pxPerM;
+  const drop = d.sit ? base.sy - gridToScreen(d.gx, d.gy, (d.gz ?? 0) + (d.lift ?? 0) + d.sit, camera).sy : 0;
   return (
     sx >= base.sx + d.sprite.left * k &&
     sx <= base.sx + d.sprite.right * k &&
-    sy >= base.sy + d.sprite.top * k &&
+    sy >= base.sy + d.sprite.top * k + drop &&
     sy <= base.sy + d.sprite.bottom * k
   );
 }

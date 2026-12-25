@@ -9,6 +9,9 @@ export interface PlaceSpec {
   forward: number;
   // Metres the body is raised; below zero sinks it into a seat. The shadow and the ring stay on the floor.
   up: number;
+  // Metres a seated body is lowered onto the seat while its feet stay on the floor: the legs are drawn shorter. The
+  // seated clips sit higher than a task chair, which leaves the hands well above the desk.
+  sit?: number;
   // The furniture stands between the viewer and an agent that faces away ("ne" or "nw"): the back of a chair, or a
   // stool the agent stands beyond. It is then drawn over the agent.
   hides: boolean;
@@ -17,9 +20,9 @@ export interface PlaceSpec {
 // Keyed by the furniture's art where the designs differ, else by its kind. Tuned in the real view against the baked
 // sprites; `pnpm iso:places` draws every seat design with its agent in each direction the layout uses.
 export const PLACES = {
-  // Task chairs, teal and mesh.
-  "chair-a": { forward: -0.1, up: -0.04, hides: true },
-  "chair-b": { forward: -0.1, up: -0.04, hides: true },
+  // Task chairs, teal and mesh: lowered onto the seat, which brings the typing hands down to the keyboard.
+  "chair-a": { forward: 0, up: 0, sit: 0.28, hides: true },
+  "chair-b": { forward: 0, up: 0, sit: 0.28, hides: true },
   // Armchair: the reading pose holds the knees wider apart than the armchair is between its arms, so an agent sat
   // back in it has a leg through the near arm. It sits on the front of the cushion, with its legs clear of the arms.
   "libseat-a": { forward: 0, up: -0.04, hides: true },
@@ -63,6 +66,8 @@ export interface SettledOffset {
   dx: number;
   dy: number;
   dz: number;
+  // Metres the seated body is lowered with its feet kept on the floor.
+  sit: number;
   // The place's furniture is drawn over the agent.
   hidden: boolean;
 }
@@ -71,5 +76,5 @@ export interface SettledOffset {
 export function settledOffset(place: PlaceSpec, facing: Facing8): SettledOffset {
   const v = FACING_VECTOR[facing];
   // `+ 0` turns a -0 from a zero offset into 0, so positions compare equal to plain tile centres.
-  return { dx: place.forward * v.gx + 0, dy: place.forward * v.gy + 0, dz: place.up, hidden: place.hides && facesAway(facing) };
+  return { dx: place.forward * v.gx + 0, dy: place.forward * v.gy + 0, dz: place.up, sit: place.sit ?? 0, hidden: place.hides && facesAway(facing) };
 }

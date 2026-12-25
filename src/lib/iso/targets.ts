@@ -29,6 +29,7 @@ function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: IsoProp): 
   if (dx) t.dx = dx;
   if (dy) t.dy = dy;
   if (offset.dz) t.dz = offset.dz;
+  if (offset.sit) t.sit = offset.sit;
   const under = offset.hidden ? prop?.id : prop?.under;
   if (under) t.under = under;
   return t;

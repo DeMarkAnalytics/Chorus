@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CharacterProvider, PlaceholderProvider } from "@/lib/iso/assets";
 import { fakeCanvasFactory } from "@/lib/iso/assets/__tests__/fake-canvas";
-import { CLIP_HEAD_M } from "@/lib/iso/characters";
+import { CLIP_HEAD_M, SEATED_HIP_M } from "@/lib/iso/characters";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
@@ -197,6 +197,56 @@ describe("drawItems with places", () => {
     expect(ellipses(sunk.calls)).toEqual(ellipses(floor.calls));
   });
 
+  it("draws a desk agent lowered onto its chair in three parts: the body down, the legs shorter, the feet where they were", async () => {
+    const { assets } = await makeAssets("ok");
+    for (const home of [0, 4]) {
+      const seat = settledPose(targetAt(layout, "workstation", home));
+      expect(seat.sit).toBe(PLACES["chair-a"].sit);
+      const whole = draw(assets, [agentItem({ ...seat, sit: undefined }, "Ann", 1, "working", true)]);
+      const sat = draw(assets, [agentItem(seat, "Ann", 1, "working", true)]);
+      const [plain] = whole.calls.filter(isStrip).map((c) => c.args as number[]);
+      const [feet, legs, body] = sat.calls.filter(isStrip).map((c) => c.args as number[]);
+      expect(sat.calls.filter(isStrip)).toHaveLength(3);
+      // The same cell, anchor and mirroring as the whole frame.
+      expect(anchor(sat.calls)).toEqual(anchor(whole.calls));
+      const [, sx, sy, sw, sh, dx, dy, dw, dh] = plain;
+      const k = dh / sh;
+      // The anchor row of the bitmap; a strip built below the atlas scale has it on a fraction of a row.
+      const anchorRow = -dy / k;
+      const drop = gridToScreen(0, 0, 0, view.camera).sy - gridToScreen(0, 0, seat.sit!, view.camera).sy;
+      const hip = body[4];
+      // The hip line: 0.62 m above the anchor, on a whole bitmap row.
+      expect(Number.isInteger(hip)).toBe(true);
+      expect((anchorRow - hip) * k).toBeCloseTo(gridToScreen(0, 0, 0, view.camera).sy - gridToScreen(0, 0, SEATED_HIP_M, view.camera).sy, 0);
+      // Body: the rows above the hip line, unscaled, lower by the seat's depth.
+      expect(body.slice(1)).toEqual([sx, sy, sw, hip, dx, expect.closeTo(dy + drop, 6), dw, expect.closeTo(hip * k, 6)]);
+      // Legs: from a row above the hip line down to the anchor, squeezed so they still end on the floor.
+      expect(legs.slice(1, 5)).toEqual([sx, sy + hip - 1, sw, expect.closeTo(anchorRow - hip + 1, 6)]);
+      expect(legs[6] + legs[8]).toBeCloseTo(0, 6);
+      expect(legs[6]).toBeCloseTo(dy + (hip - 1) * k + drop, 6);
+      expect(legs[8]).toBeLessThan(legs[4] * k);
+      // Feet: the rows below the anchor (and one above), where the whole frame has them.
+      expect(feet.slice(1, 5)).toEqual([sx, expect.closeTo(sy + anchorRow - 1, 6), sw, expect.closeTo(sh - anchorRow + 1, 6)]);
+      expect(feet[6]).toBeCloseTo(dy + (anchorRow - 1) * k, 6);
+      expect(feet[6] + feet[8]).toBeCloseTo(dy + dh, 6);
+      // The name tag follows the head down; the shadow stays.
+      expect(sat.tags.get("a")!.home.y - whole.tags.get("a")!.home.y).toBeCloseTo(drop, 6);
+      expect(ellipses(sat.calls)).toEqual(ellipses(whole.calls));
+    }
+  });
+
+  it("draws a walking agent and the 2D placeholder whole, whatever seat depth the pose carries", async () => {
+    const seat = settledPose(targetAt(layout, "workstation", 0));
+    const { assets } = await makeAssets("ok");
+    const walking = draw(assets, [agentItem({ ...seat, walking: true }, "Ann", 1, "working", true)]);
+    expect(walking.calls.filter(isStrip)).toHaveLength(1);
+    const broken = (await makeAssets("broken")).assets;
+    const whole = draw(broken, [agentItem({ ...seat, sit: undefined }, "Ann", 1, "working")]);
+    const sat = draw(broken, [agentItem(seat, "Ann", 1, "working")]);
+    expect(sat.calls.filter((c) => c.name === "drawImage")).toEqual(whole.calls.filter((c) => c.name === "drawImage"));
+    expect(sat.tags.get("a")!.home).toEqual(whole.tags.get("a")!.home);
+  });
+
   it("casts the shadow of a seat drawn over its occupant before the occupant, once", async () => {
     const { assets } = await makeAssets("ok");
     const at = (calls: Call[], order: { id: string }[], id: string) => {
@@ -209,7 +259,11 @@ describe("drawItems with places", () => {
       const chair = statics.find((x) => x.id === `workstation:${home}:chair`)!;
       expect(agent.under === chair.id).toBe(covered);
       const base = gridToScreen(chair.gx, chair.gy, 0, view.camera);
-      const shadows = calls.map((c, i) => ({ c, i })).filter((x) => x.c.name === "ellipse" && x.c.args[0] === base.sx && x.c.args[1] === base.sy);
+      // The agent sits at the chair's centre, so its own smaller shadow is at the same point.
+      const here = calls.map((c, i) => ({ c, i })).filter((x) => x.c.name === "ellipse" && x.c.args[0] === base.sx && x.c.args[1] === base.sy);
+      const widest = Math.max(...here.map((x) => x.c.args[2] as number));
+      const shadows = here.filter((x) => x.c.args[2] === widest);
+      expect(here, `seat ${home}`).toHaveLength(2);
       expect(shadows, `seat ${home}`).toHaveLength(1);
       const body = calls.findIndex(isStrip);
       const seat = at(calls, order, chair.id);

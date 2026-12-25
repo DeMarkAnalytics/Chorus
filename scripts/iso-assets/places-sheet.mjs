@@ -110,7 +110,8 @@ export function sheetCells(cases) {
 
 /**
  * What one cell draws, back to front: rugs, then furniture and agents in the scene's depth order. Each layer names its
- * sprite and the px of the cell its anchor lands on; an agent's `hidden` says its own seat is drawn over it.
+ * sprite and the px of the cell its anchor lands on; an agent's `hidden` says its own seat is drawn over it, and its
+ * `sit` how many metres it is lowered onto the seat with its feet kept on the floor.
  */
 export function composeCase(scene, layout, statics, sheetCase) {
   const origin = scene.projection.gridToScreen(sheetCase.focus.gx, sheetCase.focus.gy);
@@ -128,7 +129,7 @@ export function composeCase(scene, layout, statics, sheetCase) {
   const activity = new Map(sheetCase.agents.map((a) => [a.key, a.activity]));
   const seats = new Map(sheetCase.agents.map((a) => [a.key, layout.zones[a.zone].slots[a.home].prop]));
   const agents = targets.map((t) => {
-    const pose = { key: t.key, ...scene.motion.settledPosition(t), facing: t.facing, walking: false, step: 0, clip: t.clip, under: t.under };
+    const pose = { key: t.key, ...scene.motion.settledPosition(t), facing: t.facing, walking: false, step: 0, clip: t.clip, under: t.under, sit: t.sit };
     return scene.scene.agentItem(pose, t.key, 1, activity.get(t.key), true);
   });
   const furniture = statics.filter((s) => s.kind === 'prop' && near(s, sheetCase.focus));
@@ -140,9 +141,29 @@ export function composeCase(scene, layout, statics, sheetCase) {
     const { pose } = item;
     const { view, flip } = scene.characters.facingView(pose.facing);
     const clip = pose.clip ?? scene.characters.clipFor(item.activity, false);
-    layers.push({ kind: 'agent', id: item.id, clip, view, flip, hidden: pose.under !== undefined && pose.under === seats.get(item.id), ...at(pose.gx, pose.gy, pose.gz) });
+    layers.push({ kind: 'agent', id: item.id, clip, view, flip, hidden: pose.under !== undefined && pose.under === seats.get(item.id), sit: pose.sit ?? 0, ...at(pose.gx, pose.gy, pose.gz) });
   }
   return layers;
+}
+
+/** The rows of a character frame that a body lowered `sit` metres onto its seat is cut at: hip line and drop, in px. */
+export function seatedRows(scene, sheet, sit) {
+  const perM = -scene.projection.gridToScreen(0, 0, 1).sy;
+  return { hip: Math.round(sheet.anchor.y - scene.characters.SEATED_HIP_M * perM), drop: Math.round(sit * perM) };
+}
+
+// A frame redrawn as the scene draws a seated body: everything above the hip line moved down by `drop`, the legs
+// between the hip line and the anchor squeezed into what is left, and the rows below the anchor as they are.
+async function seated(sharp, frame, sheet, { hip, drop }) {
+  const { w, h } = sheet.frameSize;
+  const ay = sheet.anchor.y;
+  const cut = (top, height) => sharp(frame).extract({ left: 0, top, width: w, height });
+  const parts = [
+    { input: await cut(0, hip).png().toBuffer(), left: 0, top: drop },
+    { input: await cut(hip, ay - hip).resize(w, ay - hip - drop, { fit: 'fill' }).png().toBuffer(), left: 0, top: hip + drop },
+    { input: await cut(ay, h - ay).png().toBuffer(), left: 0, top: ay },
+  ];
+  return sharp({ create: { width: w, height: h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(parts).png().toBuffer();
 }
 
 const label = (c, layers) => {
@@ -195,7 +216,8 @@ export async function renderSheet(scene, { root = ROOT, agents = 20 } = {}) {
       const frame = layer.flip ? sharp(data).flop() : sharp(data);
       // A mirrored frame turns about the anchor's column.
       const anchorX = layer.flip ? info.width - sheet.anchor.x : sheet.anchor.x;
-      await place(sharp(await frame.png().toBuffer()), sheet.frameSize, layer.x - anchorX, layer.y - sheet.anchor.y, cell);
+      const drawn = layer.sit ? await seated(sharp, await frame.png().toBuffer(), sheet, seatedRows(scene, sheet, layer.sit)) : await frame.png().toBuffer();
+      await place(sharp(drawn), sheet.frameSize, layer.x - anchorX, layer.y - sheet.anchor.y, cell);
     }
   }
   const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${text.join('')}</svg>`);

@@ -166,7 +166,7 @@ const DESK_W = 9;
 // middle of its tile row. Its chair's tile is the first of the two, a full tile row away. So the chair is drawn half a
 // tile along, at the middle of the desk, and this far towards it: the hands then come down on the keyboard.
 const CHAIR_ALONG = 0.5;
-const CHAIR_IN = 0.5;
+const CHAIR_IN = 0.55;
 // A desk chair as it is drawn: `towards` is +1 when its desk is the next row (+gy), -1 when it is the row before.
 const deskChair = (x: number, y: number, occupant: Facing8, towards: 1 | -1): PropSpec => ({
   ...seat("chair", x, y, occupant),

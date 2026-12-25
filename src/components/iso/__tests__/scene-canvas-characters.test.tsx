@@ -98,7 +98,9 @@ function tick(ms = 16) {
   act(() => frame(time));
 }
 
-const atlasDraws = () => calls.filter((c) => c.name === "drawImage" && (c.args[0] as { atlas?: boolean }).atlas).length;
+// One per character drawn: an agent lowered onto its chair is drawn in three parts, and only the body starts at the top
+// row of its cell.
+const atlasDraws = () => calls.filter((c) => c.name === "drawImage" && (c.args[0] as { atlas?: boolean }).atlas && c.args[2] === 0).length;
 
 async function settle() {
   // Let the loaded provider's ready promise mark the scene dirty.

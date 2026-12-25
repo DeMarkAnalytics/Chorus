@@ -8,7 +8,7 @@ import * as motion from '@/lib/iso/motion';
 import * as projection from '@/lib/iso/projection';
 import * as sceneModule from '@/lib/iso/scene';
 import * as targets from '@/lib/iso/targets';
-import { CELL, composeCase, renderSheet, sheetCases, sheetCells } from '../places-sheet.mjs';
+import { CELL, composeCase, renderSheet, seatedRows, sheetCases, sheetCells } from '../places-sheet.mjs';
 
 // The modules the script loads through Vite, here from the test runner.
 const scene = { layout: layoutModule, targets, motion, depth, scene: sceneModule, projection, assets, characters };
@@ -67,7 +67,10 @@ describe('places sheet layers', () => {
     expect(seat.y).toBeGreaterThan(centre.y);
     const stool = compose('wait-a-sw');
     expect(stool.find((l) => l.kind === 'agent').y).toBeGreaterThan(stool.find((l) => l.asset === 'wait-a' && l.x === centre.x).y + 20);
-    expect(compose('chair-a-sw').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'type', view: 'SE', flip: true });
+    expect(compose('chair-a-sw').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'type', view: 'SE', flip: true, sit: 0.28 });
+    // Lowered onto the chair as the scene draws it: the frame is cut at the hip line and the body moved down.
+    expect(seatedRows(scene, { anchor: { x: 112, y: 310 } }, 0.28)).toEqual({ hip: 213, drop: 44 });
+    expect(seat.sit).toBe(0);
     expect(compose('libseat-a-se').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'read', view: 'SE', flip: false });
     expect(compose('wait-b-ne').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'idle-wait', view: 'NE', flip: false });
   });

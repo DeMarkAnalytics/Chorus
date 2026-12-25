@@ -15,6 +15,8 @@ export interface MotionTarget {
   dx?: number;
   dy?: number;
   dz?: number;
+  // Metres the settled body is lowered onto its seat with the feet kept on the floor.
+  sit?: number;
   // The clip while settled, when the place decides it and not the agent's activity (a watcher at a whiteboard stands).
   clip?: ClipId;
   // The prop drawn over the settled agent: a seat with its back to the viewer.
@@ -31,9 +33,10 @@ export interface AgentPose {
   walking: boolean;
   // Alternates 0/1 while walking, for the step bob.
   step: 0 | 1;
-  // Settled only: the target's clip and the prop drawn over the agent.
+  // Settled only: the target's clip, the prop drawn over the agent, and how far it is lowered onto its seat.
   clip?: ClipId;
   under?: string;
+  sit?: number;
 }
 
 export const TILES_PER_SECOND = 3;
@@ -154,6 +157,7 @@ export class IsoMotion {
       const pose: AgentPose = { key: target.key, gx: state.gx, gy: state.gy, gz: state.gz, facing: target.facing, walking: false, step: 0 };
       if (target.clip) pose.clip = target.clip;
       if (target.under) pose.under = target.under;
+      if (target.sit) pose.sit = target.sit;
       poses.push(pose);
     }
     return poses;

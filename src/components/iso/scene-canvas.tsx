@@ -57,7 +57,7 @@ interface FrameCache {
 
 // Everything of a pose that moves the agent, its tag or its place in the draw order.
 const poseKey = (poses: readonly AgentPose[]) =>
-  poses.map((p) => `${p.key}:${p.gx}:${p.gy}:${p.gz}:${p.facing}:${p.walking}:${p.clip ?? ""}:${p.under ?? ""}`).join("|");
+  poses.map((p) => `${p.key}:${p.gx}:${p.gy}:${p.gz}:${p.facing}:${p.walking}:${p.clip ?? ""}:${p.under ?? ""}:${p.sit ?? 0}`).join("|");
 
 const deviceDpr = () => window.devicePixelRatio || 1;
 

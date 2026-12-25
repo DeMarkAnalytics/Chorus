@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLayout, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
 import { IsoMotion, STEP_MS, TILES_PER_SECOND, settledPosition, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
+import { PLACES } from "@/lib/iso/places";
 import { settledPose, targetAt } from "@/lib/iso/__tests__/settled";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 import { MOVES, createNavGrid, headingFromGrid, tileKey } from "@/lib/iso/path";
@@ -204,13 +205,21 @@ describe("IsoMotion with places", () => {
       expect(m.walking).toBe(false);
     }
     // The places differ from the tile centre, each in its own way.
-    expect(settledPosition(place("workstation", 4)).gz).toBeLessThan(0);
+    expect(settledPosition(place("library", 1)).gz).toBeLessThan(0);
     const seat = place("workstation", 4);
     expect(seat.under).toBe("workstation:4:chair");
-    // Back in the chair, which is drawn at the middle of its desk and not on the tile's centre.
+    // In the chair, which is drawn at the middle of its desk and not on the tile's centre, and lowered onto its seat.
     const chair = propDrawable(layout.props.find((p) => p.id === seat.under)!);
-    expect(settledPosition(seat).gx).toBe(chair.gx);
-    expect(settledPosition(seat).gy).toBeGreaterThan(chair.gy);
+    expect(settledPosition(seat)).toEqual({ gx: chair.gx, gy: chair.gy, gz: 0 });
+    expect(seat.sit).toBe(PLACES["chair-a"].sit);
+    expect(settledPose(seat).sit).toBe(seat.sit);
+    // Seated only: on the way to another chair the walker carries no seat depth.
+    const m = new IsoMotion();
+    m.update([seat], nav, 0, false);
+    expect(pose(m, 0).sit).toBe(seat.sit);
+    m.update([place("workstation", 0)], nav, 0, false);
+    expect(pose(m, 200)).toMatchObject({ walking: true });
+    expect(pose(m, 200).sit).toBeUndefined();
     expect(chair.gx).not.toBe(at(seat).gx);
     expect(settledPosition(place("arcade", 4)).gy).toBeLessThan(at(place("arcade", 4)).gy);
   });

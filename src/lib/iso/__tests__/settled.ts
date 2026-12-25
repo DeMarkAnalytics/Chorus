@@ -20,5 +20,6 @@ export function settledPose(target: MotionTarget): AgentPose {
   const pose: AgentPose = { key: target.key, ...settledPosition(target), facing: target.facing, walking: false, step: 0 };
   if (target.clip) pose.clip = target.clip;
   if (target.under) pose.under = target.under;
+  if (target.sit) pose.sit = target.sit;
   return pose;
 }

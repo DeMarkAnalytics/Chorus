@@ -176,18 +176,19 @@ describe("iso/layout geometry", () => {
     // The first seat is on a bench's back side, with its desk on the camera side of it: two tiles wide, one row on.
     const desk = propDrawable(layout.props.find((p) => p.id === "workstation:0:desk")!);
     expect(desk).toEqual({ id: "workstation:0:desk", gx: slot.tx + 1, gy: slot.ty + 1.5, w: 2, d: 1 });
-    // The chair stays on the slot's tile for paths and blocking, and is drawn half a tile along and half a metre in.
+    // The chair stays on the slot's tile for paths and blocking, and is drawn half a tile along and 0.55 m in.
     const chair = layout.props.find((p) => p.id === "workstation:0:chair")!;
     expect([chair.tx, chair.ty, chair.w, chair.d, chair.blocks]).toEqual([slot.tx, slot.ty, 1, 1, false]);
-    expect(propDrawable(chair)).toEqual({ id: chair.id, gx: desk.gx, gy: desk.gy - 0.5, w: 1, d: 1, under: desk.id });
+    expect(propDrawable(chair)).toEqual({ id: chair.id, gx: desk.gx, gy: desk.gy - 0.45, w: 1, d: 1, under: desk.id });
     // Its footprint now reaches under the desk's, where the smaller of two is drawn in front: the desk is named.
     for (const pair of [[propDrawable(chair), desk], [desk, propDrawable(chair)]]) expect(sortDrawables(pair).map((d) => d.id)).toEqual([chair.id, desk.id]);
     // Across the bench the chair is the nearer of the two, which the footprints already say.
     const front = layout.zones.workstation.slots[4];
     const frontDesk = propDrawable(layout.props.find((p) => p.id === "workstation:4:desk")!);
     const frontChair = propDrawable(layout.props.find((p) => p.id === "workstation:4:chair")!);
-    expect(frontChair).toEqual({ id: "workstation:4:chair", gx: frontDesk.gx, gy: frontDesk.gy + 0.5, w: 1, d: 1 });
-    expect([frontChair.gx, frontChair.gy]).toEqual([front.tx + 1, front.ty]);
+    expect(frontChair).toEqual({ id: "workstation:4:chair", gx: frontDesk.gx, gy: frontDesk.gy + 0.45, w: 1, d: 1 });
+    expect(frontChair.gx).toBe(front.tx + 1);
+    expect(frontChair.gy).toBeCloseTo(front.ty - 0.05);
     expect(sortDrawables([frontChair, frontDesk]).map((d) => d.id)).toEqual([frontDesk.id, frontChair.id]);
     // An agent on the chair's footprint is the smaller of the two and is drawn over it.
     const agent = { id: "0-agent", gx: desk.gx, gy: desk.gy - 0.6, w: 0.4, d: 0.4 };
@@ -204,7 +205,7 @@ describe("iso/layout geometry", () => {
         const chair = propDrawable(byId.get(slot.prop!)!);
         const desk = propDrawable(byId.get(`workstation:${slot.index}:desk`)!);
         expect(chair.gx, slot.key).toBe(desk.gx);
-        expect(chair.gy - desk.gy, slot.key).toBe(slot.facing === "sw" ? -0.5 : 0.5);
+        expect(chair.gy - desk.gy, slot.key).toBeCloseTo(slot.facing === "sw" ? -0.45 : 0.45);
         expect(chair.under, slot.key).toBe(slot.facing === "sw" ? desk.id : undefined);
         expect(seen.has(`${chair.gx},${chair.gy}`)).toBe(false);
         seen.add(`${chair.gx},${chair.gy}`);

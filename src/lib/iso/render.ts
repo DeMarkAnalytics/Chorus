@@ -6,7 +6,7 @@ import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from 
 import type { ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { getAgentColor } from "@/lib/agent-color";
-import { CLIP_HEAD_M, clipFor } from "@/lib/iso/characters";
+import { CLIP_HEAD_M, SEATED_HIP_M, clipFor } from "@/lib/iso/characters";
 import { hashKey } from "@/lib/pixel-scene-layout";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 
@@ -79,6 +79,30 @@ function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, s
   const r = spriteDrawRect(sprite, 0, 0, scale);
   const src = sprite.src ?? { x: 0, y: 0 };
   ctx.drawImage(sprite.image, src.x, src.y, sprite.w, sprite.h, r.x, r.y, r.w, r.h);
+  ctx.restore();
+}
+
+/**
+ * Draw a seated character lowered `sit` metres onto its seat, feet where they are: the frame above the hip line moves
+ * down whole, the legs between the hip line and the floor are drawn shorter, and what lies below the anchor stays.
+ */
+function drawSeated(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, sy: number, scale: number, sit: number): void {
+  ctx.save();
+  ctx.translate(sx, sy);
+  if (sprite.flip) ctx.scale(-1, 1);
+  const r = spriteDrawRect(sprite, 0, 0, scale);
+  const src = sprite.src ?? { x: 0, y: 0 };
+  // CSS px per bitmap px, and bitmap px per metre of height.
+  const k = r.h / sprite.h;
+  const perM = -gridToScreen(0, 0, 1).sy * sprite.dpr;
+  const hip = Math.round(sprite.anchor.y - SEATED_HIP_M * perM);
+  const drop = sit * perM * k;
+  const legs = sprite.anchor.y - hip;
+  // Feet first, then the legs, then the body: each part starts a bitmap row early and the next one covers it, so no
+  // seam shows where two parts meet on a fraction of a pixel.
+  ctx.drawImage(sprite.image, src.x, src.y + sprite.anchor.y - 1, sprite.w, sprite.h - sprite.anchor.y + 1, r.x, -k, r.w, (sprite.h - sprite.anchor.y + 1) * k);
+  ctx.drawImage(sprite.image, src.x, src.y + hip - 1, sprite.w, legs + 1, r.x, r.y + (hip - 1) * k + drop, r.w, (legs + 1) * k - drop);
+  ctx.drawImage(sprite.image, src.x, src.y, sprite.w, hip, r.x, r.y + drop, r.w, hip * k);
   ctx.restore();
 }
 
@@ -375,6 +399,9 @@ function drawAgent(
     ctx.restore();
   }
   const at = gridToScreen(pose.gx, pose.gy, pose.gz + bob, view.camera);
-  drawSprite(ctx, sprite, at.sx, at.sy, scale);
-  return (atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M) + pose.gz;
+  // Lowered onto its seat: only the atlas has a seated body; the placeholder block is drawn as it is.
+  const sit = atlas && !pose.walking ? (pose.sit ?? 0) : 0;
+  if (sit) drawSeated(ctx, sprite, at.sx, at.sy, scale, sit);
+  else drawSprite(ctx, sprite, at.sx, at.sy, scale);
+  return (atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M) + pose.gz - sit;
 }

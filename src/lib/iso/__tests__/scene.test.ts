@@ -117,9 +117,10 @@ describe("agents merged into the statics", () => {
       const order = mergeDrawables(statics, [agent]);
       const chair = `workstation:${slot.index}:chair`;
       const desk = `workstation:${slot.index}:desk`;
-      // The body is lowered into the seat, and that height stays out of the sort.
-      expect(agent.pose.gz, slot.key).toBeLessThan(0);
-      expect(agent.lift).toBe(agent.pose.gz);
+      // The body is lowered onto the seat with its feet on the floor, and that stays out of the sort.
+      expect(agent.pose.sit, slot.key).toBeGreaterThan(0);
+      expect(agent.sit).toBe(agent.pose.sit);
+      expect(agent.lift).toBeUndefined();
       expect(agent.gz).toBeUndefined();
       if (slot.facing === "sw") {
         // A bench's back side: the chair is behind the agent, and the desk they are pulled up to is nearer the camera

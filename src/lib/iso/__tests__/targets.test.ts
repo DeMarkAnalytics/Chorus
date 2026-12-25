@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { propArtId } from "@/lib/iso/assets";
 import { BOARD_PLACES, buildLayout, navGridFromLayout, propDrawable, type IsoLayout } from "@/lib/iso/layout";
 import { settledPosition, type MotionTarget } from "@/lib/iso/motion";
-import { FACING_VECTOR, PLACES, facesAway, placeFor, settledOffset } from "@/lib/iso/places";
+import { FACING_VECTOR, PLACES, facesAway, placeFor, settledOffset, type PlaceSpec } from "@/lib/iso/places";
 import { sceneTargets, type BoardCrew } from "@/lib/iso/targets";
 import type { AgentActivity } from "@/lib/agent-activity";
 import { ACTIVITY_ZONE, type PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -49,8 +49,11 @@ describe("places", () => {
       expect(settledOffset(PLACES.arcade, facing).hidden).toBe(false);
     }
     // Back is away from the facing: a seat facing the camera ("sw", +gy) moves its occupant to -gy, and the other way round.
-    expect(settledOffset(PLACES["chair-a"], "sw").dy).toBeLessThan(0);
-    expect(settledOffset(PLACES["chair-a"], "ne").dy).toBeGreaterThan(0);
+    expect(settledOffset(PLACES["libseat-b"], "sw").dy).toBeLessThan(0);
+    expect(settledOffset(PLACES["libseat-b"], "ne").dy).toBeGreaterThan(0);
+    // A task chair lowers the body onto its seat and leaves the feet on the floor; no other place does.
+    expect(settledOffset(PLACES["chair-a"], "sw")).toEqual({ dx: 0, dy: 0, dz: 0, sit: PLACES["chair-a"].sit, hidden: false });
+    for (const [id, place] of Object.entries(PLACES)) expect(settledOffset(place, "sw").sit > 0, id).toBe(id.startsWith("chair-"));
     expect(settledOffset(PLACES.arcade, "ne").dy).toBeLessThan(0);
     for (const place of Object.values(PLACES)) expect(Object.is(settledOffset(place, "ne").dx, 0)).toBe(true);
   });
@@ -61,7 +64,10 @@ describe("places", () => {
       expect(Math.abs(PLACES[id].forward) + 0.2, id).toBeLessThanOrEqual(0.5);
       // In the seat, never in front of it; the armchair's agent sits on the front of the cushion, at the centre.
       expect(PLACES[id].forward, id).toBeLessThanOrEqual(0);
-      expect(PLACES[id].up, id).toBeLessThan(0);
+      // And down into it: the whole body, or the body alone with the feet left on the floor.
+      const place: PlaceSpec = PLACES[id];
+      expect(place.up, id).toBeLessThanOrEqual(0);
+      expect(place.up - (place.sit ?? 0), id).toBeLessThan(0);
     }
   });
 });
@@ -114,10 +120,14 @@ describe("sceneTargets", () => {
       // The screen and keyboard are in the middle of the two-tile desk; the slot's tile is the first of the two.
       expect(at.gx, slot.key).toBe(desk.gx);
       expect(at.gx).toBe(slot.tx + 1);
-      // Close enough for the hands to come down on the desk, with the body clear of its edge (a desk is 0.7 m deep at most).
+      // Close enough for the hands to come down on the keyboard, with the body's centre short of the desk's edge (a desk
+      // is 0.7 m deep at most).
       const gap = Math.abs(at.gy - desk.gy);
-      expect(gap, slot.key).toBeLessThanOrEqual(0.65);
-      expect(gap - 0.35, slot.key).toBeGreaterThanOrEqual(0.2);
+      expect(gap, slot.key).toBeLessThanOrEqual(0.5);
+      expect(gap, slot.key).toBeGreaterThan(0.35);
+      // Lowered onto the chair, feet on the floor.
+      expect(t.sit, slot.key).toBe(0.28);
+      expect(t.dz).toBeUndefined();
       // On the desk's own side of it, and still on the tile the paths lead to.
       expect(Math.sign(at.gy - desk.gy)).toBe(slot.facing === "sw" ? -1 : 1);
       expect([t.tx, t.ty]).toEqual([slot.tx, slot.ty]);
