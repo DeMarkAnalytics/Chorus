@@ -310,9 +310,14 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(wake.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(wake.indexOf("chorus_request_approval"));
     expect(wake).toContain("call chorus_pm_validate_elaboration only after that step gives you the confirmation");
     expect(wake).not.toContain("chorus_validate_elaboration");
-    // A theme's answered child round goes to the decompose flow, as in the daemon wake.
-    expect(wake).toContain('create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open');
-    expect(wake).toContain("Those answers are the confirmation, so raise no request, and a theme gets no proposal. Otherwise either:\\n");
+    // Only a theme's answered child round goes to the decompose flow, as in the daemon wake. The whole sentence
+    // is checked here, condition included, because CI does not run the plugin's own tests.
+    expect(wake).toContain(
+      "If this is a theme whose answered round proposed its child ideas, do this in place of what follows: " +
+      'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
+      "and no further child round is needed. Those answers are the confirmation, so raise no request, and a theme gets no proposal. " +
+      "Otherwise either:\\n",
+    );
   });
 
   it("has the daemon wake's theme case and two outcomes word for word in the Hermes port", () => {
