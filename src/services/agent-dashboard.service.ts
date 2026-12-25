@@ -46,23 +46,31 @@ export interface DashboardSession {
   checkins: DashboardCheckin[];
 }
 
-export interface DashboardAgent {
+/** What the Agents list shows for one agent. */
+export interface DashboardListAgent {
   capabilities?: Pick<NonNullable<ReturnType<typeof visibleCapabilities>["items"]>[number], "type" | "name">[] | "unavailable" | null;
   uuid: string;
   name: string;
   owner: { uuid: string; name: string | null } | null;
   online: boolean;
-  activeSessions: DashboardSession[];
   lastHeartbeatAt: string | null;
   busyPct: Record<BusyWindow, number>;
   historyComplete: Record<BusyWindow, boolean>;
-  tokens: AgentTokens;
-  planLimits: PlanLimitEntry[];
   limits: AgentLimitState;
 }
 
-export interface AgentDashboard {
+export interface DashboardAgent extends DashboardListAgent {
+  activeSessions: DashboardSession[];
+  tokens: AgentTokens;
+  planLimits: PlanLimitEntry[];
+}
+
+export interface AgentDashboardList {
   generatedAt: string;
+  agents: DashboardListAgent[];
+}
+
+export interface AgentDashboard extends AgentDashboardList {
   agents: DashboardAgent[];
 }
 
@@ -95,40 +103,61 @@ function laterOf(a: Date | null | undefined, b: Date | null | undefined): Date |
   return a.getTime() >= b.getTime() ? a : b;
 }
 
+/** The Agents list: every agent in the company, without sessions, tokens or limits per login. */
+export async function getAgentDashboardList(auth: AuthContext, now: Date = new Date()): Promise<AgentDashboardList> {
+  const agents = await findAgents(auth.companyUuid);
+  const rows = agents.length > 0 ? await readListRows(auth.companyUuid, agents, now) : [];
+  return { generatedAt: now.toISOString(), agents: rows.map((r) => r.agent) };
+}
+
+/** The list's fields plus active sessions, token usage and limits per login. */
 export async function getAgentDashboard(
   auth: AuthContext,
   now: Date = new Date(),
   agentUuid?: string,
 ): Promise<AgentDashboard> {
   const { companyUuid } = auth;
-  const agents = await prisma.agent.findMany({
+  const agents = await findAgents(companyUuid, agentUuid);
+  if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [] };
+  const agentUuids = agents.map((a) => a.uuid);
+
+  const [rows, sessionsByAgent, tokensByAgent] = await Promise.all([
+    readListRows(companyUuid, agents, now),
+    readActiveSessions(auth, agentUuids, now),
+    getAgentTokenUsage(companyUuid, agentUuids, now),
+  ]);
+
+  return {
+    generatedAt: now.toISOString(),
+    agents: rows.map(({ agent, planLimits }) => ({
+      ...agent,
+      activeSessions: sessionsByAgent.get(agent.uuid) ?? [],
+      tokens: tokensByAgent.get(agent.uuid) ?? emptyAgentTokens(),
+      planLimits,
+    })),
+  };
+}
+
+function findAgents(companyUuid: string, agentUuid?: string) {
+  return prisma.agent.findMany({
     where: { companyUuid, ...(agentUuid !== undefined && { uuid: agentUuid }) },
     select: { uuid: true, name: true, builtInKind: true, capabilitySnapshot: true, owner: { select: { uuid: true, name: true } } },
     orderBy: { name: "asc" },
   });
-  if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [] };
+}
+
+async function readListRows(
+  companyUuid: string,
+  agents: Awaited<ReturnType<typeof findAgents>>,
+  now: Date,
+): Promise<Array<{ agent: DashboardListAgent; planLimits: PlanLimitEntry[] }>> {
   const agentUuids = agents.map((a) => a.uuid);
   const windowStart = new Date(now.getTime() - BUSY_WINDOWS_MS["7d"]);
 
   const mentionables: Mentionable[] = agents.map((a) => ({ type: "agent", uuid: a.uuid, name: a.name }));
 
-  const [, sessions, connectionMax, sessionMax, intervals, turns, historyStart, tokensByAgent, limitSamples, clientTypes, limitsByAgent] = await Promise.all([
+  const [, connectionMax, sessionMax, intervals, turns, historyStart, limitSamples, clientTypes, limitsByAgent] = await Promise.all([
     enrichAgentLiveness(companyUuid, mentionables),
-    prisma.agentSession.findMany({
-      where: { companyUuid, agentUuid: { in: agentUuids }, status: "active" },
-      select: {
-        uuid: true,
-        agentUuid: true,
-        lastActiveAt: true,
-        taskCheckins: {
-          where: { checkoutAt: null },
-          select: {
-            task: { select: { uuid: true, title: true, projectUuid: true, proposalUuid: true, ideaUuid: true } },
-          },
-        },
-      },
-      orderBy: { lastActiveAt: "desc" },
-    }),
     prisma.daemonConnection.groupBy({
       by: ["agentUuid"],
       where: { companyUuid, agentUuid: { in: agentUuids } },
@@ -172,44 +201,12 @@ export async function getAgentDashboard(
       },
     }),
     getSessionIntervalHistoryStart(),
-    getAgentTokenUsage(companyUuid, agentUuids, now),
     latestPlanLimitSamples(companyUuid, agentUuids, now),
     recentClientTypes(companyUuid, agentUuids, now),
     getEffectiveLimits(companyUuid, agentUuids),
   ]);
 
-  const checkinTasks = sessions.flatMap((s) => s.taskCheckins.map((c) => c.task));
-  const [ideaByTask, visibleProjects] = await Promise.all([
-    resolveTaskIdeas(companyUuid, checkinTasks),
-    checkinTasks.length > 0 ? accessibleProjectUuids(auth).then((u) => new Set(u)) : new Set<string>(),
-  ]);
-
   const onlineByAgent = new Map(mentionables.map((m) => [m.uuid, m.online === true]));
-  const sessionsByAgent = new Map<string, DashboardSession[]>();
-  for (const s of sessions) {
-    pushTo(sessionsByAgent, s.agentUuid, {
-      sessionUuid: s.uuid,
-      instance: null,
-      lastActiveAt: s.lastActiveAt.toISOString(),
-      stale: isSessionStale(s.lastActiveAt, now, SESSION_STALE_THRESHOLD_MS),
-      // Titles from projects the caller cannot see are redacted to null.
-      checkins: s.taskCheckins.map(({ task }) => {
-        const idea = ideaByTask.get(task.uuid);
-        const ideaVisible = idea !== undefined && visibleProjects.has(idea.projectUuid);
-        return {
-          taskUuid: task.uuid,
-          taskTitle: visibleProjects.has(task.projectUuid) ? task.title : null,
-          ideaUuid: ideaVisible ? idea.uuid : null,
-          ideaTitle: ideaVisible ? idea.title : null,
-          ...(ideaVisible && idea.projectUuid !== task.projectUuid
-            ? { ideaProjectUuid: idea.projectUuid }
-            : {}),
-          projectUuid: task.projectUuid,
-        };
-      }),
-    });
-  }
-
   const heartbeatByAgent = new Map<string, Date | null>();
   for (const c of connectionMax) heartbeatByAgent.set(c.agentUuid, c._max.lastSeenAt);
   for (const s of sessionMax) {
@@ -238,7 +235,7 @@ export async function getAgentDashboard(
   const samplesByAgent = new Map<string, PlanLimitSampleRow[]>();
   for (const s of limitSamples) pushTo(samplesByAgent, s.agentUuid, s);
 
-  const dashboardAgents: DashboardAgent[] = agents.map((a) => {
+  return agents.map((a) => {
     const planLimits = buildPlanLimits({
       agentName: a.name,
       samples: samplesByAgent.get(a.uuid) ?? [],
@@ -246,27 +243,77 @@ export async function getAgentDashboard(
       now,
     });
     return {
-      uuid: a.uuid,
-      capabilities: !a.builtInKind && a.capabilitySnapshot
-        ? visibleCapabilities(a.capabilitySnapshot).items?.map(({ type, name }) => ({ type, name })) ?? "unavailable"
-        : null,
-      name: a.name,
-      owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
-      online: onlineByAgent.get(a.uuid) ?? false,
-      activeSessions: sessionsByAgent.get(a.uuid) ?? [],
-      lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
-      busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
-      historyComplete: { ...historyComplete },
-      tokens: tokensByAgent.get(a.uuid) ?? emptyAgentTokens(),
+      agent: {
+        uuid: a.uuid,
+        capabilities: !a.builtInKind && a.capabilitySnapshot
+          ? visibleCapabilities(a.capabilitySnapshot).items?.map(({ type, name }) => ({ type, name })) ?? "unavailable"
+          : null,
+        name: a.name,
+        owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
+        online: onlineByAgent.get(a.uuid) ?? false,
+        lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
+        busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
+        historyComplete: { ...historyComplete },
+        limits: agentLimitState(planLimits, limitsByAgent.get(a.uuid)!, now),
+      },
       planLimits,
-      limits: agentLimitState(planLimits, limitsByAgent.get(a.uuid)!, now),
     };
   });
+}
 
-  return {
-    generatedAt: now.toISOString(),
-    agents: dashboardAgents,
-  };
+async function readActiveSessions(
+  auth: AuthContext,
+  agentUuids: string[],
+  now: Date,
+): Promise<Map<string, DashboardSession[]>> {
+  const { companyUuid } = auth;
+  const sessions = await prisma.agentSession.findMany({
+    where: { companyUuid, agentUuid: { in: agentUuids }, status: "active" },
+    select: {
+      uuid: true,
+      agentUuid: true,
+      lastActiveAt: true,
+      taskCheckins: {
+        where: { checkoutAt: null },
+        select: {
+          task: { select: { uuid: true, title: true, projectUuid: true, proposalUuid: true, ideaUuid: true } },
+        },
+      },
+    },
+    orderBy: { lastActiveAt: "desc" },
+  });
+
+  const checkinTasks = sessions.flatMap((s) => s.taskCheckins.map((c) => c.task));
+  const [ideaByTask, visibleProjects] = await Promise.all([
+    resolveTaskIdeas(companyUuid, checkinTasks),
+    checkinTasks.length > 0 ? accessibleProjectUuids(auth).then((u) => new Set(u)) : new Set<string>(),
+  ]);
+
+  const sessionsByAgent = new Map<string, DashboardSession[]>();
+  for (const s of sessions) {
+    pushTo(sessionsByAgent, s.agentUuid, {
+      sessionUuid: s.uuid,
+      instance: null,
+      lastActiveAt: s.lastActiveAt.toISOString(),
+      stale: isSessionStale(s.lastActiveAt, now, SESSION_STALE_THRESHOLD_MS),
+      // Titles from projects the caller cannot see are redacted to null.
+      checkins: s.taskCheckins.map(({ task }) => {
+        const idea = ideaByTask.get(task.uuid);
+        const ideaVisible = idea !== undefined && visibleProjects.has(idea.projectUuid);
+        return {
+          taskUuid: task.uuid,
+          taskTitle: visibleProjects.has(task.projectUuid) ? task.title : null,
+          ideaUuid: ideaVisible ? idea.uuid : null,
+          ideaTitle: ideaVisible ? idea.title : null,
+          ...(ideaVisible && idea.projectUuid !== task.projectUuid
+            ? { ideaProjectUuid: idea.projectUuid }
+            : {}),
+          projectUuid: task.projectUuid,
+        };
+      }),
+    });
+  }
+  return sessionsByAgent;
 }
 
 // Batched form of lineage.service resolveDirectIdeaUuid for tasks: Task.ideaUuid wins.

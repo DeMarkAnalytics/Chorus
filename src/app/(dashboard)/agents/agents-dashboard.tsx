@@ -28,7 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useElementWidth } from "@/hooks/use-element-width";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { cn } from "@/lib/utils";
-import type { DashboardAgent } from "@/services/agent-dashboard.service";
+import type { DashboardListAgent } from "@/services/agent-dashboard.service";
 import { AgentLimits } from "./agent-usage";
 import { useAgentDashboard } from "./use-agent-dashboard";
 
@@ -90,11 +90,11 @@ const SORT_LABEL_KEYS = {
 } as const satisfies Record<SortColumn, string>;
 const VIEW_MODE_KEY = "chorus_agents_view_mode";
 
-function compareHeartbeat(a: DashboardAgent, b: DashboardAgent) {
+function compareHeartbeat(a: DashboardListAgent, b: DashboardListAgent) {
   return (a.lastHeartbeatAt ?? "").localeCompare(b.lastHeartbeatAt ?? "");
 }
 
-function compareAgents(a: DashboardAgent, b: DashboardAgent, sort: Sort, locale: string) {
+function compareAgents(a: DashboardListAgent, b: DashboardListAgent, sort: Sort, locale: string) {
   const byName = () => a.name.localeCompare(b.name, locale);
   const direction = sort.direction === "ascending" ? 1 : -1;
 
@@ -113,14 +113,14 @@ function compareAgents(a: DashboardAgent, b: DashboardAgent, sort: Sort, locale:
   }
 }
 
-function Heartbeat({ agent, generatedAt }: { agent: DashboardAgent; generatedAt: Date }) {
+function Heartbeat({ agent, generatedAt }: { agent: DashboardListAgent; generatedAt: Date }) {
   const common = useTranslations("common");
   const relativeTime = useRelativeTime();
   if (!agent.lastHeartbeatAt) return common("unknown");
   return <time dateTime={agent.lastHeartbeatAt}>{relativeTime(agent.lastHeartbeatAt, generatedAt.getTime())}</time>;
 }
 
-function BusyPercent({ agent, window }: { agent: DashboardAgent; window: (typeof BUSY_WINDOWS)[number] }) {
+function BusyPercent({ agent, window }: { agent: DashboardListAgent; window: (typeof BUSY_WINDOWS)[number] }) {
   const t = useTranslations("agentsDashboard");
   const format = useFormatter();
   return (
@@ -131,7 +131,7 @@ function BusyPercent({ agent, window }: { agent: DashboardAgent; window: (typeof
   );
 }
 
-function AgentCard({ agent, generatedAt, href }: { agent: DashboardAgent; generatedAt: Date; href: string }) {
+function AgentCard({ agent, generatedAt, href }: { agent: DashboardListAgent; generatedAt: Date; href: string }) {
   const t = useTranslations("agentsDashboard");
   const common = useTranslations("common");
 
