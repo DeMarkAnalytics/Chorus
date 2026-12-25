@@ -19,6 +19,7 @@ import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import type { TaskDraft } from "@/services/proposal.service";
+import { createTasksFromProposal } from "@/services/task.service";
 import type { AgentAuthContext } from "@/types/auth";
 import { createScheduledTaskInTx } from "@/services/scheduled-task.service";
 import { createProposalAction } from "../[uuid]/proposals/actions";
@@ -60,7 +61,7 @@ beforeEach(async () => {
 
 const criteria = [{ description: "works" }];
 const draftsOf = async (uuid = proposalUuid) => (await db.proposal.findUniqueOrThrow({ where: { uuid } })).taskDrafts as unknown as TaskDraft[];
-const storeDraftPoints = async (storyPoints: number) => db.proposal.update({
+const storeDraftPoints = async (storyPoints: unknown) => db.proposal.update({
   where: { uuid: proposalUuid }, data: { taskDrafts: (await draftsOf()).map((draft) => ({ ...draft, storyPoints })) as never },
 });
 /** Everything a refused call must leave as it was. */
@@ -159,6 +160,27 @@ it.each(refusedCases)("$name refuses story points $storyPoints and saves nothing
 
 it.each(savedCases)("$name saves story points $storyPoints", async ({ save, storyPoints }) => {
   expect(await save(storyPoints)).toEqual({ stored: storyPoints });
+});
+
+describe("approving a proposal", () => {
+  it.each([
+    ["0", 0, 0],
+    ["no value", undefined, null],
+    ["an empty text", "", null],
+  ])("makes the task of a draft that stores %s", async (_name, stored, expected) => {
+    await storeDraftPoints(stored);
+    expect(await submitProposalAction(proposalUuid)).toEqual({ success: true });
+    expect(await approveProposalAction(proposalUuid)).toEqual({ success: true });
+    expect(await db.task.findMany({ where: { proposalUuid }, select: { storyPoints: true } })).toEqual([{ storyPoints: expected }]);
+  });
+
+  it("keeps 0 and no value apart in createTasksFromProposal too", async () => {
+    await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "approved" } });
+    const { tasks } = await createTasksFromProposal(
+      world.companyUuid, world.projectUuid, proposalUuid, world.person.actorUuid, [{ title: "Zero", storyPoints: 0 }, { title: "None" }],
+    );
+    expect(tasks.map((task) => [task.title, task.storyPoints])).toEqual([["Zero", 0], ["None", null]]);
+  });
 });
 
 describe("a value that is already stored", () => {

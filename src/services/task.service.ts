@@ -1442,7 +1442,7 @@ export async function createTasksFromProposal(
         description: task.description || null,
         status: "open",
         priority: task.priority || "medium",
-        storyPoints: task.storyPoints || null,
+        storyPoints: task.storyPoints ?? null,
         isDeploy: task.isDeploy === true,
         acceptanceCriteria: task.acceptanceCriteria || null,
         proposalUuid,

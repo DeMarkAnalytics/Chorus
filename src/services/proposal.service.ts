@@ -1099,7 +1099,8 @@ export async function approveProposal(
           description: draft.description || null,
           status: "open",
           priority: draft.priority || "medium",
-          storyPoints: draft.storyPoints || null,
+          // A stored draft is unchecked JSON: 0 is an estimate, any other empty value is none.
+          storyPoints: draft.storyPoints === 0 ? 0 : draft.storyPoints || null,
           isDeploy: draft.isDeploy === true,
           acceptanceCriteria: draft.acceptanceCriteria || null,
           proposalUuid: updated.uuid,
