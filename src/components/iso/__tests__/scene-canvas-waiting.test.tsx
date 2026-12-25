@@ -96,6 +96,8 @@ const heightFor = (capacity: number) => {
 };
 const STOOLS = buildLayout(20).zones.waiting.slots;
 const stool = (home: number) => STOOLS[home];
+// The stools every walk into the waiting area crosses: a waiting agent takes them last.
+const ENTRANCES = [0, 2];
 
 describe("SceneCanvas and the waiting agents", () => {
   it("asks the module on every frame, and gives it the waiting agents, the researchers' seats and the walks", () => {
@@ -114,17 +116,23 @@ describe("SceneCanvas and the waiting agents", () => {
     expect(last().route("nobody")).toBeUndefined();
   });
 
-  it("seats each waiting agent on its stool at first, then walks the ones the module sends to a spot", () => {
+  it("seats each waiting agent at first, on its stool unless that is in an entrance, then walks the ones the module sends to a spot", () => {
     render(scene(waiters(12)));
     // The roster's places are set once; a frame in which no waiting agent moved sets none.
     expect(moves).toHaveLength(1);
-    for (const t of moves[0]) expect(t).toMatchObject({ tx: stool(Number(t.key.slice(1))).tx, ty: stool(Number(t.key.slice(1))).ty, clip: "sit-wait" });
+    for (const t of moves[0]) {
+      const home = Number(t.key.slice(1));
+      expect(t).toMatchObject({ clip: "sit-wait" });
+      if (!ENTRANCES.includes(home)) expect(t).toMatchObject({ tx: stool(home).tx, ty: stool(home).ty });
+      for (const i of ENTRANCES) expect({ tx: t.tx, ty: t.ty }, t.key).not.toEqual({ tx: stool(i).tx, ty: stool(i).ty });
+    }
     tick(100, 100);
     expect(moves).toHaveLength(1);
     // Within the longest time an agent sits, somebody has got up: a target off its stool, standing.
     tick(100, 600);
     expect(moves.length).toBeGreaterThan(1);
-    const stools = new Set(STOOLS.map((s) => `${s.tx}:${s.ty}`));
+    // The stools of the room as drawn: a bigger room has stools where this one has open floor.
+    const stools = new Set(last().layout.zones.waiting.slots.map((s) => `${s.tx}:${s.ty}`));
     const standing = moves.flat().filter((t) => t.clip !== "sit-wait");
     expect(standing.length).toBeGreaterThan(0);
     for (const t of standing) expect(stools.has(`${t.tx}:${t.ty}`), `${t.key} at ${t.tx}:${t.ty}`).toBe(false);

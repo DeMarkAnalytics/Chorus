@@ -1,10 +1,10 @@
-// Waiting agents (PRD FR-6 to FR-11, NFR-1): each sits for a while, walks to a few open spots with a pause at each,
+// Waiting agents (PRD FR-6 to FR-12, NFR-1): each sits for a while, walks to a few open spots with a pause at each,
 // then sits again, on a stool or in a library seat that no researcher has. Nothing here reads a clock or
 // Math.random: the caller passes the time and a random source, and gets back the targets IsoMotion walks the agents to.
 
 import { zoneAt, type IsoLayout, type IsoProp, type IsoSlot, type IsoSpot } from "@/lib/iso/layout";
 import type { IsoMotion, MotionTarget } from "@/lib/iso/motion";
-import { MOVES, findPath, tileKey, tileOfKey, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
+import { MOVES, canMove, findPath, tileKey, tileOfKey, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
 import { sceneTargets, seatTarget, spotTarget, type BoardCrew } from "@/lib/iso/targets";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
@@ -87,6 +87,8 @@ interface Room {
   props: ReadonlyMap<string, IsoProp>;
   stools: readonly IsoSlot[];
   librarySeats: readonly IsoSlot[];
+  // The keys of the stools every walk into or out of the waiting area crosses (FR-12).
+  entrances: ReadonlySet<string>;
   // Walkable tiles of the waiting area, the library and the corridors with no seat on them, and their tile keys.
   spots: readonly Tile[];
   open: ReadonlySet<number>;
@@ -118,6 +120,35 @@ function openSpots(layout: IsoLayout, keep: IsoLayout): Tile[] {
   return spots.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
 }
 
+// The stools a walk into or out of the waiting area has to cross. With every stool's tile closed, they are the ones
+// beside the floor that can still be reached from outside the area. None when all of the area's floor can be
+// reached that way.
+function entranceStools(layout: IsoLayout, nav: NavGrid): Set<string> {
+  const { tx, ty, w, d, slots } = layout.zones.waiting;
+  const stools = new Map(slots.map((s) => [tileKey(s.tx, s.ty), s.key]));
+  const reached = new Set<number>();
+  for (const key of layout.walkable) {
+    const tile = tileOfKey(key);
+    if (tile.tx < tx || tile.tx >= tx + w || tile.ty < ty || tile.ty >= ty + d) reached.add(key);
+  }
+  const beside = new Set<string>();
+  const queue = [...reached].map(tileOfKey);
+  for (let tile = queue.pop(); tile; tile = queue.pop()) {
+    for (const { dx, dy } of MOVES) {
+      if (!canMove(nav, tile.tx, tile.ty, dx, dy)) continue;
+      const key = tileKey(tile.tx + dx, tile.ty + dy);
+      const stool = stools.get(key);
+      if (stool) beside.add(stool);
+      else if (!reached.has(key)) {
+        reached.add(key);
+        queue.push({ tx: tile.tx + dx, ty: tile.ty + dy });
+      }
+    }
+  }
+  for (const key of layout.walkable) if (!reached.has(key) && !stools.has(key)) return beside;
+  return new Set();
+}
+
 /** Decides where each waiting agent of one scene sits and wanders. `random` returns numbers in [0, 1), like Math.random. */
 export class Waiting {
   private readonly states = new Map<string, State>();
@@ -146,7 +177,7 @@ export class Waiting {
       return { targets: this.targets, changed };
     }
     const before = this.room;
-    const room = this.roomFor(input.layout, input.keep);
+    const room = this.roomFor(input.layout, input.keep, input.nav);
     let changed = room !== before;
 
     const present = new Set(input.waiting.map((w) => w.key));
@@ -161,16 +192,22 @@ export class Waiting {
     for (const state of this.states.values()) {
       if (!this.offers(room, input.readers, state.place) && this.toSeat(state, room, input)) changed = true;
     }
-    for (const waiter of input.waiting) {
-      if (this.states.has(waiter.key)) continue;
-      // Starting to wait: to its own stool while that is free, else to a free seat near where it is.
-      const own: IsoSlot | undefined = room.stools[waiter.home];
-      const from = input.route(waiter.key)?.tiles[0] ?? own ?? room.stools[0];
-      const seat = own && !this.claims.has(own.key) ? own : this.freeSeat(room, input.readers, from);
-      if (!seat) continue;
+    // Starting to wait: to its own stool while that is free and not in an entrance, else to a free seat near where
+    // it is. The agents that take their own stool come first, so that no other agent is given it.
+    const fresh = input.waiting.filter((w) => !this.states.has(w.key));
+    const sit = (waiter: Waiter, seat: IsoSlot | undefined) => {
+      if (!seat) return;
       this.states.set(waiter.key, { key: waiter.key, place: { id: seat.key, seat }, phase: "walking", until: 0, round: false, left: 0 });
       this.claims.add(seat.key);
       changed = true;
+    };
+    for (const waiter of fresh) {
+      const own: IsoSlot | undefined = room.stools[waiter.home];
+      if (own && !this.claims.has(own.key) && !room.entrances.has(own.key)) sit(waiter, own);
+    }
+    for (const waiter of fresh) {
+      if (this.states.has(waiter.key)) continue;
+      sit(waiter, this.freeSeat(room, input.readers, input.route(waiter.key)?.tiles[0] ?? room.stools[waiter.home] ?? room.stools[0]));
     }
 
     // Rounds start from `quietUntil` for `openMs`.
@@ -245,7 +282,7 @@ export class Waiting {
     return [...this.states.values()].map((s) => ({ key: s.key, place: s.place.id, phase: s.phase, round: s.round }));
   }
 
-  private roomFor(layout: IsoLayout, keep: IsoLayout): Room {
+  private roomFor(layout: IsoLayout, keep: IsoLayout, nav: NavGrid): Room {
     if (this.room?.layout !== layout || this.room.keep !== keep) {
       const spots = openSpots(layout, keep);
       this.room = {
@@ -254,6 +291,7 @@ export class Waiting {
         props: new Map(layout.props.map((p) => [p.id, p])),
         stools: keep.zones.waiting.slots,
         librarySeats: keep.zones.library.slots,
+        entrances: entranceStools(layout, nav),
         spots,
         open: new Set(spots.map((t) => tileKey(t.tx, t.ty))),
       };
@@ -267,12 +305,14 @@ export class Waiting {
     return inRoom(room.keep, place) && !(place.seat.zone === "library" && readers.has(place.seat.index));
   }
 
-  // A free seat, picked among the few nearest `from`. Undefined when every seat is held: only with more waiting
-  // agents than the room has seats, which the layout does not build.
+  // A free seat, picked among the few nearest `from`, and a stool in an entrance only when no other seat is free.
+  // Undefined when every seat is held: only with more waiting agents than the room has seats, which the layout
+  // does not build.
   private freeSeat(room: Room, readers: ReadonlySet<number>, from: Tile): IsoSlot | undefined {
     const free = [...room.stools, ...room.librarySeats.filter((s) => !readers.has(s.index))].filter((s) => !this.claims.has(s.key));
     if (free.length === 0) return undefined;
-    const near = free
+    const inside = free.filter((s) => !room.entrances.has(s.key));
+    const near = (inside.length > 0 ? inside : free)
       .map((seat) => ({ seat, apart: tilesApart(seat, from) }))
       .sort((a, b) => a.apart - b.apart || (a.seat.key < b.seat.key ? -1 : 1))
       .slice(0, WAITING.nearSeats);

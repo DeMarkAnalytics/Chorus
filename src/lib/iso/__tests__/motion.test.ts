@@ -244,6 +244,126 @@ describe("IsoMotion", () => {
   });
 });
 
+describe("IsoMotion and the places of other agents (FR-12)", () => {
+  const floor = (w: number, h: number) => {
+    const open = new Set<number>();
+    for (let tx = 0; tx < w; tx++) for (let ty = 0; ty < h; ty++) open.add(tileKey(tx, ty));
+    return createNavGrid(open, []);
+  };
+  const at = (key: string, tx: number, ty: number): MotionTarget => ({ key, tx, ty, facing: "se" });
+  const route = (m: IsoMotion, key: string) => m.route(key)!.tiles.map((t) => `${t.tx},${t.ty}`);
+  const of = (m: IsoMotion, key: string, now: number) => m.poses(now).find((p) => p.key === key)!;
+  // The nearest "a" comes to "b" until it has arrived, in tiles.
+  const nearest = (m: IsoMotion, from: number) => {
+    let least = Infinity;
+    for (let t = from; t < from + 20_000 && of(m, "a", t).walking; t += 16) {
+      const a = of(m, "a", t);
+      const b = of(m, "b", t);
+      least = Math.min(least, Math.hypot(a.gx - b.gx, a.gy - b.gy));
+    }
+    return least;
+  };
+
+  it("goes around the tile another agent is settled on, where the floor has a way around", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 4, 1)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 4, 1)], wide, 0, false);
+    expect(route(m, "a")).not.toContain("4,1");
+    // It passes on the next tile, cutting its corner at most: never nearer than a diagonal step passes a tile centre.
+    expect(nearest(m, 0)).toBeGreaterThan(0.7);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 1.5, walking: false });
+    // The same walk with nobody there goes straight through that tile.
+    const alone = new IsoMotion();
+    alone.update([at("a", 0, 1)], wide, 0, false);
+    alone.update([at("a", 8, 1)], wide, 0, false);
+    expect(route(alone, "a")).toContain("4,1");
+  });
+
+  it("goes around the place another agent is still on its way to", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 8, 2)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 4, 1)], wide, 0, false);
+    expect(m.route("b")!.settled).toBe(false);
+    expect(route(m, "a")).not.toContain("4,1");
+  });
+
+  it("goes through, and still arrives, where the floor has no way around", () => {
+    const m = new IsoMotion();
+    const narrow = floor(9, 1);
+    m.update([at("a", 0, 0), at("b", 4, 0)], narrow, 0, false);
+    m.update([at("a", 8, 0), at("b", 4, 0)], narrow, 0, false);
+    expect(route(m, "a")).toContain("4,0");
+    expect(nearest(m, 0)).toBeLessThan(0.1);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 0.5, walking: false });
+  });
+
+  it("reaches its own place, and leaves it, whoever else is given the same tile", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 8, 1)], wide, 0, false);
+    // Both are sent to one tile, and "a" starts from a tile that is now the place of "b".
+    m.update([at("a", 4, 1), at("b", 4, 1)], wide, 0, false);
+    expect(route(m, "a").at(-1)).toBe("4,1");
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 4.5, gy: 1.5, walking: false });
+    expect(of(m, "b", 20_000)).toMatchObject({ gx: 4.5, gy: 1.5, walking: false });
+  });
+
+  it("plans a walk again, without a jump, when another agent takes a place on the rest of its path", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 6, 2)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 6, 2)], wide, 0, false);
+    expect(route(m, "a")).toContain("6,1");
+    const before = of(m, "a", 500);
+    m.update([at("a", 8, 1), at("b", 6, 1)], wide, 500, false);
+    expect(route(m, "a")).not.toContain("6,1");
+    const after = of(m, "a", 500);
+    expect(Math.hypot(after.gx - before.gx, after.gy - before.gy)).toBeLessThan(1e-9);
+    const soon = of(m, "a", 516);
+    expect(Math.hypot(soon.gx - before.gx, soon.gy - before.gy)).toBeLessThan((16 / 1000) * TILES_PER_SECOND * 1.5);
+    expect(nearest(m, 2_000)).toBeGreaterThan(0.7);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 1.5, walking: false });
+  });
+
+  it("finishes the tile step it is on when that tile is the one taken", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 8, 2)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 8, 2)], wide, 0, false);
+    // Half a second in, it is between the centres of (1, 1) and (2, 1).
+    of(m, "a", 500);
+    expect(route(m, "a").slice(0, 2)).toEqual(["1,1", "2,1"]);
+    m.update([at("a", 8, 1), at("b", 2, 1)], wide, 500, false);
+    expect(route(m, "a").slice(0, 2)).toEqual(["1,1", "2,1"]);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 1.5, walking: false });
+  });
+
+  it("uses the other way into the waiting area when an agent sits in one, and walks past one when agents sit in both", () => {
+    const stools = layout.zones.waiting.slots;
+    const tile = (i: number) => `${stools[i].tx},${stools[i].ty}`;
+    const start = layout.zones.workstation.slots[0];
+    const inside = stools[4];
+    const walk = (sitting: number[]) => {
+      const m = new IsoMotion();
+      const others = sitting.map((i) => at(`s${i}`, stools[i].tx, stools[i].ty));
+      m.update([at("a", start.tx, start.ty), ...others], nav, 0, false);
+      m.update([at("a", inside.tx, inside.ty), ...others], nav, 0, false);
+      const tiles = route(m, "a");
+      expect(of(m, "a", 60_000)).toMatchObject({ ...tileCentre(inside.tx, inside.ty), walking: false });
+      return tiles;
+    };
+    expect(walk([0])).not.toContain(tile(0));
+    expect(walk([0])).toContain(tile(2));
+    expect(walk([2])).not.toContain(tile(2));
+    expect(walk([2])).toContain(tile(0));
+    // The tiles of stools 0 and 2 are the only ways in: with both taken the walk crosses one of them, and arrives.
+    const both = walk([0, 2]);
+    expect([tile(0), tile(2)].filter((t) => both.includes(t))).toHaveLength(1);
+  });
+});
+
 describe("IsoMotion with places", () => {
   const FRAME = 16;
   // The furthest an agent moves in one frame, and the most its height changes: the deepest seat over the shortest leg.

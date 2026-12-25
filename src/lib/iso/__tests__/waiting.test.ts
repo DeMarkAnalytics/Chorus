@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentActivity } from "@/lib/agent-activity";
 import { buildLayout, navGridFromLayout, roomCapacity, slotsInUse, zoneAt, type IsoLayout } from "@/lib/iso/layout";
 import { IsoMotion, TILES_PER_SECOND, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
-import { createNavGrid, tileKey, type NavGrid } from "@/lib/iso/path";
+import { createNavGrid, findPath, tileKey, type NavGrid } from "@/lib/iso/path";
 import type { BoardCrew } from "@/lib/iso/targets";
 import { WAITING, Waiting, settleScene, waitersAndReaders, type WaitingInput } from "@/lib/iso/waiting";
 import { agent, seeded } from "@/lib/iso/__tests__/settled";
@@ -114,6 +114,40 @@ const inAnothersSeat = (sim: ReturnType<typeof scene>, phase: "seated" | "walkin
   sim.waiting.snapshot().find((s) => s.phase === phase && isLibrary(s.place) && seatIndex(s.place) < 20 && `a${seatIndex(s.place)}` !== s.key && sim.state(`a${seatIndex(s.place)}`)?.phase === "seated");
 const isLibrary = (place: string) => place.startsWith("library:");
 const isSpot = (place: string) => place.startsWith("spot:");
+// The stools whose tiles are the only ways into the waiting area: waiting agents take them last (FR-12).
+const ENTRANCES = new Set(["waiting:0", "waiting:2"]);
+// A walker passes through a settled agent when it comes this near to where the agent sits or stands, in tiles.
+const THROUGH = 0.25;
+
+/** Counts, frame by frame, the times a walker passes through a settled agent. Call `frame` after each frame. */
+function passes(sim: ReturnType<typeof scene>) {
+  let before = sim.poses;
+  let inside = new Set<string>();
+  const counter = {
+    count: 0,
+    frame() {
+      const now = new Set<string>();
+      for (const walker of sim.poses.values()) {
+        const was = before.get(walker.key);
+        if (!walker.walking || !was) continue;
+        // The nearest point to the other agent on the stretch walked in this frame.
+        const dx = walker.gx - was.gx;
+        const dy = walker.gy - was.gy;
+        for (const other of sim.poses.values()) {
+          if (other.walking || other.key === walker.key) continue;
+          const f = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((other.gx - was.gx) * dx + (other.gy - was.gy) * dy) / (dx * dx + dy * dy)));
+          if (Math.hypot(other.gx - (was.gx + dx * f), other.gy - (was.gy + dy * f)) >= THROUGH) continue;
+          const pair = `${walker.key}>${other.key}`;
+          now.add(pair);
+          if (!inside.has(pair)) counter.count++;
+        }
+      }
+      inside = now;
+      before = sim.poses;
+    },
+  };
+  return counter;
+}
 
 describe("waiting agents: a long run", () => {
   // Twenty agents for an hour: fifteen wait, five read in the library.
@@ -126,9 +160,13 @@ describe("waiting agents: a long run", () => {
   let taken = "";
   let rounds = 0;
   let last = 0;
+  let entrance = "";
+  const through = passes(sim);
   for (let i = 0; i < 36_000; i++) {
     sim.frame();
+    through.frame();
     const snap = sim.waiting.snapshot();
+    entrance ||= snap.find((s) => ENTRANCES.has(s.place))?.place ?? "";
     const out = snap.filter((s) => s.round).length;
     if (out > last) rounds += out - last;
     last = out;
@@ -196,6 +234,13 @@ describe("waiting agents: a long run", () => {
     expect(sim.furthest).toBeLessThanOrEqual(STEP);
   });
 
+  it("leaves the stools in the entrances to the waiting area free, and walks through no settled agent (FR-12)", () => {
+    expect(entrance).toBe("");
+    // Before FR-12 this hour had several hundred. What is left has no way around, or was a step already under way:
+    // see the tests of the nine waiting agents below.
+    expect(through.count).toBeLessThanOrEqual(2);
+  });
+
   it("makes the same choices again from the same seed, and others from another", () => {
     const run = (seed: number) => {
       const again = scene(seed, everyone(20, (i) => (i % 4 === 3 ? "researching" : "waiting")));
@@ -208,12 +253,19 @@ describe("waiting agents: a long run", () => {
 });
 
 describe("waiting agents: sitting down", () => {
-  it("seats each on its own stool at first, with the seated waiting clip", () => {
+  it("seats each on its own stool at first, and the two whose stool is in an entrance in the library, with the seated waiting clip", () => {
     const sim = scene(1, everyone(20));
     for (const a of sim.agents) {
       const stool = sim.layout.zones.waiting.slots[a.home];
-      expect(sim.state(a.key)).toMatchObject({ place: stool.key, round: false });
-      expect(sim.targets.get(a.key)).toMatchObject({ tx: stool.tx, ty: stool.ty, facing: stool.facing, clip: "sit-wait" });
+      if (ENTRANCES.has(stool.key)) {
+        // Every other stool is somebody's own, and nobody is given another agent's.
+        expect(sim.state(a.key)).toMatchObject({ round: false });
+        expect(isLibrary(sim.state(a.key)!.place), a.key).toBe(true);
+        expect(sim.targets.get(a.key)).toMatchObject({ clip: "sit-wait" });
+      } else {
+        expect(sim.state(a.key)).toMatchObject({ place: stool.key, round: false });
+        expect(sim.targets.get(a.key)).toMatchObject({ tx: stool.tx, ty: stool.ty, facing: stool.facing, clip: "sit-wait" });
+      }
       expect(sim.walking(a.key)).toBe(false);
     }
     sim.frame();
@@ -422,19 +474,105 @@ describe("waiting agents: other agents and status changes", () => {
   });
 });
 
+describe("waiting agents: no walking through others (FR-12)", () => {
+  it("has two stools whose tiles are the only ways into the waiting area, in a small, a medium and a large room", () => {
+    for (const count of [4, 20, 60]) {
+      const layout = buildLayout(count);
+      const stools = layout.zones.waiting.slots;
+      const without = (closed: string[]) => {
+        const shut = new Set(stools.filter((s) => closed.includes(s.key)).map((s) => tileKey(s.tx, s.ty)));
+        return createNavGrid(new Set([...layout.walkable].filter((key) => !shut.has(key))), layout.walls);
+      };
+      const from = layout.zones.workstation.slots[0];
+      const inner = stools.filter((s) => !ENTRANCES.has(s.key));
+      expect(inner.length).toBeGreaterThan(0);
+      for (const stool of inner) {
+        expect(findPath(without([...ENTRANCES]), from, stool), `${count}: ${stool.key}`).toBeNull();
+        for (const one of ENTRANCES) expect(findPath(without([one]), from, stool), `${count}: ${stool.key} without ${one}`).not.toBeNull();
+      }
+    }
+  });
+
+  it("seats nobody on those two while another seat is free, in each of those rooms", () => {
+    for (const count of [4, 20, 60]) {
+      const sim = scene(3, everyone(count));
+      expect(sim.waiting.snapshot()).toHaveLength(count);
+      expect(sim.waiting.snapshot().filter((s) => ENTRANCES.has(s.place))).toEqual([]);
+      // Also after ten minutes of rounds.
+      for (let i = 0; i < 6_000; i++) {
+        sim.frame();
+        expect(sim.waiting.snapshot().some((s) => ENTRANCES.has(s.place)), `${count} agents, frame ${i}`).toBe(false);
+      }
+    }
+  });
+
+  it("sends an agent that starts to wait to another seat when its own stool is in an entrance", () => {
+    const sim = scene(13, [agent("w", "working", 0), agent("x", "waiting", 5)]);
+    sim.become("w", "waiting");
+    expect(sim.state("w")!.phase).toBe("walking");
+    expect(isSpot(sim.state("w")!.place)).toBe(false);
+    expect(ENTRANCES.has(sim.state("w")!.place)).toBe(false);
+  });
+
+  it("walks through no settled agent in an hour with nine waiting agents and eleven at their desks", () => {
+    const sim = scene(7, everyone(20, (i) => (i < 9 ? "waiting" : "working")));
+    const through = passes(sim);
+    let entrance = "";
+    let rounds = 0;
+    let last = 0;
+    for (let i = 0; i < 36_000; i++) {
+      sim.frame();
+      through.frame();
+      const snap = sim.waiting.snapshot();
+      entrance ||= snap.find((s) => ENTRANCES.has(s.place))?.place ?? "";
+      const out = snap.filter((s) => s.round).length;
+      if (out > last) rounds += out - last;
+      last = out;
+    }
+    expect(entrance).toBe("");
+    expect(rounds).toBeGreaterThan(60);
+    // A walk still crosses a settled agent where the room has no way around it (agents standing in both ways out of
+    // the waiting area), or where the agent took the tile the walker was already stepping onto: about once in six
+    // hours. Before FR-12 this hour had over two hundred.
+    expect(through.count).toBeLessThanOrEqual(2);
+    expect(sim.furthest).toBeLessThanOrEqual(STEP);
+  });
+
+  it("counts a walk through a settled agent when there is one", () => {
+    // The counter itself: two agents swap ends of a corridor one tile wide, and a third stands in the middle.
+    const sim = scene(1, []);
+    const open = new Set<number>();
+    for (let tx = 0; tx < 9; tx++) open.add(tileKey(tx, 0));
+    const corridor = createNavGrid(open, []);
+    const place = (key: string, tx: number): MotionTarget => ({ key, tx, ty: 0, facing: "se" });
+    const through = passes(sim);
+    const step = (targets?: MotionTarget[]) => {
+      sim.now += FRAME_MS;
+      if (targets) sim.motion.update(targets, corridor, sim.now, false);
+      sim.draw();
+      through.frame();
+    };
+    step([place("a", 0), place("b", 4)]);
+    step([place("a", 8), place("b", 4)]);
+    for (let i = 0; i < 60; i++) step();
+    expect(sim.walking("a")).toBe(false);
+    expect(through.count).toBe(1);
+  });
+});
+
 describe("waiting agents: a room that shrinks", () => {
   it("keeps the room until an agent in the part that goes away has walked out of it, without a jump", () => {
     const sim = scene(40, everyone(20));
     expect(sim.held).toBe(22);
     const small = roomCapacity(10, 10);
     expect(small).toBe(11);
-    // One of the ten that stay, sitting on a seat the smaller room does not have.
-    const far = () => sim.waiting.snapshot().find((s) => Number(s.key.slice(1)) < 10 && s.phase === "seated" && !isSpot(s.place) && seatIndex(s.place) >= small);
+    // One of the ten that stay, sitting on a seat the smaller room does not have, where that room has no floor.
+    const keep = buildLayout(0, small);
+    const off = ({ tx, ty }: { tx: number; ty: number }) => !keep.walkable.has(tileKey(tx, ty));
+    const far = () =>
+      sim.waiting.snapshot().find((s) => Number(s.key.slice(1)) < 10 && s.phase === "seated" && !isSpot(s.place) && seatIndex(s.place) >= small && off(sim.tile(s.key)));
     expect(sim.until(() => far() !== undefined, 4 * 60 * 60_000)).toBe(true);
     const { key, place } = far()!;
-    const seat = sim.tile(key);
-    const keep = buildLayout(0, small);
-    expect(keep.walkable.has(tileKey(seat.tx, seat.ty))).toBe(false);
 
     sim.roster(sim.agents.filter((a) => a.home < 10));
     // The room is still the large one, and the agent has left its seat for one the small room has.
@@ -538,11 +676,14 @@ describe("waiting agents: reduced motion and pauses", () => {
     for (let i = 0; i < 6_000; i++) sim.frame();
     own();
     expect(sim.waiting.snapshot()).toEqual([]);
-    // Motion comes back: they start from their stools, with a full sit ahead of them.
+    // Motion comes back: they start from their stools, with a full sit ahead of them. Only the two on the stools in
+    // the entrances walk, to another seat.
     sim.reducedMotion = false;
     const back = sim.now;
     sim.frame();
-    expect(sim.agents.some((a) => sim.walking(a.key))).toBe(false);
+    expect(sim.agents.filter((a) => sim.walking(a.key)).map((a) => a.key)).toEqual(["a0", "a2"]);
+    for (const key of ["a0", "a2"]) expect(sim.state(key)).toMatchObject({ phase: "walking", round: false });
+    expect(sim.waiting.snapshot().some((s) => ENTRANCES.has(s.place))).toBe(false);
     expect(sim.until(() => sim.out() > 0, 61_000)).toBe(true);
     expect(sim.now - back).toBeGreaterThanOrEqual(WAITING.sitMs[0]);
   });
@@ -674,12 +815,16 @@ describe("waiting agents: nowhere to go", () => {
     const roster = everyone(stools.length + 2);
     const readers = layout.zones.library.slots.map((s) => s.index);
     const first = run(waiting, nav, roster, readers, 0);
-    expect([...first.targets.keys()]).toEqual(roster.slice(0, stools.length).map((a) => a.key));
+    const seated = roster.slice(0, stools.length).map((a) => a.key);
+    expect([...first.targets.keys()].sort()).toEqual([...seated].sort());
     expect(waiting.snapshot()).toHaveLength(stools.length);
+    // With no other seat free, the stools in the entrances are taken too.
+    expect(new Set(waiting.snapshot().map((s) => s.place))).toEqual(new Set(stools.map((s) => s.key)));
 
+    const gone = first.targets.get(roster[0].key)!;
     const fewer = roster.slice(1);
     const next = run(waiting, nav, fewer, readers, 100);
-    expect(next.targets.get(fewer[stools.length - 1].key)).toMatchObject({ tx: stools[0].tx, ty: stools[0].ty, clip: "sit-wait" });
+    expect(next.targets.get(fewer[stools.length - 1].key)).toMatchObject({ tx: gone.tx, ty: gone.ty, clip: "sit-wait" });
     expect(next.targets.has(fewer[stools.length].key)).toBe(false);
     // A library seat a researcher leaves is a seat too.
     const last = run(waiting, nav, fewer, readers.slice(1), 200);
@@ -690,12 +835,12 @@ describe("waiting agents: nowhere to go", () => {
   it("leaves an agent in a seat a researcher is given while no other seat is free, and reports no change for it", () => {
     const waiting = new Waiting(seeded(72));
     const nav = navGridFromLayout(layout);
-    // One more waiting agent than stools: it sits in the one library seat no researcher has.
+    // One more waiting agent than stools: one of them sits in the one library seat no researcher has.
     const roster = everyone(stools.length + 1);
     const readers = layout.zones.library.slots.map((s) => s.index);
-    const extra = roster[stools.length].key;
     run(waiting, nav, roster, readers.slice(1), 0);
-    expect(waiting.snapshot().find((s) => s.key === extra)).toMatchObject({ place: "library:0" });
+    expect(waiting.snapshot()).toHaveLength(roster.length);
+    const extra = waiting.snapshot().find((s) => s.place === "library:0")!.key;
     for (const now of [100, 200, 300]) {
       const { targets, changed } = run(waiting, nav, roster, readers, now);
       expect(changed, String(now)).toBe(false);
