@@ -1,8 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createConnection } from "node:net";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chromePath, privateDir } from "../design-tab/browser.mjs";
 import { exportFile, layerName, layers } from "../design-tab/layers.mjs";
@@ -20,6 +22,16 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 const url = "https://design.test/documents/80000000-1111-4222-8333-444444444444";
+
+describe("design tab arguments", () => {
+  it("takes the IDs OpenPencil gives layers, inside instances too", () => {
+    const save = id => spawnSync(process.execPath,
+      [fileURLToPath(new URL("../../chorus.mjs", import.meta.url)), "design-tab", "save", "--url", url, "--expect", id],
+      { env: { ...process.env, HOME: temp() }, encoding: "utf8" }).stderr;
+    for (const id of ["12:34", "I16:25;16:19", "I16:25;16:23;16:19"]) expect(save(id)).not.toMatch(/Use --expect/);
+    for (const id of ["12", "I16:25", "16:25;16:19", "I16:25;x"]) expect(save(id)).toMatch(/Use --expect/);
+  });
+});
 
 describe("design tab credentials", () => {
   it("fails clearly before opening files without POSIX ownership support", () => {
