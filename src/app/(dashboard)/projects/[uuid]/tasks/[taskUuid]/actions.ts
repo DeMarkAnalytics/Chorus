@@ -270,6 +270,10 @@ function accessRefusal(denied: { success: false; error: string }) {
 /** A refusal keeps its code, so the dialog can say why in the reader's language. */
 function handoffRefusal(error: unknown, fallback: string) {
   if (error instanceof ApiError) return { success: false as const, error: error.message, code: error.code };
+  // The check of the chosen working directory throws a plain Error. The MCP tool answers NOT_FOUND for it too.
+  if (error instanceof Error && error.message === "Agent instance not found") {
+    return { success: false as const, error: error.message, code: "NOT_FOUND" };
+  }
   return { success: false as const, error: fallback };
 }
 
@@ -311,8 +315,9 @@ export async function handoffTaskAction(
 
     return { success: true as const };
   } catch (error) {
-    if (!(error instanceof ApiError)) logger.error({ err: error }, "Failed to hand off task");
-    return handoffRefusal(error, "Failed to hand off task");
+    const refusal = handoffRefusal(error, "Failed to hand off task");
+    if (!("code" in refusal)) logger.error({ err: error }, "Failed to hand off task");
+    return refusal;
   }
 }
 
@@ -345,8 +350,9 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
 
     return { success: true as const };
   } catch (error) {
-    if (!(error instanceof ApiError)) logger.error({ err: error }, "Failed to release in-progress task");
-    return handoffRefusal(error, "Failed to release task");
+    const refusal = handoffRefusal(error, "Failed to release task");
+    if (!("code" in refusal)) logger.error({ err: error }, "Failed to release in-progress task");
+    return refusal;
   }
 }
 

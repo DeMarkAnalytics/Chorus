@@ -177,6 +177,25 @@ describe("handing off from the panel", () => {
     expect(await db.activity.count({ where: { targetUuid: taskUuid } })).toBe(0);
   });
 
+  it.each([
+    ["no longer exists", async () => {
+      const { uuid } = await db.agentInstance.create({ data: { companyUuid, agentUuid: riker, host: HOST, cwd: "/gone" } });
+      await db.agentInstance.delete({ where: { uuid } });
+      return uuid;
+    }],
+    ["belongs to another agent", async () => (await db.agentInstance.create({ data: { companyUuid, agentUuid: homer, host: HOST, cwd: "/homer" } })).uuid],
+  ])("refuses a working directory that %s as not found, and leaves the task alone", async (_name, instance) => {
+    const taskUuid = await startedTask();
+
+    const result = await handoffTaskAction(taskUuid, riker, REASON, await instance());
+
+    // The code the dialog has its "no longer available" text for, as the MCP tool answers.
+    expect(result).toEqual({ success: false, error: "Agent instance not found", code: "NOT_FOUND" });
+    expect(await taskRow(taskUuid)).toMatchObject(stillHomers());
+    expect(await db.activity.count({ where: { targetUuid: taskUuid } })).toBe(0);
+    expect(await db.comment.count({ where: { targetUuid: taskUuid } })).toBe(0);
+  });
+
   it("refuses a task that is not in progress", async () => {
     const taskUuid = await startedTask({ status: "assigned" });
     expect(await handoffTaskAction(taskUuid, riker, REASON)).toMatchObject({ success: false, code: "TASK_NOT_IN_PROGRESS" });

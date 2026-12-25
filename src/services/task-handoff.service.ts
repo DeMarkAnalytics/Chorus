@@ -17,7 +17,8 @@ import { createGeneratedTaskCommentInTx, dispatchCommentMentions } from "@/servi
 import { mayReadConnections } from "@/services/daemon-connection.service";
 import { moveNoticeRoutes } from "@/services/external-comms/notice-thread";
 import { agentLimitStates } from "@/services/plan-limit.service";
-import { lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
+import type { ResearchDb } from "@/services/research-eligibility.service";
+import { lockProjectThenTask } from "@/services/task-lock";
 import {
   assertAssigneeProjectAccess,
   formatTaskResponse,
@@ -83,18 +84,16 @@ function requireReason(reason: unknown): string {
 const plainParts = (parts: Array<string | null>) => neutralizeMentions(parts.filter((part) => part !== null).join("\n\n"));
 
 /**
- * Takes the project lock, then the task row, in the order `updateTask` uses, and returns the task as it is now.
- * Everything a caller read before this may be out of date.
+ * Takes the project lock, then the task row, and returns the task as it is now. Everything a caller read before
+ * this may be out of date.
  */
 async function lockInProgressTask(tx: ResearchDb, companyUuid: string, taskUuid: string, verb: string): Promise<LockedTask> {
-  const anchor = await tx.task.findFirst({ where: { uuid: taskUuid, companyUuid }, select: { projectUuid: true } });
-  if (!anchor) throw new ApiError("NOT_FOUND", "Task not found", 404);
-  await lockResearchProject(tx, companyUuid, anchor.projectUuid);
-  await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+  const lockedProjectUuid = await lockProjectThenTask(tx, companyUuid, taskUuid);
+  if (!lockedProjectUuid) throw new ApiError("NOT_FOUND", "Task not found", 404);
   const task = await tx.task.findUnique({ where: { uuid: taskUuid } });
   if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
   // A move to another project puts the task under a lock this transaction does not hold.
-  if (task.projectUuid !== anchor.projectUuid) {
+  if (task.projectUuid !== lockedProjectUuid) {
     throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
   }
   if (task.status !== "in_progress") {
@@ -152,6 +151,17 @@ async function openApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous
     orderBy: { id: "asc" },
   });
   return requests.map((request) => request.uuid);
+}
+
+/**
+ * How many approval requests the previous owner raised on the task that already have an answer. They stay as
+ * they are; the new owner is told, so that it reads the answers instead of asking again.
+ */
+async function answeredApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<number> {
+  if (previous?.type !== "agent") return 0;
+  return tx.approvalRequest.count({
+    where: { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status: "answered", createdByUuid: previous.uuid },
+  });
 }
 
 // A lone carriage return ends a Markdown line too, so it must not end the quote.
@@ -275,6 +285,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
       // A reply in the Slack thread of a request's notice goes to the agent that has the request.
       await moveNoticeRoutes(tx, { companyUuid, requestUuids, fromAgentUuid: previous.uuid, toAgentUuid: agentUuid });
     }
+    const answeredRequests = await answeredApprovalRequestsOf(tx, current, previous);
 
     // Only the marker at the start is a mention.
     const content = `${marker} ${plainParts([
@@ -290,6 +301,11 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
         ? "1 open approval request on this task is now yours. Read it with chorus_get_approval_requests, and withdraw it if you don't need it."
         : movedRequests > 1
           ? `${movedRequests} open approval requests on this task are now yours. Read them with chorus_get_approval_requests, and withdraw any you don't need.`
+          : null,
+      answeredRequests === 1
+        ? `1 approval request from ${ownerName(previous)} on this task was already answered. Read the answer with chorus_get_approval_requests before you ask again.`
+        : answeredRequests > 1
+          ? `${answeredRequests} approval requests from ${ownerName(previous)} on this task were already answered. Read the answers with chorus_get_approval_requests before you ask again.`
           : null,
       "Look for an existing branch or PR before you start, then set the task to in_progress.",
     ])}`;
