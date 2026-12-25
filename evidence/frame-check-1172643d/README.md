@@ -8,7 +8,8 @@ Task [1172643d](http://aluminum-falcon:8637/projects/e24293cd-260a-42f2-8bd4-5e3
 - **Head of the PR:** `8968e56d`, four commits later. In my runs it writes the same nine area files, byte for byte, and the same UI Kit version, so the pictures and the result stand for the head.
   - The task reviewer converted twice at the head and drew all 250 pictures again: every picture is identical to mine.
   - In one of the reviewer's two runs `projects.fig` came out one byte longer, with the same layers and the same pictures. So for the move, compare pictures or layers, not file hashes.
-- **Result:** 242 ok, 9 flagged. The full list is in [frames.md](frames.md).
+- **Result:** 232 ok, 19 flagged. The full list is in [frames.md](frames.md).
+  - Until 13:19Z on 2026-12-25 this page said 242 ok and 9 flagged. Bob then ruled that a frame is flagged when a person would see it as broken, even if the cause is already in `design.pen`. Ten frames went from ok to flagged under that rule. No frame changed, and neither did the convert script.
 - **Added by Chorus#205:** six frames and one note. I looked at them after it merged; all seven are ok. See "New from Chorus#205" below.
 
 These pictures come from OpenPencil's own drawing code run without a browser. I did not compare them with Pencil: no Pencil pictures exist on this machine, and the task says not to open Pencil.
@@ -16,9 +17,11 @@ The only older pictures of these frames here are my own rough HTML drawings of f
 
 **Correction.** The first version of this page said 55 frames had a hidden border, about 110 borders. That count was wrong. It also counted sides that have no border and borders drawn outside the frame. The right count is 72 borders in 37 frames. Bob then decided to repair them in the convert script, and 69 of the 72 are now shown.
 
-## Still flagged (9 frames)
+## Still flagged (19 frames)
 
-### 1. A black border from design.pen now shows (1 frame)
+Groups 1 to 4 are the nine frames flagged before. Groups 5 to 8 are the ten added under Bob's rule; in all ten the cause is already in `design.pen`, and the conversion draws what the file says. Each heading says which it is.
+
+### 1. A black border from design.pen now shows (1 frame, already in design.pen)
 
 `dtZLz`, around the "New Idea" button. In `design.pen` the wrapper `titleActions` (`MWpP4`) has a grey fill and a black 1 px border, which look like leftover default styles. Before the border repair the button covered both. Now the border is drawn, as the data says. The convert script follows the data, so it can't tell this border from a wanted one.
 
@@ -26,7 +29,7 @@ The only older pictures of these frames here are my own rough HTML drawings of f
 
 ![Black border](flagged-source-border.png)
 
-### 2. Part of a border is still under a layer (3 frames)
+### 2. Part of a border is still under a layer (3 frames, conversion)
 
 `ZzMh5`, `alo10194`, `alo20194`. A small layer lies over a short piece of a border, in frames that place their layers by hand. Bob's rule for these: where only part of a side is covered, leave it.
 
@@ -35,29 +38,70 @@ The only older pictures of these frames here are my own rough HTML drawings of f
 
 ![Part of a border](flagged-border-part.png)
 
-### 3. Layers that share a row get different widths (2 frames)
+### 3. Layers that share a row get different widths (2 frames, conversion)
 
 `0tGWE` and `qfhar`. Layers that all fill a row should get equal widths. OpenPencil gives a layer with padding or content more. The difference is 40 px in `0tGWE` and 28 px in `qfhar`. The convert script can't set this.
 
 ![Unequal widths](flagged-split.png)
 
-### 4. The hourglass is not drawn (3 frames)
+### 4. The hourglass is not drawn (3 frames, conversion)
 
 `9jqTL`, `dz0pd`, `i1Pnf`: the text "⏳ pending". My pictures are made without a browser, and there OpenPencil drew no emoji at all in my tests. In the editor the browser draws emoji. So this may be fine in the editor. **Please look at one of these frames after the upload.**
 
 ![Hourglass](flagged-hourglass.png)
 
-## Rated ok, but they look broken (3 frames)
+### 5. Activity text over the Comments (3 frames, already in design.pen)
 
 `1wqLo`, `SSZxp` and `x6xsNh`: the task panel. The two Activity rows are drawn over the Comments, text over text.
 
-- **Why they are rated ok:** the conversion follows the file. In `design.pen` the panel is 900 px high and its content needs about 100 px more. The Activity section is set to take the room that is left, and none is left: it gets 1 px (6 px in `SSZxp`) where its two rows need 100, and they run on over the Comments.
-- **Not known:** how Pencil drew these frames. The file asks for more than fits, so something overlaps or is cut in any drawing. Where it lands in Pencil I have not seen.
-- **What it needs:** a taller panel or less content, in OpenPencil after the move. The convert script can't choose that.
-
-The task reviewer asked that you see one of them with the flagged frames. Bob decides whether they count as flagged.
+- **Cause:** in `design.pen` the panel is 900 px high and its content needs about 100 px more. The Activity section is set to take the room that is left, and none is left: it gets 1 px (6 px in `SSZxp`) where its two rows need 100, and they run on over the Comments.
+- **Not known:** how Pencil drew these frames. The file asks for more than fits, so something overlaps or is cut in any drawing.
+- **Decided by Bob:** during the move, together with `dtZLz`, the three frames are made taller in OpenPencil until both Activity rows fit above the Comments. Nothing else in them changes.
 
 ![Activity rows over the Comments in 1wqLo](overfull-1wqLo.png)
+
+### 6. Text runs out of its box (4 frames and a second reason for `qfhar`, already in design.pen)
+
+In each case the text has no width of its own in `design.pen`, so it stays on one line however long it is. The box around it is narrower.
+
+- `bH79n`: the three notification descriptions run out of the panel on the right, the longest by about 180 px.
+- `gKGZ6`: two lines of the install guide are 67 and 38 px wider than their box, and both run past the card's right edge.
+- `SEU2G`: the line under "Permissions" is 66 px wider than its box and runs about 40 px out of the modal. The modal is also taller than its screen, as in group 7.
+- `zMQTC`: "· offline 14m" runs under the "Queue" button and reads "· offli".
+- `qfhar` (flagged in group 3 already): in the dark tooltip, "Session: frontend-worker" is cut at the tooltip's edge and reads "Sess".
+
+![Descriptions run out of the panel in bH79n](flagged-text-out-bH79n.png)
+
+![Two lines run past the card in gKGZ6](flagged-text-out-gKGZ6.png)
+
+![A line runs out of the modal in SEU2G](flagged-text-out-SEU2G.png)
+
+![Text under the Queue button in zMQTC](flagged-text-covered-zMQTC.png)
+
+![Tooltip text cut in qfhar](flagged-tooltip-qfhar.png)
+
+### 7. A modal taller than its screen (2 frames, and `SEU2G` from group 6, already in design.pen)
+
+`GzE00` and `g9xEOQ`. The modal is 1041 px high and its screen is 820 px (`GzE00`) or 900 px (`g9xEOQ`). The modal is centred, so its title and its buttons lie outside the screen, above and below. All text can be read. I flagged these because the modal sticks out at the top as well, which a scrolled page does not do. This one is my reading of the rule; Bob can take them off.
+
+![The Create Agent modal sticks out of its screen in GzE00](flagged-modal-GzE00.png)
+
+### 8. Background cards collapsed to a line (1 frame, already in design.pen)
+
+`DIpir`, the global search. Behind the search box, the two project cards of the dimmed page are drawn as a thin line with their text beside it. In `design.pen` the layer that holds them, `Background Content`, has the size 0 by 0 (`fill_container(0)`), and its cards take their width from it. The search box itself is right. Also my reading of the rule.
+
+![Collapsed cards behind the search box in DIpir](flagged-collapsed-DIpir.png)
+
+### Looked at again and still ok
+
+These also have a layer larger than its parent, and stay ok:
+
+- `Dl2RB`, `wQEqV`, `CMb57`: the content continues below the visible screen, as on a scrolled page.
+- `Moiwv`: the third question card continues under the bar at the bottom. No text is covered.
+- `iuiL000`, `iuiD000`: the last tab reaches 11 px past the tab bar. The word "Activity" is complete.
+- `l5X47`, `WbKBY`: the text is cut on purpose ("Show more", and a frame that shows how long paths are shortened).
+- `intgL232`, `intgD232`, `intgKL215`, `intgKD215`: one help line is 5 px wider than its field and stays inside its card.
+- `DRY0i`: 1.7 px, nothing to see.
 
 ## Fixed in the convert script (49 frames, looked at again)
 
@@ -163,7 +207,8 @@ One crop per frame, before and after:
 - **Icons with no name: 59**, in 10 frames. They draw nothing. `x6xsNh` (10), `dz0pd` (10), `1wqLo` (10), `SSZxp` (10), `i1Pnf` (10), `vJtrO` (5), `511Kf` (1), `qfhar` (1), `Ex1If` (1), `UFoMk` (1).
 - **The missing image** `images/generated-1772508501625.png` is only in `bboBS`, and **the SF Pro text** only in `pShOQ`. Both frames are archived, so neither moves. The conversion reports no missing image and no missing font.
 - **Strokes with a color and no width: 7 layers.** The conversion draws none of them. OpenPencil's reader says Pencil drew a stroke only when it had a width. Four could not be seen anyway. Three look like row dividers that were meant to show (`#F2EEE7`): in `a3aZRC`, `O1m13A`, `Gy5au`.
-- **Layers larger than their parent: 57**, in 28 frames. The clearest: activity text over the comments in `1wqLo`, `SSZxp`, `x6xsNh`; a modal taller than its overlay in `GzE00`, `g9xEOQ`, `SEU2G`; text past its card in `bH79n`, `tOQ05`, `gKGZ6`; content cut at the bottom in `Dl2RB`, `wQEqV`.
+- **Layers larger than their parent: 44**, in 24 frames. Eleven of those frames are flagged for it, and thirteen stay ok; see groups 5 to 8 and "Looked at again and still ok" above.
+  - **Correction.** This page said 57 layers in 28 frames. That count came from the conversion before the repairs. In four of those frames (`vJtrO`, `iVp8a`, `OYbTA`, `tOQ05`) the conversion itself had made the layers too large, and the repairs in Chorus#222 fixed them. They have none now, and `frames.md` no longer lists it for them.
 - **A literal `&quot;`** in the text of `TeeML` and `wQEqV`.
 - **One hidden note**, `hmFUH` (`enabled: false`). It stays hidden.
 - **A black border and a grey fill on a wrapper**, `titleActions` (`MWpP4`) in `dtZLz`. See "Still flagged" above.

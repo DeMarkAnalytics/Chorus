@@ -1,8 +1,10 @@
 # Every frame that moves: ok or flagged
 
-251 items: 242 ok, 9 flagged, at code `23663c45` (Chorus#222) and `docs/design.pen` as of `ac0ade06` (Chorus#205). The seven items Chorus#205 added are marked "new". "Fixed" means the convert script now repairs it, and I looked at the frame again.
+251 items: 232 ok, 19 flagged, at code `23663c45` (Chorus#222) and `docs/design.pen` as of `ac0ade06` (Chorus#205). The seven items Chorus#205 added are marked "new". "Fixed" means the convert script now repairs it, and I looked at the frame again.
 
 "Already in design.pen" lists what the comparison with the file's data found in the source itself. It is not a conversion problem.
+
+**The rule, by Bob's ruling of 2026-12-25:** a frame is flagged when a person would see it as broken, even if the cause is already in `design.pen`. Each flagged row says which it is: "(conversion)" or "(already in design.pen)". Ten frames went from ok to flagged under this rule, and `qfhar` got a second reason.
 
 ## ui-kit (3)
 
@@ -20,7 +22,7 @@
 | `projectTeamDark` | Personal Project Team — Dark | ok | symbol characters drawn |  |
 | `TeeML` | Chorus - Project Overview | ok |  |  |
 | `QPZoL` | Modal - Project Settings | ok |  |  |
-| `0tGWE` | Chorus - Projects (Grouped) | flagged: unequal widths |  | 1 strokes with no width |
+| `0tGWE` | Chorus - Projects (Grouped) | flagged: unequal widths (conversion) |  | 1 strokes with no width |
 | `R5Nfg` | Chorus - Project Group Dashboard | ok |  | 1 strokes with no width |
 | `X51eI` | Modal - New Project Group | ok |  |  |
 | `sQbVK` | Modal - New Project | ok |  |  |
@@ -29,13 +31,13 @@
 | `UeGyW` | Mobile - Group Dashboard | ok |  |  |
 | `e0Ddo` | Mobile - Hamburger Drawer | ok |  |  |
 | `6YthZ` | Mobile - Drawer Open | ok |  |  |
-| `DIpir` | Chorus - Global Search | ok |  | 6 layers larger than their parent |
+| `DIpir` | Chorus - Global Search | flagged: background cards collapsed to a line (already in design.pen) |  | 6 layers larger than their parent |
 | `pmc5L` | Chorus - Projects (List View) | ok | border shown again |  |
 | `jziY2` | Chorus - Projects (Grid View) | ok | border shown again |  |
 | `2ROTz` | Chorus - Projects List (Mobile) | ok | border shown again |  |
 | `vD6et` | Chorus - Project Graph View | ok |  |  |
 | `BvDss` | NOTE Graph View — main | ok |  |  |
-| `x6xsNh` | Chorus - Project Graph View (Node Selected) | ok |  | 10 icons with no name; 3 layers larger than their parent |
+| `x6xsNh` | Chorus - Project Graph View (Node Selected) | flagged: activity text over the comments (already in design.pen) |  | 10 icons with no name; 3 layers larger than their parent |
 | `raIag` | NOTE Graph View — node selected | ok |  |  |
 | `rdsL000` | Project settings — Design section (Require a design for UI ideas) — Light | ok |  |  |
 | `rdsD000` | Project settings — Design section (Require a design for UI ideas) — Dark | ok |  |  |
@@ -47,14 +49,14 @@
 | `VobiB` | Modal - Assign Idea | ok |  |  |
 | `9KawK` | Idea Detail Panel | ok |  |  |
 | `ngF3a` | Idea Detail Panel - Edit Mode | ok |  |  |
-| `vJtrO` | Idea Detail - Elaboration | ok | panel takes the height of its content; 2 borders shown again | 5 icons with no name; 3 layers larger than their parent |
+| `vJtrO` | Idea Detail - Elaboration | ok | panel takes the height of its content; 2 borders shown again | 5 icons with no name |
 | `9xgE4` | Mobile - Idea Detail | ok |  |  |
 | `Impnz` | Modal - Move Idea to Project | ok |  |  |
 | `2RDCC` | Mobile - Move Idea | ok |  |  |
-| `dtZLz` | Idea Tracker - Main List | flagged: a black border from design.pen now shows | border shown again | black border on `titleActions` |
+| `dtZLz` | Idea Tracker - Main List | flagged: a black border from design.pen now shows (already in design.pen) | border shown again | black border on `titleActions` |
 | `AdMPm` | Idea Tracker - Elaboration Panel | ok |  | 1 strokes with no width |
 | `qP1Ku` | Idea Tracker - Proposal Panel | ok |  |  |
-| `dz0pd` | Idea Tracker - Verify Panel | flagged: hourglass not drawn |  | 10 icons with no name |
+| `dz0pd` | Idea Tracker - Verify Panel | flagged: hourglass not drawn (conversion) |  | 10 icons with no name |
 | `Dl2RB` | Idea Tracker - PRD Expanded | ok |  | 2 layers larger than their parent |
 | `whWtH` | Idea Tracker - Overview Tab with Reports List | ok |  |  |
 | `u3lvU` | Idea Tracker - Lineage (Tree) View | ok |  |  |
@@ -105,22 +107,22 @@
 | Frame | Name | Result | Fixed | Already in design.pen |
 |---|---|---|---|---|
 | `511Kf` | Chorus - Project Tasks (Kanban) | ok |  | 1 icons with no name |
-| `1wqLo` | Task Detail Panel | ok |  | 10 icons with no name; 3 layers larger than their parent |
+| `1wqLo` | Task Detail Panel | flagged: activity text over the comments (already in design.pen) |  | 10 icons with no name; 3 layers larger than their parent |
 | `QAR54` | Modal - Claim Task | ok |  |  |
-| `SSZxp` | Task Detail Panel (with Dependencies) | ok |  | 10 icons with no name; 3 layers larger than their parent |
+| `SSZxp` | Task Detail Panel (with Dependencies) | flagged: activity text over the comments (already in design.pen) |  | 10 icons with no name; 3 layers larger than their parent |
 | `3UHVK` | Chorus - Project Tasks (DAG View) | ok | line layers drawn; border shown again |  |
 | `kdCz2` | Mobile - Tasks | ok |  |  |
 | `kkcnk` | Mobile - Task Detail | ok |  |  |
 | `OghRP` | Mobile - Tasks DAG | ok |  |  |
-| `qfhar` | Desktop - Kanban Blocked Tasks | flagged: unequal widths |  | 1 icons with no name; 1 layers larger than their parent |
+| `qfhar` | Desktop - Kanban Blocked Tasks | flagged: unequal widths (conversion); tooltip text cut (already in design.pen) |  | 1 icons with no name; 1 layers larger than their parent |
 | `Ex1If` | Desktop - Force Move Modal | ok |  | 1 icons with no name |
 | `hAjqM` | Mobile - Tasks Blocked | ok |  |  |
 | `aqOxn` | Mobile - Force Move Modal | ok |  |  |
-| `i1Pnf` | Task Detail Panel — Acceptance Criteria | flagged: hourglass not drawn |  | 10 icons with no name |
-| `9jqTL` | Mobile - Task Detail (AC) | flagged: hourglass not drawn |  |  |
+| `i1Pnf` | Task Detail Panel — Acceptance Criteria | flagged: hourglass not drawn (conversion) |  | 10 icons with no name |
+| `9jqTL` | Mobile - Task Detail (AC) | flagged: hourglass not drawn (conversion) |  |  |
 | `CF7vp` | Dialog — AC Gate Blocked | ok |  |  |
 | `UFoMk` | Chorus - Tasks (Kanban) with Proposal Filter | ok |  | 1 icons with no name |
-| `ZzMh5` | Chorus - Tasks (DAG) with Proposal Filter | flagged: part of a border under a layer | line layers drawn; border shown again |  |
+| `ZzMh5` | Chorus - Tasks (DAG) with Proposal Filter | flagged: part of a border under a layer (conversion) | line layers drawn; border shown again |  |
 | `DrPAJ` | Proposal Filter Dropdown (Open State) | ok |  |  |
 | `dpf0029` | NOTE Deployment flag (T4 099ff76a) | ok |  |  |
 | `dpf0069` | Task Detail Panel — Edit task, Deployment switch — Light | ok |  |  |
@@ -150,16 +152,16 @@
 
 | Frame | Name | Result | Fixed | Already in design.pen |
 |---|---|---|---|---|
-| `GzE00` | Modal - Create Agent (v0.7.0 Permissions) | ok | 2 borders shown again | 1 layers larger than their parent |
-| `g9xEOQ` | Modal - Edit Agent (v0.7.0 Permissions) | ok | 2 borders shown again | 1 layers larger than their parent |
+| `GzE00` | Modal - Create Agent (v0.7.0 Permissions) | flagged: modal taller than the screen (already in design.pen) | 2 borders shown again | 1 layers larger than their parent |
+| `g9xEOQ` | Modal - Edit Agent (v0.7.0 Permissions) | flagged: modal taller than the screen (already in design.pen) | 2 borders shown again | 1 layers larger than their parent |
 | `rODtO` | Modal - Create API Key (Success + Install Guide) | ok |  |  |
-| `iVp8a` | Chorus - Daemon Conversations (Modal) | ok | second turn visible again; 3 borders shown again | 2 layers larger than their parent |
+| `iVp8a` | Chorus - Daemon Conversations (Modal) | ok | second turn visible again; 3 borders shown again |  |
 | `a3aZRC` | Mobile - Daemon Conversations (List) | ok |  | 1 strokes with no width |
-| `OYbTA` | Mobile - Daemon Transcript (Drill-down) | ok | second turn visible again | 2 layers larger than their parent |
+| `OYbTA` | Mobile - Daemon Transcript (Drill-down) | ok | second turn visible again |  |
 | `O1m13A` | Chorus - Agent Presence Popover | ok |  | 1 strokes with no width |
 | `d5BN6F` | Component - Daemon Connect CTA (Prominent) | ok |  |  |
 | `Gy5au` | Chorus - Presence Popover (cwd drill-down) | ok |  | 1 strokes with no width |
-| `zMQTC` | Chorus - @mention cwd Picker | ok | border shown again | 1 layers larger than their parent |
+| `zMQTC` | Chorus - @mention cwd Picker | flagged: text runs under a button (already in design.pen) | border shown again | 1 layers larger than their parent |
 | `vdnY0` | Chorus - Assign Task (pin cwd) | ok |  |  |
 | `DRY0i` | Chorus - Ad-hoc Send (pick path, live) | ok |  | 1 layers larger than their parent |
 | `zQ0hK` | NOTE Screen 1 — Presence popover, cwd drill-down (idea A · Q1=a, Q5, Q6) | ok |  |  |
@@ -172,8 +174,8 @@
 | `agg0290` | Chorus - Agents Dashboard (Grid View) — Light | ok |  |  |
 | `agg0427` | Chorus - Agents Dashboard (List View) — Dark | ok |  |  |
 | `agg0580` | Chorus - Agents Dashboard (Grid View) — Dark | ok |  |  |
-| `alo10194` | Agents Dashboard - List overflow — Light | flagged: part of a border under a layer |  |  |
-| `alo20194` | Agents Dashboard - List overflow — Dark | flagged: part of a border under a layer |  |  |
+| `alo10194` | Agents Dashboard - List overflow — Light | flagged: part of a border under a layer (conversion) |  |  |
+| `alo20194` | Agents Dashboard - List overflow — Dark | flagged: part of a border under a layer (conversion) |  |  |
 | `aguL0304` | Chorus - Agents Dashboard (Usage) — Light | ok |  |  |
 | `aguD0304` | Chorus - Agents Dashboard (Usage) — Dark | ok |  |  |
 | `capInv061` | Agent capability inventory — Light | ok |  |  |
@@ -223,8 +225,8 @@
 | `hTYLA` | Super Admin - Password Login | ok |  |  |
 | `WU9KX` | Chorus - Settings | ok |  |  |
 | `e8jrXt` | Login - Workspace Picker (2 matches) | ok |  |  |
-| `SEU2G` | Onboarding - Create Admin Agent (v0.7.0) | ok | 2 borders shown again | 2 layers larger than their parent |
-| `gKGZ6` | Onboarding - Install Guide (OpenCode tab) (v0.7.0) | ok | symbol characters drawn | 2 layers larger than their parent |
+| `SEU2G` | Onboarding - Create Admin Agent (v0.7.0) | flagged: text runs out of the modal; modal taller than the screen (already in design.pen) | 2 borders shown again | 2 layers larger than their parent |
+| `gKGZ6` | Onboarding - Install Guide (OpenCode tab) (v0.7.0) | flagged: text runs out of its card (already in design.pen) | symbol characters drawn | 2 layers larger than their parent |
 | `rRjfZ` | Login - Role Picker (email collision) | ok |  |  |
 | `teamsUi71` | Settings Teams — Light | ok | symbol characters drawn |  |
 | `teamsUi142` | Settings Teams — Dark | ok | symbol characters drawn |  |
@@ -275,9 +277,9 @@
 | Frame | Name | Result | Fixed | Already in design.pen |
 |---|---|---|---|---|
 | `nNgBL` | Notification - Sidebar Bell Placement | ok |  |  |
-| `bH79n` | Notification - Panel Dropdown | ok | border shown again | 3 layers larger than their parent |
+| `bH79n` | Notification - Panel Dropdown | flagged: text runs out of the panel (already in design.pen) | border shown again | 3 layers larger than their parent |
 | `B1wOt` | Notification - Preferences | ok |  |  |
-| `tOQ05` | Notification - Panel Open (Full Screen) | ok | border shown again | 6 layers larger than their parent |
+| `tOQ05` | Notification - Panel Open (Full Screen) | ok | border shown again |  |
 | `mwViO` | Mobile - Notifications | ok |  |  |
 | `qpL0031` | Chorus - Questions Task Detail Questions — Light | ok | border shown again |  |
 | `qpD0031` | Chorus - Questions Task Detail Questions — Dark | ok | border shown again |  |
