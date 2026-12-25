@@ -6,11 +6,11 @@ The JavaScript ceiling applies to the additional gzip cost of the isometric scen
 
 | Metric | Measured | Ceiling |
 | --- | ---: | ---: |
-| JavaScript added by the isometric scene, gzip | 18,905 B | 150,000 B |
+| JavaScript added by the isometric scene, gzip | 19,858 B | 150,000 B |
 | Sprite PNGs at DPR 1 | 3,707,477 B | 4,200,000 B |
 | Sprite PNGs at DPR 2 | 9,655,272 B | 10,800,000 B |
 
-The production builds at `11c5a396` emitted 1,095,601 B gzip for the project dashboard with the isometric scene and 1,076,696 B for the flat-only control. The difference is within the 150,000 B ceiling. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
+The production builds at `746756e3` emitted 1,096,086 B gzip for the project dashboard with the isometric scene and 1,076,228 B for the flat-only control. The difference is within the 150,000 B ceiling. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
 
 The prop PNGs account for 2,669,261 B at DPR 1 and 8,617,056 B at DPR 2. The character PNGs total 1,038,216 B. The two manifests total 76,111 B uncompressed.
 
@@ -71,3 +71,41 @@ What the comparison shows:
 - **Against the earlier table:** these rates are much higher because the host load was 2–7 here and 69–124 there. Compare rows only within one table.
 
 See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/33ce22b71604c5654f7f04ac62c7339bc569ce60/evidence/pixel-view-full-size), which has the harness scripts and the raw results.
+
+### With waiting agents that wander
+
+Since 2026-12-25 waiting agents get up, walk to a few spots and sit down again. The scene draws on every frame while anyone walks, so a scene with waiting agents is no longer at the idle rate most of the time. **These are software-rendering figures as well. The hardware check above is still pending.**
+
+How often somebody walks, from the behaviour module run for an hour at 60 frames a second, with 20 agents in the room and five seeds:
+
+| Waiting agents | Frames in which somebody walks | Worst two minutes |
+| --- | --- | --- |
+| 1 | 8–9% | 16–20% |
+| 4 | 27–28% | 39–42% |
+| 9 | 51–52% | 65–68% |
+| 15 | 55% | 67–72% |
+| 20 | 56–57% | 70–71% |
+
+Two rules bound this: at most three waiting agents are out of their seats at once, and in every two minutes there are ten seconds in which nobody wanders.
+
+Frame rates were measured on 2026-12-25 with the method of the tables above, in one session and one round:
+
+- **Build:** a local production build at `746756e3`.
+- **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero).
+- **Host:** 32 cores. Other jobs ran at the same time: the 1-minute load average was between 4 and 16 during the first three rows, and between 2 and 8 during the last.
+- **Scene:** 20 agents, 9 of them waiting. "Seated" is 10 seconds before anyone has got up. "Wandering" is the two minutes that start 20 seconds after the window opens.
+
+| DPR | Scene | Canvas (device px) | Seated FPS | Wandering FPS, mean of two minutes | Seconds with walking, of 120 | Callback time while wandering, p50 / p95 (ms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 862 px | 862 × 494 | 60.0 | 60.0 | 72 | 1.4 / 3.1 |
+| 1 | Full size | 1886 × 1002 | 59.7 | 55.2 | 70 | 1.0 / 2.9 |
+| 2 | 862 px | 1724 × 988 | 60.0 | 58.0 | 64 | 0.7 / 2.7 |
+| 2 | Full size | 3772 × 2004 | 55.5 | 42.3 | 57 | 0.1 / 14.0 |
+
+What it shows:
+
+- **At DPR 1, and at DPR 2 in the 862 px scene,** wandering costs little on this renderer.
+- **At DPR 2 and full size,** the two minutes average 42 FPS. The scene is at its walking rate of about 30 FPS for about half the time. Before, it stayed at the rate of a scene with nobody walking (51 to 56 FPS in these runs) until a status changed.
+- **Not measured:** the cost of building tinted character strips. Wandering agents use more of them: the walk in up to five views for each colour. By the strip sizes, a full size scene on a DPR 2 display with ten or more waiting agents can fill the 96 MiB strip cache, which then builds strips again as agents set off. This is an estimate from a simulation, not from a browser.
+
+See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/39a338f2a5f4c34d1cca6e35e46a1a2c146edb97/evidence/pixel-wait), which has the script (`scripts/fps-wander.mjs`) and the raw results (`fps-wander.json`).
