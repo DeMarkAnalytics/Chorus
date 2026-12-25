@@ -251,20 +251,18 @@ export function ProposalEditor({
     const storedTasks = stored.taskDrafts ?? [];
     const shownDocs = docsRef.current ?? [];
     const shownTasks = tasksRef.current ?? [];
-    const gone = new Set([...findDeleted(shownDocs, storedDocs), ...findDeleted(shownTasks, storedTasks)]);
-    // A fade-out that is still running applies these refs when it ends, so it never shows older drafts.
+    const gone = [...findDeleted(shownDocs, storedDocs), ...findDeleted(shownTasks, storedTasks)];
+    // The end of every fade-out applies these refs, so it shows the newest stored drafts and not the ones it started with.
     pendingDocsRef.current = storedDocs;
     pendingTasksRef.current = storedTasks;
     // The drafts that stay show their stored values at once. Those that are gone keep their places until they have faded out.
-    setDocs(withGone(shownDocs, storedDocs, gone));
-    setTasks(withGone(shownTasks, storedTasks, gone));
-    if (gone.size === 0) return;
-    setDeletingIds(gone);
+    setDocs(withGone(shownDocs, storedDocs));
+    setTasks(withGone(shownTasks, storedTasks));
+    if (gone.length === 0) return;
+    setDeletingIds(new Set(gone));
     setTimeout(() => {
       setDocs(pendingDocsRef.current ?? storedDocs);
       setTasks(pendingTasksRef.current ?? storedTasks);
-      pendingDocsRef.current = null;
-      pendingTasksRef.current = null;
       setDeletingIds(new Set());
     }, 500);
   }, []);
@@ -282,8 +280,12 @@ export function ProposalEditor({
 
     try {
       const latest = await getProposalDraftsAction(proposalUuid);
-      // A read that failed answers empty lists. They must not empty the page.
-      if (latest.status === null) return;
+      // A read that failed answers empty lists, also when the proposal is gone or no longer open to this user.
+      // They must not empty the page. The server decides what the page shows now.
+      if (latest.status === null) {
+        router.refresh();
+        return;
+      }
       const oldDocs = docsRef.current ?? [];
       const oldTasks = tasksRef.current ?? [];
       const latestDocs = latest.documentDrafts ?? [];
@@ -366,7 +368,7 @@ export function ProposalEditor({
 
   const onConnect = useCallback(
     async (connection: Connection) => {
-      // One change at a time: the new list is built from the drafts that the last answer stored.
+      // One draft change at a time, here and in the panel: the new list is built from the drafts that the last answer stored.
       if (!connection.source || !connection.target || !canEdit || isPending) return;
       if (connection.source === connection.target) return;
       setDagError(null);
@@ -767,6 +769,7 @@ export function ProposalEditor({
                   onNodesChange={onNodesChange}
                   onEdgesChange={onEdgesChange}
                   onConnect={onConnect}
+                  nodesConnectable={!isPending}
                   onNodeClick={onNodeClick}
                   nodeTypes={dagNodeTypes}
                   fitView
@@ -875,6 +878,7 @@ export function ProposalEditor({
           allTaskDrafts={tasks || []}
           proposalUuid={proposalUuid}
           canEdit={canEdit}
+          transition={[isPending, startTransition]}
           onClose={() => {
             setSelectedTaskDraftUuid(null);
             setShowCreateTaskPanel(false);

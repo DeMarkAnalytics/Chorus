@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo, useId } from "react";
+import { useState, useEffect, useTransition, useMemo, useId, type TransitionStartFunction } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -93,6 +93,8 @@ interface TaskDraftDetailPanelProps {
   // Both receive the stored drafts. The owner must show them, because the next change in this panel is built on `taskDraft`.
   onSaved: (stored?: StoredDrafts) => void;
   onDeleted?: (stored?: StoredDrafts) => void;
+  /** The owner's transition. With it, one draft change is on its way at a time across the owner and this panel. */
+  transition?: [isPending: boolean, startTransition: TransitionStartFunction];
 }
 
 export function TaskDraftDetailPanel({
@@ -103,10 +105,12 @@ export function TaskDraftDetailPanel({
   onClose,
   onSaved,
   onDeleted,
+  transition,
 }: TaskDraftDetailPanelProps) {
   const t = useTranslations();
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const ownTransition = useTransition();
+  const [isPending, startTransition] = transition ?? ownTransition;
 
   // Track whether the initial slide-in animation has completed
   const panelWidth = useResizablePanelWidth();

@@ -1,4 +1,4 @@
-// Pure diff functions for detecting draft changes (new/changed/deleted)
+// Pure functions that compare two lists of drafts (new/changed/deleted) and merge them for display
 // Extracted for unit testing
 
 interface DraftBase {
@@ -33,10 +33,11 @@ export function findDeleted<T extends DraftBase>(old: T[], current: T[]): string
 }
 
 /** The current drafts, with those of `shown` that are gone put back at their old places, for the time they take to fade out. */
-export function withGone<T extends DraftBase>(shown: T[], current: T[], gone: ReadonlySet<string>): T[] {
+export function withGone<T extends DraftBase>(shown: T[], current: T[]): T[] {
+  const stays = new Set(current.map(d => d.uuid));
   const drafts = [...current];
   shown.forEach((draft, index) => {
-    if (gone.has(draft.uuid)) drafts.splice(Math.min(index, drafts.length), 0, draft);
+    if (!stays.has(draft.uuid)) drafts.splice(Math.min(index, drafts.length), 0, draft);
   });
   return drafts;
 }

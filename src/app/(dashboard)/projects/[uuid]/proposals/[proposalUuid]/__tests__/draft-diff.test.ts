@@ -12,18 +12,17 @@ describe("draft-diff", () => {
       ["one, next to a new draft", ["a", "b"], ["b", "n"], ["a", "b", "n"]],
       ["none", ["a", "b"], ["a", "b", "n"], ["a", "b", "n"]],
     ])("keeps the place of a draft that is gone: %s", (_name, shown, current, expected) => {
-      const gone = new Set(shown.filter((uuid) => !current.includes(uuid)));
-      expect(withGone(shown.map((uuid) => draft(uuid)), current.map((uuid) => draft(uuid)), gone).map(({ uuid }) => uuid)).toEqual(expected);
+      expect(withGone(shown.map((uuid) => draft(uuid)), current.map((uuid) => draft(uuid))).map(({ uuid }) => uuid)).toEqual(expected);
     });
 
     it("takes the current values of the drafts that stay", () => {
-      const merged = withGone([draft("a", "old"), draft("b", "old")], [draft("a", "new")], new Set(["b"]));
+      const merged = withGone([draft("a", "old"), draft("b", "old")], [draft("a", "new")]);
       expect(merged).toEqual([draft("a", "new"), draft("b", "old")]);
     });
 
     it("leaves the current list as it was given", () => {
       const current = [draft("a")];
-      withGone([draft("a"), draft("b")], current, new Set(["b"]));
+      withGone([draft("a"), draft("b")], current);
       expect(current).toEqual([draft("a")]);
     });
   });

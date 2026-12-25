@@ -12,13 +12,14 @@ type Doc = { uuid: string; type: string; title: string; content: string };
 type Connect = (connection: { source: string; target: string }) => Promise<void>;
 
 const server = vi.hoisted(() => ({ tasks: [] as Draft[], docs: [] as Doc[], refuse: false, readFails: false, wait: undefined as Promise<void> | undefined }));
-const graph = vi.hoisted(() => ({ onConnect: undefined as Connect | undefined }));
+const graph = vi.hoisted(() => ({ onConnect: undefined as Connect | undefined, onNodeClick: undefined as ((event: unknown, node: { id: string }) => void) | undefined, connectable: true }));
+const refreshPage = vi.hoisted(() => vi.fn());
 const realtime = vi.hoisted(() => ({ notify: undefined as ((event: { action: string }) => Promise<void>) | undefined }));
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) => (values ? `${key} ${Object.values(values).join(" ")}` : key),
 }));
-vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: refreshPage, push: vi.fn() }) }));
 vi.mock("@/hooks/use-presence", () => ({ usePresence: () => ({ getPresence: () => [] }), injectPresence: vi.fn() }));
 vi.mock("@/hooks/use-dark-class", () => ({ useDarkClass: () => false }));
 vi.mock("@/contexts/realtime-context", () => ({
@@ -34,8 +35,8 @@ vi.mock("@xyflow/react/dist/style.css", () => ({}));
 vi.mock("@xyflow/react", async () => {
   const React = await import("react");
   return {
-    ReactFlow: ({ onConnect }: { onConnect: Connect }) => {
-      graph.onConnect = onConnect;
+    ReactFlow: (props: { onConnect: Connect; onNodeClick: typeof graph.onNodeClick; nodesConnectable: boolean }) => {
+      Object.assign(graph, { onConnect: props.onConnect, onNodeClick: props.onNodeClick, connectable: props.nodesConnectable });
       return null;
     },
     Background: () => null,
@@ -118,6 +119,7 @@ beforeEach(() => {
   server.refuse = false;
   server.readFails = false;
   server.wait = undefined;
+  vi.clearAllMocks();
   user = userEvent.setup();
 });
 afterEach(() => {
@@ -287,41 +289,75 @@ describe("a dependency change", () => {
     expect(within(card("Third")).getByText("proposals.depCount 1")).toBeTruthy();
   });
 
-  it("keeps the list off while a dependency is being saved", async () => {
-    let answer!: () => void;
-    server.wait = new Promise((resolve) => { answer = resolve; });
-    open();
-    await openPanel("Third");
-    await choose("a");
-
-    expect(list("b")).toHaveProperty("disabled", true);
-    answer();
-    await waitFor(() => expect(dependencyRow("First")).toBeTruthy());
-    await waitFor(() => expect(list("b")).toHaveProperty("disabled", false));
-  });
-
   it("keeps both dependencies that are connected one after the other in the graph", async () => {
     open();
     await user.click(screen.getByRole("button", { name: "DAG" }));
     await act(() => graph.onConnect!({ source: "a", target: "c" }));
-    await waitFor(() => expect(stored("c")?.dependsOnDraftUuids).toEqual(["a"]));
-    // The first answer must be on the page before the next connection counts.
-    await waitFor(async () => {
-      await act(() => graph.onConnect!({ source: "b", target: "c" }));
-      expect(stored("c")?.dependsOnDraftUuids).toEqual(["a", "b"]);
-    });
+    // The graph takes no connection until the first answer is on the page.
+    await waitFor(() => expect(graph.connectable).toBe(true));
+    await act(() => graph.onConnect!({ source: "b", target: "c" }));
+
+    await waitFor(() => expect(stored("c")?.dependsOnDraftUuids).toEqual(["a", "b"]));
   });
 
-  it("ignores a connection in the graph while the one before it is being saved", async () => {
-    let answer!: () => void;
-    server.wait = new Promise((resolve) => { answer = resolve; });
-    open();
-    await user.click(screen.getByRole("button", { name: "DAG" }));
-    await act(() => graph.onConnect!({ source: "a", target: "c" }));
-    await act(() => graph.onConnect!({ source: "b", target: "c" }));
-    await act(async () => answer());
+  describe("while the change before it is being saved", () => {
+    let answer: () => void;
+    beforeEach(() => {
+      server.wait = new Promise((resolve) => { answer = resolve; });
+    });
+    const sent = async () => vi.mocked((await import("../actions")).updateTaskDraftAction).mock.calls.map(([, uuid, updates]) => [uuid, updates.dependsOnDraftUuids]);
 
-    await waitFor(() => expect(stored("c")?.dependsOnDraftUuids).toEqual(["a"]));
+    it("keeps the list in the panel off", async () => {
+      open();
+      await openPanel("Third");
+      await choose("a");
+
+      expect(list("b")).toHaveProperty("disabled", true);
+      answer();
+      await waitFor(() => expect(dependencyRow("First")).toBeTruthy());
+      await waitFor(() => expect(list("b")).toHaveProperty("disabled", false));
+    });
+
+    it("takes no connection in the graph", async () => {
+      open();
+      await user.click(screen.getByRole("button", { name: "DAG" }));
+      await act(() => graph.onConnect!({ source: "a", target: "c" }));
+      expect(graph.connectable).toBe(false);
+      await act(() => graph.onConnect!({ source: "b", target: "c" }));
+      await act(async () => answer());
+
+      await waitFor(() => expect(graph.connectable).toBe(true));
+      expect(await sent()).toEqual([["c", ["a"]]]);
+      expect(stored("c")?.dependsOnDraftUuids).toEqual(["a"]);
+    });
+
+    it("keeps the list in the panel off after a connection in the graph", async () => {
+      open();
+      await user.click(screen.getByRole("button", { name: "DAG" }));
+      await act(() => graph.onConnect!({ source: "a", target: "c" }));
+      await act(async () => graph.onNodeClick!({}, { id: "c" }));
+
+      expect(list("b")).toHaveProperty("disabled", true);
+      await act(async () => answer());
+      await waitFor(() => expect(dependencyRow("First")).toBeTruthy());
+      await choose("b");
+      await waitFor(() => expect(stored("c")?.dependsOnDraftUuids).toEqual(["a", "b"]));
+    });
+
+    it("takes no connection in the graph after a choice in the panel", async () => {
+      open();
+      await user.click(screen.getByRole("button", { name: "DAG" }));
+      await act(async () => graph.onNodeClick!({}, { id: "c" }));
+      await choose("a");
+      await user.click(document.querySelector(".fixed.inset-0")!); // closes the panel
+      expect(panel()).toBeNull();
+      expect(graph.connectable).toBe(false);
+      await act(() => graph.onConnect!({ source: "b", target: "c" }));
+      await act(async () => answer());
+
+      await waitFor(() => expect(graph.connectable).toBe(true));
+      expect(await sent()).toEqual([["c", ["a"]]]);
+    });
   });
 });
 
@@ -368,6 +404,8 @@ describe("the realtime refresh", () => {
 
     for (const title of ["First", "Second", "Third"]) expect(card(title).className).not.toContain("opacity-0");
     expect(screen.getByText("Old document")).toBeTruthy();
+    // The proposal may be gone or closed to this user: the server decides what the page shows.
+    expect(refreshPage).toHaveBeenCalled();
   });
 });
 
