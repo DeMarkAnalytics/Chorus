@@ -104,6 +104,15 @@ export async function parseBody<T>(request: NextRequest): Promise<T> {
   }
 }
 
+/** `parseBody` for a route that reads named fields: JSON that is not an object (null, a list, a number, text) is refused with a 400. */
+export async function parseObjectBody<T extends object>(request: NextRequest): Promise<T> {
+  const body = await parseBody<unknown>(request);
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new ApiError("BAD_REQUEST", "Request body must be a JSON object", 400);
+  }
+  return body as T;
+}
+
 // Query parameter parser utility
 export function parseQuery(request: NextRequest) {
   const url = new URL(request.url);

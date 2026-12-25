@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo, useId } from "react";
+import { useState, useEffect, useRef, useTransition, useMemo, useId, type TransitionStartFunction } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -38,6 +38,9 @@ import { MarkdownContent } from "@/components/markdown-content";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { storedDraftCriteria } from "@/lib/acceptance-criteria";
+import { changedText } from "@/lib/edit-form";
+import { TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-points";
+import type { ProposalResponse } from "@/services/proposal.service";
 import {
   addTaskDraftAction,
   updateTaskDraftAction,
@@ -67,14 +70,31 @@ const priorityColors: Record<string, { bg: string; text: string }> = {
   low: { bg: "bg-secondary", text: "text-muted-foreground" },
 };
 
+// What the edit form shows for a stored draft.
+function formValues(draft: TaskDraft | null) {
+  return {
+    title: draft?.title || "",
+    description: draft?.description || "",
+    priority: draft?.priority || "medium",
+    storyPoints: draft?.storyPoints?.toString() || "",
+    criteriaItems: storedDraftCriteria(draft?.acceptanceCriteriaItems),
+  };
+}
+
+/** The drafts of the proposal as a draft action answers them after it has stored a change. */
+export type StoredDrafts = Pick<ProposalResponse, "documentDrafts" | "taskDrafts">;
+
 interface TaskDraftDetailPanelProps {
   taskDraft: TaskDraft | null; // null = create mode
   allTaskDrafts: TaskDraft[];
   proposalUuid: string;
   canEdit: boolean;
   onClose: () => void;
-  onSaved: () => void;
-  onDeleted?: () => void;
+  // Both receive the stored drafts. The owner must show them, because the next change in this panel is built on `taskDraft`.
+  onSaved: (stored?: StoredDrafts) => void;
+  onDeleted?: (stored?: StoredDrafts) => void;
+  /** The owner's transition. With it, one draft change is on its way at a time across the owner and this panel. */
+  transition?: [isPending: boolean, startTransition: TransitionStartFunction];
 }
 
 export function TaskDraftDetailPanel({
@@ -85,10 +105,12 @@ export function TaskDraftDetailPanel({
   onClose,
   onSaved,
   onDeleted,
+  transition,
 }: TaskDraftDetailPanelProps) {
   const t = useTranslations();
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const ownTransition = useTransition();
+  const [isPending, startTransition] = transition ?? ownTransition;
 
   // Track whether the initial slide-in animation has completed
   const panelWidth = useResizablePanelWidth();
@@ -102,14 +124,33 @@ export function TaskDraftDetailPanel({
   const isCreateMode = taskDraft === null;
   const [isEditing, setIsEditing] = useState(isCreateMode);
 
-  // Form state
-  const [editTitle, setEditTitle] = useState(taskDraft?.title || "");
-  const [editDescription, setEditDescription] = useState(taskDraft?.description || "");
-  const [editPriority, setEditPriority] = useState(taskDraft?.priority || "medium");
-  const [editStoryPoints, setEditStoryPoints] = useState(
-    taskDraft?.storyPoints?.toString() || ""
-  );
-  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(() => storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
+  // The dependency picker is off while its change is on its way, and a longer list mounts a new picker.
+  // Both drop the focus the picker had, so it gets the focus back when the change has settled.
+  const dependencyPickerRef = useRef<HTMLButtonElement>(null);
+  const addsDependency = useRef(false);
+  useEffect(() => {
+    if (isPending || !addsDependency.current) return;
+    addsDependency.current = false;
+    if (document.activeElement === document.body) dependencyPickerRef.current?.focus();
+  }, [isPending]);
+
+  // Form state. `loaded` holds the values the form was filled with: a save compares with them and not with
+  // `taskDraft`, which can change while the form is open.
+  const [loaded, setLoaded] = useState(() => formValues(taskDraft));
+  const [editTitle, setEditTitle] = useState(loaded.title);
+  const [editDescription, setEditDescription] = useState(loaded.description);
+  const [editPriority, setEditPriority] = useState(loaded.priority);
+  const [editStoryPoints, setEditStoryPoints] = useState(loaded.storyPoints);
+  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(loaded.criteriaItems);
+  const loadForm = () => {
+    const values = formValues(taskDraft);
+    setLoaded(values);
+    setEditTitle(values.title);
+    setEditDescription(values.description);
+    setEditPriority(values.priority);
+    setEditStoryPoints(values.storyPoints);
+    setEditCriteriaItems(values.criteriaItems);
+  };
   // Pending deps for create mode (stored locally until save)
   const [pendingDeps, setPendingDeps] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -151,11 +192,7 @@ export function TaskDraftDetailPanel({
 
   const handleStartEdit = () => {
     if (!taskDraft) return;
-    setEditTitle(taskDraft.title);
-    setEditDescription(taskDraft.description || "");
-    setEditPriority(taskDraft.priority || "medium");
-    setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-    setEditCriteriaItems(storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
+    loadForm();
     setError(null);
     setIsEditing(true);
   };
@@ -166,13 +203,7 @@ export function TaskDraftDetailPanel({
       return;
     }
     setIsEditing(false);
-    if (taskDraft) {
-      setEditTitle(taskDraft.title);
-      setEditDescription(taskDraft.description || "");
-      setEditPriority(taskDraft.priority || "medium");
-      setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-      setEditCriteriaItems(storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
-    }
+    if (taskDraft) loadForm();
     setError(null);
   };
 
@@ -184,16 +215,12 @@ export function TaskDraftDetailPanel({
 
     setError(null);
     startTransition(async () => {
-      // Filter out empty criteria items
       const validCriteriaItems = editCriteriaItems.filter((item) => item.description.trim().length > 0);
 
-      const storyPointsChanged = editStoryPoints !== (taskDraft?.storyPoints?.toString() || "");
+      const storyPoints = editStoryPoints ? parseFloat(editStoryPoints) : null;
       const taskData = {
         title: editTitle.trim(),
-        description: editDescription.trim() || undefined,
         priority: editPriority,
-        // Sent only when the field was changed, so a draft keeps story points that were stored before the limits were checked.
-        ...(storyPointsChanged && { storyPoints: editStoryPoints ? parseFloat(editStoryPoints) : undefined }),
         ...(validCriteriaItems.length > 0 && {
           acceptanceCriteriaItems: validCriteriaItems.map((item) => ({ description: item.description.trim(), required: item.required ?? true })),
         }),
@@ -204,15 +231,23 @@ export function TaskDraftDetailPanel({
 
       let result;
       if (isCreateMode) {
-        result = await addTaskDraftAction(proposalUuid, taskData);
+        const description = editDescription.trim();
+        result = await addTaskDraftAction(proposalUuid, { ...taskData, ...(description && { description }), ...(storyPoints !== null && { storyPoints }) });
       } else {
-        result = await updateTaskDraftAction(proposalUuid, taskDraft!.uuid, taskData);
+        // The description and the story points are sent only when changed, so the draft keeps them exactly as stored.
+        // A cleared field is sent as null: a server action drops a value that is undefined.
+        const description = changedText(loaded.description, editDescription);
+        result = await updateTaskDraftAction(proposalUuid, taskDraft!.uuid, {
+          ...taskData,
+          ...(description !== undefined && { description }),
+          ...(editStoryPoints !== loaded.storyPoints && { storyPoints }),
+        });
       }
 
       if (result.success) {
         setIsEditing(false);
         router.refresh();
-        onSaved();
+        onSaved(result.proposal);
       } else {
         setError(result.error || t("proposals.failedToSaveTaskDraft"));
       }
@@ -225,7 +260,7 @@ export function TaskDraftDetailPanel({
       const result = await removeTaskDraftAction(proposalUuid, taskDraft.uuid);
       if (result.success) {
         router.refresh();
-        onDeleted?.();
+        onDeleted?.(result.proposal);
       }
     });
   };
@@ -246,6 +281,7 @@ export function TaskDraftDetailPanel({
     }
 
     setError(null);
+    addsDependency.current = true;
     const newDeps = [...(taskDraft.dependsOnDraftUuids || []), depUuid];
     startTransition(async () => {
       const result = await updateTaskDraftAction(proposalUuid, taskDraft.uuid, {
@@ -253,7 +289,7 @@ export function TaskDraftDetailPanel({
       });
       if (result.success) {
         router.refresh();
-        onSaved();
+        onSaved(result.proposal);
       } else {
         setError(result.error || t("proposals.failedToAddDependency"));
       }
@@ -277,7 +313,7 @@ export function TaskDraftDetailPanel({
       });
       if (result.success) {
         router.refresh();
-        onSaved();
+        onSaved(result.proposal);
       } else {
         setError(result.error || t("proposals.failedToAddDependency"));
       }
@@ -329,11 +365,13 @@ export function TaskDraftDetailPanel({
       {/* Add Dependency Picker */}
       {canEdit && availableDeps.length > 0 && (
         <div className="mt-3">
+          {/* Off while a save is on its way: the new list is built from the draft that the last answer stored. */}
           <Select
             key={depTasks.length}
+            disabled={isPending}
             onValueChange={(uuid) => handleAddDependency(uuid)}
           >
-            <SelectTrigger className="h-8 border-border text-xs text-muted-foreground focus:ring-primary">
+            <SelectTrigger ref={dependencyPickerRef} className="h-8 border-border text-xs text-muted-foreground focus:ring-primary">
               <div className="flex items-center gap-1.5">
                 <Plus className="h-3 w-3" />
                 <SelectValue placeholder={t("proposals.selectDependency")} />
@@ -410,7 +448,8 @@ export function TaskDraftDetailPanel({
           <Input
             id="edit-story-points"
             type="number"
-            min="0"
+            min={TASK_STORY_POINTS_MIN}
+            max={TASK_STORY_POINTS_MAX}
             step="0.5"
             value={editStoryPoints}
             onChange={(e) => setEditStoryPoints(e.target.value)}

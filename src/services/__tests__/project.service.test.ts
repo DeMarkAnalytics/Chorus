@@ -373,6 +373,7 @@ describe("getProjectByUuid", () => {
     mockPrisma.project.findFirst.mockResolvedValue({
       uuid: projectUuid,
       name: "Test Project",
+      featureBranchPerIdea: false,
     });
 
     const result = await getProjectByUuid(companyUuid, projectUuid);
@@ -380,10 +381,11 @@ describe("getProjectByUuid", () => {
     expect(result).toEqual({
       uuid: projectUuid,
       name: "Test Project",
+      featureBranchPerIdea: false,
     });
     expect(mockPrisma.project.findFirst).toHaveBeenCalledWith({
       where: { uuid: projectUuid, companyUuid },
-      select: { uuid: true, name: true },
+      select: { uuid: true, name: true, featureBranchPerIdea: true },
     });
   });
 

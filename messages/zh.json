@@ -820,6 +820,11 @@
       "pluginDisabledOnSave": "未保存：此工作区已不再启用设计插件。",
       "designerNotEligible": "未保存：所选 Agent 已不能担任设计师，请另选一个。"
     },
+    "branches": {
+      "title": "分支",
+      "label": "每个想法使用一个功能分支",
+      "description": "每个想法的工作都在各自的功能分支上进行，每个仓库一个 PR。这是此项目中想法的默认设置；在工作开始前，主题或想法可以另行选择。"
+    },
     "agentCwds": {
       "title": "Agent 工作目录",
       "description": "为此项目中的每个 Agent 固定主机和目录。",
@@ -2267,6 +2272,27 @@
         "person": "由人设置。"
       }
     },
+    "featureBranch": {
+      "label": "功能分支",
+      "default": "默认",
+      "on": "开启",
+      "off": "关闭",
+      "description": "开启后，此想法的工作在一个功能分支上进行，每个仓库一个 PR。",
+      "themeDescription": "此主题下子想法的默认设置。主题本身没有分支。",
+      "fromProject": "{state}，来自项目",
+      "fromTheme": "{state}，来自主题“{title}”",
+      "setBy": {
+        "agent": "由 Agent 设置。你可以更改。",
+        "person": "由人设置。Agent 不能更改。"
+      },
+      "setByReadOnly": {
+        "agent": "由 Agent 设置。",
+        "person": "由人设置。"
+      },
+      "fixed": "此想法的工作开始时已固定。",
+      "startedMeanwhile": "此想法的工作已经开始，功能分支的选择不能再更改。",
+      "saving": "保存中..."
+    },
     "lineage": {
       "derivedCount": "{count} 派生",
       "title": "派生关系",
@@ -2432,6 +2458,9 @@
         "comments": "评论"
       }
     }
+  },
+  "featureBranch": {
+    "notFollowedYet": "Agent 目前还不会遵循此选项，现在只记录所做的选择。"
   },
   "search": {
     "placeholder": "搜索任务、想法、提案、文档...",

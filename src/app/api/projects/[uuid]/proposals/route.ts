@@ -4,7 +4,7 @@
 // Container Model: Proposal contains documentDrafts and taskDrafts
 
 import { NextRequest } from "next/server";
-import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
+import { withErrorHandler, parseObjectBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
 import { getAuthContext, isAgent, isUser, checkAgentPermission, hasPermission } from "@/lib/auth";
 import { requireEntityAccess, requireProjectAccess } from "@/services/project-access.service";
@@ -66,9 +66,9 @@ export const POST = withErrorHandler<{ uuid: string }>(
     // Project access (404 when not visible, 403 below required level)
     await requireProjectAccess(auth, projectUuid, "editor");
 
-    const body = await parseBody<{
-      title: string;
-      description?: string;
+    const body = await parseObjectBody<{
+      title?: unknown;
+      description?: unknown;
       inputType: "idea" | "document";
       inputUuids: string[];
       documentDrafts?: DocumentDraft[];
@@ -76,14 +76,25 @@ export const POST = withErrorHandler<{ uuid: string }>(
     }>(request);
 
     // Validate required fields
-    if (!body.title || body.title.trim() === "") {
+    const title = body.title ?? "";
+    if (typeof title !== "string") {
+      return errors.validationError({ title: "Title must be a string" });
+    }
+    if (title.trim() === "") {
       return errors.validationError({ title: "Title is required" });
+    }
+    const description = body.description ?? null;
+    if (description !== null && typeof description !== "string") {
+      return errors.validationError({ description: "Description must be a string" });
     }
     if (!body.inputType || !["idea", "document"].includes(body.inputType)) {
       return errors.validationError({ inputType: "Invalid input type" });
     }
     if (!body.inputUuids || !Array.isArray(body.inputUuids) || body.inputUuids.length === 0) {
       return errors.validationError({ inputUuids: "Input UUIDs are required" });
+    }
+    if (!body.inputUuids.every((inputUuid) => typeof inputUuid === "string")) {
+      return errors.validationError({ inputUuids: "Input UUIDs must be strings" });
     }
 
     if (Array.isArray(body.taskDrafts) && body.taskDrafts.some((draft) => draft?.isDeploy !== undefined && typeof draft.isDeploy !== "boolean")) {
@@ -102,8 +113,8 @@ export const POST = withErrorHandler<{ uuid: string }>(
     const proposal = await createProposal({
       companyUuid: auth.companyUuid,
       projectUuid,
-      title: body.title.trim(),
-      description: body.description?.trim() || null,
+      title: title.trim(),
+      description: description?.trim() || null,
       inputType: body.inputType,
       inputUuids: body.inputUuids,
       documentDrafts: body.documentDrafts,

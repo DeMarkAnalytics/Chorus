@@ -552,3 +552,29 @@ describe("KanbanBoard — story points on a card", () => {
     expect(cardText(0)).toBe(none);
   });
 });
+
+// The total of a column's cards, without the digits that binary floating point adds to a sum.
+describe("KanbanBoard — hours in a column header", () => {
+  afterEach(cleanup);
+  const renderBoard = (cards: [status: string, storyPoints: number | null][]) => {
+    const tasks = cards.map(([status, storyPoints], index) => ({ ...task, uuid: `t${index}`, status, storyPoints }));
+    render(
+      <KanbanBoard projectUuid="p" initialBoard={{ tasks, hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />,
+    );
+  };
+
+  it.each<[string, (number | null)[], string[]]>([
+    ["0.1 + 0.2 as 0.3", [0.1, 0.2], ["0.3h", "0.1h", "0.2h"]],
+    ["0.7 + 0.1 as 0.8", [0.7, 0.1], ["0.8h", "0.7h", "0.1h"]],
+    ["halves as they are", [0.5, 2, null], ["2.5h", "0.5h", "2h"]],
+  ])("shows a column total of %s", (_name, points, shown) => {
+    renderBoard(points.map((storyPoints) => ["in_progress", storyPoints]));
+    // Every text in the board that reads as hours: the column total, then its cards.
+    expect(screen.getAllByText(/^[\d.e+-]+h$/).map((element) => element.textContent)).toEqual(shown);
+  });
+
+  it("shows no total for a column whose cards have no story points", () => {
+    renderBoard([["in_progress", null], ["open", 0]]);
+    expect(screen.queryAllByText(/h$/)).toEqual([]);
+  });
+});

@@ -820,6 +820,11 @@
       "pluginDisabledOnSave": "This wasn't saved: a design plugin is no longer enabled for this workspace.",
       "designerNotEligible": "This wasn't saved: the chosen agent can no longer be the designer. Choose another one."
     },
+    "branches": {
+      "title": "Branches",
+      "label": "One feature branch per idea",
+      "description": "The work of each idea goes on its own feature branch, with one PR per repository. This is the default for the project's ideas; a theme or an idea can choose differently until its work starts."
+    },
     "agentCwds": {
       "title": "Agent working directories",
       "description": "Fix a host and directory for each Agent in this project.",
@@ -2267,6 +2272,27 @@
         "person": "Set by a person."
       }
     },
+    "featureBranch": {
+      "label": "Feature branch",
+      "default": "Default",
+      "on": "On",
+      "off": "Off",
+      "description": "On: the work of this idea goes on one feature branch, with one PR per repository.",
+      "themeDescription": "The default for this theme's child ideas. A theme has no branch of its own.",
+      "fromProject": "{state}, from the project",
+      "fromTheme": "{state}, from the theme {title}",
+      "setBy": {
+        "agent": "Set by an agent. You can change it.",
+        "person": "Set by a person. Agents can't change it."
+      },
+      "setByReadOnly": {
+        "agent": "Set by an agent.",
+        "person": "Set by a person."
+      },
+      "fixed": "Fixed when work on this idea started.",
+      "startedMeanwhile": "Work on this idea has started, so its feature branch choice can't be changed any more.",
+      "saving": "Saving..."
+    },
     "lineage": {
       "derivedCount": "{count} derived",
       "title": "Lineage",
@@ -2432,6 +2458,9 @@
         "comments": "Comments"
       }
     }
+  },
+  "featureBranch": {
+    "notFollowedYet": "Agents don't follow this option yet. For now it only records the choice."
   },
   "search": {
     "placeholder": "Search tasks, ideas, proposals, documents...",

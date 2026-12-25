@@ -5,12 +5,13 @@
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
-import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
+import { hasTaskStarted, lockResearchProject, EXECUTED_TASK_STATUSES, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
+import { fixIdeaFeatureBranches, inputUuidsOf, lockIdeasToFix } from "@/services/idea-feature-branch.service";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
@@ -29,11 +30,13 @@ import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
+  ACCEPTANCE_CRITERIA_SHAPE_MESSAGE,
   MAX_CRITERIA_PER_CREATE,
   MAX_CRITERIA_PER_WRITE,
   MAX_CRITERION_DESCRIPTION_LENGTH,
   MAX_CRITERION_EVIDENCE_LENGTH,
   MAX_TASKS_PER_CREATE,
+  areAcceptanceCriteriaItems,
   normalizeAcceptanceCriteria,
   type AcceptanceCriteriaItemInput,
   type NormalizedAcceptanceCriteriaItem,
@@ -930,6 +933,13 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
   return formatTaskResponse(task);
 }
 
+/** Refuses criteria that `normalizeAcceptanceCriteria` cannot read. The dashboard actions pass a caller's criteria on unparsed. */
+function assertAcceptanceCriteriaItems(items: unknown): void {
+  if (!areAcceptanceCriteriaItems(items)) {
+    throw new ApiError("VALIDATION_ERROR", ACCEPTANCE_CRITERIA_SHAPE_MESSAGE, 422, { acceptanceCriteriaItems: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE });
+  }
+}
+
 // Saves the batch in one transaction or not at all. Every task needs a criterion with a description,
 // and the size limits are checked before the transaction opens.
 export async function createTaskBatch(
@@ -938,7 +948,10 @@ export async function createTaskBatch(
   if (inputs.length > MAX_TASKS_PER_CREATE) {
     throw new ApiError("BAD_REQUEST", `Create at most ${MAX_TASKS_PER_CREATE} tasks in one call.`, 400);
   }
-  for (const input of inputs) assertTaskStoryPoints(input.storyPoints);
+  for (const input of inputs) {
+    assertTaskStoryPoints(input.storyPoints);
+    assertAcceptanceCriteriaItems(input.acceptanceCriteriaItems);
+  }
   const criteria = inputs.map((input) => normalizeAcceptanceCriteria(input.acceptanceCriteriaItems));
   if (criteria.some((items) => items.length === 0)) {
     throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
@@ -964,37 +977,45 @@ export async function createTaskBatch(
   return created.map(({ task }) => ({ uuid: task.uuid, title: task.title }));
 }
 
+type IdeaWorkTask = { companyUuid: string; projectUuid: string; proposalUuid: string | null; ideaUuid?: string | null; isDesign: boolean };
+
 /**
- * Preserve the execution boundary independently of the task (and proposal) row.
- * Call only inside the execution/deletion transaction, holding the project lock.
- * Resolve every valid input Idea (proposal tasks) or the directly linked Idea
- * (Quick Tasks with `ideaUuid`); eligibility already rolls these facts up subtrees.
+ * The Ideas whose work this task is: every input Idea of its proposal, or the directly linked Idea (Quick Tasks).
  * Design tasks are planning work, so they never count as execution of the Idea.
  */
-async function preserveIdeaExecution(
-  tx: ResearchDb,
-  task: { uuid: string; companyUuid: string; projectUuid: string; proposalUuid: string | null; ideaUuid?: string | null; isDesign: boolean },
-  actorContext?: { actorType: string; actorUuid: string },
-) {
-  if (task.isDesign) return;
-  let candidateUuids: string[] = [];
+async function ideasOfTask(tx: ResearchDb, task: IdeaWorkTask): Promise<string[]> {
+  if (task.isDesign) return [];
   if (task.proposalUuid) {
     const proposal = await tx.proposal.findFirst({
       where: { uuid: task.proposalUuid, companyUuid: task.companyUuid, projectUuid: task.projectUuid, inputType: "idea" },
       select: { inputUuids: true },
     });
-    if (Array.isArray(proposal?.inputUuids)) {
-      candidateUuids = proposal.inputUuids.filter((id): id is string => typeof id === "string");
-    }
-  } else if (task.ideaUuid) {
-    candidateUuids = [task.ideaUuid];
+    return inputUuidsOf(proposal);
   }
-  if (!candidateUuids.length) return;
+  return task.ideaUuid ? [task.ideaUuid] : [];
+}
+
+/** Locks the Ideas that a change of this task may write. Call after the project lock and before the task lock. */
+export async function lockIdeasOfTask(tx: ResearchDb, task: IdeaWorkTask, linkUuid?: string | null) {
+  await lockIdeasToFix(tx, task, await ideasOfTask(tx, task), linkUuid);
+}
+
+/**
+ * Keeps on each Idea that its work started, also when the task is deleted, and fixes its feature branch choice.
+ * Call inside the transaction, holding the project lock, and call the result after the commit.
+ */
+async function preserveIdeaExecution(
+  tx: ResearchDb,
+  task: IdeaWorkTask & { uuid: string },
+  actorContext?: { actorType: string; actorUuid: string },
+): Promise<() => void> {
+  const candidateUuids = await ideasOfTask(tx, task);
+  if (!candidateUuids.length) return () => {};
   const ideas = await tx.idea.findMany({
     where: { companyUuid: task.companyUuid, projectUuid: task.projectUuid, uuid: { in: candidateUuids } },
     select: { uuid: true },
   });
-  if (!ideas.length) return;
+  if (!ideas.length) return () => {};
   const value = task.proposalUuid
     ? { taskUuid: task.uuid, proposalUuid: task.proposalUuid }
     : { taskUuid: task.uuid, ideaUuid: task.ideaUuid };
@@ -1004,27 +1025,27 @@ async function preserveIdeaExecution(
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
     value,
   })) });
+  return fixIdeaFeatureBranches(tx, { companyUuid: task.companyUuid, projectUuid: task.projectUuid }, ideas.map((idea) => idea.uuid));
 }
 
 /**
- * Keeps the fact that a task was executed when its status changes to `to`, for the task and for its Idea.
- * Without it an Idea whose only started task leaves an executed status would look unstarted.
- * Call inside the transaction that changes the status, holding the project lock. `task` is the row before the change.
+ * Keeps that a task was executed when its status changes to `to`, for the task (the row before the change) and its Idea.
+ * Call inside the transaction, holding the project lock, and call the result after the commit.
  */
 export async function recordTaskExecution(
   tx: ResearchDb,
   task: Parameters<typeof preserveIdeaExecution>[1] & { status: string },
   to: string,
   actorContext?: { actorType: string; actorUuid: string },
-) {
-  if (!EXECUTED_TASK_STATUSES.includes(to) && !EXECUTED_TASK_STATUSES.includes(task.status)) return;
+): Promise<() => void> {
+  if (!EXECUTED_TASK_STATUSES.includes(to) && !EXECUTED_TASK_STATUSES.includes(task.status)) return () => {};
   await tx.activity.create({ data: {
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
     targetType: "task", targetUuid: task.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
     value: { from: task.status, to },
   } });
-  await preserveIdeaExecution(tx, task, actorContext);
+  return preserveIdeaExecution(tx, task, actorContext);
 }
 
 // `readStatus` is the status the caller saw: a new status or new criteria are refused when the task has left it.
@@ -1088,7 +1109,8 @@ async function applyTaskUpdate(
   // Without a lock, the criteria limits are checked before anything is read.
   if (criteria) assertReplacementLimits(criteria);
 
-  const locks = Boolean(data.status || criteria || loaded);
+  const links = data.ideaUuid !== undefined;
+  const locks = Boolean(data.status || criteria || loaded || links);
   // If description is being updated and we have actor context, capture old description for mention diffing
   let oldDescription: string | null = null;
   if (data.description !== undefined && actorContext && !locks) {
@@ -1097,32 +1119,43 @@ async function applyTaskUpdate(
   }
 
   let publishForcedStart: (() => void) | undefined;
+  const publishFixedIdeas: (() => void)[] = [];
   const task = await prisma.$transaction(async (tx) => {
-    const anchor = locks || data.ideaUuid !== undefined
+    const anchor = locks
       ? await tx.task.findUnique({
           where: { uuid },
           select: { companyUuid: true, projectUuid: true, proposalUuid: true, isDesign: true },
         })
       : null;
-    if (anchor && data.ideaUuid !== undefined) {
-      if (anchor.isDesign && data.ideaUuid) throw new ApiError("BAD_REQUEST", DESIGN_TASK_LINK_MESSAGE, 400);
-      await assertValidTaskIdeaLink(anchor.companyUuid, {
-        projectUuid: anchor.projectUuid,
-        proposalUuid: anchor.proposalUuid,
-        ideaUuid: data.ideaUuid,
-      }, tx);
-    }
     let previous: { projectUuid: string; status: string } | undefined;
     let current: Awaited<ReturnType<typeof tx.task.findUnique>> = null;
     if (locks && anchor) {
-      // Project before task, as a project delete does. A check of the loaded text changes neither status nor criteria, so it locks the task only.
-      if (data.status || criteria) await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
-      // moveIdea does not lock the project. Keep the task in place throughout history attribution.
+      // Project, ideas, task: one order on every path. A check of the loaded text changes neither status, criteria nor link, so it locks the task only.
+      if (data.status || criteria || links) await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
+      // Read under the project lock, which every call that links the task also takes.
+      const storedLink = data.status || links
+        ? await tx.task.findUnique({ where: { uuid }, select: { ideaUuid: true } })
+        : null;
+      if (storedLink) {
+        const ideaUuid = links ? data.ideaUuid : storedLink.ideaUuid;
+        await lockIdeasOfTask(tx, { ...anchor, ideaUuid }, links ? ideaUuid : null);
+      }
+      if (links) {
+        if (anchor.isDesign && data.ideaUuid) throw new ApiError("BAD_REQUEST", DESIGN_TASK_LINK_MESSAGE, 400);
+        await assertValidTaskIdeaLink(anchor.companyUuid, {
+          projectUuid: anchor.projectUuid,
+          proposalUuid: anchor.proposalUuid,
+          ideaUuid: data.ideaUuid,
+        }, tx);
+      }
+      // moveIdea does not lock the project it moves out of. Keep the task in place throughout history attribution.
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
         WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
       current = await tx.task.findUnique({ where: { uuid } });
       const moved = (data.status || criteria) && readStatus && current?.status !== readStatus;
-      if (current && (current.projectUuid !== anchor.projectUuid || moved)) {
+      // Deleting the idea unlinks the task without the project lock.
+      const relinked = storedLink && (current?.ideaUuid ?? null) !== (storedLink.ideaUuid ?? null);
+      if (current && (current.projectUuid !== anchor.projectUuid || moved || relinked)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
     }
@@ -1180,13 +1213,16 @@ async function applyTaskUpdate(
       // Route activity writes happen later: persist history atomically with execution.
       if (current) {
         // Attribute to the post-update Idea link when this same call changes it.
-        await recordTaskExecution(
+        publishFixedIdeas.push(await recordTaskExecution(
           tx,
           data.ideaUuid !== undefined ? { ...current, ideaUuid: data.ideaUuid } : current,
           data.status,
           actorContext,
-        );
+        ));
       }
+    }
+    if (data.ideaUuid && current && await hasTaskStarted(tx, current)) {
+      publishFixedIdeas.push(await fixIdeaFeatureBranches(tx, current, [data.ideaUuid]));
     }
     // Moving back from to_verify resets the criteria marks.
     if (previous?.status === "to_verify" && data.status !== "done") {
@@ -1257,6 +1293,7 @@ async function applyTaskUpdate(
 
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
   publishForcedStart?.();
+  for (const publish of publishFixedIdeas) publish();
 
   // Process new @mentions in description (append-only: only new mentions)
   if (data.description !== undefined && actorContext && data.description) {
@@ -1427,25 +1464,21 @@ export async function releaseTask(uuid: string): Promise<TaskResponse> {
 
 // Delete Task
 export async function deleteTask(uuid: string) {
+  let publishFixedIdeas = () => {};
   const task = await prisma.$transaction(async (tx) => {
     const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
     if (anchor) {
       await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
       // Re-read after the lock: an execution/reopen may have committed while waiting.
       const current = await tx.task.findUnique({ where: { uuid } });
-      if (current?.proposalUuid || current?.ideaUuid) {
-        const history = await tx.activity.findMany({
-          where: { companyUuid: current.companyUuid, projectUuid: current.projectUuid, targetType: "task", targetUuid: uuid },
-          select: { action: true, value: true },
-        });
-        if (EXECUTED_TASK_STATUSES.includes(current.status) || history.some((a) => provesTaskExecution(a.action, a.value))) {
-          await preserveIdeaExecution(tx, current);
-        }
+      if (current && (current.proposalUuid || current.ideaUuid) && await hasTaskStarted(tx, current)) {
+        publishFixedIdeas = await preserveIdeaExecution(tx, current);
       }
     }
     return tx.task.delete({ where: { uuid } });
   });
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: task.uuid, action: "deleted" });
+  publishFixedIdeas();
   return task;
 }
 
@@ -1552,6 +1585,7 @@ const isTooLong = ({ description }: { description: string }) => description.leng
 
 /** The checks of `assertReplacementCriteria` that read nothing: a criterion with a description, and at most 200 criteria. */
 function assertReplacementLimits(items: AcceptanceCriteriaItemInput[]): NormalizedAcceptanceCriteriaItem[] {
+  assertAcceptanceCriteriaItems(items);
   const normalized = normalizeAcceptanceCriteria(items);
   if (normalized.length === 0) {
     throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);

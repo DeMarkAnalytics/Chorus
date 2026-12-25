@@ -637,7 +637,7 @@ describe("getAssignableAgents", () => {
   }
 
   it("offers designers for design work and task assignment, but not for proposals", async () => {
-    const designer = rawAgent({ roles: ["designer_agent"] });
+    const designer = rawAgent({ roles: ["designer_agent"], owner: { authType: "local", workspaceAdmin: false, designer: true } });
     mockPrisma.agent.findMany.mockResolvedValue([designer]);
     expect(await getAssignableAgents(companyUuid, "design:write")).toMatchObject([{ uuid: agentUuid }]);
     expect(await getAssignableAgents(companyUuid, "task:write")).toMatchObject([{ uuid: agentUuid }]);

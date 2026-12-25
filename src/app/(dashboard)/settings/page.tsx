@@ -47,7 +47,6 @@ interface ApiKey {
   createdAt: string;
   roles: string[];
   permissions: string[];
-  effectivePermissions: string[];
   agentUuid: string;
   persona: string | null;
 }
@@ -58,18 +57,18 @@ function agentLabel(key: ApiKey): string {
   return key.name || `${key.keyPrefix}...`;
 }
 
-// Custom unless the agent has one role and can do exactly what its preset gives,
+// Custom unless the agent has one role and is granted exactly what its preset gives,
 // so the edit modal never hides a missing or extra permission.
 function deriveEditPreset(
   roles: string[],
-  effectivePermissions: string[],
+  granted: ReadonlySet<Permission>,
 ): EditPreset {
   const preset = roles.length === 1 ? presetForRole(roles[0]) : undefined;
   if (!preset) return "custom";
   const expected = computeEffectivePermissions([], ROLE_PRESETS[preset]);
   const matches =
-    expected.size === effectivePermissions.length &&
-    effectivePermissions.every(p => expected.has(p as Permission));
+    expected.size === granted.size &&
+    [...granted].every(p => expected.has(p));
   return matches ? preset : "custom";
 }
 
@@ -77,6 +76,8 @@ export default function SettingsPage() {
   const t = useTranslations();
   const { locale, setLocale } = useLocale();
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  // What the signed-in user may do with designs, which limits every agent they own.
+  const [ownDesign, setOwnDesign] = useState<Permission[]>(["design:read"]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -105,6 +106,7 @@ export default function SettingsPage() {
     try {
       const result = await getApiKeysAction();
       if (result.success && result.data) {
+        setOwnDesign(result.ownDesignPermissions ?? ["design:read"]);
         setApiKeys(result.data);
       }
     } catch (error) {
@@ -181,10 +183,10 @@ export default function SettingsPage() {
 
   // Edit modal helpers
   const openEditModal = (key: ApiKey) => {
-    const preset = deriveEditPreset(key.roles, key.effectivePermissions);
-    const effective = key.effectivePermissions as Permission[];
+    const granted = computeEffectivePermissions(key.roles, key.permissions);
+    const preset = deriveEditPreset(key.roles, granted);
     const pickerPermissions: Permission[] =
-      preset === "custom" ? effective : [];
+      preset === "custom" ? [...granted] : [];
     setGrantsChanged(false);
     setEditingKey(key);
     setEditName(key.name || "");
@@ -229,9 +231,6 @@ export default function SettingsPage() {
       });
 
       if (result.success) {
-        const nextEffective = Array.from(
-          computeEffectivePermissions(saveRoles, savePermissions),
-        );
         setApiKeys((prev) =>
           prev.map((k) =>
             k.agentUuid === editingKey.agentUuid
@@ -240,7 +239,6 @@ export default function SettingsPage() {
                   name: editName,
                   roles: saveRoles,
                   permissions: savePermissions,
-                  effectivePermissions: nextEffective,
                   persona: editPersona || null,
                 }
               : k
@@ -562,6 +560,7 @@ export default function SettingsPage() {
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-card shadow-xl">
             <AgentCreateForm
               createAgentAndKey={createAgentAndKeyAction}
+              ownerDesignPermissions={ownDesign}
               onAgentCreated={() => {
                 fetchApiKeys();
               }}
@@ -599,6 +598,7 @@ export default function SettingsPage() {
                   onNameChange={setEditName}
                   preset={editPreset}
                   permissions={editPermissions}
+                  ownerDesignPermissions={ownDesign}
                   onPermissionsChange={handlePickerChange}
                   persona={editPersona}
                   onPersonaChange={setEditPersona}

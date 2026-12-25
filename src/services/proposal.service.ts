@@ -57,7 +57,7 @@ function assertDraftList(field: string, value: unknown, isItem: (item: unknown) 
 }
 
 // The known fields of a task draft. A repeated dependency is kept once, because approval stores each pair only once.
-function pickTaskDraftFields<T extends Partial<TaskDraftInput>>(input: T) {
+function pickTaskDraftFields<T extends TaskDraftUpdates & { uuid?: string }>(input: T) {
   assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, isCriterion, "objects with a description and an optional boolean required");
   assertDraftList("dependsOnDraftUuids", input.dependsOnDraftUuids, (item) => typeof item === "string", "strings");
   assertTaskStoryPoints(input.storyPoints);
@@ -153,6 +153,8 @@ export interface TaskDraft {
 // Input types (uuid is optional, will be auto-generated)
 export type DocumentDraftInput = Omit<DocumentDraft, "uuid"> & { uuid?: string };
 export type TaskDraftInput = Omit<TaskDraft, "uuid"> & { uuid?: string };
+/** What an update may change in a task draft. A null description or null story points clear the stored value. */
+export type TaskDraftUpdates = Partial<Omit<TaskDraft, "uuid" | "description" | "storyPoints">> & { description?: string | null; storyPoints?: number | null };
 
 export interface ProposalCreateParams {
   companyUuid: string;
@@ -1604,7 +1606,7 @@ export async function updateTaskDraft(
   proposalUuid: string,
   companyUuid: string,
   draftUuid: string,
-  updates: Partial<Omit<TaskDraft, "uuid">>
+  updates: TaskDraftUpdates
 ): Promise<ProposalResponse> {
   const { updated, projectUuid } = await withLockedDraftProposal(
     proposalUuid,
@@ -1628,7 +1630,13 @@ export async function updateTaskDraft(
         }
       }
 
-      existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...appliedUpdates };
+      // A null description or null story points leave the draft without that field, as an undefined value does.
+      // A server action cannot deliver undefined.
+      const { description, storyPoints, ...otherUpdates } = appliedUpdates;
+      const draft: TaskDraft = { ...existingDrafts[draftIndex], ...otherUpdates };
+      if ("description" in appliedUpdates) draft.description = description ?? undefined;
+      if ("storyPoints" in appliedUpdates) draft.storyPoints = storyPoints ?? undefined;
+      existingDrafts[draftIndex] = draft;
       const updated = await tx.proposal.update({
         where: { uuid: proposalUuid },
         data: {

@@ -6,7 +6,7 @@ This document covers all tools provided by the Chorus MCP Server, including tool
 
 Tool visibility depends on **18 permissions** across six resources (`idea`, `proposal`, `document`, `task`, `project`, `design`) and three actions (`read`, `write`, `admin`). Each gated tool declares a single **required permission**. Public tools (discover, comment, session) are always registered. Their calls still enforce applicable resource capabilities and project access.
 
-Agents may use a **role preset** (`developer_agent`, `designer_agent`, `pm_agent`, `admin_agent`) that expands to a fixed permission set, and/or **custom permissions** added on top. The effective permission set is the union of preset + custom. See `src/lib/authz/presets.ts` for the authoritative preset mapping, `src/mcp/tools/permission-map.ts` for the tool → permission map, and [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the conceptual overview.
+Agents may use a **role preset** (`developer_agent`, `designer_agent`, `pm_agent`, `admin_agent`) that expands to a fixed permission set, and/or **custom permissions** added on top. The effective permission set is the union of preset + custom. An agent never has more design access than its owner (see [PERMISSIONS.md](./PERMISSIONS.md)). See `src/lib/authz/presets.ts` for the authoritative preset mapping, `src/mcp/tools/permission-map.ts` for the tool → permission map, and [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the conceptual overview.
 
 ### Role Preset → Permission Set
 
@@ -340,7 +340,7 @@ for the reported version and deduplicate identical triples. Unknown versions kee
 |-----------|------|----------|-------------|
 | projectUuid | string | Yes | Project UUID |
 
-**Output**: Project details JSON, plus access and design fields:
+**Output**: Project details JSON, plus access, design and feature branch fields:
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -348,6 +348,7 @@ for the reported version and deduplicate identical triples. Unknown versions kee
 | accessLevel | `"viewer"` \| `"editor"` \| `"admin"` | The caller's effective level on this project (for agents: the owner's level). Public projects return at least `"editor"`; `"admin"` only for explicit admin members |
 | requireDesign | boolean | When `true`, a proposal made from an idea that includes UI needs a captured design or a person's waiver before it can be submitted. Only people can change it. |
 | designerAgent | `{ uuid, name }` \| `null` | The agent to assign this project's design tasks to; `null` when none is set or it was deleted. Only people can change it. |
+| featureBranchPerIdea | boolean | The default for ideas: whether each one has its own feature branch. An idea or its theme can choose otherwise, so read `featureBranch.enabled` on the idea. Only people can change it. |
 
 A project the caller cannot see returns the same `Project not found` error as a nonexistent UUID.
 
@@ -461,6 +462,20 @@ Product and development empty/ineligible and offline cases retain manual handlin
 | ideaUuid | string | Yes | Idea UUID |
 
 **Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person. A pinned `assignee` (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent.
+
+`featureBranch` says whether the idea has its own feature branch:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| enabled | boolean | The idea has its own feature branch. This is the only field that says so. Always `false` on a theme, unless the theme started its own work before it became one |
+| childDefault | boolean \| `null` | Themes only: the default for child ideas |
+| source | `"idea"` \| `"theme"` \| `"project"` \| `"started"` | Where the value comes from (`childDefault` on a theme): the idea's own choice, the nearest theme above it that has a choice, or the project. `"started"` means that work started with this value and the idea has no equal choice of its own |
+| theme | `{ uuid, title }` \| `null` | The theme, when `source` is `"theme"` |
+| choice | boolean \| `null` | The idea's own choice; `null` uses the default |
+| setByType | `"user"` \| `"agent"` \| `null` | Who set the choice. An agent cannot change or clear a person's choice |
+| fixed | boolean | Work on the idea has started, so `enabled` no longer changes |
+
+The value is fixed in the transaction that starts the idea's first task: a task of its proposal, or a Quick Task linked to it. Linking a Quick Task that started earlier also fixes it. A design task does not. Lists of ideas do not return `featureBranch`.
 
 > Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
 
@@ -2092,6 +2107,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | parentUuid | string | No | Parent Idea UUID to derive from (must be in the same project). Establishes single-parent lineage. |
 | isContainer | boolean | No | Create the Idea as a **theme** (default `false`). A theme groups derived children and may elaborate, but MUST NOT create a proposal (see `chorus_pm_create_proposal`). Orthogonal to `parentUuid` and freely reversible. |
 | includesUi | boolean | No | Whether the idea adds or changes UI. Omit when it is not clear yet. |
+| useFeatureBranch | boolean | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. Omit to use the default of its theme or project. |
 | references | array | No | Reference artifacts to attach to the new idea inline: `[{ type, url, title, notes? }]`. Fail-soft per item — a bad ref is skipped and reported in `referenceErrors`, not created. |
 
 **Output**: Created Idea JSON (`{ uuid, title, parentUuid }`; adds `referenceErrors` when an inline reference fails)
@@ -2100,7 +2116,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 
 ### chorus_edit_idea
 
-**Description**: Edit an existing Idea's `title`, `content` (description), and/or lineage `parentUuid`. Provide at least one field. Title/content edits record an `edited` activity attributed to the caller and signal presence on the idea. `parentUuid` reparents under another same-project Idea (routed through the cycle-checked set-parent path) — pass `null` to detach to top-level, or omit to leave the parent unchanged. Does NOT change status (status is a side-effect of claim/elaborate).
+**Description**: Edit an existing Idea's `title`, `content` (description), lineage `parentUuid`, theme flag, UI mark, and/or feature branch choice. Provide at least one field. Title/content edits record an `edited` activity attributed to the caller and signal presence on the idea. `parentUuid` reparents under another same-project Idea (routed through the cycle-checked set-parent path) — pass `null` to detach to top-level, or omit to leave the parent unchanged. Does NOT change status (status is a side-effect of claim/elaborate).
 
 **Required Permission**: `idea:write`
 
@@ -2113,6 +2129,9 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | parentUuid | string \| null | No | Reparent under this same-project Idea (cycle-checked); `null` detaches to top-level; omit to leave the parent unchanged |
 | isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Freely reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. |
 | includesUi | boolean \| null | No | Whether the idea adds or changes UI; `null` clears it; omit to leave unchanged. Refused when a person set a different value. |
+| useFeatureBranch | boolean \| null | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. `null` uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and, except on a theme, after work on the idea has started. The stored value is always accepted. |
+
+A refusal of `includesUi` or `useFeatureBranch` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
 
 **Output**: Updated Idea JSON (`{ uuid, title, parentUuid }`)
 
@@ -2652,7 +2671,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 Use `design:read` to list providers, links and frames. Listing links or frames also requires project viewer access. To link, create, unlink, snapshot or open a design, the agent needs `design:write` and project editor access. Taking a snapshot of a proposal-linked design also requires `document:write` for agents.
 
-**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. The route stores credentials only for the caller. Only workspace admins can view and change shared provider settings. Never send tokens through MCP or chat.
+**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. This works only for an agent whose owner is a workspace admin, because an agent never has more design access than its owner. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. The route stores credentials only for the caller. Only workspace admins can view and change shared provider settings. Never send tokens through MCP or chat.
 
 For OpenPencil, the credential PUT also needs `expectedBaseUrl`: the configured server address, exactly as Settings shows it. The admin gives it to the agent along with the grant. An agent can see the MCP address (`agentConnection` in `chorus_design_list_providers`, `connection.url` in `GET /api/design/providers`), but must not derive `expectedBaseUrl` from it: the optional `mcpUrl` setting can point to a different server, and the PUT compares with `baseUrl`. Before sending the token, check that it is for that server. A missing or different address returns 409. Confirm the address with the admin before trying again.
 

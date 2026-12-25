@@ -48,10 +48,12 @@ function Harness({
   initial,
   onChange,
   readOnly,
+  ownerDesignPermissions = ["design:read", "design:write", "design:admin"],
 }: {
   initial: { preset: AgentPermissionPickerProps["preset"]; permissions: Permission[] };
   onChange?: (c: AgentPermissionPickerChange) => void;
   readOnly?: boolean;
+  ownerDesignPermissions?: Permission[];
 }) {
   const [state, setState] = useState<{
     preset: AgentPermissionPickerProps["preset"];
@@ -61,6 +63,7 @@ function Harness({
     <AgentPermissionPicker
       preset={state.preset}
       permissions={state.permissions}
+      ownerDesignPermissions={ownerDesignPermissions}
       readOnly={readOnly}
       onChange={(next) => {
         onChange?.(next);
@@ -102,8 +105,38 @@ describe("AgentPermissionPicker", () => {
     expect(change).toHaveBeenLastCalledWith({ preset: "designer_agent", roles: ["designer_agent"], permissions: [] });
     expect(cellCheckbox("Design", "Write").getAttribute("data-state")).toBe("checked");
     expect(cellCheckbox("Design", "Admin").getAttribute("data-state")).toBe("unchecked");
+    // Editing includes viewing.
+    expect(cellCheckbox("Design", "Read").getAttribute("data-state")).toBe("checked");
+    await user.click(cellCheckbox("Design", "Admin"));
+    expect(change.mock.lastCall?.[0]).toMatchObject({ preset: "custom", permissions: expect.arrayContaining(["design:read", "design:write", "design:admin"]) });
+  });
+
+  it("shows no design access the owner does not have, and keeps it stored after switching to Custom", async () => {
+    const change = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "admin_agent", permissions: [] }} onChange={change} ownerDesignPermissions={["design:read"]} />);
+    expect(checkedCount()).toBe(16);
+    expect(cellCheckbox("Design", "Read").getAttribute("data-state")).toBe("checked");
+    for (const action of ["Write", "Admin"]) expect(cellCheckbox("Design", action)).toHaveProperty("disabled", true);
+    await user.click(cellCheckbox("Task", "Admin"));
+    expect(change.mock.lastCall?.[0]).toMatchObject({ preset: "custom" });
+    expect(new Set(change.mock.lastCall?.[0].permissions)).toEqual(new Set(ALL_PERMISSIONS.filter((p) => p !== "task:admin")));
+    expect(checkedCount()).toBe(15);
+  });
+
+  it("ticks the lower design levels with a higher one", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "custom", permissions: [] }} ownerDesignPermissions={["design:read", "design:write", "design:admin"]} />);
+    await user.click(cellCheckbox("Design", "Admin"));
+    for (const level of ["Read", "Write", "Admin"]) expect(cellCheckbox("Design", level).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("removes the higher design levels, shown or not, when a lower one is unticked", async () => {
+    const change = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "admin_agent", permissions: [] }} onChange={change} ownerDesignPermissions={["design:read"]} />);
     await user.click(cellCheckbox("Design", "Read"));
-    expect(change.mock.lastCall?.[0].permissions).toContain("design:read");
+    expect(new Set(change.mock.lastCall?.[0].permissions)).toEqual(new Set(ALL_PERMISSIONS.filter((p) => !p.startsWith("design:"))));
   });
 
   it("renders all 18 checkboxes with a Card + Select scaffold", () => {
