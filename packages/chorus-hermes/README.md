@@ -35,7 +35,7 @@ and the `hermes` CLI on `PATH`
 ```bash
 export CHORUS_URL=https://chorus.example.com
 export CHORUS_API_KEY=cho_your_agent_key
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz
 cd /path/to/your/repo            # the repository this gateway will serve
 chorus agents add --agents hermes
 hermes gateway install && hermes gateway start
@@ -74,7 +74,7 @@ SHA is rejected, so resolve the release tag first. Chorus release tags are
 unpeeled ref is the one that answers. Keep both lines.
 
 ```bash
-VERSION=0.25.0-demark.4   # the Chorus release you want
+VERSION=0.25.0-demark.5   # the Chorus release you want
 REPO=https://github.com/DeMarkAnalytics/chorus.git
 SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION^{}" | cut -f1)
 [ -n "$SHA" ] || SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION" | cut -f1)

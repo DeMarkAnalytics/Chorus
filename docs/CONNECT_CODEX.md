@@ -35,7 +35,7 @@ chorus agents add --agents codex
 6. Write the native-MCP server block `[mcp_servers.chorus]` into `~/.codex/config.toml` with `url` + `bearer_token_env_var = "CHORUS_API_KEY"` — a **keyless** reference (no API key is stored in `config.toml`). Codex resolves that env var (from the `~/.codex/.env` in step 5) into the `Authorization: Bearer <key>` header when it connects to MCP.
 7. After credentials and MCP configuration are successfully written, handle an already-running **Codex App Server** as described below. This is separate from the Chorus daemon. Plugin-only refreshes do not enter this restart flow.
 
-If `CHORUS_URL` / `CHORUS_API_KEY` aren't set, `chorus agents add` prompts for them interactively (provided you have a TTY). Don't have the `chorus` CLI yet? Install it globally with `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz`, then run `chorus agents add --agents codex`.
+If `CHORUS_URL` / `CHORUS_API_KEY` aren't set, `chorus agents add` prompts for them interactively (provided you have a TTY). Don't have the `chorus` CLI yet? Install it globally with `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz`, then run `chorus agents add --agents codex`.
 
 ### What needs no export
 
@@ -100,7 +100,7 @@ Configuration can finish while App Server restart remains pending. No TTY, `--ye
 Pass the connection explicitly and skip prompts with `--yes` — no TTY required:
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz
 chorus agents add --agents codex \
   --url https://chorus.example.com \
   --api-key cho_xxx --yes
