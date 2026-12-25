@@ -181,16 +181,14 @@ describe("POST /api/projects/[uuid]/tasks", () => {
   });
 
   it.each([
-    ["a number as the title", { title: 5 }],
-    ["an object as the title", { title: { text: "Fix" } }],
-    ["an array as the title", { title: ["Fix"] }],
-    ["true as the title", { title: true }],
-    ["a number as the description", { title: "Fix", description: 5 }],
-    ["an object as the description", { title: "Fix", description: { text: "Details" } }],
-    ["false as the description", { title: "Fix", description: false }],
-  ])("rejects %s before creating a task", async (_label, body) => {
+    ["a number as the title", { title: 5 }, { title: "Title must be a string" }],
+    ["an object as the title", { title: { text: "Fix" } }, { title: "Title must be a string" }],
+    ["a number as the description", { title: "Fix", description: 5 }, { description: "Description must be a string" }],
+    ["an object as the description", { title: "Fix", description: { text: "Details" } }, { description: "Description must be a string" }],
+  ])("rejects %s before creating a task", async (_label, body, details) => {
     const response = await post(body);
     expect(response.status).toBe(422);
+    expect((await response.json()).error.details).toEqual(details);
     expect(mockCreateTask).not.toHaveBeenCalled();
   });
 

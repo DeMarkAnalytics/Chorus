@@ -11,7 +11,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
-import { isValidTaskStoryPoints, TASK_STORY_POINTS_ERROR } from "@/lib/task-story-points";
+import { assertStoryPoints } from "./task-story-points-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
@@ -910,13 +910,6 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "
       action: "created",
     }),
   };
-}
-
-/** Refuses story points a caller sends. Leaving them out is fine, and stored values are not checked. */
-function assertStoryPoints(storyPoints: unknown) {
-  if (storyPoints !== undefined && !isValidTaskStoryPoints(storyPoints)) {
-    throw new ApiError("VALIDATION_ERROR", TASK_STORY_POINTS_ERROR, 422);
-  }
 }
 
 export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {

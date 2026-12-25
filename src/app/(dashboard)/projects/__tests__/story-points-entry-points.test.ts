@@ -18,6 +18,7 @@ import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import type { TaskDraft } from "@/services/proposal.service";
+import { createTaskInTx } from "@/services/task.service";
 import { createProposalAction } from "../[uuid]/proposals/actions";
 import { addTaskDraftAction, approveProposalAction, submitProposalAction, updateTaskDraftAction } from "../[uuid]/proposals/[proposalUuid]/actions";
 import { createTaskAction, updateTaskFieldsAction } from "../[uuid]/tasks/[taskUuid]/actions";
@@ -67,15 +68,6 @@ const saved = async () => ({
 const newProposal = (storyPoints: unknown) => ({
   title: "New", inputType: "idea" as const, inputUuids: [ideaUuid], taskDrafts: [{ title: "Draft", storyPoints, acceptanceCriteriaItems: criteria }],
 });
-/** What a tool call answered. A tool that lets the service error through answers with it as an MCP error. */
-const toolAnswer = async (name: string, input: Record<string, unknown>) => {
-  try {
-    const { isError, text } = await tools.call(name, input);
-    return { isError, text };
-  } catch (error) {
-    return { isError: true, text: (error as Error).message };
-  }
-};
 
 type EntryPoint = {
   /** Saves the story points and returns the stored value, or the refusal text. */
@@ -90,7 +82,8 @@ const newestProposal = async () => (await db.proposal.findFirstOrThrow({ where: 
 const action = async (result: { success: boolean; error?: string }, stored: () => Promise<unknown>) =>
   result.success ? { stored: await stored() } : { refusal: result.error ?? "" };
 const tool = async (name: string, input: Record<string, unknown>, stored: () => Promise<unknown>) => {
-  const { isError, text } = await toolAnswer(name, input);
+  // The MCP server answers an error that a tool lets through as an error result with its message.
+  const { isError, text } = await tools.call(name, input).catch((error: Error) => ({ isError: true, text: error.message }));
   return isError ? { refusal: text } : { stored: await stored() };
 };
 
@@ -179,5 +172,12 @@ describe("a value that is already stored", () => {
     expect(await approveProposalAction(proposalUuid)).toEqual({ success: true });
     expect(await db.task.findMany({ where: { proposalUuid }, select: { title: true, storyPoints: true } }))
       .toEqual([{ title: "Renamed", storyPoints: 5000 }]);
+  });
+
+  it("still becomes a task where a scheduled run saves its stored template", async () => {
+    const { task } = await createTaskInTx(db as never, {
+      companyUuid: world.companyUuid, projectUuid: world.projectUuid, title: "Scheduled", storyPoints: 5000, createdByUuid: world.person.actorUuid,
+    });
+    expect(task.storyPoints).toBe(5000);
   });
 });

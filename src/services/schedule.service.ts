@@ -8,7 +8,7 @@ import {
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { isValidCron, isValidTimezone, MAX_CRON_LENGTH, nextRuns } from "@/lib/cron";
 import { prisma } from "@/lib/prisma";
-import { isValidTaskStoryPoints, TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-points";
+import { isValidTaskStoryPoints, TASK_STORY_POINTS_RANGE } from "@/lib/task-story-points";
 import {
   accessibleProjectUuids,
   accessibleProjectWhere,
@@ -118,10 +118,7 @@ export function validateTemplate(template: ScheduleTemplate) {
   if (!acceptanceCriteriaItems.length) throw badRequest("criteria", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
   const { storyPoints } = template;
   if (storyPoints !== undefined && !isValidTaskStoryPoints(storyPoints)) {
-    throw badRequest(
-      "storyPoints",
-      `Scheduled task story points must be between ${TASK_STORY_POINTS_MIN} and ${TASK_STORY_POINTS_MAX} agent hours`,
-    );
+    throw badRequest("storyPoints", `Scheduled task story points must be ${TASK_STORY_POINTS_RANGE}`);
   }
   return { ...template, title, acceptanceCriteriaItems: acceptanceCriteriaItems.map((item) => ({ ...item })) };
 }
