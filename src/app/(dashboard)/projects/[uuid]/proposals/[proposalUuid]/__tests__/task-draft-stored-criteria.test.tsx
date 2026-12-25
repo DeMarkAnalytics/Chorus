@@ -63,9 +63,8 @@ it("saves a stored criterion whose required is not a boolean as required", async
   expect(save.mock.calls[0][2].acceptanceCriteriaItems).toEqual([{ description: "works", required: true }]);
 });
 
-// A field that was not changed is not sent. Story points stored before the limits were checked would be refused,
-// and a description stays exactly as it is stored. A server action drops an undefined value, so only null reaches
-// the server as "no value".
+// A field that was not changed is not sent: story points stored before the limits were checked would be refused.
+// A server action drops an undefined value, so only null reaches the server as "no value".
 const points = "proposals.taskStoryPoints";
 const text = "proposals.taskDescription";
 it.each<[string, object, string, string | undefined, object]>([

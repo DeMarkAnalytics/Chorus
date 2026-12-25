@@ -124,16 +124,18 @@ describe("acceptance criteria of the wrong shape", () => {
     ["criteria that are text", "builds"],
     ["criteria that are an object", { description: "builds" }],
   ];
+  // `updateTask` reads these three as criteria that are not replaced, so only the two actions can refuse them.
+  const wrongForActions: [string, unknown][] = [...wrong, ["criteria that are zero", 0], ["criteria that are empty text", ""], ["criteria that are false", false]];
   const refusal = { success: false, error: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE };
   const serviceRefusal = { code: "VALIDATION_ERROR", status: 422, message: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE };
 
-  it.each(wrong)("%s: the dashboard refuses to create the task and saves nothing", async (_kind, acceptanceCriteriaItems) => {
+  it.each(wrongForActions)("%s: the dashboard refuses to create the task and saves nothing", async (_kind, acceptanceCriteriaItems) => {
     const before = await saved();
     expect(await createTaskAction({ projectUuid: world.projectUuid, title: "New", acceptanceCriteriaItems: acceptanceCriteriaItems as never })).toEqual(refusal);
     expect(await saved()).toEqual(before);
   });
 
-  it.each(wrong)("%s: the dashboard refuses to edit the task and saves nothing", async (_kind, acceptanceCriteriaItems) => {
+  it.each(wrongForActions)("%s: the dashboard refuses to edit the task and saves nothing", async (_kind, acceptanceCriteriaItems) => {
     const before = await saved();
     const input = { taskUuid, projectUuid: world.projectUuid, title: "Renamed", acceptanceCriteriaItems: acceptanceCriteriaItems as never };
     expect(await updateTaskFieldsAction(input)).toEqual(refusal);

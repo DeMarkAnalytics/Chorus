@@ -244,8 +244,7 @@ export function ProposalEditor({
   const [dagError, setDagError] = useState<string | null>(null);
 
   // Shows the drafts as they are stored now. The realtime refresh below is skipped while the panel or the dialog is
-  // open, so a draft action hands its answer to this as well. Without that, a save in the open panel would not reach
-  // the page, and the next change in the panel would be built on the old draft.
+  // open, so a draft action hands its answer to this as well.
   const showStoredDrafts = useCallback((stored: StoredDrafts | undefined) => {
     if (!stored) return;
     const storedDocs = stored.documentDrafts ?? [];

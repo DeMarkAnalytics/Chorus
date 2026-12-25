@@ -152,7 +152,7 @@ const choose = async (value: string) => {
   await waitFor(() => expect(list(value)).toHaveProperty("disabled", false));
   await user.selectOptions(list(value), value);
 };
-// The fade-out of a draft that is gone takes 500 ms. This holds it until the test lets it end.
+// The fade-out of a draft that is gone takes 500 ms. This holds each until the test lets it end, the oldest first.
 const holdFades = () => {
   const fades: (() => void)[] = [];
   const schedule = globalThis.setTimeout;
@@ -161,7 +161,7 @@ const holdFades = () => {
     fades.push(run);
     return 0;
   }) as typeof setTimeout);
-  return () => act(() => fades.splice(0).forEach((run) => run()));
+  return (count = fades.length) => act(() => fades.splice(0, count).forEach((run) => run()));
 };
 
 describe("after a save in the draft panel", () => {
@@ -404,6 +404,21 @@ describe("the realtime refresh", () => {
     await act(() => realtime.notify!({ action: "updated" }));
 
     expect(within(card("First")).getByText("changed elsewhere")).toBeTruthy();
+  });
+
+  it("shows the newest drafts when a fade-out that began before them ends", async () => {
+    const endFades = holdFades();
+    open();
+    server.tasks = [first, third];
+    await act(() => realtime.notify!({ action: "updated" }));
+    expect(card("Second").className).toContain("opacity-0");
+    server.tasks = [{ ...first, description: "changed during the fade" }, third];
+    await act(() => realtime.notify!({ action: "updated" }));
+    // The second refresh began a fade-out of its own. Only the one from the first refresh ends here.
+    endFades(1);
+
+    expect(screen.queryByText("Second")).toBeNull();
+    expect(within(card("First")).getByText("changed during the fade")).toBeTruthy();
   });
 
   it("keeps the page when its read fails", async () => {
