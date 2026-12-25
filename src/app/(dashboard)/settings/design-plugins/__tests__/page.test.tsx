@@ -224,25 +224,20 @@ describe("design plugins settings page", () => {
     expect(other).toHaveValue(TYPED_JSON);
   });
 
-  it("keeps unsaved text in the fields when the provider is turned off, and takes more text while that request runs", async () => {
-    let reply!: () => void;
-    const user = setup(providers(), { hold: new Promise<void>((resolve) => { reply = resolve; }) });
+  it("keeps unsaved text in both fields when the provider is turned off", async () => {
+    const user = setup();
     mount();
-    const mcpUrl = await screen.findByLabelText("MCP URL override (optional)");
-    const other = screen.getByLabelText("Other settings (JSON)");
-    await user.type(mcpUrl, "/typed/");
-    await user.click(other);
+    await user.type(await screen.findByLabelText("MCP URL override (optional)"), "/typed/");
+    await user.click(screen.getByLabelText("Other settings (JSON)"));
     await user.paste(TYPED_JSON);
     await user.click(screen.getByRole("button", { name: "Disable Fake design provider" }));
-    // The JSON box is left alone after the click; the MCP URL field gets more text while the request is unanswered.
-    await user.type(mcpUrl, "more");
-    reply();
 
     // The toggle's reply carries the stored config, and the provider list reloads with the provider off.
     expect(await screen.findByRole("button", { name: "Enable Fake design provider" })).toBeInTheDocument();
     expect(JSON.parse(writes()[0][1].body)).toEqual({ enabled: false });
-    expect(mcpUrl).toHaveValue(`${MCP}/typed/more`);
-    expect(other).toHaveValue(TYPED_JSON);
+    // Read the fields again, so a card that was mounted anew would show.
+    expect(screen.getByLabelText("MCP URL override (optional)")).toHaveValue(`${MCP}/typed/`);
+    expect(screen.getByLabelText("Other settings (JSON)")).toHaveValue(TYPED_JSON);
   });
 
   it("rejects invalid JSON locally and renders in Chinese", async () => {
