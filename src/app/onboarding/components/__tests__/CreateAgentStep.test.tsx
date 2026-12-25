@@ -6,32 +6,19 @@ import { expect, it, vi } from "vitest";
 const actions = vi.hoisted(() => ({ createAgentAndKeyAction: vi.fn(), getOwnDesignPermissionsAction: vi.fn() }));
 vi.mock("@/app/(dashboard)/settings/actions", () => actions);
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-vi.mock("@/components/AgentCreateForm", () => ({
-  AgentCreateForm: ({ ownerDesignPermissions, onAgentCreated }: {
-    ownerDesignPermissions: string[];
-    onAgentCreated: (agent: object, apiKey: string) => void;
-  }) => (
-    <button
-      data-design={ownerDesignPermissions.join()}
-      onClick={() => onAgentCreated({ uuid: "a", name: "A", roles: [], permissions: ["task:read", "design:admin"] }, "key")}
-    >
-      create
-    </button>
-  ),
-}));
+// jsdom has no ResizeObserver, which the permission checkboxes need.
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
 import { CreateAgentStep } from "../CreateAgentStep";
 
-it.each([
-  { own: ["design:read"], usable: ["task:read", "design:read"] },
-  { own: ["design:read", "design:write"], usable: ["task:read", "design:read", "design:write"] },
-  { own: ["design:read", "design:write", "design:admin"], usable: ["task:read", "design:read", "design:write", "design:admin"] },
-])("passes on the permissions the new agent can use when its owner has $own", async ({ own, usable }) => {
-  actions.getOwnDesignPermissionsAction.mockResolvedValue(own);
+it("passes on the permissions the server says the new agent can use", async () => {
+  const user = userEvent.setup();
+  const permissions = ["task:read", "design:read", "design:write"];
+  actions.getOwnDesignPermissionsAction.mockResolvedValue(["design:read"]);
+  actions.createAgentAndKeyAction.mockResolvedValue({ success: true, key: "key", agentUuid: "a", permissions });
   const created = vi.fn();
   render(<CreateAgentStep onNext={vi.fn()} onAgentCreated={created} />);
-  const button = screen.getByRole("button", { name: "create" });
-  await waitFor(() => expect(button.dataset.design).toBe(own.join()));
-  await userEvent.click(button);
-  expect([...created.mock.calls[0][0].permissions].sort()).toEqual([...usable].sort());
+  await user.type(screen.getByPlaceholderText("settings.namePlaceholder"), "A");
+  await user.click(screen.getByRole("button", { name: "submit" }));
+  await waitFor(() => expect(created).toHaveBeenCalledWith(expect.objectContaining({ uuid: "a", permissions }), "key"));
 });

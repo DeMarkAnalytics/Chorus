@@ -30,7 +30,7 @@ export interface AgentCreateFormProps {
     roles: string[];
     permissions?: string[];
     persona: string | null;
-  }) => Promise<{ success: boolean; key?: string; agentUuid?: string; error?: string }>;
+  }) => Promise<{ success: boolean; key?: string; agentUuid?: string; permissions?: string[]; error?: string }>;
   /** The signed-in user's design permissions, which limit the new agent's. */
   ownerDesignPermissions: readonly Permission[];
   /** Optional: called when the user closes/dismisses the form */
@@ -98,7 +98,7 @@ export function AgentCreateForm({
             uuid: result.agentUuid || "",
             name: newKeyName,
             roles,
-            permissions: preset === "custom" ? permissions : [],
+            permissions: result.permissions ?? [],
           },
           result.key,
         );

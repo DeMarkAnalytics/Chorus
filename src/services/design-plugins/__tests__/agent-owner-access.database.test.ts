@@ -162,6 +162,7 @@ describe("an agent's design access follows its owner's", () => {
       const w = await world();
       state.user = await w.editor();
       const made = await createAgentAndKeyAction({ name: "New", roles: ["designer_agent"], persona: null });
+      expect(made.permissions!.filter((p) => p.startsWith("design:"))).toEqual(["design:read"]);
       await w.giveToken(made.agentUuid!);
       await expectReadOnly(w, made.key!);
 

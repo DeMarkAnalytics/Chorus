@@ -23,8 +23,10 @@ import logger from "@/lib/logger";
 import { manageableAgents } from "@/lib/agent-management";
 import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import {
+  computeEffectivePermissions,
   humanDesignPermissions,
   isValidPermission,
+  limitDesignPermissions,
 } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 
@@ -100,6 +102,7 @@ export async function createAgentAndKeyAction(input: CreateAgentKeyInput): Promi
   success: boolean;
   key?: string;
   agentUuid?: string;
+  permissions?: Permission[];
   error?: string;
 }> {
   const auth = await getServerAuthContext();
@@ -131,7 +134,8 @@ export async function createAgentAndKeyAction(input: CreateAgentKeyInput): Promi
     const apiKey = await createApiKey(auth, { agentUuid: agent.uuid, name: input.name });
     if (!apiKey) return { success: false, error: "Agent not found" };
 
-    return { success: true, key: apiKey.key, agentUuid: agent.uuid };
+    const usable = limitDesignPermissions(computeEffectivePermissions(agent.roles, agent.permissions), humanDesignPermissions(auth));
+    return { success: true, key: apiKey.key, agentUuid: agent.uuid, permissions: [...usable] };
   } catch (error) {
     logger.error({ err: error }, "Failed to create agent and API key");
     return { success: false, error: "Failed to create API key" };
