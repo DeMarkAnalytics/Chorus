@@ -26,7 +26,7 @@ import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 import { createIdea, deleteIdea, listIdeas, moveIdea, setIdeaParent, updateIdea } from "@/services/idea.service";
 import { approveProposal, revokeProposal } from "@/services/proposal.service";
 import { updateProjectWithAgentCwds } from "@/services/project-agent-cwd.service";
-import { releaseInProgressTask } from "@/services/task-handoff.service";
+import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
 import { claimTask, deleteTask, updateTask } from "@/services/task.service";
 import {
   adminAgent, callRoute, countLockWaits, createWorld, mcpTools, migrationSql, overlapOnLock, startDatabase, startPostgresDatabase, type World,
@@ -541,6 +541,21 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         expect(await atStart(three.ideaUuid)).toBeNull();
       });
 
+      // The delete locks the agent and then the idea; the hand-off holds the idea and only reads the agent.
+      it("a delete of the agent that gets the task and owns the idea", async () => {
+        const next = await adminAgent(w);
+        const handOff = (taskUuid: string) => () => handoffTask({
+          companyUuid: w.companyUuid, taskUuid, agentUuid: next.actorUuid, reason: "Over to you", auth: w.person,
+          actor: { type: "user", uuid: w.person.actorUuid },
+        });
+        const one = await setUp();
+        await one.begin();
+        await db.idea.update({ where: { uuid: one.ideaUuid }, data: { assigneeUuid: next.actorUuid, featureBranchAtStart: null } });
+        const results = await overlap(handOff(one.taskUuid), { after: ideaLock }, () => deleteAgent(w.person, next.actorUuid));
+        expect(results).toEqual([{ value: expect.anything() }, { value: expect.anything() }]);
+        expect(await atStart(one.ideaUuid)).toBe(true);
+      });
+
       it("a change of the choice", async () => {
         const { ideaUuid, begin } = await setUp();
         const [started, refused] = await overlap(begin, { before: operation("Task", "update") }, () => choose(ideaUuid, false));
@@ -559,6 +574,16 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         // The page reads the idea again then, because this refusal does not say that work has started.
         expect(refused).toMatchObject({ value: { success: false, reason: "changedDuringSave" } });
         expect(await stored(ideaUuid)).toEqual({ useFeatureBranch: false, useFeatureBranchSetByType: "agent", featureBranchAtStart: false });
+      });
+
+      it("a person who confirms an agent's choice and changes the UI mark", async () => {
+        const { ideaUuid, begin } = await setUp();
+        await choose(ideaUuid, false, agent);
+        const save = () => updateIdea(ideaUuid, w.companyUuid, { includesUi: true, useFeatureBranch: false }, actorOf(w.person));
+        const [started, refused] = await overlap(begin, { before: operation("Task", "update") }, save);
+        expect(started).toEqual({ value: expect.anything() });
+        expect(refused).toMatchObject({ error: { status: 409, message: "Idea changed during update. Refresh and try again." } });
+        expect((await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).includesUi).toBeNull();
       });
     });
   });

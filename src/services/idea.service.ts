@@ -765,7 +765,7 @@ export async function updateIdea(
     if (!isPrismaNotFound(error)) throw error;
     // Read again to refuse with the reason that applies now.
     const changed = writesBranch && await readBranchChoice();
-    if (markChanged) throw uiMarkLocked();
+    if (markChanged && !byPerson) throw uiMarkLocked();
     if (changed) throw new ApiError("CONFLICT", "Idea changed during update. Refresh and try again.", 409);
     throw error;
   });

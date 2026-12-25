@@ -989,9 +989,8 @@ export async function lockIdeasOfTask(tx: ResearchDb, task: IdeaWorkTask, linkUu
 }
 
 /**
- * Preserve the execution boundary independently of the task (and proposal) row, and fix the feature branch choice
- * of each Idea. Call only inside the execution/deletion transaction, holding the project lock, and call the result
- * after the commit. Eligibility already rolls these facts up subtrees.
+ * Keeps on each Idea that its work started, also when the task is deleted, and fixes its feature branch choice.
+ * Call inside the transaction, holding the project lock, and call the result after the commit.
  */
 async function preserveIdeaExecution(
   tx: ResearchDb,
@@ -1018,10 +1017,8 @@ async function preserveIdeaExecution(
 }
 
 /**
- * Keeps the fact that a task was executed when its status changes to `to`, for the task and for its Idea.
- * Without it an Idea whose only started task leaves an executed status would look unstarted.
- * Call inside the transaction that changes the status, holding the project lock. `task` is the row before the change.
- * Call the result after the commit.
+ * Keeps that a task was executed when its status changes to `to`, for the task (the row before the change) and its Idea.
+ * Call inside the transaction, holding the project lock, and call the result after the commit.
  */
 export async function recordTaskExecution(
   tx: ResearchDb,

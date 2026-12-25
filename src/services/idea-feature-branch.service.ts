@@ -130,8 +130,8 @@ export function resolveProjectFeatureBranchUpdate(
 type IdeaScope = { companyUuid: string; projectUuid: string };
 
 /**
- * Locks the ideas whose choice is not fixed yet, and `linkUuid` in any case. Every transaction that locks more than
- * one of them takes the project first, then ideas by uuid, then tasks.
+ * Locks the ideas whose choice is not fixed yet, and `linkUuid` in any case.
+ * Lock order on every path: project (where one is taken), ideas by uuid, tasks.
  */
 export async function lockIdeasToFix(
   tx: ResearchDb,
@@ -175,9 +175,8 @@ export function inputUuidsOf(proposal: { inputUuids: unknown } | null): string[]
 }
 
 /**
- * Fixes the choice of the ideas that are an input of a proposal in this project whose work has started, now or
- * earlier. For ideas and proposals that just moved in: the start only fixed the ideas that were in its project.
- * Call inside the transaction that moves them, holding the lock of this project, and call the result after the commit.
+ * After a move into this project: fixes the choice of these ideas where a proposal of theirs has started work.
+ * Call inside the move's transaction, holding this project's lock, and call the result after the commit.
  */
 export async function fixIdeasWithStartedWork(
   tx: ResearchDb,
