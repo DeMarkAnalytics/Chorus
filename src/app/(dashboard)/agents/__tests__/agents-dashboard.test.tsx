@@ -8,7 +8,7 @@ import { authFetch, resyncRefreshTokenFromStore } from "@/lib/auth-client";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 import type { WindowLimitState } from "@/lib/plan-limit-state";
-import type { DashboardAgent } from "@/services/agent-dashboard.service";
+import type { DashboardListAgent } from "@/services/agent-dashboard.service";
 import en from "../../../../../messages/en.json";
 import AgentsPage from "../page";
 import { AgentsDashboard, LIST_MIN_TABLE_WIDTH, LIST_MODE_HYSTERESIS, LIST_WRAP_MIN_WIDTH, listOverflow } from "../agents-dashboard";
@@ -47,51 +47,24 @@ const limitWindow = (window: WindowLimitState["window"], over: Partial<WindowLim
 
 const GENERATED_AT = "2026-12-03T12:00:00.000Z";
 
-function agent(name: string, online: boolean, lastHeartbeatAt: string | null, busy24h: number, busy7d: number): DashboardAgent {
+function agent(name: string, online: boolean, lastHeartbeatAt: string | null, busy24h: number, busy7d: number): DashboardListAgent {
   return {
     uuid: name,
     name,
     online,
     owner: null,
-    activeSessions: [],
     lastHeartbeatAt,
     busyPct: { "24h": busy24h, "7d": busy7d },
     historyComplete: { "24h": true, "7d": true },
-    tokens: {
-      h24: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0, estUsd: 0 },
-      d7: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0, estUsd: 0 },
-      byModel: [],
-      coverage: [],
-    },
-    planLimits: [],
     limits: { effectiveState: "ok", windows: [limitWindow("five_hour"), limitWindow("seven_day")] },
   };
 }
 
-const AGENTS: DashboardAgent[] = [
+const AGENTS: DashboardListAgent[] = [
   agent("Abe", true, "2026-12-03T10:00:00.000Z", 35, 5),
   {
     ...agent("Zoe", true, "2026-12-03T11:45:00.000Z", 12.5, 15),
     owner: { uuid: "owner", name: "Ada" },
-    activeSessions: [
-      {
-        sessionUuid: "first-session",
-        instance: null,
-        lastActiveAt: GENERATED_AT,
-        stale: true,
-        checkins: [
-          { taskUuid: "task", taskTitle: "Build report", ideaUuid: "idea", ideaTitle: "Reporting", ideaProjectUuid: "idea-project", projectUuid: "project" },
-          { taskUuid: "private", taskTitle: null, ideaUuid: null, ideaTitle: null, projectUuid: "private-project" },
-        ],
-      },
-      {
-        sessionUuid: "second-session",
-        instance: null,
-        lastActiveAt: "2026-12-02T11:00:00.000Z",
-        stale: false,
-        checkins: [],
-      },
-    ],
     historyComplete: { "24h": true, "7d": false },
     limits: {
       effectiveState: "slow",
@@ -107,7 +80,7 @@ const AGENTS: DashboardAgent[] = [
   agent("Cal", false, null, 0, 0),
 ];
 
-function response(agents: DashboardAgent[] = AGENTS, generatedAt = GENERATED_AT) {
+function response(agents: DashboardListAgent[] = AGENTS, generatedAt = GENERATED_AT) {
   return Response.json({ success: true, data: { agents, generatedAt } });
 }
 
@@ -171,7 +144,6 @@ describe("Agents dashboard", () => {
     expect(missing[6]).toHaveTextContent(/^5-hourNo readingWeeklyNo reading$/);
 
     expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.queryByRole("link", { name: "Build report" })).toBeNull();
     expect(screen.queryByText(/Tokens|Accounts|API-equivalent|Active sessions/)).toBeNull();
     expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", GENERATED_AT);
   });
@@ -578,7 +550,7 @@ describe("Agents dashboard grid view", () => {
 describe("Agents list cell overflow", () => {
   const LONG_NAME = "Orchestrator-of-the-extremely-long-running-integration-pipeline-agent";
   const LONG_OWNER = "Maximiliana Alexandra Featherstonehaugh-Worthington";
-  const longAgent: DashboardAgent = {
+  const longAgent: DashboardListAgent = {
     ...agent(LONG_NAME, true, "2026-12-03T11:45:00.000Z", 10, 10),
     owner: { uuid: "long-owner", name: LONG_OWNER },
   };

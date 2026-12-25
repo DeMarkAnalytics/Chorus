@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/auth-client";
 import type { ApiResponse } from "@/lib/api-response";
-import type { AgentDashboard } from "@/services/agent-dashboard.service";
+import type { AgentDashboardList } from "@/services/agent-dashboard.service";
 
 const REFRESH_INTERVAL_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export function useAgentDashboard(enabled: boolean, refreshSession?: () => Promise<boolean>) {
-  const [dashboard, setDashboard] = useState<AgentDashboard | null>(null);
+  const [dashboard, setDashboard] = useState<AgentDashboardList | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "forbidden">("loading");
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export function useAgentDashboard(enabled: boolean, refreshSession?: () => Promi
           return;
         }
         if (!response.ok) throw new Error("Agent dashboard request failed");
-        const result: ApiResponse<AgentDashboard> = await response.json();
+        const result: ApiResponse<AgentDashboardList> = await response.json();
         if (controller.signal.aborted) return;
         if (!result.success) throw new Error("Agent dashboard response failed");
         setDashboard(result.data);
