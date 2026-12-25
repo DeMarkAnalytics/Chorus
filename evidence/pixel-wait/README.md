@@ -2,7 +2,7 @@
 
 Evidence for Chorus task `535f8b70`. Not for merge.
 
-**The recording and the four scene pictures are new: they are from a local production build of `b57c864e`.** BillW answered "Looks right" on 2026-12-25 to the recording of `11c5a396`. In that version a walker passed through whoever sat or stood on a tile of its path. From `b57c864e` on, a walker goes around other agents, and waiting agents leave free the two stools whose tiles are the only ways into the waiting area. The commit after it, `95e6c354`, changes two rare cases (which of two taken ways a walk crosses, and a way that opens during a walk); the recording was not made again for it. The other files are unchanged; nothing they show has changed.
+**The recording and the four scene pictures are new: they are from a local production build of `b57c864e`.** BillW answered "Looks right" on 2026-12-25 to the recording of `11c5a396`. In that version a walker passed through whoever sat or stood on a tile of its path. From `b57c864e` on, a walker goes around other agents, and waiting agents leave free the two stools whose tiles are the only ways into the waiting area. The commits after it change rare cases only (which of two taken ways a walk crosses, a way that opens during a walk, and a walk that is planned again); the recording was not made again for them. The other files are unchanged; nothing they show has changed.
 
 The earlier recording and pictures: [wander.webp](https://raw.githubusercontent.com/DeMarkAnalytics/Chorus/3a137b7fcd62750faa213341661125f905ca27d2/evidence/pixel-wait/wander.webp), [the page as it was](https://github.com/DeMarkAnalytics/Chorus/blob/fb8e9caa55c34525011f87fb7aa431b0120ecc0e/evidence/pixel-wait/README.md).
 
@@ -18,7 +18,8 @@ The earlier recording and pictures: [wander.webp](https://raw.githubusercontent.
 | `clip-sit-wait.gif` | The new seated clip, 3 frames, in the five views that are drawn. |
 | `clip-idle-wait-*.gif`, `clip-type-*.gif`, `clip-read-*.gif` | The three clips that gave up one frame each, before (left) and after (right). |
 | `fps-wander.json` | Frame rates with wandering agents, from a build of `746756e3` (software rendering), so from before walkers went around other agents. The table is in `docs/pixel-view-budget.md`. |
-| `walk-through-before.txt`, `walk-through-after.txt` | How often a walker passes through a settled agent in an hour, at `adb22bbd` and at `95e6c354`. The counts at `b57c864e` were the same. |
+| `walk-through-before.txt`, `walk-through-after.txt` | How often a walker passes through a settled agent in an hour, at `adb22bbd` and at `5200c68a`. The counts at `b57c864e`, `95e6c354` and `7a47a858` were the same. |
+| `walk-through-72-hours.txt` | Every pass that is left over seeds 7 to 42 in both scenes at `5200c68a`: 17 in 72 simulated hours at 20 frames a second. In 8 the room had a way around (the walker was on its tile step), in 9 it had none. Made with `scripts/walk-through-left.test.ts` and `SEEDS=7,...,42`. |
 | `walk-through-left.txt` | The two passes that are left in twelve simulated hours (seeds 7 to 12, both scenes), with where each agent was, and whether a path planned from the walker's tile at that moment has a way around. |
 | `plan-cost.txt` | The time one path plan takes, before and after. |
 | `js-size.json`, `js-size-second-build.json` | The output of `scripts/measure-pixel-view-budget.mjs` for the two builds of `b57c864e`: mine (19,825 B added), and a reviewer's own builds in another checkout (19,916 B). |
@@ -28,12 +29,12 @@ The earlier recording and pictures: [wander.webp](https://raw.githubusercontent.
 
 Counted with the script of the independent reviewer of the PR (`scripts/walk-through.test.ts`): the behaviour module run for an hour at 20 frames a second, 20 agents in the room. A pass is a walker within 0.25 m of where another agent sits or stands.
 
-| Scene | Before (`adb22bbd`), seeds 7, 8, 9 | After (`95e6c354`) |
+| Scene | Before (`adb22bbd`), seeds 7, 8, 9 | After (`5200c68a`) |
 | --- | --- | --- |
 | 15 waiting, 5 researching | 662, 623, 641 | 0, 0, 1 |
 | 9 waiting, 11 working | 272, 234, 214 | 0, 0, 1 |
 
-Seeds 10, 11 and 12 gave no pass in either scene after the change. The two passes that are left:
+Seeds 10, 11 and 12 gave no pass in either scene after the change. Over seeds 7 to 42 (72 simulated hours) 17 passes are left, about one in four hours; a reviewer counted about one in two and a half hours at 60 frames a second. The two passes in the table:
 
 - **15 waiting, seed 9:** an agent took a library seat while the walker was already stepping onto that tile. A walker finishes the tile step it is on.
 - **9 waiting, seed 9:** two waiting agents had taken the two ways out of the waiting area, so the room had no way around. One stood in the first. The other was on its way to the second and arrived just before the walker did. Open spots in those ways are not held back; only the two stools are.
@@ -48,7 +49,7 @@ Seeds 10, 11 and 12 gave no pass in either scene after the change. The two passe
 
 - **The stool is drawn over a standing agent behind it, and an agent on a stool is drawn over the stool.** This is the order from Chorus#207. Bob ruled on the task to keep it. It is Bob's ruling, not BillW's.
 - **The three shorter clips.** The atlas is full, so `idle-wait` went from 5 to 4 frames, `type` from 6 to 5 and `read` from 4 to 3.
-- **How many waiting agents leave the waiting area.** With 9 waiting, over five simulated hours at `95e6c354`, an agent is on a stool 36% of the time, in a library seat 40%, and walking or standing 24% (`where.txt`). The spec allows any free seat.
+- **How many waiting agents leave the waiting area.** With 9 waiting, over five simulated hours at `95e6c354`, before the last commit, which does not change where agents sit, an agent is on a stool 36% of the time, in a library seat 40%, and walking or standing 24% (`where.txt`). The spec allows any free seat.
 
 ## How it was made
 
