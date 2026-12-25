@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { APPROVAL_LIMITS } from "@/types/approval-request";
-import { HEADLESS_PREAMBLE } from "../../cli/prompts.mjs";
+import { buildPrompt, HEADLESS_PREAMBLE } from "../../cli/prompts.mjs";
 import { joinAgySkill } from "./helpers/agy-skill";
 
 // Agents raise an approval request only when the text they read tells them to. Every shipped
@@ -84,6 +84,18 @@ describe("approval request guidance in the shipped skills", () => {
       .toContain("act only when its `status` is `answered` and its `selectedOptionId` is the answer in the message");
     expect(read("docs/MCP_TOOLS.md").replace(/\s+/g, " "))
       .toContain("act only when its `status` is `answered` and its `selectedOptionId` is the answer in the message");
+  });
+
+  it("quotes the mark the daemon really uses, and keeps the confirm step for unmarked answers", () => {
+    const prompt = buildPrompt({
+      uuid: "n-1", projectUuid: "p-1", entityType: "task", entityUuid: "t-1", entityTitle: "Alpha", action: "mentioned",
+      message: "Answer: Yes", actorType: "user", actorUuid: "u-1", actorName: "Olive", approvalRequestUuid: "<uuid>",
+    });
+    expect(prompt).toContain("[Chorus] Approval answer to request <uuid>,");
+    for (const text of [section(trees[0].overview, "overview"), read("docs/MCP_TOOLS.md")]) {
+      expect(text).toContain("`Approval answer to request <uuid>`");
+      expect(text).toMatch(/\*\*Confirm .*marked or not\.\*\*/);
+    }
   });
 
   it("leaves no older headless rule that sends every decision to a round or a mention", () => {

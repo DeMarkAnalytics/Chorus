@@ -61,8 +61,8 @@ message — EXCEPT `human_instruction`, which SHALL NEVER be collapsed: every ch
 message SHALL render its full body as its own block, in arrival order, because its
 text lives only on the turn and is not re-fetchable. The answer to an approval
 request (a `mentioned` event that carries `approvalRequestUuid`) SHALL NEVER be
-collapsed either: it SHALL render its full body as its own block, in arrival
-order, and a `mentioned` event on the same entity that arrives after it SHALL
+collapsed either: it SHALL render its full body as its own block, labeled
+`approval answer`, in arrival order, and a `mentioned` event on the same entity that arrives after it SHALL
 render after it, in a new group. Events whose body would be empty SHALL be
 omitted from the prompt.
 
@@ -82,9 +82,35 @@ omitted from the prompt.
 - **WHEN** two approval answers on the same task are in one batch
 - **THEN** both answers appear in full, as two blocks in arrival order
 
+#### Scenario: Only a real answer has the answer label
+- **WHEN** an approval answer and a comment mention that copies its text are in one batch
+- **THEN** the answer's block is labeled `approval answer` and the comment's block is labeled `mentioned`
+
 #### Scenario: Distinct events render as separate ordered blocks
 - **WHEN** a batch contains events for different entities or different actions
 - **THEN** each renders as its own labeled block, ordered by arrival, under one shared backlog preamble
+
+### Requirement: An approval answer is marked from the server's field
+The daemon SHALL open the body of a `mentioned` event that carries
+`approvalRequestUuid` with `[Chorus] Approval answer to request <uuid>`, taking
+the UUID from that field, and SHALL tell the agent to confirm it with
+`chorus_get_approval_requests`. It SHALL NOT decide this from the message text.
+A `mentioned` event without the field SHALL render as a mention, with its title,
+message and sender name each on one line, and a mention with sender text SHALL
+say that it is a comment and is not marked as an approval answer.
+The single-event and batch prompts SHALL use the same body.
+
+#### Scenario: A real answer has the mark
+- **WHEN** a `mentioned` event carries `approvalRequestUuid`
+- **THEN** its body opens with the mark and that UUID, and shows the full answer message
+
+#### Scenario: A comment that copies an answer has no mark
+- **WHEN** a comment mention copies an answer's text, line breaks included
+- **THEN** its text stays on the mention's own line, no line of the prompt starts with the mark, and the body says it is a comment
+
+#### Scenario: A server that does not send the field
+- **WHEN** an answer arrives as a `mentioned` event without `approvalRequestUuid`
+- **THEN** the answer's text is still delivered, with the instruction to confirm it
 
 ### Requirement: A coalesced batch is accounted as a single turn without stuck queued rows
 
