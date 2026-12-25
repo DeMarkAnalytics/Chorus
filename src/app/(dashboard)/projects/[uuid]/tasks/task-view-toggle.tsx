@@ -139,21 +139,6 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
 
   const basePath = `/projects/${projectUuid}/tasks`;
   const { selectedId: linkedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath);
-  const [unavailableTask, setUnavailableTask] = useState<{ projectUuid: string; taskUuid: string } | null>(null);
-  const linkWasRefused = unavailableTask?.projectUuid === projectUuid && unavailableTask.taskUuid === linkedTaskUuid;
-  if (unavailableTask && !linkWasRefused) setUnavailableTask(null);
-  const selectedTaskUuid = linkWasRefused ? null : linkedTaskUuid;
-
-  // Share the dismissal across views. Writing history here could cancel a pending navigation.
-  const dismissUnavailableTask = useCallback((taskUuid: string) => {
-    setUnavailableTask({ projectUuid, taskUuid });
-  }, [projectUuid]);
-
-  const openTaskPanel = useCallback((taskUuid: string) => {
-    setUnavailableTask(null);
-    openPanel(taskUuid);
-  }, [openPanel]);
-
   const router = useRouter();
   const pathname = usePathname();
 
@@ -166,6 +151,24 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   }), [proposalParam, ideaParam]);
   const boardScope = useMemo(() => toBoardScope(scopeFilter), [scopeFilter]);
   const scopeKey = buildTaskScopeQuery(boardScope?.proposalUuids ?? [], boardScope?.ideaUuid);
+
+  const [unavailableTask, setUnavailableTask] = useState<{ projectUuid: string; taskUuid: string; scopeKey?: string } | null>(null);
+  const linkIsDismissed = unavailableTask?.projectUuid === projectUuid
+    && unavailableTask.taskUuid === linkedTaskUuid
+    && (unavailableTask.scopeKey === undefined || unavailableTask.scopeKey === scopeKey);
+  if (unavailableTask && !linkIsDismissed) setUnavailableTask(null);
+  const selectedTaskUuid = linkIsDismissed ? null : linkedTaskUuid;
+
+  // Share the dismissal across views. Writing history here could cancel a pending navigation.
+  const dismissUnavailableTask = useCallback((taskUuid: string, scopeKey?: string) => {
+    setUnavailableTask({ projectUuid, taskUuid, scopeKey });
+  }, [projectUuid]);
+
+  const openTaskPanel = useCallback((taskUuid: string) => {
+    setUnavailableTask(null);
+    openPanel(taskUuid);
+  }, [openPanel]);
+
   const currentBoard = lastBoard?.projectUuid === projectUuid && lastBoard.scopeKey === scopeKey
     ? lastBoard : null;
   const scopeIdeaUuid = scopeFilter?.ideaUuid ?? null;

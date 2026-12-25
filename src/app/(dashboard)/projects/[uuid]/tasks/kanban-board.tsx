@@ -79,7 +79,7 @@ interface KanbanBoardProps {
   selectedTaskUuid?: string | null;
   onTaskSelect: (taskUuid: string) => void;
   onPanelClose: () => void;
-  onTaskUnavailable: (taskUuid: string) => void;
+  onTaskUnavailable: (taskUuid: string, scopeKey?: string) => void;
   selectedTab?: string | null;
   onTabChange?: (tab: string) => void;
   scope?: BoardScope;
@@ -229,7 +229,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       if (controller.signal.aborted || data === "unknown") return;
       if (data === "refused" || !taskMatchesScope(data, taskScope)) {
         setTaskDetail(null);
-        onTaskUnavailable(taskUuid);
+        // A readable task may be available under a different filter.
+        onTaskUnavailable(taskUuid, data === "refused" ? undefined : scopeKey);
       } else {
         // Revalidating an identical set of criteria should not reset edits.
         setTaskDetail((previous) => {

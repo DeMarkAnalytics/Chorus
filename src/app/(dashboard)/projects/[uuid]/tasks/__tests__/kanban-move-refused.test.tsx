@@ -210,7 +210,7 @@ describe("KanbanBoard — scoped Done window", () => {
     // Finishing validation must not call the URL writer while a route is pending.
     await act(async () => { validation.resolve({ status: 404 }); });
     expect(props.onPanelClose).not.toHaveBeenCalled();
-    expect(props.onTaskUnavailable).toHaveBeenCalledExactlyOnceWith(oldTask.uuid);
+    expect(props.onTaskUnavailable).toHaveBeenCalledExactlyOnceWith(oldTask.uuid, undefined);
   });
   it("refetches the current scope when a move started under the old scope finishes", async () => {
     const oldScope = { proposalUuids: ["old"], ideaUuid: null };

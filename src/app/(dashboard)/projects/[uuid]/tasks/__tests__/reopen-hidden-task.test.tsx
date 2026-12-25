@@ -221,6 +221,32 @@ describe("a task outside the list's 1,000 rows", () => {
     expect(window.location.search).toBe("?panel=hidden");
   });
 
+  it("reopens a readable linked task when the board filter that excluded it is cleared", async () => {
+    mocks.fetchBoard.mockImplementation(async (_projectUuid, scope) => ({
+      success: true,
+      data: { tasks: scope ? [] : [hidden], hiddenDoneCount: 0, doneVisibleDays: 7 },
+    }));
+    startAt("?panel=hidden&proposalUuids=other");
+    await act(async () => { render(view([hidden])); });
+
+    expect(mocks.lookup).toHaveBeenCalledWith("/api/tasks/hidden", expect.any(Object));
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    expect(window.location.search).toBe("?panel=hidden&proposalUuids=other");
+
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=hidden"); });
+    expect(await reopenButton()).toBeTruthy();
+  });
+
+  it("keeps a refused linked task closed when clearing the board filter", async () => {
+    mocks.lookup.mockResolvedValue(refused(404));
+    startAt("?panel=hidden&proposalUuids=other");
+    await act(async () => { render(view([hidden])); });
+
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=hidden"); });
+    await userEvent.click(screen.getByRole("button", { name: "DAG" }));
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+  });
+
   it("restores the create panel when a selected task link is refused", async () => {
     const validation = Promise.withResolvers<ReturnType<typeof refused>>();
     mocks.lookup.mockReturnValueOnce(validation.promise);
