@@ -453,6 +453,46 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     expect(layers.fittedRow).toMatchObject({ width: 200, height: 10 + layers.fixedRow.height });
   });
 
+  it("wraps that text at the layer's width too in an instance, and in a row whose layers all stretch", async () => {
+    const words = (id) => text(id, "Several words that wrap over a few lines here, and then over a few more.", { width: "fill_container", textGrowth: "fixed-width" });
+    const column = (id, rest) => box(id, { layout: "vertical", padding: 4, children: [words(`${id}Words`)], ...rest });
+    const filling = { width: "fill_container", height: "fill_container" };
+    // Both columns stretch along the row, so nothing in it has a height of its own but the text.
+    const row = (id, rest) => box(`${id}Row`, { gap: 8, children: [column(`${id}Left`, filling), column(`${id}Right`, filling)], ...rest });
+    const barred = box("kitBarred", { reusable: true, width: 200, gap: 8, children: [box("kitBar", { width: 3, height: "fill_container", fill: "#C67A52" }), column("kitText", { width: "fill_container" })] });
+    const use = (id, rest) => ({ type: "ref", id, name: id, ref: "kitBarred", ...rest });
+    const fitted = (id, child, rest) => box(id, { layout: "vertical", children: [box(`${id}Wide`, { width: 200, height: 10 }), child], ...rest });
+    const board = box("board", { x: 900, y: 200, width: 600, height: 300, layout: "none", children: [
+      fitted("fittedRow", row("stretched", { width: "fill_container" }), { x: 0, y: 0 }),
+      // The same row across a frame with a width of its own, which never starts from nothing.
+      fitted("heldFrame", row("held", { width: "fill_container" }), { x: 300, y: 0, width: 200 }),
+      fitted("fittedUse", use("stretchedUse", { width: "fill_container" }), { x: 0, y: 150 }),
+      use("fixedUse", { x: 300, y: 150 }),
+    ] });
+    const { mapping } = await convertChanged(
+      (doc, map) => {
+        doc.children.unshift(barred);
+        map.frames.kitBarred = { name: "Barred", area: "ui-kit", action: "move" };
+        asScreen(board)(doc, map);
+      },
+      { name: "stretched-inside" },
+    );
+    const { readFig } = await import("../lib/openpencil.mjs");
+    const graph = await readFig(join(root, "stretched-inside", "screens.fig"));
+    const layers = layersByName(graph, mapping.frames.board.frameId);
+    const size = ({ width, height }) => ({ width, height });
+    expect(layers.heldRow.height).toBeGreaterThan(20);
+    expect(layers.heldRow.height).toBeLessThan(300);
+    for (const part of ["Row", "Left", "LeftWords", "Right"]) expect(size(layers[`stretched${part}`]), part).toEqual(size(layers[`held${part}`]));
+    expect(layers.fittedRow).toMatchObject({ width: 200, height: 10 + layers.heldRow.height });
+    expect(layers.fixedUse.height).toBeGreaterThan(20);
+    expect(layers.fixedUse.height).toBeLessThan(200);
+    expect(size(layers.stretchedUse)).toEqual(size(layers.fixedUse));
+    expect(layers.fittedUse).toMatchObject({ width: 200, height: 10 + layers.fixedUse.height });
+    // The bar in each instance is as tall as the instance.
+    for (const use of [layers.stretchedUse, layers.fixedUse]) expect(graph.getChildren(use.id)[0].height).toBe(use.height);
+  });
+
   it("keeps a border layer at the size of a stretched frame, and gives one to a frame that only grew past the layer over its border", async () => {
     const cover = (name, rest) => box(name, { layoutPosition: "absolute", x: 0, y: 0, fill: "#C67A52", ...rest });
     const { graph, layers } = await convertBoxes(

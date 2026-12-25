@@ -42,11 +42,12 @@ const borderLayers = new WeakMap();
 /** Lays the document out again. Every pass starts the stretched layers from nothing: see `resetStretched`. */
 export function layOut(graph) {
   const narrowed = resetStretched(graph);
+  const heights = narrowed ? new Map([...graph.nodes.values()].map((node) => [node.id, node.height])) : undefined;
   layoutAuthoredNodes(graph, pageIds(graph));
-  // Text in a layer that started from no width was wrapped at that width, and the layers around it took
-  // that height. The widths are right now, so the heights start over.
-  if (narrowed) {
-    resetStretched(graph, "height");
+  // Text in a layer that started from no width was wrapped at that width, and every layer around it took
+  // that height. The widths are right now, so all heights go back to where this pass found them.
+  if (heights) {
+    for (const node of graph.nodes.values()) if (heights.has(node.id) && node.height !== heights.get(node.id)) graph.updateNode(node.id, { height: heights.get(node.id) });
     layoutAuthoredNodes(graph, pageIds(graph));
   }
   // A frame that started from nothing grew back by its whole size, and its border layer with it.
@@ -200,9 +201,9 @@ function giveSymbolFont(graph) {
  * the size an earlier layout gave it: the first, before any text was measured, or one where the text beside
  * it took more lines. The frame then takes that stale size too. Starting the layer from nothing lets the
  * frame take the size of the others, as the design says. A frame in an instance is left to its component.
- * Returns whether a layer lost its width. `only` keeps the reset to that side.
+ * Returns whether a layer lost its width.
  */
-function resetStretched(graph, only) {
+function resetStretched(graph) {
   let narrowed = false;
   for (const frame of graph.nodes.values()) {
     if (!isStackLayout(frame.layoutMode) || frame.counterAxisSizing !== "HUG" || findInstanceAncestor(graph, frame.id)) continue;
@@ -211,7 +212,6 @@ function resetStretched(graph, only) {
     // With nothing else in the frame, the stretched layers' own size is the only one there is.
     if (stretched.length === inFlow.length) continue;
     const across = frame.layoutMode === "HORIZONTAL" ? "height" : "width";
-    if (only && across !== only) continue;
     for (const child of stretched) graph.updateNode(child.id, { [across]: 0 });
     narrowed ||= across === "width" && stretched.length > 0;
   }
