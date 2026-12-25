@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { DesignPluginConfigDto } from "@/services/design-plugins/config.service";
 import type { CredentialStatus, CredentialStatusWithActor as LinkedActor } from "@/services/design-plugins/credential.service";
 import type { AgentConnectionHint } from "@/services/design-plugins/provider";
 
@@ -47,12 +48,21 @@ function useErrorText() {
   };
 }
 
+// How a stored provider config appears in the two admin fields.
+function configFields(config: Record<string, unknown> = {}) {
+  const { mcpUrl, ...rest } = config;
+  return {
+    mcpUrl: typeof mcpUrl === "string" ? mcpUrl : "",
+    rest: Object.keys(rest).length ? JSON.stringify(rest, null, 2) : "",
+  };
+}
+
 function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; onChanged: () => unknown }) {
   const t = useTranslations("designPlugins");
   const errorText = useErrorText();
-  const { mcpUrl: storedMcpUrl, ...storedRest } = provider.config ?? {};
-  const [mcpUrl, setMcpUrl] = useState(typeof storedMcpUrl === "string" ? storedMcpUrl : "");
-  const [rest, setRest] = useState(Object.keys(storedRest).length ? JSON.stringify(storedRest, null, 2) : "");
+  const initial = configFields(provider.config);
+  const [mcpUrl, setMcpUrl] = useState(initial.mcpUrl);
+  const [rest, setRest] = useState(initial.rest);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [actors, setActors] = useState<LinkedActor[]>([]);
@@ -63,13 +73,15 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
   }, [provider.id]);
   useEffect(loadActors, [loadActors]);
 
+  // Resolves to the settings as stored, or to undefined when the request was refused.
   async function put(body: { enabled?: boolean; config?: Record<string, unknown> }) {
     setSaving(true);
     setError("");
     try {
-      await request(`/api/design/config/${provider.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
+      const saved = await request<DesignPluginConfigDto>(`/api/design/config/${provider.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
       toast.success(t("saved"));
       onChanged();
+      return saved;
     } catch (caught) {
       setError(errorText(caught));
     } finally {
@@ -77,14 +89,20 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
     }
   }
 
-  function saveConfig(event: FormEvent) {
+  async function saveConfig(event: FormEvent) {
     event.preventDefault();
     let parsed: unknown = {};
     if (rest.trim()) {
       try { parsed = JSON.parse(rest); } catch { setError(t("invalidJson")); return; }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) { setError(t("invalidJson")); return; }
     }
-    void put({ config: { ...(parsed as Record<string, unknown>), ...(mcpUrl.trim() ? { mcpUrl: mcpUrl.trim() } : {}) } });
+    const saved = await put({ config: { ...(parsed as Record<string, unknown>), ...(mcpUrl.trim() ? { mcpUrl: mcpUrl.trim() } : {}) } });
+    if (!saved) return;
+    // The server normalises addresses when it stores them. Show the stored text in each field,
+    // unless the admin has typed in it since the click (`mcpUrl` and `rest` are the submitted text here).
+    const stored = configFields(saved.config);
+    setMcpUrl((now) => (now === mcpUrl ? stored.mcpUrl : now));
+    setRest((now) => (now === rest ? stored.rest : now));
   }
 
   async function revokeActor(actor: LinkedActor) {
