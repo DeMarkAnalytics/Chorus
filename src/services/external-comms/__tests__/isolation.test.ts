@@ -75,6 +75,9 @@ function tick() {
   mocks.waiting.clear();
   for (const resolve of waiting) resolve();
 }
+const runners = () => (globalThis as unknown as {
+  chorusExternalComms: { runners: Map<string, { running?: unknown; stop?: AbortController }> };
+}).chorusExternalComms.runners;
 const drained = (mock: { mock: { calls: [{ id: string }][] } }) => new Set(mock.mock.calls.map(([provider]) => provider.id));
 
 beforeEach(() => {
@@ -209,10 +212,9 @@ describe("provider isolation", () => {
     applySettings("alpha", { enabled: false });
     startExternalComms(alpha.extension);
     locks.get("alpha")!.abort();
-    const { runners } = (globalThis as unknown as { chorusExternalComms: { runners: Map<string, { running?: unknown; stop?: AbortController }> } }).chorusExternalComms;
-    await vi.waitFor(() => expect(runners.get("alpha")!.running).toBeUndefined());
-    expect(runners.get("beta")!.running).toBeDefined();
-    expect(runners.get("beta")!.stop!.signal.aborted).toBe(false);
+    await vi.waitFor(() => expect(runners().get("alpha")!.running).toBeUndefined());
+    expect(runners().get("beta")!.running).toBeDefined();
+    expect(runners().get("beta")!.stop!.signal.aborted).toBe(false);
     expect(locks.get("beta")!.signal.aborted).toBe(false);
   });
 
@@ -234,12 +236,11 @@ describe("provider isolation", () => {
     const { startExternalComms } = await boot(alpha, beta);
     await vi.waitFor(() => expect(beta.connect).toHaveBeenCalledOnce());
     const { applySettings, currentValues } = await import("../settings");
-    const { runners } = (globalThis as unknown as { chorusExternalComms: { runners: Map<string, { running?: unknown }> } }).chorusExternalComms;
 
     applySettings("alpha", { ...currentValues(alpha.extension), enabled: false });
     startExternalComms(alpha.extension);
     locks.get("alpha")!.abort();
-    await vi.waitFor(() => expect(runners.get("alpha")!.running).toBeUndefined());
+    await vi.waitFor(() => expect(runners().get("alpha")!.running).toBeUndefined());
     const next = { ...currentValues(alpha.extension), enabled: true, token: "t2" };
     applySettings("alpha", next);
     startExternalComms(alpha.extension);
@@ -264,12 +265,11 @@ describe("provider isolation", () => {
     const { applySettings, currentValues } = await import("../settings");
     const { ReplayRateLimited, ExternalThreadUnavailable, wasRejected } = await import("../provider");
     expect(ReplayRateLimited).not.toBe(atStartup.ReplayRateLimited);
-    const { runners } = (globalThis as unknown as { chorusExternalComms: { runners: Map<string, { running?: unknown }> } }).chorusExternalComms;
     const values = currentValues(alpha.extension);
     applySettings("alpha", { ...values, enabled: false });
     startExternalComms(alpha.extension);
     locks.get("alpha")!.abort();
-    await vi.waitFor(() => expect(runners.get("alpha")!.running).toBeUndefined());
+    await vi.waitFor(() => expect(runners().get("alpha")!.running).toBeUndefined());
     mocks.drainAdminRelays.mockClear();
     applySettings("alpha", values);
     startExternalComms(alpha.extension);
