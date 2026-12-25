@@ -1137,6 +1137,11 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await requestRow(requestUuid)).toMatchObject({ status: "answered", createdByUuid: riker.actorUuid });
       expect(await answerNotices(requestUuid)).toEqual([{ to: riker.actorUuid, turns: 1 }]);
       expect(await turnsOf(homer)).toEqual([]);
+      // Both wakes reach the new owner, in one session: the hand-off's own and the answer's. They are stored at the
+      // same moment, and neither may lose to the other.
+      const rikers = await turnsOf(riker);
+      expect(rikers).toHaveLength(2);
+      expect(new Set(rikers.map((turn) => turn.sessionUuid)).size).toBe(1);
       expect(await db.activity.count({ where: { targetUuid: taskUuid, action: "approval_answered" } })).toBe(1);
     });
 
@@ -1162,6 +1167,27 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(withdrawn).toMatchObject({ status: "rejected", reason: { code: "NOT_ALLOWED" } });
       expect(await requestRow(requestUuid)).toMatchObject({ status: "open", createdByUuid: riker.actorUuid, withdrawnAt: null });
       expect(await db.activity.count({ where: { targetUuid: taskUuid, action: "approval_withdrawn" } })).toBe(0);
+    });
+
+    it("an answer starts again when another wake took the agent's new session first, and gives up after three tries", async () => {
+      const taskUuid = await startedTask();
+      await online(homer, "/homer");
+      const requestUuid = await ask(taskUuid, homer);
+      const taken = Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+      const spy = vi.spyOn(db, "$transaction").mockRejectedValueOnce(taken).mockRejectedValueOnce(taken);
+
+      expect(await answer(requestUuid)).toMatchObject({ status: "answered" });
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect(await answerNotices(requestUuid)).toEqual([{ to: homer.actorUuid, turns: 1 }]);
+
+      const other = await ask(await startedTask(), homer);
+      spy.mockClear();
+      spy.mockRejectedValueOnce(taken).mockRejectedValueOnce(taken).mockRejectedValueOnce(taken);
+      await expect(answer(other)).rejects.toBe(taken);
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect(await requestRow(other)).toMatchObject({ status: "open", answeredAt: null });
+      expect(await answerNotices(other)).toEqual([]);
+      spy.mockRestore();
     });
 
     it("an answer gives up with a clear error when the request changes hands every time it looks", async () => {

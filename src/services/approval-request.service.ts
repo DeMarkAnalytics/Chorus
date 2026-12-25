@@ -412,6 +412,13 @@ class AskerChanged extends Error {}
 /** A hand-off is rare and takes one attempt more. This many in a row means something else is wrong. */
 const ANSWER_ATTEMPTS = 3;
 
+/**
+ * Another wake of the same agent created its session at the same moment: a hand-off's own wake, for one. The
+ * database refused the second row and the whole answer rolled back.
+ */
+const sessionTaken = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+
 interface AnswerParams {
   auth: AuthContext;
   requestUuid: string;
@@ -422,15 +429,21 @@ interface AnswerParams {
 /**
  * Records the final answer and wakes the agent that has the request. The answer and its notification commit
  * together. Who is woken, and where, is worked out before the transaction, so an answer that waited for a
- * hand-off of the task reads the request again: it must wake the new owner and never the previous one.
+ * hand-off of the task reads the request again: it must wake the new owner and never the previous one. An
+ * attempt that fails this way has written nothing, so it can start again.
  */
 export async function answerRequest(params: AnswerParams): Promise<ApprovalRequestView> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await answerOnce(params);
     } catch (error) {
-      if (!(error instanceof AskerChanged)) throw error;
-      if (attempt === ANSWER_ATTEMPTS) throw new ApprovalRequestError("CONFLICT", "This request changed hands during the answer. Try again.");
+      const changedHands = error instanceof AskerChanged;
+      if (!changedHands && !sessionTaken(error)) throw error;
+      if (attempt === ANSWER_ATTEMPTS) {
+        throw changedHands ? new ApprovalRequestError("CONFLICT", "This request changed hands during the answer. Try again.") : error;
+      }
+      // Let the other wake finish before asking for its session again.
+      if (!changedHands) await new Promise((resolve) => setTimeout(resolve, 10 * attempt));
     }
   }
 }

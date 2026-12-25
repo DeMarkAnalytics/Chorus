@@ -560,7 +560,7 @@ export async function resolveOrCreateSession(params: {
   runtimeCwd?: string | null;
   title?: string;
 }, db: SessionTransactionClient = prisma): Promise<SessionView> {
-  const row = await db.daemonSession.upsert({
+  const upsert = () => db.daemonSession.upsert({
     where: {
       agentUuid_sessionId: {
         agentUuid: params.agentUuid,
@@ -584,7 +584,16 @@ export async function resolveOrCreateSession(params: {
       ...(params.runtimeCwd !== undefined ? { runtimeCwd: params.runtimeCwd } : {}),
     },
   });
-  return toSessionView(row);
+  try {
+    return toSessionView(await upsert());
+  } catch (error) {
+    // Two first wakes of one session at the same moment: the other one created the row and the database refused
+    // this one. Outside a transaction the upsert runs again and finds the row. Inside one, PostgreSQL has aborted
+    // the transaction, so the caller repeats it.
+    const taken = typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+    if (!taken || db !== prisma) throw error;
+    return toSessionView(await upsert());
+  }
 }
 
 // ===== Turn lifecycle =====

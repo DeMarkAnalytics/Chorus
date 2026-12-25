@@ -259,8 +259,13 @@ export async function getHandoffAgentsAction(taskUuid: string): Promise<{ agents
   }
 }
 
-/** The caller cannot edit the task's project, or cannot see it. The dialog has its own text for this. */
-const NO_ACCESS = "NO_ACCESS" as const;
+/**
+ * A refused access check, with a code the dialog has text for. A task that is gone, or that the caller cannot see,
+ * is "not found"; a caller who can see it but cannot edit its project has no access.
+ */
+function accessRefusal(denied: { success: false; error: string }) {
+  return { ...denied, code: denied.error === "Task not found" ? ("NOT_FOUND" as const) : ("NO_ACCESS" as const) };
+}
 
 /** A refusal keeps its code, so the dialog can say why in the reader's language. */
 function handoffRefusal(error: unknown, fallback: string) {
@@ -282,7 +287,7 @@ export async function handoffTaskAction(
   }
   if (!areIds(taskUuid, agentUuid) || !areOptionalIds(instanceUuid) || typeof reason !== "string") return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
-  if (denied) return { ...denied, code: NO_ACCESS };
+  if (denied) return accessRefusal(denied);
 
   try {
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);
@@ -319,7 +324,7 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   }
   if (!areIds(taskUuid) || typeof reason !== "string") return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
-  if (denied) return { ...denied, code: NO_ACCESS };
+  if (denied) return accessRefusal(denied);
 
   try {
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);

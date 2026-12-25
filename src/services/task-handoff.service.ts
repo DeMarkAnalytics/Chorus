@@ -271,7 +271,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
     const requestUuids = await openApprovalRequestsOf(tx, current, previous);
     const movedRequests = requestUuids.length;
     if (previous && movedRequests > 0) {
-      await tx.approvalRequest.updateMany({ where: { uuid: { in: requestUuids } }, data: { createdByUuid: agentUuid } });
+      await tx.approvalRequest.updateMany({ where: { companyUuid, uuid: { in: requestUuids } }, data: { createdByUuid: agentUuid } });
       // A reply in the Slack thread of a request's notice goes to the agent that has the request.
       await moveNoticeRoutes(tx, { companyUuid, requestUuids, fromAgentUuid: previous.uuid, toAgentUuid: agentUuid });
     }
@@ -371,7 +371,7 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
     const requestUuids = await openApprovalRequestsOf(tx, current, previous);
     const withdrawnRequests = requestUuids.length;
     if (withdrawnRequests > 0) {
-      await tx.approvalRequest.updateMany({ where: { uuid: { in: requestUuids } }, data: { status: "withdrawn", withdrawnAt: new Date() } });
+      await tx.approvalRequest.updateMany({ where: { companyUuid, uuid: { in: requestUuids } }, data: { status: "withdrawn", withdrawnAt: new Date() } });
     }
 
     const content = plainParts([
