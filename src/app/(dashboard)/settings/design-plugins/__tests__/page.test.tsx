@@ -49,7 +49,7 @@ function mount(locale: keyof typeof messages = "en") {
 const writes = () => authFetch.mock.calls.filter(([, init]) => init?.method);
 
 beforeEach(() => authFetch.mockReset());
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 describe("design plugins settings page", () => {
   it("renders the fake provider in all three sections for a workspace admin", async () => {
@@ -150,6 +150,8 @@ describe("design plugins settings page", () => {
   it("shows the stored addresses after a save, without a reload, when the typed ones end in a slash", async () => {
     const workspaceId = "11111111-1111-4111-8111-111111111111";
     // The save replies with what the real provider stores for the config the page sent.
+    // A deployment can restrict baseUrl through this variable; a developer's shell may have it set.
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_BASE_URL", undefined);
     const user = setup(providers({}, { id: "openpencil", config: { baseUrl: "https://old.example", workspaceId } }), (config) => {
       const validation = createOpenPencilProvider().validateConfig(config);
       if (!validation.ok) throw new Error(validation.error);
