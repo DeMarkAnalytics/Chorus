@@ -51,7 +51,7 @@ The only older pictures of these frames here are my own rough HTML drawings of f
 
 `1wqLo`, `SSZxp` and `x6xsNh`: the task panel. The two Activity rows are drawn over the Comments, text over text.
 
-- **Why they are rated ok:** the conversion follows the file. In `design.pen` the panel is 900 px high and its content needs about 100 px more. The Activity section is set to take the room that is left, and none is left: it gets 1 px, and its two rows run on over the Comments.
+- **Why they are rated ok:** the conversion follows the file. In `design.pen` the panel is 900 px high and its content needs about 100 px more. The Activity section is set to take the room that is left, and none is left: it gets 1 px (6 px in `SSZxp`) where its two rows need 100, and they run on over the Comments.
 - **Not known:** how Pencil drew these frames. The file asks for more than fits, so something overlaps or is cut in any drawing. Where it lands in Pencil I have not seen.
 - **What it needs:** a taller panel or less content, in OpenPencil after the move. The convert script can't choose that.
 
