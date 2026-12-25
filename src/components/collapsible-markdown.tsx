@@ -12,6 +12,8 @@ interface CollapsibleMarkdownProps {
   content: string;
   /** Extra classes applied to the outer wrapper (spacing, typography). */
   className?: string;
+  /** See `MarkdownContent`. */
+  guardOutside?: boolean;
 }
 
 /**
@@ -22,7 +24,7 @@ interface CollapsibleMarkdownProps {
  * mid-token. The collapsed clamp is applied from first paint (no flash), and the
  * "Show more" toggle only appears when the content actually overflows.
  */
-export function CollapsibleMarkdown({ content, className }: CollapsibleMarkdownProps) {
+export function CollapsibleMarkdown({ content, className, guardOutside }: CollapsibleMarkdownProps) {
   const t = useTranslations();
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
@@ -48,7 +50,7 @@ export function CollapsibleMarkdown({ content, className }: CollapsibleMarkdownP
         className="overflow-hidden [&_h1]:text-sm [&_h1]:font-semibold [&_h1]:mt-2 [&_h1]:mb-1 [&_h2]:text-[13px] [&_h2]:font-semibold [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:text-[13px] [&_h3]:font-semibold [&_h3]:mt-1.5 [&_h3]:mb-0.5 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0"
         style={expanded ? undefined : { maxHeight: COLLAPSED_MAX_HEIGHT }}
       >
-        <MarkdownContent>{content}</MarkdownContent>
+        <MarkdownContent guardOutside={guardOutside}>{content}</MarkdownContent>
       </div>
       {overflowing && (
         <Button

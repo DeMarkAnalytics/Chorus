@@ -2,16 +2,20 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import {
+  chooseProvider,
   externalEntityTypes,
   postExternal,
   readExternal,
-  requireSlackDmAccess,
-  resolveSlackRecipient,
-  slackOutboundProvider,
+  requireDirectMessageAccess,
+  requireId,
+  resolveRecipient,
+  runningProvider,
   subscribeExternal,
   type ExternalAudit,
 } from "@/services/external-comms/outbound";
 import { writeExternalAudit } from "@/services/external-comms/audit";
+import { getProviderHealth } from "@/services/external-comms/health";
+import { providerModule } from "@/services/external-comms/registry";
 import { requireWorkspace } from "@/services/external-comms/routing";
 import type { ExternalChannelProvider } from "@/services/external-comms/provider";
 import type { AgentAuthContext } from "@/types/auth";
@@ -23,67 +27,81 @@ import {
   truncatePreviewText,
 } from "./collection-contract";
 
-const channel = z.string().regex(/^[CGD][A-Z0-9]+$/).describe("Slack conversation ID");
-const threadTs = z.string().regex(/^\d{1,13}\.\d{6}$/).describe("Slack thread root timestamp");
-const entity = z.object({ type: z.enum(externalEntityTypes), uuid: z.uuid() }).strict();
-const text = z.string().min(1).max(4_000);
+const provider = z.string().min(1).optional()
+  .describe("Provider ID, such as \"slack\". Needed only when more than one provider is enabled.");
+const id = z.string().min(1).max(200);
+const channel = id.describe("Conversation ID, in the provider's own format");
+const thread = id.describe("ID of the message that starts the thread");
+const entity = z.strictObject({ type: z.enum(externalEntityTypes), uuid: z.uuid() });
+const text = z.string().min(1).max(4_000)
+  .describe("Markdown: bold, links, headings and code. Mention a person with @[Name](external:<externalUserId>).");
 const readPage = {
   cursor: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(COLLECTION_TOOL_INVENTORY.chorus_external_read_channel.maximumRows).default(15),
 };
 
+const errorText = (error: unknown) => error instanceof Error ? error.message : "External communications tool failed";
+
 async function boundedRead(...args: Parameters<typeof readExternal>) {
   const page = await readExternal(...args);
   if (Buffer.byteLength(JSON.stringify(page, null, 2)) <= MAX_COLLECTION_JSON_BYTES) return page;
 
-  // Keep Slack's page and cursor intact. Omitting rows would skip messages.
+  // Keep the provider's page and cursor intact. Omitting rows would skip messages.
   const messages = page.messages.map(message => {
     const text = truncatePreviewText(message.text);
     return text === message.text ? message : { ...message, text, textTruncated: true };
   });
   const compact = { ...page, messages };
   if (Buffer.byteLength(JSON.stringify(compact, null, 2)) > MAX_COLLECTION_JSON_BYTES) {
-    throw new Error("Slack history exceeds the MCP collection limit. Retry with a smaller limit.");
+    const { displayName } = providerModule(args[0].id);
+    throw new Error(`${displayName} history exceeds the MCP collection limit. Retry with a smaller limit.`);
   }
   return compact;
 }
 
 export function registerExternalCommsTools(server: McpServer, auth: AgentAuthContext): void {
   server = enforceToolClassification(server);
-  function register<Schema extends z.ZodObject>(
+  function register<Shape extends z.ZodRawShape>(
     action: string,
-    config: { description: string; inputSchema: Schema; annotations?: ToolAnnotations; _meta?: Record<string, unknown> },
-    run: (provider: ExternalChannelProvider, audit: ExternalAudit, input: z.output<Schema>) => Promise<object>,
+    config: { description: string; inputSchema: Shape; annotations?: ToolAnnotations; _meta?: Record<string, unknown> },
+    run: (provider: ExternalChannelProvider, audit: ExternalAudit, input: z.output<z.ZodObject<Shape>>) => Promise<object>,
   ) {
     // The SDK validates before calling the handler. Publish the real schema for
     // discovery and validate inside the handler so rejected calls are audited too.
-    const { inputSchema, ...options } = config;
+    const { inputSchema: shape, ...options } = config;
+    const inputSchema = z.strictObject({ ...shape, provider });
     const advertised = z.toJSONSchema(inputSchema, { io: "input" });
     server.registerTool(`chorus_external_${action}`, {
       ...options,
       inputSchema: z.looseObject({}).meta(advertised),
     }, async raw => {
       const audit: ExternalAudit = {
-        channel: channel.safeParse(raw.channel).data ?? null,
-        ts: threadTs.safeParse(raw.threadTs).data ?? null,
-        permalink: null,
-        entity: entity.safeParse(raw.entity).data ?? null,
+        provider: null, channel: null, ts: null, permalink: null, entity: entity.safeParse(raw.entity).data ?? null,
       };
       let ok = false;
       try {
-        const provider = slackOutboundProvider();
-        const input = inputSchema.safeParse(raw);
-        if (!input.success) throw new Error(`Invalid arguments for chorus_external_${action}: ${z.prettifyError(input.error)}`);
-        await requireWorkspace("slack", auth.companyUuid);
-        const targetChannel = channel.safeParse(input.data.channel).data;
-        if (targetChannel && await provider.isDirectMessage(targetChannel)) {
-          await requireSlackDmAccess(provider, auth, targetChannel, threadTs.safeParse(input.data.threadTs).data);
+        const chosen = await chooseProvider(auth.companyUuid, typeof raw.provider === "string" ? raw.provider : undefined);
+        audit.provider = chosen.id;
+        const running = runningProvider(chosen);
+        // The audit holds only well-formed IDs, because a wrong input can be private text.
+        const wellFormed = (kind: "conversation" | "message", value: unknown) =>
+          typeof value === "string" && !running.idProblem(kind, value) ? value : null;
+        audit.channel = wellFormed("conversation", raw.channel);
+        audit.ts = wellFormed("message", raw.thread);
+        const parsed = inputSchema.safeParse(raw);
+        if (!parsed.success) throw new Error(`Invalid arguments for chorus_external_${action}: ${z.prettifyError(parsed.error)}`);
+        await requireWorkspace(running.id, auth.companyUuid);
+        const target = parsed.data as { channel?: string; thread?: string };
+        if (target.channel) requireId(running, "conversation", "channel", target.channel);
+        if (target.thread) requireId(running, "message", "thread", target.thread);
+        if (target.channel && await running.isDirectMessage(target.channel)) {
+          await requireDirectMessageAccess(running, auth, target.channel, target.thread);
         }
-        const result = await run(provider, audit, input.data);
+        const result = await run(running, audit, parsed.data as z.output<z.ZodObject<Shape>>);
         ok = true;
         return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
       } catch (error) {
-        return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : "Slack tool failed" }] };
+        return { isError: true, content: [{ type: "text" as const, text: errorText(error) }] };
       } finally {
         writeExternalAudit(action, auth.actorUuid, audit, ok);
       }
@@ -91,46 +109,52 @@ export function registerExternalCommsTools(server: McpServer, auth: AgentAuthCon
   }
 
   register("post", {
-    description: "Post to a Slack conversation the Chorus bot belongs to. An optional Chorus entity links replies back to that entity.",
-    inputSchema: z.object({ channel, threadTs: threadTs.optional(), text, entity: entity.optional() }),
+    description: "Post Markdown to a conversation the Chorus bot belongs to on an external provider. An optional Chorus entity links replies back to that entity.",
+    inputSchema: { channel, thread: thread.optional(), text, entity: entity.optional() },
   }, (provider, audit, input) =>
-    postExternal(provider, auth, { channel: input.channel, thread: input.threadTs }, input.text, audit));
+    postExternal(provider, auth, { channel: input.channel, thread: input.thread }, input.text, audit));
 
   register("dm", {
-    description: "Send a Slack DM from the Chorus bot to a Slack user ID or a mapped Chorus user UUID.",
-    inputSchema: z.object({
+    description: "Send a direct message in Markdown from the Chorus bot to a user of an external provider, by their ID there or by a mapped Chorus user UUID.",
+    inputSchema: {
       recipient: z.union([
-        z.object({ slackUserId: z.string().regex(/^[UW][A-Z0-9]+$/) }).strict(),
-        z.object({ chorusUserUuid: z.uuid() }).strict(),
-      ]),
+        z.strictObject({ externalUserId: id.describe("User ID, in the provider's own format") }),
+        z.strictObject({ chorusUserUuid: z.uuid() }),
+      ], { error: "Pass one valid externalUserId or chorusUserUuid, and nothing else" }),
       text,
       entity: entity.optional(),
-    }),
+    },
   }, async (provider, audit, input) => {
-    const user = await resolveSlackRecipient(provider, auth, input.recipient);
+    const user = await resolveRecipient(provider, auth, input.recipient);
     return postExternal(provider, auth, { user }, input.text, audit);
   });
 
   register("read_channel", collectionToolConfig({
-    description: "Read a page of Slack conversation history the Chorus bot can access. Pass the returned cursor to read the next page.",
+    description: "Read a page of conversation history the Chorus bot can access on an external provider. Message text is in the provider's own markup. Pass the returned cursor to read the next page.",
     annotations: { readOnlyHint: true },
-    inputSchema: z.object({ channel, ...readPage }),
-  }), (provider, audit, input) => boundedRead(provider, input, audit));
+    inputSchema: { channel, ...readPage },
+  }), (provider, audit, input) =>
+    boundedRead(provider, { channel: input.channel, limit: input.limit, cursor: input.cursor }, audit));
 
   register("read_thread", collectionToolConfig({
-    description: "Read a page of a Slack thread the Chorus bot can access. Pass the returned cursor to read the next page.",
+    description: "Read a page of a thread the Chorus bot can access on an external provider. Message text is in the provider's own markup. Pass the returned cursor to read the next page.",
     annotations: { readOnlyHint: true },
-    inputSchema: z.object({ channel, threadTs, ...readPage }),
+    inputSchema: { channel, thread, ...readPage },
   }), (provider, audit, input) =>
-    boundedRead(provider, { channel: input.channel, thread: input.threadTs, limit: input.limit, cursor: input.cursor }, audit));
+    boundedRead(provider, { channel: input.channel, thread: input.thread, limit: input.limit, cursor: input.cursor }, audit));
 
   register("subscribe_thread", {
-    description: "Subscribe the calling agent and a Chorus entity to replies in an accessible Slack thread.",
+    description: "Subscribe the calling agent and a Chorus entity to replies in an accessible thread on an external provider.",
     annotations: { idempotentHint: true },
-    inputSchema: z.object({ channel, threadTs, entity }),
-  }, async (provider, audit, input) => {
-    const result = await subscribeExternal(provider, auth, input.channel, input.threadTs, input.entity);
-    audit.permalink = await provider.permalink(result.channel, result.ts).catch(() => null);
-    return { ...result, permalink: audit.permalink };
+    inputSchema: { channel, thread, entity },
+  }, (provider, audit, input) => subscribeExternal(provider, auth, input.channel, input.thread, input.entity, audit));
+
+  server.registerTool("chorus_external_health", {
+    description: "Check an external provider's inbound and outbound health, including last event age, recent connection errors, and the last client rebuild.",
+    inputSchema: z.strictObject({ provider }),
+  }, async input => {
+    const health = await chooseProvider(auth.companyUuid, input.provider)
+      .then(({ id }) => getProviderHealth(id, auth), error => ({ error: errorText(error) }));
+    return { isError: "error" in health, content: [{ type: "text", text: JSON.stringify(health, null, 2) }] };
   });
 }

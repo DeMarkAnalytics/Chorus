@@ -12,6 +12,7 @@ import { SLACK_DECLARATION, SLACK_FIELDS } from "@/services/external-comms/provi
 const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+import { IntegrationsSettings } from "../integrations-settings";
 import IntegrationsSettingsPage from "../page";
 
 const BILL = "22222222-2222-4222-8222-222222222222";
@@ -411,11 +412,14 @@ describe("integrations settings page", () => {
     expect(authFetch.mock.calls.some(([url]) => url === URL)).toBe(false);
   });
 
-  it("explains the owner env var when the integration is not bound to this workspace", async () => {
+  it("explains the owner env var when the integration is not bound to this workspace, and does not poll it", async () => {
+    const intervals = vi.spyOn(globalThis, "setInterval");
     setup(slackView(), { [URL]: () => fail(403, "FORBIDDEN", "notAvailable") });
     mount();
     expect(await screen.findByRole("alert")).toHaveTextContent("EXTERNAL_COMMS_SLACK_COMPANY_UUID");
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(intervals.mock.calls.filter(([, delay]) => delay === 10_000)).toEqual([]);
+    intervals.mockRestore();
   });
 
   it("offers a retry when loading fails", async () => {
@@ -430,6 +434,49 @@ describe("integrations settings page", () => {
     setup(slackView({ connection }));
     mount();
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("lists the registered providers, then the ones that do not exist yet", async () => {
+    setup();
+    mount();
+    await screen.findByRole("form", { name: "Slack settings" });
+    expect(screen.getAllByRole("listitem").map(card => card.querySelector("p")!.textContent)).toEqual(["Slack", "Microsoft Teams", "Email (SMTP)"]);
+  });
+
+  it("replaces a card for a service that is not available with its registered provider", async () => {
+    setup(slackView(), { "/api/external-comms/config/teams": () => ok({ ...slackView({ connection: "disabled" }), provider: "teams" }) });
+    const withTeams = { ...en, integrations: { ...en.integrations, teams: { ...en.integrations.slack, ...en.integrations.teams } } };
+    render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withTeams}><IntegrationsSettings providers={[{ id: "teams", displayName: "Teams" }]} /></NextIntlClientProvider>);
+    await screen.findByRole("form", { name: "Teams settings" });
+    expect(screen.getAllByRole("listitem").map(card => card.querySelector("p")!.textContent)).toEqual(["Teams", "Email (SMTP)"]);
+  });
+
+  it("shows the settings of the provider that is chosen", async () => {
+    const other = { ...slackView({ connection: "disabled", values: { watchdogErrorStorm: 7 } }), provider: "other" };
+    const user = setup(slackView(), { "/api/external-comms/config/other": () => ok(other) });
+    const withOther = { ...en, integrations: { ...en.integrations, other: en.integrations.slack } };
+    const providers = [{ id: "slack", displayName: "Slack" }, { id: "other", displayName: "Other Chat" }];
+    render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withOther}><IntegrationsSettings providers={providers} /></NextIntlClientProvider>);
+    await screen.findByRole("form", { name: "Slack settings" });
+    const card = within(screen.getAllByRole("listitem")[1]);
+    expect(card.getByText("Disabled")).toBeInTheDocument();
+    await user.click(card.getByRole("link", { name: "Configure →" }));
+    expect(screen.getByRole("form", { name: "Other Chat settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Slack settings" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Errors before rebuild")).toHaveValue("7");
+  });
+
+  it("keeps edits, and loads nothing again, when the server page is refreshed", async () => {
+    const user = setup();
+    const page = () => <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><IntegrationsSettings providers={[{ id: "slack", displayName: "Slack" }]} /></NextIntlClientProvider>;
+    const { rerender } = render(page());
+    await user.type(await screen.findByLabelText("Admin Slack user"), "U0EDIT");
+    const loads = () => authFetch.mock.calls.filter(([url]) => url === URL).length;
+    const before = loads();
+    rerender(page());
+    await act(async () => {});
+    expect(screen.getByLabelText("Admin Slack user")).toHaveValue("U0EDIT");
+    expect(loads()).toBe(before);
   });
 
   it("renders in Chinese, including API errors", async () => {

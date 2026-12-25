@@ -91,7 +91,7 @@ export async function moveOpenQuestions(
   if (requestUuids.length > 0) {
     const { companyUuid } = task;
     await tx.approvalRequest.updateMany({ where: { companyUuid, uuid: { in: requestUuids } }, data: { createdByUuid: next.uuid } });
-    // A reply in the Slack thread of a request's notice goes to the agent that has the request.
+    // A reply to a request's notice on an external provider goes to the agent that has the request.
     await moveNoticeRoutes(tx, { companyUuid, requestUuids, fromAgentUuid: previous.uuid, toAgentUuid: next.uuid });
   }
   return { rounds, requestUuids };

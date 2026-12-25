@@ -369,7 +369,8 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
         status: "answered", selectedOptionId: "separate", note: "easier to review",
         answeredByUuid: owner.actorUuid, answeredByName: "Olive Owner", answeredAt: expect.any(String),
       });
-      expect((await svc.listForTarget({ companyUuid, targetType: "task", targetUuid: targets.task }))[0]).toEqual(view);
+      const [stored] = await svc.listForTarget({ companyUuid, targetType: "task", targetUuid: targets.task });
+      expect(stored).toEqual({ ...view, companyUuid, reference: null });
     });
 
     it("gives two answers at once one success and one ALREADY_CLOSED", async () => {
@@ -822,6 +823,66 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       expect(views).toHaveLength(svc.VIEWER_LIST_MAX);
       expect(views[0].question).toBe(`Q${svc.VIEWER_LIST_MAX}`);
       expect(views.at(-1)!.question).toBe("Q1");
+    });
+
+    it("still loads every open request that is older than the newest ones", async () => {
+      const oldest = (await raise({ question: "Oldest open?" })).request;
+      const closed = (await raise({ question: "Old and closed?" })).request;
+      await answer(closed.uuid);
+      await raise({ question: "Old and open?" });
+      await raise({ targetType: "idea", question: "On another item?" });
+      await db.approvalRequest.createMany({
+        data: Array.from({ length: svc.VIEWER_LIST_MAX }, (_, i) => ({
+          companyUuid, targetType: "task", targetUuid: targets.task, question: `Q${i}`, options: OPTIONS,
+          addressees: [{ type: "user", uuid: owner.actorUuid }], createdByUuid: asker.actorUuid,
+          status: "withdrawn", withdrawnAt: new Date(),
+        })),
+      });
+      const views = await list(owner);
+      expect(views).toHaveLength(svc.VIEWER_LIST_MAX + 2);
+      expect(views.slice(-3).map((r) => [r.question, r.canAnswer])).toEqual([["Q0", false], ["Old and open?", true], ["Oldest open?", true]]);
+      expect(views.at(-1)!.uuid).toBe(oldest.uuid);
+    });
+
+    it("sends the page neither the company nor the asking agent's own reference", async () => {
+      const { request } = await raise({ reference: "gate-7" });
+      expect(request).toMatchObject({ companyUuid, reference: "gate-7" });
+      const replies = [...await list(owner), await answer(request.uuid), (await svc.getClosedRequest({ ...owner }, request.uuid))!.request];
+      expect(replies).toHaveLength(3);
+      for (const reply of replies) {
+        expect(reply.uuid).toBe(request.uuid);
+        expect(reply).not.toHaveProperty("companyUuid");
+        expect(reply).not.toHaveProperty("reference");
+        expect(JSON.stringify(reply)).not.toContain(companyUuid);
+      }
+    });
+  });
+
+  describe("a request that closed before an answer", () => {
+    const closed = (auth: AuthContext, uuid: string) => svc.getClosedRequest({ ...auth }, uuid);
+
+    it("says how it closed, and whether the caller had answered it", async () => {
+      const { request } = await raise(address(owner, viewer));
+      expect(await closed(owner, request.uuid)).toBeNull();
+      await answer(request.uuid, owner, "separate", "Not now");
+      await code(answer(request.uuid, owner), "ALREADY_CLOSED");
+      expect(await closed(owner, request.uuid)).toMatchObject({
+        answeredByCaller: true,
+        request: { status: "answered", selectedOptionId: "separate", note: "Not now", answeredByName: "Olive Owner", createdByName: "Asker" },
+      });
+      expect(await closed(viewer, request.uuid)).toMatchObject({ answeredByCaller: false, request: { answeredByName: "Olive Owner" } });
+
+      const second = (await raise({ question: "Second?" })).request;
+      await svc.withdrawRequest({ companyUuid, actor: { type: "agent", uuid: asker.actorUuid }, requestUuid: second.uuid });
+      expect(await closed(owner, second.uuid)).toMatchObject({ answeredByCaller: false, request: { status: "withdrawn", answeredByName: null } });
+    });
+
+    it("says nothing to a person who cannot open the item, and nothing about an unknown request", async () => {
+      const { request } = await raise();
+      await answer(request.uuid);
+      expect(await closed(outsideAdmin, request.uuid)).toBeNull();
+      expect(await closed({ ...owner, companyUuid: randomUUID() }, request.uuid)).toBeNull();
+      expect(await closed(owner, randomUUID())).toBeNull();
     });
   });
 

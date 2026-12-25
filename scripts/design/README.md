@@ -25,6 +25,23 @@ version of it.
 | `--previous-revision` | none | The kit version now on the server, when publishing a newer one. |
 | `--jobs` | up to 5 | How many areas to convert at once. |
 
+It repairs what OpenPencil would read differently from what the design says:
+
+- a `line` layer, which its reader takes for an empty frame, becomes a line;
+- text marked `underline` or `strikethrough` is drawn that way;
+- a character no font has, such as ▸ ▾ ◉, is drawn in Cascadia Code, which doesn't make the line taller;
+- a layer that fills a frame along the axis the frame takes from its children gets the size of its content, not 100 px;
+- a row with `space_between` and a gap keeps the gap when one child fills the row;
+- a layer stretched across a frame that takes that size from its other children follows them, not a stale size. A frame
+  inside an instance is left as its component has it;
+- a border inside a frame that the frame's own layers cover is shown again. OpenPencil draws a frame's border under its
+  layers. A frame with auto layout counts the border in its padding, so its layers start inside it, as with a CSS
+  border; a frame that fits its content grows by the border. A frame that this uncovers nothing of, because its layers
+  are placed by hand, goes back to how it was. Where a whole side is still covered, in a frame without auto layout or
+  one whose layers keep their size, the border moves to a layer named `Border` on top. So does a side that was
+  covered whole and is covered as far as before, where a frame that fits its content only grew past the layer placed
+  by hand over it. A side covered only in part stays as it is.
+
 It needs the network, for icons and Google fonts. It stops when:
 
 - a top-level item is missing from the map, a component is outside the kit, or two kit components share a name;
@@ -32,14 +49,19 @@ It needs the network, for icons and Google fonts. It stops when:
 - the text of a note is lost, or a variable changes color;
 - an instance or variable does not point at the kit, or a screen replaced what is inside a kit component;
 - an image, icon or font can't be loaded and is not listed under `knownGaps`. That includes images outside the design
-  file's folder or on the web, and any named icon that came out empty.
+  file's folder or on the web, and any named icon that came out empty;
+- a character is in no font, the symbol font included, and is not listed under `knownGaps.characters`;
+- a `line`, text marked `underline` or `strikethrough`, or a covered border is inside a component or an instance, where
+  the repair would miss the copies;
+- a text is marked both `underline` and `strikethrough`, of which OpenPencil draws one;
+- a whole side of a border is still under the frame's own layers in a written file.
 
 ### Frame map
 
 ```json
 {
   "areas": { "ui-kit": "UI Kit", "tasks": "Tasks" },
-  "knownGaps": { "fonts": ["SF Pro"], "images": [], "icons": [] },
+  "knownGaps": { "fonts": ["SF Pro"], "images": [], "icons": [], "characters": [] },
   "frames": { "<Pencil ID>": { "name": "Task list", "area": "tasks", "action": "move" } }
 }
 ```

@@ -21,6 +21,7 @@ const events = {
   },
 };
 vi.mock("@/contexts/dashboard-event-context", () => ({
+  STREAM_RESET_EVENT: "stream_reset",
   useDashboardEventsOptional: () => events,
 }));
 
@@ -74,6 +75,24 @@ describe("PendingCountProvider + PendingNavBadge", () => {
     await flush();
     expect(screen.getByTestId("pending-nav-badge").textContent).toBe("99+");
     expect(screen.getByTestId("generation").textContent).toBe("1");
+  });
+
+  it("refreshes the badge and the list when the event stream reconnects, but not when it first opens", async () => {
+    respond(0);
+    render(<PendingCountProvider><PendingNavBadge /><Generation /></PendingCountProvider>);
+    await flush();
+    const opens = () => act(() => subscriber?.({ type: "stream_reset" }));
+    opens();
+    await flush();
+    expect(screen.getByTestId("generation").textContent).toBe("0");
+    expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+
+    // Raised while the stream was down, so no event told this page.
+    respond(1);
+    opens();
+    await flush();
+    expect(screen.getByTestId("generation").textContent).toBe("1");
+    expect(screen.getByTestId("pending-nav-badge").textContent).toBe("1");
   });
 
   it("refreshes the badge and bumps the list generation on a proposal_submitted notification", async () => {

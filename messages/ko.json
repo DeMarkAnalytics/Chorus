@@ -1680,9 +1680,9 @@
       "proposal_rejected": "제안이 거부됨",
       "proposal_submitted": "제안이 제출됨",
       "at_job_missed": "일회성 작업이 예정된 실행 시간을 놓쳤습니다",
-      "external_inbound_unhealthy": "Slack 수신 연결에 문제가 있습니다",
-      "external_inbound_recovered": "Slack 수신 연결이 복구되었습니다",
-      "external_inbound_rebuild_failed": "Slack Socket Mode 재구축이 세 번 연속 실패했습니다",
+      "external_inbound_unhealthy": "수신 연결에 문제가 있습니다",
+      "external_inbound_recovered": "수신 연결이 복구되었습니다",
+      "external_inbound_rebuild_failed": "연결 재구축이 세 번 연속 실패했습니다",
       "task_assigned": "작업이 배정됨",
       "task_status_changed": "작업 상태가 변경됨",
       "task_submitted_for_verify": "작업이 검증 요청됨",
@@ -1817,6 +1817,7 @@
     "alreadyClosed": {
       "title": "이미 닫힌 요청입니다",
       "answered": "다른 사용자가 먼저 이 요청에 답변했습니다. 내 답변은 저장되지 않았습니다.",
+      "answeredByYou": "이미 이 요청에 답변했습니다. 첫 번째 답변만 유효하며, 이번 답변은 저장되지 않았습니다.",
       "withdrawn": "답변하기 전에 이 요청이 철회되었습니다. 내 답변은 저장되지 않았습니다.",
       "unknown": "답변하기 전에 이 요청이 답변되었거나 철회되었습니다. 내 답변은 저장되지 않았습니다."
     },
@@ -2871,7 +2872,9 @@
     "docsAria": "Chorus 문서 사이트 열기(새 탭에서 열림)"
   },
   "markdown": {
-    "frontmatterLabel": "문서 메타데이터"
+    "frontmatterLabel": "문서 메타데이터",
+    "imageNotLoaded": "이미지를 불러오지 않음: {name}",
+    "unnamedImageNotLoaded": "이미지를 불러오지 않음"
   },
   "research": {
     "button": "리서치",
@@ -3386,7 +3389,7 @@
     "navLabel": "통합",
     "subtitle": "외부 커뮤니케이션 제공자를 설정합니다. 환경 변수로 설정된 필드는 여기에서 읽기 전용입니다.",
     "manage": "통합 관리",
-    "manageDesc": "Chorus를 Slack에 연결합니다. 워크스페이스 관리자에게만 표시됩니다.",
+    "manageDesc": "Chorus를 메시징 서비스에 연결합니다. 워크스페이스 관리자에게만 표시됩니다.",
     "breadcrumbSettings": "Chorus / 설정",
     "backToSettings": "설정으로 돌아가기",
     "denied": "워크스페이스 관리자만 통합을 보고 변경할 수 있습니다. 접근이 필요하면 워크스페이스 관리자에게 문의하세요.",
@@ -3398,7 +3401,6 @@
     "notAvailable": "사용할 수 없음",
     "notInstalled": "설치되지 않음",
     "connection": {
-      "connected": "연결됨 · Socket Mode",
       "connectedEnv": "연결됨 · 환경 변수 토큰",
       "disconnected": "연결되지 않음",
       "disabled": "비활성화됨"
@@ -3521,8 +3523,8 @@
       "name": "이메일 (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "DM, 운영 알림, 스레드 구독",
+      "connected": "연결됨 · Socket Mode",
       "unavailable": "이 워크스페이스에서는 Slack을 사용할 수 없습니다. 이 서버에 워크스페이스가 둘 이상이면 운영자가 EXTERNAL_COMMS_SLACK_COMPANY_UUID를 Slack을 소유한 워크스페이스의 UUID로 설정하고 재시작해야 합니다.",
       "sections": {
         "general": {

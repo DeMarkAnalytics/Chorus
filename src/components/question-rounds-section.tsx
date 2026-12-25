@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ElaborationPanel, type QuestionPanelData } from "@/components/elaboration-panel";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
+import { useReplyOrder } from "@/hooks/use-reply-order";
 import { openRoundNumber } from "@/types/question-round";
 import {
   getQuestionRoundsAction,
@@ -36,22 +37,21 @@ export function QuestionRoundsSection({ targetType, targetUuid, className, onOpe
   // Tagged with its target, so a soft navigation never shows or reports the previous target's rounds.
   const [loaded, setLoaded] = useState<{ target: string; data: QuestionRoundsData } | null>(null);
   const data = loaded?.target === target ? loaded.data : null;
-  const current = useRef(target);
-  current.current = target;
+  const order = useReplyOrder(target);
   const loadedTarget = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    const asked = `${targetType}:${targetUuid}`;
+    const mine = order.start();
     const result = await getQuestionRoundsAction(targetType, targetUuid).catch(() => null);
-    if (current.current !== asked) return;
     if (result?.success) {
-      loadedTarget.current = asked;
-      setLoaded({ target: asked, data: result.data });
-    } else if (loadedTarget.current !== asked) {
+      if (!order.accept(mine)) return;
+      loadedTarget.current = target;
+      setLoaded({ target, data: result.data });
+    } else if (order.isShown() && loadedTarget.current !== target) {
       // Only a first-load failure unblocks the host; the server gate still refuses an open round.
       onOpenRoundChange?.(null);
     }
-  }, [targetType, targetUuid, onOpenRoundChange]);
+  }, [target, targetType, targetUuid, onOpenRoundChange, order]);
 
   useEffect(() => {
     void load();

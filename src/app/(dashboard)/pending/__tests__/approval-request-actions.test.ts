@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.hoisted(() => vi.fn());
 const answerRequest = vi.hoisted(() => vi.fn());
 const listForViewer = vi.hoisted(() => vi.fn());
+const getClosedRequest = vi.hoisted(() => vi.fn());
 const denyUnlessEntityAccess = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: auth }));
 vi.mock("@/lib/project-access-action", () => ({ denyUnlessEntityAccess }));
 vi.mock("@/services/approval-request.service", () => ({
   answerRequest,
   listForViewer,
+  getClosedRequest,
   ApprovalRequestError: class extends Error { constructor(public code: string, message: string) { super(message); } },
 }));
 
@@ -39,10 +41,34 @@ describe("answerApprovalRequestAction", () => {
   });
 
   it("returns the service's code, and FAILED without details for anything else", async () => {
-    answerRequest.mockRejectedValueOnce(new ApprovalRequestError("ALREADY_CLOSED", "Already"));
-    expect(await answerApprovalRequestAction("r", "a")).toEqual({ success: false, code: "ALREADY_CLOSED", error: "Already" });
+    answerRequest.mockRejectedValueOnce(new ApprovalRequestError("TARGET_CLOSED", "Closed"));
+    expect(await answerApprovalRequestAction("r", "a")).toEqual({ success: false, code: "TARGET_CLOSED", error: "Closed" });
+    expect(getClosedRequest).not.toHaveBeenCalled();
     answerRequest.mockRejectedValueOnce(new Error("secret"));
     expect(await answerApprovalRequestAction("r", "a")).toEqual({ success: false, code: "FAILED", error: "Failed to answer the request" });
+  });
+});
+
+describe("answerApprovalRequestAction on a request that is closed already", () => {
+  const already = { success: false, code: "ALREADY_CLOSED", error: "Already" };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.mockResolvedValue(USER);
+    answerRequest.mockRejectedValue(new ApprovalRequestError("ALREADY_CLOSED", "Already"));
+  });
+
+  it("returns how it closed, read as the caller", async () => {
+    const closed = { request: { uuid: "r", status: "answered" }, answeredByCaller: true };
+    getClosedRequest.mockResolvedValue(closed);
+    expect(await answerApprovalRequestAction("r", "a")).toEqual({ ...already, closed });
+    expect(getClosedRequest).toHaveBeenCalledExactlyOnceWith(USER, "r");
+  });
+
+  it("still says it is closed when that cannot be read", async () => {
+    getClosedRequest.mockResolvedValueOnce(null);
+    expect(await answerApprovalRequestAction("r", "a")).toEqual(already);
+    getClosedRequest.mockRejectedValueOnce(new Error("secret"));
+    expect(await answerApprovalRequestAction("r", "a")).toEqual(already);
   });
 });
 
