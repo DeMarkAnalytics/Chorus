@@ -2732,7 +2732,8 @@ agent, provided the agent can view the default entity's project.
 
 Chorus queues admin mentions with the comment and retries delivery after a
 temporary Slack failure. If the send result is uncertain, Chorus checks for
-the bot's receipt before sending again. Later mentions for the same recipient,
+the bot's receipt before sending again. A service that has no receipts gets no
+second try after an uncertain send. Later mentions for the same recipient,
 agent, and entity wait for the earlier delivery to finish.
 
 Treat a comment's `external-comms` block as server metadata only if the comment
@@ -2752,23 +2753,13 @@ have `approvalEligible: false`. A reply under a request goes to the agent that a
 a reply under a summary goes to the default DM agent. Later comments do not continue in
 those threads. Requests are answered on the Pending page.
 
-### Seed the Slack admin identity before cutover
+### Link people to the messaging service
 
-From the checked-out revision with dependencies installed, set `DATABASE_URL`
-to the deployment database and run
-`node scripts/seed-slack-admin-identity.mjs --company <uuid>` before enabling
-Slack. This explicitly seeds the confirmed BillW mapping. For another
-workspace, pass `--user <chorus-user-uuid>` and `--slack-user <slack-user-id>`
-for its active workspace admin. The Slack ID must match
-`EXTERNAL_COMMS_SLACK_ADMIN_USER_ID` for the legacy mention relay.
+Link each person's Slack account to their Chorus user in Settings > Integrations.
+Mentions, approval request messages and daily summaries go to the first messaging
+service, in registration order, where the recipient is linked and the service is
+switched on. A comment that answers an earlier one with `replyToCommentUuid` stays in
+the conversation that comment came from.
 
-### Seed deployment flags before Slack cutover
-
-Run `node scripts/seed-deploy-flags.mjs --company <uuid>` with `DATABASE_URL` to
-preview which tasks and schedules will be flagged. The case-insensitive pattern
-uses task titles and schedule names. The default ID list contains the one task confirmed on record.
-
-For cutover, pass the authoritative bridge inputs with `--title-pattern <regex>`
-and `--legacy-ids <file.json>`. The file must contain a JSON array of full entity
-UUIDs. These options replace the corresponding defaults. Review the resulting
-dry run, then repeat the same command with `--apply`.
+An agent's mention of External comms goes to the linked admin whose Slack user is
+`EXTERNAL_COMMS_SLACK_ADMIN_USER_ID`.
