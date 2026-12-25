@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api-handler";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
+import { moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
@@ -332,6 +333,14 @@ export async function resolveLiveAssignee(
     select: { name: true },
   });
   return agent ? { type: "agent", uuid: agentUuid, name: agent.name } : null;
+}
+
+type AssigneeColumns = { companyUuid: string; assigneeType: string | null; assigneeUuid: string | null };
+
+/** The person or agent behind a task's stored assignee; null when the task has none or it no longer exists. */
+export async function ownerOf(task: AssigneeColumns, client: AssigneeLookupClient = prisma): Promise<LiveAssignee | null> {
+  if (!task.assigneeType || !task.assigneeUuid) return null;
+  return resolveLiveAssignee(task.companyUuid, { type: task.assigneeType, uuid: task.assigneeUuid }, client);
 }
 
 // Reject an assignment unless the ASSIGNEE (not the caller) has `editor`
@@ -1272,7 +1281,7 @@ async function applyTaskUpdate(
 // The atomic update is keyed on the task uuid + status guard; `companyUuid` is
 // used to company-scope the optional instance-override validation.
 export async function claimTask(params: TaskClaimParams): Promise<TaskResponse> {
-  const { task, publish } = await claimTaskInTx(prisma, params);
+  const { task, publish } = await prisma.$transaction((tx) => claimTaskInTx(tx, params));
   publish();
   return formatTaskResponse(task, 0, params.viewer ?? null);
 }
@@ -1290,8 +1299,9 @@ export async function claimTaskWithAssignmentActivity(
   assignment.publish();
 }
 
-// Call publish after the enclosing transaction commits.
-export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma, "task" | "agent" | "agentInstance">, {
+// Needs a transaction: it locks the task row, and what the previous owner of an assigned task has open on it goes
+// to the new owner in the same commit. Call publish after the enclosing transaction commits.
+export async function claimTaskInTx(db: ResearchDb, {
   taskUuid,
   companyUuid,
   assigneeType,
@@ -1311,13 +1321,18 @@ export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma
     const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, db);
     const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
 
-    // The assignee must have editor access to the task's project (private
-    // project isolation). A task outside this company reads as not claimable.
-    const anchor = await db.task.findFirst({
-      where: { uuid: taskUuid, companyUuid },
-      select: { projectUuid: true, status: true },
-    });
+    // The task row is locked before its owner is read, as `openRound` does before it saves a round: a round that
+    // the owner is saving now is found below, and of two assignments at once the second reads the first one's owner.
+    // Lock order: the claim takes no project lock, so it cannot close a cycle with a hand-off or an update (project,
+    // then task row), and the rows it writes after this one are those a hand-off writes after it, in the same order.
+    // The scheduler holds its own locks first, but claims a task it has just created, which nobody else can lock.
+    const [anchor] = await db.$queryRaw<Array<AssigneeColumns & { projectUuid: string; status: string }>>`
+      SELECT "companyUuid", "projectUuid", "status", "assigneeType", "assigneeUuid" FROM "Task"
+      WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    // A task outside this company reads as not claimable.
     if (!anchor) throw new AlreadyClaimedError("Task");
+    // The assignee must have editor access to the task's project (private
+    // project isolation).
     await assertAssigneeProjectAccess(
       companyUuid,
       resolved.accessActor,
@@ -1343,6 +1358,10 @@ export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma
         project: { select: { uuid: true, name: true } },
       },
     });
+    // An assigned task that goes to someone else, as in a hand-off. An instance stands for its agent on both sides,
+    // so the same agent in another place keeps what it has.
+    const previous = await ownerOf(anchor, db);
+    if (previous) await moveOpenQuestions(db, task, previous, resolved.accessActor);
 
     return {
       task,
@@ -1363,26 +1382,35 @@ export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma
 }
 
 // Release Task (atomic: only succeeds if status is "assigned")
+// The owner's open question rounds and approval requests on the task are withdrawn in the same commit, as in a
+// release of an in-progress task.
 export async function releaseTask(uuid: string): Promise<TaskResponse> {
   try {
-    const task = await prisma.task.update({
-      where: { uuid, status: "assigned" },
-      data: {
-        status: "open",
-        ...completionPatch("assigned", "open"),
-        assigneeType: null,
-        assigneeUuid: null,
-        cwdSource: null,
-        cwdHost: null,
-        runtimeCwd: null,
-        assignmentActivityUuid: null,
-        assignedAt: null,
-        assignedByType: null,
-        assignedByUuid: null,
-      },
-      include: {
-        project: { select: { uuid: true, name: true } },
-      },
+    const task = await prisma.$transaction(async (tx) => {
+      // The task row is locked before its owner is read, for the reasons given in `claimTaskInTx`.
+      const [held] = await tx.$queryRaw<AssigneeColumns[]>`
+        SELECT "companyUuid", "assigneeType", "assigneeUuid" FROM "Task" WHERE "uuid" = ${uuid} FOR UPDATE`;
+      const released = await tx.task.update({
+        where: { uuid, status: "assigned" },
+        data: {
+          status: "open",
+          ...completionPatch("assigned", "open"),
+          assigneeType: null,
+          assigneeUuid: null,
+          cwdSource: null,
+          cwdHost: null,
+          runtimeCwd: null,
+          assignmentActivityUuid: null,
+          assignedAt: null,
+          assignedByType: null,
+          assignedByUuid: null,
+        },
+        include: {
+          project: { select: { uuid: true, name: true } },
+        },
+      });
+      await withdrawOpenQuestions(tx, released, await ownerOf(held, tx));
+      return released;
     });
 
     eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
