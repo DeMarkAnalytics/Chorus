@@ -10,13 +10,15 @@ const mocks = vi.hoisted(() => ({
   reconcile: vi.fn(async (_provider: { id: string }) => undefined),
   flushHealth: vi.fn(async (_id: string) => {}),
   recordOutbound: vi.fn(async (_id: string) => {}),
+  waiting: new Set<() => void>(),
 }));
 
 vi.mock("node:timers/promises", () => ({
   setTimeout: (_duration: number, _value: unknown, { signal }: { signal?: AbortSignal } = {}) =>
     new Promise<void>(resolve => {
-      if (signal?.aborted) resolve();
-      else signal?.addEventListener("abort", () => resolve(), { once: true });
+      if (signal?.aborted) return resolve();
+      mocks.waiting.add(resolve);
+      signal?.addEventListener("abort", () => resolve(), { once: true });
     }),
 }));
 vi.mock("@/lib/logger", async importOriginal => {
@@ -59,6 +61,12 @@ function stub(id: string, over: Partial<ExternalProviderModule> = {}) {
 }
 
 const locks = new Map<string, AbortController>();
+/** Ends every wait of the run loops. */
+function tick() {
+  const waiting = [...mocks.waiting];
+  mocks.waiting.clear();
+  for (const resolve of waiting) resolve();
+}
 const drained = (mock: { mock: { calls: [{ id: string }][] } }) => new Set(mock.mock.calls.map(([provider]) => provider.id));
 
 beforeEach(() => {
@@ -73,10 +81,11 @@ beforeEach(() => {
 afterEach(() => {
   const { chorusExternalConfigSync: sync } = globalThis as { chorusExternalConfigSync?: { timer: NodeJS.Timeout } };
   clearInterval(sync?.timer);
-  for (const key of ["chorusExternalComms", "chorusExternalSettings", "chorusExternalModules", "chorusExternalConfigSync"]) {
+  for (const key of ["chorusExternalComms", "chorusExternalSettings", "chorusExternalConfigSync"]) {
     Reflect.deleteProperty(globalThis, key);
   }
   locks.clear();
+  mocks.waiting.clear();
   mocks.queues.length = 0;
   vi.unstubAllEnvs();
   vi.resetModules();
@@ -104,11 +113,13 @@ describe("provider registry", () => {
     expect(() => commonSettings("gamma")).toThrow("Unknown external provider: gamma");
   });
 
-  it("is shared by separately loaded copies of the module", async () => {
-    const alpha = stub("alpha");
-    (await import("../registry")).registerProviderModule(alpha.extension);
+  it("keeps its modules when another bundle loads its own copy", async () => {
+    const registry = await import("../registry");
+    const [own, other] = [stub("alpha"), stub("alpha")];
+    registry.registerProviderModule(own.extension);
     vi.resetModules();
-    expect((await import("../registry")).findProviderModule("alpha")).toBe(alpha.extension);
+    (await import("../registry")).registerProviderModule(other.extension);
+    expect(registry.providerModule("alpha")).toBe(own.extension);
   });
 
   it("keeps the settings and saved workspace of each provider apart", async () => {
@@ -187,6 +198,19 @@ describe("provider isolation", () => {
     expect(runners.get("beta")!.running).toBeDefined();
     expect(runners.get("beta")!.stop!.signal.aborted).toBe(false);
     expect(locks.get("beta")!.signal.aborted).toBe(false);
+  });
+
+  it("reconnects a running provider when its credentials change, and only that one", async () => {
+    const [alpha, beta] = [stub("alpha"), stub("beta")];
+    await boot(alpha, beta);
+    await vi.waitFor(() => expect(beta.connect).toHaveBeenCalledOnce());
+    const { applySettings, currentValues } = await import("../settings");
+    const next = { ...currentValues(alpha.extension), token: "t2" };
+    applySettings("alpha", next);
+    await vi.waitFor(() => { tick(); expect(alpha.connect).toHaveBeenCalledTimes(2); });
+    expect(alpha.configure).toHaveBeenCalledExactlyOnceWith(next);
+    expect(beta.configure).not.toHaveBeenCalled();
+    expect(beta.connect).toHaveBeenCalledOnce();
   });
 
   it("hands new credentials only to the provider they belong to", async () => {

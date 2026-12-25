@@ -50,7 +50,7 @@ vi.mock("../providers/slack/adapter", () => ({
 }));
 
 afterEach(() => {
-  for (const key of ["chorusExternalComms", "chorusExternalSettings", "chorusExternalModules"]) Reflect.deleteProperty(globalThis, key);
+  for (const key of ["chorusExternalComms", "chorusExternalSettings"]) Reflect.deleteProperty(globalThis, key);
   vi.unstubAllEnvs();
   vi.resetModules();
   vi.clearAllMocks();

@@ -2,9 +2,8 @@ import type { ExternalProviderModule } from "./provider";
 import { providerModules } from "./providers";
 import { currentSettings, servedCompanyUuid, type CommonSettings } from "./settings";
 
-// globalThis so the instrumentation bundle and route bundles share one registry.
-const globalState = globalThis as typeof globalThis & { chorusExternalModules?: Map<string, ExternalProviderModule> };
-const modules = globalState.chorusExternalModules ??= new Map();
+// Not on globalThis: a module from another bundle throws that bundle's error classes, which `instanceof` here would miss.
+const modules = new Map<string, ExternalProviderModule>();
 for (const extension of providerModules) registerProviderModule(extension);
 
 export function registerProviderModule(extension: ExternalProviderModule): void {

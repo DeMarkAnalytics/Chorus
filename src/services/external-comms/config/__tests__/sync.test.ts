@@ -26,7 +26,6 @@ afterEach(() => {
   if (state) clearInterval(state.timer);
   Reflect.deleteProperty(globalThis, "chorusExternalConfigSync");
   Reflect.deleteProperty(globalThis, "chorusExternalSettings");
-  Reflect.deleteProperty(globalThis, "chorusExternalModules");
   vi.unstubAllEnvs();
   vi.clearAllMocks();
 });

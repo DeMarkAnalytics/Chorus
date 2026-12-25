@@ -388,6 +388,16 @@ describe("hot reload", () => {
     expect(slackSettings()).toEqual(settings);
   });
 
+  it("still names the rejected token after another bundle has loaded its own copy of the providers", async () => {
+    vi.resetModules();
+    expect((await import("../problems")).ConfigReloadError).not.toBe(ConfigReloadError);
+    await import("../../registry");
+    mocks.verify.mockRejectedValueOnce(new SlackTokenRejected("botToken"));
+    const res = await put({ enabled: true, botToken: BOT, appToken: APP, adminUserId: "U0ADMIN" });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.details.errors).toEqual({ botToken: "Slack rejected the bot token" });
+  });
+
   it("keeps the old config when saving fails after a successful prepare", async () => {
     await put({ watchdogErrorStorm: 5 });
     const row = mocks.rows.get("slack")!;
