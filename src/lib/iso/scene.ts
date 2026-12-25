@@ -32,7 +32,7 @@ const AGENT_FOOTPRINT = 0.4;
 // Height of the 2D placeholder character, used when the character atlases are not loaded.
 export const AGENT_HEIGHT_M = 1.2;
 // Screen px per metre of height at DPR 1 and scene scale 1.
-const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
+export const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
 // Where the character stands in its sprite frame, relative to the base centre, at DPR 1 and scene scale 1.
 // Where the drawn character stands in its frame: the 2D placeholder block, or the taller atlas character once loaded.
 // Click bounds follow what is drawn, so a fallback agent does not take clicks meant for what stands behind it.
@@ -88,8 +88,17 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
 
+/**
+ * An agent as it is drawn at `pose`. The pose's height moves the sprite and its click bounds but not the draw order:
+ * a body sunk into a seat would otherwise sort as lower than the seat, and be drawn behind it in every direction.
+ */
 export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: AgentActivity, atlas = false): AgentItem {
-  return { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
+  const item: AgentItem = { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
+  if (pose.gz) item.lift = pose.gz;
+  if (pose.under) item.under = pose.under;
+  // Only the atlas has a seated body: the placeholder block is drawn at its full height, and is clicked there.
+  if (pose.sit && atlas) item.sit = pose.sit;
+  return item;
 }
 
 // Space the scene needs around the floor diamond: walls and tall props rise above its back edges.
