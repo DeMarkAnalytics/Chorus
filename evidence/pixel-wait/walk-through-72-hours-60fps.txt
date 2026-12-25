@@ -1,0 +1,87 @@
+15w seed 7: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 8: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 9: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 10 frame 214876: walker a9 through a17 on tile 15,4; the agent was given this place 237 frames ago; when the walker began its step onto this tile, 15 frames ago, the cheapest way from 15,5 to 14,1 went over the place of an agent at 15,4: no way around
+15w seed 10: 1 in 216000 frames of 16.666666666666668 ms
+15w seed 11: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 12: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 13 frame 207537: walker a10 through a12 on tile 15,4; the agent was given this place 176 frames ago; when the walker began its step onto this tile, 24 frames ago, the cheapest way from 14,3 to 16,6 went over the place of an agent at 15,4: no way around
+15w seed 13: 1 in 216000 frames of 16.666666666666668 ms
+15w seed 14: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 15: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 16: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 17: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 18: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 19: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 20: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 21: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 22: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 23 frame 16592: walker a2 through a6 on tile 15,4; the agent was given this place 125 frames ago; when the walker began its step onto this tile, 15 frames ago, the cheapest way from 16,4 to 15,5 went over the place of an agent at 15,4: no way around
+15w seed 23 frame 39728: walker a5 through a2 on tile 15,8; the agent was given this place 20 frames ago; the walker began its step onto this tile 31 frames ago, before the agent was given it: it finishes the step
+15w seed 23: 2 in 216000 frames of 16.666666666666668 ms
+15w seed 24: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 25 frame 140400: walker a2 through a0 on tile 14,10; the agent was given this place 21 frames ago; the walker began its step onto this tile 30 frames ago, before the agent was given it: it finishes the step
+15w seed 25: 1 in 216000 frames of 16.666666666666668 ms
+15w seed 26 frame 167624: walker a10 through a1 on tile 11,3; the agent was given this place 21 frames ago; the walker began its step onto this tile 31 frames ago, before the agent was given it: it finishes the step
+15w seed 26: 1 in 216000 frames of 16.666666666666668 ms
+15w seed 27: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 28: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 29 frame 120921: walker a14 through a1 on tile 15,4; the agent was given this place 375 frames ago; when the walker began its step onto this tile, 15 frames ago, the cheapest way from 14,4 to 16,7 went over the place of an agent at 15,4: no way around
+15w seed 29: 1 in 216000 frames of 16.666666666666668 ms
+15w seed 30: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 31: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 32: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 33: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 34: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 35: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 36 frame 149352: walker a9 through a5 on tile 15,8; the agent was given this place 21 frames ago; the walker began its step onto this tile 23 frames ago, before the agent was given it: it finishes the step
+15w seed 36 frame 153635: walker a0 through a12 on tile 15,4; the agent was given this place 432 frames ago; when the walker began its step onto this tile, 15 frames ago, the cheapest way from 15,5 to 12,3 went over the place of an agent at 15,4: no way around
+15w seed 36: 2 in 216000 frames of 16.666666666666668 ms
+15w seed 37: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 38: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 39 frame 80200: walker a12 through a17 on tile 15,4; the agent was given this place 175 frames ago; when the walker began its step onto this tile, 15 frames ago, the cheapest way from 14,4 to 18,9 went over the place of an agent at 15,4: no way around
+15w seed 39: 1 in 216000 frames of 16.666666666666668 ms
+15w seed 40: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 41: 0 in 216000 frames of 16.666666666666668 ms
+15w seed 42: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 7: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 8: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 9: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 10: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 11: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 12: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 13: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 14: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 15: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 16: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 17 frame 2544: walker a1 through a6 on tile 15,5; the agent was given this place 253 frames ago; when the walker began its step onto this tile, 15 frames ago, the cheapest way from 15,6 to 14,1 went over the place of an agent at 15,5: no way around
+9w seed 17: 1 in 216000 frames of 16.666666666666668 ms
+9w seed 18: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 19: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 20: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 21: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 22: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 23: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 24 frame 166670: walker a0 through a3 on tile 9,2; the agent was given this place 21 frames ago; the walker began its step onto this tile 24 frames ago, before the agent was given it: it finishes the step
+9w seed 24: 1 in 216000 frames of 16.666666666666668 ms
+9w seed 25: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 26: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 27: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 28 frame 21150: walker a0 through a1 on tile 15,4; the agent was given this place 36 frames ago; when the walker began its step onto this tile, 15 frames ago, the cheapest way from 15,5 to 23,4 went over the place of an agent at 15,4: no way around
+9w seed 28: 1 in 216000 frames of 16.666666666666668 ms
+9w seed 29: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 30: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 31: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 32: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 33: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 34 frame 87787: walker a4 through a6 on tile 17,4; the agent was given this place 390 frames ago; when the walker began its step onto this tile, 15 frames ago, the cheapest way from 17,5 to 23,4 went over the place of an agent at 17,4: no way around
+9w seed 34 frame 191145: walker a6 through a8 on tile 19,2; the agent was given this place 19 frames ago; the walker began its step onto this tile 22 frames ago, before the agent was given it: it finishes the step
+9w seed 34: 2 in 216000 frames of 16.666666666666668 ms
+9w seed 35: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 36: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 37: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 38: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 39: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 40: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 41: 0 in 216000 frames of 16.666666666666668 ms
+9w seed 42: 0 in 216000 frames of 16.666666666666668 ms

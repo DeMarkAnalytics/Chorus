@@ -1,17 +1,89 @@
-15w seed 9 frame 22177: walker a12 (library:6, walking since 9 frames, target since 9) at 10.55,3.55 route 11,4 10,3 9,2 | settled a0 (library:9/walking) tile 10,3 pos 10.50,3.70 settled since 0 frames, target since 7 | a path planned from here now crosses no other agent's place: there is a way around
-15w seed 26 frame 23785: walker a16 (spot:21:2, walking since 35 frames, target since 35) at 17.50,5.64 route 17,6 17,5 17,4 18,3 19,2 20,2 21,2 | settled a2 (spot:17:5/paused) tile 17,5 pos 17.50,5.50 settled since 22 frames, target since 84 | a path planned from here now crosses the place of another agent at 17,5: no way around
-15w seed 34 frame 56541: walker a10 (library:1, walking since 51 frames, target since 51) at 6.68,3.35 route 6,3 7,2 | settled a1 (library:4/walking) tile 6,3 pos 6.50,3.41 settled since 0 frames, target since 10 | a path planned from here now crosses no other agent's place: there is a way around
-15w seed 35 frame 10168: walker a0 (waiting:5, walking since 71 frames, target since 71) at 17.50,5.32 route 17,4 17,5 17,6 17,7 17,8 | settled a6 (spot:17:5/paused) tile 17,5 pos 17.50,5.50 settled since 59 frames, target since 80 | a path planned from here now crosses the place of another agent at 17,5: no way around
-15w seed 35 frame 13762: walker a10 (waiting:3, walking since 32 frames, target since 32) at 15.50,5.30 route 15,4 15,5 15,6 15,7 15,8 | settled a5 (spot:15:5/paused) tile 15,5 pos 15.50,5.50 settled since 15 frames, target since 45 | a path planned from here now crosses the place of another agent at 15,5: no way around
-15w seed 41 frame 65429: walker a17 (spot:14:16, walking since 35 frames, target since 35) at 15.49,12.51 route 15,12 14,13 14,14 14,15 14,16 | settled a18 (waiting:9/walking) tile 15,12 pos 15.50,12.53 settled since 0 frames, target since 7 | a path planned from here now crosses no other agent's place: there is a way around
-9w seed 9 frame 67343: walker a5 (spot:8:3, walking since 47 frames, target since 47) at 17.50,5.69 route 17,6 17,5 17,4 16,4 15,3 14,3 13,3 12,3 11,3 10,3 9,3 8,3 | settled a6 (spot:17:5/paused) tile 17,5 pos 17.50,5.50 settled since 5 frames, target since 50 | a path planned from here now crosses the place of another agent at 15,4: no way around
-9w seed 16 frame 5085: walker a6 (spot:11:2, walking since 17 frames, target since 17) at 17.74,2.26 route 18,1 17,2 16,2 15,2 14,2 13,2 12,2 11,2 | settled a5 (library:13/walking) tile 17,2 pos 17.70,2.50 settled since 0 frames, target since 6 | a path planned from here now crosses no other agent's place: there is a way around
-9w seed 16 frame 66190: walker a6 (spot:21:1, walking since 53 frames, target since 53) at 19.77,2.50 route 19,2 20,2 21,1 | settled a0 (library:18/walking) tile 19,2 pos 19.59,2.50 settled since 0 frames, target since 8 | a path planned from here now crosses no other agent's place: there is a way around
-9w seed 17 frame 853: walker a1 (spot:14:1, walking since 12 frames, target since 12) at 15.50,5.70 route 15,6 15,5 15,4 14,3 14,2 14,1 | settled a6 (spot:15:5/paused) tile 15,5 pos 15.50,5.50 settled since 51 frames, target since 85 | a path planned from here now crosses the place of another agent at 15,5: no way around
-9w seed 20 frame 42698: walker a8 (spot:13:3, walking since 38 frames, target since 38) at 15.50,4.63 route 15,5 15,4 14,3 13,3 | settled a4 (spot:15:4/paused) tile 15,4 pos 15.50,4.50 settled since 141 frames, target since 186 | a path planned from here now crosses the place of another agent at 15,4: no way around
-9w seed 21 frame 25577: walker a2 (spot:11:4, walking since 24 frames, target since 24) at 15.50,5.75 route 15,6 15,5 15,4 14,4 13,4 12,4 11,4 | settled a4 (spot:15:5/paused) tile 15,5 pos 15.50,5.50 settled since 115 frames, target since 154 | a path planned from here now crosses the place of another agent at 15,5: no way around
-9w seed 22 frame 35272: walker a6 (spot:17:3, walking since 12 frames, target since 12) at 17.50,5.70 route 17,6 17,5 17,4 17,3 | settled a4 (spot:17:5/paused) tile 17,5 pos 17.50,5.50 settled since 39 frames, target since 65 | a path planned from here now crosses the place of another agent at 17,5: no way around
-9w seed 22 frame 45938: walker a8 (spot:8:2, walking since 39 frames, target since 39) at 17.50,5.45 route 17,5 17,4 16,4 15,3 14,3 13,3 12,3 11,3 10,3 9,3 8,2 | settled a6 (spot:17:5/walking) tile 17,5 pos 17.50,5.50 settled since 0 frames, target since 17 | a path planned from here now crosses no other agent's place: there is a way around
-9w seed 25 frame 49622: walker a0 (spot:10:4, walking since 45 frames, target since 45) at 15.56,3.56 route 16,4 15,3 14,3 13,3 12,3 11,4 10,4 | settled a7 (library:15/walking) tile 15,3 pos 15.50,3.70 settled since 0 frames, target since 6 | a path planned from here now crosses no other agent's place: there is a way around
-9w seed 30 frame 68171: walker a2 (spot:15:4, walking since 15 frames, target since 15) at 16.64,10.64 route 17,11 16,10 15,9 15,8 15,7 15,6 15,5 15,4 | settled a6 (waiting:7/walking) tile 16,10 pos 16.50,10.47 settled since 0 frames, target since 7 | a path planned from here now crosses no other agent's place: there is a way around
-9w seed 36 frame 48772: walker a6 (spot:14:11, walking since 21 frames, target since 21) at 17.63,4.50 route 18,4 17,4 17,5 17,6 16,7 15,8 14,9 14,10 14,11 | settled a2 (spot:17:4/paused) tile 17,4 pos 17.50,4.50 settled since 18 frames, target since 78 | a path planned from here now crosses the place of another agent at 17,4: no way around
+15w seed 7: 0 in 72000 frames of 50 ms
+15w seed 8: 0 in 72000 frames of 50 ms
+15w seed 9 frame 22177: walker a12 through a0 on tile 10,3; the agent was given this place 7 frames ago; the walker began its step onto this tile 9 frames ago, before the agent was given it: it finishes the step
+15w seed 9: 1 in 72000 frames of 50 ms
+15w seed 10: 0 in 72000 frames of 50 ms
+15w seed 11: 0 in 72000 frames of 50 ms
+15w seed 12: 0 in 72000 frames of 50 ms
+15w seed 13: 0 in 72000 frames of 50 ms
+15w seed 14: 0 in 72000 frames of 50 ms
+15w seed 15: 0 in 72000 frames of 50 ms
+15w seed 16: 0 in 72000 frames of 50 ms
+15w seed 17: 0 in 72000 frames of 50 ms
+15w seed 18: 0 in 72000 frames of 50 ms
+15w seed 19: 0 in 72000 frames of 50 ms
+15w seed 20: 0 in 72000 frames of 50 ms
+15w seed 21: 0 in 72000 frames of 50 ms
+15w seed 22: 0 in 72000 frames of 50 ms
+15w seed 23: 0 in 72000 frames of 50 ms
+15w seed 24: 0 in 72000 frames of 50 ms
+15w seed 25: 0 in 72000 frames of 50 ms
+15w seed 26 frame 23785: walker a16 through a2 on tile 17,5; the agent was given this place 84 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 17,6 to 21,2 went over the place of an agent at 17,5: no way around
+15w seed 26: 1 in 72000 frames of 50 ms
+15w seed 27: 0 in 72000 frames of 50 ms
+15w seed 28: 0 in 72000 frames of 50 ms
+15w seed 29: 0 in 72000 frames of 50 ms
+15w seed 30: 0 in 72000 frames of 50 ms
+15w seed 31: 0 in 72000 frames of 50 ms
+15w seed 32: 0 in 72000 frames of 50 ms
+15w seed 33: 0 in 72000 frames of 50 ms
+15w seed 34 frame 56541: walker a10 through a1 on tile 6,3; the agent was given this place 10 frames ago; the walker began its step onto this tile 11 frames ago, before the agent was given it: it finishes the step
+15w seed 34: 1 in 72000 frames of 50 ms
+15w seed 35 frame 10168: walker a0 through a6 on tile 17,5; the agent was given this place 80 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 17,4 to 17,8 went over the place of an agent at 17,5: no way around
+15w seed 35 frame 13762: walker a10 through a5 on tile 15,5; the agent was given this place 45 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 15,4 to 15,8 went over the place of an agent at 15,5: no way around
+15w seed 35: 2 in 72000 frames of 50 ms
+15w seed 36: 0 in 72000 frames of 50 ms
+15w seed 37: 0 in 72000 frames of 50 ms
+15w seed 38: 0 in 72000 frames of 50 ms
+15w seed 39: 0 in 72000 frames of 50 ms
+15w seed 40: 0 in 72000 frames of 50 ms
+15w seed 41 frame 65429: walker a17 through a18 on tile 15,12; the agent was given this place 7 frames ago; the walker began its step onto this tile 9 frames ago, before the agent was given it: it finishes the step
+15w seed 41: 1 in 72000 frames of 50 ms
+15w seed 42: 0 in 72000 frames of 50 ms
+9w seed 7: 0 in 72000 frames of 50 ms
+9w seed 8: 0 in 72000 frames of 50 ms
+9w seed 9 frame 67343: walker a5 through a6 on tile 17,5; the agent was given this place 50 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 17,6 to 8,3 went over the place of an agent at 15,4: no way around
+9w seed 9: 1 in 72000 frames of 50 ms
+9w seed 10: 0 in 72000 frames of 50 ms
+9w seed 11: 0 in 72000 frames of 50 ms
+9w seed 12: 0 in 72000 frames of 50 ms
+9w seed 13: 0 in 72000 frames of 50 ms
+9w seed 14: 0 in 72000 frames of 50 ms
+9w seed 15: 0 in 72000 frames of 50 ms
+9w seed 16 frame 5085: walker a6 through a5 on tile 17,2; the agent was given this place 6 frames ago; the walker began its step onto this tile 7 frames ago, before the agent was given it: it finishes the step
+9w seed 16 frame 66190: walker a6 through a0 on tile 19,2; the agent was given this place 8 frames ago; the walker began its step onto this tile 11 frames ago, before the agent was given it: it finishes the step
+9w seed 16: 2 in 72000 frames of 50 ms
+9w seed 17 frame 853: walker a1 through a6 on tile 15,5; the agent was given this place 85 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 15,6 to 14,1 went over the place of an agent at 15,5: no way around
+9w seed 17: 1 in 72000 frames of 50 ms
+9w seed 18: 0 in 72000 frames of 50 ms
+9w seed 19: 0 in 72000 frames of 50 ms
+9w seed 20 frame 42698: walker a8 through a4 on tile 15,4; the agent was given this place 186 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 15,5 to 13,3 went over the place of an agent at 15,4: no way around
+9w seed 20: 1 in 72000 frames of 50 ms
+9w seed 21 frame 25577: walker a2 through a4 on tile 15,5; the agent was given this place 154 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 15,6 to 11,4 went over the place of an agent at 15,5: no way around
+9w seed 21: 1 in 72000 frames of 50 ms
+9w seed 22 frame 35272: walker a6 through a4 on tile 17,5; the agent was given this place 65 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 17,6 to 17,3 went over the place of an agent at 17,5: no way around
+9w seed 22 frame 45938: walker a8 through a6 on tile 17,5; the agent was given this place 17 frames ago; when the walker began its step onto this tile, 7 frames ago, the cheapest way from 17,6 to 8,2 went over the place of an agent at 15,5: no way around
+9w seed 22: 2 in 72000 frames of 50 ms
+9w seed 23: 0 in 72000 frames of 50 ms
+9w seed 24: 0 in 72000 frames of 50 ms
+9w seed 25 frame 49622: walker a0 through a7 on tile 15,3; the agent was given this place 6 frames ago; the walker began its step onto this tile 8 frames ago, before the agent was given it: it finishes the step
+9w seed 25: 1 in 72000 frames of 50 ms
+9w seed 26: 0 in 72000 frames of 50 ms
+9w seed 27: 0 in 72000 frames of 50 ms
+9w seed 28: 0 in 72000 frames of 50 ms
+9w seed 29: 0 in 72000 frames of 50 ms
+9w seed 30 frame 68171: walker a2 through a6 on tile 16,10; the agent was given this place 7 frames ago; the walker began its step onto this tile 8 frames ago, before the agent was given it: it finishes the step
+9w seed 30: 1 in 72000 frames of 50 ms
+9w seed 31: 0 in 72000 frames of 50 ms
+9w seed 32: 0 in 72000 frames of 50 ms
+9w seed 33: 0 in 72000 frames of 50 ms
+9w seed 34: 0 in 72000 frames of 50 ms
+9w seed 35: 0 in 72000 frames of 50 ms
+9w seed 36 frame 48772: walker a6 through a2 on tile 17,4; the agent was given this place 78 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 18,4 to 14,11 went over the place of an agent at 17,4: no way around
+9w seed 36: 1 in 72000 frames of 50 ms
+9w seed 37: 0 in 72000 frames of 50 ms
+9w seed 38: 0 in 72000 frames of 50 ms
+9w seed 39: 0 in 72000 frames of 50 ms
+9w seed 40: 0 in 72000 frames of 50 ms
+9w seed 41: 0 in 72000 frames of 50 ms
+9w seed 42: 0 in 72000 frames of 50 ms

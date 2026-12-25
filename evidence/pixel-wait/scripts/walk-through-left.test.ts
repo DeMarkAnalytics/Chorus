@@ -1,39 +1,71 @@
+// Every pass of a walker through a settled agent, with the cause. The way around is judged at the last moment the
+// walker could still have turned: the frame in which it began the tile step onto the settled agent's tile, after the
+// places of that frame were given out. A new plan would have started from the tile it was stepping onto then.
+// Env: SEEDS, OUT, FRAME_MS (default 50), FRAMES (default one hour at that frame time).
 import { scene, agent } from "./walk-through-sim";
 import { navGridFromLayout } from "@/lib/iso/layout";
 import { findPath, tileKey } from "@/lib/iso/path";
 const fs = require("node:fs");
+const FRAME_MS = Number(process.env.FRAME_MS ?? 50);
+const FRAMES = Number(process.env.FRAMES ?? Math.round(3_600_000 / FRAME_MS));
 const log = (s: string) => fs.appendFileSync(process.env.OUT ?? "walk-through-left.txt", s + "\n");
+type Tile = { tx: number; ty: number };
+type Moment = { at: number; from: Tile; to: Tile; held: Set<number> };
+const name = (t: Tile) => `${t.tx},${t.ty}`;
+const key = (t: Tile) => tileKey(t.tx, t.ty);
 describe("detail", () => {
   for (const [label, act] of [["15w", (i: number) => (i % 4 === 3 ? "researching" : "waiting")], ["9w", (i: number) => (i < 9 ? "waiting" : "working")]] as const) {
     for (const seed of (process.env.SEEDS ?? "9").split(",").map(Number)) it(`${label} ${seed}`, () => {
-      const sim = scene(seed, Array.from({ length: 20 }, (_, i) => agent(`a${i}`, act(i), i)), 50);
+      const sim = scene(seed, Array.from({ length: 20 }, (_, i) => agent(`a${i}`, act(i), i)), FRAME_MS);
       const nav = navGridFromLayout(sim.layout);
       let inEvent = new Set<string>();
-      const targetSince = new Map<string, { t: string; at: number }>();
-      const settledSince = new Map<string, number>();
-      const walkSince = new Map<string, number>();
-      for (let i = 0; i < 72_000; i++) {
-        sim.frame();
-        for (const [k, t] of sim.targets) { const id = `${t.tx},${t.ty}`; if (targetSince.get(k)?.t !== id) targetSince.set(k, { t: id, at: i }); }
+      const placeOf = new Map<string, string>();
+      const since = new Map<string, number>(); // agent: the frame it was given the place it has
+      const decided = new Map<string, Map<number, Moment>>(); // walker: per tile of this walk, the moment it began the step onto it
+      let passes = 0;
+      for (let i = 0; i < FRAMES; i++) {
+        sim.now += FRAME_MS;
+        sim.settle(false);
+        const held = new Set([...sim.targets.values()].map(key));
+        for (const [k, t] of sim.targets) if (placeOf.get(k) !== name(t)) { placeOf.set(k, name(t)); since.set(k, i); }
+        const before = new Map<string, Moment>();
+        for (const [k, t] of sim.targets) {
+          const r = sim.motion.route(k)!;
+          if (r.settled) { decided.delete(k); continue; }
+          const moment = (from: Tile): Moment => ({ at: i, from, to: { tx: t.tx, ty: t.ty }, held });
+          // A walk that begins in this frame was planned from the tile the agent stood on.
+          if (!decided.has(k)) decided.set(k, new Map([[key(r.tiles[1] ?? r.tiles[0]), moment(r.tiles[0])]]));
+          before.set(k, moment(r.tiles[1] ?? r.tiles[0]));
+        }
+        sim.draw();
+        for (const [k, m] of before) {
+          const r = sim.motion.route(k)!;
+          const onto = r.tiles[1];
+          if (!r.settled && onto && key(onto) !== key(m.from)) decided.get(k)!.set(key(onto), m);
+        }
         const poses = [...sim.poses.values()];
-        for (const p of poses) { if (p.walking) { settledSince.delete(p.key); if (!walkSince.has(p.key)) walkSince.set(p.key, i); } else { walkSince.delete(p.key); if (!settledSince.has(p.key)) settledSince.set(p.key, i); } }
-        const walkers = poses.filter((p) => p.walking);
         const now = new Set<string>();
-        for (const w of walkers) for (const s of poses) {
-          if (s.walking || Math.hypot(w.gx - s.gx, w.gy - s.gy) >= 0.25) continue;
+        for (const w of poses) for (const s of poses) {
+          if (!w.walking || s.walking || Math.hypot(w.gx - s.gx, w.gy - s.gy) >= 0.25) continue;
           const id = `${w.key}>${s.key}`; now.add(id);
           if (inEvent.has(id)) continue;
-          const snap = new Map(sim.waiting.snapshot().map((x) => [x.key, x]));
-          const wr = sim.motion.route(w.key)!; const sr = sim.motion.route(s.key)!; const wt = sim.targets.get(w.key)!;
-          const held = new Set([...sim.targets.values()].map((t) => tileKey(t.tx, t.ty)));
-          const alt = findPath(nav, wr.tiles[0], { tx: wt.tx, ty: wt.ty }, (x, y) => (held.has(tileKey(x, y)) ? 1000 : 0));
-          const last = alt?.at(-1);
-          const others = (alt ?? []).filter((p) => p !== last && held.has(tileKey(p.tx, p.ty))).map((p) => `${p.tx},${p.ty}`);
-          const st = sr.tiles[0];
-          log(`${label} seed ${seed} frame ${i}: walker ${w.key} (${snap.get(w.key)?.place ?? sim.agents.find((a) => a.key === w.key)!.activity}, walking since ${i - walkSince.get(w.key)!} frames, target since ${i - targetSince.get(w.key)!.at}) at ${w.gx.toFixed(2)},${w.gy.toFixed(2)} route ${wr.tiles.map((t) => `${t.tx},${t.ty}`).join(" ")} | settled ${s.key} (${snap.get(s.key)?.place ?? "other"}/${snap.get(s.key)?.phase}) tile ${st.tx},${st.ty} pos ${s.gx.toFixed(2)},${s.gy.toFixed(2)} settled since ${i - settledSince.get(s.key)!} frames, target since ${i - targetSince.get(s.key)!.at} | a path planned from here now crosses ${others.length ? "the place of another agent at " + others.join(" and ") + ": no way around" : "no other agent's place: there is a way around"}`);
+          passes++;
+          const tile = sim.motion.route(s.key)!.tiles[0];
+          const had = since.get(s.key)!;
+          const m = decided.get(w.key)?.get(key(tile));
+          let cause: string;
+          if (!m) cause = "the walker's step onto this tile was not recorded";
+          else if (had > m.at) cause = `the walker began its step onto this tile ${i - m.at} frames ago, before the agent was given it: it finishes the step`;
+          else {
+            const way = findPath(nav, m.from, m.to, (x, y) => (m.held.has(tileKey(x, y)) ? 1000 : 0)) ?? [];
+            const over = way.slice(0, -1).filter((p) => m.held.has(key(p))).map(name);
+            cause = `when the walker began its step onto this tile, ${i - m.at} frames ago, the cheapest way from ${name(m.from)} to ${name(m.to)} ${over.length ? "went over the place of an agent at " + over.join(" and ") + ": no way around" : "went over nobody's place: there was a way around"}`;
+          }
+          log(`${label} seed ${seed} frame ${i}: walker ${w.key} through ${s.key} on tile ${name(tile)}; the agent was given this place ${i - had} frames ago; ${cause}`);
         }
         inEvent = now;
       }
+      log(`${label} seed ${seed}: ${passes} in ${FRAMES} frames of ${FRAME_MS} ms`);
     });
   }
 });
