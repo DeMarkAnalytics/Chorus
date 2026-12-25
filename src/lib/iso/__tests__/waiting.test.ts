@@ -236,9 +236,9 @@ describe("waiting agents: a long run", () => {
 
   it("leaves the stools in the entrances to the waiting area free, and walks through no settled agent (FR-12)", () => {
     expect(entrance).toBe("");
-    // Before FR-12 this hour had several hundred. What is left has no way around, or was a step already under way:
-    // see the tests of the nine waiting agents below.
-    expect(through.count).toBeLessThanOrEqual(2);
+    // Before FR-12 this hour had several hundred. Other seeds leave about one in six hours: see the test of the nine
+    // waiting agents below.
+    expect(through.count).toBe(0);
   });
 
   it("makes the same choices again from the same seed, and others from another", () => {
@@ -545,15 +545,15 @@ describe("waiting agents: no walking through others (FR-12)", () => {
     }
     expect(entrance).toBe("");
     expect(rounds).toBeGreaterThan(60);
-    // A walk still crosses a settled agent where the room has no way around it (agents standing in both ways out of
-    // the waiting area), or where the agent took the tile the walker was already stepping onto: about once in six
-    // hours. Before FR-12 this hour had over two hundred.
-    expect(through.count).toBeLessThanOrEqual(2);
+    // Before FR-12 this hour had over two hundred. With other seeds a walk still crosses a settled agent about once
+    // in six hours: where the room has no way around it (agents standing in both ways out of the waiting area), or
+    // where the agent took the tile the walker was already stepping onto.
+    expect(through.count).toBe(0);
     expect(sim.furthest).toBeLessThanOrEqual(STEP);
   });
 
   it("counts a walk through a settled agent when there is one", () => {
-    // The counter itself: two agents swap ends of a corridor one tile wide, and a third stands in the middle.
+    // The counter itself: one agent walks the length of a corridor one tile wide, past one that stands in the middle.
     const sim = scene(1, []);
     const open = new Set<number>();
     for (let tx = 0; tx < 9; tx++) open.add(tileKey(tx, 0));

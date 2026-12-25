@@ -107,38 +107,42 @@ function toWalk(points: Point[], start: number): Walk {
 }
 
 // Whether a walk has yet to cross one of `tiles`: after the tile step it is on, and before its last tile.
-function crosses(walk: Walk, leg: number, tiles: ReadonlySet<number>): boolean {
-  if (tiles.size === 0) return false;
+function crosses(walk: Walk, leg: number, tiles: ReadonlyMap<number, number>): boolean {
   for (let i = leg + 1; i < walk.points.length - 1; i++) if (tiles.has(tileKey(walk.points[i].tile.tx, walk.points[i].tile.ty))) return true;
   return false;
 }
 
 /**
- * What a walk pays, in tiles, to cross a tile that another agent sits or stands on, or is on its way to (FR-12). It
- * is more than any way around in a room, so a walk only crosses such a tile when the room has no way around it.
+ * What a walk pays, in tiles, to cross a tile that is another agent's place (FR-12): more than any way around in a
+ * room, so a walk only crosses such a tile when the room has no way around it. A place whose agent is still on its
+ * way there costs less than one whose agent has settled: where every way has a toll, the walk crosses the place
+ * nobody is in yet.
  */
 export const HELD_TILE_COST = 1000;
+export const CLAIMED_TILE_COST = 100;
 
 /** Keeps each agent's position between frames: settled in its place, or partway along a walk. */
 export class IsoMotion {
   private states = new Map<string, State>();
   private nav?: NavGrid;
-  // The tiles of every agent's place, as of the last update.
-  private held: ReadonlySet<number> = new Set();
 
   /**
    * Set the agents' places. New agents appear settled; a moved place starts a walk from where the agent is now. A walk
-   * under way is planned again when another agent takes a place on the rest of its path.
+   * under way is planned again while the rest of its path crosses another agent's place: one taken since it set off,
+   * or one it had no way around then.
    */
   update(targets: readonly MotionTarget[], nav: NavGrid, now: number, reducedMotion: boolean): void {
     const navChanged = nav !== this.nav;
     this.nav = nav;
     const next = new Map<string, State>();
-    // Every agent's place, its own included: a walk's last tile is free in `findPath`, and it has left its old one.
-    const held = new Set(targets.map((t) => tileKey(t.tx, t.ty)));
-    // The places taken since the last update. A walk planned before then knows nothing of them.
-    const taken = new Set([...held].filter((key) => !this.held.has(key)));
-    this.held = held;
+    // What the tile of each agent's place costs a walk to cross, by whether the agent is there yet. An agent's own
+    // place is in it too: a walk's last tile is free in `findPath`, and it has left its old one.
+    const held = new Map<number, number>();
+    for (const target of targets) {
+      const state = this.states.get(target.key);
+      const there = !state || (!state.walk && state.tile.tx === target.tx && state.tile.ty === target.ty);
+      held.set(tileKey(target.tx, target.ty), there ? HELD_TILE_COST : CLAIMED_TILE_COST);
+    }
     for (const target of targets) {
       const state = this.states.get(target.key);
       if (!state) {
@@ -152,7 +156,7 @@ export class IsoMotion {
       const cover = state.walk ? state.cover : state.target.walkUnder;
       state.target = target;
       if (reducedMotion) this.snap(state);
-      else if (moved || (state.walk && (navChanged || crosses(state.walk, state.leg, taken)))) this.replan(state, nav, now, held, cover);
+      else if (moved || (state.walk && (navChanged || crosses(state.walk, state.leg, held)))) this.replan(state, nav, now, held, cover);
       next.set(target.key, state);
     }
     this.states = next;
@@ -243,7 +247,7 @@ export class IsoMotion {
 
   // Walk to the target from the agent's current position, finishing the tile step it is on first. The walk runs
   // between tile centres on the floor; its first leg leaves the old place and its last leg ends in the new one.
-  private replan(state: State, nav: NavGrid, now: number, held: ReadonlySet<number>, cover?: string): void {
+  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, cover?: string): void {
     const { target } = state;
     // Mid-walk it is between the last point it passed and the next: it has not left the tile behind it yet.
     const on = state.walk ? state.walk.points[state.leg - 1].tile : state.tile;
@@ -258,7 +262,7 @@ export class IsoMotion {
       from = ahead.tile;
       points.push({ ...tileCentre(from.tx, from.ty), gz: 0, facing: ahead.facing, tile: from });
     }
-    const path = findPath(nav, from, { tx: target.tx, ty: target.ty }, (tx, ty) => (held.has(tileKey(tx, ty)) ? HELD_TILE_COST : 0));
+    const path = findPath(nav, from, { tx: target.tx, ty: target.ty }, (tx, ty) => held.get(tileKey(tx, ty)) ?? 0);
     if (!path) return this.snap(state);
     for (const step of path) {
       const tile = { tx: step.tx, ty: step.ty };

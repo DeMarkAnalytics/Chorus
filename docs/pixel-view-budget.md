@@ -10,7 +10,7 @@ The JavaScript ceiling applies to the additional gzip cost of the isometric scen
 | Sprite PNGs at DPR 1 | 3,707,477 B | 4,200,000 B |
 | Sprite PNGs at DPR 2 | 9,655,272 B | 10,800,000 B |
 
-The production builds at `b57c864e` emitted 1,096,500 B gzip for the project dashboard with the isometric scene and 1,076,675 B for the flat-only control. The difference is within the 150,000 B ceiling. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
+The production builds at `b57c864e` emitted 1,096,500 B gzip for the project dashboard with the isometric scene and 1,076,675 B for the flat-only control. The difference is within the 150,000 B ceiling. The figure moves by about 100 B between builds of one commit: a second pair of builds of `b57c864e`, in another checkout, gave 19,916 B. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
 
 The prop PNGs account for 2,669,261 B at DPR 1 and 8,617,056 B at DPR 2. The character PNGs total 1,038,216 B. The two manifests total 76,111 B uncompressed.
 
@@ -93,7 +93,7 @@ Two rules bound this:
 
 ### Walks go around other agents
 
-Since the same day a walk goes around an agent that sits or stands in its way, wherever the room has a way around (PRD FR-12). Waiting agents also leave free the two stools whose tiles are the only ways into the waiting area. The table above is from the code with this rule. The rule changed its figures by at most three points.
+Since the same day a walk goes around an agent that sits or stands in its way, wherever the room has a way around (PRD FR-12). One case is left out: a walker finishes the tile step it is on, also when another agent takes that tile in that moment. Waiting agents also leave free the two stools whose tiles are the only ways into the waiting area. The table above is from the code with this rule. The rule changed its figures by at most three points.
 
 How often a walker still passes through a settled agent, from the behaviour module run for an hour at 20 frames a second. A pass is a walker within 0.25 m of where another agent sits or stands. The room has 20 agents:
 
@@ -105,9 +105,9 @@ How often a walker still passes through a settled agent, from the behaviour modu
 Seeds 10, 11 and 12 gave no pass in either scene after the change. The two passes that are left have these causes:
 
 - **15 waiting, seed 9:** an agent took a library seat while the walker was already stepping onto that tile. A walker finishes the tile step it is on.
-- **9 waiting, seed 9:** two waiting agents stood in the two ways out of the waiting area, so the room had no way around.
+- **9 waiting, seed 9:** two waiting agents had taken the two ways out of the waiting area, so the room had no way around. One stood in the first. The other was on its way to the second and arrived just before the walker did. Open spots in those ways are not held back; only the two stools are.
 
-A path is planned when an agent sets off, when its place changes, and now also when another agent takes a place on the rest of its path. The time for one plan, measured in Node on the host described below, not in a browser:
+A path is planned when an agent sets off or its place changes, and when the room changes under a walk. Now it is also planned again, each time places change, for a walk whose remaining path crosses another agent's place. A waiting agent that picks its next spot tries up to six paths as well, without the toll. None of this runs per frame. The time for one plan, measured in Node on the host described below, not in a browser:
 
 | Room | Before | Now, with a way around | Now, with no way around |
 | --- | --- | --- | --- |

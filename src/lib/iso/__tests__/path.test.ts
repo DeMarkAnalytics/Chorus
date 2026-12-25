@@ -219,10 +219,22 @@ describe("iso/path with a toll on tiles", () => {
     expect(tiles(round)).toContainEqual([3, 5]);
   });
 
-  it("asks no toll for the tile the path ends on, and none for the one it starts on", () => {
-    const nav = room(5, 3);
-    const plain = findPath(nav, { tx: 0, ty: 1 }, { tx: 4, ty: 1 });
-    expect(findPath(nav, { tx: 0, ty: 1 }, { tx: 4, ty: 1 }, toll(1000, [4, 1], [0, 1]))).toEqual(plain);
+  it("asks no toll for the tile the path ends on, so a place that costs to cross is found as fast as any other", () => {
+    const nav = room(12, 12);
+    const from = { tx: 0, ty: 5 };
+    const to = { tx: 11, ty: 5 };
+    const asked: string[] = [];
+    const path = findPath(nav, from, to, (tx, ty) => {
+      asked.push(`${tx},${ty}`);
+      return tx === to.tx && ty === to.ty ? 1000 : 0;
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked).not.toContain("11,5");
+    expect(path).toEqual(findPath(nav, from, to));
+    // The search goes straight there: it does not first try the rest of the floor, as it would if the last step cost 1000.
+    expect(new Set(asked).size).toBeLessThan(60);
+    // A toll on the tile it starts on changes nothing either: a path never steps back onto it.
+    expect(findPath(nav, from, to, (tx, ty) => (tx === from.tx && ty === from.ty ? 1000 : 0))).toEqual(path);
   });
 
   it("is the same path as without a toll when no tile on any way has one", () => {
