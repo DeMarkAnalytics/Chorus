@@ -176,12 +176,12 @@ export function repairLayout(nodes) {
     if (!node.children) return node;
     const flow = flowOf(node);
     const main = flow === "vertical" ? "height" : "width";
-    const inFlow = (child) => flow !== "none" && child.layoutPosition !== "absolute";
-    const filling = node.children.some((child) => inFlow(child) && fills(child[main]));
+    const hug = hugs(node[main]);
+    const fillsMain = (child) => flow !== "none" && child.layoutPosition !== "absolute" && fills(child[main]);
     const children = node.children.map((child) =>
-      repair(inFlow(child) && child.type !== "text" && fills(child[main]) && hugs(node[main]) ? { ...child, [main]: "fit_content" } : child),
+      repair(hug && fillsMain(child) && child.type !== "text" ? { ...child, [main]: "fit_content" } : child),
     );
-    const packed = filling && !hugs(node[main]) && node.justifyContent === "space_between" && node.gap;
+    const packed = !hug && node.justifyContent === "space_between" && node.gap && node.children.some(fillsMain);
     return { ...node, ...(packed ? { justifyContent: "start" } : {}), children };
   };
   return nodes.map(repair);

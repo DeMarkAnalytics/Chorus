@@ -177,17 +177,23 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     await writeFile(at(".json"), JSON.stringify(frames));
     return convertDesign({ pen: at(".pen"), map: at(".json"), out: at(""), ...options });
   };
+  /** Adds a top-level frame that moves to the screens. */
+  const asScreen = (frame) => (doc, { frames }) => {
+    doc.children.push(frame);
+    frames[frame.id] = { name: frame.name, area: "screens", action: "move" };
+  };
+  const layersByName = (graph, frameId) => Object.fromEntries(graph.flattenTree(frameId).map(({ node }) => [node.name, node]));
+  const text = (id, content, more = {}) => ({ type: "text", id, name: id, content, fontFamily: "Inter", fontSize: 12, fill: "#000000", ...more });
 
   it("draws what the .pen reader leaves out: lines, underlines, and symbols the fonts lack", async () => {
     const { readFig, SYMBOL_FONT } = await import("../lib/openpencil.mjs");
-    const text = (id, content, more = {}) => ({ type: "text", id, name: id, content, fontFamily: "Inter", fontSize: 12, fill: "#000000", ...more });
     const edge = { type: "line", id: "edge", name: "edge", x: 20, y: 40, width: 0, height: 30, stroke: "#C67A52", strokeWidth: 2, strokeAlignment: "inner" };
     const added = [edge, text("link", "Open", { underline: true }), text("more", "▸ More ✓"), text("plain", "More"), text("han", "中文，")];
     const { mapping } = await convertChanged((doc) => doc.children[1].children.push(...added), { name: "repaired" });
     expect(mapping.documents.find((d) => d.area === "screens").missing.characters).toEqual([]);
 
     const graph = await readFig(join(root, "repaired/screens.fig"));
-    const layers = Object.fromEntries(graph.flattenTree(mapping.frames.scrLight.frameId).map(({ node }) => [node.name, node]));
+    const layers = layersByName(graph, mapping.frames.scrLight.frameId);
     expect(layers.edge).toMatchObject({ type: "LINE", width: 0, height: 30, strokeAlign: "CENTER" });
     expect(layers.edge.strokes).toMatchObject([{ align: "CENTER", weight: 2 }]);
     expect(layers.link.textDecoration).toBe("UNDERLINE");
@@ -199,46 +205,38 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
   });
 
   it("fails when no font draws a character, or a line is where its repair can't reach", async () => {
-    const glyph = { type: "text", id: "glyph", content: "𓀀", fontFamily: "Inter", fontSize: 12, fill: "#000000" };
-    await expect(convertChanged((doc) => doc.children[1].children.push(glyph))).rejects.toThrow(/Screens: characters 𓀀/);
+    await expect(convertChanged((doc) => doc.children[1].children.push(text("glyph", "𓀀")))).rejects.toThrow(/Screens: characters 𓀀/);
     const edge = { type: "line", id: "edge", width: 10, height: 0, stroke: "#000000", strokeWidth: 1 };
     await expect(convertChanged((doc) => doc.children[0].children.push(edge))).rejects.toThrow(/line edge is in a component/);
   });
 
   it("sizes a panel that fills a frame with no height, and a bar stretched along a row, by the content beside them", async () => {
     const { readFig } = await import("../lib/openpencil.mjs");
-    const words = { type: "text", id: "words", name: "words", width: "fill_container", textGrowth: "fixed-width", content: "Several words that wrap over a few lines here.", fontFamily: "Inter", fontSize: 12, fill: "#000000" };
+    const words = text("words", "Several words that wrap over a few lines here.", { width: "fill_container", textGrowth: "fixed-width" });
     const bar = { type: "frame", id: "bar2", name: "bar", width: 3, height: "fill_container", fill: "#C67A52" };
     const column = { type: "frame", id: "column", name: "column", width: "fill_container", layout: "vertical", children: [words] };
     const row = { type: "frame", id: "row", name: "row", width: "fill_container", gap: 8, children: [bar, column] };
     const tall = { type: "rectangle", id: "tall", name: "tall", width: 50, height: 260, fill: "#000000" };
     const body = { type: "frame", id: "body", name: "body", width: "fill_container", height: "fill_container", layout: "vertical", children: [tall, row] };
     const panel = { type: "frame", id: "panel", name: "Panel", x: 900, y: 200, width: 120, layout: "vertical", fill: "#FFFFFF", children: [body] };
-    const change = (doc, { frames }) => {
-      doc.children.push(panel);
-      frames.panel = { name: "Panel", area: "screens", action: "move" };
-    };
-    const { mapping } = await convertChanged(change, { name: "panel" });
+    const { mapping } = await convertChanged(asScreen(panel), { name: "panel" });
     const graph = await readFig(join(root, "panel/screens.fig"));
     const { frameId } = mapping.frames.panel;
-    const height = Object.fromEntries(graph.flattenTree(frameId).map(({ node }) => [node.name, node.height]));
-    expect(height.words).toBeGreaterThan(20);
-    expect(height).toMatchObject({ column: height.words, bar: height.words, row: height.words, body: 260 + height.words });
-    expect(graph.getNode(frameId).height).toBe(height.body);
+    const layers = layersByName(graph, frameId);
+    const height = layers.words.height;
+    expect(height).toBeGreaterThan(20);
+    for (const name of ["column", "bar", "row"]) expect(layers[name].height, name).toBe(height);
+    expect(layers.body.height).toBe(260 + height);
+    expect(graph.getNode(frameId).height).toBe(layers.body.height);
   });
 
   /** A document with these frames as the layers of one screen that has no layout of its own. */
   const convertBoxes = async (boxes, name) => {
     const board = { type: "frame", id: "board", name: "Board", x: 900, y: 200, width: 600, height: 300, layout: "none", fill: "#FAF8F4", children: boxes };
-    const change = (doc, { frames }) => {
-      doc.children.push(board);
-      frames.board = { name: "Board", area: "screens", action: "move" };
-    };
-    const { mapping } = await convertChanged(change, { name });
+    const { mapping } = await convertChanged(asScreen(board), { name });
     const { readFig } = await import("../lib/openpencil.mjs");
     const graph = await readFig(join(root, name, "screens.fig"));
-    const layers = Object.fromEntries(graph.flattenTree(mapping.frames.board.frameId).map(({ node }) => [node.name, node]));
-    return { graph, layers };
+    return { graph, layers: layersByName(graph, mapping.frames.board.frameId) };
   };
   const border = { stroke: "#E5E0D8", strokeWidth: 1, strokeAlignment: "inner" };
   const box = (name, rest) => ({ type: "frame", id: name, name, fill: "#FFFFFF", ...rest });
@@ -279,13 +277,12 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
 
   it("moves a border to a layer on top where a whole side stays covered, and leaves a side covered in part", async () => {
     const { coveredBorder } = await import("../lib/openpencil.mjs");
-    const sheet = (name, rest) => ({ ...box(name, { x: 0, y: 0, width: 100, height: 60 }), ...rest });
     const sameColorRule = { type: "rectangle", id: "sameColorRule", name: "sameColorRule", x: 0, y: 59, width: 100, height: 1, fill: border.stroke };
     const { graph, layers } = await convertBoxes(
       [
-        box("table", { ...border, stroke: "$primary", x: 0, y: 0, width: 100, height: 60, layout: "none", cornerRadius: 6, clip: true, children: [sheet("rows")] }),
-        box("stack", { ...border, x: 120, y: 0, width: 100, height: 60, layout: "vertical", children: [sheet("fixed", { x: undefined, y: undefined })] }),
-        box("partly", { ...border, x: 240, y: 0, width: 100, height: 60, layout: "none", children: [sheet("badge", { x: 80, width: 20, height: 30 })] }),
+        box("table", { ...border, stroke: "$primary", x: 0, y: 0, width: 100, height: 60, layout: "none", cornerRadius: 6, clip: true, children: [box("rows", { x: 0, y: 0, width: 100, height: 60 })] }),
+        box("stack", { ...border, x: 120, y: 0, width: 100, height: 60, layout: "vertical", children: [box("fixed", { width: 100, height: 60 })] }),
+        box("partly", { ...border, x: 240, y: 0, width: 100, height: 60, layout: "none", children: [box("badge", { x: 80, y: 0, width: 20, height: 30 })] }),
         box("lined", { ...border, x: 360, y: 0, width: 100, height: 60, layout: "none", children: [sameColorRule] }),
       ],
       "border-layers",

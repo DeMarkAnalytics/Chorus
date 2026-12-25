@@ -11,7 +11,10 @@ import { DEFAULT_FONT_FAMILY } from "@open-pencil/core/constants";
 import { fallbackDrawsCharacter, fontManager, textFontFace } from "@open-pencil/core/text";
 import { writeFileAtomic } from "@open-pencil/core/node/fs";
 import { isDataURL, isDocumentAssetPath } from "@open-pencil/pen";
+import { CORNER_FIELDS, STROKE_FIELDS } from "@open-pencil/scene-graph/fields";
+import { strokeSideWeights } from "@open-pencil/scene-graph/geometry";
 import { findInstanceAncestor, hasLayerOverride, recordInstanceOverride } from "@open-pencil/scene-graph/instances";
+import { flowChildren, isStackLayout } from "@open-pencil/scene-graph/layout";
 
 import { imageUrls, walk } from "./pen.mjs";
 
@@ -102,10 +105,9 @@ function* readAs(graph, doc, matches) {
  * with no width or no height draws nothing. A line runs from its box's first corner to the opposite one.
  */
 function drawLines(graph, doc) {
-  for (const [, node] of readAs(graph, doc, (layer) => layer.type === "line")) {
-    const strokes = node.strokes.map((stroke) => ({ ...stroke, align: "CENTER" }));
-    graph.updateNode(node.id, { type: "LINE", strokeAlign: "CENTER", strokes });
-  }
+  // The node's alignment goes to each of its strokes too.
+  for (const [, node] of readAs(graph, doc, (layer) => layer.type === "line"))
+    graph.updateNode(node.id, { type: "LINE", strokeAlign: "CENTER" });
 }
 
 /** The .pen reader leaves out underline and strikethrough, because pen.dev did not draw them. The designs ask for them. */
@@ -141,8 +143,10 @@ function giveSymbolFont(graph) {
       const undrawn =
         character.trim() && !hasFallback(character) &&
         !draws(family, style, character) && !draws(DEFAULT_FONT_FAMILY, style, character);
-      if (undrawn) runs.push({ start, length: character.length, style: SYMBOL_STYLE });
-      if (undrawn) given.add(character);
+      if (undrawn) {
+        runs.push({ start, length: character.length, style: SYMBOL_STYLE });
+        given.add(character);
+      }
       start += character.length;
     }
     if (runs.length > 0) graph.updateNode(node.id, { styleRuns: [...node.styleRuns, ...runs] });
@@ -157,9 +161,8 @@ function giveSymbolFont(graph) {
  */
 function resetStretched(graph) {
   for (const frame of graph.nodes.values()) {
-    if (frame.layoutMode !== "HORIZONTAL" && frame.layoutMode !== "VERTICAL") continue;
-    if (frame.counterAxisSizing !== "HUG" || findInstanceAncestor(graph, frame.id)) continue;
-    const inFlow = graph.getChildren(frame.id).filter((child) => child.visible && child.layoutPositioning !== "ABSOLUTE");
+    if (!isStackLayout(frame.layoutMode) || frame.counterAxisSizing !== "HUG" || findInstanceAncestor(graph, frame.id)) continue;
+    const inFlow = flowChildren(graph, frame);
     const stretched = inFlow.filter((child) => child.layoutAlignSelf === "STRETCH" && child.type !== "TEXT");
     // With nothing else in the frame, the stretched layers' own size is the only one there is.
     if (stretched.length === inFlow.length) continue;
@@ -186,9 +189,8 @@ const borderOf = (frame) => frame.strokes.find((paint) => paint.visible);
 function borderWidths(frame) {
   const stroke = borderOf(frame);
   if (!BOXES.has(frame.type) || !frame.visible || stroke?.align !== "INSIDE" || !(stroke.opacity > 0)) return null;
-  const { weight } = stroke;
-  if (!frame.independentStrokeWeights) return { top: weight, right: weight, bottom: weight, left: weight };
-  return { top: frame.borderTopWeight, right: frame.borderRightWeight, bottom: frame.borderBottomWeight, left: frame.borderLeftWeight };
+  const [top, right, bottom, left] = strokeSideWeights(frame, stroke);
+  return { top, right, bottom, left };
 }
 
 const overlap = (a, b) => {
@@ -223,9 +225,8 @@ export function coveredBorder(graph, frame) {
   const widths = borderWidths(frame);
   if (!widths) return null;
   const whole = { x: 0, y: 0, width: frame.width, height: frame.height };
-  const boxes = [...opaqueBoxes(graph, frame, whole, frame.clipsContent ? whole : null)].filter(
-    (box) => !sameColor(box.fill, borderOf(frame)),
-  );
+  const stroke = borderOf(frame);
+  const boxes = [...opaqueBoxes(graph, frame, whole, frame.clipsContent ? whole : null)].filter((box) => !sameColor(box.fill, stroke));
   const covered = {};
   for (const side of SIDES) {
     const across = side === "top" || side === "bottom";
@@ -257,31 +258,20 @@ const coveredBorders = (graph) =>
     return sides ? [{ frame, sides }] : [];
   });
 
-const isShared = (graph, node) => {
-  for (let at = node; at; at = graph.getNode(at.parentId))
-    if (at.type === "COMPONENT" || at.type === "COMPONENT_SET" || at.type === "INSTANCE") return true;
-  return false;
-};
-
-const BORDER_FIELDS = [
-  "strokeAlign", "strokeWeight", "strokeCap", "strokeJoin", "strokeMiterLimit", "dashPattern", "independentStrokeWeights",
-  "borderTopWeight", "borderRightWeight", "borderBottomWeight", "borderLeftWeight", "cornerRadius", "independentCorners",
-  "topLeftRadius", "topRightRadius", "bottomRightRadius", "bottomLeftRadius", "cornerSmoothing",
-];
-
-export const BORDER_LAYER = "Border";
+const SHARED = new Set(["COMPONENT", "COMPONENT_SET", "INSTANCE"]);
+/** Whether the layer is a component or an instance, or inside one. */
+const isShared = (graph, node) => Boolean(graph.closest(node.id, (at) => SHARED.has(at.type)));
 
 /**
  * Moves a frame's border to a layer of its own on top of the others, so it is drawn once. The layer keeps
  * the frame's size when the frame is resized, and the frame's layers go back to where the design puts them.
  */
 function drawBorderOnTop(graph, frame) {
-  const flows = frame.layoutMode === "HORIZONTAL" || frame.layoutMode === "VERTICAL";
   const ofBorder = ([field]) => field.startsWith("strokes/");
   const bound = Object.entries(frame.boundVariables);
   graph.createNode("RECTANGLE", frame.id, {
-    ...Object.fromEntries(BORDER_FIELDS.map((field) => [field, structuredClone(frame[field])])),
-    name: BORDER_LAYER,
+    ...Object.fromEntries([...STROKE_FIELDS, ...CORNER_FIELDS].map((field) => [field, structuredClone(frame[field])])),
+    name: "Border",
     x: 0,
     y: 0,
     width: frame.width,
@@ -291,7 +281,7 @@ function drawBorderOnTop(graph, frame) {
     boundVariables: Object.fromEntries(bound.filter(ofBorder)),
     horizontalConstraint: "STRETCH",
     verticalConstraint: "STRETCH",
-    ...(flows ? { layoutPositioning: "ABSOLUTE" } : {}),
+    ...(isStackLayout(frame.layoutMode) ? { layoutPositioning: "ABSOLUTE" } : {}),
   });
   const kept = Object.fromEntries(bound.filter((entry) => !ofBorder(entry)));
   graph.updateNode(frame.id, { strokes: [], boundVariables: kept, strokesIncludedInLayout: false });
@@ -305,11 +295,11 @@ function drawBorderOnTop(graph, frame) {
  */
 function showBorders(graph) {
   const before = coveredBorders(graph);
+  if (before.length === 0) return;
   const shared = before.find(({ frame }) => isShared(graph, frame));
   if (shared)
     throw new Error(`The border of ${shared.frame.id} (${shared.frame.name}) is covered in a component or an instance, where its repair would miss the copies`);
-  for (const { frame } of before)
-    if (frame.layoutMode === "HORIZONTAL" || frame.layoutMode === "VERTICAL") graph.updateNode(frame.id, { strokesIncludedInLayout: true });
+  for (const { frame } of before) if (isStackLayout(frame.layoutMode)) graph.updateNode(frame.id, { strokesIncludedInLayout: true });
   layOut(graph);
   const still = coveredBorders(graph).filter(({ sides }) => SIDES.some((side) => sides[side] >= 1));
   for (const { frame } of still) drawBorderOnTop(graph, frame);
