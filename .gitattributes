@@ -1,0 +1,3 @@
+docs/design.pen -text
+docs/design.pen.sha256 -text
+docs/design/*.fig binary

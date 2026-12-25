@@ -30,10 +30,10 @@ The English, Chinese, Japanese, and Korean READMEs and the daemon and MCP tools 
 
 ### Requirement: Onboarding design source includes dsh
 
-The encrypted `docs/design.pen` source SHALL include the `DeepSeek Harness` onboarding tab and its setup content, aligned with the implemented tab order and responsive behavior. The file MUST be modified and validated only through Pencil MCP tooling.
+The Chorus design SHALL include the `DeepSeek Harness` onboarding tab and its setup content, aligned with the implemented tab order and responsive behavior. The design MUST be changed only as `docs/design/README.md` describes; `docs/design.pen` is a read-only archive.
 
 #### Scenario: Designer inspects the onboarding source
 
-- **WHEN** the onboarding install-guide design is opened through Pencil
+- **WHEN** the onboarding install-guide design is opened
 - **THEN** it SHALL show `DeepSeek Harness` between Kiro and OpenCode and represent the dsh setup flow without regressions in the light or dark design states
 
