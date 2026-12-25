@@ -79,6 +79,10 @@ describe("a mention of a Slack user", () => {
     ["a block that contains fence marks", "```sh\ngrep -n '```' README.md\n```\n\n"],
     ["a block in a list", "- ~~~\n  x\n  ~~~\n"],
     ["a block closed at the end of a line", "```a\nb```\n"],
+    ["a block that opens after text", "Output: ```\nx\n\ny\n```\n"],
+    ["a block that opens after code", "`a` and ```\nx\n```\n"],
+    ["text beside the closing fence", "```\nx\n``` done, "],
+    ["a line that only ends in a fence mark", "Type ```\n"],
     ["a block with Windows line ends", "```\r\nx\r\n```\r\n"],
   ])("pings after %s", (_, before) => {
     expect(body(`${before}**Ready** @[Bill](external:U012)`, { mentions: true })).toBe(`${before}*Ready* <@U012>`);
@@ -128,7 +132,7 @@ describe("Markdown for Slack", () => {
   });
 
   it("converts runs of backticks that never match quickly", () => {
-    expectQuick(Array.from({ length: 630 }, (_, index) => "`".repeat(index + 1) + "a").join(""));
-    expectQuick("`".repeat(100_000) + "a`" + "a".repeat(100_000));
+    expectQuick(Array.from({ length: 2_000 }, (_, index) => "`".repeat(index + 1) + "a").join(""));
+    expectQuick(Array.from({ length: 2_000 }, (_, index) => "a" + "`".repeat(2_003 - index) + "\n").join(""));
   });
 });

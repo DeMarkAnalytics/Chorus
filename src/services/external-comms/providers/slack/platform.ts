@@ -37,6 +37,10 @@ const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;
 const FENCE = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}(?!`)(?!.*`)|~{3,}(?!~)(?!.*~))/;
 /** Text between two equally long runs of backticks: on one line, or in one paragraph for three or more. */
 const INLINE_CODE = /(?<!`)(`{1,2})(?!`)[^\n]*?(?<!`)\1(?!`)|(?<!`)(`{3,8})(?!`)(?:(?!\n[ \t\r]*\n)[\s\S])*?(?<!`)\2(?!`)/g;
+/** A fence after other text on its line. Only used without the inline code of that line. */
+const LATE_FENCE = /(?<!`)`{3,8}(?!`)(?=\s*$)/;
+/** A closing fence with text after it. Letters directly after it would make it an opening one. */
+const FENCE_BEFORE_TEXT = /^[ \t>]*(`{3,}|~{3,})(?![\w`~])/;
 // The text in brackets can hold one more pair of brackets, and an address one pair of parentheses.
 const BRACKETS = String.raw`\[((?:[^[\]\r\n]|\[[^[\]\r\n]*\])*)\]`;
 const CHORUS_MENTION = new RegExp(String.raw`@${BRACKETS}\((?:agent|user):[^()\r\n]+\)`, "g");
@@ -55,24 +59,48 @@ function proseToSlack(markdown: string, mentions: boolean): string {
     .replace(/\uE000(\d+)\uE000/g, (_, index: string) => escape(codes[Number(index)]));
 }
 
+/** Where a code block starts in this line, if one does. A late fence counts only when a closing one follows. */
+function openingFence(line: string, isClosedLater: (fence: string) => boolean): { fence: string; start: number } | undefined {
+  const fence = FENCE.exec(line)?.[1];
+  if (fence) return { fence, start: 0 };
+  const late = LATE_FENCE.exec(line.replace(INLINE_CODE, ""))?.[0];
+  if (late && isClosedLater(late)) return { fence: late, start: line.lastIndexOf(late) };
+}
+
+/** The length of the part of this line that still belongs to the code block, if the block ends here. */
+function closingLength(line: string, fence: string): number | undefined {
+  const [part, mark] = FENCE_BEFORE_TEXT.exec(line) ?? [];
+  if (part && mark?.startsWith(fence)) return part.length;
+  if (line.trimEnd().endsWith(fence)) return line.length;
+}
+
 /** Convert Markdown to Slack mrkdwn: Chorus mentions become names, and code keeps its own Markdown. */
 export function slackText(content: string, { mentions = false } = {}): string {
+  const text = content.replace(CHORUS_MENTION, "@$1");
   let converted = "";
   let prose = "";
   let block = "";
   let fence: string | undefined;
-  for (const line of content.replace(CHORUS_MENTION, "@$1").split(/(?<=\n)/)) {
+  let position = 0;
+  for (const line of text.split(/(?<=\n)/)) {
+    position += line.length;
     if (fence) {
-      block += line;
-      if (!line.trimEnd().endsWith(fence)) continue;
+      const end = closingLength(line, fence);
+      block += line.slice(0, end);
+      if (end === undefined) continue;
       converted += escape(block);
       block = "";
       fence = undefined;
-    } else if ((fence = FENCE.exec(line)?.[1])) {
-      converted += proseToSlack(prose, mentions);
-      prose = "";
-      block = line;
-    } else prose += line;
+      prose = line.slice(end);
+      continue;
+    }
+    const opening = openingFence(line, mark => text.includes(mark, position));
+    prose += line.slice(0, opening?.start);
+    if (!opening) continue;
+    converted += proseToSlack(prose, mentions);
+    prose = "";
+    block = line.slice(opening.start);
+    fence = opening.fence;
   }
   // A block that is never closed runs to the end of the text.
   return converted + proseToSlack(prose, mentions) + escape(block);
