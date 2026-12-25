@@ -83,7 +83,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
     "task:write",
     "chorus_release_task",
     {
-      description: "Release a claimed Task (assigned -> open). Your open question rounds and approval requests on it are withdrawn.",
+      description: "Release a claimed Task (assigned -> open). The assignee's open question rounds and approval requests on it are withdrawn.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
