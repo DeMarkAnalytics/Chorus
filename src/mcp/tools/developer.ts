@@ -69,7 +69,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         };
       } catch (e) {
         if (e instanceof AlreadyClaimedError) {
-          return { content: [{ type: "text", text: "Can only claim tasks with open status" }], isError: true };
+          return { content: [{ type: "text", text: "Can only claim tasks with open or assigned status" }], isError: true };
         }
         throw e;
       }
