@@ -18,17 +18,17 @@ const HOST_SHOWN = 60;
  */
 export function WithOutsideHost({ url, children }: { url: string | undefined; children: ReactNode }) {
   const host = hostOf(url);
+  // `bdi`: characters around or in the label must not move it away from its host. `align-top`: the
+  // renderer's link is a button, whose baseline is its last line, and an image can make the line tall.
   return (
-    <>
+    <bdi dir="ltr" className="[&_[data-streamdown=link]]:align-top">
       {host && (
-        <span className="font-normal text-muted-foreground" data-testid="outside-host">
+        <span className="align-top font-normal text-muted-foreground" data-testid="outside-host">
           {/* The end of a host says whose it is. */}
           (<bdi>{host.length > HOST_SHOWN ? `…${host.slice(-HOST_SHOWN)}` : host}</bdi>){" "}
         </span>
       )}
-      {/* `bdi`: characters around the label must not turn it. The renderer's link is a button, which would
-          put the host beside the last line of its label. */}
-      <bdi className="[&_[data-streamdown=link]]:align-top">{children}</bdi>
-    </>
+      <bdi>{children}</bdi>
+    </bdi>
   );
 }

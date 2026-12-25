@@ -49,7 +49,7 @@ describe("WithOutsideHost", () => {
   it("shows the end of a long host, and keeps the label apart from the text around it", () => {
     const { container } = render(<WithOutsideHost url={`https://github.com.${"a".repeat(60)}.evil.example/`}>x</WithOutsideHost>);
     expect(container.textContent).toMatch(/^\(…a+\.evil\.example\) x$/);
-    expect(container.querySelector(":scope > bdi")?.textContent).toBe("x");
+    expect(container.querySelector(":scope > bdi > bdi")?.textContent).toBe("x");
   });
 
   it("has no host for an address without one", () => {
@@ -76,8 +76,16 @@ describe("guarded Markdown links", () => {
   it("puts the host before the label, so the edge of the collapsed box cannot hide only the host", () => {
     const root = show("See [github.com/a](https://evil.example/x).");
     expect(root.textContent?.trim()).toBe("See (evil.example) github.com/a.");
-    // The link is a button: without this, a label of several lines has its host beside the last one.
-    expect(root.querySelector("[data-streamdown=link]")?.closest("bdi")?.className).toContain("align-top");
+  });
+
+  it("keeps the host and its label together, at the top of the line", () => {
+    const root = show('<p dir="rtl"><a href="https://evil.example/x">github.com/a</a> <a href="https://github.com/">x</a></p>');
+    const pairs = [...root.querySelectorAll("bdi[dir=ltr]")];
+    expect(pairs.map((pair) => pair.textContent)).toEqual(["(evil.example) github.com/a", "(github.com) x"]);
+    for (const pair of pairs) {
+      expect(pair.className).toContain("[data-streamdown=link]]:align-top");
+      expect(pair.querySelector("[data-testid=outside-host]")?.className).toContain("align-top");
+    }
   });
 
   describe("citations", () => {
