@@ -1,13 +1,24 @@
 // Every pass of a walker through a settled agent, with the cause. The way around is judged at the last moment the
 // walker could still have turned: the frame in which it began the tile step onto the settled agent's tile, after the
 // places of that frame were given out. A new plan would have started from the tile it was stepping onto then.
-// Env: SEEDS, OUT, FRAME_MS (default 50), FRAMES (default one hour at that frame time).
+// A pass is a walker within 0.25 m of a settled agent. METHOD=frames looks at the positions of each frame;
+// METHOD=stretch (the default, and what the tests in waiting.test.ts do) at the nearest point of the stretch the
+// walker covered in the frame.
+// Env: SEEDS, OUT, METHOD, FRAME_MS (default 50), FRAMES (default one hour at that frame time).
 import { scene, agent } from "./walk-through-sim";
 import { navGridFromLayout } from "@/lib/iso/layout";
 import { findPath, tileKey } from "@/lib/iso/path";
 const fs = require("node:fs");
 const FRAME_MS = Number(process.env.FRAME_MS ?? 50);
 const FRAMES = Number(process.env.FRAMES ?? Math.round(3_600_000 / FRAME_MS));
+const STRETCH = (process.env.METHOD ?? "stretch") === "stretch";
+// The distance from `p` to the stretch from `a` to `b`.
+function apart(p: { gx: number; gy: number }, a: { gx: number; gy: number }, b: { gx: number; gy: number }): number {
+  const dx = b.gx - a.gx, dy = b.gy - a.gy;
+  const len = dx * dx + dy * dy;
+  const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((p.gx - a.gx) * dx + (p.gy - a.gy) * dy) / len));
+  return Math.hypot(p.gx - (a.gx + t * dx), p.gy - (a.gy + t * dy));
+}
 const log = (s: string) => fs.appendFileSync(process.env.OUT ?? "walk-through-left.txt", s + "\n");
 type Tile = { tx: number; ty: number };
 type Moment = { at: number; from: Tile; to: Tile; held: Set<number> };
@@ -37,6 +48,7 @@ describe("detail", () => {
           if (!decided.has(k)) decided.set(k, new Map([[key(r.tiles[1] ?? r.tiles[0]), moment(r.tiles[0])]]));
           before.set(k, moment(r.tiles[1] ?? r.tiles[0]));
         }
+        const was = sim.poses;
         sim.draw();
         for (const [k, m] of before) {
           const r = sim.motion.route(k)!;
@@ -46,7 +58,8 @@ describe("detail", () => {
         const poses = [...sim.poses.values()];
         const now = new Set<string>();
         for (const w of poses) for (const s of poses) {
-          if (!w.walking || s.walking || Math.hypot(w.gx - s.gx, w.gy - s.gy) >= 0.25) continue;
+          if (!w.walking || s.walking || w.key === s.key) continue;
+          if (apart(s, (STRETCH && was.get(w.key)) || w, w) >= 0.25) continue;
           const id = `${w.key}>${s.key}`; now.add(id);
           if (inEvent.has(id)) continue;
           passes++;
@@ -65,7 +78,7 @@ describe("detail", () => {
         }
         inEvent = now;
       }
-      log(`${label} seed ${seed}: ${passes} in ${FRAMES} frames of ${FRAME_MS} ms`);
+      log(`${label} seed ${seed}: ${passes} in ${FRAMES} frames of ${FRAME_MS} ms, ${STRETCH ? "along the stretch of each frame" : "at the frames"}`);
     });
   }
 });

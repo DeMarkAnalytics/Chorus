@@ -1,14 +1,14 @@
-15w seed 7: 0 in 72000 frames of 50 ms
-15w seed 8: 0 in 72000 frames of 50 ms
+15w seed 7: 0 in 72000 frames of 50 ms, along the stretch of each frame
+15w seed 8: 0 in 72000 frames of 50 ms, along the stretch of each frame
 15w seed 9 frame 22177: walker a12 through a0 on tile 10,3; the agent was given this place 7 frames ago; the walker began its step onto this tile 9 frames ago, before the agent was given it: it finishes the step
-15w seed 9: 1 in 72000 frames of 50 ms
-15w seed 10: 0 in 72000 frames of 50 ms
-15w seed 11: 0 in 72000 frames of 50 ms
-15w seed 12: 0 in 72000 frames of 50 ms
-9w seed 7: 0 in 72000 frames of 50 ms
-9w seed 8: 0 in 72000 frames of 50 ms
+15w seed 9: 1 in 72000 frames of 50 ms, along the stretch of each frame
+15w seed 10: 0 in 72000 frames of 50 ms, along the stretch of each frame
+15w seed 11: 0 in 72000 frames of 50 ms, along the stretch of each frame
+15w seed 12: 0 in 72000 frames of 50 ms, along the stretch of each frame
+9w seed 7: 0 in 72000 frames of 50 ms, along the stretch of each frame
+9w seed 8: 0 in 72000 frames of 50 ms, along the stretch of each frame
 9w seed 9 frame 67343: walker a5 through a6 on tile 17,5; the agent was given this place 50 frames ago; when the walker began its step onto this tile, 5 frames ago, the cheapest way from 17,6 to 8,3 went over the place of an agent at 15,4: no way around
-9w seed 9: 1 in 72000 frames of 50 ms
-9w seed 10: 0 in 72000 frames of 50 ms
-9w seed 11: 0 in 72000 frames of 50 ms
-9w seed 12: 0 in 72000 frames of 50 ms
+9w seed 9: 1 in 72000 frames of 50 ms, along the stretch of each frame
+9w seed 10: 0 in 72000 frames of 50 ms, along the stretch of each frame
+9w seed 11: 0 in 72000 frames of 50 ms, along the stretch of each frame
+9w seed 12: 0 in 72000 frames of 50 ms, along the stretch of each frame
