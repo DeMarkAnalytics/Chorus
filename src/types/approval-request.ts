@@ -69,8 +69,18 @@ export interface ApprovalRequestView {
   unavailable: boolean;
 }
 
+/** What the browser gets of a request: no company, and not the text the asking agent keeps for itself. */
+export type ApprovalRequestForPage = Omit<ApprovalRequestView, "companyUuid" | "reference">;
+
+/** A request that closed before the caller's answer arrived. */
+export interface ClosedApprovalRequest {
+  request: ApprovalRequestForPage;
+  /** The caller gave the earlier answer, for example in another tab. */
+  answeredByCaller: boolean;
+}
+
 /** A request as one viewer sees it on the item's page. */
-export interface ApprovalRequestForViewer extends ApprovalRequestView {
+export interface ApprovalRequestForViewer extends ApprovalRequestForPage {
   /** The viewer may answer now: a named person or a workspace admin, while the request is open and its item available. */
   canAnswer: boolean;
   /** Names of the people it is addressed to. A removed person is left out. */

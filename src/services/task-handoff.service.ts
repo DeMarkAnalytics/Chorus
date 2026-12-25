@@ -15,21 +15,20 @@ import * as activityService from "@/services/activity.service";
 import { getAgentByUuid } from "@/services/agent.service";
 import { createGeneratedTaskCommentInTx, dispatchCommentMentions } from "@/services/comment.service";
 import { mayReadConnections } from "@/services/daemon-connection.service";
-import { moveNoticeRoutes } from "@/services/external-comms/notice-thread";
 import { agentLimitStates } from "@/services/plan-limit.service";
 import { lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
 import {
   assertAssigneeProjectAccess,
   formatTaskResponse,
+  liveAssigneeOf,
   lockIdeasOfTask,
   recordTaskExecution,
   resolveAssigneeFields,
-  resolveLiveAssignee,
   type LiveAssignee,
   type TaskResponse,
 } from "@/services/task.service";
+import { approvalRequestsOf, moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { eventBus } from "@/lib/event-bus";
-import { openStatusesFor } from "@/types/question-round";
 import type { AuthContext } from "@/types/auth";
 import { MAX_HANDOFF_REASON_LENGTH } from "@/lib/task-handoff";
 
@@ -110,12 +109,6 @@ async function lockInProgressTask(tx: ResearchDb, companyUuid: string, taskUuid:
   return task;
 }
 
-/** The person or agent behind the stored assignee; null when the task has none or it no longer exists. */
-async function previousOwnerOf(tx: ResearchDb, task: LockedTask): Promise<LiveAssignee | null> {
-  if (!task.assigneeType || !task.assigneeUuid) return null;
-  return resolveLiveAssignee(task.companyUuid, { type: task.assigneeType, uuid: task.assigneeUuid }, tx);
-}
-
 /** Checks the previous owner's sessions out of this task. The sessions stay active: they may be on other tasks. */
 async function checkOutPreviousOwner(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null) {
   if (previous?.type !== "agent") return;
@@ -128,38 +121,6 @@ async function checkOutPreviousOwner(tx: ResearchDb, task: LockedTask, previous:
     where: { taskUuid: task.uuid, checkoutAt: null, sessionUuid: { in: sessions.map((session) => session.uuid) } },
     data: { checkoutAt: new Date() },
   });
-}
-
-/** The open question rounds on the task that the previous owner asked. Rounds asked by anyone else stay as they are. */
-function openRoundsOf(task: LockedTask, previous: LiveAssignee | null) {
-  return previous && {
-    companyUuid: task.companyUuid,
-    targetType: "task",
-    targetUuid: task.uuid,
-    status: { in: openStatusesFor("task") },
-    createdByType: previous.type,
-    createdByUuid: previous.uuid,
-  };
-}
-
-/** The approval requests in one status that the agent raised on the task. */
-const approvalRequestsOf = (task: LockedTask, agent: LiveAssignee, status: "open" | "answered") => ({
-  companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, status, createdByUuid: agent.uuid,
-});
-
-/**
- * The open approval requests on the task that the previous owner raised. Only an agent raises one. Every other
- * change to a request first takes a lock on the task that waits for this transaction, so the rows read here are
- * the rows the caller then changes.
- */
-async function openApprovalRequestsOf(tx: ResearchDb, task: LockedTask, previous: LiveAssignee | null): Promise<string[]> {
-  if (previous?.type !== "agent") return [];
-  const requests = await tx.approvalRequest.findMany({
-    where: approvalRequestsOf(task, previous, "open"),
-    select: { uuid: true },
-    orderBy: { id: "asc" },
-  });
-  return requests.map((request) => request.uuid);
 }
 
 /**
@@ -251,7 +212,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
 
   const { task, comment, publishers } = await prisma.$transaction(async (tx) => {
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "handed off");
-    const previous = await previousOwnerOf(tx, current);
+    const previous = await liveAssigneeOf(current, tx);
     if (previous?.type === "agent" && previous.uuid === agentUuid) {
       throw new ApiError("SAME_ASSIGNEE", `${agent.name} already owns this task`, 409);
     }
@@ -279,19 +240,8 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
     });
     await checkOutPreviousOwner(tx, current, previous);
 
-    // The answer to a round or to an approval request wakes its asker, and an open round blocks to_verify, so
-    // both go with the task.
-    const rounds = openRoundsOf(current, previous);
-    const moved = rounds
-      ? (await tx.questionRound.updateMany({ where: rounds, data: { createdByType: "agent", createdByUuid: agentUuid } })).count
-      : 0;
-    const requestUuids = await openApprovalRequestsOf(tx, current, previous);
+    const { rounds: moved, requestUuids } = await moveOpenQuestions(tx, current, previous, { type: "agent", uuid: agentUuid });
     const movedRequests = requestUuids.length;
-    if (previous && movedRequests > 0) {
-      await tx.approvalRequest.updateMany({ where: { companyUuid, uuid: { in: requestUuids } }, data: { createdByUuid: agentUuid } });
-      // A reply in the Slack thread of a request's notice goes to the agent that has the request.
-      await moveNoticeRoutes(tx, { companyUuid, requestUuids, fromAgentUuid: previous.uuid, toAgentUuid: agentUuid });
-    }
     const answeredRequests = await answeredApprovalRequestsOf(tx, current, previous);
 
     // Only the marker at the start is a mention.
@@ -365,7 +315,7 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
 
   const { task, publishers } = await prisma.$transaction(async (tx) => {
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "released with a reason");
-    const previous = await previousOwnerOf(tx, current);
+    const previous = await liveAssigneeOf(current, tx);
     const publishFixedIdeas = await recordTaskExecution(tx, current, "open", { actorType: actor.type, actorUuid: actor.uuid });
 
     // The same fields as `releaseTask` clears.
@@ -387,15 +337,8 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
     });
     await checkOutPreviousOwner(tx, current, previous);
 
-    const rounds = openRoundsOf(current, previous);
-    const withdrawn = rounds
-      ? (await tx.questionRound.updateMany({ where: rounds, data: { status: "withdrawn", withdrawnAt: new Date() } })).count
-      : 0;
-    const requestUuids = await openApprovalRequestsOf(tx, current, previous);
+    const { rounds: withdrawn, requestUuids } = await withdrawOpenQuestions(tx, current, previous);
     const withdrawnRequests = requestUuids.length;
-    if (withdrawnRequests > 0) {
-      await tx.approvalRequest.updateMany({ where: { companyUuid, uuid: { in: requestUuids } }, data: { status: "withdrawn", withdrawnAt: new Date() } });
-    }
 
     const content = plainParts([
       `${actorName} released this task${previous ? ` from ${ownerName(previous)}` : ""}. It is open again.`,

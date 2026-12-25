@@ -16,7 +16,7 @@ describe("slackText", () => {
     ["mentions", "@[Admin](user:u1) and @[Bob](agent:a1?cwd=%2Fw&host=h) hi", "@Admin and @Bob hi"],
     ["bold", "**Two decisions:** keep **a**, drop **b c**", "*Two decisions:* keep *a*, drop *b c*"],
     ["headings", "## Fix **this** now\ntext\n# Top", "*Fix this now*\ntext\n*Top*"],
-    ["a heading with code", "## Fix `a**b**` now", "*Fix* `a**b**` now"],
+    ["a heading with code", "## Fix `a**b**` now", "*Fix `a**b**` now*"],
     ["links", "see [PR #1](https://github.test/a?b=1&c=2)", "see <https://github.test/a?b=1&amp;c=2|PR #1>"],
     ["links that are not HTTP", "[x](javascript:alert)", "[x](javascript:alert)"],
     ["Slack control characters", "a < b & <!channel>", "a &lt; b &amp; &lt;!channel&gt;"],

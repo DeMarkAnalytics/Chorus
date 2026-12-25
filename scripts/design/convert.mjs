@@ -14,6 +14,7 @@ import {
   convertNotes,
   defaultTheme,
   KIT_AREA,
+  repairLayout,
   splitByArea,
   unnamedIcons,
   walk,
@@ -44,10 +45,13 @@ async function inParallel(jobs, limit, run) {
   return results;
 }
 
+/** What a document can be missing. "characters" are the ones no font draws, the symbol font included. */
+const GAP_KINDS = ["images", "icons", "fonts", "characters"];
+
 /** Gaps nobody accepted in the map mean a download failed, and the output would be missing content. */
 function assertKnownGaps(documents, known = {}) {
   const unexpected = documents.flatMap(({ title, missing }) =>
-    ["images", "icons", "fonts"].flatMap((kind) =>
+    GAP_KINDS.flatMap((kind) =>
       missing[kind].filter((name) => !known[kind]?.includes(name)).map((name) => `${title}: ${kind} ${name}`),
     ),
   );
@@ -68,10 +72,10 @@ export async function convertDesign({ pen, map: mapPath, out, previousRevisionId
   await rm(mappingPath, { force: true });
 
   const kitNodes = areas.get(KIT_AREA) ?? [];
-  const components = kitNodes.filter((node) => node.reusable);
+  const components = repairLayout(kitNodes.filter((node) => node.reusable));
   const library = join(out, `${KIT_AREA}.library.json`);
   const toJob = ([area, source], index) => {
-    const { nodes, notes } = convertNotes(source);
+    const { nodes, notes } = convertNotes(repairLayout(source));
     const kit = area === KIT_AREA;
     return {
       area,
@@ -154,7 +158,7 @@ async function main() {
     );
   const gaps = mapping.documents.flatMap((d) => [
     ...d.unnamedIcons.map((id) => `${d.file}: icon ${id} has no name`),
-    ...["images", "icons", "fonts"].flatMap((kind) => d.missing[kind].map((name) => `${d.file}: ${kind} ${name}`)),
+    ...GAP_KINDS.flatMap((kind) => d.missing[kind].map((name) => `${d.file}: ${kind} ${name}`)),
   ]);
   if (gaps.length > 0) console.log(`\nGaps already in the design file (${gaps.length}):\n- ${gaps.join("\n- ")}`);
   if (stale.length > 0) console.log(`\nIn the map but no longer in the design file: ${stale.join(", ")}`);

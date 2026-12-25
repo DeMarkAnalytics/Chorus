@@ -159,6 +159,36 @@ export function assertNotesKept(notes, texts) {
   if (lost.length > 0) throw new Error(`Note text was lost or changed:\n- ${lost.map(label).join("\n- ")}`);
 }
 
+const hugs = (size) => size === undefined || /^(fit|hug)_content/.test(size);
+const fills = (size) => typeof size === "string" && size.startsWith("fill_container");
+/** A frame is laid out in a row unless it says otherwise; any other layer places its children itself. */
+const flowOf = (node) => (node.type === "frame" || node.type === "variants" ? (node.layout ?? "horizontal") : "none");
+
+/**
+ * The layers with two layout rules rewritten, because OpenPencil reads them differently from what they say:
+ * - A layer that fills its parent along the axis the parent takes from its children has nothing to fill.
+ *   OpenPencil gives it 100 px; here it takes the size of its own content.
+ * - A row that spreads its children loses its gap. Where one child fills the row there is no room left to
+ *   spread, so packing from the start lays the row out the same and keeps the gap.
+ */
+export function repairLayout(nodes) {
+  const repair = (node) => {
+    if (!node.children) return node;
+    const flow = flowOf(node);
+    const main = flow === "vertical" ? "height" : "width";
+    const hug = hugs(node[main]);
+    const fillsMain = (child) => flow !== "none" && child.layoutPosition !== "absolute" && fills(child[main]);
+    const children = node.children.map((child) =>
+      repair(hug && fillsMain(child) && child.type !== "text" ? { ...child, [main]: "fit_content" } : child),
+    );
+    // A hidden layer takes no room, so it leaves the row its room to spread.
+    const shown = node.children.filter((child) => child.enabled !== false);
+    const packed = !hug && node.justifyContent === "space_between" && node.gap && shown.some(fillsMain);
+    return { ...node, ...(packed ? { justifyContent: "start" } : {}), children };
+  };
+  return nodes.map(repair);
+}
+
 /** One area as a complete .pen document. Areas carry the kit's components so their instances resolve. */
 export function areaDocument(doc, nodes, kitNodes = []) {
   return {

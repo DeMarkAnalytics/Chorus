@@ -57,6 +57,7 @@ vi.mock("@/components/unified-comments", () => ({
   },
 }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
+vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
@@ -108,6 +109,13 @@ describe("TaskDetailPanel tabs", () => {
     expect(tab(en.tasks.tabs.overview).getAttribute("aria-selected")).toBe("true");
     expect(tab(en.tasks.tabs.activity).getAttribute("aria-selected")).toBe("false");
     expect(screen.getByTestId("comments").closest("[role=tabpanel]")?.getAttribute("data-state")).toBe("inactive");
+  });
+
+  it("shows the task's approval requests on the Overview tab", () => {
+    renderPanel();
+    const approvals = screen.getByTestId("approval-requests");
+    expect(approvals.getAttribute("data-target")).toBe("task:task-1");
+    expect(approvals.closest("[role=tabpanel]")?.getAttribute("data-state")).toBe("active");
   });
 
   it("reaches comments in one click and shows the comment count", async () => {
