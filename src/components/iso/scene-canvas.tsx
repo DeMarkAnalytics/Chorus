@@ -5,10 +5,11 @@ import { CharacterProvider, DEFAULT_MANIFEST_URL, PlaceholderProvider, createAss
 import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
-import { IsoMotion, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
+import { IsoMotion, type AgentPose } from "@/lib/iso/motion";
 import { drawFloor, drawItems, sceneSpriteDpr, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type StaticItem } from "@/lib/iso/scene";
+import { sceneTargets, type BoardCrew } from "@/lib/iso/targets";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 import type { PixelFallbackReason } from "@/lib/pixel-view-mode";
 import { cn } from "@/lib/utils";
@@ -54,7 +55,9 @@ interface FrameCache {
   tags: Map<string, PlacedTag>;
 }
 
-const poseKey = (poses: readonly AgentPose[]) => poses.map((p) => `${p.key}:${p.gx}:${p.gy}:${p.facing}:${p.walking}`).join("|");
+// Everything of a pose that moves the agent, its tag or its place in the draw order.
+const poseKey = (poses: readonly AgentPose[]) =>
+  poses.map((p) => `${p.key}:${p.gx}:${p.gy}:${p.gz}:${p.facing}:${p.walking}:${p.clip ?? ""}:${p.under ?? ""}:${p.sit ?? 0}`).join("|");
 
 const deviceDpr = () => window.devicePixelRatio || 1;
 
@@ -137,13 +140,12 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
   live.current = { layout, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) };
   const lastDrawRef = useRef(-Infinity);
   const frameRef = useRef<FrameCache | null>(null);
+  // Who holds which spot at each whiteboard, so a roster refresh moves nobody without need.
+  const crewRef = useRef<BoardCrew>(new Map());
 
   useEffect(() => {
-    const targets: MotionTarget[] = [];
-    for (const agent of agents) {
-      const slot = layout.zones[agent.zone].slots[agent.home];
-      if (slot) targets.push({ key: agent.key, tx: slot.tx, ty: slot.ty, facing: slot.facing });
-    }
+    const { targets, crew } = sceneTargets(agents, layout, crewRef.current);
+    crewRef.current = crew;
     motion.update(targets, nav, performance.now(), reducedMotion);
     dirtyRef.current = true;
   }, [agents, layout, nav, motion, reducedMotion]);

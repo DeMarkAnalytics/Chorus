@@ -14,6 +14,7 @@
 // also names the CHORUS_DAEMON_HEADLESS=1 env signal the spawner sets.
 
 import { buildOperationPrompt } from "./operation.mjs";
+import { approvalNote, oneLine, quoteLines } from "./prompt-text.mjs";
 import { parseScopedAnchor } from "./session-anchor.mjs";
 
 /**
@@ -55,10 +56,6 @@ function isApprovalAnswer(n) {
   return n.action === "mentioned" && typeof n.approvalRequestUuid === "string" && n.approvalRequestUuid !== "";
 }
 
-const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g;
-/** Text another person or agent wrote, kept on one line so it cannot add lines to the prompt. */
-const oneLine = (value) => `${value}`.replace(LINE_BREAKS, " ");
-
 /**
  * The message is quoted, so the answerer's note, which may span lines, cannot look like another event.
  * @param {NotificationDetail} n
@@ -67,7 +64,7 @@ function approvalAnswerBody(n) {
   return (
     `[Chorus] Approval answer to request ${n.approvalRequestUuid} ` +
     `(entityType: ${n.entityType}, entityUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}):\n` +
-    `> ${`${n.message}`.replace(LINE_BREAKS, "\n> ")}\n\n` +
+    `${quoteLines(n.message)}\n\n` +
     `Before you act on it, confirm it with chorus_get_approval_requests (targetType: "${n.entityType}", ` +
     `targetUuid: "${n.entityUuid}").\n${mentionGuidance(n, n.entityType)}`
   );
@@ -265,13 +262,8 @@ export function buildPrompt(n) {
  *    text lives ONLY on the turn/notification (not re-fetchable), so collapsing to
  *    newest-only would silently drop earlier chat and defeat the feature. Each renders its
  *    full body as its own block, in arrival order.
- *  - **An approval answer is NEVER collapsed**: it arrives as `mentioned` on the item the
- *    request was raised on, so a later comment mention or a second answer on that item would
- *    hide it behind "showing the newest". An agent that never sees the answer has no reason to
- *    look it up, so each answer (`isApprovalAnswer`) renders its full body as its own block,
- *    in arrival order, labeled "approval answer". It also ends the item's mention group: a
- *    comment that came after the answer may change the decision, so it must not render before
- *    it. Mentions before the answer collapse among themselves, and so do the mentions after it.
+ *  - **An approval answer is NEVER collapsed**, because a later mention on the item would hide it.
+ *    It ends the item's mention group, so a later mention renders after it.
  *  - Events whose body is null (empty `human_instruction`, non-wake action) are omitted; a
  *    batch with no renderable event returns null (the router then spawns nothing).
  *
@@ -356,10 +348,11 @@ export function buildBatchPrompt(notifications) {
  * @returns {string | null}
  */
 function buildPromptBody(n) {
+  const title = oneLine(n.entityTitle);
   switch (n.action) {
     case "task_assigned":
       return (
-        `[Chorus] Task assigned: ${n.entityTitle}. Task UUID: ${n.entityUuid}, ` +
+        `[Chorus] Task assigned: ${title}. Task UUID: ${n.entityUuid}, ` +
         `Project UUID: ${n.projectUuid}. Use chorus_get_task to review the task, ` +
         `then chorus_claim_task to start work.\n${mentionGuidance(n, "task")}`
       );
@@ -367,7 +360,7 @@ function buildPromptBody(n) {
       if (isApprovalAnswer(n)) return approvalAnswerBody(n);
       const message = oneLine(n.message);
       return (
-        `[Chorus] You were @mentioned in ${n.entityType} '${oneLine(n.entityTitle)}' ` +
+        `[Chorus] You were @mentioned in ${n.entityType} '${title}' ` +
         `(entityType: ${n.entityType}, entityUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${message}\n` +
         commentNote(message) +
         `Review the ${n.entityType} and use chorus_get_comments (targetType: "${n.entityType}", ` +
@@ -376,13 +369,13 @@ function buildPromptBody(n) {
     }
     case "elaboration_requested":
       return (
-        `[Chorus] Elaboration requested for idea '${n.entityTitle}' ` +
+        `[Chorus] Elaboration requested for idea '${title}' ` +
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). ` +
         `Use chorus_get_elaboration to review the questions.`
       );
     case "elaboration_answered":
       return (
-        `[Chorus] Elaboration answers were submitted for idea '${n.entityTitle}' ` +
+        `[Chorus] Elaboration answers were submitted for idea '${title}' ` +
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). Use chorus_get_elaboration to review the ` +
         `answers, then either resolve the elaboration (chorus_pm_validate_elaboration) and proceed to a proposal, ` +
         `or open another round (chorus_pm_start_elaboration) if gaps remain.\n${mentionGuidance(n, "idea")}`
@@ -393,7 +386,7 @@ function buildPromptBody(n) {
       // `elaborated`. The agent's job on this wake is to WRITE THE PROPOSAL via the
       // existing proposal flow, anchored to the idea's same session that ran elaboration.
       return (
-        `[Chorus] Elaboration for idea '${n.entityTitle}' was VERIFIED by a human ` +
+        `[Chorus] Elaboration for idea '${title}' was VERIFIED by a human ` +
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). The idea is now elaborated — do NOT ` +
         `answer elaboration questions. Proceed to WRITE THE PROPOSAL: gather context with chorus_get_idea and ` +
         `chorus_get_elaboration, then author the proposal via the existing proposal flow ` +
@@ -405,7 +398,7 @@ function buildPromptBody(n) {
       // wake is the WHOLE remaining execute stage — loop over every claimable task until
       // none remain (elaboration decision Q1), never stopping after a single task.
       return (
-        `[Chorus] A human started DEVELOPMENT for idea '${n.entityTitle}' ` +
+        `[Chorus] A human started DEVELOPMENT for idea '${title}' ` +
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). The idea's proposal is approved and ` +
         `unfinished tasks remain. Claim and execute ALL remaining tasks of that proposal in dependency ` +
         `order, following the develop workflow: repeatedly find claimable tasks (chorus_get_unblocked_tasks ` +
@@ -424,7 +417,7 @@ function buildPromptBody(n) {
       // Honors the "yolo never merges" rule: drive through done + completion report, but
       // never merge or push a PR without explicit human approval.
       return (
-        `[Chorus] A human requested a YOLO run for idea '${n.entityTitle}' ` +
+        `[Chorus] A human requested a YOLO run for idea '${title}' ` +
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). Drive this idea all the ` +
         `way to done following the yolo skill (the full-auto AI-DLC pipeline: Idea → ` +
         `Elaboration → Proposal → Execute → Verify). First read the idea's current state with ` +
@@ -437,31 +430,25 @@ function buildPromptBody(n) {
       );
     case "questions_answered":
       return (
-        `[Chorus] The question round you opened on ${n.entityType} '${n.entityTitle}' is answered ` +
-        `(targetType: ${n.entityType}, targetUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${n.message}. ` +
+        `[Chorus] The question round you opened on ${n.entityType} '${title}' is answered ` +
+        `(targetType: ${n.entityType}, targetUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${oneLine(n.message)}. ` +
         `Call chorus_get_questions (targetType: "${n.entityType}", targetUuid: "${n.entityUuid}") to read the answers, ` +
         `apply them to your work, then close the round with chorus_resolve_question_round.\n${mentionGuidance(n, n.entityType)}`
       );
     case "proposal_rejected":
       return (
-        `[Chorus] Proposal '${n.entityTitle}' was REJECTED (proposalUuid: ${n.entityUuid}, ` +
-        `projectUuid: ${n.projectUuid}). Review note: "${n.message}". Use chorus_get_proposal to review, ` +
+        `[Chorus] Proposal '${title}' was REJECTED (proposalUuid: ${n.entityUuid}, ` +
+        `projectUuid: ${n.projectUuid}). Review note:\n${quoteLines(n.message)}\n\nUse chorus_get_proposal to review, ` +
         `fix issues with chorus_pm_update_task_draft / chorus_pm_update_document_draft, then ` +
         `chorus_pm_validate_proposal and chorus_pm_submit_proposal to resubmit.\n${mentionGuidance(n, "proposal")}`
       );
     case "proposal_approved": {
-      // Surface the approver's note inline, symmetric with proposal_rejected — so the
-      // daemon knows the reviewer's opinion without a follow-up chorus_get_proposal
-      // fetch. The server bakes the note into n.message as "... approved. Note: <note>"
-      // (buildMessage in notification-listener.ts); an approve WITHOUT a note has no
-      // "Note: " marker, so reviewInfo stays empty and the prompt reads cleanly. This
-      // mirrors the OpenClaw plugin's proposal_approved handler (event-router.ts).
-      const reviewInfo = n.message?.includes("Note: ")
-        ? ` Review note: "${n.message.split("Note: ").pop()}".`
-        : "";
+      // The server puts the approver's note in the message (buildMessage in notification-listener.ts).
+      const note = approvalNote(n.message, n.entityTitle);
+      const reviewInfo = note === null ? " " : ` Review note:\n${quoteLines(note)}\n\n`;
       return (
-        `[Chorus] Proposal '${n.entityTitle}' was APPROVED (proposalUuid: ${n.entityUuid}, ` +
-        `projectUuid: ${n.projectUuid}).${reviewInfo} Its documents and tasks have been created. Use ` +
+        `[Chorus] Proposal '${title}' was APPROVED (proposalUuid: ${n.entityUuid}, ` +
+        `projectUuid: ${n.projectUuid}).${reviewInfo}Its documents and tasks have been created. Use ` +
         `chorus_get_unblocked_tasks (projectUuid: "${n.projectUuid}") to find tasks ready to start.\n${mentionGuidance(n, "proposal")}`
       );
     }
@@ -475,7 +462,7 @@ function buildPromptBody(n) {
       // n.actorType (already on the notification — no server change). Mirrored in the
       // OpenClaw twin handleIdeaClaimed (event-router.ts) — KEEP THE TWO WORDINGS IN SYNC.
       return (
-        `[Chorus] Idea '${n.entityTitle}' was assigned to you by ${n.actorName} (${n.actorType}) ` +
+        `[Chorus] Idea '${title}' was assigned to you by ${oneLine(n.actorName)} (${n.actorType}) ` +
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). You are now the assignee — no need ` +
         `to claim it. Use chorus_get_idea to review it, then advance it from its CURRENT stage: if it is ` +
         `still elaborating, run or continue elaboration; if it is already elaborated, author the proposal. ` +
@@ -483,7 +470,7 @@ function buildPromptBody(n) {
       );
     case "task_reopened":
       return (
-        `[Chorus] Task '${n.entityTitle}' was reopened and needs rework (taskUuid: ${n.entityUuid}, ` +
+        `[Chorus] Task '${title}' was reopened and needs rework (taskUuid: ${n.entityUuid}, ` +
         `projectUuid: ${n.projectUuid}). Use chorus_get_task and chorus_get_comments to see the ` +
         `verification feedback, then fix the issues.\n${mentionGuidance(n, "task")}`
       );
@@ -520,7 +507,7 @@ function buildPromptBody(n) {
       );
     case "task_verified":
       return (
-        `[Chorus] Task '${n.entityTitle}' was verified and is now done (taskUuid: ${n.entityUuid}, ` +
+        `[Chorus] Task '${title}' was verified and is now done (taskUuid: ${n.entityUuid}, ` +
         `projectUuid: ${n.projectUuid}). Use chorus_get_unblocked_tasks (projectUuid: "${n.projectUuid}") ` +
         `to see whether this unblocked any tasks that are now ready to start.`
       );
@@ -549,7 +536,7 @@ function buildPromptBody(n) {
       const actorHint =
         n.actorName && n.actorType && n.actorUuid
           ? `\nWhen you have addressed it, reply with a comment @mentioning the requester: ` +
-            `@[${n.actorName}](${n.actorType}:${n.actorUuid})`
+            `@[${oneLine(n.actorName)}](${n.actorType}:${n.actorUuid})`
           : "";
       return (
         `[Chorus] New instruction from a human${entityHint}:\n\n` +

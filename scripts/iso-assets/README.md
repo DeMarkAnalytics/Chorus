@@ -10,6 +10,7 @@ pnpm iso:optimize --in <raw.glb> --id <id> --footprint 1x1 --meta <generation.js
 pnpm iso:bake                              # assets/iso/props -> public/iso/props + assets/iso/props/contact-sheet.png
 pnpm iso:check                             # caps, manifest, sprite set, and a re-bake that must not change a byte
 pnpm iso:characters                        # assets/characters/render.config.json -> public/iso/characters/characters{.png,-mask.png,.json}
+pnpm iso:places --out <png>                # contact sheet: every seat design in every direction, with its agent
 ```
 
 - **Optimize** caps a GLB at 3000 triangles, 1024px textures and < 1,000,000 B, then writes `<id>.glb` and its `manifest.json` entry. `--meta` carries the generation record (prompt, preview/refine task ids and credits, seed, attempts). Run it **before** committing so a raw GLB never enters git history.
@@ -26,6 +27,16 @@ Notes
 - Bake only GLBs that `iso:optimize` produced or a maintainer reviewed: Chromium runs without its sandbox on devboxes, the bake page can reach only its own loopback server, and the GLB is parsed and capped before it is rendered.
 - CI runs the static part of `iso:check` on the committed props (`check.test.mjs`), but not the Chromium bake or its byte comparison; the determinism proof is run by hand (two boxes, same i9 CPU, on the committed fixture).
 - `contact-sheet.png` has rendered text, so its bytes differ per machine; commit it only when reviewers need to see it.
+
+## Places sheet (`iso:places`)
+
+`places-sheet.mjs` draws every place an agent settles in: each desk chair, library seat and stool design in each
+direction the layout turns it, a bank of arcade cabinets with its three players and a whiteboard with two writers and
+a watcher. It reads the committed sprites and runs the scene's own code from `src/lib/iso` (layout, the place table in
+`places.ts`, the depth order, the projection), loaded through Vite, so a change to an offset or to the depth rule shows
+on the next run. Furniture and bodies only: no floor, walls, shadows or tints. Run it after changing `PLACES`, a seat
+model or a seated clip, and post the sheet on the PR. The labels are rendered text, so the bytes differ per machine:
+the sheet is not committed. `--agents <n>` picks the headcount the layout is built for (default 20).
 
 ## Characters (`iso:characters`)
 

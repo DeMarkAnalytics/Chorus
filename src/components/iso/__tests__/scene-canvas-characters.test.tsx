@@ -3,7 +3,10 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneCanvas } from "@/components/iso/scene-canvas";
-import { buildLayout, tileCentre } from "@/lib/iso/layout";
+import { buildLayout } from "@/lib/iso/layout";
+import { settledAt } from "@/lib/iso/__tests__/settled";
+import { settledPosition } from "@/lib/iso/motion";
+import { sceneTargets } from "@/lib/iso/targets";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -95,7 +98,9 @@ function tick(ms = 16) {
   act(() => frame(time));
 }
 
-const atlasDraws = () => calls.filter((c) => c.name === "drawImage" && (c.args[0] as { atlas?: boolean }).atlas).length;
+// One per character drawn: an agent lowered onto its chair is drawn in three parts, and only the body starts at the top
+// row of its cell.
+const atlasDraws = () => calls.filter((c) => c.name === "drawImage" && (c.args[0] as { atlas?: boolean }).atlas && c.args[2] === 0).length;
 
 async function settle() {
   // Let the loaded provider's ready promise mark the scene dirty.
@@ -159,8 +164,7 @@ describe("SceneCanvas with character atlases", () => {
     await settle();
     const layout = buildLayout(2);
     const view = fitScene(layout.bounds, CSS_WIDTH);
-    const slot = layout.zones.arcade.slots[0];
-    const c = tileCentre(slot.tx, slot.ty);
+    const c = settledAt(layout, "arcade", 0);
     const scale = view.camera.pxPerM / PX_PER_M;
     // Top of each click target above the feet, in screen px: the 2D sprite's (or the 36 px minimum) and the atlas one's.
     const placeholderTop = Math.max(36, (1.2 * 155.88 + 8) * scale);
@@ -173,6 +177,54 @@ describe("SceneCanvas with character atlases", () => {
     fireEvent.click(screen.getByTestId("pixel-canvas"), { clientX: feet.sx, clientY: feet.sy - above });
     expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
   });
+  it("keeps the writers at a whiteboard where they are when a refresh brings more agents to it, in any roster order", async () => {
+    const planner = (key: string, home: number): PlacedAgent => ({ key, name: key, activity: "planning", zone: "whiteboard", home });
+    // Where each character's anchor is drawn in the frames since `from`.
+    const anchors = (from: number) => {
+      const points: string[] = [];
+      calls.slice(from).forEach((c, i, list) => {
+        if (c.name !== "drawImage" || !(c.args[0] as { atlas?: boolean }).atlas) return;
+        let t = i;
+        while (list[t].name !== "translate") t--;
+        points.push((list[t].args as number[]).map((v) => v.toFixed(2)).join(","));
+      });
+      return points.sort();
+    };
+    const drawnAt = (roster: PlacedAgent[], writers: PlacedAgent[]) => {
+      const layout = buildLayout(roster.length);
+      const { camera } = fitScene(layout.bounds, CSS_WIDTH, layout.floors);
+      // The crew as the scene builds it: the first roster's, carried into the second.
+      const crew = sceneTargets(writers, layout).crew;
+      return sceneTargets(roster, layout, crew).targets.map((t) => {
+        const at = settledPosition(t);
+        const p = gridToScreen(at.gx, at.gy, at.gz, camera);
+        return `${p.sx.toFixed(2)},${p.sy.toFixed(2)}`;
+      }).sort();
+    };
+    // Neither of the first two belongs on a tile against the board; the two that join do.
+    const first = [planner("a", 1), planner("b", 2)];
+    const { rerender } = render(<SceneCanvas countText="" labels={labels} agents={first} />);
+    await settle();
+    let mark = calls.length;
+    tick(200);
+    expect(anchors(mark)).toEqual(drawnAt(first, first));
+
+    const second = [planner("c", 0), planner("d", 3), ...first];
+    rerender(<SceneCanvas countText="" labels={labels} agents={second} />);
+    mark = calls.length;
+    tick(120);
+    // One frame on, all four stand settled: the newcomers watch and nobody has set off on a walk.
+    const settled = drawnAt(second, first);
+    expect(new Set(settled).size).toBe(4);
+    expect(anchors(mark)).toEqual(settled);
+    // Had the board been crewed afresh, the newcomers would write and the first two would be walking away.
+    expect(drawnAt(second, [])).toEqual(settled);
+    mark = calls.length;
+    tick(400);
+    expect(anchors(mark)).toEqual(settled);
+  });
+
+  // Last: the scene's character provider is shared, and this test leaves it failed.
   it("redraws the whole scene as 2D sprites at once when tinting fails partway through a frame", async () => {
     // Two agents: the first draws from the atlas, the provider fails on the second.
     spies.failAfter = 1;

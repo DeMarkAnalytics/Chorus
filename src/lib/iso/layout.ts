@@ -22,6 +22,25 @@ export interface IsoSlot {
   seated: boolean;
   // Pose while standing in the slot; it overrides the facing of the last step into it.
   facing: Facing8;
+  // Id of the furniture the agent settles at: its seat, its stool or its arcade cabinet. A place at a whiteboard has none.
+  prop?: string;
+}
+
+/** A tile to settle on, and the way to face there. */
+export interface IsoSpot {
+  tx: number;
+  ty: number;
+  facing: Facing8;
+}
+
+export interface IsoBoard {
+  // Id of the board's prop.
+  prop: string;
+  // Index of the first of its places in the whiteboard zone's slots; the rest follow, at most BOARD_PLACES in all.
+  first: number;
+  // The two places within reach of the board. They come from where the board hangs, not from the slot list, so the
+  // last board has both even when it has fewer places than a full one.
+  write: readonly IsoSpot[];
 }
 
 export interface IsoProp {
@@ -43,6 +62,12 @@ export interface IsoProp {
   variant?: number;
   // Hangs on a wall, so it casts no shadow on the floor.
   mounted?: true;
+  // Base centre in grid metres, when the art does not lie in the middle of the footprint: a rug laid to one side of
+  // the area it belongs to. The footprint still sizes the room.
+  at?: { gx: number; gy: number };
+  // Id of a prop that is drawn over this one whatever their footprints say: the desk a chair is pulled up to, when
+  // the desk is the nearer of the two.
+  under?: string;
 }
 
 // Kinds that lie flat on the floor: they never block, and the floor pass draws them, outside the depth sort.
@@ -74,6 +99,8 @@ export interface IsoLayout {
   capacity: number;
   zones: Record<ZoneId, IsoZone>;
   props: IsoProp[];
+  // The whiteboards, in slot order.
+  boards: IsoBoard[];
   walkable: ReadonlySet<number>;
   walls: WallSegment[];
   // The room's floor, as tile rectangles that do not overlap. Once the library is longer than the centre is wide the
@@ -93,12 +120,21 @@ interface PropSpec {
   facing?: PropFacing;
   variant?: number;
   mounted?: true;
+  // Base centre relative to the zone's origin tile, when it is not the middle of the footprint.
+  at?: { dx: number; dy: number };
+  // Kind of the slot's own prop that is drawn over this one, whatever their footprints say.
+  under?: IsoProp["kind"];
 }
 
 interface Placed {
   slot: { dx: number; dy: number; seated: boolean; facing: Facing8 };
   props: PropSpec[];
+  // With a board: the tiles to write at, relative to the zone's origin tile.
+  write?: readonly { dx: number; dy: number; facing: Facing8 }[];
 }
+
+// The furniture an agent settles at, where a slot brings some.
+const SETTLE_KINDS: ReadonlySet<IsoProp["kind"]> = new Set(["chair", "libseat", "wait", "arcade"]);
 
 interface ZoneSpec {
   floor: IsoZone["floor"];
@@ -126,6 +162,16 @@ const BENCH = 8;
 const BENCH_SIDE = BENCH / 2;
 const BENCH_DEPTH = 5;
 const DESK_W = 9;
+// A desk is two tiles wide with its screen and keyboard in the middle, and a little over half a metre deep in the
+// middle of its tile row. Its chair's tile is the first of the two, a full tile row away. So the chair is drawn half a
+// tile along, at the middle of the desk, and this far towards it: the hands then come down on the keyboard.
+const CHAIR_ALONG = 0.5;
+const CHAIR_IN = 0.55;
+// A desk chair as it is drawn: `towards` is +1 when its desk is the next row (+gy), -1 when it is the row before.
+const deskChair = (x: number, y: number, occupant: Facing8, towards: 1 | -1): PropSpec => ({
+  ...seat("chair", x, y, occupant),
+  at: { dx: x + 0.5 + CHAIR_ALONG, dy: y + 0.5 + towards * CHAIR_IN },
+});
 
 // Library: one band along the back-right wall. A bay is five wall tiles (four shelves, then a lamp) with a ring of six
 // reading seats round a rug in front of it: two face each other across the rug, two face the books, two sit with
@@ -164,6 +210,9 @@ const BOARD_SLOTS: readonly { dx: number; dy: number; facing: Facing8 }[] = [
   { dx: 2, dy: 0, facing: "w" },
   { dx: 3, dy: 1, facing: "nw" },
 ];
+export const BOARD_PLACES = BOARD_SLOTS.length;
+// The two tiles against a board, where the hand reaches it: the tiles of the first and fourth standing places.
+const BOARD_WRITE = [BOARD_SLOTS[0], BOARD_SLOTS[3]];
 
 // The L-shaped plan: whiteboards run down the back-left wall and the library along the back-right wall; desks, waiting
 // and the arcade sit side by side in the centre, behind a one-tile corridor. Every zone has a fixed origin, so a slot
@@ -183,6 +232,10 @@ const CORNER: readonly PropSpec[] = [block("coffee", 1, 0), block("cooler", 2, 0
 // Stools in a waiting row, and cabinets in an arcade bank.
 const WAIT_ROW = 3;
 const BANK = 3;
+// Where a bank's two rugs lie: their centres along the bank from its first tile, and across the players' row from the
+// cabinets' tile row.
+const RUG_ENDS = [0.5, 2.5];
+const RUG_ROW = 1.3;
 
 const SPECS: Record<ZoneId, ZoneSpec> = {
   workstation: {
@@ -194,11 +247,12 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
       const x = (bench % 2) + (i % BENCH_SIDE) * 2;
       if (i % BENCH < BENCH_SIDE) {
         // Back side: sits facing the camera, desk turned towards them.
-        const props = [seat("chair", x, y0, "sw"), block("desk", x, y0 + 1, 2, 1, 180)];
+        // The desk is nearer the camera than the chair pulled up to it, and is drawn over it.
+        const props = [{ ...deskChair(x, y0, "sw", 1), under: "desk" as const }, block("desk", x, y0 + 1, 2, 1, 180)];
         if (i % BENCH === 0) props.push(block("plant", bench % 2 ? 0 : DESK_W - 1, y0 + 3));
         return { slot: { dx: x, dy: y0, seated: true, facing: "sw" }, props };
       }
-      return { slot: { dx: x, dy: y0 + 3, seated: true, facing: "ne" }, props: [block("desk", x, y0 + 2, 2, 1, 0), seat("chair", x, y0 + 3, "ne")] };
+      return { slot: { dx: x, dy: y0 + 3, seated: true, facing: "ne" }, props: [block("desk", x, y0 + 2, 2, 1, 0), deskChair(x, y0 + 3, "ne", -1)] };
     },
     decor: [block("plant", 0, 0), block("lamp", DESK_W - 1, 0)],
   },
@@ -239,8 +293,10 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
       const y0 = 1 + Math.floor(i / BOARD_SLOTS.length) * BOARD_PITCH;
       const at = BOARD_SLOTS[i % BOARD_SLOTS.length];
       const first = i % BOARD_SLOTS.length === 0;
-      const props = first ? [hung({ ...block("board", 0, y0 + 1, WALL_MOUNT, 2, 90), variant: WALL_BOARD }), flat("rug", 1, y0 + 1, 2, 2)] : [];
-      return { slot: { dx: at.dx, dy: y0 + at.dy, seated: false, facing: at.facing }, props };
+      const slot = { dx: at.dx, dy: y0 + at.dy, seated: false, facing: at.facing };
+      if (!first) return { slot, props: [] };
+      const props = [hung({ ...block("board", 0, y0 + 1, WALL_MOUNT, 2, 90), variant: WALL_BOARD }), flat("rug", 1, y0 + 1, 2, 2)];
+      return { slot, props, write: BOARD_WRITE.map((w) => ({ ...w, dy: y0 + w.dy })) };
     },
     decor: [],
   },
@@ -256,7 +312,9 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
       const x0 = 1 + (Math.floor(bank / 2) % 2) * 4;
       const y = ((bank % 2) + 2 * Math.floor(bank / 4)) * 3;
       const props = [block("arcade", x0 + col, y)];
-      if (col === 0) props.push(flat("rug", x0, y + 1, 3, 1, 90));
+      // The rug art is 2 m long and a bank is 3 m wide, so a bank has two, end to end. They lie towards the cabinets,
+      // where the players stand, and the pair shares the footprint of the players' row.
+      if (col === 0) for (const end of RUG_ENDS) props.push({ ...flat("rug", x0, y + 1, 3, 1, 90), at: { dx: x0 + end, dy: y + RUG_ROW } });
       return { slot: { dx: x0 + col, dy: y + 1, seated: false, facing: "ne" }, props };
     },
     // At the far end of the row, clear of the cabinets: one tile further back along a cabinet's diagonal it would be
@@ -276,10 +334,11 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
   const capacity = Math.max(layoutCapacity(onlineAgentCount), Math.min(minCapacity, layoutCapacity(MAX_AGENTS)));
   const zones = {} as Record<ZoneId, IsoZone>;
   const props: IsoProp[] = [];
+  const boards: IsoBoard[] = [];
   const blocked = new Set<number>();
   const idCount = new Map<string, number>();
-  const addProp = (zone: ZoneId, index: number, spec: PropSpec, tx: number, ty: number) => {
-    const { kind, w, d, blocks, facing, variant, mounted } = spec;
+  const addProp = (zone: ZoneId, index: number, spec: PropSpec, tx: number, ty: number): IsoProp => {
+    const { kind, w, d, blocks, facing, variant, mounted, at, under } = spec;
     // Room decor can repeat a kind (the book wall's shelves), so later ones get a numbered id, in the order they are added.
     const base = `${zone}:${index}:${kind}`;
     const n = (idCount.get(base) ?? 0) + 1;
@@ -289,8 +348,11 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     if (facing !== undefined) prop.facing = facing;
     if (variant !== undefined) prop.variant = variant;
     if (mounted) prop.mounted = true;
+    if (at) prop.at = { gx: tx - spec.dx + at.dx, gy: ty - spec.dy + at.dy };
+    if (under) prop.under = `${zone}:${index}:${under}`;
     props.push(prop);
     if (blocks) for (let x = tx; x < tx + w; x++) for (let y = ty; y < ty + d; y++) blocked.add(tileKey(x, y));
+    return prop;
   };
 
   // Each zone's slot and prop origin; centre zones keep their first row for decor, so their slots start one row lower.
@@ -315,12 +377,19 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
       const placed = spec.place(index);
       const tx = o.x + placed.slot.dx;
       const ty = o.y + placed.slot.dy;
-      zone.slots.push({ key: `${id}:${index}`, zone: id, index, tx, ty, seated: placed.slot.seated, facing: placed.slot.facing });
+      const slot: IsoSlot = { key: `${id}:${index}`, zone: id, index, tx, ty, seated: placed.slot.seated, facing: placed.slot.facing };
+      zone.slots.push(slot);
       // Keep a walkable tile beyond the furthest slot or prop on both axes.
       width = Math.max(width, tx + 2);
       height = Math.max(height, ty + 2);
       for (const p of placed.props) {
-        addProp(id, index, p, o.x + p.dx, o.y + p.dy);
+        const prop = addProp(id, index, p, o.x + p.dx, o.y + p.dy);
+        if (SETTLE_KINDS.has(prop.kind)) slot.prop = prop.id;
+        if (prop.kind === "board" && placed.write) {
+          const write = placed.write.map((w) => ({ tx: o.x + w.dx, ty: o.y + w.dy, facing: w.facing }));
+          // Both tiles are on the board's rug, so the floor already reaches them.
+          boards.push({ prop: prop.id, first: index, write });
+        }
         width = Math.max(width, o.x + p.dx + p.w + 1);
         height = Math.max(height, o.y + p.dy + p.d + 1);
       }
@@ -364,7 +433,7 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     for (let ty = CENTRE_Y0; ty < height; ty++) walls.push({ tx: zones[id].tx, ty, edge: "gx", height: "half" });
   }
 
-  return { capacity, zones, props, walkable, walls, floors, bounds: { minGx: 0, minGy: 0, maxGx: width, maxGy: height } };
+  return { capacity, zones, props, boards, walkable, walls, floors, bounds: { minGx: 0, minGy: 0, maxGx: width, maxGy: height } };
 }
 
 /** Pathfinding grid for a layout, so callers never touch the tile key encoding. */
@@ -379,5 +448,7 @@ export function tileCentre(tx: number, ty: number): { gx: number; gy: number } {
 
 /** A prop as a depth-sortable drawable: base centre and footprint in grid metres. */
 export function propDrawable(p: IsoProp): Drawable {
-  return { id: p.id, gx: p.tx + p.w / 2, gy: p.ty + p.d / 2, w: p.w, d: p.d };
+  const drawable: Drawable = { id: p.id, gx: p.at?.gx ?? p.tx + p.w / 2, gy: p.at?.gy ?? p.ty + p.d / 2, w: p.w, d: p.d };
+  if (p.under) drawable.under = p.under;
+  return drawable;
 }
