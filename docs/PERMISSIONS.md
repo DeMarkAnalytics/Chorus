@@ -206,7 +206,7 @@ The permission picker appears in three places, all sharing one component (`src/c
 2. **Settings → Agents → Create** — creating a new Agent.
 3. **Settings → Agents → Edit** — editing an existing Agent.
 
-The picker renders the 6 × 3 grid with a preset selector on top. Clicking a preset fills the grid; any checkbox toggle that diverges from the preset flips the selector to **Custom** automatically. The Admin column (`*:admin`) is always interactive — toggling it on a preset doesn't lock the form, it just shifts to Custom with the admin bit included.
+The picker renders the 6 × 3 grid with a preset selector on top. Clicking a preset fills the grid; any checkbox toggle that diverges from the preset flips the selector to **Custom** automatically. The Admin column (`*:admin`) is always interactive — toggling it on a preset doesn't lock the form, it just shifts to Custom with the admin bit included. Design boxes are the exception: those above the signed-in person's own design access are unticked and disabled.
 
 ---
 
