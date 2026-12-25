@@ -37,6 +37,7 @@ import {
 import { MarkdownContent } from "@/components/markdown-content";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
+import { storedDraftCriteria } from "@/lib/acceptance-criteria";
 import {
   addTaskDraftAction,
   updateTaskDraftAction,
@@ -108,9 +109,7 @@ export function TaskDraftDetailPanel({
   const [editStoryPoints, setEditStoryPoints] = useState(
     taskDraft?.storyPoints?.toString() || ""
   );
-  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(
-    taskDraft?.acceptanceCriteriaItems?.map((item) => ({ description: item.description, required: item.required ?? true })) || []
-  );
+  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(() => storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
   // Pending deps for create mode (stored locally until save)
   const [pendingDeps, setPendingDeps] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -156,9 +155,7 @@ export function TaskDraftDetailPanel({
     setEditDescription(taskDraft.description || "");
     setEditPriority(taskDraft.priority || "medium");
     setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-    setEditCriteriaItems(
-      taskDraft.acceptanceCriteriaItems?.map((item) => ({ description: item.description, required: item.required ?? true })) || []
-    );
+    setEditCriteriaItems(storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
     setError(null);
     setIsEditing(true);
   };
@@ -174,9 +171,7 @@ export function TaskDraftDetailPanel({
       setEditDescription(taskDraft.description || "");
       setEditPriority(taskDraft.priority || "medium");
       setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-      setEditCriteriaItems(
-        taskDraft.acceptanceCriteriaItems?.map((item) => ({ description: item.description, required: item.required ?? true })) || []
-      );
+      setEditCriteriaItems(storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
     }
     setError(null);
   };
@@ -192,14 +187,16 @@ export function TaskDraftDetailPanel({
       // Filter out empty criteria items
       const validCriteriaItems = editCriteriaItems.filter((item) => item.description.trim().length > 0);
 
+      const storyPointsChanged = editStoryPoints !== (taskDraft?.storyPoints?.toString() || "");
       const taskData = {
         title: editTitle.trim(),
         description: editDescription.trim() || undefined,
         priority: editPriority,
-        storyPoints: editStoryPoints ? parseFloat(editStoryPoints) : undefined,
-        acceptanceCriteriaItems: validCriteriaItems.length > 0
-          ? validCriteriaItems.map((item) => ({ description: item.description.trim(), required: item.required ?? true }))
-          : undefined,
+        // Sent only when the field was changed, so a draft keeps story points that were stored before the limits were checked.
+        ...(storyPointsChanged && { storyPoints: editStoryPoints ? parseFloat(editStoryPoints) : undefined }),
+        ...(validCriteriaItems.length > 0 && {
+          acceptanceCriteriaItems: validCriteriaItems.map((item) => ({ description: item.description.trim(), required: item.required ?? true })),
+        }),
         ...(isCreateMode && pendingDeps.length > 0
           ? { dependsOnDraftUuids: pendingDeps }
           : {}),
@@ -552,7 +549,7 @@ export function TaskDraftDetailPanel({
                       {t("acceptanceCriteria.title")}
                     </label>
                     <div className="mt-2 space-y-1.5">
-                      {taskDraft.acceptanceCriteriaItems.map((item, index) => (
+                      {storedDraftCriteria(taskDraft?.acceptanceCriteriaItems).map((item, index) => (
                         <div
                           key={index}
                           className="flex items-center gap-2.5 rounded-lg bg-background p-2.5"

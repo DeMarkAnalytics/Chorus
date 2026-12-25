@@ -14,8 +14,17 @@ export function isValidPermission(value: string): value is Permission {
   return PERMISSION_SET.has(value);
 }
 
-// Developer, PM and admin predate design. Persist their design defaults only when a
-// role is assigned, so resolving an existing key never opts its agent in.
+// Older agents can store a role's short name, such as `developer`.
+export function presetForRole(role: string): PresetKey | undefined {
+  const key = role.endsWith("_agent") ? role : `${role}_agent`;
+  return key in ROLE_PRESETS ? (key as PresetKey) : undefined;
+}
+
+// PM and admin predate design, so an existing agent gets their design defaults only
+// when the role is assigned again. Developer always resolves design:read.
+const DESIGN_ONLY_WHEN_STORED: ReadonlySet<PresetKey> = new Set(["pm_agent", "admin_agent"]);
+
+// Design grants to store when a role is assigned.
 export function assignedPermissions(
   roles: readonly string[],
   custom: readonly string[] = [],
@@ -46,11 +55,10 @@ export function computeEffectivePermissions(
 
   if (roles) {
     for (const role of roles) {
-      const normalized = role.endsWith("_agent") ? role : `${role}_agent`;
-      const preset = ROLE_PRESETS[normalized as PresetKey];
+      const preset = presetForRole(role);
       if (preset) {
-        for (const p of preset) {
-          if (p.startsWith("design:") && normalized !== "designer_agent") continue;
+        for (const p of ROLE_PRESETS[preset]) {
+          if (p.startsWith("design:") && DESIGN_ONLY_WHEN_STORED.has(preset)) continue;
           result.add(p);
         }
       }

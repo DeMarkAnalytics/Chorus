@@ -45,19 +45,21 @@ describe("config routes", () => {
     expect((await putConfig(req("/api/design/config/fake", "PUT", { enabled: true }), ctx)).status).toBe(401);
   });
 
-  it.each([["agent", agent], ["project admin", projectAdmin], ["regular user", regular]])("403 for %s on GET and PUT", async (_n, auth) => {
+  it.each([["agent", agent], ["design admin agent", designAdmin], ["project admin", projectAdmin], ["regular user", regular]])("403 for %s on GET and PUT", async (_n, auth) => {
     as(auth);
     expect((await getConfig(req("/api/design/config/fake"), ctx)).status).toBe(403);
     expect((await putConfig(req("/api/design/config/fake", "PUT", { enabled: true }), ctx)).status).toBe(403);
     expect(memoryPrisma.designPluginConfig.all()).toEqual([]);
   });
 
-  it.each([admin, designAdmin])("lets a design admin save config and returns validation errors as 422", async (auth) => {
-    as(auth);
+  it("lets a workspace admin save config and returns validation errors as 422", async () => {
+    as(admin);
     const ok = await putConfig(req("/api/design/config/fake", "PUT", { enabled: true, config: { mcpUrl: "https://mcp.example.com/a" } }), ctx);
     expect(ok.status).toBe(200);
     expect((await ok.json()).data).toMatchObject({ enabled: true, config: { mcpUrl: "https://mcp.example.com/a" } });
-    expect((await getConfig(req("/api/design/config/fake"), ctx)).status).toBe(200);
+    const config = await getConfig(req("/api/design/config/fake"), ctx);
+    expect(config.status).toBe(200);
+    expect((await config.json()).data).toMatchObject({ enabled: true, config: { mcpUrl: "https://mcp.example.com/a" } });
     expect((await putConfig(req("/api/design/config/fake", "PUT", { config: { mcpUrl: "ftp://x" } }), ctx)).status).toBe(422);
     expect((await putConfig(req("/api/design/config/nope", "PUT", { enabled: true }), { params: Promise.resolve({ providerId: "nope" }) })).status).toBe(404);
   });
@@ -105,12 +107,12 @@ describe("credential routes", () => {
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 
-  it("only a design admin may list or revoke another actor's token", async () => {
+  it("only a workspace admin may list or revoke another person's token", async () => {
     await enable();
     as({ ...regular, workspaceAdmin: true });
     await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx);
     const other = "/api/design/credentials/fake?actorType=user&actorUuid=user-1";
-    for (const auth of [agent, projectAdmin]) {
+    for (const auth of [agent, designAdmin, projectAdmin]) {
       as(auth);
       expect((await deleteCredential(req(other, "DELETE"), ctx)).status).toBe(403);
       expect((await getCredential(req("/api/design/credentials/fake?actors=all"), ctx)).status).toBe(403);
@@ -122,6 +124,20 @@ describe("credential routes", () => {
     expect(JSON.parse(list).data.credentials).toHaveLength(1);
     expect((await deleteCredential(req("/api/design/credentials/fake?actorType=user", "DELETE"), ctx)).status).toBe(422);
     expect((await deleteCredential(req(other, "DELETE"), ctx)).status).toBe(200);
+    expect(memoryPrisma.designCredential.all()).toEqual([]);
+  });
+
+  it("lets a user revoke the token of their own agent by naming it", async () => {
+    await enable();
+    as(designAdmin);
+    await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx);
+    memoryPrisma.agent.seed({ uuid: "agent-1", companyUuid: company, name: "A", ownerUuid: "user-1" });
+    const named = "/api/design/credentials/fake?actorType=agent&actorUuid=agent-1";
+    as(projectAdmin);
+    expect((await deleteCredential(req(named, "DELETE"), ctx)).status).toBe(403);
+    expect(memoryPrisma.designCredential.all()).toHaveLength(1);
+    as(regular);
+    expect((await deleteCredential(req(named, "DELETE"), ctx)).status).toBe(200);
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 
@@ -147,6 +163,13 @@ describe("GET /api/design/providers", () => {
     expect(fake).toMatchObject({ enabled: true, credential: { linked: true, scope: "read" }, connection: { serverName: "fake-design", url: "https://mcp.example.com/override" } });
     expect(fake.connection.setup.claudeCode).toContain("https://mcp.example.com/override");
     expect(fake.config).toBeUndefined();
+
+    as(designAdmin);
+    const agentResponse = await getProviders(req("/api/design/providers"), noCtx);
+    expect(agentResponse.status).toBe(200);
+    const agentData = (await agentResponse.json()).data;
+    expect(agentData.canConfigure).toBe(false);
+    expect(agentData.providers.find((p: { id: string }) => p.id === "fake")).not.toHaveProperty("config");
 
     as(admin);
     const adminData = JSON.parse(await (await getProviders(req("/api/design/providers"), noCtx)).text()).data;

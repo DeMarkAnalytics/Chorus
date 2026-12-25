@@ -8,6 +8,7 @@ import {
   RealtimeProvider,
   useExecutionSubscription,
   usePresenceSubscription,
+  useRealtimeEntityEvent,
   useRealtimeEntityTypeEvent,
   useRealtimeEvent,
 } from "@/contexts/realtime-context";
@@ -168,6 +169,27 @@ describe("RealtimeProvider shared dashboard transport", () => {
     act(() => source.onopen?.());
     expect(callbacks.general).toHaveBeenCalledTimes(initialGeneralCalls + 1);
     expect(callbacks.entity).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the subscriber of one item to read again after a reopen, and only then or for its own events", () => {
+    const onItem = vi.fn();
+    function Item() {
+      useRealtimeEntityEvent("task", "task-a", onItem);
+      return null;
+    }
+    render(<DashboardEventProvider><RealtimeProvider projectUuid="project-a"><Item /></RealtimeProvider></DashboardEventProvider>);
+    const change = (entityType: string, entityUuid: string) => act(() => {
+      emit({ companyUuid: "company", projectUuid: "project-a", entityType, entityUuid, action: "updated" });
+      vi.advanceTimersByTime(1_000);
+    });
+    act(() => MockEventSource.instances[0].onopen?.());
+    change("task", "task-b");
+    change("idea", "task-a");
+    expect(onItem).not.toHaveBeenCalled();
+    change("task", "task-a");
+    expect(onItem).toHaveBeenCalledTimes(1);
+    act(() => MockEventSource.instances[0].onopen?.());
+    expect(onItem).toHaveBeenCalledTimes(2);
   });
 
   it("retains a project-scoped standalone fallback and closes it on unmount", () => {

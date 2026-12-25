@@ -1,5 +1,6 @@
 import type { ExternalInboundEvent, Prisma } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { writeExternalAudit } from "./audit";
 import { ExternalThreadUnavailable, ReplayRateLimited, type Conversation, type ExternalMessage, type ReadPage, type ReadRequest, type SendRequest, type SentMessage, type Subscription } from "./provider";
@@ -112,7 +113,7 @@ export class InboundQueue {
     do {
       if (!current()) return;
       const page = await read({ ...conversation, after, cursor: progress.cursor }).catch(error => {
-        // There is no remaining history when Slack definitively reports the root missing.
+        // There is no remaining history when the platform definitively reports the root missing.
         if (error instanceof ExternalThreadUnavailable && error.channel === key.channel && error.thread === key.thread) {
           return { messages: [], cursor: undefined };
         }
@@ -152,9 +153,9 @@ export class InboundQueue {
       }
       if (replayAfterTs && current()) {
         // An earlier repair arriving during this scan must survive for the next one.
-        await tx.externalConversation.updateMany({
-          where: { ...key, replayAfterTs }, data: { replayAfterTs: null },
-        });
+        await didUpdate(tx.externalConversation.update({
+          where: { provider_channel_thread: key, replayAfterTs }, data: { replayAfterTs: null }, select: { thread: true },
+        }));
       }
     });
   }
@@ -183,7 +184,7 @@ export class InboundQueue {
               AND (candidate."retryAt" IS NULL OR candidate."retryAt" <= ${new Date(Date.now())})
               AND (
                 candidate."message"->>'user' = ${options.blockedDmSender ?? null}::text
-                AND (candidate."message"->>'directMessage' = 'true' OR candidate."channel" LIKE 'D%')
+                AND candidate."message"->>'directMessage' = 'true'
               ) IS NOT TRUE
               AND NOT EXISTS (
                 SELECT 1
@@ -202,7 +203,7 @@ export class InboundQueue {
                 FROM jsonb_to_recordset(${JSON.stringify(excluded)}::jsonb) AS blocked(channel text, thread text)
                 WHERE blocked.channel = candidate."channel" AND blocked.thread = candidate."thread"
               )
-              -- A threaded send may already be visible in Slack while its receipt is
+              -- A threaded send may already be visible on the platform while its receipt is
               -- being recovered. Wait for the post and subscription to commit together.
               AND NOT EXISTS (
                 SELECT 1 FROM "ExternalAdminRelay" AS relay
@@ -215,7 +216,7 @@ export class InboundQueue {
               AND NOT EXISTS (
                 SELECT 1 FROM "ExternalInboundEvent" AS parent
                 WHERE candidate."thread" <> ''
-                  AND (candidate."message"->>'directMessage' = 'true' OR candidate."channel" LIKE 'D%')
+                  AND candidate."message"->>'directMessage' = 'true'
                   AND parent."provider" = candidate."provider" AND parent."channel" = candidate."channel"
                   AND parent."ts" = candidate."thread" AND parent."thread" = ''
                   AND parent."status" IN ('pending', 'failed')
@@ -271,16 +272,21 @@ export class InboundQueue {
         const { provider, channel, ts } = event;
         excluded.push(conversationKey(event));
         const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
-        await prisma.externalInboundEvent.updateMany({
-          where: { provider, channel, ts, status: { not: "delivered" } },
+        // Another worker may have delivered the event since this one lost it.
+        await didUpdate(prisma.externalInboundEvent.update({
+          where: { provider_channel_ts: { provider, channel, ts }, status: { not: "delivered" } },
           data: { status: "failed", attempts: { increment: 1 }, retryAt: new Date(retryAt) },
-        });
+          select: { ts: true },
+        }));
         log.warn({ provider, channel, ts }, "External inbound delivery failed and will retry");
       }
     }
   }
 
-  async flushFeedback(send: (request: SendRequest) => Promise<SentMessage>, current: () => boolean): Promise<void> {
+  /** Pass `rejected` when nothing can tell whether a failed send arrived. Only a send that it calls rejected is then repeated. */
+  async flushFeedback(
+    send: (request: SendRequest) => Promise<SentMessage>, current: () => boolean, rejected?: (error: unknown) => boolean,
+  ): Promise<void> {
     const pending = await prisma.externalInboundEvent.findMany({
       where: { provider: this.provider, feedbackRetryAt: { lte: new Date() }, feedbackText: { not: null } },
       orderBy: { feedbackRetryAt: "asc" },
@@ -289,12 +295,18 @@ export class InboundQueue {
     for (const row of pending) {
       if (!current()) return;
       const where = { provider_channel_ts: { provider: row.provider, channel: row.channel, ts: row.ts } };
-      const audit = { channel: row.channel, ts: null, permalink: null, entity: null };
+      const audit = { provider: row.provider, channel: row.channel, ts: null, permalink: null, entity: null };
       let sent: SentMessage;
+      // Taken off the queue first, so a crash during the send cannot repeat it either.
+      if (rejected) await prisma.externalInboundEvent.update({ where, data: { feedbackRetryAt: null } });
       try {
         sent = await send({ destination: { channel: row.channel, thread: row.feedbackThread ?? undefined }, text: row.feedbackText! });
       } catch (error) {
         writeExternalAudit("relay_feedback", null, audit, false);
+        if (rejected && !rejected(error)) {
+          log.warn({ provider: this.provider, channel: row.channel, ts: row.ts }, "External relay feedback may not have arrived and is not sent again");
+          continue;
+        }
         const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
         await prisma.externalInboundEvent.update({ where, data: { feedbackRetryAt: new Date(retryAt) } });
         log.warn({ provider: this.provider, channel: row.channel, ts: row.ts }, "External relay feedback failed and will retry");

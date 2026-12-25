@@ -3,6 +3,7 @@
 // renewal authority — every matcher-covered request refreshes an expiring cookie)
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { getCookieOptions, resolveRefreshCookieMaxAge } from "@/lib/cookie-utils";
 import { tokenFingerprint } from "@/lib/token-fingerprint";
 import { resolveIdeaRedirect } from "@/lib/idea-url-redirect";
@@ -123,13 +124,16 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url, 308);
   }
 
+  // Legacy ?task={id} link. Anything but a task ID is ignored and opens the board.
   const tasksMatch = pathname.match(/^\/projects\/([^/]+)\/tasks$/);
-  if (tasksMatch && searchParams.has("task")) {
-    const taskUuid = searchParams.get("task")!;
-    const url = request.nextUrl.clone();
-    url.pathname = `/projects/${tasksMatch[1]}/tasks/${taskUuid}`;
-    url.searchParams.delete("task");
-    return NextResponse.redirect(url, 307);
+  if (tasksMatch) {
+    const taskUuid = z.guid().safeParse(searchParams.get("task"));
+    if (taskUuid.success) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/projects/${tasksMatch[1]}/tasks/${taskUuid.data}`;
+      url.searchParams.delete("task");
+      return NextResponse.redirect(url, 307);
+    }
   }
 
   // --- OIDC token refresh ---

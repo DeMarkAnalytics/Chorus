@@ -3,12 +3,12 @@
 // Drives the real chain a Proposal submission takes after the status flip:
 //   createActivity({ action: "submitted", targetType: "proposal" })   (activity.service, as submitProposal calls it)
 //     → eventBus "activity"                                         (real event bus)
-//     → notification-listener handleActivity                         (real listener, subscribed on import)
+//     → notification-listener handleActivity                         (real listener, started below)
 //     → resolveProposalHandlerUserUuids                              (real pending-actions handler resolution)
 //     → notificationService.createBatch                              (captured)
 // Only Prisma (in-memory rows), the notification service sink, the Team
 // lookup, and the project-access filter (identity) are stubbed.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 const db = vi.hoisted(() => ({ rows: {} as Record<string, Row[]> }));
@@ -48,7 +48,7 @@ vi.mock("@/services/project-access.service", async (importOriginal) => ({
   filterRecipientsByProjectAccess: vi.fn(async (_c: string, _p: string, r: unknown[]) => r),
 }));
 
-import "@/services/notification-listener";
+import { startNotificationListener } from "@/services/notification-listener";
 import { createActivity } from "@/services/activity.service";
 import { triggerForAction } from "@/services/notification-turn";
 
@@ -88,6 +88,8 @@ async function submit(actorType = "agent", actorUuid = AGENT, proposalUuid = "pr
 
 const recipients = () => mockNotifications.createBatch.mock.calls.flatMap(([rows]) =>
   (rows as Array<{ recipientType: string; recipientUuid: string; action: string }>));
+
+beforeAll(() => startNotificationListener());
 
 beforeEach(() => {
   vi.clearAllMocks();

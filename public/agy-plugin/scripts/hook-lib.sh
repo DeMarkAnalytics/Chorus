@@ -30,7 +30,7 @@ if command -v jq >/dev/null 2>&1; then HAVE_JQ=1; fi
 HOOK_EMITTED=0
 hook_exit_guard() {
   if [ "$HOOK_EMITTED" -eq 0 ]; then
-    printf '%s\n' "${HOOK_FALLBACK:-{\}}"
+    if [ -n "${HOOK_FALLBACK:-}" ]; then printf '%s\n' "$HOOK_FALLBACK"; else echo '{}'; fi
   fi
   exit 0
 }

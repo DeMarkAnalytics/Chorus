@@ -12,6 +12,7 @@ import * as proposalService from "@/services/proposal.service";
 import { TASK_DRAFT_KINDS } from "@/types/task-draft";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
+import { claimedTaskAnswer } from "@/mcp/tools/claimed-task-answer";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import {
   REFERENCE_TYPES,
@@ -36,7 +37,10 @@ import { registerPermissionedTool } from "./register-helpers";
 import { hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { enforceToolClassification } from "./collection-contract";
-import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import { pinActivityValue, resolveAssignmentTarget } from "@/services/assignment-target.service";
+import { handoffTask, MAX_HANDOFF_REASON_LENGTH } from "@/services/task-handoff.service";
+import { ApiError } from "@/lib/api-handler";
+import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 
 // chorus_move_idea error text. A move blocked by assignees names every blocked
 // assignee (and what each holds) from the structured details, not just the
@@ -577,7 +581,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         proposalUuid: z.string().describe("Proposal UUID"),
         title: z.string().describe("Task title"),
         description: z.string().optional().describe("Task description"),
-        storyPoints: z.number().optional().describe("Effort estimate (agent hours)"),
+        storyPoints: z.number().optional().describe(`Effort estimate (${TASK_STORY_POINTS_HINT})`),
         priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
         isDeploy: z.boolean().optional().describe("Mark the materialized task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
@@ -663,7 +667,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         draftUuid: z.string().describe("Task draft UUID"),
         title: z.string().optional().describe("Task title"),
         description: z.string().optional().describe("Task description"),
-        storyPoints: z.number().optional().describe("Effort estimate (agent hours)"),
+        storyPoints: z.number().optional().describe(`Effort estimate (${TASK_STORY_POINTS_HINT})`),
         priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
         isDeploy: z.boolean().optional().describe("Mark or unmark the materialized task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
@@ -782,7 +786,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         instanceUuid: z
           .string()
           .nullish()
-          .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. The instance must belong to the target agent's company, else the call is rejected."),
+          .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea, else from the task's own idea. A fixed folder your owner saved for the agent in this project takes precedence over both, unless the task's idea or root idea is already pinned to that agent. When used, the instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected."),
       }),
     },
     async ({ taskUuid, agentUuid, instanceUuid }) => {
@@ -795,7 +799,11 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       // Validate task status
       if (task.status !== "open" && task.status !== "assigned") {
         return {
-          content: [{ type: "text", text: `Can only assign tasks with open or assigned status, current status: ${task.status}` }],
+          content: [{
+            type: "text",
+            text: `Can only assign tasks with open or assigned status, current status: ${task.status}`
+              + (task.status === "in_progress" ? ". Use chorus_pm_handoff_task to move an in-progress task to another agent." : ""),
+          }],
           isError: true,
         };
       }
@@ -820,6 +828,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       try {
+        const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, task.uuid);
         await taskService.claimTaskWithAssignmentActivity({
           taskUuid: task.uuid,
           companyUuid: auth.companyUuid,
@@ -827,59 +836,23 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           assigneeUuid: agentUuid,
           assignedByType: "agent",
           assignedByUuid: auth.actorUuid,
-          ...(instanceUuid != null ? { instanceUuid } : {}),
+          ...pin,
         }, {
           actorType: "agent",
           actorUuid: auth.actorUuid,
           value: {
-            assigneeType: instanceUuid != null ? "agent_instance" : "agent",
-            assigneeUuid: instanceUuid != null ? instanceUuid : agentUuid,
+            assigneeType: pin.instanceUuid ? "agent_instance" : "agent",
+            assigneeUuid: pin.instanceUuid ?? agentUuid,
             agentUuid,
             assignedBy: auth.actorUuid,
-            ...(instanceUuid != null ? { instanceUuid } : {}),
+            ...pinActivityValue(agentUuid, pin),
           },
         });
 
         // Fetch full task details with dependencies
-        const fullTask = await taskService.getTask(auth.companyUuid, task.uuid);
+        const fullTask = await taskService.getTask(auth.companyUuid, task.uuid, auth);
 
-        // Build compact response with only essential fields
-        const compact: Record<string, unknown> = {
-          uuid: fullTask?.uuid,
-          title: fullTask?.title,
-          description: fullTask?.description,
-          status: fullTask?.status,
-          acceptanceCriteriaItems: fullTask?.acceptanceCriteriaItems?.length
-            ? fullTask.acceptanceCriteriaItems
-            : undefined,
-          dependsOn: fullTask?.dependsOn?.length ? fullTask.dependsOn : undefined,
-          dependedBy: fullTask?.dependedBy?.length ? fullTask.dependedBy : undefined,
-        };
-
-        // Build blocking hints
-        const hints: string[] = [];
-        if (fullTask?.dependsOn?.length) {
-          const unresolved = fullTask.dependsOn.filter(
-            (d) => d.status !== "done" && d.status !== "closed"
-          );
-          if (unresolved.length > 0) {
-            const names = unresolved.map((d) => `"${d.title}" (${d.status})`).join(", ");
-            hints.push(`⚠ BLOCKED: This task depends on unfinished tasks: ${names}. They must be verified to done by an admin or human before work can proceed.`);
-          }
-        }
-        if (fullTask?.dependedBy?.length) {
-          const waiting = fullTask.dependedBy.filter(
-            (d) => d.status !== "done" && d.status !== "closed"
-          );
-          if (waiting.length > 0) {
-            const names = waiting.map((d) => `"${d.title}"`).join(", ");
-            hints.push(`IMPORTANT: Downstream tasks are waiting on this one: ${names}. After completion, an admin or human must verify this task to done to unblock them.`);
-          }
-        }
-
-        if (hints.length > 0) {
-          compact._hints = hints;
-        }
+        const compact = claimedTaskAnswer(fullTask, { proceed: "work can proceed", finish: "After completion" });
 
         return {
           content: [{ type: "text", text: JSON.stringify(compact, null, 2) }],
@@ -898,6 +871,60 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
             content: [{ type: "text", text: "Agent instance not found" }],
             isError: true,
           };
+        }
+        throw e;
+      }
+    }
+  );
+
+  // chorus_pm_handoff_task - Move an in-progress task to another agent. The service checks the
+  // task, the target and its plan limits, so this tool and the task panel refuse the same things.
+  registerPermissionedTool(
+    server,
+    auth,
+    "proposal:write",
+    "chorus_pm_handoff_task",
+    {
+      description: "Hand an in-progress task over to another agent that has task:write. The task stays the same record, with its comments, acceptance criteria, references and dependencies, and becomes assigned. A hand-off comment with your reason and the previous owner's last comment mentions the new owner, which is its only wake. The previous owner is checked out and notified, and its open question rounds and approval requests on the task move to the new owner. Refused when the target agent has reached its plan-limit stop (AGENT_AT_PLAN_LIMIT), already owns the task (SAME_ASSIGNEE), or the task is not in progress (TASK_NOT_IN_PROGRESS). Use chorus_pm_assign_task for an open or assigned task.",
+      inputSchema: z.object({
+        taskUuid: z.string().describe("Task UUID (the task must be in_progress)"),
+        agentUuid: z.string().describe("Agent UUID of the new owner (must have task:write permission and access to the project)"),
+        instanceUuid: z
+          .string()
+          .nullish()
+          .describe("Optional AgentInstance UUID to pin the task to, with the same rules as in chorus_pm_assign_task: it must belong to the target agent, and that agent must be you or have the same owner as you. A fixed folder your owner saved for the agent in this project takes precedence."),
+        reason: z.string().describe(`Why the task changes hands (1 to ${MAX_HANDOFF_REASON_LENGTH} characters). It is shown to the new owner and in the task's activity.`),
+      }),
+    },
+    async ({ taskUuid, agentUuid, instanceUuid, reason }) => {
+      const task = await taskService.getTaskByUuid(auth.companyUuid, taskUuid);
+      if (!task) {
+        return { content: [{ type: "text", text: "NOT_FOUND: Task not found" }], isError: true };
+      }
+      try {
+        // An unknown agent has no folder to resolve; the service reports it.
+        const pin = (await getAgentByUuid(auth.companyUuid, agentUuid))
+          ? await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, task.uuid)
+          : {};
+        const updated = await handoffTask({
+          companyUuid: auth.companyUuid,
+          taskUuid: task.uuid,
+          agentUuid,
+          reason,
+          actor: { type: "agent", uuid: auth.actorUuid },
+          auth,
+          ...pin,
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status, assignee: updated.assignee }, null, 2) }],
+        };
+      } catch (e) {
+        if (e instanceof ApiError) {
+          return { content: [{ type: "text", text: `${e.code}: ${e.message}` }], isError: true };
+        }
+        // The check of who may pin to an instance throws a plain Error.
+        if (e instanceof Error && e.message === "Agent instance not found") {
+          return { content: [{ type: "text", text: "NOT_FOUND: Agent instance not found" }], isError: true };
         }
         throw e;
       }
@@ -924,10 +951,11 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         instanceUuid: z
           .string()
           .nullish()
-          .describe("Optional AgentInstance UUID — only valid when assigneeType=\"agent\". A configured project-fixed cwd target takes precedence and supplies the effective instance automatically; otherwise this pins the Idea to that durable (agent, host, cwd) instance. When used, the instance must belong to the target agent's company, else the call is rejected. Rejected if supplied with assigneeType=\"user\"."),
+          .describe("Optional AgentInstance UUID — only valid when assigneeType=\"agent\". A configured project-fixed cwd target takes precedence and supplies the effective instance automatically; otherwise this pins the Idea to that durable (agent, host, cwd) instance. When used, the instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected. Rejected if supplied with assigneeType=\"user\"."),
       }),
     },
-    async ({ ideaUuid, assigneeType, assigneeUuid, instanceUuid }) => {
+    async ({ ideaUuid, assigneeType, assigneeUuid, instanceUuid: requestedInstanceUuid }) => {
+      const instanceUuid = requestedInstanceUuid || null; // an empty ID means no pin
       // Validate the idea exists in this company (clear 404 vs a raw Prisma error).
       const idea = await ideaService.getIdeaByUuid(auth.companyUuid, ideaUuid);
       if (!idea) {
@@ -971,26 +999,6 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         }
       }
 
-      // Resolve the same immutable project target snapshot as the UI action. A
-      // project-fixed owner preference deliberately wins over a caller-supplied
-      // instance so MCP and UI cannot route the same project to different roots.
-      const resolvedTarget =
-        assigneeType === "agent" && auth.ownerUuid
-          ? await resolveProjectAgentCwdTarget({
-              companyUuid: auth.companyUuid,
-              actorUserUuid: auth.ownerUuid,
-              projectUuid: idea.projectUuid,
-              agentUuid: assigneeUuid,
-            })
-          : null;
-      const usesProjectFixedTarget =
-        resolvedTarget?.source === "project_fixed";
-      const effectiveInstanceUuid =
-        assigneeType === "agent"
-          ? usesProjectFixedTarget
-            ? resolvedTarget.agentInstanceUuid
-            : instanceUuid
-          : null;
       const currentAssigneeAgentUuid =
         assigneeType === "agent"
           ? await resolveAssigneeAgentUuid(
@@ -1009,6 +1017,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       // open→elaborating else status preserved) and applies the effective instance
       // pin via resolveAssigneeFields (validates company ownership → agent_instance).
       try {
+        const pin = assigneeType === "agent"
+          ? await resolveAssignmentTarget(auth, idea, assigneeUuid, instanceUuid)
+          : {};
         const updated = await ideaService.assignIdea({
           ideaUuid: idea.uuid,
           companyUuid: auth.companyUuid,
@@ -1016,13 +1027,11 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           assigneeUuid,
           assignedByType: "agent",
           assignedByUuid: auth.actorUuid,
-          ...(effectiveInstanceUuid != null
-            ? { instanceUuid: effectiveInstanceUuid }
-            : {}),
-          cwdSource: usesProjectFixedTarget ? resolvedTarget.source : null,
-          cwdHost: usesProjectFixedTarget ? resolvedTarget.host : null,
-          runtimeCwd: usesProjectFixedTarget ? resolvedTarget.cwd : null,
+          ...pin,
+          viewer: auth,
         });
+        // The assignee is a plain agent when the caller may not see the pin.
+        const shownPin = updated.assignee?.type === "agent_instance" ? pin : {};
 
         // The actor-bearing `assigned` Activity triggers the idea_claimed wake
         // (agent) / assignment notification (user). Keep that side effect for a
@@ -1041,16 +1050,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
             value: {
               assigneeType,
               assigneeUuid,
-              ...(effectiveInstanceUuid != null
-                ? { instanceUuid: effectiveInstanceUuid }
-                : {}),
-              ...(usesProjectFixedTarget
-                ? {
-                    resolvedCwdSource: resolvedTarget.source,
-                    resolvedCwdHost: resolvedTarget.host,
-                    resolvedRuntimeCwd: resolvedTarget.cwd,
-                  }
-                : {}),
+              ...pinActivityValue(assigneeUuid, pin),
             },
           });
         }
@@ -1066,16 +1066,10 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
               assigneeType === "agent" && shouldEmitAssignedActivity,
             target: assigneeType === "agent"
               ? {
-                  instanceUuid: effectiveInstanceUuid ?? null,
-                  resolvedCwdSource: usesProjectFixedTarget
-                    ? resolvedTarget.source
-                    : null,
-                  resolvedCwdHost: usesProjectFixedTarget
-                    ? resolvedTarget.host
-                    : null,
-                  resolvedRuntimeCwd: usesProjectFixedTarget
-                    ? resolvedTarget.cwd
-                    : null,
+                  instanceUuid: shownPin.instanceUuid ?? null,
+                  resolvedCwdSource: shownPin.cwdSource ?? null,
+                  resolvedCwdHost: shownPin.cwdHost ?? null,
+                  resolvedRuntimeCwd: shownPin.runtimeCwd ?? null,
                 }
               : null,
           }, null, 2) }],
@@ -1236,7 +1230,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           ideaUuid,
           targetProjectUuid,
           auth.actorUuid,
-          auth.type
+          auth.type,
+          auth
         );
 
         // Surface both the updated idea identity and the cascade counts so
@@ -1469,7 +1464,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
               ...(isContainer !== undefined ? { isContainer } : {}),
               ...(includesUi !== undefined ? { includesUi } : {}),
             },
-            { actorType: "agent", actorUuid: auth.actorUuid },
+            { actorType: "agent", actorUuid: auth.actorUuid, auth },
           );
           title_ = updated.title;
         }

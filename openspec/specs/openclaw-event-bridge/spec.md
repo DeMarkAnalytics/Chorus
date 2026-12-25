@@ -176,6 +176,15 @@ The OpenClaw plugin's event router SHALL handle the three human-initiated stage-
 - **THEN** it MUST NOT log the action as an unhandled notification action
 - **AND** it MUST produce exactly one wake for that notification
 
+### Requirement: The plugin's prompts SHALL follow the daemon's rules for text and approval answers
+
+The plugin's wake prompts SHALL follow the requirements "Text from people and agents adds no lines to a wake prompt" and "An approval answer is marked from the server's field" in the `daemon-wake-coalescing` spec. A test in the repository's main suite SHALL check the first one for every notification action the plugin handles.
+
+#### Scenario: A real approval answer reaches the plugin
+
+- **WHEN** a `mentioned` notification carries `approvalRequestUuid`
+- **THEN** the wake prompt opens with `[Chorus] Approval answer to request <uuid>` and quotes the message
+
 ### Requirement: The plugin's handled wake actions SHALL stay in lockstep with the daemon's wake actions
 
 A repository-level test SHALL enforce that the set of notification actions the OpenClaw plugin's event router handles is a superset of the daemon's wake-action set (`WAKE_ACTIONS` exported from `cli/prompts.mjs`), excluding only the actions that are delivered off the notification `switch` by design — the reverse-control-channel resume (`resource_resumed`) and the turn-delivered instruction and dedicated operations (`human_instruction`, `idea_creation_requested`, `research_requested`). The test SHALL live where the repository's main test runner collects it (a location the root Vitest `include` covers and its `packages` exclude does not), so it runs in the main CI and can read both the daemon and plugin sources. When a wake action exists in the daemon set (outside the excluded set) but is not handled by the plugin router, the test SHALL fail and SHALL name the missing action(s).

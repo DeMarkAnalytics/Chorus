@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 
 // ===== Mock Setup =====
 // CRITICAL: All mock state must live inside the hoisted scope
@@ -69,7 +69,7 @@ vi.mock("@/services/project-access.service", async (importOriginal) => {
 });
 
 // Import the module and the handler
-import { handleActivity } from "@/services/notification-listener";
+import { handleActivity, startNotificationListener } from "@/services/notification-listener";
 
 // ===== Test Helpers =====
 
@@ -140,16 +140,6 @@ describe("notification-listener", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  describe("module initialization", () => {
-    it.skip("should subscribe to activity events on import", () => {
-      // Note: Testing side effects (eventBus.on registration) is challenging with vitest mocking.
-      // The module DOES register the handler (verified by console.log in output),
-      // but the mock isn't intercepting it due to module loading order.
-      // Instead, we test the exported handleActivity function directly.
-      expect(mockEventBus.on).toHaveBeenCalledWith("activity", expect.any(Function));
-    });
   });
 
   describe("resolveNotificationType (via handleActivity)", () => {
@@ -377,6 +367,55 @@ describe("notification-listener", () => {
       await handleActivity(event);
       const call = mockNotificationService.createBatch.mock.calls[0][0];
       expect(call[0].action).toBe("task_reopened");
+    });
+
+    it.each([
+      ["handed_off", "task_handed_off", 'Bot Agent handed task "My Task" over to Riker. It is no longer yours. Reason: Plan limit'],
+      ["released", "task_released", 'Bot Agent released task "My Task". It is open again and no longer yours. Reason: Plan limit'],
+    ])("tells the previous owner that its in-progress task was %s", async (action, type, message) => {
+      const event = makeEvent({
+        action,
+        value: { previousAssigneeType: "user", previousAssigneeUuid: "user-1", assigneeName: "Riker", reason: " Plan limit " },
+      });
+      await handleActivity(event);
+      const call = mockNotificationService.createBatch.mock.calls[0][0];
+      expect(call).toHaveLength(1);
+      expect(call[0]).toMatchObject({ action: type, recipientType: "user", recipientUuid: "user-1", message });
+      // The task names its new owner by now, so the listener must not read the recipient from it.
+      expect(call[0].recipientUuid).not.toBe("assignee-uuid");
+    });
+
+    it("words the two notices without a reason or a new owner's name", async () => {
+      const value = { previousAssigneeType: "agent", previousAssigneeUuid: "agent-1", reason: "  " };
+      await handleActivity(makeEvent({ action: "handed_off", value }));
+      await handleActivity(makeEvent({ action: "released", value: { ...value, reason: 7 } }));
+      const messages = mockNotificationService.createBatch.mock.calls.map((call) => call[0][0].message);
+      expect(messages).toEqual([
+        'Bot Agent handed task "My Task" over. It is no longer yours.',
+        'Bot Agent released task "My Task". It is open again and no longer yours.',
+      ]);
+    });
+
+    it.each([
+      ["no value", undefined],
+      ["a value that is not an object", "open"],
+      ["no previous owner", { from: "assigned", to: "open" }],
+      ["a previous owner without a UUID", { previousAssigneeType: "agent" }],
+      ["a previous owner without a type", { previousAssigneeUuid: "agent-1" }],
+    ])("notifies nobody of a release or hand-off with %s", async (_name, value) => {
+      await handleActivity(makeEvent({ action: "released", value }));
+      await handleActivity(makeEvent({ action: "handed_off", value }));
+      expect(mockNotificationService.createBatch).not.toHaveBeenCalled();
+      // Nothing is read for a notification that goes to nobody: a release of an assigned task stays as cheap as before.
+      expect(mockPrisma.task.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.project.findFirst).not.toHaveBeenCalled();
+    });
+
+    it("does not tell the previous owner about its own hand-off or release", async () => {
+      const value = { previousAssigneeType: "agent", previousAssigneeUuid: "actor-uuid" };
+      await handleActivity(makeEvent({ action: "handed_off", actorUuid: "actor-uuid", value }));
+      await handleActivity(makeEvent({ action: "released", actorUuid: "actor-uuid", value }));
+      expect(mockNotificationService.createBatch).not.toHaveBeenCalled();
     });
 
     it("should map proposal:approved", async () => {
@@ -719,6 +758,8 @@ describe("notification-listener", () => {
   });
 
   describe("_remote flag (Redis relay deduplication)", () => {
+    beforeAll(() => startNotificationListener());
+
     it("should call handleActivity for local events (no _remote flag)", async () => {
       const event = makeEvent({ action: "assigned", targetType: "task" });
       mockState.activityHandler!(event);
@@ -1113,6 +1154,18 @@ describe("notification-listener", () => {
       expect(call[0].action).toBe("start_development");
       expect(call[0].message).toContain("started development");
       expect(call[0].message).toContain("claim and execute the remaining tasks");
+    });
+
+    it("passes on each stored folder with the agent it was chosen for", async () => {
+      mockPrisma.idea.findUnique.mockResolvedValue({
+        createdByUuid: "user-creator", assigneeType: "agent", assigneeUuid: "dev-agent",
+      });
+      const value = {
+        temporaryAgentUuid: "agent-a", temporaryHost: "host", temporaryRuntimeCwd: "/one-off",
+        resolvedCwdAgentUuid: "agent-b", resolvedCwdSource: "project_fixed", resolvedCwdHost: "host", resolvedRuntimeCwd: "/fixed",
+      };
+      await handleActivity(makeEvent({ targetType: "idea", action: "start_development", actorType: "user", actorUuid: "user-clicker", value }));
+      expect(mockNotificationService.createBatch.mock.calls[0][0][0]).toMatchObject(value);
     });
 
     it("should NOT surface in any human's notification bell (no user recipient is produced)", async () => {

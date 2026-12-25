@@ -143,6 +143,7 @@ describe("AgentInstance addressing — pin → inherit → degrade → re-pin li
       assigneeType: "agent",
       assigneeUuid: s.agentX,
       instanceUuid: s.instanceA,
+      viewer: agentAuth(s.agentX),
     });
 
     // The idea row is now an agent_instance assignment pointing at instance A.
@@ -296,6 +297,7 @@ describe("AgentInstance addressing — pin → inherit → degrade → re-pin li
       assigneeType: "agent",
       assigneeUuid: s.agentX,
       instanceUuid: s.instanceB,
+      viewer: agentAuth(s.agentX),
     });
     expect(reassigned.assignee?.type).toBe("agent_instance");
     const ideaRow = agentInstanceStore.ideas.find((i) => i.uuid === s.ideaUuid)!;

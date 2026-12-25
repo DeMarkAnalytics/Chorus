@@ -40,7 +40,7 @@ export CHORUS_API_KEY="cho_your_api_key"
 Install the Chorus CLI, then let `chorus agents add` install the plugin for Claude Code — it runs Claude Code's own `claude plugin` commands for you (registers the marketplace, installs `chorus@chorus-plugins`) and seeds your credentials:
 
 ```bash
-npm install -g @chorus-aidlc/chorus
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 chorus agents add --agents claude
 ```
 
@@ -52,7 +52,7 @@ chorus agents add --agents claude
 
 ```bash
 claude
-/plugin marketplace add Chorus-AIDLC/chorus
+/plugin marketplace add DeMarkAnalytics/chorus
 /plugin install chorus@chorus-plugins
 ```
 

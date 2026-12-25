@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Test public/install-codex.sh — now a DEPRECATION STUB that redirects to
 # `chorus agents add`. Verifies bash 3.2 compatibility + the stub shape:
-#   - names the replacement `npm install -g @chorus-aidlc/chorus` + `chorus agents add`
+#   - names the replacement `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/` + `chorus agents add`
 #   - prints a deprecation notice
 #   - run non-interactively (no TTY, e.g. curl | bash in CI) it exits non-zero
 #   - installs nothing (writes no config.toml)
@@ -96,15 +96,15 @@ else
   sed 's/^/         /' "$run_out"
 fi
 
-grep -q 'npm install -g @chorus-aidlc/chorus' "$run_out" \
-  && pass "names 'npm install -g @chorus-aidlc/chorus'" \
+grep -q 'npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/' "$run_out" \
+  && pass "names 'npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/'" \
   || { fail "did not print the npm install guidance"; sed 's/^/         /' "$run_out"; }
 
-if grep -q '@chorus-aidlc/chorus@[0-9]' "$run_out"; then
-  fail "install command is version-pinned (expected unpinned @chorus-aidlc/chorus)"
+if grep -q '@chorus-aidlc/chorus' "$run_out"; then
+  fail "names upstream's npm package (expected the fork's release tarball)"
   sed 's/^/         /' "$run_out"
 else
-  pass "install command is unpinned (no @<version> suffix)"
+  pass "does not name upstream's npm package"
 fi
 
 grep -q 'chorus agents add' "$run_out" \

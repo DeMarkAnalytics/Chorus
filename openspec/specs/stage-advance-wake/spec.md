@@ -5,7 +5,7 @@ TBD - created by archiving change add-stage-advance-start-development. Update Pu
 ## Requirements
 ### Requirement: The system SHALL provide a generic human stage-advance execution path
 
-The system SHALL provide one shared server-side stage-advance helper that executes any human one-click stage-advance event from a static per-stage definition. The definition SHALL declare: the activity action string, a per-stage precondition check, an optional per-stage state transition, and an offline policy (`queue` or `require_online`). The shared helper SHALL (in order): reject callers whose auth type is not `user` or `super_admin`, resolve the target Idea scoped by the caller's `companyUuid`, run the per-stage precondition, enforce the offline policy, run the optional transition, and emit an activity with `targetType = "idea"` and the definition's action string. Adding a new stage-advance event SHALL NOT require duplicating the actor gate, company scoping, or activity emission.
+The system SHALL provide one shared server-side stage-advance helper that executes any human one-click stage-advance event from a static per-stage definition. The definition SHALL declare: the activity action string, a per-stage precondition check, an optional per-stage state transition, and an offline policy (`queue` or `require_online`). The shared helper SHALL (in order): reject callers whose auth type is not `user` or `super_admin`, resolve the target Idea scoped by the caller's `companyUuid`, run the per-stage precondition, enforce the offline policy, run the optional transition, and emit an activity with `targetType = "idea"` and the definition's action string. A resolved cwd target in the activity SHALL name the agent it was resolved for (see `project-cwd-anchoring`). Adding a new stage-advance event SHALL NOT require duplicating the actor gate, company scoping, or activity emission.
 
 #### Scenario: An agent caller is rejected from any stage-advance action
 
@@ -298,15 +298,15 @@ The daemon wake prompt for a `proposal_approved` notification SHALL surface the 
 #### Scenario: Approve wake surfaces the note
 
 - **WHEN** a reviewer approves a proposal with a review note and the assigned daemon agent is woken for `proposal_approved`
-- **THEN** the wake prompt includes the reviewer's note text inline, so the daemon can act on the reviewer's opinion without separately fetching the proposal.
+- **THEN** the wake prompt includes the reviewer's whole note, quoted line by line, so the daemon can act on the reviewer's opinion without separately fetching the proposal.
 
 #### Scenario: Approve wake without a note is unchanged
 
 - **WHEN** a reviewer approves a proposal without a review note
 - **THEN** the wake prompt renders without a note (no empty/placeholder note text) and still directs the daemon to find the now-unblocked tasks.
 
-#### Scenario: Reject wake note delivery is unchanged
+#### Scenario: Reject wake surfaces the reason
 
 - **WHEN** a reviewer rejects a proposal with a reason
-- **THEN** the `proposal_rejected` wake prompt continues to embed that reason inline exactly as before this change.
+- **THEN** the `proposal_rejected` wake prompt includes that reason, quoted line by line.
 

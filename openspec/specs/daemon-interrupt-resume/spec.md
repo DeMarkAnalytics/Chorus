@@ -61,15 +61,22 @@ complete; the resulting task state transition SHALL be reported asynchronously b
 - **WHEN** the caller POSTs a `command` outside the accepted set
 - **THEN** the server MUST reject the request with a client error and publish nothing
 
-### Requirement: Only the daemon agent's owner or a task:admin caller SHALL be authorized to interrupt
+### Requirement: Only the daemon agent's owner, or an agent with the same owner and task:admin, SHALL be authorized to interrupt
 
-The control endpoint SHALL authorize the caller against the agent that owns the target
-connection: it SHALL resolve `targetConnectionUuid` to its `DaemonConnection` within the
-caller's company, resolve that connection's agent and the agent's owner, and SHALL allow the
-command only when the caller is that owner OR the caller holds `task:admin`. A connection that
-does not exist within the caller's company SHALL yield a not-found response that does not
-reveal another company's or another owner's connection. A caller who is neither the owner nor
-a `task:admin` SHALL be forbidden. Authorization SHALL NOT cross company boundaries.
+The control, resume and report-interrupt endpoints SHALL share one authorization function. It
+SHALL resolve the target connection to its `DaemonConnection` within the caller's company, then
+to that connection's agent and the agent's owner, and SHALL allow an interrupt or a resume only
+for:
+
+- the human owner of the connection's agent;
+- an agent that holds `task:admin` and has the same owner as the connection's agent;
+- a super admin.
+
+Two missing owners SHALL NOT count as the same owner. Reporting an interrupt SHALL be allowed for
+the same callers and for the connection's own agent, which needs no `task:admin`. A connection
+that does not exist within the caller's company SHALL yield a not-found response that does not
+reveal another company's connection. Any other caller SHALL be forbidden, with nothing published
+or written. Authorization SHALL NOT cross company boundaries.
 
 #### Scenario: The owner may interrupt their agent's subprocess
 
@@ -77,17 +84,32 @@ a `task:admin` SHALL be forbidden. Authorization SHALL NOT cross company boundar
 - **WHEN** U issues an interrupt targeting C
 - **THEN** the command MUST be authorized and published
 
-#### Scenario: A task:admin may interrupt
+#### Scenario: A task:admin agent with the same owner may interrupt
 
-- **GIVEN** a caller holding `task:admin` in the same company as connection C
-- **WHEN** the caller issues an interrupt targeting C
+- **GIVEN** an agent that holds `task:admin` and has the same owner as the agent behind connection C
+- **WHEN** it issues an interrupt or a resume targeting C
 - **THEN** the command MUST be authorized
 
-#### Scenario: A non-owner without task:admin is forbidden
+#### Scenario: An agent with another owner, or without one, is forbidden
 
-- **GIVEN** a caller who neither owns the agent behind connection C nor holds `task:admin`
-- **WHEN** the caller issues an interrupt targeting C
+- **GIVEN** an agent that holds `task:admin`
+- **AND** its owner differs from the owner of the agent behind connection C, or either agent has no owner
+- **WHEN** it issues an interrupt or a resume targeting C, or reports an interrupt for C
+- **THEN** the response MUST be 403
+- **AND** no control event MUST be published and no execution row MUST change
+
+#### Scenario: A user who is not the owner is forbidden
+
+- **GIVEN** a user who does not own the agent behind connection C
+- **WHEN** the user issues an interrupt targeting C
 - **THEN** the response MUST be 403 and no control event MUST be published
+
+#### Scenario: A daemon reports an interrupt for its own connection only
+
+- **GIVEN** an agent without `task:admin`
+- **WHEN** it reports an interrupt for its own connection
+- **THEN** the report MUST be recorded
+- **AND** the same report for another agent's connection MUST be refused with 403
 
 #### Scenario: Targeting another company's connection does not disclose it
 
@@ -271,8 +293,8 @@ daemon surface as interrupt — NOT a Task-level endpoint) that resumes an inter
 execution. It SHALL require the execution row to be `interrupted` with `interruptedReason`
 equal to `"user"` OR `"crash"`, and SHALL reject any row that is not (a `running`, `queued`,
 or `ended` row is not resumable). It SHALL authorize the caller with the same rule as
-interrupt (the connection agent's owner or a `task:admin` caller; a connection absent within
-the caller's company → 404 non-disclosure). On success it SHALL transition the row
+interrupt (the connection agent's owner, a `task:admin` agent with the same owner, or a super
+admin; a connection absent within the caller's company → 404 non-disclosure). On success it SHALL transition the row
 `interrupted → running` (clearing `interruptedReason`) and SHALL dispatch a `resume` control
 command on the reverse control channel to the holding connection, carrying the row's PRIOR
 `interruptedReason` as a `resumeReason` field so the daemon can distinguish a crash resume

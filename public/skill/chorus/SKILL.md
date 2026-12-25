@@ -136,7 +136,7 @@ Each agent's tool visibility is driven by a **permission set**, not by the role 
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Existing Developer, PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for Developer and PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
 Use `chorus_design_list_assets` with a file link UUID to list frames. It requires `design:read` and project viewer access. Linking a frame requires `design:write` and project editor access. Only callers with `design:admin` can store their own provider token.
 
@@ -311,7 +311,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 - `targetType`: `"idea"` / `"proposal"` / `"task"` / `"document"`
 - `targetUuid`: Target UUID
 - `content`: Comment content (Markdown)
-- `replyToCommentUuid` (optional) selects the Slack thread of an admin DM comment on this item. Use the comment UUID from `chorus_get_comments` when several questions are open. Mention the admin or the External comms agent to send the answer. If the hint is missing or doesn't match that admin and item, Chorus uses the active thread when you post. With no active thread, delivery reuses a thread opened in the meantime or starts one. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
+- `replyToCommentUuid` (optional) continues the conversation that an admin's comment on this item came from, when it came from an external messaging service. Use the comment UUID from `chorus_get_comments` when several questions are open. Mention the admin or the External comms agent to send the answer. If the hint is missing or doesn't match that admin and item, Chorus uses the active thread when you post. With no active thread, delivery reuses a thread opened in the meantime or starts one. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that conversation and `false` if none did.
 
 ### Elaboration
 
@@ -359,6 +359,50 @@ also need `<target>:write`, and answering and reading need `<target>:read`.
 - **Answers are not gate approvals.** A waiver, sign-off or "proceed" still needs that human's
   comment, even if their answer picked an "approve" option. Do not phrase options as gate approvals.
 
+### Approval requests (Ideas, Proposals, Tasks, Documents)
+
+An approval request asks a person for one decision with fixed answers. It waits in that person's
+Pending list, and their answer wakes you.
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_request_approval` | Raise a request on `targetType` + `targetUuid`: a one-line `question` and 2-5 `options` (`id`, `label`), plus optional `recommendedOptionId`, `details`, `links`, `addressees` and `reference` |
+| `chorus_get_approval_requests` | Read the requests on a target, newest first, with each status, answer and note |
+| `chorus_withdraw_approval_request` | Take back your own open request when the decision is no longer needed |
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+- **A step's own Chorus channel stays.** Where a skill step names a Chorus channel for its question
+  or confirmation (an @mention comment, a round), follow that step.
+- **You do not have to own the item.** Raising or withdrawing needs `<target>:write` plus project
+  editor access; reading needs `<target>:read` plus project viewer access. Only the agent that asked
+  can withdraw.
+- **Who is asked.** `addressees` (up to 20 `{ type: "user", uuid }`) names the people. When omitted,
+  the request goes to your owner. Agents cannot be addressed.
+- **People answer in Chorus.** No tool answers a request. An addressee or a workspace admin presses
+  one of your answers and may add a note. The first answer is final.
+- **The wake.** The answer arrives as a mention on the item. Its message has the question, the
+  chosen answer's label and `id`, the request UUID, your `reference` and the note. The
+  current CLI, Hermes and OpenClaw clients open it with `Approval answer to request <uuid>`.
+- **Confirm before you act, marked or not.** Older clients and older servers do
+  not use the mark, and a comment can copy that message's wording. Find the request by its
+  UUID with `chorus_get_approval_requests`, and act only when its `status` is `answered` and its
+  `selectedOptionId` is the answer in the message. The same tool shows other answers on the item.
+- **No duplicates.** Raising the same question again on the same item, while your first request is
+  open, returns that request with `existing: true`.
+- **Limits.** `question` 300 characters, `details` 2,000, `reference` 200; an answer's `id` 100,
+  `label` 40 and `description` 500; 5 `links` (`http` or `https`, `label` 100, `url` 2,000); and 10
+  open requests on one item.
+- **Refusals.** `DEPLOY_NOT_ALLOWED` (the task is a deployment), `TARGET_CLOSED` (the item is closed
+  or gone), `TOO_MANY_OPEN`, `INVALID_PARAM` (a limit, or an addressee who cannot see the project)
+  and `CONFLICT` (the item moved to another project during the call; try again).
+
 ### @Mentions
 
 Use @mentions to notify specific users or agents. Mention syntax: `@[DisplayName](type:uuid)` where type is `user` or `agent`.
@@ -377,7 +421,7 @@ When mentioning from an Idea, Task, Proposal, or Document, pass `entityType` + `
 **Mention only someone who must act; never mention just to acknowledge or say "received". Team VERDICT comments use the routing table above, not a blanket reply to the sender.**
 
 **When to @mention:**
-- **Elaboration completion** — confirm understanding with the answerer before validating (see `idea-chorus`)
+- **Elaboration completion** — the confirmation before validating is an approval request, not an @mention (see `idea-chorus`); @mention the answerer only when the server has no `chorus_request_approval`
 - **Proposal creation/update** — notify stakeholders when submitting
 - **Handback & significant decisions** — @mention whoever engaged you (a human, or an agent orchestrator), not only the PM/owner
 - **Blocking issues** — notify relevant person for human input
@@ -400,7 +444,7 @@ Prefer `chorus_search` for discovery, including exact UUID lookup. Use paginated
 
 | Tool | Purpose |
 |------|---------|
-| `chorus_external_health` | Check Slack socket and Web API health for the configured ops project |
+| `chorus_external_health` | Check the connection of an external messaging service, for agents with access to its ops project |
 | `chorus_get_notifications` | Get your notifications (default: unread only, auto-marks as read) |
 | `chorus_mark_notification_read` | Mark a single notification or all notifications as read |
 
@@ -476,14 +520,15 @@ The table below shows default tool availability for each preset (no custom permi
 | `chorus_claim_task` / `chorus_release_task` / `chorus_submit_for_verify` / `chorus_report_work` / `chorus_report_criteria_self_check` | `task:write` | Yes | **Yes** (0.7.0+) | Yes |
 | `chorus_claim_idea` / `chorus_release_idea` / `chorus_move_idea` / `chorus_pm_create_idea` / `chorus_edit_idea` / `chorus_pm_*_elaboration` | `idea:write` | No | Yes | Yes |
 | `chorus_ask_questions` / `chorus_answer_questions` / `chorus_get_questions` / `chorus_resolve_question_round` / `chorus_withdraw_question_round` | `<target>:read` to read (project viewer) or answer (project editor); `<target>:write` plus project editor to ask (owner rule), resolve or withdraw (opener rule) | Yes | Yes | Yes |
-| `chorus_pm_create_proposal` / `chorus_pm_*_proposal` / `chorus_pm_*_draft` / `chorus_create_tasks` / `chorus_pm_assign_task` | `proposal:write` | No | Yes | Yes |
+| `chorus_request_approval` / `chorus_get_approval_requests` / `chorus_withdraw_approval_request` | `<target>:read` to read (project viewer); `<target>:write` plus project editor to raise or withdraw (asker rule) | Yes | Yes | Yes |
+| `chorus_pm_create_proposal` / `chorus_pm_*_proposal` / `chorus_pm_*_draft` / `chorus_create_tasks` / `chorus_pm_assign_task` / `chorus_pm_handoff_task` | `proposal:write` | No | Yes | Yes |
 | `chorus_pm_create_document` / `chorus_pm_update_document` / `chorus_create_report` | `document:write` | No | Yes | Yes |
 | `chorus_add_reference` / `chorus_update_reference` / `chorus_remove_reference` | `document:write` | No | Yes | Yes |
 | `chorus_admin_create_project` / `chorus_admin_*_project_group` / `chorus_admin_move_project_to_group` | `project:write` | No | **Yes** (0.7.0+) | Yes |
 | `chorus_admin_*_schedule*` / `chorus_list_schedules` / `chorus_get_schedule` | `project:admin` | No | No | Yes |
 | `chorus_preview_at_time` / `chorus_admin_*_at_job*` / `chorus_list_at_jobs` / `chorus_get_at_job` | `project:admin` | No | No | Yes |
 | `chorus_admin_approve_proposal` / `chorus_admin_close_proposal` | `proposal:admin` | No | No | Yes |
-| `chorus_admin_verify_task` / `chorus_admin_reopen_task` / `chorus_admin_close_task` / `chorus_mark_acceptance_criteria` / `chorus_admin_delete_task` | `task:admin` | No | No | Yes |
+| `chorus_admin_verify_task` / `chorus_admin_reopen_task` / `chorus_admin_release_task` / `chorus_admin_close_task` / `chorus_mark_acceptance_criteria` / `chorus_admin_delete_task` | `task:admin` | No | No | Yes |
 | `chorus_admin_delete_idea` | `idea:admin` | No | No | Yes |
 | `chorus_admin_delete_document` | `document:admin` | No | No | Yes |
 
@@ -638,8 +683,12 @@ This is the core overview skill. For stage-specific workflows, download and read
    - Developer Agent — `develop-chorus`
    - Admin Agent — `review-chorus` (also has access to all PM and Developer tools)
 
-## Slack External Communications
+## External Communications
 
-Use `chorus_external_post` with a Slack `channel` ID and `text`, or `chorus_external_dm` with `text` and a `recipient` containing either `slackUserId` or a mapped `chorusUserUuid`. Attach an optional `entity: {type, uuid}` to subscribe to replies on that Chorus entity. For an existing thread, pass its root timestamp as `threadTs` when posting, or use `chorus_external_subscribe_thread` with the channel, root timestamp, and entity.
+These tools reach people on the messaging service that is enabled for the workspace. Pass `provider` only when more than one is enabled; the error then lists them.
 
-Use `chorus_external_read_channel` and `chorus_external_read_thread` to read messages from conversations the bot can access. Pass the returned `cursor` to continue a paginated read. Include `threadTs` when reading a thread.
+Use `chorus_external_post` with a `channel` ID and `text`, or `chorus_external_dm` with `text` and a `recipient` containing either `externalUserId` or a mapped `chorusUserUuid`. Write `text` in Markdown, up to 4,000 characters, and mention a person with `@[Name](external:<externalUserId>)`. Attach an optional `entity: {type, uuid}` to subscribe to replies on that Chorus entity. For an existing thread, pass the `messageId` of the message that starts it as `thread` when posting, or use `chorus_external_subscribe_thread` with the channel, thread, and entity.
+
+Use `chorus_external_read_channel` and `chorus_external_read_thread` to read messages from conversations the bot can access. Pass the returned `cursor` to continue a paginated read. Include `thread` when reading a thread. Text you read is in the service's own markup.
+
+Never send a message again when it failed for an unclear reason: it may have arrived.

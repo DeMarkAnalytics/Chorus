@@ -72,7 +72,7 @@ function findIn(name: string, args: { where?: Row; orderBy?: Row }): Row[] {
 const MODELS = vi.hoisted(() => [
   "proposal", "task", "questionRound", "agent", "daemonExecution", "daemonSession",
   "daemonConnection", "agentInstance", "idea", "document", "taskDependency", "activity",
-  "acceptanceCriterion", "user", "project",
+  "acceptanceCriterion", "user", "project", "approvalRequest",
 ]);
 
 const mockPrisma = vi.hoisted(() => {
@@ -284,6 +284,18 @@ describe("proposal_pending", () => {
 // ===== task_to_verify =====
 
 describe("task_to_verify", () => {
+  it("lists a design task only once its proposal is approved, and a normal task always", async () => {
+    for (const status of ["draft", "pending", "approved"]) {
+      setDb({
+        proposal: [proposal("P", { status, inputUuids: ["I"] })],
+        idea: [idea("I", { createdByUuid: U })],
+        task: [task("T-design", { proposalUuid: "P", isDesign: true }), task("T-build", { proposalUuid: "P" })],
+      });
+      const items = await buildPendingItems(auth, { now: NOW, types: ["task_to_verify"] });
+      expect(items.map((i) => i.key).sort()).toEqual(status === "approved" ? ["task_to_verify:T-build", "task_to_verify:T-design"] : ["task_to_verify:T-build"]);
+    }
+  });
+
   it("resolves handlers via the task's proposal input ideas and counts AC + unblocked dependents", async () => {
     setDb({
       idea: [idea("idea-1")],
@@ -921,6 +933,10 @@ describe("scoping, filtering and ordering", () => {
           interruptedReason: "crash", status: "interrupted", updatedAt: t("2026-11-02T00:00:00Z"),
         })),
         daemonConnection: [{ companyUuid: C, agentUuid: AGENT, status: "offline", lastSeenAt: t("2026-11-01T00:00:00Z") }],
+        approvalRequest: Array.from({ length: n }, (_, i) => ({
+          uuid: `ar-${i}`, companyUuid: C, targetType: "task", targetUuid: `T${i}`, question: "Q?", status: "open", options: [], links: [],
+          addressees: [{ type: "user", uuid: U }], createdByUuid: AGENT, createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-11-01T00:00:00Z"),
+        })),
       });
     };
     const totalCalls = () => MODELS.reduce((sum, m) => sum + mockPrisma[m].findMany.mock.calls.length, 0);
@@ -936,7 +952,8 @@ describe("scoping, filtering and ordering", () => {
     const large = await buildPendingItems(auth, { now: NOW });
     expect(large.length).toBeGreaterThan(small.length);
     expect(totalCalls()).toBe(smallCalls);
-    expect(totalCalls()).toBeLessThanOrEqual(20);
+    expect(large.filter((i) => i.type === "approval_requested")).toHaveLength(25);
+    expect(totalCalls()).toBeLessThanOrEqual(22);
     // One access lookup per distinct project with mutating actions.
     expect(mockGetProjectAccess).toHaveBeenCalledTimes(1);
   });
@@ -986,7 +1003,7 @@ describe("helpers", () => {
     expect(parsePendingTypes(undefined)).toBeUndefined();
     expect(parsePendingTypes("")).toBeUndefined();
     expect(parsePendingTypes("all")).toBeUndefined();
-    expect(parsePendingTypes("approvals")).toEqual(["proposal_pending", "task_to_verify"]);
+    expect(parsePendingTypes("approvals")).toEqual(["proposal_pending", "task_to_verify", "approval_requested"]);
     expect(parsePendingTypes("execution, elaboration_pending")).toEqual([
       "exec_interrupted", "exec_failed_turn", "agent_offline", "elaboration_pending",
     ]);

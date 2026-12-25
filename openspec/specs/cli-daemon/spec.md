@@ -507,7 +507,7 @@ A transport reconnect followed by registration of the same connection UUID SHALL
 
 ### Requirement: Offline autonomous notifications preserve notify-only compatibility
 
-When target selection returns `none` or `offline_pin`, an autonomous notification SHALL retain the existing notify-only semantics without deferred recovery responsibility. Reconnect and protocol-1 pending reads MUST NOT materialize a turn from that notification, immediately or after indefinite waiting. Hard pins SHALL NOT fall back to another connection; proposal ambiguity and access denial SHALL NOT produce execution.
+When target selection returns `none` or `offline_pin` (including for a hard Task or Idea assignment pin), an autonomous notification SHALL retain the existing notify-only semantics without deferred recovery responsibility. Reconnect and protocol-1 pending reads MUST NOT materialize a turn from that notification, immediately or after indefinite waiting. Hard pins SHALL NOT fall back to another connection; proposal ambiguity and access denial SHALL NOT produce execution.
 
 If notification persistence succeeds but turn materialization fails, the notification SHALL remain notify-only and the failure SHALL be logged. There SHALL be no notification outbox, guaranteed later materialization or guessed replay. This boundary SHALL NOT weaken recovery for already-materialized pending turns, which remains independent of notification `readAt`, archive state and unread-list windows.
 

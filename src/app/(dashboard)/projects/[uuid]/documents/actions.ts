@@ -21,7 +21,7 @@ export async function createDocumentAction(input: {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  const denied = await denyUnlessProjectAccess(auth, input.projectUuid, "editor");
+  const denied = await denyUnlessProjectAccess(auth, input?.projectUuid, "editor");
   if (denied) return denied;
 
   try {

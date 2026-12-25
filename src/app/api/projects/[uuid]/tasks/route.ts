@@ -5,6 +5,7 @@
 import { NextRequest } from "next/server";
 import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
+import { isValidTaskStoryPoints, TASK_STORY_POINTS_ERROR } from "@/lib/task-story-points";
 import { getAuthContext, isUser, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
 import { requireProjectAccess } from "@/services/project-access.service";
 import { listTasks, createTask } from "@/services/task.service";
@@ -43,6 +44,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       priority: priorityFilter,
       proposalUuids,
       ideaUuid,
+      viewer: auth,
     });
 
     return paginated(tasks, page, pageSize, total);
@@ -72,17 +74,25 @@ export const POST = withErrorHandler<{ uuid: string }>(
     await requireProjectAccess(auth, projectUuid, "editor");
 
     const body = await parseBody<{
-      title: string;
-      description?: string;
+      title?: unknown;
+      description?: unknown;
       priority?: string;
-      storyPoints?: number;
+      storyPoints?: unknown;
       ideaUuid?: string | null;
       isDeploy?: boolean;
     }>(request);
 
     // Validate required fields
-    if (!body.title || body.title.trim() === "") {
+    const title = body.title ?? "";
+    if (typeof title !== "string") {
+      return errors.validationError({ title: "Title must be a string" });
+    }
+    if (title.trim() === "") {
       return errors.validationError({ title: "Title is required" });
+    }
+    const description = body.description ?? null;
+    if (description !== null && typeof description !== "string") {
+      return errors.validationError({ description: "Description must be a string" });
     }
 
     // Validate priority
@@ -96,9 +106,9 @@ export const POST = withErrorHandler<{ uuid: string }>(
 
     // Validate storyPoints (unit: agent hours)
     const storyPoints = body.storyPoints;
-    if (storyPoints !== undefined && (storyPoints < 0 || storyPoints > 1000)) {
+    if (storyPoints !== undefined && !isValidTaskStoryPoints(storyPoints)) {
       return errors.validationError({
-        storyPoints: "Story points must be between 0 and 1000 agent hours",
+        storyPoints: TASK_STORY_POINTS_ERROR,
       });
     }
 
@@ -115,10 +125,10 @@ export const POST = withErrorHandler<{ uuid: string }>(
     const task = await createTask({
       companyUuid: auth.companyUuid,
       projectUuid,
-      title: body.title.trim(),
-      description: body.description?.trim() || null,
+      title: title.trim(),
+      description: description?.trim() || null,
       priority,
-      storyPoints: storyPoints || null,
+      storyPoints: storyPoints ?? null,
       ideaUuid: body.ideaUuid || null,
       ...(body.isDeploy !== undefined && { isDeploy: body.isDeploy }),
       createdByUuid: auth.actorUuid,

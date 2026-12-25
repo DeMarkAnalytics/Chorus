@@ -3,8 +3,7 @@ import { NextRequest } from "next/server";
 
 // ===== Mocks =====
 const mockGetAuthContext = vi.fn();
-const mockHasPermission = vi.fn();
-const mockResolveConnectionOwner = vi.fn();
+const mockAuthorizeConnectionControl = vi.fn();
 const mockDispatchControl = vi.fn();
 const mockIsConnectionLive = vi.fn();
 const mockHasRunningExecution = vi.fn();
@@ -13,7 +12,6 @@ const mockResolveControlSessionId = vi.fn();
 
 vi.mock("@/lib/auth", () => ({
   getAuthContext: (...args: unknown[]) => mockGetAuthContext(...args),
-  hasPermission: (...args: unknown[]) => mockHasPermission(...args),
 }));
 
 // The two server-side predicates behind the phantom-turn settle gate, plus the shared
@@ -45,7 +43,7 @@ vi.mock("@/lib/logger", () => {
 // body hard-codes the per-command literals.)
 vi.mock("@/services/daemon-control.service", () => ({
   CONTROL_ENTITY_TYPES: ["task", "idea", "proposal", "document", "daemon_session"],
-  resolveConnectionOwner: (...args: unknown[]) => mockResolveConnectionOwner(...args),
+  authorizeConnectionControl: (...args: unknown[]) => mockAuthorizeConnectionControl(...args),
   dispatchControl: (...args: unknown[]) => mockDispatchControl(...args),
 }));
 
@@ -55,28 +53,10 @@ import { POST } from "@/app/api/daemon/control/route";
 const companyUuid = "company-0000-0000-0000-000000000001";
 const agentUuid = "agent-0000-0000-0000-000000000001";
 const ownerUuid = "owner-0000-0000-0000-000000000001";
-const otherUserUuid = "user-0000-0000-0000-00000000ffff";
 const connectionUuid = "conn-0000-0000-0000-000000000001";
 const t1 = "task-0000-0000-0000-000000000001";
 
-// The agent that OWNS the target connection — its human owner is ownerUuid.
-const targetOwner = { agentUuid, ownerUuid };
-
-// Auth contexts. The owner USER caller (actorUuid === connection agent's ownerUuid).
-const ownerUserAuth = { type: "user", companyUuid, actorUuid: ownerUuid };
-// A user who is NOT the owner and (being a user) carries no permission set.
-const strangerUserAuth = { type: "user", companyUuid, actorUuid: otherUserUuid };
-// An agent caller who is neither the owner nor task:admin.
-const plainAgentAuth = { type: "agent", companyUuid, actorUuid: agentUuid, permissions: [] };
-// An agent caller holding task:admin.
-const adminAgentAuth = {
-  type: "agent",
-  companyUuid,
-  actorUuid: "agent-other",
-  permissions: ["task:admin"],
-};
-// A super_admin caller.
-const superAdminAuth = { type: "super_admin", companyUuid, actorUuid: "sa" };
+const auth = { type: "user", companyUuid, actorUuid: ownerUuid };
 
 const emptyCtx = { params: Promise.resolve({}) };
 
@@ -97,11 +77,8 @@ function postRequest(body: unknown): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetAuthContext.mockResolvedValue(ownerUserAuth);
-  mockResolveConnectionOwner.mockResolvedValue(targetOwner);
-  // hasPermission default: deny unless a test opts in. The route only calls it for
-  // agent/super_admin callers.
-  mockHasPermission.mockReturnValue(false);
+  mockGetAuthContext.mockResolvedValue(auth);
+  mockAuthorizeConnectionControl.mockResolvedValue({ ok: true, target: { agentUuid, ownerUuid } });
   // Default: a healthy live run (online connection + a `running` execution row) so the
   // settle gate is CLOSED — the pre-existing envelope/authz expectations below are about
   // dispatch only and must stay byte-identical apart from `settled: false`.
@@ -122,7 +99,7 @@ describe("POST /api/daemon/control — auth + validation envelope", () => {
     const res = await POST(postRequest(validBody), emptyCtx);
 
     expect(res.status).toBe(401);
-    expect(mockResolveConnectionOwner).not.toHaveBeenCalled();
+    expect(mockAuthorizeConnectionControl).not.toHaveBeenCalled();
     expect(mockDispatchControl).not.toHaveBeenCalled();
   });
 
@@ -136,7 +113,7 @@ describe("POST /api/daemon/control — auth + validation envelope", () => {
 
     expect(res.status).toBe(422);
     // Rejected at the zod boundary — never resolves the connection or publishes.
-    expect(mockResolveConnectionOwner).not.toHaveBeenCalled();
+    expect(mockAuthorizeConnectionControl).not.toHaveBeenCalled();
     expect(mockDispatchControl).not.toHaveBeenCalled();
   });
 
@@ -170,8 +147,8 @@ describe("POST /api/daemon/control — auth + validation envelope", () => {
   });
 });
 
-describe("POST /api/daemon/control — authz matrix (q2=a)", () => {
-  it("OWNER is allowed: publishes once via dispatchControl, standard success envelope", async () => {
+describe("POST /api/daemon/control — authorization", () => {
+  it("an allowed caller publishes once via dispatchControl, standard success envelope", async () => {
     const res = await POST(postRequest(validBody), emptyCtx);
     const body = await res.json();
 
@@ -184,8 +161,7 @@ describe("POST /api/daemon/control — authz matrix (q2=a)", () => {
       meta: undefined,
     });
 
-    // Owner resolution was company-scoped to the authenticated company.
-    expect(mockResolveConnectionOwner).toHaveBeenCalledWith(companyUuid, connectionUuid);
+    expect(mockAuthorizeConnectionControl).toHaveBeenCalledWith(auth, connectionUuid, "control");
 
     // Exactly-once publish through the dispatch seam, with the authenticated
     // company + validated command/entity (never trusted from a different field).
@@ -199,73 +175,16 @@ describe("POST /api/daemon/control — authz matrix (q2=a)", () => {
     });
   });
 
-  it("task:admin AGENT is allowed even when not the owner", async () => {
-    mockGetAuthContext.mockResolvedValue(adminAgentAuth);
-    mockHasPermission.mockReturnValue(true);
+  it.each([
+    ["not_found", 404, "NOT_FOUND"],
+    ["forbidden", 403, "FORBIDDEN"],
+  ])("%s → %i, nothing published", async (reason, status, code) => {
+    mockAuthorizeConnectionControl.mockResolvedValue({ ok: false, reason });
 
     const res = await POST(postRequest(validBody), emptyCtx);
 
-    expect(res.status).toBe(200);
-    expect(mockHasPermission).toHaveBeenCalledWith(adminAgentAuth, "task:admin");
-    expect(mockDispatchControl).toHaveBeenCalledTimes(1);
-  });
-
-  it("super_admin is allowed (passes hasPermission)", async () => {
-    mockGetAuthContext.mockResolvedValue(superAdminAuth);
-    mockHasPermission.mockReturnValue(true);
-
-    const res = await POST(postRequest(validBody), emptyCtx);
-
-    expect(res.status).toBe(200);
-    expect(mockDispatchControl).toHaveBeenCalledTimes(1);
-  });
-
-  it("non-owner USER without task:admin → 403, nothing published", async () => {
-    mockGetAuthContext.mockResolvedValue(strangerUserAuth);
-
-    const res = await POST(postRequest(validBody), emptyCtx);
-    const body = await res.json();
-
-    expect(res.status).toBe(403);
-    expect(body.error.code).toBe("FORBIDDEN");
-    // A user caller never even consults hasPermission (users carry no perms).
-    expect(mockHasPermission).not.toHaveBeenCalled();
-    expect(mockDispatchControl).not.toHaveBeenCalled();
-  });
-
-  it("plain AGENT (not owner, no task:admin) → 403, nothing published", async () => {
-    mockGetAuthContext.mockResolvedValue(plainAgentAuth);
-    mockHasPermission.mockReturnValue(false);
-
-    const res = await POST(postRequest(validBody), emptyCtx);
-
-    expect(res.status).toBe(403);
-    expect(mockDispatchControl).not.toHaveBeenCalled();
-  });
-
-  it("cross-company / absent connection → 404 non-disclosure, nothing published", async () => {
-    // resolveConnectionOwner returns null for a connection absent within the
-    // caller's company — the route must 404 (not 403) so it never confirms
-    // another company's / owner's connection exists.
-    mockResolveConnectionOwner.mockResolvedValue(null);
-
-    const res = await POST(postRequest(validBody), emptyCtx);
-    const body = await res.json();
-
-    expect(res.status).toBe(404);
-    expect(body.error.code).toBe("NOT_FOUND");
-    expect(mockDispatchControl).not.toHaveBeenCalled();
-  });
-
-  it("owner check fails when the connection's agent is unowned (ownerUuid=null) and caller lacks task:admin → 403", async () => {
-    // An unowned/system agent: no owner can match. A user caller can never be
-    // authorized (no perms); only task:admin would pass.
-    mockResolveConnectionOwner.mockResolvedValue({ agentUuid, ownerUuid: null });
-    mockGetAuthContext.mockResolvedValue(strangerUserAuth);
-
-    const res = await POST(postRequest(validBody), emptyCtx);
-
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(status);
+    expect((await res.json()).error.code).toBe(code);
     expect(mockDispatchControl).not.toHaveBeenCalled();
   });
 });
@@ -528,7 +447,7 @@ describe("POST /api/daemon/control — settles a phantom running turn", () => {
   });
 
   it("an unauthorized caller settles nothing (403 before the gate)", async () => {
-    mockGetAuthContext.mockResolvedValue(strangerUserAuth);
+    mockAuthorizeConnectionControl.mockResolvedValue({ ok: false, reason: "forbidden" });
     mockIsConnectionLive.mockResolvedValue(false);
 
     const res = await POST(postRequest(interruptIdeaBody), emptyCtx);

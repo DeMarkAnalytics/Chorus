@@ -11,6 +11,7 @@ import { StageAdvanceError } from "@/services/stage-advance.service";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { resolveTemporaryRuntimeCwd } from "@/services/project-agent-cwd.service";
+import { areIds, isDirectoryDraft } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 
 type TemporaryCwdInput = { agentUuid: string; validationRequestUuid: string };
@@ -69,6 +70,9 @@ export async function startDevelopmentAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, errorCode: "not_human" };
   }
+  if (!areIds(ideaUuid) || (temporary != null && !isDirectoryDraft(temporary))) {
+    return { success: false, errorCode: "unknown" };
+  }
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) {
     return { success: false, errorCode: denied.error.endsWith("not found") ? "idea_not_found" : "unauthorized" };
@@ -79,7 +83,8 @@ export async function startDevelopmentAction(
       ? await resolveTemporaryRuntimeCwd({
           companyUuid: auth.companyUuid,
           userUuid: auth.actorUuid,
-          ...temporary,
+          agentUuid: temporary.agentUuid,
+          validationRequestUuid: temporary.validationRequestUuid,
         })
       : null;
     await startDevelopment({
@@ -87,7 +92,7 @@ export async function startDevelopmentAction(
       ideaUuid,
       actorUuid: auth.actorUuid,
       actorType: auth.type,
-      temporaryCwd,
+      temporaryCwd: temporary && temporaryCwd && { agentUuid: temporary.agentUuid, ...temporaryCwd },
     });
 
     // Revalidate the ideas page so the panel refreshes
@@ -146,8 +151,7 @@ function toYoloErrorCode(error: unknown): YoloRequestedErrorCode {
         return "instance_offline";
       case "FIXED_CWD_HOST_OFFLINE":
         return "fixed_cwd_host_offline";
-      // PRECONDITION_FAILED cannot occur for yolo_requested (the precondition
-      // only throws ASSIGNEE_NOT_AGENT), but keep the exhaustive fallthrough.
+      // A one-off folder chosen for another agent.
       case "PRECONDITION_FAILED":
         return "unknown";
     }
@@ -169,6 +173,9 @@ export async function yoloRequestedAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, errorCode: "not_human" };
   }
+  if (!areIds(ideaUuid) || (temporary != null && !isDirectoryDraft(temporary))) {
+    return { success: false, errorCode: "unknown" };
+  }
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) {
     return { success: false, errorCode: denied.error.endsWith("not found") ? "idea_not_found" : "unauthorized" };
@@ -179,7 +186,8 @@ export async function yoloRequestedAction(
       ? await resolveTemporaryRuntimeCwd({
           companyUuid: auth.companyUuid,
           userUuid: auth.actorUuid,
-          ...temporary,
+          agentUuid: temporary.agentUuid,
+          validationRequestUuid: temporary.validationRequestUuid,
         })
       : null;
     await requestYolo({
@@ -187,7 +195,7 @@ export async function yoloRequestedAction(
       ideaUuid,
       actorUuid: auth.actorUuid,
       actorType: auth.type,
-      temporaryCwd,
+      temporaryCwd: temporary && temporaryCwd && { agentUuid: temporary.agentUuid, ...temporaryCwd },
     });
 
     // Revalidate the ideas page so the panel refreshes

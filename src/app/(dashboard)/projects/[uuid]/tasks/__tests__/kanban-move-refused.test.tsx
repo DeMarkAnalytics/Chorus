@@ -7,11 +7,13 @@ import type { DropResult } from "@hello-pangea/dnd";
 
 const mocks = vi.hoisted(() => ({
   move: vi.fn(),
+  force: vi.fn(),
   fetchBoard: vi.fn(),
   fetchWorkerCounts: vi.fn<() => Promise<{ success: boolean; data?: Record<string, number> }>>(async () => ({ success: false })),
   refetch: null as null | (() => Promise<void>),
   toastError: vi.fn(),
   detail: vi.fn(),
+  refuseReopen: undefined as undefined | (() => void),
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
 }));
 
@@ -43,17 +45,20 @@ vi.mock("@/components/ui/presence-indicator", () => ({
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("../actions", () => ({
   moveTaskToColumnAction: mocks.move,
-  forceMoveTaskToColumnAction: vi.fn(),
+  forceMoveTaskToColumnAction: mocks.force,
   fetchBoardTasksAction: mocks.fetchBoard,
 }));
 vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: mocks.fetchWorkerCounts }));
 vi.mock("../task-detail-panel", () => ({
-  TaskDetailPanel: ({ task }: { task: { title: string } }) => {
+  TaskDetailPanel: ({ task, onStatusRefused }: { task: { title: string }; onStatusRefused?: () => void }) => {
     mocks.detail(task);
+    mocks.refuseReopen = onStatusRefused;
     return <aside>{task.title}</aside>;
   },
 }));
 
+import { HIDDEN_TASK_LINK } from "@/lib/task-links";
+import type { TaskLink } from "@/services/task.service";
 import { KanbanBoard } from "../kanban-board";
 
 const task = {
@@ -63,7 +68,7 @@ const task = {
 
 async function drag(to: string) {
   render(
-    <KanbanBoard projectUuid="p" initialBoard={{ tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />,
+    <KanbanBoard projectUuid="p" initialBoard={{ tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />,
   );
   await act(async () => {
     await mocks.onDragEnd!({
@@ -90,6 +95,42 @@ describe("KanbanBoard — refused move", () => {
     mocks.move.mockResolvedValue({ success: false, error: "OPEN_QUESTION_ROUND: raw", openRoundNumber: 2 });
     await drag("to_verify");
     expect(mocks.toastError).toHaveBeenCalledWith("questions.submitBlocked");
+  });
+
+  it("opens the blocked dialog with a neutral line for a blocker the viewer cannot access", async () => {
+    const blocker = { uuid: "b1", title: "Visible blocker", status: "open", assignee: null, sessionCheckin: null };
+    mocks.move.mockResolvedValue({
+      success: false, error: "Dependencies not resolved", blocked: true, blockers: [HIDDEN_TASK_LINK, blocker, HIDDEN_TASK_LINK],
+    });
+    await drag("todo");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getAllByText("tasks.hiddenLinkedTask")).toHaveLength(2);
+    expect(dialog.getByText("Visible blocker")).toBeTruthy();
+    expect(dialog.getAllByText(/^status\./)).toHaveLength(1);
+    expect(dialog.getByText("tasks.forceMove")).toBeTruthy();
+  });
+
+  it("forces the blocked move and refetches the board", async () => {
+    mocks.move.mockResolvedValue({ success: false, error: "Dependencies not resolved", blocked: true, blockers: [HIDDEN_TASK_LINK] });
+    mocks.force.mockResolvedValue({ success: true });
+    mocks.fetchBoard.mockResolvedValue({ success: true, data: { tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 } });
+    await drag("todo");
+    await act(async () => { screen.getByText("tasks.forceMove").click(); });
+    expect(mocks.force).toHaveBeenCalledExactlyOnceWith("t1", "in_progress");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.fetchBoard).toHaveBeenCalled();
+  });
+
+  it("does not mark a card as blocked by a link without a status", async () => {
+    mocks.move.mockResolvedValue({ success: true });
+    const linked = (dependsOn: TaskLink[]) => (
+      <KanbanBoard projectUuid="p" initialBoard={{ tasks: [{ ...task, dependsOn }], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />
+    );
+    render(linked([HIDDEN_TASK_LINK]));
+    expect(screen.queryByText("tasks.blockedBy")).toBeNull();
+    cleanup();
+    render(linked([HIDDEN_TASK_LINK, { uuid: "b1", title: "Visible blocker", status: "open" }]));
+    expect(screen.getByText("tasks.blockedBy")).toBeTruthy();
   });
 
   it("keeps the gate dialog for a criteria refusal, without a toast", async () => {
@@ -124,6 +165,7 @@ describe("KanbanBoard — scoped Done window", () => {
       selectedListTask: oldTask,
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     const { rerender } = render(<KanbanBoard {...props} />);
     expect(screen.getByText(visible.title)).toBeTruthy();
@@ -156,13 +198,19 @@ describe("KanbanBoard — scoped Done window", () => {
 
     // The event causing this read can concern another task if SSE coalesces
     // a deletion and an update.
-    lookup.mockResolvedValueOnce({ status: 404 });
+    const validation = Promise.withResolvers<{ status: number }>();
+    lookup.mockReturnValueOnce(validation.promise);
     mocks.fetchBoard.mockResolvedValueOnce({
       success: true, data: { tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 },
     });
     await act(async () => { await mocks.refetch?.(); });
     expect(lookup).toHaveBeenLastCalledWith("/api/tasks/old", expect.any(Object));
-    expect(props.onPanelClose).toHaveBeenCalledOnce();
+    expect(within(screen.getByRole("complementary")).getByText(oldTask.title)).toBeTruthy();
+
+    // Finishing validation must not call the URL writer while a route is pending.
+    await act(async () => { validation.resolve({ status: 404 }); });
+    expect(props.onPanelClose).not.toHaveBeenCalled();
+    expect(props.onTaskUnavailable).toHaveBeenCalledExactlyOnceWith(oldTask.uuid, undefined);
   });
   it("refetches the current scope when a move started under the old scope finishes", async () => {
     const oldScope = { proposalUuids: ["old"], ideaUuid: null };
@@ -174,6 +222,7 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks: new Set<string>(),
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     let finishMove!: (result: { success: boolean }) => void;
     mocks.move.mockReturnValue(new Promise((resolve) => { finishMove = resolve; }));
@@ -207,6 +256,7 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks: new Set<string>(),
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     const scope = { proposalUuids: ["new"], ideaUuid: null };
     mocks.fetchBoard.mockResolvedValue({
@@ -233,6 +283,7 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks={new Set()}
       onTaskSelect={vi.fn()}
       onPanelClose={vi.fn()}
+      onTaskUnavailable={vi.fn()}
     /></React.StrictMode>);
     expect(mocks.fetchBoard).toHaveBeenCalledOnce();
     expect(mocks.fetchWorkerCounts).toHaveBeenCalledOnce();
@@ -256,6 +307,7 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks: new Set<string>(),
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     mocks.fetchWorkerCounts
       .mockResolvedValueOnce({ success: true, data: { [task.uuid]: 1 } })
@@ -280,6 +332,7 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks: new Set<string>(),
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     const intermediate = Promise.withResolvers<{ success: boolean; data: Record<string, number> }>();
     const latest = Promise.withResolvers<{ success: boolean; data: typeof props.initialBoard }>();
@@ -319,6 +372,7 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks={new Set()}
       onTaskSelect={vi.fn()}
       onPanelClose={vi.fn()}
+      onTaskUnavailable={vi.fn()}
     />);
     const panel = within(screen.getByRole("complementary"));
     expect(panel.getByText(boardTask.title)).toBeTruthy();
@@ -335,6 +389,27 @@ describe("KanbanBoard — scoped Done window", () => {
     expect(mocks.detail.mock.lastCall?.[0].acceptanceCriteriaItems).toBe(boardTask.acceptanceCriteriaItems);
   });
 
+  it("shows the current status after a refused reopen without a task event", async () => {
+    const done = { ...task, status: "done" };
+    render(<KanbanBoard
+      projectUuid="p"
+      initialBoard={{ tasks: [done], hiddenDoneCount: 0, doneVisibleDays: 7 }}
+      selectedTaskUuid={done.uuid}
+      currentUserUuid="u"
+      openQuestionTasks={new Set()}
+      onTaskSelect={vi.fn()}
+      onPanelClose={vi.fn()}
+      onTaskUnavailable={vi.fn()}
+    />);
+    expect(mocks.detail.mock.lastCall?.[0].status).toBe("done");
+
+    mocks.fetchBoard.mockResolvedValue({
+      success: true, data: { tasks: [{ ...done, status: "closed" }], hiddenDoneCount: 0, doneVisibleDays: 7 },
+    });
+    await act(async () => { mocks.refuseReopen?.(); });
+    expect(mocks.detail.mock.lastCall?.[0].status).toBe("closed");
+  });
+
   it("hides the previous scope during a failed filter change", async () => {
     const props = {
       projectUuid: "p",
@@ -343,6 +418,7 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks: new Set<string>(),
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     const { rerender } = render(<KanbanBoard {...props} />);
     let finishRead!: (result: { success: boolean }) => void;
@@ -367,6 +443,7 @@ describe("KanbanBoard — scoped Done window", () => {
       selectedListTask: hasListSeed ? { ...selected, title: "Older list title" } : undefined,
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     const lookup = vi.fn().mockResolvedValue({
       ok: true, json: async () => ({ data: { ...selected, project: { uuid: "p" } } }),
@@ -398,6 +475,7 @@ describe("KanbanBoard — scoped Done window", () => {
       selectedListTask: { ...recent, title: "Stale title", proposalUuid: "new" },
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
     mocks.fetchBoard.mockResolvedValue({ success: false });
@@ -423,6 +501,7 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks: new Set<string>(),
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
+      onTaskUnavailable: vi.fn(),
     };
     let finishMove!: (result: unknown) => void;
     mocks.move.mockReturnValue(new Promise((resolve) => { finishMove = resolve; }));
@@ -453,4 +532,23 @@ describe("KanbanBoard — scoped Done window", () => {
     }
   });
 
+});
+
+describe("KanbanBoard — story points on a card", () => {
+  afterEach(cleanup);
+  const cardText = (storyPoints: number | null) => {
+    render(
+      <KanbanBoard projectUuid="p" initialBoard={{ tasks: [{ ...task, storyPoints }], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />,
+    );
+    const text = screen.getByRole("heading", { name: "T" }).parentElement!.textContent;
+    cleanup();
+    return text;
+  };
+
+  it("shows the hours for an estimate above 0, and nothing for 0 or none", () => {
+    const none = cardText(null);
+    expect(cardText(5)).toContain("5h");
+    expect(none).not.toContain("5h");
+    expect(cardText(0)).toBe(none);
+  });
 });

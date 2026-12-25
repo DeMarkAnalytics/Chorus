@@ -161,6 +161,20 @@ describe("NotificationPopup — report_created deep link", () => {
     expect(screen.queryByText(/notifications.types/)).toBeNull();
   });
 
+  it("shows wording for approval and question round notifications", async () => {
+    const notifications = [
+      { ...reportNotification(), uuid: "approval", entityType: "task", action: "approval_requested" },
+      { ...reportNotification(), uuid: "asked", entityType: "task", action: "questions_requested" },
+      { ...reportNotification(), uuid: "answered", entityType: "task", action: "questions_answered" },
+    ];
+    fixtureQueue.push({ notifications, unreadCount: 3 }, { notifications, unreadCount: 3 });
+    render(<NotificationPopup onClose={vi.fn()} />);
+    expect(await screen.findByText("Decision requested")).toBeTruthy();
+    expect(await screen.findByText("Questions requested")).toBeTruthy();
+    expect(await screen.findByText("Questions answered")).toBeTruthy();
+    expect(screen.queryByText(/notifications\.types/)).toBeNull();
+  });
+
   it("renders the English report_created label and navigates to the dashboard URL with panel=<ideaUuid>&tab=overview", async () => {
     primeFixtures();
     render(<NotificationPopup onClose={vi.fn()} />);
@@ -302,5 +316,74 @@ describe("NotificationPopup — pending staleness + digest (D8/D9)", () => {
     fixtureQueue.push({ notifications: [digest], unreadCount: 1 }, { notifications: [digest], unreadCount: 1 });
     render(<NotificationPopup onClose={vi.fn()} />);
     expect(await screen.findByText("每日待处理摘要")).toBeTruthy();
+  });
+});
+
+describe("NotificationPopup — approval requests", () => {
+  beforeEach(async () => {
+    pushSpy.mockReset();
+    fixtureQueue.length = 0;
+    currentLocale = "en";
+  });
+
+  function requestNotification(over: Record<string, unknown> = {}) {
+    return {
+      ...reportNotification(),
+      uuid: "approval",
+      entityType: "task",
+      entityUuid: "task-9",
+      entityTitle: "Ship the screens",
+      action: "approval_requested",
+      message: "Marvin asked for a decision",
+      actorName: "Marvin",
+      stillPending: true,
+      ...over,
+    };
+  }
+
+  it.each([
+    ["en", "Decision requested"], ["zh", "请求你做出决定"], ["ja", "判断の依頼"], ["ko", "결정 요청"],
+  ])("%s names the request, with its own icon, and opens the item it is on", async (locale, label) => {
+    currentLocale = locale;
+    const payload = { notifications: [requestNotification()], unreadCount: 1 };
+    fixtureQueue.push(payload, payload);
+    render(<NotificationPopup onClose={vi.fn()} />);
+
+    const row = (await screen.findByText(label)).closest("button")!;
+    expect(row.textContent).toContain("Ship the screens");
+    expect(row.textContent).toContain("Marvin");
+    // Not the fallback icon of an unknown action.
+    expect(row.querySelector("svg.lucide-circle-question-mark, svg.lucide-circle-help")).toBeTruthy();
+    expect(row.querySelector("svg")?.getAttribute("class")).toContain("text-primary");
+    expect(screen.queryByTestId("notification-no-longer-pending")).toBeNull();
+
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(row);
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith(`/projects/${PROJECT_UUID}/tasks/task-9?tab=overview`));
+  });
+
+  it("marks a request that was answered or withdrawn as no longer pending", async () => {
+    const payload = {
+      notifications: [requestNotification({ stillPending: false }), requestNotification({ uuid: "second", entityTitle: "Other" })],
+      unreadCount: 2,
+    };
+    fixtureQueue.push(payload, payload);
+    render(<NotificationPopup onClose={vi.fn()} />);
+    const badges = await screen.findAllByTestId("notification-no-longer-pending");
+    expect(badges).toHaveLength(1);
+    expect(badges[0].closest("button")?.textContent).toContain("Ship the screens");
+  });
+
+  it.each([
+    ["idea", `/projects/${PROJECT_UUID}/dashboard?panel=item-1`],
+    ["proposal", `/projects/${PROJECT_UUID}/proposals/item-1`],
+    ["document", `/projects/${PROJECT_UUID}/documents/item-1`],
+  ])("opens the %s a request is on", async (entityType, path) => {
+    const payload = { notifications: [requestNotification({ entityType, entityUuid: "item-1" })], unreadCount: 1 };
+    fixtureQueue.push(payload, payload);
+    render(<NotificationPopup onClose={vi.fn()} />);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click((await screen.findByText("Decision requested")).closest("button")!);
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith(path));
   });
 });

@@ -4,7 +4,7 @@ import type { AgentAuthContext } from "@/types/auth";
 import { listAssets } from "@/services/design-plugins/assets.service";
 import { listProviderConfigs } from "@/services/design-plugins/config.service";
 import { connectionHintFor } from "@/services/design-plugins/connection.service";
-import { UNLINKED, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
+import { UNLINKED, credentialNeedsServerAddress, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
 import { createAndLink, linkDesign, listLinks, unlinkDesign, type DesignLinkDto } from "@/services/design-plugins/link.service";
 import { DESIGN_PERMISSIONS, requireDesignPermission } from "@/services/design-plugins/permissions";
 import type { DesignFailure, DesignResult } from "@/services/design-plugins/provider";
@@ -76,13 +76,19 @@ function scrubOutput(result: Record<string, unknown>) {
   return out;
 }
 
+// The agent has to confirm which server its token is for, so the hint says who gives it the address and never names it.
+const SERVER_ADDRESS_HINT =
+  " For this provider it also needs expectedBaseUrl: the server address exactly as Settings shows it, which the administrator gives you along with the grant. Don't take it from agentConnection.";
+
 // Provider failures come back as results; `auth` also explains how the agent can store its own token.
 function present<T extends object>(result: DesignResult<T>) {
   if (result.ok) return jsonResult(scrubOutput(result));
-  const failure: DesignFailure = result.code === "auth"
-    ? { ...result, message: `${result.message.replace(/[.\s]*$/, "")}. Ask your workspace administrator to arrange credential setup for this same agent. PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller. Never pass tokens through MCP.` }
-    : result;
-  return jsonResult(failure, true);
+  const { code, message, providerId } = result;
+  // The agent gets ok, code and message only.
+  const failure = (text: string): DesignFailure => ({ ok: false, code, message: text });
+  if (code !== "auth") return jsonResult(failure(message), true);
+  const address = providerId && credentialNeedsServerAddress(providerId) ? SERVER_ADDRESS_HINT : "";
+  return jsonResult(failure(`${message.replace(/[.\s]*$/, "")}. Ask your workspace administrator to arrange credential setup for this same agent. PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller.${address} Never pass tokens through MCP.`), true);
 }
 
 export function registerDesignTools(server: McpServer, auth: AgentAuthContext): void {
@@ -116,7 +122,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
     description:
       "List design links on a proposal, a document or a whole project (give exactly one). Each link carries snapshot metadata " +
       "(latestSnapshot and pinnedSnapshot). Both submission and approval pin snapshots. Check pinnedSnapshot.trigger === 'proposal_approve' before using the latest successful pin as approved. Use the imageUrl REST path to fetch " +
-      "the image; bytes are never inline.",
+      "the image; bytes are never inline. imageReduced: true means the stored image is smaller than the design, so open the design for full detail.",
     inputSchema: z.object({
       proposalUuid: z.string().uuid().optional().describe("Proposal UUID"),
       documentUuid: z.string().uuid().optional().describe("Document UUID"),
@@ -131,7 +137,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
   });
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.read, "chorus_design_list_assets", collectionToolConfig({
-    description: "List frames in a linked design file. Pass a frame's externalId to chorus_design_link to link it separately.",
+    description: "List the frames a linked design file offers for linking. Pass a frame's externalId to chorus_design_link to link it separately. OpenPencil lists only the frames placed on a page or in a section; link a nested frame or a component there as '<file externalId>/<layer id>'.",
     inputSchema: z.object({
       linkUuid: linkUuidSchema,
       page: collectionPageSchema,
@@ -173,7 +179,8 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_snapshot", {
     description:
-      "Take a new unpinned snapshot of a linked design with this agent's own credential. Returns the source revision, save time when known, and an imageUrl REST path, never bytes.",
+      "Take a new unpinned snapshot of a linked design with this agent's own credential. Returns the source revision, save time when known, and an imageUrl REST path, never bytes. " +
+      "imageReduced: true means the design was over a size limit and the stored image is smaller than the design.",
     inputSchema: z.object({ linkUuid: linkUuidSchema }),
   }, async ({ linkUuid }) => present(await refreshLink(auth, linkUuid, REQUIRE_CREDENTIAL)));
 

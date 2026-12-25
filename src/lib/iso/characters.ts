@@ -34,6 +34,11 @@ export const CLIP_HEAD_M: Record<ClipId, number> = {
   write: 1.78,
   play: 1.72,
 };
+// Height of the hips above the floor in the seated clips, in metres. The frame below this line is the legs: a place
+// that lowers the body onto its seat (`sit`) draws that part shorter and keeps the feet where they are.
+export const SEATED_HIP_M = 0.62;
+/** The row of the hip line in a character frame anchored at row `anchorY`, drawn at `pxPerM` px per metre of height. */
+export const seatedHipRow = (anchorY: number, pxPerM: number): number => Math.round(anchorY - SEATED_HIP_M * pxPerM);
 export const CHARACTER_HEAD_M = Math.max(...Object.values(CLIP_HEAD_M));
 
 /**

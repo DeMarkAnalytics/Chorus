@@ -10,10 +10,10 @@ import { IdeaDetailPanel } from "../panels/idea-detail-panel";
 const mocks = vi.hoisted(() => ({
   getIdea: vi.fn(), proposals: vi.fn(), tasks: vi.fn(), elaboration: vi.fn(), verify: vi.fn(), update: vi.fn(), delete: vi.fn(),
   refresh: vi.fn(), close: vi.fn(), reassign: vi.fn(), yolo: vi.fn(), start: vi.fn(), linkedTasks: vi.fn(),
-  timelineProps: vi.fn(), taskListProps: vi.fn(),
+  timelineProps: vi.fn(), taskListProps: vi.fn(), onEvent: vi.fn(),
 }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
-vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {} }));
+vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: mocks.onEvent }));
 vi.mock("@/contexts/agent-presence-context", () => ({ useAgentPresenceOptional: () => null }));
 vi.mock("../panels/actions", () => ({ getIdeaAction: mocks.getIdea, getTaskAction: vi.fn(), getProposalsForIdeaAction: mocks.proposals, getTasksForProposalAction: mocks.tasks, getTasksForIdeaAction: mocks.linkedTasks }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/actions", () => ({ updateIdeaAction: mocks.update, deleteIdeaAction: mocks.delete }));
@@ -33,6 +33,7 @@ vi.mock("../panels/set-parent-dialog", () => ({ SetParentDialog: ({ open }: { op
 vi.mock("../new-idea-dialog", () => ({ NewIdeaDialog: ({ open }: { open: boolean }) => open ? <div role="dialog">Derive</div> : null }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({ AssignIdeaModal: () => null }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
+vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 vi.mock("@/components/active-session-indicator", () => ({ ActiveSessionIndicator: () => null }));
 
 const idea = { uuid: "idea-1", title: "Test idea", content: "Body", status: "elaborating", derivedStatus: "researching", badgeHint: null, createdAt: "2026-09-01T00:00:00Z", assignee: { type: "agent", uuid: "agent-1", name: "Agent" }, elaborationStatus: "validating", isContainer: false };
@@ -60,6 +61,13 @@ async function open(user: ReturnType<typeof userEvent.setup>) { await user.click
 
 // Real Radix interactions take ~1s each; under full-suite parallel load they can exceed the 5s default.
 describe("Tracker panel action integration", { timeout: 20_000 }, () => {
+  it("shows the idea's approval requests, outside the tabs", async () => {
+    render(<Panel />);
+    const approvals = await screen.findByTestId("approval-requests");
+    expect(approvals.getAttribute("data-target")).toBe("idea:idea-1");
+    expect(approvals.closest("[role=tabpanel]")).toBeNull();
+  });
+
   it("has independent Close, no footer, and inline Save/Cancel while editing", async () => {
     const user = userEvent.setup(); const view = render(<Panel />); await open(user);
     expect(view.container.querySelector(".border-t")).toBeNull();
@@ -71,7 +79,7 @@ describe("Tracker panel action integration", { timeout: 20_000 }, () => {
     expect(save.closest('[data-slot="scroll-area"]')).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cancel" }).closest('[data-slot="scroll-area"]')).toBeTruthy();
     await user.click(save);
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ ideaUuid: "idea-1", projectUuid: "project-1", title: "Updated", content: "Body" }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ ideaUuid: "idea-1", projectUuid: "project-1", title: "Updated", loaded: { title: "Test idea" } }));
     await open(user); await user.click(screen.getByRole("menuitem", { name: "Edit Idea" }));
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(mocks.close).not.toHaveBeenCalled();
@@ -203,6 +211,54 @@ describe("Tracker panel action integration", { timeout: 20_000 }, () => {
     await open(user);
     await waitFor(() => expect(screen.getByRole("menuitem", { name: "Yolo" }).textContent).not.toContain(en.ideaTracker.panel.actions.loadingStage));
     expect(screen.getByRole("menuitem", { name: "Yolo" }).textContent).not.toContain(en.yolo.completedHint);
+  });
+
+  const startEdit = async (user: ReturnType<typeof userEvent.setup>) => {
+    await open(user);
+    await user.click(screen.getByRole("menuitem", { name: "Edit Idea" }));
+    return screen.getByRole("textbox", { name: en.common.content }) as HTMLTextAreaElement;
+  };
+
+  it("saves only the text when only the text changed, with what the form loaded", async () => {
+    const user = userEvent.setup(); render(<Panel />);
+    const text = await startEdit(user);
+    await user.type(text, " and more");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({
+      ideaUuid: "idea-1", projectUuid: "project-1", content: "Body and more", loaded: { content: "Body" },
+    }));
+  });
+
+  it("shows that the idea changed and keeps the typed text when the save is refused", async () => {
+    mocks.update.mockResolvedValue({ success: false, error: "Idea changed after it was loaded.", reason: "changedSinceLoaded" });
+    const user = userEvent.setup(); render(<Panel />);
+    const text = await startEdit(user);
+    await user.type(text, " and my long answer");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(en.ideas.changedSinceLoaded)).toBeTruthy();
+    expect(text.value).toBe("Body and my long answer");
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the form and the typed text when the idea changes while the form is open", async () => {
+    const user = userEvent.setup(); render(<Panel />);
+    const text = await startEdit(user);
+    await user.type(text, " mine");
+    mocks.getIdea.mockResolvedValue({ success: true, data: { ...idea, title: "Theirs", content: "Their text" } });
+    const reload = mocks.onEvent.mock.calls.findLast(([type]) => type === "idea")![1] as () => Promise<void>;
+    await act(reload);
+    expect(text.value).toBe("Body mine");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    // The save names what this form loaded, so the server can refuse it.
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({
+      ideaUuid: "idea-1", projectUuid: "project-1", content: "Body mine", loaded: { content: "Body" },
+    }));
+  });
+
+  it("sends only the theme switch, so a title or text that changed since stays", async () => {
+    const user = userEvent.setup(); render(<Panel />);
+    await user.click(await screen.findByRole("switch"));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ ideaUuid: "idea-1", projectUuid: "project-1", isContainer: true }));
   });
 
   it("resets modal/edit state when the URL selects another idea, ignoring late old data", async () => {

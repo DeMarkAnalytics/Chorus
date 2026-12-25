@@ -38,16 +38,18 @@ describe("completionPatch", () => {
     // Include non-status writes so a newly added call must be classified here.
     expect(writes.sort()).toEqual([
       "services/activity.service.ts createTaskAssignmentActivityInTx update", // activity pointer
-      "services/agent-assignment-release.service.ts releaseAgentAssignments updateMany", // active only
+      "services/agent-assignment-release.service.ts releaseAgentAssignments update", // active only
       "services/idea.service.ts deleteIdea updateMany", // unlink
       "services/idea.service.ts moveIdea updateMany", // project only
       "services/proposal.service.ts closeDesignTasksInTx updateManyAndReturn", // stamp
       "services/proposal.service.ts deleteProposal updateMany", // unlink
       "services/proposal.service.ts revokeProposal updateMany", // preserve
       "services/proposal.service.ts revokeProposal updateMany", // stamp
+      "services/task-handoff.service.ts handoffTask update", // active only: in_progress to assigned
+      "services/task-handoff.service.ts releaseInProgressTask update", // active only: in_progress to open
+      "services/task.service.ts applyTaskUpdate update",
       "services/task.service.ts claimTaskInTx update",
       "services/task.service.ts releaseTask update",
-      "services/task.service.ts updateTask update",
     ]);
   });
 });

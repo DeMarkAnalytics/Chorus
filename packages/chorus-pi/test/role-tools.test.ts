@@ -12,9 +12,10 @@ import { executeRoleTool, ROLE_TOOL_SCHEMA, type RoleToolInput } from "../lib/ro
 const workerOnly = ["chorus_claim_task", "chorus_release_task", "chorus_update_task", "chorus_report_work",
   "chorus_report_criteria_self_check", "chorus_submit_for_verify", "chorus_session_checkin_task", "chorus_session_checkout_task"];
 const queries = ["chorus_get_task", "chorus_get_future_resource", "chorus_get_notifications", "chorus_list_tasks",
-  "chorus_list_projects", "chorus_search", "chorus_checkin", "chorus_add_comment"];
+  "chorus_list_projects", "chorus_design_list_links", "chorus_search", "chorus_checkin", "chorus_add_comment"];
 const forbidden = ["chorus_admin_verify_task", "chorus_admin_approve_proposal", "chorus_pm_create_idea", "chorus_create_tasks",
-  "chorus_create_session", "chorus_close_session", "chorus_list_sessions", "chorus_session_heartbeat", "mcp", "mcpScript",
+  "chorus_create_session", "chorus_close_session", "chorus_list_sessions", "chorus_session_heartbeat",
+  "chorus_design_link", "chorus_design_create", "chorus_design_unlink", "chorus_design_snapshot", "chorus_design_open_session", "mcp", "mcpScript",
   "tool_search", "codemode", "tools/call", "mcp__chorus__chorus_get_task", "chorus_get_", "chorus_get_task/evil", "chorus_get_task\n"];
 
 function fixture() {

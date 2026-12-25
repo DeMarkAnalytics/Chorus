@@ -153,7 +153,7 @@ describe("GET /api/projects/[uuid]/tasks", () => {
   });
 });
 
-describe("POST /api/projects/[uuid]/tasks — ideaUuid", () => {
+describe("POST /api/projects/[uuid]/tasks", () => {
   function post(body: Record<string, unknown>) {
     return POST(new NextRequest(new URL(`/api/projects/${projectUuid}/tasks`, "http://localhost:3000"), {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -165,6 +165,65 @@ describe("POST /api/projects/[uuid]/tasks — ideaUuid", () => {
     mockGetAuthContext.mockResolvedValue(mockAuth);
     mockProjectExists.mockResolvedValue(true);
     mockCreateTask.mockResolvedValue({ uuid: "task-1", ideaUuid: "idea-1" });
+  });
+
+  it.each([
+    ["object", { value: 5 }],
+    ["array", [5]],
+    ["string", "5"],
+    ["boolean", true],
+    ["below zero", -1],
+    ["above 1000", 1001],
+  ])("rejects a story points value of %s before creating a task", async (_label, storyPoints) => {
+    const response = await post({ title: "Fix", storyPoints });
+    expect(response.status).toBe(422);
+    expect(mockCreateTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a number as the title", { title: 5 }, { title: "Title must be a string" }],
+    ["an object as the title", { title: { text: "Fix" } }, { title: "Title must be a string" }],
+    ["a number as the description", { title: "Fix", description: 5 }, { description: "Description must be a string" }],
+    ["an object as the description", { title: "Fix", description: { text: "Details" } }, { description: "Description must be a string" }],
+  ])("rejects %s before creating a task", async (_label, body, details) => {
+    const response = await post(body);
+    expect(response.status).toBe(422);
+    expect((await response.json()).error.details).toEqual(details);
+    expect(mockCreateTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no title", {}],
+    ["a null title", { title: null }],
+    ["a blank title", { title: "  " }],
+  ])("still asks for a title when the body has %s", async (_label, body) => {
+    const response = await post(body);
+    expect(response.status).toBe(422);
+    expect((await response.json()).error.details).toEqual({ title: "Title is required" });
+    expect(mockCreateTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["text", " Details ", "Details"],
+    ["null", null, null],
+    ["an empty string", "", null],
+    ["nothing", undefined, null],
+  ])("trims the title and stores a description of %s", async (_label, description, expected) => {
+    const response = await post({ title: " Fix ", description });
+    expect(response.status).toBe(200);
+    expect(mockCreateTask).toHaveBeenCalledWith(expect.objectContaining({ title: "Fix", description: expected }));
+  });
+
+  it.each([
+    [0, 0],
+    [2.5, 2.5],
+    [1000, 1000],
+    [null, null],
+    [undefined, null],
+  ])("accepts story points %s and passes %s to createTask", async (storyPoints, expected) => {
+    const response = await post({ title: "Fix", storyPoints });
+    expect(response.status).toBe(200);
+    expect(mockCreateTask).toHaveBeenCalledWith(expect.objectContaining({ storyPoints: expected }));
   });
 
   it("passes ideaUuid through to createTask", async () => {

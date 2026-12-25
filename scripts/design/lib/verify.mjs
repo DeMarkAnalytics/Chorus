@@ -2,7 +2,7 @@ import { findInstanceAncestor } from "@open-pencil/scene-graph/instances";
 import { parseColor } from "@open-pencil/scene-graph/color";
 
 import { KIT_LIBRARY } from "./kit.mjs";
-import { readFig } from "./openpencil.mjs";
+import { readFig, wholeSidesHidden } from "./openpencil.mjs";
 import { assertNotesKept, resolveVariable } from "./pen.mjs";
 
 export const PENCIL_ID = { pluginId: "chorus-design", key: "pencil-id" };
@@ -69,6 +69,9 @@ export async function verify(job) {
   const textOf = (note) => note && graph.getChildren(note.id).find((child) => child.type === "TEXT")?.text;
   assertNotesKept(job.notes, new Map(job.notes.map(({ id }) => [id, textOf(written.get(id))])));
   assertColors(graph, job.variables, job.defaultTheme);
+  // The border repair ran before the screens were linked to the kit and laid out once more.
+  const hidden = wholeSidesHidden(graph).map((frame) => `${pencilId(frame) ?? frame.id} (${frame.name})`);
+  if (hidden.length > 0) throw new Error(`A whole side of the border is under the frame's own layers: ${hidden.join(", ")}`);
 
   const references = nodes.flatMap((node) => Object.values(node.boundVariables));
   const dangling = references.filter((id) => !graph.variables.has(id)).length;

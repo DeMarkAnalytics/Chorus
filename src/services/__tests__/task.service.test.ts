@@ -25,6 +25,7 @@ const mockPrisma = vi.hoisted(() => {
       findMany: vi.fn(),
       findFirst: vi.fn(),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -55,9 +56,10 @@ const mockPrisma = vi.hoisted(() => {
     // missing instance resolves to null and the claim is rejected.
     agentInstance: {
       findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     user: { findFirst: vi.fn() },
-    agent: { findFirst: vi.fn() },
+    agent: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     $queryRaw: vi.fn().mockResolvedValue([]),
     activity: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn() },
     proposal: { findFirst: vi.fn() },
@@ -79,10 +81,6 @@ const mockUuidResolver = vi.hoisted(() => ({
   batchGetActorNames: vi.fn().mockResolvedValue(new Map()),
   batchResolveActorIdentities: vi.fn().mockResolvedValue(new Map()),
   batchFormatCreatedBy: vi.fn().mockResolvedValue(new Map()),
-  // add-agent-instance-addressing: the batch path now also resolves the (host, cwd)
-  // place of any agent_instance assignee. Default to an empty map (no instance pins
-  // in these fixtures).
-  batchGetAssigneeInstanceInfo: vi.fn().mockResolvedValue(new Map()),
   batchResolveAssignmentActors: vi.fn().mockImplementation(
     async (_companyUuid: string, assignments: Array<{ assignedByUuid: string | null }>) =>
       assignments.map(() => null),
@@ -119,16 +117,17 @@ import {
   listTasks,
   getTask,
   createTask,
+  createTaskBatch,
   claimTask,
   releaseTask,
   deleteTask,
   updateTask,
   markAcceptanceCriteria,
   reportCriteriaSelfCheck,
-  checkAcceptanceCriteriaGate,
+  assertRequiredCriteriaPassed,
   listAcceptanceCriteriaStatus,
   createAcceptanceCriteria,
-  replaceAcceptanceCriteria,
+  assertReplacementCriteria,
   AssigneeAccessError,
   assertValidTaskIdeaLink,
   getUnblockedTasks,
@@ -138,6 +137,7 @@ import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
 // ===== Helpers =====
 
 const COMPANY_UUID = authContexts.user.companyUuid;
+const viewer = authContexts.user;
 const PROJECT_UUID = "00000000-0000-0000-0000-000000000010";
 const TASK_UUID = "00000000-0000-0000-0000-000000000099";
 
@@ -165,6 +165,8 @@ function rawTaskWithRelations(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   resetFixtureCounter();
+  // Criteria writes read the status from the row they lock.
+  mockPrisma.$queryRaw.mockResolvedValue([{ status: rawTask().status }]);
 });
 
 // ---------- listTasks ----------
@@ -185,6 +187,7 @@ describe("listTasks", () => {
     );
 
     const result = await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -202,6 +205,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -218,6 +222,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -234,6 +239,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -254,6 +260,7 @@ describe("listTasks", () => {
     mockUuidResolver.batchFormatCreatedBy.mockResolvedValue(new Map());
 
     const result = await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -273,6 +280,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -289,6 +297,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -304,6 +313,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -324,7 +334,7 @@ describe("getTask", () => {
     mockPrisma.task.findFirst.mockResolvedValue(task);
     mockPrisma.comment.count.mockResolvedValue(2);
 
-    const result = await getTask(COMPANY_UUID, TASK_UUID);
+    const result = await getTask(COMPANY_UUID, TASK_UUID, viewer);
 
     expect(result).not.toBeNull();
     expect(result!.uuid).toBe(TASK_UUID);
@@ -337,14 +347,14 @@ describe("getTask", () => {
   it("returns null when task not found", async () => {
     mockPrisma.task.findFirst.mockResolvedValue(null);
 
-    const result = await getTask(COMPANY_UUID, "nonexistent");
+    const result = await getTask(COMPANY_UUID, "nonexistent", viewer);
     expect(result).toBeNull();
   });
 
   it("scopes query by companyUuid", async () => {
     mockPrisma.task.findFirst.mockResolvedValue(null);
 
-    await getTask(COMPANY_UUID, TASK_UUID);
+    await getTask(COMPANY_UUID, TASK_UUID, viewer);
 
     expect(mockPrisma.task.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -356,10 +366,10 @@ describe("getTask", () => {
   it("formats dependency info from nested relations", async () => {
     const task = rawTaskWithRelations({
       dependsOn: [
-        { dependsOn: { uuid: "dep1", title: "Dep Task", status: "done" } },
+        { dependsOn: { uuid: "dep1", title: "Dep Task", status: "done", projectUuid: PROJECT_UUID } },
       ],
       dependedBy: [
-        { task: { uuid: "rev1", title: "Reverse Dep", status: "open" } },
+        { task: { uuid: "rev1", title: "Reverse Dep", status: "open", projectUuid: PROJECT_UUID } },
       ],
     });
     // Remove the overrides from the top-level so they only appear in the relation fields
@@ -369,17 +379,17 @@ describe("getTask", () => {
       ...rawTask(),
       project: { uuid: PROJECT_UUID, name: "Test Project" },
       dependsOn: [
-        { dependsOn: { uuid: "dep1", title: "Dep Task", status: "done" } },
+        { dependsOn: { uuid: "dep1", title: "Dep Task", status: "done", projectUuid: PROJECT_UUID } },
       ],
       dependedBy: [
-        { task: { uuid: "rev1", title: "Reverse Dep", status: "open" } },
+        { task: { uuid: "rev1", title: "Reverse Dep", status: "open", projectUuid: PROJECT_UUID } },
       ],
       acceptanceCriteriaItems: [],
     };
     mockPrisma.task.findFirst.mockResolvedValue(taskWithDeps);
     mockPrisma.comment.count.mockResolvedValue(0);
 
-    const result = await getTask(COMPANY_UUID, TASK_UUID);
+    const result = await getTask(COMPANY_UUID, TASK_UUID, viewer);
 
     expect(result!.dependsOn).toEqual([
       { uuid: "dep1", title: "Dep Task", status: "done" },
@@ -406,7 +416,7 @@ describe("getTask", () => {
     mockPrisma.task.findFirst.mockResolvedValue(task);
     mockPrisma.comment.count.mockResolvedValue(0);
 
-    const result = await getTask(COMPANY_UUID, TASK_UUID);
+    const result = await getTask(COMPANY_UUID, TASK_UUID, viewer);
 
     expect(result!.acceptanceCriteriaItems).toHaveLength(1);
     expect(result!.acceptanceCriteriaItems[0].status).toBe("passed");
@@ -788,7 +798,7 @@ describe("claimTask", () => {
     // The instance is validated against the company before persisting.
     expect(mockPrisma.agentInstance.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { uuid: INSTANCE_UUID, companyUuid: COMPANY_UUID },
+        where: { uuid: INSTANCE_UUID, companyUuid: COMPANY_UUID, agentUuid: "a1" },
       }),
     );
     const updateData = mockPrisma.task.update.mock.calls[0][0].data;
@@ -999,7 +1009,7 @@ describe("markAcceptanceCriteria", () => {
       .mockResolvedValueOnce(task)   // validation in markAcceptanceCriteria
       .mockResolvedValueOnce(task);  // validation in getAcceptanceStatus
     mockPrisma.acceptanceCriterion.findMany
-      .mockResolvedValueOnce([{ uuid: criterionUuid }])  // pre-validation
+      .mockResolvedValueOnce([{ uuid: criterionUuid }])
       .mockResolvedValueOnce([                            // getAcceptanceStatus return
         makeAcceptanceCriterion({ uuid: criterionUuid, status: "passed", taskUuid: TASK_UUID }),
       ]);
@@ -1041,7 +1051,7 @@ describe("markAcceptanceCriteria", () => {
 
   it("throws when criterion does not belong to task", async () => {
     mockPrisma.task.findFirst.mockResolvedValue(rawTask());
-    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([]); // no matching criteria
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([]);
 
     await expect(
       markAcceptanceCriteria(
@@ -1082,53 +1092,144 @@ describe("markAcceptanceCriteria", () => {
   });
 });
 
-// ---------- replaceAcceptanceCriteria ----------
+// ---------- criteria replaced by updateTask ----------
 
-describe("replaceAcceptanceCriteria", () => {
-  it("deletes existing rows and recreates the normalized set inside a transaction", async () => {
-    mockPrisma.task.findFirst.mockResolvedValue(rawTask());
-    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([
-      makeAcceptanceCriterion({ uuid: "new-1", description: "new crit", taskUuid: TASK_UUID }),
-    ]);
-
-    await replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [
-      { description: "  new crit  ", required: false },
-      { description: "   " }, // blank dropped by normalization
-    ]);
-
-    // Ran inside a transaction (single atomic unit).
-    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    // Old rows deleted before new rows created.
-    expect(mockPrisma.acceptanceCriterion.deleteMany).toHaveBeenCalledWith({ where: { taskUuid: TASK_UUID } });
-    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalledWith({
-      data: [
-        expect.objectContaining({ taskUuid: TASK_UUID, description: "new crit", required: false, sortOrder: 0 }),
-      ],
-    });
-    expect(mockEventBus.emitChange).toHaveBeenCalledWith(
-      expect.objectContaining({ entityType: "task", entityUuid: TASK_UUID, action: "updated" }),
-    );
-  });
-
+describe("updateTask with new criteria", () => {
   it("throws and writes nothing when the task is not found", async () => {
-    mockPrisma.task.findFirst.mockResolvedValue(null);
+    mockPrisma.task.findUnique.mockResolvedValue(null);
 
-    await expect(
-      replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ description: "x" }]),
-    ).rejects.toThrow("Task not found");
-    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    await expect(updateTask(TASK_UUID, {}, undefined, undefined, { criteria: [{ description: "x" }] })).rejects.toThrow("Task not found");
     expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+});
+
+// ---------- size limits when tasks are created ----------
+
+describe("createTaskBatch size limits", () => {
+  const task = (criteria: number, description = "works") => ({
+    companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, title: "Task", createdByUuid: "u1",
+    acceptanceCriteriaItems: Array.from({ length: criteria }, () => ({ description })),
   });
 
-  it("throws on an empty / all-blank set without deleting existing rows", async () => {
-    mockPrisma.task.findFirst.mockResolvedValue(rawTask());
+  it.each([
+    ["51 tasks", Array.from({ length: 51 }, () => task(1)), "Create at most 50 tasks in one call."],
+    ["a task with 201 criteria", [task(201)], "A task can be created with at most 200 acceptance criteria."],
+    ["501 criteria in total", [task(200), task(200), task(101)], "Create at most 500 acceptance criteria in one call."],
+    ["a description of 10,001 characters", [task(2), task(1, "d".repeat(10_001))], "An acceptance criterion's description can be at most 10000 characters."],
+  ])("refuses %s before the transaction opens", async (_label, inputs, message) => {
+    await expect(createTaskBatch(inputs)).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message });
 
-    await expect(
-      replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ description: "   " }]),
-    ).rejects.toThrow("acceptance criterion");
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
-    expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
-    expect(mockPrisma.acceptanceCriterion.createMany).not.toHaveBeenCalled();
+    expect(mockPrisma.task.create).not.toHaveBeenCalled();
+  });
+
+  it("does not count rows with a blank description", async () => {
+    const blank = { description: "  " };
+    const inputs = [{ ...task(200), acceptanceCriteriaItems: [...task(200).acceptanceCriteriaItems, blank] }];
+    mockPrisma.$transaction.mockResolvedValueOnce([]);
+
+    await expect(createTaskBatch(inputs)).resolves.toEqual([]);
+  });
+});
+
+// ---------- description length when criteria are replaced ----------
+
+describe("assertReplacementCriteria", () => {
+  const stored = "s".repeat(20_000);
+  const storedRead = { where: { taskUuid: TASK_UUID, task: { companyUuid: COMPANY_UUID } }, select: { description: true } };
+
+  it("allows a description of 10,000 characters without reading the stored ones", async () => {
+    await expect(assertReplacementCriteria(COMPANY_UUID, TASK_UUID, [{ description: "d".repeat(10_000) }])).resolves.toHaveLength(1);
+
+    expect(mockPrisma.acceptanceCriterion.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a new description", "d".repeat(10_001)],
+    ["a stored description that was changed", `${stored}s`],
+  ])("refuses %s over 10,000 characters", async (_label, description) => {
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([{ description: stored }]);
+
+    await expect(assertReplacementCriteria(COMPANY_UUID, TASK_UUID, [{ description: "short" }, { description }]))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message: "An acceptance criterion's description can be at most 10000 characters." });
+
+    expect(mockPrisma.acceptanceCriterion.findMany).toHaveBeenCalledWith(storedRead);
+  });
+
+  it("allows a stored longer description as often as the task stores it", async () => {
+    const twice = [{ description: stored }, { description: stored }];
+
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValueOnce([{ description: stored }]);
+    await expect(assertReplacementCriteria(COMPANY_UUID, TASK_UUID, twice)).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([{ description: stored }, { description: stored }]);
+    await expect(assertReplacementCriteria(COMPANY_UUID, TASK_UUID, twice)).resolves.toHaveLength(2);
+  });
+
+  // Callers that save other fields in the same request run this check first.
+  it.each([
+    ["a set without a description", [{ description: "  " }], "At least one acceptance criterion with a non-empty description is required."],
+    ["201 criteria", Array.from({ length: 201 }, () => ({ description: "works" })), "Send at most 200 acceptance criteria in one call."],
+  ])("the up-front check refuses %s without a read", async (_label, items, message) => {
+    await expect(assertReplacementCriteria(COMPANY_UUID, TASK_UUID, items)).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message });
+    expect(mockPrisma.acceptanceCriterion.findMany).not.toHaveBeenCalled();
+  });
+
+  it("the up-front check returns the normalized set", async () => {
+    expect(await assertReplacementCriteria(COMPANY_UUID, TASK_UUID, [{ description: " works " }, { description: " " }]))
+      .toEqual([{ description: "works", required: true }]);
+  });
+
+  it("allows a longer description that the task already stores, also when it is stored with spaces around it", async () => {
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([{ description: ` ${stored} ` }]);
+
+    expect(await assertReplacementCriteria(COMPANY_UUID, TASK_UUID, [{ description: stored }, { description: "new" }]))
+      .toMatchObject([{ description: stored }, { description: "new" }]);
+  });
+});
+
+// ---------- criteria evidence length ----------
+
+describe("criteria evidence length", () => {
+  const tooLong = "e".repeat(10_001);
+
+  it.each([
+    ["a mark", () => markAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", status: "passed" }, { uuid: "c2", status: "passed", evidence: tooLong }], { type: "user", actorUuid: "u1" })],
+    ["a self-check", () => reportCriteriaSelfCheck(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", devStatus: "passed" }, { uuid: "c2", devStatus: "passed", devEvidence: tooLong }], { type: "agent", actorUuid: "a1" })],
+  ])("refuses %s with evidence over 10,000 characters before it reads or locks anything", async (_label, write) => {
+    await expect(write()).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+
+    expect(mockPrisma.task.findFirst).not.toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockPrisma.acceptanceCriterion.update).not.toHaveBeenCalled();
+  });
+
+  // The service checks types as well as length.
+  it.each([
+    ["evidence that is not text", { status: "passed", evidence: { set: "short" } }, { devStatus: "passed", devEvidence: { set: "short" } }],
+    ["a result other than passed or failed", { status: "p".repeat(50) }, { devStatus: { set: "passed" } }],
+  ])("refuses %s before it reads or locks anything", async (_label, mark, selfCheck) => {
+    await expect(markAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", ...mark } as never], { type: "user", actorUuid: "u1" }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+    await expect(reportCriteriaSelfCheck(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", ...selfCheck } as never], { type: "agent", actorUuid: "a1" }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+
+    expect(mockPrisma.task.findFirst).not.toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("stores no evidence when it is given as null", async () => {
+    const task = rawTask();
+    mockPrisma.task.findFirst.mockResolvedValue(task);
+    mockPrisma.acceptanceCriterion.findMany
+      .mockResolvedValueOnce([{ uuid: "c1" }])
+      .mockResolvedValueOnce([makeAcceptanceCriterion({ uuid: "c1", status: "passed", taskUuid: TASK_UUID })]);
+    mockPrisma.acceptanceCriterion.update.mockResolvedValue({});
+
+    await markAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", status: "passed", evidence: null } as never], { type: "user", actorUuid: "u1" });
+
+    expect(mockPrisma.acceptanceCriterion.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ evidence: null }) }));
   });
 });
 
@@ -1234,100 +1335,39 @@ describe("listAcceptanceCriteriaStatus", () => {
   });
 });
 
-// ---------- checkAcceptanceCriteriaGate ----------
+// ---------- assertRequiredCriteriaPassed ----------
 
-describe("checkAcceptanceCriteriaGate", () => {
-  it("allows transition when no criteria exist (backward compat)", async () => {
-    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([]);
+describe("assertRequiredCriteriaPassed", () => {
+  const check = (items: Array<{ uuid?: string; required: boolean; status: string }>) => {
+    mockPrisma.task.findFirst.mockResolvedValue({ acceptanceCriteriaItems: items.map((item) => makeAcceptanceCriterion(item)) });
+    return assertRequiredCriteriaPassed(COMPANY_UUID, TASK_UUID, mockPrisma as never);
+  };
 
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
-
-    expect(result.allowed).toBe(true);
-    expect(result.reason).toBeUndefined();
+  it("refuses a task the company does not have", async () => {
+    mockPrisma.task.findFirst.mockResolvedValue(null);
+    await expect(assertRequiredCriteriaPassed(COMPANY_UUID, TASK_UUID, mockPrisma as never)).rejects.toMatchObject({ status: 404 });
+    expect(mockPrisma.task.findFirst.mock.lastCall![0].where).toEqual({ uuid: TASK_UUID, companyUuid: COMPANY_UUID });
   });
 
-  it("allows transition when all required criteria are passed", async () => {
-    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([
-      makeAcceptanceCriterion({ required: true, status: "passed" }),
-      makeAcceptanceCriterion({ required: true, status: "passed" }),
-      makeAcceptanceCriterion({ required: false, status: "pending" }),
-    ]);
-
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
-
-    expect(result.allowed).toBe(true);
+  it.each([
+    ["there are no criteria", []],
+    ["every required criterion has passed", [{ required: true, status: "passed" }, { required: false, status: "pending" }, { required: false, status: "failed" }]],
+  ])("allows done when %s", async (_label, items) => {
+    await expect(check(items)).resolves.toBeUndefined();
   });
 
-  it("blocks transition when required criteria are not all passed", async () => {
-    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([
-      makeAcceptanceCriterion({ uuid: "c1", required: true, status: "passed" }),
-      makeAcceptanceCriterion({ uuid: "c2", required: true, status: "pending" }),
-    ]);
-
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
-
-    expect(result.allowed).toBe(false);
-    expect(result.reason).toContain("Not all required acceptance criteria are passed");
-    expect(result.summary).toBeDefined();
-    expect(result.summary!.requiredPending).toBe(1);
-  });
-
-  it("blocks transition when required criteria are failed", async () => {
-    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([
-      makeAcceptanceCriterion({ uuid: "c1", required: true, status: "failed" }),
-      makeAcceptanceCriterion({ uuid: "c2", required: true, status: "passed" }),
-    ]);
-
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
-
-    expect(result.allowed).toBe(false);
-    expect(result.summary!.requiredFailed).toBe(1);
-  });
-
-  it("returns unresolved criteria (required items that are not passed)", async () => {
-    const pendingCrit = makeAcceptanceCriterion({
-      uuid: "c-pending",
-      required: true,
-      status: "pending",
-      description: "Must do X",
+  it("lists the required criteria that have not passed", async () => {
+    await expect(check([
+      { uuid: "c-passed", required: true, status: "passed" },
+      { uuid: "c-pending", required: true, status: "pending" },
+      { uuid: "c-failed", required: true, status: "failed" },
+      { uuid: "c-optional", required: false, status: "failed" },
+    ])).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      status: 400,
+      message: "Not all required acceptance criteria are passed. Required: 3, Passed: 1, Failed: 1, Pending: 1",
+      details: { unresolvedCriteria: [{ uuid: "c-pending" }, { uuid: "c-failed" }] },
     });
-    const failedCrit = makeAcceptanceCriterion({
-      uuid: "c-failed",
-      required: true,
-      status: "failed",
-      description: "Must do Y",
-    });
-    const passedCrit = makeAcceptanceCriterion({
-      uuid: "c-passed",
-      required: true,
-      status: "passed",
-    });
-
-    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([
-      passedCrit,
-      pendingCrit,
-      failedCrit,
-    ]);
-
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
-
-    expect(result.allowed).toBe(false);
-    expect(result.unresolvedCriteria).toHaveLength(2);
-    const uuids = result.unresolvedCriteria!.map((c) => c.uuid);
-    expect(uuids).toContain("c-pending");
-    expect(uuids).toContain("c-failed");
-  });
-
-  it("allows when only optional criteria are pending/failed", async () => {
-    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([
-      makeAcceptanceCriterion({ required: true, status: "passed" }),
-      makeAcceptanceCriterion({ required: false, status: "pending" }),
-      makeAcceptanceCriterion({ required: false, status: "failed" }),
-    ]);
-
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
-
-    expect(result.allowed).toBe(true);
   });
 });
 
@@ -1525,10 +1565,10 @@ describe("getTaskDependencies", () => {
     const task = {
       ...rawTask({ uuid: "t1" }),
       dependsOn: [
-        { dependsOn: { uuid: "dep1", title: "Dep 1", status: "done" } },
+        { dependsOn: { uuid: "dep1", title: "Dep 1", status: "done", projectUuid: PROJECT_UUID } },
       ],
       dependedBy: [
-        { task: { uuid: "rev1", title: "Rev 1", status: "open" } },
+        { task: { uuid: "rev1", title: "Rev 1", status: "open", projectUuid: PROJECT_UUID } },
       ],
       acceptanceCriteriaItems: [],
     };
@@ -1537,12 +1577,13 @@ describe("getTaskDependencies", () => {
     const result = await (await import("@/services/task.service")).getTaskDependencies(
       COMPANY_UUID,
       "t1",
+      viewer,
     );
 
     expect(result.dependsOn).toHaveLength(1);
-    expect(result.dependsOn[0].uuid).toBe("dep1");
+    expect(result.dependsOn[0]).toMatchObject({ uuid: "dep1" });
     expect(result.dependedBy).toHaveLength(1);
-    expect(result.dependedBy[0].uuid).toBe("rev1");
+    expect(result.dependedBy[0]).toMatchObject({ uuid: "rev1" });
   });
 
   it("should throw when task not found", async () => {
@@ -1552,6 +1593,7 @@ describe("getTaskDependencies", () => {
       (await import("@/services/task.service")).getTaskDependencies(
         COMPANY_UUID,
         "nonexistent",
+        viewer
       ),
     ).rejects.toThrow("Task not found");
   });
@@ -1571,6 +1613,7 @@ describe("getUnblockedTasks", () => {
     );
 
     const result = await (await import("@/services/task.service")).getUnblockedTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
     });
@@ -1584,6 +1627,7 @@ describe("getUnblockedTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
     });
@@ -1597,6 +1641,7 @@ describe("getUnblockedTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       proposalUuids: ["prop-1", "prop-2"],
@@ -1611,6 +1656,7 @@ describe("getUnblockedTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
     });
@@ -1620,72 +1666,34 @@ describe("getUnblockedTasks", () => {
   });
 });
 
-// ---------- checkDependenciesResolved ----------
+// ---------- Unresolved dependencies ----------
 
-describe("checkDependenciesResolved", () => {
-  it("should return resolved=true when no dependencies", async () => {
-    mockPrisma.taskDependency.findMany.mockResolvedValue([]);
-
-    const result = await (await import("@/services/task.service")).checkDependenciesResolved(
-      TASK_UUID,
-    );
-
-    expect(result.resolved).toBe(true);
-    expect(result.blockers).toEqual([]);
-  });
-
-  it("should return resolved=true when all dependencies are done/closed", async () => {
+describe("a start with unresolved dependencies", () => {
+  it("reads the assignees and sessions of this company, after the transaction has ended", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: "assigned" }));
     mockPrisma.taskDependency.findMany.mockResolvedValue([
-      { dependsOn: { uuid: "d1", title: "Dep 1", status: "done", assigneeType: null, assigneeUuid: null } },
-      { dependsOn: { uuid: "d2", title: "Dep 2", status: "closed", assigneeType: null, assigneeUuid: null } },
+      { dependsOn: { projectUuid: PROJECT_UUID, uuid: "d1", title: "Blocker", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" } },
     ]);
-
-    const result = await (await import("@/services/task.service")).checkDependenciesResolved(
-      TASK_UUID,
-    );
-
-    expect(result.resolved).toBe(true);
-    expect(result.blockers).toEqual([]);
-  });
-
-  it("should return resolved=false with blockers when dependencies unresolved", async () => {
-    mockPrisma.taskDependency.findMany.mockResolvedValue([
-      { dependsOn: { uuid: "d1", title: "Blocker Task", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" } },
-    ]);
-    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
-    mockUuidResolver.batchResolveActorIdentities.mockResolvedValue(new Map([["agent:a1", { type: "agent", uuid: "a1", name: "Agent 1" }]]));
-
-    const result = await (await import("@/services/task.service")).checkDependenciesResolved(
-      TASK_UUID,
-    );
-
-    expect(result.resolved).toBe(false);
-    expect(result.blockers).toHaveLength(1);
-    expect(result.blockers[0].uuid).toBe("d1");
-    expect(result.blockers[0].assignee).toEqual({
-      type: "agent",
-      uuid: "a1",
-      name: "Agent 1",
+    let ended = false;
+    mockPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => Promise<unknown>) => {
+      try { return await fn(mockPrisma); } finally { ended = true; }
     });
-  });
-
-  it("should include session checkin info in blockers", async () => {
-    mockPrisma.taskDependency.findMany.mockResolvedValue([
-      { dependsOn: { uuid: "d1", title: "Blocker", status: "in_progress", assigneeType: null, assigneeUuid: null } },
-    ]);
-    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([
-      { taskUuid: "d1", sessionUuid: "s1", session: { name: "worker-1" } },
-    ]);
-    mockUuidResolver.batchGetActorNames.mockResolvedValue(new Map());
-
-    const result = await (await import("@/services/task.service")).checkDependenciesResolved(
-      TASK_UUID,
-    );
-
-    expect(result.blockers[0].sessionCheckin).toEqual({
-      sessionUuid: "s1",
-      sessionName: "worker-1",
+    mockPrisma.sessionTaskCheckin.findMany.mockImplementation(async () => {
+      expect(ended).toBe(true);
+      return [{ taskUuid: "d1", sessionUuid: "s1", session: { name: "worker-1" } }];
     });
+    mockUuidResolver.batchResolveActorIdentities.mockResolvedValueOnce(new Map([["agent:a1", { type: "agent", uuid: "a1", name: "Agent 1" }]]));
+
+    await expect(updateTask(TASK_UUID, { status: "in_progress" })).rejects.toMatchObject({
+      code: "DEPENDENCIES_NOT_RESOLVED", status: 409,
+      blockers: [{
+        uuid: "d1", title: "Blocker", status: "in_progress",
+        assignee: { type: "agent", uuid: "a1", name: "Agent 1" }, sessionCheckin: { sessionUuid: "s1", sessionName: "worker-1" },
+      }],
+    });
+    expect(mockPrisma.sessionTaskCheckin.findMany.mock.lastCall![0].where).toMatchObject({ session: { companyUuid: COMPANY_UUID } });
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
   });
 });
 
@@ -1698,12 +1706,13 @@ describe("getProjectTaskDependencies", () => {
       { uuid: "t2", title: "Task 2", status: "done", priority: "medium", proposalUuid: "p1" },
     ]);
     mockPrisma.taskDependency.findMany.mockResolvedValue([
-      { taskUuid: "t2", dependsOnUuid: "t1" },
+      { taskUuid: "t2", dependsOnUuid: "t1", dependsOn: { projectUuid: PROJECT_UUID } },
     ]);
 
     const result = await (await import("@/services/task.service")).getProjectTaskDependencies(
       COMPANY_UUID,
       PROJECT_UUID,
+      viewer,
     );
 
     expect(result.nodes).toHaveLength(2);
@@ -1720,6 +1729,7 @@ describe("getProjectTaskDependencies", () => {
     const result = await (await import("@/services/task.service")).getProjectTaskDependencies(
       COMPANY_UUID,
       PROJECT_UUID,
+      viewer,
     );
 
     expect(result.nodes).toEqual([]);
@@ -1733,10 +1743,7 @@ describe("resetAcceptanceCriterion", () => {
   it("should reset criterion to pending", async () => {
     const task = rawTask();
     mockPrisma.task.findFirst.mockResolvedValue(task);
-    mockPrisma.acceptanceCriterion.findFirst.mockResolvedValue(
-      makeAcceptanceCriterion({ uuid: "c1", taskUuid: TASK_UUID })
-    );
-    mockPrisma.acceptanceCriterion.update.mockResolvedValue({});
+    mockPrisma.acceptanceCriterion.updateMany.mockResolvedValue({ count: 1 });
 
     await (await import("@/services/task.service")).resetAcceptanceCriterion(
       COMPANY_UUID,
@@ -1744,8 +1751,8 @@ describe("resetAcceptanceCriterion", () => {
       "c1",
     );
 
-    expect(mockPrisma.acceptanceCriterion.update).toHaveBeenCalledWith({
-      where: { uuid: "c1" },
+    expect(mockPrisma.acceptanceCriterion.updateMany).toHaveBeenCalledWith({
+      where: { uuid: "c1", taskUuid: TASK_UUID },
       data: expect.objectContaining({
         status: "pending",
         evidence: null,
@@ -1771,7 +1778,7 @@ describe("resetAcceptanceCriterion", () => {
 
   it("should throw when criterion not found for task", async () => {
     mockPrisma.task.findFirst.mockResolvedValue(rawTask());
-    mockPrisma.acceptanceCriterion.findFirst.mockResolvedValue(null);
+    mockPrisma.acceptanceCriterion.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(
       (await import("@/services/task.service")).resetAcceptanceCriterion(
@@ -1827,14 +1834,14 @@ describe("createAcceptanceCriteria", () => {
     const result = await createAcceptanceCriteria(TASK_UUID, [
       { description: "Criterion 1", required: true },
       { description: "Criterion 2", required: false },
-    ]);
+    ], mockPrisma as never);
 
     expect(result).toHaveLength(2);
     expect(mockPrisma.acceptanceCriterion.create).toHaveBeenCalledTimes(2);
   });
 
   it("should return empty array when no items provided", async () => {
-    const result = await createAcceptanceCriteria(TASK_UUID, []);
+    const result = await createAcceptanceCriteria(TASK_UUID, [], mockPrisma as never);
     expect(result).toEqual([]);
   });
 
@@ -1843,7 +1850,7 @@ describe("createAcceptanceCriteria", () => {
       makeAcceptanceCriterion({ uuid: "c1" })
     );
 
-    await createAcceptanceCriteria(TASK_UUID, [{ description: "Test" }]);
+    await createAcceptanceCriteria(TASK_UUID, [{ description: "Test" }], mockPrisma as never);
 
     const createData = mockPrisma.acceptanceCriterion.create.mock.calls[0][0].data;
     expect(createData.required).toBe(true);
@@ -1857,7 +1864,7 @@ describe("createAcceptanceCriteria", () => {
     await createAcceptanceCriteria(TASK_UUID, [
       { description: "First" },
       { description: "Second" },
-    ]);
+    ], mockPrisma as never);
 
     expect(mockPrisma.acceptanceCriterion.create.mock.calls[0][0].data.sortOrder).toBe(0);
     expect(mockPrisma.acceptanceCriterion.create.mock.calls[1][0].data.sortOrder).toBe(1);
@@ -1878,6 +1885,7 @@ describe("updateTask", () => {
     ["done", "closed", {}],
     ["closed", "in_progress", { completedAt: null }],
   ] as const)("writes the completion patch for %s → %s", async (previous, status, patch) => {
+    mockPrisma.task.findFirst.mockResolvedValue({ acceptanceCriteriaItems: [] });
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: previous, proposalUuid: null }));
     mockPrisma.task.update.mockResolvedValue({
       ...rawTask({ status }), project: { uuid: PROJECT_UUID, name: "Test Project" },
@@ -1956,6 +1964,7 @@ describe("updateTask", () => {
       project: { uuid: PROJECT_UUID, name: "Test Project" },
     };
     mockPrisma.task.findUnique.mockResolvedValue({ status: "to_verify" });
+    mockPrisma.task.findFirst.mockResolvedValue({ acceptanceCriteriaItems: [] });
     mockPrisma.task.update.mockResolvedValue(updated);
 
     await updateTask(TASK_UUID, { status: "done" });
@@ -1987,7 +1996,7 @@ describe("updateTask", () => {
     // Wait for async processing to complete
     await new Promise(resolve => setTimeout(resolve, 10));
 
-    expect(mockMentionService.parseMentions).toHaveBeenCalledWith(oldDesc);
+    expect(mockMentionService.parseMentions).toHaveBeenCalledWith(oldDesc, Infinity);
     expect(mockMentionService.parseMentions).toHaveBeenCalledWith(newDesc);
     expect(mockMentionService.createMentions).toHaveBeenCalledWith(expect.objectContaining({
       content: newDesc,
@@ -2002,6 +2011,7 @@ describe("updateTask", () => {
 describe("task update actor and mention regression", () => {
   it.each(["user", "agent", "super_admin"])("persists the supplied %s actor in execution history", async (actorType) => {
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: "to_verify", proposalUuid: null }));
+    mockPrisma.task.findFirst.mockResolvedValue({ acceptanceCriteriaItems: [] });
     mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations({ status: "done" }));
 
     await updateTask(TASK_UUID, { status: "done" }, { actorType, actorUuid: "acting-identity" });
@@ -2149,6 +2159,147 @@ describe("createTask — direct Idea link", () => {
   });
 });
 
+describe("updateTask — an edit form's save", () => {
+  const marked = new Date("2026-12-01T10:00:00.000Z");
+  const storedCriteria = [
+    { uuid: "c-1", description: " builds ", required: true, status: "passed", devStatus: "pending", markedAt: marked, devMarkedAt: null },
+    { uuid: "c-2", description: "works", required: false, status: "pending", devStatus: "pending", markedAt: null, devMarkedAt: null },
+  ];
+  const loadedCriteria = [
+    { uuid: "c-1", description: " builds ", required: true, status: "passed", devStatus: "pending", markedAt: marked.toISOString(), devMarkedAt: null },
+    { uuid: "c-2", description: "works", required: false, status: "pending", devStatus: "pending", markedAt: null, devMarkedAt: null },
+  ];
+  const criteria = [{ description: " works " }];
+
+  beforeEach(() => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ title: "Task", description: null, status: "open" }));
+    mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations());
+    mockPrisma.task.findUniqueOrThrow.mockResolvedValue(rawTaskWithRelations());
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue(storedCriteria);
+  });
+
+  it("locks the task only, and saves a title and a text that are still as loaded", async () => {
+    await updateTask(TASK_UUID, { title: "Mine", description: "My text" }, undefined, undefined, { loaded: { title: "Task", description: "" } });
+
+    // No status and no criteria change, so the project is not locked.
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$queryRaw.mock.calls[0][0].join("?")).toMatch(/FROM "Task"[\s\S]*FOR UPDATE/);
+    expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ title: "Mine", description: "My text" });
+  });
+
+  it.each([
+    ["title", { title: "Mine" }, { title: "Theirs" }],
+    ["text", { description: "My text" }, { description: "Their text" }],
+  ])("refuses a new %s when the stored one is not the loaded one", async (_field, data, stored) => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ title: "Task", description: "Text", ...stored }));
+
+    await expect(updateTask(TASK_UUID, data, undefined, undefined, { loaded: { title: "Task", description: "Text" } }))
+      .rejects.toMatchObject({ name: "EditConflictError", status: 409 });
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
+  });
+
+  it("saves a field the form did not load, and a loaded field the save leaves alone", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ title: "Theirs", description: "Their text" }));
+
+    await updateTask(TASK_UUID, { priority: "high" }, undefined, undefined, { loaded: { title: "Task", description: "Text" } });
+    await updateTask(TASK_UUID, { title: "Mine", description: "My text" }, undefined, undefined, { loaded: {} });
+
+    expect(mockPrisma.task.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("compares new mentions with the text it locked, without an earlier read", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ description: "locked text" }));
+    mockMentionService.parseMentions.mockReturnValue([]);
+
+    await updateTask(TASK_UUID, { description: "My text" }, { actorType: "user", actorUuid: "u1" }, undefined, { loaded: { description: "locked text" } });
+
+    await vi.waitFor(() => expect(mockMentionService.parseMentions).toHaveBeenCalledWith("locked text", Infinity));
+    expect(mockPrisma.task.findUnique).not.toHaveBeenCalledWith({ where: { uuid: TASK_UUID }, select: { description: true } });
+  });
+
+  it("replaces the criteria with the fields, under the project and task locks", async () => {
+    await updateTask(TASK_UUID, { title: "Mine" }, undefined, "open", { criteria, loaded: { criteria: loadedCriteria } });
+
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$queryRaw.mock.calls.map(([sql]) => sql.join("?").match(/FROM "(\w+)"/)![1])).toEqual(["Project", "Task"]);
+    expect(mockPrisma.acceptanceCriterion.deleteMany).toHaveBeenCalledWith({ where: { taskUuid: TASK_UUID } });
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalledWith({
+      data: [{ taskUuid: TASK_UUID, description: "works", required: true, sortOrder: 0 }],
+    });
+    expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ title: "Mine" });
+  });
+
+  it("replaces only the criteria without writing the task", async () => {
+    await updateTask(TASK_UUID, { title: undefined }, undefined, "open", { criteria });
+
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalled();
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emitChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["another criterion", [{ ...loadedCriteria[0], uuid: "c-0" }, loadedCriteria[1]]],
+    ["a new description", [{ ...loadedCriteria[0], description: "compiles" }, loadedCriteria[1]]],
+    ["a new required flag", [loadedCriteria[0], { ...loadedCriteria[1], required: true }]],
+    ["a new verification", [{ ...loadedCriteria[0], markedAt: "2026-12-01T09:00:00.000Z" }, loadedCriteria[1]]],
+    ["a removed verification", [loadedCriteria[0], { ...loadedCriteria[1], status: "passed" }]],
+    ["a new self-check", [loadedCriteria[0], { ...loadedCriteria[1], devStatus: "failed" }]],
+    ["a new self-check time", [loadedCriteria[0], { ...loadedCriteria[1], devMarkedAt: marked.toISOString() }]],
+    ["fewer criteria", [loadedCriteria[0]]],
+    ["one criterion twice", [loadedCriteria[0], loadedCriteria[0]]],
+    ["an entry that is no criterion", [loadedCriteria[0], null]],
+    ["a text", "c-1,c-2"],
+    ["nothing", null],
+  ])("refuses new criteria when the stored ones differ from the loaded ones by %s", async (_name, loaded) => {
+    await expect(updateTask(TASK_UUID, { title: "Mine" }, undefined, "open", { criteria, loaded: { criteria: loaded as never } }))
+      .rejects.toMatchObject({ name: "EditConflictError", status: 409 });
+
+    expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it("accepts the loaded criteria in another order, since equal sort orders have none", async () => {
+    await updateTask(TASK_UUID, { title: "Mine" }, undefined, "open", { criteria, loaded: { criteria: [loadedCriteria[1], loadedCriteria[0]] } });
+
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalled();
+  });
+
+  it("refuses new criteria in the call that marks the task done", async () => {
+    await expect(updateTask(TASK_UUID, { status: "done" }, undefined, "to_verify", { criteria }))
+      .rejects.toMatchObject({ status: 400 });
+
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses new criteria when the task left the status the caller read", async () => {
+    await expect(updateTask(TASK_UUID, { title: "Mine" }, undefined, "to_verify", { criteria }))
+      .rejects.toMatchObject({ status: 409, message: "Task changed during update. Refresh and try again." });
+
+    expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it("checks the criteria before it reads or locks anything", async () => {
+    await expect(updateTask(TASK_UUID, { title: "Mine" }, undefined, "open", { criteria: [{ description: "  " }] }))
+      .rejects.toMatchObject({ status: 400 });
+
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is missing", [null]],
+    ["was deleted before the lock", [rawTask(), null]],
+  ])("refuses new criteria for a task that %s", async (_name, reads) => {
+    mockPrisma.task.findUnique.mockReset();
+    for (const read of reads) mockPrisma.task.findUnique.mockResolvedValueOnce(read);
+
+    await expect(updateTask(TASK_UUID, {}, undefined, "open", { criteria })).rejects.toThrow("Task not found");
+
+    expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
 describe("updateTask — direct Idea link", () => {
   it("validates against the current row's project and persists the new link", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ proposalUuid: null }));
@@ -2259,6 +2410,7 @@ describe("TaskResponse / listTasks — ideaUuid", () => {
     mockPrisma.task.count.mockResolvedValue(1);
 
     const { tasks } = await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, skip: 0, take: 20, ideaUuid: "idea-1",
     });
 
@@ -2272,21 +2424,21 @@ describe("TaskResponse / listTasks — ideaUuid", () => {
   it("listTasks without the filter does not constrain ideaUuid", async () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.task.count.mockResolvedValue(0);
-    await listTasks({ companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, skip: 0, take: 20 });
+    await listTasks({ viewer, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, skip: 0, take: 20 });
     expect(mockPrisma.task.findMany.mock.calls[0][0].where).not.toHaveProperty("ideaUuid");
   });
 
   it("getTask (single response) exposes ideaUuid", async () => {
     mockPrisma.task.findFirst.mockResolvedValue(rawTaskWithRelations({ ideaUuid: "idea-1" }));
     mockPrisma.comment.count.mockResolvedValue(0);
-    const task = await getTask(COMPANY_UUID, TASK_UUID);
+    const task = await getTask(COMPANY_UUID, TASK_UUID, viewer);
     expect(task?.ideaUuid).toBe("idea-1");
   });
 
   it("getUnblockedTasks selects ideaUuid", async () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.task.count.mockResolvedValue(0);
-    await getUnblockedTasks({ companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID });
+    await getUnblockedTasks({ viewer, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID });
     expect(mockPrisma.task.findMany.mock.calls[0][0].select.ideaUuid).toBe(true);
   });
 });

@@ -4,7 +4,7 @@ description: Chorus Idea workflow — claim ideas, run elaboration rounds, and p
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0"
+  version: "0.25.0-demark.2"
   category: project-management
   mcp_server: chorus
 ---
@@ -39,7 +39,7 @@ All post-elaboration progress (planning, building, verifying, done) is **derived
 | `chorus_edit_idea` | Edit an existing idea's title, description, and/or lineage parent. `parentUuid`: another same-project idea to reparent under, `null` to detach to top-level, omit to leave unchanged (cycle-checked + same-project). Single-parent **weak** lineage — a parent shows a read-only `+N derived` rollup but never blocks either idea's flow. Records an "edited" activity and signals presence. |
 | `chorus_claim_idea` | Claim an open idea (open -> elaborating) |
 | `chorus_release_idea` | Release a claimed idea (elaborating -> open) |
-| `chorus_pm_assign_idea` | Assign an idea to an agent (must hold `idea:write`) or a user, on a human's behalf — the counterpart to `chorus_claim_idea` (self-claim). Silently takes over any existing assignee; an `open` idea moves to `elaborating`, any other status is preserved. Optional `instanceUuid` pins an **agent** assignment to a specific AgentInstance (agent-only) — but a project-fixed cwd target configured for the owner takes precedence and supplies the instance automatically, overriding `instanceUuid`. Assigning a **new** owner wakes it best-effort (offline still persists the assignment); re-assigning the same owner may update its pin/cwd but is wake-deduplicated. Assigning to a user notifies them with no daemon wake. Requires `idea:admin`. |
+| `chorus_pm_assign_idea` | Assign an idea to an agent (must hold `idea:write`) or a user, on a human's behalf — the counterpart to `chorus_claim_idea` (self-claim). Silently takes over any existing assignee; an `open` idea moves to `elaborating`, any other status is preserved. Optional `instanceUuid` pins an **agent** assignment to a specific AgentInstance (agent-only, and only for yourself or an agent with your owner) — but a project-fixed cwd target configured for the owner takes precedence and supplies the instance automatically, overriding `instanceUuid`. Assigning a **new** owner wakes it best-effort (offline still persists the assignment); re-assigning the same owner may update its pin/cwd but is wake-deduplicated. Assigning to a user notifies them with no daemon wake. Requires `idea:admin`. |
 | `chorus_move_idea` | Move an Idea to a different Project. Cascade-migrates the Idea **and its full lineage subtree** (all descendant Ideas; the moved root is detached from any parent left behind), all linked Proposals (any status), all materialized Documents and Tasks, and all related Activities atomically. Comments, TaskDependency, AcceptanceCriterion, AgentSession, SessionTaskCheckin, Notification history, and Task assignees are NOT modified. Returns `moved: { ideas, proposals, documents, tasks, activities }` counts. Requires `idea:write` (no `project:*` bit) plus Editor access on both the source and target projects — for an agent, its owner's effective level; a target you cannot see returns `Target project not found`. Fails without moving anything if a live assignee in the moved set lacks Editor on the target; the error names every blocked assignee. |
 
 **Requirements Elaboration:**
@@ -52,7 +52,7 @@ All post-elaboration progress (planning, building, verifying, done) is **derived
 | `chorus_answer_elaboration` | Submit answers for an elaboration round (`roundUuid` optional — auto-locates the active round) |
 | `chorus_get_elaboration` | Get full elaboration state (rounds, questions, answers) |
 
-**Shared tools** (checkin, query, comment, search, notifications): see the `chorus` overview skill (`/chorus`).
+**Shared tools** (checkin, query, comment, search, notifications, approval requests): see the `chorus` overview skill (`/chorus`).
 
 ---
 
@@ -178,10 +178,10 @@ If the Idea is fuzzy and you'd struggle to enumerate concrete multi-choice quest
 
 When `/chorus-brainstorm` returns, you own the lifecycle decision (the brainstorm skill deliberately leaves it to you):
 
-- If the synthesized round answers cover everything → obtain human confirmation, then call `chorus_pm_validate_elaboration` to resolve the elaboration. (Resolve needs `idea:admin` — see Step 5.6 if your key is `pm_agent`-preset, or a non-assignee `idea:admin` gateway (wakes the assignee).)
+- If the synthesized round answers cover everything → obtain human confirmation (the approval request of Step 5, item 5), then call `chorus_pm_validate_elaboration` to resolve the elaboration. (Resolve needs `idea:admin` — see Step 5.6 if your key is `pm_agent`-preset, or a non-assignee `idea:admin` gateway (wakes the assignee).)
 - If gaps remain → call `chorus_pm_start_elaboration` again to open a structured Round 2. Pick the depth yourself — do NOT re-prompt the user.
 
-Either outcome ends Step 4.5; skip Step 5.
+Either outcome ends Step 4.5; skip Step 5's first round. Its confirmation (item 5) and resolve (item 6) still apply.
 
 ### Step 4.6: Design the UI During the Discussion (projects that require a design)
 
@@ -237,7 +237,9 @@ Direction: <the direction the person picked, in two or three sentences>
 Screens and states to draw:
 | Screen | New or changed | States needed |
 |---|---|---|
-| <screen> | changed | <for example: light, dark, mobile, empty, error> |
+| <screen> | changed | Light, Dark, <each of mobile, empty and error that the change affects> |
+
+Draw every new or changed screen in Light and Dark, plus the mobile, empty and error states the change affects. Give a reason for each state you leave out. If the app has only one theme, say so in the report instead.
 
 Current design of these screens: <the official design file and the frames in it; ask a person if you do not know>
 
@@ -249,7 +251,7 @@ Steps:
 5. Submit the task, and tell <your agent name> in a comment that @mentions them.
 ```
 
-List every new or changed screen, and for each one the states that the change affects. The designer follows the "Design tasks" section of the develop skill.
+List every new or changed screen, each with Light, Dark and the mobile, empty and error states that the change affects. The designer follows the "Design tasks" section of the develop skill.
 
 
 <!-- agy-continued -->

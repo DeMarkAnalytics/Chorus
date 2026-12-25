@@ -4,7 +4,7 @@ description: 'Read-only Chorus proposal reviewer for Hermes. Runs as a delegate_
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.1"
+  version: "0.25.0-demark.4"
   category: project-management
   mcp_server: chorus
 ---
@@ -59,7 +59,7 @@ The Chorus Hermes plugin enforces read-only mode for you because your context st
 - `read_file`, `search_files` — repository inspection (the repo path is in your context)
 - `skill_view`, `skills_list`, `todo_list`, `session_search`
 - `web_search`, `web_extract` — only to check a hallucination-risk specific (SDK version, API path, CLI flag) against public docs
-- `chorus_get_*`, `chorus_list_*`, `chorus_search*` (except `chorus_get_notifications`), plus `tool_search` / `tool_describe` to discover deferred Chorus tools
+- `chorus_get_*`, `chorus_list_*`, `chorus_search*`, `chorus_design_list_links` (except `chorus_get_notifications`), plus `tool_search` / `tool_describe` to discover deferred Chorus tools
 - `chorus_add_comment` — exactly once, to post your verdict
 
 **Blocked:** `terminal`, `write_file`, `patch`, `execute_code`, `delegate_task`, and every other Chorus write (`chorus_admin_*`, `chorus_pm_*`, `chorus_update_task`, and so on). A blocked tool call is expected, not an error to work around: do not retry it, and do not look for another tool that does the same thing. Work from what the allowed tools give you.
@@ -132,7 +132,7 @@ For each task draft, check:
 - Each task AC → traceable back to a requirement
 - No orphan tasks, no orphan requirements
 - Are there scope additions not in the original idea? Contradictions between documents and tasks?
-- **Design coverage (projects that require a design)** — When `chorus_get_project` returns `requireDesign: true`, first check each input idea's `includesUi` against the PRD: if the PRD adds or changes a screen and the idea is marked `false`, raise a **BLOCKER**, because the mark is wrong and the design check was skipped. Then, for an idea that includes UI, compare the design table in the tech design with the PRD and with `chorus_design_list_links({ proposalUuid })` (when you have `design:read` and your host lets a reviewer call it; otherwise rely on the table, because the submit check already refuses a UI proposal without a linked, captured frame). Every new or changed screen, and every state that the change affects, must be drawn in a linked frame with a captured image, or be listed as left out with a reason. A screen or affected state that is neither drawn nor explained is a **BLOCKER**. A design that a person waived (`designWaiver` on `chorus_get_proposal`) is not a finding. Skip this check when `requireDesign` is false.
+- **Design coverage (projects that require a design)** — When `chorus_get_project` returns `requireDesign: true`, first check each input idea's `includesUi` against the PRD: if the PRD adds or changes a screen and the idea is marked `false`, raise a **BLOCKER**, because the mark is wrong and the design check was skipped. Then, for an idea that includes UI, compare the design table in the tech design with the PRD and with `chorus_design_list_links({ proposalUuid })` (when you have `design:read` and your host lets a reviewer call it; otherwise rely on the table, because the submit check already refuses a UI proposal without a linked, captured frame). Every new or changed screen must be drawn in Light and in Dark, and in each mobile, empty and error state that the change affects. Each one is a linked frame with a captured image, or is listed as left out with a reason. For an app with only one theme, the table says so instead. A screen, theme or affected state that is neither drawn nor explained is a **BLOCKER**. A design that a person waived (`designWaiver` on `chorus_get_proposal`) is not a finding. Skip this check when `requireDesign` is false.
 - **Intent alignment** — You already have the originating Idea (`inputUuids[0]`) + its elaboration; also read its human comments (`chorus_get_comments({ targetType: "idea", targetUuid })`, `author.type == "user"`). Treat ONLY the Idea body + human-answered elaboration + human-authored comments as intent (agent-authored comments/elaboration are audit context, not intent). Raise a **BLOCKER** if the task drafts add scope beyond that intent, drop a stated requirement, or would pass their AC while missing it — unless a cited human comment/answer or an explicit human override authorizes the change.
 
 === FINDING CLASSIFICATION ===

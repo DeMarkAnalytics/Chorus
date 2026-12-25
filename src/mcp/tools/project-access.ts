@@ -30,6 +30,8 @@ interface ResourceInput {
   // Existing entities supplied alongside a project must actually belong to it.
   matchDeclaredProject?: boolean;
   requiredLevel?: "viewer" | "editor";
+  // An entity that no longer exists in the workspace is left out instead of refused.
+  skipIfMissing?: boolean;
   subEntityType?: string;
   subEntityUuid?: string;
 }
@@ -98,23 +100,32 @@ export async function authorizeToolProjectAccess(
   }
   if (toolName === "chorus_update_task" || toolName === "chorus_create_tasks") capability = "task:write";
   if (toolName === "chorus_answer_elaboration") capability = "idea:read";
-  // A named round's stored target is authorized too, so a visible target cannot carry a hidden round.
-  let questionRound: { targetType: string; targetUuid: string } | null = null;
+  // A named round's or request's stored target is authorized too, so a visible target cannot carry a hidden one.
+  let storedTarget: { targetType: string; targetUuid: string } | null = null;
   const questionAction = TOOL_TARGET_ACTIONS[toolName];
   if (questionAction) {
-    if (typeof params.roundUuid === "string") {
-      questionRound = await prisma.questionRound.findFirst({
+    const label = typeof params.requestUuid === "string" ? "approval request" : "question round";
+    if (typeof params.requestUuid === "string") {
+      storedTarget = await prisma.approvalRequest.findFirst({
+        where: { companyUuid: auth.companyUuid, uuid: params.requestUuid },
+        select: { targetType: true, targetUuid: true },
+      });
+      // The item's own project decides; a hidden or deleted item reads like a missing request.
+      const projectUuid = storedTarget && await resolveEntityProjectUuid(auth.companyUuid, storedTarget.targetType, storedTarget.targetUuid);
+      if (!projectUuid || !(await getProjectAccess(auth, projectUuid)).project) notFound(toolName, label, params.requestUuid);
+    } else if (typeof params.roundUuid === "string") {
+      storedTarget = await prisma.questionRound.findFirst({
         where: { companyUuid: auth.companyUuid, uuid: params.roundUuid },
         select: { targetType: true, targetUuid: true },
       });
       const named = { targetType: params.targetType, targetUuid: params.targetUuid };
-      if (!questionRound || (named.targetType !== undefined
-        && (named.targetType !== questionRound.targetType || named.targetUuid !== questionRound.targetUuid))) {
-        notFound(toolName, "question round", params.roundUuid);
+      if (!storedTarget || (named.targetType !== undefined
+        && (named.targetType !== storedTarget.targetType || named.targetUuid !== storedTarget.targetUuid))) {
+        notFound(toolName, label, params.roundUuid);
       }
     }
-    const target = params.targetType ?? questionRound?.targetType;
-    if (!isQuestionTargetType(target)) notFound(toolName, "question round", "");
+    const target = params.targetType ?? storedTarget?.targetType;
+    if (!isQuestionTargetType(target)) notFound(toolName, label, "");
     capability = `${target}:${questionAction}`;
   }
   if (capability && !auth.permissions.includes(capability)) {
@@ -144,7 +155,8 @@ export async function authorizeToolProjectAccess(
     entityUuid: string,
     matchDeclaredProject = false,
     requiredLevel?: "viewer" | "editor",
-  ) => inputs.push({ entityType, entityUuid, matchDeclaredProject, requiredLevel });
+    skipIfMissing = false,
+  ) => inputs.push({ entityType, entityUuid, matchDeclaredProject, requiredLevel, skipIfMissing });
 
   // Mention search remains company-wide without a complete entity context.
   // With one, authorize the actual entity before the service can inspect its
@@ -175,8 +187,8 @@ export async function authorizeToolProjectAccess(
   if (isEntityType(params.targetType) && typeof params.targetUuid === "string") {
     add(params.targetType, params.targetUuid, true);
   }
-  if (questionRound && isQuestionTargetType(questionRound.targetType)) {
-    add(questionRound.targetType, questionRound.targetUuid);
+  if (storedTarget && isQuestionTargetType(storedTarget.targetType)) {
+    add(storedTarget.targetType, storedTarget.targetUuid);
   }
   if (typeof params.targetProjectUuid === "string") add("project", params.targetProjectUuid);
   if (typeof params.parentUuid === "string") add("idea", params.parentUuid, true);
@@ -242,7 +254,11 @@ export async function authorizeToolProjectAccess(
       for (const uuid of strings(proposal.inputUuids)) {
         // Sources are inspected, not changed. The destination proposal still
         // requires editor access, while a source in another project needs viewer.
-        add(proposal.inputType, uuid, false, "viewer");
+        // A deleted input idea is skipped, the same rule as requireProposalInputsAccess:
+        // it has nothing left to hide, and refusing it would leave nobody able to submit
+        // the proposal. A hidden idea still refuses, also beside a deleted one, and so
+        // does every document.
+        add(proposal.inputType, uuid, false, "viewer", proposal.inputType === "idea");
       }
     }
   }
@@ -271,6 +287,7 @@ export async function authorizeToolProjectAccess(
     let projectUuid = resolved.get(key);
     if (!projectUuid) {
       projectUuid = (await resolveEntityProjectUuid(auth.companyUuid, input.entityType, input.entityUuid)) ?? undefined;
+      if (!projectUuid && input.skipIfMissing) continue;
       if (!projectUuid) notFound(toolName, input.entityType, referenceUuid ?? input.entityUuid);
       resolved.set(key, projectUuid);
     }

@@ -1146,12 +1146,12 @@ Gated tools are grouped below by the permission they require. An agent sees a to
 | Required Permission | Representative Tools |
 |-----|-----|
 | `idea:write` | `chorus_claim_idea`, `chorus_release_idea`, `chorus_move_idea`, `chorus_pm_create_idea`, `chorus_pm_start_elaboration`, `chorus_pm_skip_elaboration` |
-| `proposal:write` | `chorus_pm_create_proposal`, `chorus_pm_submit_proposal`, `chorus_pm_validate_proposal`, `chorus_pm_{add,update,remove}_document_draft`, `chorus_pm_{add,update,remove}_task_draft`, `chorus_pm_assign_task`, `chorus_pm_{reject,revoke}_proposal` |
+| `proposal:write` | `chorus_pm_create_proposal`, `chorus_pm_submit_proposal`, `chorus_pm_validate_proposal`, `chorus_pm_{add,update,remove}_document_draft`, `chorus_pm_{add,update,remove}_task_draft`, `chorus_pm_assign_task`, `chorus_pm_handoff_task`, `chorus_pm_{reject,revoke}_proposal` |
 | `document:write` | `chorus_pm_create_document`, `chorus_pm_update_document` |
 | `task:write` | `chorus_claim_task`, `chorus_release_task`, `chorus_submit_for_verify`, `chorus_report_work`, `chorus_report_criteria_self_check` |
 | `project:write` | `chorus_admin_create_project`, `chorus_admin_{create,update,delete}_project_group`, `chorus_admin_move_project_to_group` |
 | `proposal:admin` | `chorus_admin_approve_proposal`, `chorus_admin_close_proposal` |
-| `task:admin` | `chorus_admin_verify_task`, `chorus_admin_reopen_task`, `chorus_admin_close_task`, `chorus_mark_acceptance_criteria`, `chorus_admin_delete_task` |
+| `task:admin` | `chorus_admin_verify_task`, `chorus_admin_reopen_task`, `chorus_admin_release_task`, `chorus_admin_close_task`, `chorus_mark_acceptance_criteria`, `chorus_admin_delete_task` |
 | `idea:admin` | `chorus_pm_validate_elaboration`, `chorus_admin_delete_idea` |
 | `document:admin` | `chorus_admin_delete_document` |
 
@@ -1310,11 +1310,11 @@ Authorization for Agents is an **18-bit permission matrix** — 6 resources × 3
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Existing Developer, PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for Developer and PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
 Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
-**Effective permission computation**: `computeEffectivePermissions(roles, customPermissions)` combines preset grants and stored permissions, then expands design inheritance. Developer, PM and Admin design defaults come only from stored grants (see `src/lib/authz/permissions.ts`). Both REST gating (`requireAgentPermission`) and MCP tool visibility (`permission-map.ts` + `registerPermissionedTool`) consult this effective set.
+**Effective permission computation**: `computeEffectivePermissions(roles, customPermissions)` combines preset grants and stored permissions, then expands design inheritance. Developer always resolves `design:read`, while PM and Admin design defaults come only from stored grants (see `src/lib/authz/permissions.ts`). Both REST gating (`requireAgentPermission`) and MCP tool visibility (`permission-map.ts` + `registerPermissionedTool`) consult this effective set.
 
 Human design checks use the current `UserAuthContext`. Other human access checks remain unchanged.
 

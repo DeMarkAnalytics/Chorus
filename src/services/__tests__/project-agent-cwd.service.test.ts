@@ -73,6 +73,22 @@ beforeEach(() => {
 });
 
 describe("project-agent cwd request service", () => {
+  it.each([
+    ["create", (draft: { agentUuid: string; validationRequestUuid: string }) => createProjectWithAgentCwds({
+      companyUuid: "company-1", userUuid: "user-1", name: "P", description: null, groupUuid: null, agentCwds: [draft],
+    })],
+    ["update", (draft: { agentUuid: string; validationRequestUuid: string }) => updateProjectWithAgentCwds({
+      companyUuid: "company-1", userUuid: "user-1", projectUuid: "project-1", agentCwds: { upserts: [draft], clears: [] },
+    })],
+  ])("uses only the named fields of a directory draft: %s", async (_name, save) => {
+    prismaMock.agent.findFirst.mockResolvedValue(null);
+    const extra = { ...base, companyUuid: "other", userUuid: "other", validationRequestUuid: "v" };
+    await expect(save(extra)).rejects.toThrow("Agent not found");
+    expect(prismaMock.agent.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { uuid: "agent-1", companyUuid: "company-1", ownerUuid: "user-1" },
+    }));
+  });
+
   it("creates a project and its fixed cwd in one transaction", async () => {
     prismaMock.daemonDirectoryRequest.findFirst.mockResolvedValue({
       targetConnectionUuid: "conn-1",

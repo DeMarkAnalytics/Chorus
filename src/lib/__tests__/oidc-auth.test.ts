@@ -60,6 +60,13 @@ describe('verifyOidcAccessToken', () => {
     vi.mocked(prisma.user.findFirst).mockResolvedValue({ ...mockUser, ...(state === 'local' ? { authType: 'local' } : { status: state }) } as any);
     expect(await verifyOidcAccessToken(token)).toBeNull();
   });
+  it('says that the company has no local accounts', async () => {
+    const token = createFakeJwt({ alg: 'RS256' }, { iss: mockIssuer, sub: 'user-sub-789' });
+    vi.mocked(jwtVerify).mockResolvedValue({ payload: { iss: mockIssuer, sub: 'user-sub-789' } } as any);
+    vi.mocked(prisma.company.findFirst).mockResolvedValue({ ...mockCompany, localAuthEnabled: false } as any);
+    vi.mocked(prisma.user.findFirst).mockResolvedValue(mockUser as any);
+    expect(await verifyOidcAccessToken(token)).toMatchObject({ actorUuid: 'user-456', localAuthEnabled: false });
+  });
   it('rejects explicitly local companies for token auth and expired-token recovery', async () => {
     const token = createFakeJwt({ alg: 'RS256' }, { iss: mockIssuer, sub: 'user-sub-789' });
     vi.mocked(jwtVerify).mockResolvedValue({ payload: { iss: mockIssuer, sub: 'user-sub-789' } } as any);

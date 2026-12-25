@@ -6,9 +6,9 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   getTask: vi.fn(),
   updateTask: vi.fn(),
-  acceptanceGate: vi.fn(),
-  replaceCriteria: vi.fn(),
+  checkCriteria: vi.fn(),
   createTask: vi.fn(),
+  createTaskBatch: vi.fn(),
   projectAccess: vi.fn(),
   createActivity: vi.fn(),
   listIdeas: vi.fn(),
@@ -22,9 +22,9 @@ vi.mock("@/lib/project-access-action", () => ({
 vi.mock("@/services/task.service", () => ({
   getTaskByUuid: mocks.getTask,
   updateTask: mocks.updateTask,
-  checkAcceptanceCriteriaGate: mocks.acceptanceGate,
-  replaceAcceptanceCriteria: mocks.replaceCriteria,
+  assertReplacementCriteria: mocks.checkCriteria,
   createTask: mocks.createTask,
+  createTaskBatch: mocks.createTaskBatch,
 }));
 vi.mock("@/services/idea.service", () => ({ listIdeas: mocks.listIdeas }));
 vi.mock("@/services/agent.service", () => ({}));
@@ -34,7 +34,9 @@ vi.mock("@/services/activity.service", () => ({ createActivity: mocks.createActi
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { ApiError } from "@/lib/api-handler";
-import { createTaskAction, updateTaskFieldsAction, verifyTaskAction, getTaskIdeaOptionsAction } from "../[uuid]/tasks/[taskUuid]/actions";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { EditConflictError } from "@/services/edit-conflict-error";
+import { createTaskAction, updateTaskFieldsAction, updateTaskStatusAction, verifyTaskAction, getTaskIdeaOptionsAction } from "../[uuid]/tasks/[taskUuid]/actions";
 
 const auth: AuthContext = { type: "user", companyUuid: "company", actorUuid: "editor" };
 const fields = { taskUuid: "task", projectUuid: "project", title: "Title", description: "Updated description" };
@@ -44,7 +46,6 @@ beforeEach(() => {
   mocks.auth.mockResolvedValue(auth);
   mocks.access.mockResolvedValue(null);
   mocks.getTask.mockResolvedValue({ uuid: "task", projectUuid: "project", status: "to_verify" });
-  mocks.acceptanceGate.mockResolvedValue({ allowed: true });
 });
 
 describe("task detail actor propagation", () => {
@@ -55,13 +56,49 @@ describe("task detail actor propagation", () => {
     }, "to_verify");
   });
 
+  it.each(["open", "assigned", "in_progress", "done", "closed"])("a status change to done is refused from %s", async (status) => {
+    mocks.getTask.mockResolvedValue({ uuid: "task", projectUuid: "project", status });
+    expect(await updateTaskStatusAction("task", "done")).toEqual({ success: false, error: "Task is not in to_verify status" });
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+  });
+
+  it.each(["agent", "super_admin"])("a status change to done is refused for %s", async (type) => {
+    mocks.auth.mockResolvedValue({ ...auth, type });
+    expect(await updateTaskStatusAction("task", "done")).toEqual({ success: false, error: "Only humans can verify tasks" });
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+  });
+
   it.each(["user", "agent", "super_admin"] as const)("attributes field edits to %s", async (type) => {
     mocks.auth.mockResolvedValue({ ...auth, type });
     expect(await updateTaskFieldsAction(fields)).toEqual({ success: true });
     expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({
       title: fields.title, description: fields.description,
-    }), { actorType: type, actorUuid: "editor" });
-    expect(mocks.replaceCriteria).not.toHaveBeenCalled();
+    }), { actorType: type, actorUuid: "editor", auth: { ...auth, type } }, "to_verify", { criteria: undefined, loaded: undefined });
+  });
+
+  it("saves the criteria and what the form loaded in the same call as the fields", async () => {
+    const acceptanceCriteriaItems = [{ description: "works" }];
+    const loaded = { title: "Title", description: null, criteria: [] };
+    expect(await updateTaskFieldsAction({ ...fields, acceptanceCriteriaItems, loaded })).toEqual({ success: true });
+    expect(mocks.updateTask).toHaveBeenCalledTimes(1);
+    expect(mocks.updateTask).toHaveBeenCalledWith(
+      "task", expect.objectContaining({ title: fields.title }), expect.anything(), "to_verify", { criteria: acceptanceCriteriaItems, loaded },
+    );
+  });
+
+  it("tells the form when the task changed after the form loaded it", async () => {
+    mocks.updateTask.mockRejectedValue(new EditConflictError("Task"));
+    expect(await updateTaskFieldsAction(fields)).toEqual({
+      success: false, reason: "changedSinceLoaded", error: "Task changed after it was loaded. Reload it and make the change again.",
+    });
+  });
+
+  it("saves no field when the criteria sent with the edit are refused", async () => {
+    const items = [{ description: "works" }];
+    mocks.checkCriteria.mockRejectedValueOnce(new ApiError("BAD_REQUEST", "Too long", 400));
+    expect(await updateTaskFieldsAction({ ...fields, acceptanceCriteriaItems: items })).toEqual({ success: false, error: "Too long" });
+    expect(mocks.checkCriteria).toHaveBeenCalledWith(auth.companyUuid, "task", items);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
   });
 
   it.each([null, "agent", "super_admin"])("rejects verification by %s", async (type) => {
@@ -73,10 +110,10 @@ describe("task detail actor propagation", () => {
   it("preserves status and acceptance gates", async () => {
     mocks.getTask.mockResolvedValue({ status: "in_progress" });
     expect((await verifyTaskAction("task")).success).toBe(false);
-    mocks.getTask.mockResolvedValue({ status: "to_verify" });
-    mocks.acceptanceGate.mockResolvedValue({ allowed: false, reason: "Unverified criteria" });
-    expect(await verifyTaskAction("task")).toEqual({ success: false, error: "Unverified criteria" });
     expect(mocks.updateTask).not.toHaveBeenCalled();
+    mocks.getTask.mockResolvedValue({ status: "to_verify" });
+    mocks.updateTask.mockRejectedValue(new UnmetCriteriaError("Unverified criteria", []));
+    expect(await verifyTaskAction("task")).toEqual({ success: false, error: "Unverified criteria" });
   });
 
   it("preserves project access denial for both actions", async () => {
@@ -119,6 +156,31 @@ describe("task actions — direct Idea link (ideaUuid)", () => {
     expect(mocks.createActivity.mock.calls[0][0]).not.toHaveProperty("value");
   });
 
+  it("createTaskAction saves the criteria a person entered together with the task", async () => {
+    mocks.createTaskBatch.mockResolvedValue([{ uuid: "new-task", title: "Fix" }]);
+    expect(await createTaskAction({
+      projectUuid: "project", title: "Fix", acceptanceCriteriaItems: [{ description: " works " }, { description: "  " }],
+    })).toEqual({ success: true, taskUuid: "new-task" });
+    expect(mocks.createTaskBatch).toHaveBeenCalledWith([expect.objectContaining({
+      projectUuid: "project", title: "Fix", ideaUuid: null, acceptanceCriteriaItems: [{ description: "works", required: true }],
+    })]);
+    expect(mocks.createTask).not.toHaveBeenCalled();
+    expect(mocks.createActivity).toHaveBeenCalledWith(expect.objectContaining({ action: "task_created", targetUuid: "new-task" }));
+  });
+
+  it("createTaskAction creates a task without criteria when none has a description", async () => {
+    expect(await createTaskAction({ projectUuid: "project", title: "Fix", acceptanceCriteriaItems: [{ description: "  " }] }))
+      .toEqual({ success: true, taskUuid: "new-task" });
+    expect(mocks.createTaskBatch).not.toHaveBeenCalled();
+  });
+
+  it("createTaskAction reports a failed save of the task and its criteria", async () => {
+    mocks.createTaskBatch.mockRejectedValue(new Error("db down"));
+    expect(await createTaskAction({ projectUuid: "project", title: "Fix", acceptanceCriteriaItems: [{ description: "works" }] }))
+      .toEqual({ success: false, error: "Failed to create task" });
+    expect(mocks.createActivity).not.toHaveBeenCalled();
+  });
+
   it("createTaskAction surfaces link-validation errors", async () => {
     mocks.createTask.mockRejectedValue(new ApiError("BAD_REQUEST", "Theme ideas cannot have tasks; link a child idea", 400));
     expect(await createTaskAction({ projectUuid: "project", title: "Fix", ideaUuid: "theme" }))
@@ -133,7 +195,7 @@ describe("task actions — direct Idea link (ideaUuid)", () => {
 
   it.each([["idea-1"], [null]])("updateTaskFieldsAction passes ideaUuid=%s through", async (ideaUuid) => {
     expect(await updateTaskFieldsAction({ ...fields, ideaUuid })).toEqual({ success: true });
-    expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({ ideaUuid }), expect.anything());
+    expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({ ideaUuid }), expect.anything(), "to_verify", expect.anything());
   });
 
   it("updateTaskFieldsAction leaves the link untouched when ideaUuid is omitted", async () => {
@@ -149,7 +211,7 @@ describe("task actions — direct Idea link (ideaUuid)", () => {
 
   it.each(["", "   "])("updateTaskFieldsAction normalizes ideaUuid=%j to null (clears the link)", async (ideaUuid) => {
     expect(await updateTaskFieldsAction({ ...fields, ideaUuid })).toEqual({ success: true });
-    expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({ ideaUuid: null }), expect.anything());
+    expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({ ideaUuid: null }), expect.anything(), "to_verify", expect.anything());
   });
 
   it("createTaskAction normalizes an empty ideaUuid to no link", async () => {

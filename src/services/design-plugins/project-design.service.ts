@@ -40,6 +40,30 @@ export async function listDesignerCandidates(companyUuid: string): Promise<Desig
     .map(({ uuid, name }) => ({ uuid, name }));
 }
 
+export interface ProjectDesignOptions extends ProjectDesignSettings {
+  designerCandidates: DesignerAgent[];
+  designPluginEnabled: boolean;
+}
+
+/**
+ * What the project settings form needs to offer the design fields. Null when the project does not exist.
+ * The list of agents is for the people who fill the form in: any other caller gets none, as with the other agent lists.
+ */
+export async function getProjectDesignOptions(auth: AuthContext, projectUuid: string): Promise<ProjectDesignOptions | null> {
+  const { companyUuid } = auth;
+  const [settings, designerCandidates, designPluginEnabled] = await Promise.all([
+    getProjectDesignSettings(companyUuid, projectUuid),
+    auth.type === "user" ? listDesignerCandidates(companyUuid) : [],
+    hasEnabledDesignProvider(companyUuid),
+  ]);
+  return settings && { ...settings, designerCandidates, designPluginEnabled };
+}
+
+// `details.reason` of the two refusals a settings form tells apart.
+export const DESIGN_PLUGIN_DISABLED = "design_plugin_disabled";
+export const DESIGNER_NOT_ELIGIBLE = "designer_not_eligible";
+export type ProjectDesignRefusal = typeof DESIGN_PLUGIN_DISABLED | typeof DESIGNER_NOT_ELIGIBLE;
+
 export async function hasEnabledDesignProvider(companyUuid: string): Promise<boolean> {
   const configs = await listProviderConfigs(companyUuid);
   return listDesignProviders().some((provider) => configs.get(provider.id)?.enabled);
@@ -57,18 +81,19 @@ export async function resolveProjectDesignUpdate(
   if (requireDesign !== undefined && typeof requireDesign !== "boolean") {
     throw new ApiError("VALIDATION_ERROR", "requireDesign must be a boolean", 422);
   }
-  if (designerAgentUuid !== undefined && designerAgentUuid !== null && typeof designerAgentUuid !== "string") {
-    throw new ApiError("VALIDATION_ERROR", "designerAgentUuid must be a string or null", 422);
+  // An empty string would skip the designer check below and be stored; null is the way to clear the designer.
+  if (designerAgentUuid !== undefined && designerAgentUuid !== null && (typeof designerAgentUuid !== "string" || !designerAgentUuid)) {
+    throw new ApiError("VALIDATION_ERROR", "designerAgentUuid must be an agent UUID or null", 422);
   }
 
   const current = await getProjectDesignSettings(auth.companyUuid, projectUuid);
   if (requireDesign && !current?.requireDesign && !(await hasEnabledDesignProvider(auth.companyUuid))) {
-    throw new ApiError("VALIDATION_ERROR", "Enable a design plugin before requiring designs", 422);
+    throw new ApiError("VALIDATION_ERROR", "Enable a design plugin before requiring designs", 422, { reason: DESIGN_PLUGIN_DISABLED });
   }
   // An unchanged designer is not re-checked, so other settings can still be saved after it loses a permission.
   if (designerAgentUuid && designerAgentUuid !== current?.designerAgent?.uuid
     && !(await listDesignerCandidates(auth.companyUuid)).some((agent) => agent.uuid === designerAgentUuid)) {
-    throw new ApiError("VALIDATION_ERROR", `The designer must be an agent with ${DESIGNER_PERMISSIONS.join(", ")}`, 422);
+    throw new ApiError("VALIDATION_ERROR", `The designer must be an agent with ${DESIGNER_PERMISSIONS.join(", ")}`, 422, { reason: DESIGNER_NOT_ELIGIBLE });
   }
   return {
     ...(requireDesign !== undefined && { requireDesign }),

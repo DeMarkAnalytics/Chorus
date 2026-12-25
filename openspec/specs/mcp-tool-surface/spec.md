@@ -248,6 +248,8 @@ The MCP tools that edit tasks or task drafts (`chorus_pm_update_task_draft` and 
 
 `chorus_update_task` MUST accept an optional `acceptanceCriteriaItems` parameter with replace semantics: when provided and non-empty, it replaces the task's acceptance-criteria rows with the new set.
 
+Once work has started, the required criteria are protected. For a task in any status other than `open` or `assigned`, and for an edit sent together with the move into `in_progress`, a `chorus_update_task` call by an agent without `task:admin` MUST include every existing required criterion with the same `description` and `required: true`. Such a call MAY add criteria, and MAY change or remove optional ones. A call that changes or removes a required criterion MUST be rejected and MUST leave the task's acceptance-criteria rows unchanged. People and agents with `task:admin` MAY change or remove required criteria in any status.
+
 #### Scenario: Updating a task draft with an empty criteria array is rejected
 
 - **GIVEN** a proposal in `draft` status containing a task draft with acceptance criteria
@@ -285,8 +287,29 @@ The MCP tools that edit tasks or task drafts (`chorus_pm_update_task_draft` and 
 
 #### Scenario: Editing task acceptance criteria with new non-blank items replaces them
 
-- **GIVEN** an existing task that has acceptance criteria
+- **GIVEN** an existing task in `open` or `assigned` status that has acceptance criteria
 - **WHEN** an agent calls `chorus_update_task` with `acceptanceCriteriaItems` containing at least one non-blank item
+- **THEN** the call MUST succeed
+- **AND** the task's `AcceptanceCriterion` rows MUST be replaced with the provided non-blank items
+
+#### Scenario: Adding a criterion to a started task succeeds
+
+- **GIVEN** an existing task in `in_progress` status that has required acceptance criteria
+- **WHEN** an agent without `task:admin` calls `chorus_update_task` with `acceptanceCriteriaItems` that holds every existing required criterion unchanged plus one new item
+- **THEN** the call MUST succeed
+- **AND** the task's `AcceptanceCriterion` rows MUST be replaced with the provided items
+
+#### Scenario: Changing or removing a required criterion of a started task is rejected
+
+- **GIVEN** an existing task in `in_progress` status that has required acceptance criteria
+- **WHEN** an agent without `task:admin` calls `chorus_update_task` with `acceptanceCriteriaItems` that leaves out a required criterion, changes its `description`, or sets it to `required: false`
+- **THEN** the call MUST return an error saying that every existing required criterion must be kept
+- **AND** the task's existing acceptance-criteria rows MUST be unchanged
+
+#### Scenario: A task admin changes a required criterion of a started task
+
+- **GIVEN** an existing task in `in_progress` status that has required acceptance criteria
+- **WHEN** an agent with `task:admin` calls `chorus_update_task` with `acceptanceCriteriaItems` that changes or leaves out a required criterion
 - **THEN** the call MUST succeed
 - **AND** the task's `AcceptanceCriterion` rows MUST be replaced with the provided non-blank items
 

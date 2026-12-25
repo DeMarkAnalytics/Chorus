@@ -36,17 +36,43 @@ vi.mock("@/components/project-agent-cwd-settings", () => ({
   }),
 }));
 
+// The section has its own tests; here it shows what the modal passes in and lets a test change the two values.
+vi.mock("../project-design-settings", () => ({
+  ProjectDesignSettings: (props: {
+    options: unknown; requireDesign: boolean; designerAgentUuid: string; disabled: boolean; saveError: string | null;
+    onRequireDesignChange: (next: boolean) => void; onDesignerChange: (next: string) => void;
+  }) => (
+    <div
+      data-testid="design-settings"
+      data-loaded={String(!!props.options)}
+      data-require={String(props.requireDesign)}
+      data-designer={props.designerAgentUuid}
+      data-disabled={String(props.disabled)}
+      data-error={props.saveError ?? ""}
+    >
+      <span role="button" tabIndex={0} onClick={() => props.onRequireDesignChange(!props.requireDesign)} onKeyDown={() => {}}>toggle design</span>
+      <span role="button" tabIndex={0} onClick={() => props.onDesignerChange("agent-homer")} onKeyDown={() => {}}>pick homer</span>
+      <span role="button" tabIndex={0} onClick={() => props.onDesignerChange("")} onKeyDown={() => {}}>clear designer</span>
+    </div>
+  ),
+}));
+
 vi.mock("../project-access-tab", () => ({
   ProjectAccessTab: () => <div data-testid="access-tab" />,
 }));
 
 import { ProjectSettingsModal } from "../project-settings-modal";
 
-function stubProject(visibility: "public" | "private", accessLevel: "viewer" | "editor" | "admin") {
-  vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response(JSON.stringify({
-    success: true,
-    data: { uuid: "project-1", name: "Project One", visibility, accessLevel, doneVisibleDays: 30 },
-  }))));
+const marvin = { uuid: "agent-marvin", name: "Marvin" };
+const designOn = { requireDesign: true, designerAgent: marvin, designerCandidates: [marvin], designPluginEnabled: true };
+const designOff = { requireDesign: false, designerAgent: null, designerCandidates: [marvin], designPluginEnabled: true };
+
+function stubProject(visibility: "public" | "private", accessLevel: "viewer" | "editor" | "admin", design: unknown = designOff) {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => (
+    String(url).endsWith("/design-settings")
+      ? design ? new Response(JSON.stringify({ success: true, data: design })) : new Response(JSON.stringify({ success: false }), { status: 500 })
+      : new Response(JSON.stringify({ success: true, data: { uuid: "project-1", name: "Project One", visibility, accessLevel, doneVisibleDays: 30 } }))
+  )));
 }
 
 function renderModal() {
@@ -163,6 +189,111 @@ describe("ProjectSettingsModal", () => {
     expect(screen.queryByTestId("settings-locked-hint")).toBeNull();
     release(new Response(JSON.stringify({ success: true, data: { visibility: "public", accessLevel: "editor", doneVisibleDays: 7 } })));
     await waitFor(() => expect(save.disabled).toBe(false));
+  });
+
+  describe("design settings", () => {
+    const section = () => screen.getByTestId("design-settings");
+    const save = () => screen.getByRole("button", { name: "projectSettings.saveChanges" });
+    const loaded = () => waitFor(() => expect(section()).toHaveAttribute("data-loaded", "true"));
+    const sent = () => updateProjectAction.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+
+    it("loads the stored values, places the section before Save, and sends neither field when nothing changed", async () => {
+      stubProject("public", "editor", designOn);
+      renderModal();
+      await loaded();
+      expect(fetch).toHaveBeenCalledWith("/api/projects/project-1/design-settings");
+      expect(section()).toHaveAttribute("data-require", "true");
+      expect(section()).toHaveAttribute("data-designer", "agent-marvin");
+      expect(section()).toHaveAttribute("data-disabled", "false");
+      expect(screen.getByTestId("cwd-settings").compareDocumentPosition(section()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(section().compareDocumentPosition(save()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      fireEvent.click(save());
+      await waitFor(() => expect(updateProjectAction).toHaveBeenCalled());
+      expect(sent()).not.toHaveProperty("requireDesign");
+      expect(sent()).not.toHaveProperty("designerAgentUuid");
+    });
+
+    it("sends only the field that changed", async () => {
+      stubProject("public", "editor", designOn);
+      renderModal();
+      await loaded();
+      fireEvent.click(screen.getByText("toggle design"));
+      expect(section()).toHaveAttribute("data-require", "false");
+      fireEvent.click(save());
+      await waitFor(() => expect(updateProjectAction).toHaveBeenCalled());
+      expect(sent()).toMatchObject({ requireDesign: false });
+      expect(sent()).not.toHaveProperty("designerAgentUuid");
+    });
+
+    it.each([
+      ["pick homer", "agent-homer"],
+      ["clear designer", null],
+    ])("sends the designer after '%s' as %s", async (button, designerAgentUuid) => {
+      stubProject("public", "editor", designOn);
+      renderModal();
+      await loaded();
+      fireEvent.click(screen.getByText(button));
+      fireEvent.click(save());
+      await waitFor(() => expect(updateProjectAction).toHaveBeenCalled());
+      expect(sent()).toMatchObject({ designerAgentUuid });
+      expect(sent()).not.toHaveProperty("requireDesign");
+    });
+
+    it("turns the setting on with a designer in one save", async () => {
+      renderModal();
+      await loaded();
+      fireEvent.click(screen.getByText("toggle design"));
+      fireEvent.click(screen.getByText("pick homer"));
+      fireEvent.click(save());
+      await waitFor(() => expect(updateProjectAction).toHaveBeenCalled());
+      expect(sent()).toMatchObject({ requireDesign: true, designerAgentUuid: "agent-homer" });
+    });
+
+    it.each(["design_plugin_disabled", "designer_not_eligible"])("shows the section why a save was refused: %s", async (code) => {
+      updateProjectAction.mockResolvedValue({ success: false, error: { code, message: "refused" } });
+      renderModal();
+      await loaded();
+      fireEvent.click(screen.getByText("toggle design"));
+      fireEvent.click(save());
+      await waitFor(() => expect(section()).toHaveAttribute("data-error", code));
+      expect(refresh).not.toHaveBeenCalled();
+      // The next save clears the message before it is known whether it will be refused again.
+      updateProjectAction.mockReturnValue(new Promise(() => {}));
+      fireEvent.click(save());
+      await waitFor(() => expect(section()).toHaveAttribute("data-error", ""));
+      expect(section()).toHaveAttribute("data-disabled", "true");
+    });
+
+    it("leaves the section alone for another kind of refusal", async () => {
+      updateProjectAction.mockResolvedValue({ success: false, error: { code: "other", message: "refused" } });
+      renderModal();
+      await loaded();
+      fireEvent.click(save());
+      await waitFor(() => expect(updateProjectAction).toHaveBeenCalled());
+      await waitFor(() => expect(save()).toBeEnabled());
+      expect(section()).toHaveAttribute("data-error", "");
+    });
+
+    it("is read-only for a person who cannot manage a private project", async () => {
+      stubProject("private", "viewer", designOn);
+      renderModal();
+      await screen.findByTestId("settings-locked-hint");
+      expect(section()).toHaveAttribute("data-disabled", "true");
+      expect(section()).toHaveAttribute("data-require", "true");
+      expect(section()).toHaveAttribute("data-designer", "agent-marvin");
+    });
+
+    it("fails closed when the design settings cannot be loaded", async () => {
+      stubProject("public", "editor", null);
+      renderModal();
+      await screen.findByTestId("settings-access-failed");
+      expect(save()).toBeDisabled();
+      expect(section()).toHaveAttribute("data-disabled", "true");
+      expect(section()).toHaveAttribute("data-loaded", "false");
+      fireEvent.click(save());
+      expect(updateProjectAction).not.toHaveBeenCalled();
+    });
   });
 
   it("fails closed when the access request fails (controls disabled, error shown)", async () => {

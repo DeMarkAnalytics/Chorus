@@ -13,6 +13,7 @@ vi.mock("@/services/notification.service", async (original) => ({
   ...await original<typeof import("@/services/notification.service")>(), createBatch: state.createBatch,
 }));
 
+import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDesignTools } from "@/mcp/tools/design";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
@@ -55,7 +56,7 @@ describe("design tasks and role presets", () => {
     return (await db.task.findFirstOrThrow({ where: { proposalUuid, isDesign: false } })).uuid;
   };
   const ideaState = async (ideaUuid: string) => {
-    const idea = await getIdeaWithDerivedStatus(w.companyUuid, ideaUuid);
+    const idea = await getIdeaWithDerivedStatus(w.companyUuid, ideaUuid, w.person);
     return { status: idea!.derivedStatus, badge: idea!.badgeHint, research: await getResearchEligibility(w.companyUuid, ideaUuid) };
   };
   const handoff = async (ideaUuid: string, taskUuid: string) => {
@@ -93,7 +94,7 @@ describe("design tasks and role presets", () => {
       const ended = ["closed", "deleted"].includes(proposalState);
       if (ended) await expect(setStatus(design, "in_progress")).rejects.toThrow("stays finished");
       for (const status of STATUSES) {
-        await (ended ? db.task.update({ where: { uuid: design }, data: { status } }) : setStatus(design, status));
+        await (ended || status === "done" ? db.task.update({ where: { uuid: design }, data: { status } }) : setStatus(design, status));
         expect((await task(design)).status).toBe(status);
         expect(await ideaState(idea)).toEqual(expected);
         if (status === "to_verify") expect(await handoff(idea, design)).not.toContain("whole-Idea code review");
@@ -251,6 +252,42 @@ describe("design tasks and role presets", () => {
     });
   });
 
+  describe("verifying", () => {
+    const REFUSED = "only once its proposal is approved";
+    const verify = async (taskUuid: string) => {
+      const agent = await adminAgent(w);
+      return mcpTools((server) => registerAdminTools(server, agent)).call("chorus_admin_verify_task", { taskUuid });
+    };
+
+    it("waits for the approval, for an agent and for a person", async () => {
+      const proposal = await w.newProposal([await w.newIdea()]);
+      const design = await newTask(proposal);
+      await setStatus(design, "to_verify");
+      const refused = async () => {
+        await expect(verify(design)).rejects.toThrow(REFUSED);
+        await expect(setStatus(design, "done")).rejects.toThrow(REFUSED);
+        expect((await task(design)).status).toBe("to_verify");
+        expect(await db.activity.count({ where: { targetUuid: design, action: "verified" } })).toBe(0);
+      };
+      await refused(); // draft
+      await submitProposal(proposal, w.companyUuid, actor());
+      await refused(); // pending
+      await approveProposal(proposal, w.companyUuid, w.person.actorUuid);
+      expect((await verify(design)).isError).toBe(false);
+      expect((await task(design)).status).toBe("done");
+    });
+
+    it("refuses one without a proposal, and leaves every other task alone", async () => {
+      const proposal = await w.newProposal([await w.newIdea()]);
+      const [orphan, build] = [await newTask(proposal), await newTask(proposal, { isDesign: false })];
+      await db.task.update({ where: { uuid: orphan }, data: { status: "to_verify", proposalUuid: null } });
+      await expect(setStatus(orphan, "done")).rejects.toThrow(REFUSED);
+      await setStatus(build, "to_verify");
+      expect((await verify(build)).isError).toBe(false);
+      expect((await task(build)).status).toBe("done");
+    });
+  });
+
   describe("role presets", () => {
     const developerTools = (auth: AgentAuthContext) => mcpTools((server) => {
       registerDeveloperTools(server, auth);
@@ -272,7 +309,7 @@ describe("design tasks and role presets", () => {
       expect((await task(design)).status).toBe("to_verify");
     });
 
-    it("a new developer lists links and reads image, tokens and code; an existing one only after design:read is granted", async () => {
+    it("a developer lists links and reads image, tokens and code, with or without a stored design:read; a PM without one cannot", async () => {
       const proposal = await w.newProposal([await w.newIdea()]);
       const linked = await linkDesign(w.person, { proposalUuid: proposal, providerId: "fake", urlOrId: "https://fake-design.example/frame/f1/edit" });
       if (!linked.ok) throw new Error("link failed");
@@ -290,12 +327,13 @@ describe("design tasks and role presets", () => {
       };
       await read(await w.newAgent("New", ["developer_agent"]));
 
-      const existing = await w.newAgent("Existing", ["developer_agent"], []);
-      expect(existing.permissions.filter((permission) => permission.startsWith("design:"))).toEqual([]);
-      expect(mcpTools((server) => registerDesignTools(server, existing)).names).toEqual([]);
-      await expect(getSnapshot(existing, captured.snapshot.uuid)).rejects.toMatchObject({ status: 403 });
-      await expect(getSnapshotImage(existing, captured.snapshot.uuid)).rejects.toMatchObject({ status: 403 });
-      await read(await w.newAgent("Granted", ["developer_agent"], ["design:read"]));
+      await read(await w.newAgent("Existing", ["developer_agent"], []));
+
+      const pm = await w.newAgent("Existing PM", ["pm_agent"], []);
+      expect(pm.permissions.filter((permission) => permission.startsWith("design:"))).toEqual([]);
+      expect(mcpTools((server) => registerDesignTools(server, pm)).names).toEqual([]);
+      await expect(getSnapshot(pm, captured.snapshot.uuid)).rejects.toMatchObject({ status: 403 });
+      await expect(getSnapshotImage(pm, captured.snapshot.uuid)).rejects.toMatchObject({ status: 403 });
     });
   });
 });

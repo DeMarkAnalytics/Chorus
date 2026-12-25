@@ -151,12 +151,15 @@ export async function createSession(params: SessionCreateParams): Promise<Sessio
 // Get Session details (including active checkins). Audit-trail read — does
 // NOT apply the staleness filter; refreshes lastActiveAt as a side effect on
 // non-closed rows so the returned timestamp reflects the touch.
+// `agent` limits a lookup, list, close or reopen to sessions of matching agents. Callers acting for a user pass
+// manageableAgents(auth); MCP tools omit it on lookups to tell another agent's session from an unknown one.
 export async function getSession(
   companyUuid: string,
-  sessionUuid: string
+  sessionUuid: string,
+  agent?: Prisma.AgentWhereInput
 ): Promise<SessionResponse | null> {
   const session = await prisma.agentSession.findFirst({
-    where: { uuid: sessionUuid, companyUuid },
+    where: { uuid: sessionUuid, companyUuid, agent },
     include: {
       taskCheckins: {
         where: { checkoutAt: null },
@@ -172,7 +175,7 @@ export async function getSession(
   if (session.status !== "closed") {
     const fresh = new Date();
     await prisma.agentSession.update({
-      where: { uuid: sessionUuid },
+      where: { uuid: sessionUuid, agent },
       data: { lastActiveAt: fresh },
     });
     session.lastActiveAt = fresh;
@@ -185,10 +188,11 @@ export async function getSession(
 // lastActiveAt to cap a stale session's interval.
 export async function getSessionOwnership(
   companyUuid: string,
-  sessionUuid: string
+  sessionUuid: string,
+  agent?: Prisma.AgentWhereInput
 ): Promise<{ agentUuid: string; status: string } | null> {
   return prisma.agentSession.findFirst({
-    where: { uuid: sessionUuid, companyUuid },
+    where: { uuid: sessionUuid, companyUuid, agent },
     select: { agentUuid: true, status: true },
   });
 }
@@ -222,12 +226,14 @@ export async function listAgentSessions(
 // List Agent's Sessions for the Settings UI — filtered to active+fresh only.
 export async function listAgentSessionsForUI(
   companyUuid: string,
-  agentUuid: string
+  agentUuid: string,
+  agent: Prisma.AgentWhereInput
 ): Promise<SessionResponse[]> {
   const sessions = await prisma.agentSession.findMany({
     where: {
       companyUuid,
       agentUuid,
+      agent,
       ...freshSessionWhereClause(),
     },
     include: {
@@ -246,10 +252,11 @@ export async function listAgentSessionsForUI(
 // transaction; closing an already-closed session is a no-op.
 export async function closeSession(
   companyUuid: string,
-  sessionUuid: string
+  sessionUuid: string,
+  agent: Prisma.AgentWhereInput
 ): Promise<SessionResponse> {
   const session = await prisma.agentSession.findFirst({
-    where: { uuid: sessionUuid, companyUuid },
+    where: { uuid: sessionUuid, companyUuid, agent },
   });
 
   if (!session) throw new Error("Session not found");
@@ -264,7 +271,7 @@ export async function closeSession(
       SELECT "status", "lastActiveAt" FROM "AgentSession" WHERE "uuid" = ${sessionUuid} FOR UPDATE`;
     if (!prior) throw new Error("Session not found");
     if (prior.status === "closed") {
-      const row = await tx.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid }, include: closeInclude });
+      const row = await tx.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid, agent }, include: closeInclude });
       return { updated: row, activeCheckins: [] };
     }
     const checkins = await tx.sessionTaskCheckin.findMany({
@@ -276,7 +283,7 @@ export async function closeSession(
       data: { checkoutAt: new Date() },
     });
     const closed = await tx.agentSession.update({
-      where: { uuid: sessionUuid, status: prior.status },
+      where: { uuid: sessionUuid, status: prior.status, agent },
       data: { status: "closed", lastActiveAt: new Date() },
       include: closeInclude,
     });
@@ -511,10 +518,11 @@ export async function getReportedActivitiesForAgents(
 // flip us back to closed between our two writes.
 export async function reopenSession(
   companyUuid: string,
-  sessionUuid: string
+  sessionUuid: string,
+  agent: Prisma.AgentWhereInput
 ): Promise<SessionResponse> {
   const session = await prisma.agentSession.findFirst({
-    where: { uuid: sessionUuid, companyUuid },
+    where: { uuid: sessionUuid, companyUuid, agent },
   });
 
   if (!session) throw new Error("Session not found");
@@ -523,7 +531,7 @@ export async function reopenSession(
   const updated = await prisma.$transaction(async (tx) => {
     // The status guard makes a concurrent reopen that loses the race fail (P2025) instead of opening a second interval.
     const reopened = await tx.agentSession.update({
-      where: { uuid: sessionUuid, status: "closed" },
+      where: { uuid: sessionUuid, status: "closed", agent },
       data: { status: "active", lastActiveAt: new Date(), ...CLEARED_REPORT },
       include: {
         taskCheckins: {

@@ -4,7 +4,7 @@ description: Optional divergent-then-convergent dialogue for fuzzy ideas on Herm
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.1"
+  version: "0.25.0-demark.4"
   category: project-management
   mcp_server: chorus
 ---
@@ -19,7 +19,7 @@ This skill is a **producer** of one elaboration round; the **scheduler** decisio
 
 ## When invoked
 
-Only as a sub-step of the idea skill, only after the user has explicitly opted in (a yes to the brainstorm offer, given in chat or as a reply to the idea skill's @mention comment). Never run standalone, never run without user opt-in. The expected entry point is the idea skill's "Step 4.5: Brainstorm Mode (Optional Prelude)" — load it with `skill_view("chorus:idea")` to see the surrounding flow.
+Only as a sub-step of the idea skill, only after the user has explicitly opted in (the brainstorm offer accepted in chat, or the `brainstorm` answer to the idea skill's approval request). Never run standalone, never run without user opt-in. The expected entry point is the idea skill's "Step 4.5: Brainstorm Mode (Optional Prelude)" — load it with `skill_view("chorus:idea")` to see the surrounding flow.
 
 ---
 

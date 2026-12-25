@@ -44,6 +44,10 @@ vi.mock("@/services/user.service", () => mockUserService);
 vi.mock("@/services/project-agent-cwd.service", () => mockProjectAgentCwdService);
 vi.mock("@/lib/uuid-resolver", () => mockUuidResolver);
 
+const mockRequirePinnableInstance = vi.hoisted(() => vi.fn());
+vi.mock("@/services/daemon-connection.service", () => ({
+  requirePinnableInstance: mockRequirePinnableInstance,
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/services/project.service", () => ({ projectExists: vi.fn() }));
 vi.mock("@/services/task.service", () => ({}));
@@ -321,6 +325,43 @@ describe("chorus_pm_assign_idea — instance pin (AC2)", () => {
     expect(res.content[0].text).toMatch(/Agent instance not found/);
   });
 
+  it("reads an empty instance as no pin", async () => {
+    mockIdeaService.assignIdea.mockResolvedValue({
+      uuid: ideaUuid, status: "elaborating", assignee: { type: "agent", uuid: targetAgentUuid },
+    });
+
+    const res = await toolHandlers["chorus_pm_assign_idea"]({
+      ideaUuid, assigneeType: "agent", assigneeUuid: targetAgentUuid, instanceUuid: "",
+    });
+
+    expect(res.isError).toBeFalsy();
+    expect(JSON.parse(res.content[0].text).target?.instanceUuid ?? null).toBeNull();
+    const { value } = mockActivityService.createActivity.mock.calls[0][0];
+    expect(value).toMatchObject({ assigneeType: "agent", assigneeUuid: targetAgentUuid });
+    expect(value.instanceUuid ?? null).toBeNull();
+  });
+
+  it("checks the instance before any write", async () => {
+    mockRequirePinnableInstance.mockRejectedValueOnce(new Error("Agent instance not found"));
+
+    const res = await toolHandlers["chorus_pm_assign_idea"]({
+      ideaUuid,
+      assigneeType: "agent",
+      assigneeUuid: targetAgentUuid,
+      instanceUuid,
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/Agent instance not found/);
+    expect(mockRequirePinnableInstance).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "agent", actorUuid: callerUuid }),
+      targetAgentUuid,
+      instanceUuid,
+    );
+    expect(mockIdeaService.assignIdea).not.toHaveBeenCalled();
+    expect(mockActivityService.createActivity).not.toHaveBeenCalled();
+  });
+
   it("uses a project-fixed target instead of a conflicting explicit instance and returns its provenance", async () => {
     mockProjectAgentCwdService.resolveProjectAgentCwdTarget.mockResolvedValue({
       actorUserUuid: "owner-1",
@@ -360,6 +401,7 @@ describe("chorus_pm_assign_idea — instance pin (AC2)", () => {
           assigneeType: "agent",
           assigneeUuid: targetAgentUuid,
           instanceUuid: "fixed-instance",
+          resolvedCwdAgentUuid: targetAgentUuid,
           resolvedCwdSource: "project_fixed",
           resolvedCwdHost: "fixed-host",
           resolvedRuntimeCwd: "/fixed/project",

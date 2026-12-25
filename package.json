@@ -1,6 +1,6 @@
 {
   "name": "@chorus-aidlc/chorus",
-  "version": "0.25.0-demark.1",
+  "version": "0.25.0-demark.4",
   "description": "The Agent Harness for AI-Human Collaboration — session lifecycle, task state, sub-agent orchestration, observability, and failure recovery",
   "homepage": "https://github.com/Chorus-AIDLC/Chorus",
   "repository": {
@@ -65,6 +65,7 @@
     "iso:bake": "node scripts/iso-assets/bake.mjs",
     "iso:check": "node scripts/iso-assets/check.mjs",
     "iso:characters": "node scripts/iso-assets/render-characters.mjs",
+    "iso:places": "node scripts/iso-assets/places-sheet.mjs",
     "test:coverage": "vitest run --coverage",
     "prepack": "pnpm build && node scripts/prepack-pglite.mjs"
   },

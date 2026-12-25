@@ -18,7 +18,7 @@
 
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, waitFor, act } from "@testing-library/react";
+import { render, waitFor, act, fireEvent } from "@testing-library/react";
 
 // Capture realtime subscribers so a test can fire a refetch on demand, keyed
 // by entityType. Mirrors the idea-tracker test pattern.
@@ -45,6 +45,7 @@ vi.mock("next/dynamic", () => ({
 // status-only change (no count change) is observable from the DOM.
 function MockForceGraphCanvas({
   nodes,
+  onNodeClick,
 }: {
   nodes: { id: string; status?: string }[];
   links: unknown[];
@@ -58,7 +59,11 @@ function MockForceGraphCanvas({
       data-node-statuses={nodes
         .map((n) => `${n.id}:${n.status ?? ""}`)
         .join(",")}
-    />
+    >
+      {nodes.some((n) => n.id === "task-1") && (
+        <button type="button" data-testid="open-task-1" onClick={() => onNodeClick("task-1", "task", false)} />
+      )}
+    </div>
   );
 }
 
@@ -74,7 +79,11 @@ vi.mock(
 );
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel",
-  () => ({ TaskDetailPanel: () => null }),
+  () => ({
+    TaskDetailPanel: ({ task, onStatusRefused }: { task: { status: string }; onStatusRefused?: () => void }) => (
+      <button type="button" data-testid="refuse-reopen" onClick={onStatusRefused}>{task.status}</button>
+    ),
+  }),
 );
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/dashboard/panels/document-panel",
@@ -99,6 +108,7 @@ vi.mock("next-intl", () => ({
 }));
 
 import { ResourceGraph } from "../resource-graph";
+import { getTaskAction } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/actions";
 
 const PROJECT = "p-0000-0000-0000-000000000001";
 const USER = "u-0000-0000-0000-000000000001";
@@ -271,6 +281,36 @@ describe("ResourceGraph — live structural updates", () => {
         "task-1:done",
       );
     });
+  });
+
+  it("reloads the open task when a task changes, so its panel shows the task as last saved", async () => {
+    vi.stubGlobal("fetch", mockFetchSequence([PAYLOAD_BEFORE, PAYLOAD_BEFORE]));
+    const task = (status: string) =>
+      ({ success: true, data: { uuid: "task-1", status } }) as unknown as Awaited<ReturnType<typeof getTaskAction>>;
+    vi.mocked(getTaskAction).mockResolvedValueOnce(task("open")).mockResolvedValueOnce(task("in_progress"));
+
+    const { findByTestId } = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await findByTestId("open-task-1"));
+    const panel = await findByTestId("refuse-reopen");
+    expect(panel.textContent).toBe("open");
+
+    await act(async () => { realtimeCallbacks.get("task")!(); });
+    await waitFor(() => expect(panel.textContent).toBe("in_progress"));
+  });
+
+  it("reloads the open task when its panel reports a refused reopen", async () => {
+    vi.stubGlobal("fetch", mockFetchSequence([PAYLOAD_BEFORE]));
+    const task = (status: string) =>
+      ({ success: true, data: { uuid: "task-1", status } }) as unknown as Awaited<ReturnType<typeof getTaskAction>>;
+    vi.mocked(getTaskAction).mockResolvedValueOnce(task("done")).mockResolvedValueOnce(task("closed"));
+
+    const { findByTestId } = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await findByTestId("open-task-1"));
+    const panel = await findByTestId("refuse-reopen");
+    expect(panel.textContent).toBe("done");
+
+    fireEvent.click(panel);
+    await waitFor(() => expect(panel.textContent).toBe("closed"));
   });
 
   it("a removed node drops out of the next render — reconcile keeps the graph in sync", async () => {

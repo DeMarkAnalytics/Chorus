@@ -25,16 +25,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useElementWidth } from "@/hooks/use-element-width";
+import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { cn } from "@/lib/utils";
-import type { DashboardAgent, DashboardSession } from "@/services/agent-dashboard.service";
-import { AccountsSection, UsageTable } from "./agent-usage";
+import type { DashboardListAgent } from "@/services/agent-dashboard.service";
+import { AgentLimits } from "./agent-usage";
 import { useAgentDashboard } from "./use-agent-dashboard";
 
 const BUSY_WINDOWS = ["24h", "7d"] as const;
-type ViewMode = "list" | "grid";
-type DashboardTab = "presence" | "usage";
+const VIEW_MODES = ["list", "grid"] as const;
 
 // List cells by table-container width: wrap >= 1024px, truncate 768-1023px (full text in
 // `title`), scroll < 768px (truncated, table keeps a 768px minimum width).
@@ -57,16 +56,14 @@ export function listOverflow(width: number | null, current: ListOverflow | null 
 // The first measurement starts from the mode already painted, not from scratch.
 const measureOverflow = (width: number, previous: ListOverflow | null) => listOverflow(width, previous ?? listOverflow(null));
 
-type ListColumn = "name" | "owner" | "status" | "activeSessions" | "checkins" | "heartbeat" | "24h" | "7d";
+type SizedColumn = SortColumn | "owner";
 
-/** Shares of the table width; they sum to 100%. */
-const COLUMN_WIDTH: Record<ListColumn, string> = {
-  name: "w-[15%]",
-  owner: "w-[12%]",
-  status: "w-[11%]",
-  activeSessions: "w-[8%]",
-  checkins: "w-[23%]",
-  heartbeat: "w-[11%]",
+/** `status` fits the longest badge (Japanese, Korean) at any table width; `planLimits` takes the rest. */
+const COLUMN_WIDTH: Record<SizedColumn, string> = {
+  name: "w-[17%]",
+  owner: "w-[11%]",
+  status: "w-[5.75rem]",
+  heartbeat: "w-[12%]",
   "24h": "w-[10%]",
   "7d": "w-[10%]",
 };
@@ -92,30 +89,12 @@ const SORT_LABEL_KEYS = {
   "7d": "busy7d",
 } as const satisfies Record<SortColumn, string>;
 const VIEW_MODE_KEY = "chorus_agents_view_mode";
-const TAB_KEY = "chorus_agents_tab";
 
-function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
-  try {
-    const value = localStorage.getItem(key);
-    return allowed.find((v) => v === value) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStored(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Storage can be unavailable (private mode, quota); the toggle still works for this visit.
-  }
-}
-
-function compareHeartbeat(a: DashboardAgent, b: DashboardAgent) {
+function compareHeartbeat(a: DashboardListAgent, b: DashboardListAgent) {
   return (a.lastHeartbeatAt ?? "").localeCompare(b.lastHeartbeatAt ?? "");
 }
 
-function compareAgents(a: DashboardAgent, b: DashboardAgent, sort: Sort, locale: string) {
+function compareAgents(a: DashboardListAgent, b: DashboardListAgent, sort: Sort, locale: string) {
   const byName = () => a.name.localeCompare(b.name, locale);
   const direction = sort.direction === "ascending" ? 1 : -1;
 
@@ -134,14 +113,14 @@ function compareAgents(a: DashboardAgent, b: DashboardAgent, sort: Sort, locale:
   }
 }
 
-function Heartbeat({ agent, generatedAt }: { agent: DashboardAgent; generatedAt: Date }) {
+function Heartbeat({ agent, generatedAt }: { agent: DashboardListAgent; generatedAt: Date }) {
   const common = useTranslations("common");
   const relativeTime = useRelativeTime();
   if (!agent.lastHeartbeatAt) return common("unknown");
   return <time dateTime={agent.lastHeartbeatAt}>{relativeTime(agent.lastHeartbeatAt, generatedAt.getTime())}</time>;
 }
 
-function BusyPercent({ agent, window }: { agent: DashboardAgent; window: (typeof BUSY_WINDOWS)[number] }) {
+function BusyPercent({ agent, window }: { agent: DashboardListAgent; window: (typeof BUSY_WINDOWS)[number] }) {
   const t = useTranslations("agentsDashboard");
   const format = useFormatter();
   return (
@@ -152,53 +131,7 @@ function BusyPercent({ agent, window }: { agent: DashboardAgent; window: (typeof
   );
 }
 
-function SessionList({ sessions, overflow = "wrap" }: { sessions: DashboardSession[]; overflow?: ListOverflow }) {
-  const t = useTranslations("agentsDashboard");
-
-  if (!sessions.length) return <span className="text-muted-foreground">{t("noSessions")}</span>;
-
-  return (
-    <ul className="space-y-2 whitespace-normal">
-      {sessions.map((session, index) => (
-        <li key={session.sessionUuid} className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground">{t("session", { number: index + 1 })}</span>
-            {session.stale && <Badge variant="warning">{t("stale")}</Badge>}
-          </div>
-          {session.checkins.length === 0 ? (
-            <p className="text-muted-foreground">{t("noCheckins")}</p>
-          ) : (
-            <ul className="space-y-1">
-              {session.checkins.map((checkin) => {
-                const project = `/projects/${checkin.projectUuid}`;
-                const ideaProject = checkin.ideaProjectUuid ?? checkin.projectUuid;
-                const linkClassName = "max-w-full text-primary underline-offset-4 hover:underline";
-                return (
-                  <li key={checkin.taskUuid} className="flex flex-col items-start">
-                    {checkin.taskTitle === null ? (
-                      <span className="text-muted-foreground">{t("privateTask")}</span>
-                    ) : (
-                      <Link className={linkClassName} href={`${project}/tasks/${checkin.taskUuid}`}>
-                        <CellText text={checkin.taskTitle} overflow={overflow} />
-                      </Link>
-                    )}
-                    {checkin.ideaUuid && checkin.ideaTitle !== null && (
-                      <Link className={linkClassName} href={`/projects/${ideaProject}/dashboard?panel=${checkin.ideaUuid}`}>
-                        <CellText text={checkin.ideaTitle} overflow={overflow} />
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function AgentCard({ agent, generatedAt, href }: { agent: DashboardAgent; generatedAt: Date; href: string }) {
+function AgentCard({ agent, generatedAt, href }: { agent: DashboardListAgent; generatedAt: Date; href: string }) {
   const t = useTranslations("agentsDashboard");
   const common = useTranslations("common");
 
@@ -213,11 +146,7 @@ function AgentCard({ agent, generatedAt, href }: { agent: DashboardAgent; genera
         <CapabilityChips items={agent.capabilities} />
       </CardHeader>
       <CardContent className="space-y-4 px-4 text-sm">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-          <div>
-            <dt className="text-muted-foreground">{t("activeSessions")}</dt>
-            <dd className="tabular-nums">{agent.activeSessions.length}</dd>
-          </div>
+        <dl className="grid grid-cols-3 gap-x-4 gap-y-2">
           <div>
             <dt className="text-muted-foreground" title={t("heartbeatHint")}>{t("heartbeat")}</dt>
             <dd><Heartbeat agent={agent} generatedAt={generatedAt} /></dd>
@@ -230,8 +159,8 @@ function AgentCard({ agent, generatedAt, href }: { agent: DashboardAgent; genera
           ))}
         </dl>
         <div className="space-y-1">
-          <p className="text-muted-foreground">{t("checkins")}</p>
-          <SessionList sessions={agent.activeSessions} />
+          <p className="text-muted-foreground">{t("planLimits")}</p>
+          <AgentLimits limits={agent.limits} now={generatedAt} compact />
         </div>
       </CardContent>
     </Card>
@@ -259,22 +188,15 @@ export function AgentsDashboard({
   const { query, type, sort } = listState;
   const forbidden = !checkingAccess && (!canViewAgents || status === "forbidden");
   const generatedAt = dashboard && !forbidden ? new Date(dashboard.generatedAt) : null;
-  const [tab, setTab] = useState<DashboardTab>("presence");
   const caps = useTranslations("agentCapabilities");
   const needle = query.trim().toLowerCase();
   const allAgents = dashboard?.agents ?? [];
-  const agents = allAgents.filter(agent => tab === "usage" || (!needle && type === "all") ||
+  const agents = allAgents.filter(agent => (!needle && type === "all") ||
     Array.isArray(agent.capabilities) && agent.capabilities.some(item => (type === "all" || item.type === type) && item.name.toLowerCase().includes(needle))
   ).sort((a, b) => compareAgents(a, b, sort, locale));
-  // Seeded "list" so the server render and first client paint match; the stored choice applies after mount.
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [viewMode, setViewMode] = useStoredChoice(VIEW_MODE_KEY, VIEW_MODES, "list");
   const [tableRef, measuredOverflow] = useElementWidth<HTMLDivElement, ListOverflow>(measureOverflow);
   const overflow = measuredOverflow ?? listOverflow(null);
-
-  useEffect(() => {
-    setViewMode(readStored<ViewMode>(VIEW_MODE_KEY, ["list", "grid"], "list"));
-    setTab(readStored<DashboardTab>(TAB_KEY, ["presence", "usage"], "presence"));
-  }, []);
 
   useEffect(() => {
     let canWriteUrl = true;
@@ -346,17 +268,6 @@ export function AgentsDashboard({
     return getAgentDetailHref(uuid, { from: "agents", state: listState });
   }
 
-  function chooseTab(value: string) {
-    const next: DashboardTab = value === "usage" ? "usage" : "presence";
-    setTab(next);
-    writeStored(TAB_KEY, next);
-  }
-
-  function chooseViewMode(mode: ViewMode) {
-    setViewMode(mode);
-    writeStored(VIEW_MODE_KEY, mode);
-  }
-
   const sortLabel = (column: SortColumn) => t(SORT_LABEL_KEYS[column]);
 
   function sortHeader(column: SortColumn, label: string) {
@@ -368,7 +279,7 @@ export function AgentsDashboard({
           type="button"
           variant="ghost"
           size="sm"
-          className="-ml-2 h-auto min-h-8 max-w-[calc(100%+0.5rem)] whitespace-normal px-2 py-1 text-left"
+          className="-mx-2 h-auto min-h-8 max-w-[calc(100%+1rem)] gap-1 whitespace-normal px-2 py-1 text-left has-[>svg]:px-2"
           title={column === "heartbeat" ? t("heartbeatHint") : undefined}
           onClick={() => setSort((current) => ({
             column,
@@ -394,9 +305,9 @@ export function AgentsDashboard({
               {t("lastRefreshed", { time: format.dateTime(generatedAt, { dateStyle: "medium", timeStyle: "medium" }) })}
             </time>
           )}
-          {!checkingAccess && !forbidden && tab === "presence" && (
+          {!checkingAccess && !forbidden && (
             <div role="group" aria-label={t("viewMode")} className="hidden self-center overflow-hidden rounded-lg border border-[#E5E2DC] dark:border-[#2a2a2e] md:flex">
-              {(["list", "grid"] as const).map((mode) => {
+              {VIEW_MODES.map((mode) => {
                 const Icon = mode === "list" ? List : Grid2X2;
                 return (
                   <Button
@@ -405,7 +316,7 @@ export function AgentsDashboard({
                     variant="ghost"
                     size="sm"
                     aria-pressed={viewMode === mode}
-                    onClick={() => chooseViewMode(mode)}
+                    onClick={() => setViewMode(mode)}
                     className={`flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium transition-colors ${
                       viewMode === mode ? "bg-secondary text-primary" : "text-[#9A9A9A] hover:text-muted-foreground"
                     }`}
@@ -428,12 +339,7 @@ export function AgentsDashboard({
           {status === "error" && <p role="alert" className="rounded-md border p-4 text-sm">{t("error")}</p>}
           {status === "ready" && !allAgents.length && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
           {generatedAt && allAgents.length > 0 && (
-            <Tabs value={tab} onValueChange={chooseTab} className="gap-4">
-              <TabsList aria-label={t("tabsLabel")}>
-                <TabsTrigger value="presence">{t("presenceTab")}</TabsTrigger>
-                <TabsTrigger value="usage">{t("usageTab")}</TabsTrigger>
-              </TabsList>
-              <TabsContent value="presence" className="space-y-4">
+            <>
               <div className="flex flex-wrap gap-2">
                 <Input type="search" className="max-w-sm" aria-label={caps("search")} placeholder={caps("search")}
                   value={query} onChange={(event) => {
@@ -504,10 +410,9 @@ export function AgentsDashboard({
                       {sortHeader("name", sortLabel("name"))}
                       <TableHead scope="col" className={COLUMN_WIDTH.owner}>{t("owner")}</TableHead>
                       {sortHeader("status", sortLabel("status"))}
-                      <TableHead scope="col" className={COLUMN_WIDTH.activeSessions}>{t("activeSessions")}</TableHead>
-                      <TableHead scope="col" className={COLUMN_WIDTH.checkins}>{t("checkins")}</TableHead>
                       {sortHeader("heartbeat", sortLabel("heartbeat"))}
                       {BUSY_WINDOWS.map((window) => sortHeader(window, sortLabel(window)))}
+                      <TableHead scope="col">{t("planLimits")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -521,27 +426,19 @@ export function AgentsDashboard({
                           <CellText text={agent.owner?.name ?? common("unknown")} overflow={overflow} />
                         </TableCell>
                         <TableCell><Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge></TableCell>
-                        <TableCell className="tabular-nums">{agent.activeSessions.length}</TableCell>
-                        <TableCell>
-                          <SessionList sessions={agent.activeSessions} overflow={overflow} />
-                        </TableCell>
                         <TableCell><Heartbeat agent={agent} generatedAt={generatedAt} /></TableCell>
                         {BUSY_WINDOWS.map((window) => (
                           <TableCell key={window} className="tabular-nums">
                             <BusyPercent agent={agent} window={window} />
                           </TableCell>
                         ))}
+                        <TableCell><AgentLimits limits={agent.limits} now={generatedAt} compact /></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </div>
-              </TabsContent>
-              <TabsContent value="usage" className="space-y-6">
-                <UsageTable agents={agents} now={generatedAt} />
-                <AccountsSection accounts={dashboard?.accounts ?? []} now={generatedAt} />
-              </TabsContent>
-            </Tabs>
+            </>
           )}
         </>
       )}

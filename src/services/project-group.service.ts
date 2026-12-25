@@ -3,6 +3,7 @@ import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
 import type { AuthContext } from "@/types/auth";
 import { accessibleProjectWhere, computeProjectAccess, requireProjectOperation, isProjectMemberRole, isProjectVisibility, levelAtLeast, membershipPrincipal, ProjectAccessDeniedError, ProjectNotFoundError, type ProjectVisibility, type ProjectMemberRole } from "@/services/project-access.service";
+import { activitiesForViewer } from "@/services/assignee-access.service";
 import { ApiError } from "@/lib/api-handler";
 import type { Prisma } from "@/generated/prisma/client";
 import { accessibleGroupWhere, getGroupAccess, groupAccessPresentation, requireGroupOperation, GroupNotFoundError, type GroupAccessResult } from "@/services/project-group-access.service";
@@ -606,11 +607,11 @@ export async function getGroupDashboard(
   });
 
   // Recent activity across all projects in the group
-  const recentActivity = await prisma.activity.findMany({
+  const recentActivity = await activitiesForViewer(actor, projectUuids, await prisma.activity.findMany({
     where: { projectUuid: { in: projectUuids }, companyUuid },
     orderBy: { createdAt: "desc" },
     take: 20,
-  });
+  }));
   const actorIdentities = await batchResolveActorIdentities(companyUuid, recentActivity
     .filter(activity => activity.actorType === "user")
     .map(activity => ({ type: activity.actorType, uuid: activity.actorUuid })));

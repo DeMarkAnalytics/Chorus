@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { runUpgradeCommand, runUpgradeInstall, sanitizeUpgradeOutput, upgradeFailure } from "./upgrade-process.mjs";
 // Eagerly load every collaborator before npm can replace this package.
 import { upgradePlugins } from "./upgrade-plugins.mjs";
+import { FORK_RELEASES_URL, isForkVersion } from "./fork-release.mjs";
 
 export const PACKAGE = "@chorus-aidlc/chorus";
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -17,6 +18,8 @@ Upgrade the active npm global Chorus installation to the latest stable release.
 
 Exit 0: all requested work completed. Exit 1: failed or incomplete.
 Source checkouts, linked installations and other package managers are unsupported.
+DeMark fork builds (x.y.z-demark.N) are not on npm: install them from
+${FORK_RELEASES_URL}
 `;
 
 function newer(a, b) {
@@ -43,6 +46,12 @@ export async function upgradeCli(deps = {}) {
   };
   const explain = (error) => sanitizeUpgradeOutput(error?.message, { env });
   let prefix, installed, current, latest;
+  // npm only has upstream's build, so never send a fork install there.
+  let own;
+  try { own = read(p.join(root, "package.json")).version; } catch { /* reported by the checks below */ }
+  if (isForkVersion(own)) {
+    return { complete: false, changed: false, detail: `CLI ${own} is a DeMark fork build, which chorus upgrade cannot update; nothing was changed. Install the newest .tgz from ${FORK_RELEASES_URL} with npm install -g <tarball URL>. Do not install ${PACKAGE} from npm: that replaces this build with upstream's.` };
+  }
   try {
     prefix = command(["prefix", "-g"]);
     const globalRoot = command(["root", "-g"]);

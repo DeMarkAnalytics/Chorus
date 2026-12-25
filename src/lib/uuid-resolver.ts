@@ -2,7 +2,7 @@
 // UUID Resolver - Simplified (UUID-Based Architecture)
 // Most conversion functions are no longer needed; only formatting display utilities remain
 
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AuthContext } from "@/types/auth";
 
 export type TargetType = "idea" | "proposal" | "task" | "document";
@@ -35,6 +35,7 @@ export async function batchResolveActorIdentities(
   companyUuid: string,
   actors: Array<{ type: string; uuid: string }>,
   includeBuiltInKind = false,
+  db: Pick<typeof prisma, "user" | "agent" | "agentInstance"> = prisma,
 ): Promise<Map<string, ActorIdentity>> {
   const identities = new Map<string, ActorIdentity>();
   const uuids = (type: string) => [...new Set(actors.filter(actor => actor.type === type).map(actor => actor.uuid))];
@@ -42,15 +43,15 @@ export async function batchResolveActorIdentities(
   const agentUuids = uuids("agent");
   const instanceUuids = uuids("agent_instance");
   const [users, agents, instances] = await Promise.all([
-    userUuids.length ? prisma.user.findMany({
+    userUuids.length ? db.user.findMany({
       where: { companyUuid, uuid: { in: userUuids } },
       select: { uuid: true, name: true, email: true, avatarSeed: true },
     }) : [],
-    agentUuids.length ? prisma.agent.findMany({
+    agentUuids.length ? db.agent.findMany({
       where: { companyUuid, uuid: { in: agentUuids } },
       select: { uuid: true, name: true, ...(includeBuiltInKind ? { builtInKind: true } : {}) },
     }) : [],
-    instanceUuids.length ? prisma.agentInstance.findMany({
+    instanceUuids.length ? db.agentInstance.findMany({
       where: { companyUuid, uuid: { in: instanceUuids } },
       select: { uuid: true, agent: { select: { name: true } } },
     }) : [],
@@ -133,12 +134,13 @@ export async function getActorName(
 export async function resolveAssigneeAgentUuid(
   companyUuid: string,
   assigneeType: string | null,
-  assigneeUuid: string | null
+  assigneeUuid: string | null,
+  db: Pick<ExtendedTransactionClient, "agentInstance"> = prisma
 ): Promise<string | null> {
   if (!assigneeType || !assigneeUuid) return null;
   if (assigneeType === "agent") return assigneeUuid;
   if (assigneeType === "agent_instance") {
-    const instance = await prisma.agentInstance.findFirst({
+    const instance = await db.agentInstance.findFirst({
       where: { uuid: assigneeUuid, companyUuid },
       select: { agentUuid: true },
     });
@@ -437,17 +439,11 @@ export interface AssigneeInfo {
   avatarSeed?: string | null;
   assignedAt: string | null;
   assignedBy: ActorIdentity | null;
-  // Present ONLY when type === "agent_instance" — the pinned (host, cwd) place and
-  // owning agent uuid. The UI renders host/cwd and uses agentUuid for ownership.
-  instance?: AssigneeInstanceInfo;
 }
 
 /**
- * Resolve an `agent_instance` assignee's durable (host, cwd) place + owning agent
- * for the UI payload. Returns null for a non-instance type or a missing instance
- * row. Company-scoping is intentionally NOT applied here: callers pass an
- * assigneeUuid already read off a company-scoped Idea/Task row, so the instance is
- * by construction in the same company; the lookup is by its unique uuid.
+ * Where a pinned assignee runs, without an access check: the caller must apply `connectionReadableAgents`.
+ * For an assignee in a response, use assignee-access.service.
  */
 export async function resolveAssigneeInstanceInfo(
   assigneeType: string | null,
@@ -462,6 +458,10 @@ export async function resolveAssigneeInstanceInfo(
   return { agentUuid: instance.agentUuid, host: instance.host, cwd: instance.cwd };
 }
 
+/**
+ * An assignee as stored: an `agent_instance` keeps its instance uuid. Pass the result through
+ * assignee-access.service (`assigneeWithInstance`) before it leaves the server.
+ */
 export async function formatAssigneeComplete(
   assigneeType: string | null,
   assigneeUuid: string | null,
@@ -473,10 +473,7 @@ export async function formatAssigneeComplete(
 ): Promise<AssigneeInfo | null> {
   if (!assigneeType || !assigneeUuid) return null;
 
-  const [identity, instanceInfo] = await Promise.all([
-    resolveActorIdentity(assigneeType, assigneeUuid, companyUuid, identities),
-    resolveAssigneeInstanceInfo(assigneeType, assigneeUuid),
-  ]);
+  const identity = await resolveActorIdentity(assigneeType, assigneeUuid, companyUuid, identities);
   if (!identity) return null;
 
   const assignedByInfo =
@@ -490,7 +487,6 @@ export async function formatAssigneeComplete(
     ...identity,
     assignedAt: assignedAt?.toISOString() ?? null,
     assignedBy: assignedByInfo,
-    ...(instanceInfo ? { instance: instanceInfo } : {}),
   };
 }
 
@@ -609,28 +605,6 @@ export async function batchGetActorNames(
     if (actor.type === "super_admin") result.set(actor.uuid, "Admin");
   }
 
-  return result;
-}
-
-/**
- * Batch-resolve the durable (host, cwd) place + owning agent uuid for a set of
- * `agent_instance` assignee uuids — the list/kanban counterpart to
- * `resolveAssigneeInstanceInfo`. Keyed by the instance uuid. One query (or none).
- */
-export async function batchGetAssigneeInstanceInfo(
-  instanceUuids: string[]
-): Promise<Map<string, AssigneeInstanceInfo>> {
-  const result = new Map<string, AssigneeInstanceInfo>();
-  const unique = [...new Set(instanceUuids)];
-  if (unique.length === 0) return result;
-
-  const rows = await prisma.agentInstance.findMany({
-    where: { uuid: { in: unique } },
-    select: { uuid: true, agentUuid: true, host: true, cwd: true },
-  });
-  for (const row of rows) {
-    result.set(row.uuid, { agentUuid: row.agentUuid, host: row.host, cwd: row.cwd });
-  }
   return result;
 }
 

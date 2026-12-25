@@ -43,7 +43,7 @@ const enable = () => updateProviderConfig(admin, "fake", { enabled: true });
 const dump = (v: unknown) => JSON.stringify(v);
 
 describe("config.service permissions", () => {
-  it.each([["legacy agent", { ...agent, permissions: [] }], ["project admin without workspaceAdmin", projectAdmin], ["regular user", regular]])(
+  it.each([["design admin agent", agent], ["project admin without workspaceAdmin", projectAdmin], ["regular user", regular]])(
     "refuses %s with 403 and stores nothing", async (_name, auth: AuthContext) => {
       await expect(updateProviderConfig(auth, "fake", { enabled: true })).rejects.toMatchObject(forbidden);
       await expect(updateProviderConfig(auth, "fake", { config: {} })).rejects.toMatchObject(forbidden);
@@ -96,13 +96,15 @@ describe("credential.service", () => {
     }
   });
 
-  it("never sends a stored token to a different OpenPencil server, even across a concurrent switch", async () => {
+  // Points the workspace's OpenPencil configuration at a server.
+  const server = (baseUrl: string) => {
     vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    return updateProviderConfig(admin, "openpencil", { enabled: true, config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" } });
+  };
+
+  it("never sends a stored token to a different OpenPencil server, even across a concurrent switch", async () => {
     const providerId = "openpencil";
     const actor = { actorType: "user" as const, actorUuid: admin.actorUuid };
-    const server = (baseUrl: string) => updateProviderConfig(admin, providerId, {
-      enabled: true, config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" },
-    });
     const call = () => callDesignProvider({ companyUuid: company, providerId, actors: [actor] },
       (provider, ctx) => provider.resolve(ctx, "b68eb237-f651-40a7-92e3-4ec3eac8d24d"));
     const a = "https://pencil.example/a";
@@ -138,6 +140,27 @@ describe("credential.service", () => {
     }
   });
 
+  it("tells an agent and a person how to confirm the OpenPencil server, and names the configured address to neither", async () => {
+    const baseUrl = "https://pencil.example/current";
+    await server(baseUrl);
+    const refusal = async (auth: AuthContext, expectedBaseUrl?: string) => {
+      const error = await setOwnCredential(auth, "openpencil", { token: TOKEN, scope: "write", expectedBaseUrl }).then(() => null, (e: Error) => e);
+      expect(error).toMatchObject({ code: "CONFLICT", status: 409 });
+      expect(error!.message).not.toContain("pencil.example");
+      return error!.message;
+    };
+    // Missing, different, the MCP address an agent can read but must not use, and a trailing slash Settings doesn't show.
+    for (const expected of [undefined, "https://pencil.example/old", baseUrl + "/mcp", baseUrl + "/"]) {
+      expect(await refusal(agent, expected)).toBe(
+        "Confirm the current OpenPencil server before saving a token. Send its address as expectedBaseUrl, exactly as Settings shows it. " +
+        "The workspace administrator gives you that address along with the design:admin grant; don't take it from agentConnection.");
+      expect(await refusal(admin, expected)).toBe(
+        "Confirm the current OpenPencil server before saving a token. Reload Settings and save again, or send the address shown there as expectedBaseUrl.");
+    }
+    expect(memoryPrisma.designCredential.all()).toEqual([]);
+    expect(await setOwnCredential(agent, "openpencil", { token: TOKEN, scope: "write", expectedBaseUrl: baseUrl })).toMatchObject({ linked: true });
+  });
+
   it("stores ciphertext only and decrypts for the owning actor", async () => {
     await enable();
     await setOwnCredential(agent, "fake", { token: TOKEN, scope: "read" });
@@ -170,18 +193,72 @@ describe("credential.service", () => {
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 
-  it("lets only a design admin revoke another actor's token", async () => {
-    await enable();
-    await setOwnCredential(credentialAdmin, "fake", { token: TOKEN, scope: "read" });
-    const other = { actorType: "user" as const, actorUuid: "user-1" };
-    for (const auth of [{ ...agent, permissions: [] }, projectAdmin]) {
-      await expect(revokeCredential(auth, "fake", other)).rejects.toMatchObject(forbidden);
+  describe("other people's tokens", () => {
+    const owner: UserAuthContext = { ...regular, actorUuid: "owner-1" };
+    const tokenOf = (actorType: "user" | "agent", actorUuid: string) => ({ actorType, actorUuid });
+    const stored = () => memoryPrisma.designCredential.all().map((r) => `${r.companyUuid}:${r.actorType}:${r.actorUuid}`);
+    const refusal = (run: Promise<unknown>) => run.then(() => "allowed", (e) => ({ status: e.status, code: e.code, message: e.message }));
+
+    beforeEach(async () => {
+      await enable();
+      memoryPrisma.agent.seed({ uuid: "agent-1", companyUuid: company, name: "A", ownerUuid: "owner-1" });
+      memoryPrisma.agent.seed({ uuid: "agent-2", companyUuid: company, name: "B", ownerUuid: "user-1" });
+      memoryPrisma.agent.seed({ uuid: "agent-3", companyUuid: company, name: "C", ownerUuid: null });
+      for (const actor of [tokenOf("user", "user-1"), tokenOf("agent", "agent-1"), tokenOf("agent", "agent-2"), tokenOf("agent", "agent-3")]) {
+        memoryPrisma.designCredential.seed({ companyUuid: company, providerId: "fake", ...actor, secret: "v1:x", scope: "read", expiresAt: null });
+      }
+      memoryPrisma.designCredential.seed({ companyUuid: "company-2", providerId: "fake", ...tokenOf("agent", "agent-1"), secret: "v1:x", scope: "read", expiresAt: null });
+    });
+
+    it.each<[string, AuthContext]>([
+      ["an agent with design:admin", { ...agent, ownerUuid: "owner-1" } as AgentAuthContext],
+      ["an agent without it", { ...agent, permissions: [] } as AgentAuthContext],
+      ["a user who is not a workspace admin", projectAdmin],
+      ["an agent owner", owner],
+      ["an allow-listed user without local accounts", { ...projectAdmin, localAuthEnabled: false } as UserAuthContext],
+    ])("refuses %s, with one answer for any target, and deletes nothing", async (_name, auth) => {
+      vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "padmin-1");
+      const before = stored();
       await expect(listProviderCredentials(auth, "fake")).rejects.toMatchObject(forbidden);
-    }
-    expect(memoryPrisma.designCredential.all()).toHaveLength(1);
-    expect(await listProviderCredentials(admin, "fake")).toMatchObject([{ actorType: "user", actorUuid: "user-1", scope: "read" }]);
-    await revokeCredential(admin, "fake", other);
-    expect(memoryPrisma.designCredential.all()).toEqual([]);
+      const answers = [];
+      for (const target of [
+        tokenOf("user", "user-1"), tokenOf("agent", "agent-2"), tokenOf("agent", "agent-3"),
+        tokenOf("user", "no-token"), tokenOf("agent", "no-such-agent"), tokenOf("user", "agent-1"),
+      ]) answers.push(await refusal(revokeCredential(auth, "fake", target)));
+      expect(answers[0]).toMatchObject({ status: 403, code: "FORBIDDEN" });
+      expect(new Set(answers.map(dump)).size).toBe(1);
+      expect(stored()).toEqual(before);
+    });
+
+    it("lets a workspace admin list and revoke every token in the company, and only there", async () => {
+      const listed = await listProviderCredentials(admin, "fake");
+      expect(listed.map((c) => c.actorUuid).sort()).toEqual(["agent-1", "agent-2", "agent-3", "user-1"]);
+      for (const { actorType, actorUuid } of listed) await revokeCredential(admin, "fake", { actorType, actorUuid });
+      expect(stored()).toEqual(["company-2:agent:agent-1"]);
+    });
+
+    it("lets a user revoke the token of an agent they own, linked or not", async () => {
+      const before = stored();
+      for (let i = 0; i < 2; i++) {
+        expect(await revokeCredential(owner, "fake", tokenOf("agent", "agent-1"))).toMatchObject({ linked: false });
+      }
+      expect(stored()).toEqual(before.filter((row) => row !== `${company}:agent:agent-1`));
+    });
+
+    it("refuses an agent that names another agent with the same owner", async () => {
+      memoryPrisma.agent.seed({ uuid: "agent-4", companyUuid: company, name: "D", ownerUuid: "owner-1" });
+      memoryPrisma.designCredential.seed({ companyUuid: company, providerId: "fake", ...tokenOf("agent", "agent-4"), secret: "v1:x", scope: "read", expiresAt: null });
+      const caller: AgentAuthContext = { ...agent, ownerUuid: "owner-1" };
+      await expect(revokeCredential(caller, "fake", tokenOf("agent", "agent-4"))).rejects.toMatchObject(forbidden);
+      expect(stored()).toContain(`${company}:agent:agent-4`);
+    });
+
+    it("treats a caller who names themselves as revoking their own token", async () => {
+      await revokeCredential(agent, "fake", tokenOf("agent", "agent-1"));
+      expect(stored()).not.toContain(`${company}:agent:agent-1`);
+      await expect(revokeCredential(regular, "fake", tokenOf("user", "user-1"))).rejects.toMatchObject(forbidden);
+      expect(stored()).toContain(`${company}:user:user-1`);
+    });
   });
 
   it("rejects bad input and disabled or unknown providers without storing", async () => {

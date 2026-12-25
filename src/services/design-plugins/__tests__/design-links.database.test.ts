@@ -12,7 +12,7 @@ vi.mock("@/services/project-access.service", async () => {
 
 import type { AgentAuthContext } from "@/types/auth";
 import { startDatabase } from "./design-database-kit";
-import { access, fakeProvider, resetWorld, user } from "./design-test-kit";
+import { access, customProvider, fakeProvider, resetWorld, user } from "./design-test-kit";
 
 // The queries the services issue, run through the real Prisma engine on in-memory PostgreSQL.
 describe("design links and snapshots against isolated in-memory PostgreSQL", () => {
@@ -78,7 +78,7 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     const [dto] = await listLinks(w.actor, { proposalUuid: w.proposalUuid });
     expect(dto.latestSnapshot).toMatchObject({ trigger: "proposal_approve", pinned: true, ...version });
     expect(dto.pinnedSnapshot).toMatchObject({ trigger: "proposal_approve", pinned: true, imageMime: "image/png", ...version });
-    expect(Object.keys(dto.pinnedSnapshot!).sort()).toEqual(["createdAt", "createdByUuid", "error", "imageMime", "imageUrl", "linkUuid", "pinned", "sourceRevision", "sourceSavedAt", "trigger", "uuid"]);
+    expect(Object.keys(dto.pinnedSnapshot!).sort()).toEqual(["createdAt", "createdByUuid", "error", "imageMime", "imageReduced", "imageUrl", "linkUuid", "pinned", "sourceRevision", "sourceSavedAt", "trigger", "uuid"]);
     const captured = await db.designSnapshot.findMany({
       where: { linkUuid: linked.link.uuid },
       select: { trigger: true, sourceRevision: true, sourceSavedAt: true },
@@ -93,6 +93,34 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     expect(detail).toMatchObject(version);
     expect(detail.tokens).toMatchObject({ source: "f1" });
     expect(detail.code).toContain("data-design");
+  });
+
+  it("stores whether an image was reduced, and defaults to a normal image", async () => {
+    const w = await world("reduced");
+    const { linkDesign, listLinks } = await import("../link.service");
+    const { pinForProposal, refreshLink, getSnapshot } = await import("../snapshot.service");
+    const linked = await linkDesign(w.actor, { proposalUuid: w.proposalUuid, providerId: "fake", urlOrId: "abc" });
+    if (!linked.ok) throw new Error("unreachable");
+    const stored = () => db.designSnapshot.findMany({ where: { linkUuid: linked.link.uuid }, orderBy: { createdAt: "asc" }, select: { trigger: true, imageReduced: true } });
+
+    expect(await refreshLink(w.actor, linked.link.uuid)).toMatchObject({ ok: true, snapshot: { imageReduced: false } });
+    expect(await stored()).toEqual([{ trigger: "manual", imageReduced: false }]);
+
+    customProvider({ snapshot: async () => ({ image: { mime: "image/png", bytes: Buffer.from("png"), reduced: true } }) });
+    const reduced = await refreshLink(w.actor, linked.link.uuid);
+    expect(reduced).toMatchObject({ ok: true, snapshot: { imageReduced: true } });
+    expect(await pinForProposal(w.proposalUuid, "proposal_approve")).toEqual({ pinned: 1, failed: 0 });
+    expect((await stored()).map(row => row.imageReduced)).toEqual([false, true, true]);
+    const [dto] = await listLinks(w.actor, { proposalUuid: w.proposalUuid });
+    expect(dto.latestSnapshot).toMatchObject({ trigger: "proposal_approve", imageReduced: true });
+    expect(dto.pinnedSnapshot).toMatchObject({ pinned: true, imageReduced: true });
+    if (!reduced.ok) throw new Error("unreachable");
+    expect(await getSnapshot(w.actor, reduced.snapshot.uuid)).toMatchObject({ imageReduced: true });
+
+    // A failed snapshot is an error row with the column's default.
+    customProvider({ snapshot: async () => { throw new Error("boom"); } });
+    expect(await refreshLink(w.actor, linked.link.uuid)).toMatchObject({ ok: false });
+    expect((await stored()).at(-1)).toEqual({ trigger: "manual", imageReduced: false });
   });
 
   it("records provider failures as error rows that read back as the latest snapshot", async () => {

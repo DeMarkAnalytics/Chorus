@@ -36,7 +36,7 @@ The UI offers four named presets and a Custom option. Counts include inherited g
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Existing Developer, PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for Developer and PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
 Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
@@ -49,7 +49,7 @@ The authoritative mapping lives in `src/lib/authz/presets.ts`.
 No agent permission, including `*:admin`, allows these:
 
 - Changing a project's design settings (`requireDesign`, `designerAgentUuid`). A person needs the right to manage the project. The designer must be an agent with `design:write`, `task:write` and `document:write`.
-- Waiving a proposal's design, or undoing the waiver. A person needs editor access to the project, the same right as approving.
+- Waiving a proposal's design, or undoing the waiver. A person needs editor access to the project, the same right as approving. Waiving also needs read access to every input idea that still exists, and is possible only on a draft whose project requires a design and whose input ideas include UI or were deleted. Undoing needs editor access only.
 - Changing an idea's "includes UI" mark after a person has set it.
 
 ### The `Custom` option
@@ -76,7 +76,7 @@ computeEffectivePermissions(
 
 The function returns the **union** of:
 
-1. Every preset named in `roles[]`, excluding the Developer, PM and Admin design defaults. Those defaults are persisted in `permissions[]` at assignment.
+1. Every preset named in `roles[]`, excluding the PM and Admin design defaults. Those apply only when stored in `permissions[]`, which happens at assignment.
 2. Every entry in `customPermissions[]` that passes `isValidPermission` (invalid strings are silently dropped — see `src/lib/authz/permissions.ts`).
 
 Chorus then expands inherited design permissions. Legacy role names (`pm`, `developer`, `designer`, `admin`) are normalized to their `_agent` form and resolve to the same presets.
@@ -129,6 +129,10 @@ export const POST = requireAgentPermission("task:admin", async (req, ctx, auth) 
 - **SuperAdmin** bypasses all permission checks (`hasPermission` short-circuits `true`).
 
 For routes that serve both humans and agents, use `checkAgentPermission(ctx, permission)` inside the handler — it checks agents on every resource and human users on design. A missing grant returns HTTP 403.
+
+`PATCH /api/tasks/:uuid` needs `task:write`. An agent also needs `task:admin` to set a task to `done` or `closed`. For agents and people, `done` is refused until every required acceptance criterion has passed. An agent must also be the task's assignee to change its status.
+
+`POST /api/proposals/:uuid/reject` and `POST /api/proposals/:uuid/revoke` need `proposal:write`. An agent without `proposal:admin` can only reject or revoke a proposal it created.
 
 ### 4.3 In-handler checks
 

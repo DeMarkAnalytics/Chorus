@@ -100,6 +100,7 @@ When you finish and send your summary, you MUST end it with:
 Next steps for main agent:
 1. REVIEW — spawn the chorus-task-reviewer subagent (invoke_subagent TypeName \"chorus-task-reviewer\"), then read its VERDICT comment
 2. ACT ON VERDICT: PASS/PASS WITH NOTES → mark AC passed + verify task. FAIL → reopen task and fix BLOCKERs.
+   For a design task (isDesign) whose proposal is not approved yet, do NOT verify after a PASS: check the design against the task, then wait for the proposal's approval.
 3. If you do not have the task:admin permission, stop and ask the user to review and verify this task
 \`\`\`
 This ensures the main agent knows to run review and verification.
@@ -202,7 +203,7 @@ if [ "${CHORUS_DAEMON_HEADLESS:-}" = "1" ]; then
 
 ## Headless (Chorus daemon wake)
 
-CHORUS_DAEMON_HEADLESS=1 — no human is at this terminal. Never call ask_question or wait for terminal input. Persist every question or decision for a human through Chorus instead (an elaboration round and/or a chorus_add_comment that @mentions the responsible human), then end the turn without polling."
+CHORUS_DAEMON_HEADLESS=1 — no human is at this terminal. Never call ask_question or wait for terminal input. Ask a human through Chorus instead: an approval request (chorus_request_approval) for one decision with fixed answers, a question or elaboration round for several questions or a free-text answer, or a chorus_add_comment that @mentions the responsible human when the server has no chorus_request_approval. A skill step that names a Chorus channel for its question (an @mention comment, a round) keeps it. Then end the turn without polling."
 fi
 
 MAIN_SESSION=$("$API" state-get main_session_uuid 2>/dev/null) || MAIN_SESSION=""

@@ -51,7 +51,6 @@ import {
   buildAssigneeMatch,
   isAssignmentOwnedByActor,
   resolveAssigneeInstanceInfo,
-  batchGetAssigneeInstanceInfo,
   resolveAssignmentActor,
   batchResolveAssignmentActors,
   batchResolveActorIdentities,
@@ -420,50 +419,12 @@ describe('formatAssigneeComplete', () => {
     });
   });
 
-  // add-agent-instance-addressing: an agent_instance assignee resolves its name to
-  // the OWNING agent (getActorName) AND enriches the payload with the pinned
-  // (host, cwd) place + owning agentUuid (resolveAssigneeInstanceInfo) so the UI
-  // can render the instance and gate ownership.
-  it('enriches an agent_instance assignee with its (host, cwd) place + owning agent', async () => {
-    // formatAssigneeComplete runs getActorName + resolveAssigneeInstanceInfo
-    // concurrently (Promise.all), both hitting agentInstance.findUnique with a
-    // DIFFERENT `select`. Branch on the select shape rather than call order.
-    prismaMock.agentInstance.findUnique.mockImplementation((args: { select?: Record<string, unknown> }) =>
-      args.select && 'agent' in args.select
-        ? Promise.resolve({ agent: { name: 'Worker Bot' } })
-        : Promise.resolve({ agentUuid: 'agent-9', host: 'ci-host', cwd: '/srv/app' }),
-    );
+  it('names an agent_instance assignee after its agent and leaves its place to assignee-access.service', async () => {
+    prismaMock.agentInstance.findUnique.mockResolvedValue({ agent: { name: 'Worker Bot' } });
 
-    const result = await formatAssigneeComplete('agent_instance', 'inst-1', null, null);
-
-    expect(result).toEqual({
-      type: 'agent_instance',
-      uuid: 'inst-1',
-      name: 'Worker Bot',
-      assignedAt: null,
-      assignedBy: null,
-      instance: { agentUuid: 'agent-9', host: 'ci-host', cwd: '/srv/app' },
+    expect(await formatAssigneeComplete('agent_instance', 'inst-1', null, null)).toEqual({
+      type: 'agent_instance', uuid: 'inst-1', name: 'Worker Bot', assignedAt: null, assignedBy: null,
     });
-  });
-
-  it('omits instance enrichment when the agent_instance row is missing', async () => {
-    // Name still resolves (agent relation present) but the info lookup returns null.
-    prismaMock.agentInstance.findUnique.mockImplementation((args: { select?: Record<string, unknown> }) =>
-      args.select && 'agent' in args.select
-        ? Promise.resolve({ agent: { name: 'Worker Bot' } })
-        : Promise.resolve(null),
-    );
-
-    const result = await formatAssigneeComplete('agent_instance', 'inst-x', null, null);
-
-    expect(result).toEqual({
-      type: 'agent_instance',
-      uuid: 'inst-x',
-      name: 'Worker Bot',
-      assignedAt: null,
-      assignedBy: null,
-    });
-    expect((result as { instance?: unknown }).instance).toBeUndefined();
   });
 });
 
@@ -790,34 +751,6 @@ describe('batchGetActorNames', () => {
 
     await batchGetActorNames([{ type: 'user', uuid: 'user-1' }]);
     expect(prismaMock.agentInstance.findMany).not.toHaveBeenCalled();
-  });
-});
-
-describe('batchGetAssigneeInstanceInfo', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('returns an empty map (and no query) for empty input', async () => {
-    const result = await batchGetAssigneeInstanceInfo([]);
-    expect(result.size).toBe(0);
-    expect(prismaMock.agentInstance.findMany).not.toHaveBeenCalled();
-  });
-
-  it('resolves (agentUuid, host, cwd) per instance uuid, deduplicated', async () => {
-    prismaMock.agentInstance.findMany.mockResolvedValue([
-      { uuid: 'inst-1', agentUuid: 'agent-1', host: 'h1', cwd: '/a' },
-      { uuid: 'inst-2', agentUuid: 'agent-2', host: '', cwd: null },
-    ]);
-
-    const result = await batchGetAssigneeInstanceInfo(['inst-1', 'inst-2', 'inst-1']);
-
-    expect(result.get('inst-1')).toEqual({ agentUuid: 'agent-1', host: 'h1', cwd: '/a' });
-    expect(result.get('inst-2')).toEqual({ agentUuid: 'agent-2', host: '', cwd: null });
-    expect(prismaMock.agentInstance.findMany).toHaveBeenCalledWith({
-      where: { uuid: { in: ['inst-1', 'inst-2'] } },
-      select: { uuid: true, agentUuid: true, host: true, cwd: true },
-    });
   });
 });
 

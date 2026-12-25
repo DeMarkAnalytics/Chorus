@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # test-mcp-cli-delegation.sh — prove the prefer-CLI / curl-fallback delegation
 # added to every bash MCP wrapper (Decision 1 of the "retire bootstrap + migrate
-# MCP path" tech design). One shared harness covers all four bash surfaces:
+# MCP path" tech design). One shared harness covers all five bash surfaces:
 #
 #   Claude Code : public/chorus-plugin/bin/chorus-api.sh   (mcp-tool)
 #   Kiro        : public/kiro-plugin/bin/chorus-api.sh      (mcp-tool)
 #   Codex       : plugins/chorus/hooks/chorus-mcp-call.sh
 #   Pi          : packages/chorus-pi/bin/chorus-mcp-call.sh
+#   Antigravity : public/agy-plugin/scripts/chorus-api.sh   (mcp-tool)
 #
 # (The dsh wrapper is a Node script — covered by tests/mcp-call-delegation.test.ts.)
 #
@@ -19,9 +20,12 @@
 #   D. `chorus` absent -> takes the curl path.
 #   E. `chorus` present at a higher version (1.2.0, major>0) -> still delegates.
 #   F. `chorus` present but TOO OLD (0.16.4) -> version-gate error naming
-#      `npm install -g @chorus-aidlc/chorus` + the >= 0.17.0 floor; non-zero exit;
+#      the npm upgrade command + the >= 0.17.0 floor; non-zero exit;
 #      NO `chorus mcp call` delegation and NO curl fallback.
 #   G. `chorus` present but version UNPARSEABLE -> same upgrade error, no delegation.
+#   J. curl path against a server that returns no session id, then one that does ->
+#      the tool result is printed and the session header is sent only when there is one.
+#   K. no arguments argument -> the CLI and the curl path both send `{}`.
 #
 # Bash 3.2 compatible. No `set -e`: several scenarios intentionally run commands
 # that exit non-zero, and we assert on the captured exit code.
@@ -37,6 +41,7 @@ ORIG_PATH="$PATH"
 # ---- shared credentials + throwaway state locations -----------------------
 export CHORUS_URL="http://127.0.0.1:1"     # guaranteed-unreachable -> curl fails fast
 export CHORUS_API_KEY="cho_testkey"
+unset CHORUS_AGENT_PROFILE   # set in a daemon session; the profile scenarios set their own
 export CHORUS_PLUGIN_STATE_ROOT="$TMP/global"   # CC state (via chorus-paths.sh)
 export CHORUS_STATE_DIR="$TMP/state"            # Kiro state (direct)
 export CLAUDE_PROJECT_DIR="$TMP/proj"
@@ -96,6 +101,31 @@ for _d in $ORIG_PATH; do
 done
 IFS="$_oifs"
 
+# ---- a fake `curl` for scenario J -----------------------------------------
+# Answers tools/call with a sentinel and returns $CHORUS_FAKE_SID as the session id.
+CURLBIN="$TMP/curlbin"
+mkdir -p "$CURLBIN"
+export CHORUS_FAKE_CURLS="$TMP/fake-curls"
+cat > "$CURLBIN/curl" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$CHORUS_FAKE_CURLS"
+body=""
+case "$*" in
+  *tools/call*) body='{"result":{"content":[{"type":"text","text":"CURL_SENTINEL_OK"}]}}' ;;
+esac
+out=/dev/stdout
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -D) if [ -n "${CHORUS_FAKE_SID:-}" ]; then printf 'Mcp-Session-Id: %s\r\n' "$CHORUS_FAKE_SID" > "$2"; fi; shift ;;
+    -o) out="$2"; shift ;;
+    -w) printf 200; shift ;;
+  esac
+  shift
+done
+printf '%s\n' "$body" > "$out"
+FAKE
+chmod +x "$CURLBIN/curl"
+
 # ---- assertion helpers ----------------------------------------------------
 FAILS=0
 ok()  { printf '    ok   %s\n' "$1"; }
@@ -142,6 +172,7 @@ while read -r NAME MODE REL; do
   [ -n "${NAME:-}" ] || continue
   case "$NAME" in \#*) continue ;; esac
   WRAPPER="$ROOT/$REL"
+  UPGRADE="npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/"
   if [ ! -f "$WRAPPER" ]; then bad "$NAME: wrapper not found: $REL"; continue; fi
   printf '  %s (%s)\n' "$NAME" "$REL"
 
@@ -196,7 +227,7 @@ while read -r NAME MODE REL; do
   [ ! -e "$CHORUS_FAKE_MARKER" ] && ok "F: no mcp-call delegation" || bad "F: delegated to an old CLI"
   contains "$OUT" "CHORUS_CLI_SENTINEL_OK" && bad "F: delegated stdout leaked" \
     || ok "F: no delegated stdout"
-  contains "$ERR" "npm install -g @chorus-aidlc/chorus" \
+  contains "$ERR" "$UPGRADE" \
     && ok "F: error names npm upgrade command" || bad "F: error missing npm upgrade command"
   contains "$ERR" "0.17.0" && ok "F: error names >= 0.17.0 floor" || bad "F: error missing floor"
   contains "$ERR" "MCP initialize failed" && bad "F: fell back to curl (gate leaked)" \
@@ -209,7 +240,7 @@ while read -r NAME MODE REL; do
   [ "$RC" != "0" ] && ok "G: garbage version exits non-zero" || bad "G: garbage version exited 0"
   [ ! -e "$CHORUS_FAKE_MARKER" ] && ok "G: no delegation on garbage version" \
     || bad "G: delegated on garbage version"
-  contains "$ERR" "npm install -g @chorus-aidlc/chorus" \
+  contains "$ERR" "$UPGRADE" \
     && ok "G: garbage error names npm upgrade command" || bad "G: garbage error missing npm upgrade"
 
   # H. CHORUS_AGENT_PROFILE + usable CLI, NO url/key -> delegates by profile,
@@ -229,11 +260,37 @@ while read -r NAME MODE REL; do
   GOTARGS=$(head -1 "$CHORUS_FAKE_ARGS" 2>/dev/null || true)
   [ "$GOTARGS" = "$EXPECTED_PROFILE_ARGS" ] && ok "I: profile preferred over url+key" \
     || bad "I: expected --agent delegation, got [$GOTARGS]"
+
+  # J. curl path without and with a session id. Check the output, not only the exit
+  #    code: the Bash 3.2 empty-array crash exits 0 through the EXIT trap.
+  for SID in "" sid-1; do
+    : > "$CHORUS_FAKE_CURLS"
+    OUT=$(CHORUS_FAKE_SID="$SID" run_case "$CURLBIN:$CLEANBIN" 0 ok 2>"$TMP/err"); RC=$?
+    { [ "$RC" = "0" ] && contains "$OUT" "CURL_SENTINEL_OK"; } && ok "J: session id '$SID': prints the tool result" \
+      || bad "J: session id '$SID': exit $RC, got [$OUT], stderr [$(cat "$TMP/err" 2>/dev/null)]"
+    SENT=$(grep 'tools/call' "$CHORUS_FAKE_CURLS" | grep -ci 'mcp-session-id: sid-1' || true)
+    [ "$SENT" = "$([ -n "$SID" ] && echo 1 || echo 0)" ] && ok "J: session id '$SID': header sent only when set" \
+      || bad "J: session id '$SID': $SENT tool calls carried the session header"
+  done
+
+  # K. no arguments -> {} on both paths
+  set -- "$TOOL"
+  if [ "$MODE" = "mcp-tool" ]; then set -- mcp-tool "$TOOL"; fi
+  rm -f "$CHORUS_FAKE_ARGS"
+  PATH="$FAKEBIN:$ORIG_PATH" bash "$WRAPPER" "$@" >/dev/null 2>&1
+  GOTARGS=$(head -1 "$CHORUS_FAKE_ARGS" 2>/dev/null || true)
+  [ "$GOTARGS" = "mcp call $TOOL {} --url $CHORUS_URL --api-key $CHORUS_API_KEY" ] && ok "K: the CLI gets {}" \
+    || bad "K: the CLI got [$GOTARGS]"
+  : > "$CHORUS_FAKE_CURLS"
+  PATH="$CURLBIN:$CLEANBIN" bash "$WRAPPER" "$@" >/dev/null 2>&1
+  GOTARGS=$(sed -n 's/.*"arguments":\(.*\)}}.*/\1/p' "$CHORUS_FAKE_CURLS")
+  [ "$GOTARGS" = "{}" ] && ok "K: curl sends {}" || bad "K: curl sent [$GOTARGS]"
 done <<EOF
 CC     mcp-tool  public/chorus-plugin/bin/chorus-api.sh
 KIRO   mcp-tool  public/kiro-plugin/bin/chorus-api.sh
 CODEX  direct    plugins/chorus/hooks/chorus-mcp-call.sh
 PI     direct    packages/chorus-pi/bin/chorus-mcp-call.sh
+AGY    mcp-tool  public/agy-plugin/scripts/chorus-api.sh
 EOF
 
 echo ""

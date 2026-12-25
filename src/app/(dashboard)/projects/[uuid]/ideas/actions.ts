@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { listIdeas, createIdea, updateIdea, deleteIdea } from "@/services/idea.service";
+import { listIdeas, createIdea, updateIdea, deleteIdea, type LoadedIdea } from "@/services/idea.service";
 import { checkIdeasAvailability } from "@/services/proposal.service";
 import { batchCommentCounts } from "@/services/comment.service";
+import { EditConflictError } from "@/services/edit-conflict-error";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import { INVALID_ARGS } from "@/lib/action-args";
 
 interface Attachment {
   type: string;
@@ -28,7 +30,7 @@ export async function createIdeaAction(input: CreateIdeaInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  const denied = await denyUnlessProjectAccess(auth, input.projectUuid, "editor");
+  const denied = await denyUnlessProjectAccess(auth, input?.projectUuid, "editor");
   if (denied) return denied;
 
   try {
@@ -50,12 +52,18 @@ export async function createIdeaAction(input: CreateIdeaInput) {
   }
 }
 
+// The edit form sends only what the user changed.
 interface UpdateIdeaInput {
   ideaUuid: string;
   projectUuid: string;
-  title: string;
-  content: string | null;
+  /** Leave title and content out to change only a flag: sending them logs an edit and overwrites a newer one. */
+  title?: string;
+  content?: string | null;
   isContainer?: boolean;
+  /** null clears the mark and who set it. */
+  includesUi?: boolean | null;
+  /** What the form loaded. A changed title or text is refused when the idea no longer stores it. */
+  loaded?: LoadedIdea;
 }
 
 export async function updateIdeaAction(input: UpdateIdeaInput) {
@@ -63,8 +71,11 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  const denied = await denyUnlessEntityAccess(auth, "idea", input.ideaUuid, "editor");
+  const denied = await denyUnlessEntityAccess(auth, "idea", input?.ideaUuid, "editor");
   if (denied) return denied;
+  if (input.includesUi !== undefined && input.includesUi !== null && typeof input.includesUi !== "boolean") {
+    return INVALID_ARGS;
+  }
 
   try {
     const idea = await updateIdea(
@@ -74,13 +85,18 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
         title: input.title,
         content: input.content,
         ...(input.isContainer !== undefined ? { isContainer: input.isContainer } : {}),
+        ...(input.includesUi !== undefined ? { includesUi: input.includesUi } : {}),
       },
-      { actorType: auth.type, actorUuid: auth.actorUuid },
+      { actorType: auth.type, actorUuid: auth.actorUuid, auth },
+      input.loaded,
     );
 
     revalidatePath(`/projects/${input.projectUuid}/ideas`);
     return { success: true, idea };
   } catch (error) {
+    if (error instanceof EditConflictError) {
+      return { success: false, error: error.message, reason: "changedSinceLoaded" as const };
+    }
     logger.error({ err: error }, "Failed to update idea");
     return { success: false, error: "Failed to update idea" };
   }
@@ -122,6 +138,7 @@ export async function fetchIdeasAction(projectUuid: string) {
       projectUuid,
       skip: 0,
       take: 1000,
+      viewer: auth,
     });
 
     const allIdeaUuids = allIdeas.map((idea) => idea.uuid);

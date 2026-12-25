@@ -67,7 +67,7 @@ describe("AssignIdeaModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetPmAgentsAction.mockResolvedValue({ agents: [], users: [] });
-    mockGetInstances.mockResolvedValue({ instances: [] });
+    mockGetInstances.mockResolvedValue({ canPin: true, instances: [], resolvedTarget: null });
     mockAssignAgent.mockResolvedValue({ success: true });
     Element.prototype.scrollIntoView = vi.fn();
     Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
@@ -118,5 +118,28 @@ describe("AssignIdeaModal", () => {
     await waitFor(() => expect(mockAssignAgent).toHaveBeenCalledWith("idea-1", "agent-pm", undefined));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  const place = {
+    connectionUuid: "connection-1", agentInstanceUuid: "instance-1", host: "laptop", cwd: "/work/chorus", effectiveStatus: "online",
+  };
+  it.each([
+    ["shows the folder picker for an agent the user may manage", { canPin: true, instances: [place], resolvedTarget: null }, true],
+    ["assigns another user's agent without a folder picker", { canPin: false, instances: [], resolvedTarget: null }, false],
+  ])("%s", async (_name, answer, picker) => {
+    const user = userEvent.setup();
+    mockGetInstances.mockResolvedValue(answer);
+    mockGetPmAgentsAction.mockResolvedValue({ agents: [{ uuid: "agent-pm", name: "Planner", roles: ["pm_agent"], ownerUuid: "user-1" }], users: [] });
+    render(<NextIntlClientProvider locale="en" messages={en}><AssignIdeaModal idea={idea} projectUuid="project-1" currentUserUuid="user-1" onClose={vi.fn()} /></NextIntlClientProvider>);
+    await user.click(await screen.findByText(en.ideas.orAssignToPmAgent));
+    screen.getByRole("combobox", { name: en.ideas.selectPmAgent }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Planner" }));
+    await waitFor(() => expect(screen.queryByText(en.assignInstance.loadingInstances)).toBeNull());
+    expect(screen.queryAllByText(en.assignInstance.workingDirectory).length > 0).toBe(picker);
+    expect(screen.queryByText(en.assignInstance.noInstances)).toBeNull();
+    if (picker) return;
+    await user.click(screen.getByRole("button", { name: "Assign" }));
+    await waitFor(() => expect(mockAssignAgent).toHaveBeenCalledWith("idea-1", "agent-pm", undefined));
   });
 });

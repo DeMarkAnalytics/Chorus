@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../messages/en.json";
+import ja from "../../../messages/ja.json";
+import ko from "../../../messages/ko.json";
 import zh from "../../../messages/zh.json";
 
 const { authFetch, toast } = vi.hoisted(() => ({ authFetch: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
 vi.mock("sonner", () => ({ toast }));
+import { PROPOSAL_DESIGN_CHANGED } from "../design-links/api";
 import { DesignsPanel } from "../design-links/designs-panel";
 
 const PROPOSAL = "p-1";
@@ -18,7 +22,7 @@ const unlinked = { linked: false, scope: null, expiresAt: null, updatedAt: null 
 
 const snap = (over: Record<string, unknown> = {}) => ({
   uuid: "s1", linkUuid: "l1", trigger: "manual", pinned: false, createdAt: "2026-12-21T00:00:00Z", createdByUuid: "u",
-  error: null, imageMime: "image/png", imageUrl: "/api/design/snapshots/s1/image", ...over,
+  error: null, imageMime: "image/png", imageUrl: "/api/design/snapshots/s1/image", imageReduced: false, ...over,
 });
 const link = (over: Record<string, unknown> = {}) => ({
   uuid: "l1", projectUuid: "proj", proposalUuid: PROPOSAL, documentUuid: null, providerId: "fake", externalId: "fake-file-1", kind: "file",
@@ -59,8 +63,8 @@ function setup(world: World) {
   return userEvent.setup();
 }
 
-const messages = { en, zh };
-function mount(props: { canWrite: boolean } = { canWrite: true }, locale: keyof typeof messages = "en") {
+const messages = { en, zh, ja, ko };
+function mount(props: { canWrite: boolean; onLinksLoaded?: (count: number) => void; onLinksChanged?: () => void; reloadSignal?: number } = { canWrite: true }, locale: keyof typeof messages = "en") {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
       <DesignsPanel proposalUuid={PROPOSAL} {...props} />
@@ -77,6 +81,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("DesignsPanel", () => {
+  it("shows long frame titles in full, so frames that share a beginning can be told apart", async () => {
+    const titles = ["Light", "Dark"].map((theme) => `Checkout redesign for returning customers · Payment · ${theme}`);
+    setup({ links: titles.map((title, i) => link({ uuid: `l${i}`, externalId: `f/${i}`, kind: "frame", title })), providers: [provider()] });
+    mount();
+    for (const title of titles) {
+      const shown = await screen.findByText(title);
+      expect(shown.className).toContain("wrap-anywhere");
+      expect(shown.className).not.toMatch(/truncate|line-clamp/);
+    }
+  });
+
   describe("empty state", () => {
     it("invites a writer to link a design", async () => {
       setup({ links: [], providers: [provider()] });
@@ -274,6 +289,34 @@ describe("DesignsPanel", () => {
       await waitFor(() => expect(authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?"))).toHaveLength(2));
     });
 
+    it("tells the proposal's checklist after a change to its links or snapshots, and says nothing for a document", async () => {
+      const changed = vi.fn<(event: Event) => void>();
+      window.addEventListener(PROPOSAL_DESIGN_CHANGED, changed);
+      try {
+        const user = setup({ links: [link()], providers: [provider()] });
+        mount();
+        await user.click(await screen.findByRole("button", { name: "Refresh" }));
+        await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+        await user.click(screen.getByRole("button", { name: "Unlink" }));
+        await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+        await waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+
+        cleanup();
+        changed.mockClear();
+        render(
+          <NextIntlClientProvider locale="en" messages={en}>
+            <DesignsPanel documentUuid="d-1" canWrite />
+          </NextIntlClientProvider>,
+        );
+        await user.click(await screen.findByRole("button", { name: "Refresh" }));
+        await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?documentUuid=d-1"))).toHaveLength(2));
+        expect(changed).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener(PROPOSAL_DESIGN_CHANGED, changed);
+      }
+    });
+
     it("unlinks only after a confirming click", async () => {
       const user = setup({ links: [link()], providers: [provider()] });
       mount();
@@ -352,6 +395,18 @@ describe("DesignsPanel", () => {
       await user.click(await screen.findByRole("button", { name: "Add frames" }));
       expect(await screen.findByText("This file has no frames.")).toBeInTheDocument();
     });
+
+    it.each([
+      ["en", "Add frames", /No frames sit directly on a page or in a section of this file\. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34\./],
+      ["zh", "添加画框", /没有直接位于页面或分区中的画框。要关联嵌套画框或组件.*#node=12:34/],
+      ["ja", "フレームを追加", /ページまたはセクションに直接置かれたフレームがありません。ネストされたフレームやコンポーネントをリンクするには.*#node=12:34/],
+      ["ko", "프레임 추가", /페이지나 섹션에 직접 놓인 프레임이 없습니다\. 중첩된 프레임이나 컴포넌트를 연결하려면.*#node=12:34/],
+    ] as const)("tells an OpenPencil user in %s how to link a nested frame or a component when the list is empty", async (locale, button, text) => {
+      const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" })] });
+      mount({ canWrite: true }, locale);
+      await user.click(await screen.findByRole("button", { name: button }));
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    });
   });
 
   describe("preview grants", () => {
@@ -408,6 +463,64 @@ describe("DesignsPanel", () => {
     setup({ links: [link({ pinnedSnapshot: snapshot, latestSnapshot: snapshot })], providers: [provider()] });
     mount();
     expect(await screen.findAllByText(/Design saved/)).toHaveLength(1);
+  });
+
+  describe("reduced image", () => {
+    const note = "Image reduced to fit the size limit. Fine detail may be hard to read.";
+
+    it("says under the image that it was reduced, to writers and readers", async () => {
+      setup({ links: [link({ latestSnapshot: snap({ imageReduced: true }) })], providers: [provider()] });
+      const view = mount();
+      expect(await screen.findByTestId("image-reduced-note")).toHaveTextContent(note);
+      expect(screen.getByRole("img", { name: /Latest snapshot/ })).toBeInTheDocument();
+      view.unmount();
+      mount({ canWrite: false });
+      expect(await screen.findByText(note)).toBeInTheDocument();
+    });
+
+    it("says nothing for an image stored at full size", async () => {
+      setup({ links: [link()], providers: [provider()] });
+      mount();
+      expect(await screen.findByRole("img", { name: /Latest snapshot/ })).toBeInTheDocument();
+      expect(screen.queryByTestId("image-reduced-note")).not.toBeInTheDocument();
+    });
+
+    it("follows the image on screen: the pinned one when the latest snapshot failed", async () => {
+      const failed = snap({ uuid: "s3", imageMime: null, imageUrl: null, error: "timeout: Design provider timed out" });
+      const pinned = (imageReduced: boolean) => snap({ uuid: "s2", pinned: true, trigger: "proposal_approve", imageUrl: "/api/design/snapshots/s2/image", imageReduced });
+      setup({ links: [link({ pinnedSnapshot: pinned(true), latestSnapshot: failed })], providers: [provider()] });
+      const view = mount();
+      expect(await screen.findByText(note)).toBeInTheDocument();
+      view.unmount();
+      // A reduced pin is not on screen while a newer full-size snapshot is.
+      setup({ links: [link({ pinnedSnapshot: pinned(true), latestSnapshot: snap() })], providers: [provider()] });
+      mount();
+      expect(await screen.findByTestId("pin-badge")).toBeInTheDocument();
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+    });
+
+    it("says nothing while the live preview is shown, or when the reduced snapshot has no image on screen", async () => {
+      const reduced = snap({ imageReduced: true });
+      setup({ links: [link({ latestSnapshot: reduced })], providers: [provider()], session: () => ok({ editorUrl: "https://fake-design.example/file/fake-file-1/edit", embedUrl: "https://fake-design.example/file/fake-file-1/embed" }) });
+      const view = mount();
+      expect(await screen.findByTitle("Live preview of Checkout flow")).toBeInTheDocument();
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+      view.unmount();
+      setup({ links: [link({ latestSnapshot: snap({ imageReduced: true, imageMime: null, imageUrl: null }) })], providers: [provider()] });
+      mount();
+      expect(await screen.findByTestId("design-placeholder")).toBeInTheDocument();
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["zh", "图片已缩小以符合大小限制，细节可能不易辨认。"],
+      ["ja", "サイズ上限に合わせて画像を縮小しています。細部が見づらい場合があります。"],
+      ["ko", "크기 제한에 맞춰 이미지를 축소했습니다. 세부 내용이 잘 보이지 않을 수 있습니다."],
+    ] as const)("shows the note in %s", async (locale, text) => {
+      setup({ links: [link({ latestSnapshot: snap({ imageReduced: true }) })], providers: [provider()] });
+      mount({ canWrite: true }, locale);
+      expect(await screen.findByTestId("image-reduced-note")).toHaveTextContent(text);
+    });
   });
 
   describe("pinned state", () => {
@@ -604,6 +717,203 @@ describe("DesignsPanel", () => {
       await user.click(await screen.findByRole("button", { name: "Link design" }));
       const dialog = within(await screen.findByRole("dialog"));
       expect(dialog.getByRole("note")).toHaveTextContent("You have not linked a token for Fake design provider yet");
+    });
+  });
+
+  describe("telling its caller", () => {
+    it("reports the number of links each time the list arrives, and a change before the list reloads", async () => {
+      const world: World = { links: [link()], providers: [provider()] };
+      world.onWrite = (_url, init) => { if (init.method === "DELETE") world.links = []; return undefined; };
+      const user = setup(world);
+      const onLinksLoaded = vi.fn();
+      const onLinksChanged = vi.fn();
+      mount({ canWrite: true, onLinksLoaded, onLinksChanged });
+      await screen.findByTestId("design-link");
+      expect(onLinksLoaded.mock.calls).toEqual([[1]]);
+      expect(onLinksChanged).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Unlink" }));
+      await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+      await waitFor(() => expect(onLinksLoaded.mock.calls).toEqual([[1], [0]]));
+      expect(onLinksChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads its list again when the caller's reload signal changes, and not for the first value or the same one", async () => {
+      const world: World = { links: [link()], providers: [provider()] };
+      setup(world);
+      const lists = () => authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?")).length;
+      const onLinksLoaded = vi.fn();
+      const panel = (reloadSignal: number, proposalUuid = PROPOSAL) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={proposalUuid} canWrite onLinksLoaded={onLinksLoaded} reloadSignal={reloadSignal} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(3));
+      await screen.findByTestId("design-link");
+      expect(lists()).toBe(1);
+      view.rerender(panel(3));
+      expect(lists()).toBe(1);
+
+      world.links = [];
+      view.rerender(panel(4));
+      await waitFor(() => expect(screen.queryByTestId("design-link")).not.toBeInTheDocument());
+      expect(lists()).toBe(2);
+      expect(onLinksLoaded.mock.calls).toEqual([[1], [0]]);
+
+      // A signal it has answered is not answered again when the panel has another reason to load: one request, not two.
+      view.rerender(panel(4, "p-2"));
+      await waitFor(() => expect(lists()).toBe(3));
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(lists()).toBe(3);
+    });
+
+    it("loads no list and draws no new row once its caller has closed it", async () => {
+      const answers: (() => void)[] = [];
+      const providers: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return new Promise<Response>((resolve) => providers.push(() => resolve(ok({ providers: [provider()] }))));
+        if (path.startsWith("/api/design/links?")) return new Promise<Response>((resolve) => answers.push(() => resolve(ok({ links: [link()] }))));
+        return ok({ embedUrl: null });
+      });
+      const toDesignTool = () => authFetch.mock.calls.filter(([url]) => /\/(session|preview)$/.test(String(url))).length;
+      const onLinksLoaded = vi.fn();
+      const panel = (closed: boolean, reloadSignal: number) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite onLinksLoaded={onLinksLoaded} reloadSignal={reloadSignal} closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false, 0));
+      await waitFor(() => expect(answers).toHaveLength(1));
+      await waitFor(() => expect(providers).toHaveLength(1));
+
+      view.rerender(panel(true, 0));
+      await act(async () => { answers[0](); providers[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("design-link")).not.toBeInTheDocument();
+
+      view.rerender(panel(true, 1));
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(answers).toHaveLength(1);
+      expect(toDesignTool()).toBe(0);
+    });
+
+    it("starts no design session for its rows when the provider list arrives after it was closed", async () => {
+      const providers: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return new Promise<Response>((resolve) => providers.push(() => resolve(ok({ providers: [provider()] }))));
+        if (path.startsWith("/api/design/links?")) return ok({ links: [link()] });
+        return ok({ embedUrl: null });
+      });
+      const toDesignTool = () => authFetch.mock.calls.filter(([url]) => /\/(session|preview)$/.test(String(url))).length;
+      const panel = (closed: boolean) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false));
+      await screen.findByTestId("design-link");
+      view.rerender(panel(true));
+      await act(async () => { providers[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(screen.getByTestId("design-link")).toBeInTheDocument();
+      expect(toDesignTool()).toBe(0);
+    });
+
+    it("draws no live preview when the session answer arrives after it was closed", async () => {
+      const sessions: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) return ok({ links: [link()] });
+        if (init?.method === "POST" && path.endsWith("/session")) return new Promise<Response>((resolve) => sessions.push(() => resolve(ok({ embedUrl: "https://fake-design.example/embed" }))));
+        throw new Error(`unexpected request ${path}`);
+      });
+      const panel = (closed: boolean) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false));
+      await waitFor(() => expect(sessions).toHaveLength(1));
+      view.rerender(panel(true));
+      await act(async () => { sessions[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(screen.getByTestId("design-link")).toBeInTheDocument();
+      expect(screen.queryByTitle("Live preview of Checkout flow")).not.toBeInTheDocument();
+      expect(sessions).toHaveLength(1);
+    });
+
+    it("does not retry a pending preview after it was closed, and keeps what the row shows", async () => {
+      let attempts = 0;
+      setup({ links: [link()], providers: [provider()], session: () => { attempts++; return ok({ embedPending: true, embedReason: "pending", embedUrl: null }); } });
+      const panel = (closed: boolean) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false));
+      expect(await screen.findByText("Preparing live preview…")).toBeInTheDocument();
+      expect(attempts).toBe(1);
+      view.rerender(panel(true));
+      // The first retry would fall due after one second.
+      await act(async () => { await new Promise((done) => setTimeout(done, 1300)); });
+      expect(attempts).toBe(1);
+      expect(screen.getByText("Preparing live preview…")).toBeInTheDocument();
+    });
+
+    it("reports no list that was on its way when it went", async () => {
+      const answers: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) return new Promise<Response>((resolve) => answers.push(() => resolve(ok({ links: [link()] }))));
+        return ok({ embedUrl: null });
+      });
+      const onLinksLoaded = vi.fn();
+      const view = mount({ canWrite: true, onLinksLoaded });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      view.unmount();
+      await act(async () => { answers[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded).not.toHaveBeenCalled();
+    });
+
+    it("asks for no list after it went, when a change ends only then, and still tells of the change", async () => {
+      const { promise: unlinkDone, resolve: finishUnlink } = Promise.withResolvers<void>();
+      let listRequests = 0;
+      authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "DELETE") { await unlinkDone; return ok({}); }
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) { listRequests++; return ok({ links: [link()] }); }
+        return ok({ embedUrl: null });
+      });
+      const user = userEvent.setup();
+      const onLinksLoaded = vi.fn();
+      const onLinksChanged = vi.fn();
+      const view = mount({ canWrite: true, onLinksLoaded, onLinksChanged });
+      await screen.findByTestId("design-link");
+      await user.click(screen.getByRole("button", { name: "Unlink" }));
+      await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+      view.unmount();
+      await act(async () => { finishUnlink(); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksChanged).toHaveBeenCalledTimes(1);
+      expect(listRequests).toBe(1);
+      expect(onLinksLoaded).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads and reports once when React mounts it twice, as StrictMode does in development", async () => {
+      setup({ links: [link()], providers: [provider()] });
+      const onLinksLoaded = vi.fn();
+      render(
+        <StrictMode>
+          <NextIntlClientProvider locale="en" messages={en}>
+            <DesignsPanel proposalUuid={PROPOSAL} canWrite onLinksLoaded={onLinksLoaded} />
+          </NextIntlClientProvider>
+        </StrictMode>,
+      );
+      await screen.findByTestId("design-link");
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded.mock.calls).toEqual([[1]]);
     });
   });
 

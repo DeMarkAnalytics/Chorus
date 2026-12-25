@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { DesignProviderError, type DesignAssetRef, type DesignProvider, type ProviderContext } from "../provider";
+import { renderAssets, renderSnapshot, renderSnapshotBatch } from "../openpencil/render-client";
 import { safeUrl } from "./safe-url";
 
-// OpenPencil Cloud 0.18.0, packages/cloud/src/contract/{api/,}{documents,sharing}.ts
+// OpenPencil Cloud 0.19.0, packages/cloud/src/contract/{api/,}{documents,sharing}.ts
 const url = z.string().transform(safeUrl).pipe(z.string());
 const configSchema = z.strictObject({ baseUrl: url, workspaceId: z.uuid(), mcpUrl: url.optional() })
   .refine(({ baseUrl }) => {
@@ -64,14 +65,14 @@ function parseAddress(input: string, base: string) {
   return { id: match[1].toLowerCase(), node: match[2] };
 }
 
-function asset(base: string, doc: z.infer<typeof documentSchema>["document"], node?: string): DesignAssetRef {
+function asset(base: string, doc: z.infer<typeof documentSchema>["document"], node?: string, name?: string): DesignAssetRef {
   const url = base + "/documents/" + doc.id + (node ? "#node=" + node : "");
   if (url.length > 2048) throw invalidAsset();
   return {
     providerId: "openpencil", kind: node ? "frame" : "file",
     externalId: node ? doc.id + "/" + node : doc.id,
     url,
-    title: node ? doc.name + " · " + node : doc.name,
+    title: node ? name || doc.name + " · " + node : doc.name,
   };
 }
 
@@ -165,11 +166,56 @@ async function setExpiry(ctx: ProviderContext, ref: DesignAssetRef, grant: strin
   return { expiresAt };
 }
 
+function renderDocument(ctx: ProviderContext, id: string) {
+  if (!ctx.credential) throw new DesignProviderError("auth", "Connect an OpenPencil token with the required access");
+  return { baseUrl: config(ctx).baseUrl, token: ctx.credential, documentId: id };
+}
+
+// Frame names by saved revision, so frames linked after the picker or one after another reuse one read.
+// On globalThis because Next bundles can load this module more than once (see the render pool).
+const state = globalThis as typeof globalThis & { chorusOpenPencilNames?: Map<string, Map<string, string>> };
+const frameNames = state.chorusOpenPencilNames ??= new Map();
+const maxNamedRevisions = 20;
+// Half of the 30-second deadline for linking, counted from its start, so a slow server still links under the fallback title.
+const nameTimeout = 15_000;
+const revisionKey = (baseUrl: string, id: string, revision: string) => JSON.stringify([baseUrl, id, revision]);
+
+async function listFrames(ctx: ProviderContext, id: string, signal: AbortSignal, node?: string) {
+  const doc = renderDocument(ctx, id);
+  const { revisionId, assets } = await renderAssets(doc, signal, node);
+  const key = revisionKey(doc.baseUrl, id, revisionId);
+  const names = frameNames.get(key) ?? new Map<string, string>();
+  for (const { nodeId, title } of assets) names.set(nodeId, title);
+  frameNames.delete(key);
+  frameNames.set(key, names);
+  if (frameNames.size > maxNamedRevisions) frameNames.delete(frameNames.keys().next().value!);
+  return { names, assets };
+}
+
+// Only call after the document's summary was read with this caller's token: that is the access check for a stored name.
+async function frameName(ctx: ProviderContext, id: string, revision: string, node: string, limit: AbortSignal) {
+  let name = frameNames.get(revisionKey(config(ctx).baseUrl, id, revision))?.get(node);
+  try {
+    name ??= (await listFrames(ctx, id, AbortSignal.any([ctx.signal, limit]), node)).names.get(node);
+  } catch {
+    // The renderer client has logged why. A missing name must not stop the link.
+  }
+  // A frame without a name is listed by its layer ID.
+  return name === node ? undefined : name;
+}
+
+function snapshotTarget(ref: DesignAssetRef) {
+  const nodeId = ref.externalId.split("/")[1];
+  const want: ("image" | "tokens" | "code")[] = ["image", "tokens"];
+  if (nodeId) want.push("code");
+  return { nodeId, want };
+}
+
 export function createOpenPencilProvider(): DesignProvider {
   return {
     id: "openpencil",
     displayName: "OpenPencil",
-    capabilities: { embed: true, liveSession: true, create: true, snapshot: [] },
+    capabilities: { embed: true, liveSession: true, create: true, snapshot: ["image", "tokens", "code"] },
     validateConfig(input) {
       const parsed = configSchema.safeParse(input);
       return parsed.success ? { ok: true, config: parsed.data } : {
@@ -179,9 +225,10 @@ export function createOpenPencilProvider(): DesignProvider {
     async resolve(ctx, input) {
       const { baseUrl } = config(ctx);
       const { id, node } = parseAddress(input, baseUrl);
+      const nameLimit = AbortSignal.timeout(nameTimeout);
       const doc = await summary(ctx, id);
       if (node && !doc.currentRevisionId) throw new DesignProviderError("not_found", "This document has no saved version yet");
-      return asset(baseUrl, doc, node);
+      return asset(baseUrl, doc, node, node && doc.currentRevisionId ? await frameName(ctx, id, doc.currentRevisionId, node, nameLimit) : undefined);
     },
     async createFile(ctx, name) {
       const { baseUrl, workspaceId } = config(ctx);
@@ -242,8 +289,26 @@ export function createOpenPencilProvider(): DesignProvider {
       const [id, secret] = readGrant(grant);
       return config(ctx).baseUrl + "/embed/share/" + id + "#" + secret;
     },
-    async snapshot() {
-      throw new DesignProviderError("unsupported", "OpenPencil snapshots are not available yet");
+    async snapshot(ctx, ref) {
+      const doc = renderDocument(ctx, documentId(ctx, ref));
+      return renderSnapshot(doc, snapshotTarget(ref), ctx.signal);
+    },
+    snapshotBatch: {
+      groupKey: ref => JSON.stringify([ref.externalId.split("/")[0], ref.url?.split("#")[0]]),
+      async capture(ctx, refs) {
+        const id = documentId(ctx, refs[0]);
+        if (refs.some(ref => documentId(ctx, ref) !== id)) throw invalidAsset();
+        return renderSnapshotBatch(renderDocument(ctx, id), refs.map(snapshotTarget), ctx.signal);
+      },
+    },
+    async listAssets(ctx, file) {
+      if (file.kind !== "file") throw invalidAsset();
+      const id = documentId(ctx, file);
+      const { baseUrl } = config(ctx);
+      const { assets } = await listFrames(ctx, id, ctx.signal);
+      return assets.map(({ nodeId, title }) => ({
+        ...asset(baseUrl, { id, name: title, currentRevisionId: null }, nodeId), title,
+      }));
     },
   };
 }

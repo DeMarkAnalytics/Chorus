@@ -70,7 +70,7 @@ fi
 if [ -z "${CHORUS_MCP_NO_CLI:-}" ] && command -v chorus >/dev/null 2>&1; then
   # `chorus` is present but too old for `chorus mcp` -> actionable upgrade error
   # (no silent curl fallback).
-  echo "ERROR: chorus CLI version '${_cli_ver:-unknown}' is too old; 'chorus mcp' requires chorus >= 0.17.0. Upgrade with: npm install -g @chorus-aidlc/chorus" >&2
+  echo "ERROR: chorus CLI version '${_cli_ver:-unknown}' is too old; 'chorus mcp' requires chorus >= 0.17.0. Upgrade with: npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz" >&2
   exit 1
 fi
 
@@ -98,7 +98,7 @@ ACCEPT="Accept: application/json, text/event-stream"
 CT="Content-Type: application/json"
 
 INIT=$(cat <<JSON
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"chorus-codex-hook","version":"0.25.0"}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"chorus-codex-hook","version":"0.25.0-demark.2"}}}
 JSON
 )
 
@@ -109,20 +109,21 @@ curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" -D "$HEADERS_FILE" \
   -d "$INIT" "$MCP_URL" >/dev/null || { echo "MCP initialize failed" >&2; exit 2; }
 
 SESSION_ID=$(grep -i '^mcp-session-id:' "$HEADERS_FILE" 2>/dev/null | tr -d '\r' | awk '{print $2}') || true
+# Empty on a stateless server; Bash 3.2 calls an empty array unbound under set -u, hence the ${a[@]+...}.
 SESSION_HEADER=()
 if [ -n "$SESSION_ID" ]; then
   SESSION_HEADER=(-H "Mcp-Session-Id: ${SESSION_ID}")
 fi
 
 # Fire 'initialized' notification (no reply expected)
-curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" "${SESSION_HEADER[@]}" \
+curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" ${SESSION_HEADER[@]+"${SESSION_HEADER[@]}"} \
   -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   "$MCP_URL" >/dev/null || true
 
 # Call the tool
 CALL=$(printf '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"%s","arguments":%s}}' "$TOOL_NAME" "$ARGS")
 
-RAW=$(curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" "${SESSION_HEADER[@]}" \
+RAW=$(curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" ${SESSION_HEADER[@]+"${SESSION_HEADER[@]}"} \
   -d "$CALL" "$MCP_URL" 2>/dev/null) || { echo "MCP tool call failed" >&2; exit 3; }
 
 # Streamable transport may return SSE framing; strip 'data: ' prefix if present

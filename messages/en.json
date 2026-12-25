@@ -175,6 +175,13 @@
       "editTitle": "Edit schedule",
       "createTitle": "Create schedule",
       "description": "Set when Chorus creates and assigns a task from this template.",
+      "tabs": {
+        "label": "Schedule form sections",
+        "overview": "Overview",
+        "calendar": "Calendar",
+        "cron": "Cron schedule",
+        "needsAttention": "needs attention"
+      },
       "name": "Schedule name",
       "project": "Project",
       "chooseProject": "Select a project",
@@ -187,10 +194,14 @@
       "cron": "Cron expression",
       "cronExample": "0 6,15 * * *",
       "when": "When it runs",
-      "advanced": "Edit as cron",
       "notRepresentable": "The builder can't show this expression, so edit it as cron text.",
-      "builderNeedsValidCron": "Enter a valid cron expression to switch back to the builder.",
+      "builderPaused": "Enter a valid cron expression to use the builder again.",
       "customSummary": "Custom schedule",
+      "summaryProblem": {
+        "cron": "The schedule is missing or not valid.",
+        "timezone": "The time zone is missing or not valid.",
+        "refused": "The server refused this schedule."
+      },
       "timezone": "Time zone",
       "timezoneExample": "America/Phoenix",
       "nextRuns": "Next 5 runs",
@@ -353,6 +364,10 @@
     "taskSubmitted": "{actor} submitted this task for review",
     "taskCompleted": "{actor} completed this task",
     "taskReleased": "{actor} released this task",
+    "taskHandedOff": "{actor} handed this task from {from} to {to}",
+    "taskHandedOffTo": "{actor} handed this task to {to}",
+    "taskReleasedFrom": "{actor} released this task from {from}",
+    "taskHandoffReason": "Reason: {reason}",
     "taskStatusChanged": "{actor} changed the task status",
     "ideaCreated": "{actor} created this idea",
     "ideaAssigned": "{actor} was assigned to this idea",
@@ -366,6 +381,9 @@
     "elaborationSkipped": "{actor} skipped elaboration",
     "elaborationResolved": "{actor} resolved elaboration",
     "elaborationFollowup": "{actor} requested follow-up elaboration",
+    "approvalRequested": "{actor} asked for a decision",
+    "approvalAnswered": "{actor} answered an approval request",
+    "approvalWithdrawn": "{actor} withdrew an approval request",
     "genericAction": "{actor} performed {action}",
     "entityIdea": "Idea",
     "entityProposal": "Proposal",
@@ -379,8 +397,16 @@
     "actionClaimed": "claimed",
     "actionAtJobRan": "ran an at job",
     "actionAtJobMissed": "marked an at job as missed",
+    "actionApprovalRequested": "asked for a decision on",
+    "actionApprovalAnswered": "answered an approval request on",
+    "actionApprovalWithdrawn": "withdrew an approval request on",
     "actionCompleted": "completed",
     "actionRevoked": "revoked",
+    "actionDesignWaived": "said no design is needed for",
+    "actionDesignWaiverRemoved": "requires a design again for",
+    "designWaiverReason": "Reason: {reason}",
+    "actionDesignSnapshotFailed": "had a design snapshot fail on",
+    "designSnapshotFailures": "No snapshot: {designs}",
     "title": "Activity",
     "subtitle": "Recent activity across your project",
     "noActivity": "No activity yet",
@@ -437,6 +463,38 @@
     "liveSendNote": "Send an instruction now. Live sends need the path to be online.",
     "offlineCantRun": "Offline — can't run until it reconnects"
   },
+  "handoff": {
+    "title": "Hand off task",
+    "choose": "This task is in progress. Hand it to another agent, or release it.",
+    "toAgent": "Hand off to another agent",
+    "toAgentDesc": "The task stays one record and becomes assigned. The new agent is woken with your reason and the previous owner's last comment.",
+    "release": "Release",
+    "releaseDesc": "Put the task back to open with no owner. Your reason is posted as a comment, and nobody is woken.",
+    "reason": "Reason",
+    "required": "Required",
+    "reasonPlaceholder": "Why is this task changing hands?",
+    "reasonPlaceholderRelease": "Why is this task being released?",
+    "reasonHelp": "The new agent reads this in the hand-off comment.",
+    "reasonHelpRelease": "Posted as a comment on the task.",
+    "reasonCount": "{count}/{max}",
+    "agentAtStop": "Stop: reached its plan limit. It can't take the task until the limit resets.",
+    "agentAtSlow": "Slow: close to its plan limit",
+    "slowNote": "{agent} is close to its plan limit. It can take the task, but it may reach the limit before it finishes.",
+    "noAgents": "No other agent can take this task",
+    "handOff": "Hand off",
+    "handOffAt": "Hand off at {path}",
+    "handOffAtWithHost": "Hand off at {path} · {host}",
+    "handOffFailed": "The task could not be handed off. Try again.",
+    "releaseFailed": "The task could not be released. Try again.",
+    "errorReason": "Enter a reason of 1 to {max} characters.",
+    "errorNotInProgress": "This task is no longer in progress, so it can't be handed off or released here. Close this dialog to see where it is now.",
+    "errorSameAssignee": "{agent} already owns this task. Choose another agent.",
+    "errorAtLimit": "{agent} has reached its plan limit and can't take the task now. Choose another agent, or try again after the limit resets.",
+    "errorConflict": "The task changed while this dialog was open. Close it, refresh the page and try again.",
+    "errorForbidden": "{agent} is not allowed to work on this task. Choose another agent.",
+    "errorNotFound": "The task, the agent or its working directory is no longer available. Close this dialog, refresh the page and try again.",
+    "errorNoAccess": "You can't hand off or release this task. That needs Editor access to its project."
+  },
   "time": {
     "justNow": "Just now",
     "minutesAgo": "{minutes}m ago",
@@ -471,6 +529,7 @@
     "backToSettings": "Back to Settings",
     "tabsLabel": "Agent page sections",
     "capabilities": "Capabilities",
+    "sessions": "Sessions",
     "limits": "Session limits",
     "asOf": "As of {time}"
   },
@@ -480,7 +539,6 @@
     "owner": "Owner",
     "status": "Status",
     "activeSessions": "Active sessions",
-    "checkins": "Session check-ins",
     "heartbeat": "Last heartbeat",
     "heartbeatHint": "Latest heartbeat from a daemon connection or session",
     "busy24h": "Busy (24h)",
@@ -504,9 +562,6 @@
     "sortBy": "Sort by",
     "sortAscending": "Sort ascending",
     "sortDescending": "Sort descending",
-    "tabsLabel": "Agents dashboard sections",
-    "presenceTab": "Presence",
-    "usageTab": "Usage",
     "usageTitle": "Token spend and plan limits",
     "tokens24h": "Tokens (24h)",
     "tokens7d": "Tokens (7d)",
@@ -520,8 +575,6 @@
     "noTokenData": "No token usage reported in the last 7 days",
     "model": "Model",
     "unknownModel": "Unknown model",
-    "showModels": "Show models for {name}",
-    "hideModels": "Hide models for {name}",
     "planLimits": "Plan limits",
     "window5h": "5-hour",
     "windowWeekly": "Weekly",
@@ -547,13 +600,9 @@
     "uncounted": {
       "unreportedSessions": "sessions that never report to Chorus",
       "handStartedCodex": "hand-started Codex sessions",
-      "handStartedClaude": "hand-started Claude sessions (no agent has reported one yet)"
+      "handStartedClaude": "hand-started Claude sessions (none reported yet)"
     },
-    "listSeparator": ", ",
-    "accountsTitle": "Accounts",
-    "account": "Account",
-    "accountAgents": "Agents",
-    "noAccounts": "No plan-limit accounts reported."
+    "listSeparator": ", "
   },
   "nav": {
     "agents": "Agents",
@@ -756,6 +805,21 @@
     "dangerZone": "Danger zone",
     "deleteTitle": "Delete this project",
     "deleteDescription": "Permanently remove this project and all its data. This action cannot be undone.",
+    "design": {
+      "title": "Design",
+      "description": "For ideas that add or change a screen.",
+      "requireLabel": "Require a design for UI ideas",
+      "requireDescription": "A proposal for an idea that includes UI can't be submitted until its design frames are captured, or a person says no design is needed.",
+      "designer": "Designer",
+      "designerPlaceholder": "Choose a designer",
+      "designerHint": "Design tasks for this project's UI ideas go to this agent.",
+      "noCandidates": "No agent can be the designer yet. A designer needs write access to designs, tasks and documents.",
+      "noDesigner": "No designer is chosen, so design tasks can't be assigned.",
+      "noPlugin": "No design plugin is enabled for this workspace. A workspace admin can enable one first.",
+      "pluginLink": "Settings → Design plugins",
+      "pluginDisabledOnSave": "This wasn't saved: a design plugin is no longer enabled for this workspace.",
+      "designerNotEligible": "This wasn't saved: the chosen agent can no longer be the designer. Choose another one."
+    },
     "agentCwds": {
       "title": "Agent working directories",
       "description": "Fix a host and directory for each Agent in this project.",
@@ -778,6 +842,8 @@
   },
   "fixedCwdAnchor": {
     "title": "Fixed working directory",
+    "ideaTitle": "Working directory of the task's idea",
+    "ideaNote": "The task's idea is already pinned to this directory for this agent. The task follows its idea, not the project's fixed directory.",
     "host": "Host",
     "cwd": "Directory",
     "status": "Status",
@@ -895,6 +961,7 @@
     "saveChanges": "Save Changes",
     "titleRequired": "Title is required",
     "updateFailed": "Failed to update idea",
+    "changedSinceLoaded": "This idea changed while you were editing it, so your changes were not saved. Copy your text, reload the page, then make your changes again.",
     "deleteIdea": "Delete Idea",
     "deleteIdeaConfirm": "Are you sure you want to delete \"{title}\"? This action cannot be undone.",
     "createFailed": "Failed to create idea",
@@ -948,6 +1015,9 @@
     "submitForReview": "Submit for Review",
     "markAsVerified": "Mark as Verified",
     "taskCompleted": "Task completed",
+    "reopen": "Reopen",
+    "statusChanged": "This task's status has changed. Check it and try again.",
+    "designTaskStaysFinished": "This design task stays finished because its proposal is closed or deleted.",
     "noActionsAvailable": "No actions available",
     "onlySelectedAgentCanWork": "Only the selected agent can work on this task",
     "selectAgent": "Select an agent",
@@ -968,6 +1038,7 @@
     "saveChanges": "Save Changes",
     "createFailed": "Failed to create task",
     "updateFailed": "Failed to update task",
+    "changedSinceLoaded": "This task changed while you were editing it, so your changes were not saved. Copy your text, reload the page, then make your changes again.",
     "dependencies": "Dependencies",
     "dependsOn": "Depends on",
     "blockedByThis": "Blocked by this",
@@ -985,6 +1056,7 @@
     "forceMove": "Force Move",
     "forceMoveConfirm": "Are you sure you want to move this task to In Progress? Its dependencies have not been completed yet.",
     "blockerList": "Blocking Tasks",
+    "hiddenLinkedTask": "A task in a project you can't access",
     "blockedTooltip": "Blocked by {count} unresolved {count, plural, one {dependency} other {dependencies}}",
     "blockedBy": "Blocked by: {tasks}",
     "noActiveSession": "No active session",
@@ -1158,10 +1230,11 @@
     "E-DEP-CYCLE": "Task drafts form a dependency cycle: {cycle}",
     "W-IMPL": "No task is marked as implementation work. Confirm that implementation is covered by an existing task before submitting.",
     "I-KIND": "No task has a declared kind; implementation coverage cannot be checked. Set each task's kind to implementation, verification, docs, or other.",
-    "E-UI-MARK": "Idea \"{title}\" is not marked as including UI or not",
-    "E-DESIGN-MISSING": "This proposal includes UI but has no linked design frame",
-    "E-DESIGN-CAPTURE": "Design frame \"{title}\" has no captured image",
-    "I-DESIGN-WAIVED": "A person decided that this proposal needs no design"
+    "E-UI-MARK": "Idea \"{title}\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea.",
+    "E-DESIGN-MISSING": "{ideas, select, one {Idea \"{title}\" includes UI} many {Idea \"{title}\" and {more} more include UI} other {This proposal includes UI}}, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count.",
+    "E-DESIGN-CAPTURE": "Frame \"{title}\" has no captured image yet. Refresh it under Designs.",
+    "E-DESIGN-IDEA-DELETED": "An input idea was deleted, so nobody can tell whether it included UI. Link a frame, page or component under Designs, or choose \"No design needed\" while the proposal is a draft.",
+    "I-DESIGN-WAIVED": "{named, select, yes {{name}} other {A person}} said this proposal needs no design."
   },
   "documents": {
     "title": "Documents",
@@ -1204,12 +1277,19 @@
     "deleteFailed": "Failed to delete document.",
     "deleteFailedNotFound": "This document no longer exists."
   },
+  "unsentText": {
+    "title": "Leave without sending?",
+    "description": "You have text that is not sent. If you open this link, the text will be lost.",
+    "stay": "Stay",
+    "openLink": "Open link"
+  },
   "references": {
     "citationLoading": "Loading evidence…",
     "citationMissing": "Evidence not found",
     "citationError": "Could not load evidence. Hover or focus to retry.",
     "citationRefreshError": "Could not refresh evidence. Showing previously loaded details.",
     "citationOpen": "Open evidence in a new tab",
+    "citationOpenHere": "Open evidence",
     "citationUnsafe": "This evidence URL cannot be opened.",
     "title": "References",
     "empty": "Link official docs, a reference implementation, or an issue thread to ground this in evidence.",
@@ -1378,9 +1458,9 @@
     "personaHint": "The persona is injected into the agent's context on every check-in.",
     "personaHintNoRoles": "Write a custom persona for your agent.",
     "creating": "Creating...",
-    "confirmDelete": "Are you sure you want to delete this API key?",
-    "confirmDeleteTitle": "Delete API Key",
-    "confirmDeleteDesc": "Are you sure you want to delete this API key? This action cannot be undone.",
+    "deleteAgent": "Delete Agent",
+    "confirmDeleteTitle": "Delete agent “{name}”?",
+    "confirmDeleteDesc": "The agent “{name}” and all its API keys will be deleted. Its Assigned and In Progress tasks and its unfinished ideas will be released and have no assignee. This action cannot be undone.",
     "editAgent": "Edit Agent",
     "saveChanges": "Save Changes",
     "saving": "Saving...",
@@ -1537,6 +1617,10 @@
     "agentCountHidden": "{count, plural, one {# agent} other {# agents}} (+{hidden} not shown)",
     "refreshFailed": "Could not refresh workspace activity.",
     "inspectAgent": "Inspect agent",
+    "fullSize": "Full size",
+    "normalSize": "Normal size",
+    "details": "Agent details",
+    "closeDetails": "Close details",
     "scope": "Workspace scope",
     "scopeAll": "All projects",
     "scopeGroups": "Groups",
@@ -1596,23 +1680,28 @@
       "proposal_rejected": "Proposal rejected",
       "proposal_submitted": "Proposal submitted",
       "at_job_missed": "At job missed its scheduled run",
-      "external_inbound_unhealthy": "Slack inbound is unhealthy",
-      "external_inbound_recovered": "Slack inbound recovered",
-      "external_inbound_rebuild_failed": "Slack Socket Mode failed to rebuild three times",
+      "external_inbound_unhealthy": "Inbound connection is unhealthy",
+      "external_inbound_recovered": "Inbound connection recovered",
+      "external_inbound_rebuild_failed": "Connection failed to rebuild three times",
       "task_assigned": "Task assigned to you",
       "task_status_changed": "Task status changed",
       "task_submitted_for_verify": "Task submitted for verification",
       "task_verified": "Task verified",
       "task_reopened": "Task reopened",
+      "task_handed_off": "Task handed to another agent",
+      "task_released": "Task released",
       "comment_added": "New comment",
       "idea_claimed": "Idea claimed",
       "idea_creation_requested": "Create Idea",
       "research_requested": "Research",
       "elaboration_requested": "Elaboration requested",
       "elaboration_answered": "Elaboration answered",
+      "questions_requested": "Questions requested",
+      "questions_answered": "Questions answered",
       "mentioned": "You were mentioned",
       "agent_checkin": "Agent connected successfully",
       "report_created": "New report",
+      "approval_requested": "Decision requested",
       "pending_digest": "Daily pending digest"
     },
     "preferences": {
@@ -1639,6 +1728,8 @@
       "questionsAnswered": "Questions answered",
       "mentionEvents": "Mention Events",
       "mentioned": "Mentioned in comment or content",
+      "approvalEvents": "Approval Request Events",
+      "approvalRequested": "Decision requested",
       "digestEvents": "Daily Digest",
       "pendingDigest": "Daily digest of items waiting on you"
     }
@@ -1678,6 +1769,67 @@
       "technicalContext": "Technical Context",
       "userScenario": "User Scenario",
       "scope": "Scope"
+    }
+  },
+  "approvalRequests": {
+    "title": "Approval requests",
+    "openCount": "{count} open",
+    "status": {
+      "open": "Open",
+      "answered": "Answered",
+      "withdrawn": "Withdrawn",
+      "onHold": "On hold"
+    },
+    "for": "For {names}",
+    "nameSeparator": ", ",
+    "askedBy": "Asked by {name} · {time}",
+    "onItem": "{targetType, select, idea {Idea:} proposal {Proposal:} task {Task:} other {Document:}}",
+    "unknownAgent": "Unknown agent",
+    "unknownPerson": "Unknown person",
+    "links": "Links",
+    "answers": "Answers",
+    "recommended": "Recommended",
+    "onlyThesePeople": "Only {names} or a workspace admin can answer.",
+    "onlyAdmin": "Only a workspace admin can answer.",
+    "onHoldClosed": "This {targetType, select, idea {idea} proposal {proposal} other {task}} is closed, so the request can't be answered. It can be answered again if the {targetType, select, idea {idea} proposal {proposal} other {task}} is reopened.",
+    "onHoldDeploy": "This task is a deployment, and deployments have their own approval. The request can't be answered.",
+    "answeredBy": "{name} · {time}",
+    "withdrawnBy": "{name} withdrew this request · {time}",
+    "note": "Note:",
+    "showEarlier": "{count, plural, one {Show # earlier request} other {Show # earlier requests}}",
+    "showFewer": "Show fewer",
+    "dialog": {
+      "title": "Confirm your answer",
+      "yourAnswer": "Your answer",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "Anything the agent should know about this answer",
+      "noteCount": "{count, number} / {max, number}",
+      "noteLimit": "A note can be at most {max, number} characters.",
+      "finalHint": "An answer is final. The agent that asked is told as soon as you confirm.",
+      "cancel": "Cancel",
+      "confirm": "Confirm answer",
+      "sending": "Sending…",
+      "close": "Close"
+    },
+    "toast": {
+      "answered": "Answer sent to {name}"
+    },
+    "alreadyClosed": {
+      "title": "This request is already closed",
+      "answered": "Someone answered this request before you. Your answer was not saved.",
+      "answeredByYou": "You already answered this request. Only that first answer counts; this one was not saved.",
+      "withdrawn": "This request was withdrawn before you answered. Your answer was not saved.",
+      "unknown": "This request was answered or withdrawn before you answered. Your answer was not saved."
+    },
+    "errors": {
+      "conflict": "This item was moved to another project while you were answering, so nothing was saved. Try again.",
+      "notFound": "This request no longer exists, or you can no longer open its item.",
+      "notAllowed": "Only the people this request is addressed to, or a workspace admin, can answer it.",
+      "targetClosed": "The item was closed, so this request can't be answered now. It can be answered again if the item is reopened.",
+      "deployNotAllowed": "This task is now a deployment, and deployments have their own approval. The request can't be answered.",
+      "unauthorized": "Your session has expired. Sign in again, then answer.",
+      "invalid": "The answer could not be saved. Check that the note is at most {max, number} characters, then try again.",
+      "failed": "The answer could not be saved. Try again."
     }
   },
   "questions": {
@@ -2099,6 +2251,21 @@
       "inProgress": "In Progress",
       "humanConductRequired": "Human Conduct Required",
       "done": "Done"
+    },
+    "includesUi": {
+      "label": "Includes UI",
+      "unset": "Not set",
+      "yes": "Yes",
+      "no": "No",
+      "description": "Does this idea add or change a screen? Its proposal can't be submitted until this is Yes or No.",
+      "setBy": {
+        "agent": "Set by an agent. You can change it.",
+        "person": "Set by a person. Agents can't change it."
+      },
+      "setByReadOnly": {
+        "agent": "Set by an agent.",
+        "person": "Set by a person."
+      }
     },
     "lineage": {
       "derivedCount": "{count} derived",
@@ -2705,7 +2872,9 @@
     "docsAria": "Open the Chorus documentation site (opens in a new tab)"
   },
   "markdown": {
-    "frontmatterLabel": "Document metadata"
+    "frontmatterLabel": "Document metadata",
+    "imageNotLoaded": "Image not loaded: {name}",
+    "unnamedImageNotLoaded": "Image not loaded"
   },
   "research": {
     "button": "Research",
@@ -2961,6 +3130,7 @@
       "task_to_verify": "Task verification",
       "elaboration_pending": "Elaboration",
       "questions_pending": "Questions",
+      "approval_requested": "Approval request",
       "exec_interrupted": "Run interrupted",
       "exec_failed_turn": "Wake failed",
       "agent_offline": "Agent offline"
@@ -2976,6 +3146,7 @@
       "taskToVerify": "{acTotal, plural, =0 {Submitted for verification} other {Submitted for verification · {acPassed}/{acTotal} criteria passed}}",
       "elaborationPending": "Round {roundNumber} elaboration questions are waiting for your answers",
       "questionsPending": "Round {roundNumber} questions on this {targetType, select, task {task} proposal {proposal} other {document}} are waiting for your answers{targetType, select, document {} other { · submission is blocked until they are resolved}}",
+      "approvalRequested": "Decision needed: {question}",
       "execInterrupted": "{agentName}'s run was interrupted ({interruptedReason, select, user {stopped by a user} crash {the agent crashed} other {unknown cause}})",
       "execFailedTurn": "Waking {agentName} failed{errorCode, select, none {} other { ({errorCode})}}",
       "agentOffline": "{agentName} is offline with {stalledItems, plural, one {# assigned item} other {# assigned items}} unfinished"
@@ -3143,10 +3314,12 @@
     "framePickerDesc": "Choose frames from {title}. Each frame gets its own link.",
     "loadingFrames": "Loading frames…",
     "noFrames": "This file has no frames.",
+    "noFramesOpenPencil": "No frames sit directly on a page or in a section of this file. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34.",
     "alreadyLinked": "Linked",
     "linkSelected": "Link selected",
     "designSaved": "Design saved {time}",
     "saveTimeUnknown": "Save time unknown",
+    "imageReduced": "Image reduced to fit the size limit. Fine detail may be hard to read.",
     "embedReasons": {
       "not_saved": "Open it in the editor and save once to see a preview.",
       "pending": "Preparing live preview…",
@@ -3187,6 +3360,19 @@
     "createFile": "Create new file",
     "noProviders": "No design provider is enabled yet. A workspace admin can enable one under Settings → Design plugins.",
     "providersFailed": "Could not load the design providers. Close this dialog and try again.",
+    "waiver": {
+      "title": "No design needed",
+      "dialogDescription": "This proposal can then be submitted without a captured design. Your name, the time and your reason are shown on the proposal.",
+      "reason": "Reason",
+      "reasonPlaceholder": "Why doesn't this proposal need a design?",
+      "required": "Required.",
+      "confirm": "Confirm",
+      "undo": "Undo",
+      "waived": "Marked as needing no design",
+      "undone": "This proposal needs a design again",
+      "stale": "This proposal changed after you opened it. The page now shows its current state.",
+      "unknownPerson": "Someone"
+    },
     "errors": {
       "generic": "The request failed. Try again.",
       "forbidden": "You do not have permission to do that.",
@@ -3203,7 +3389,7 @@
     "navLabel": "Integrations",
     "subtitle": "Configure external-communication providers. Fields set by environment variables are read-only here.",
     "manage": "Manage integrations",
-    "manageDesc": "Connect Chorus to Slack. Visible to workspace admins only.",
+    "manageDesc": "Connect Chorus to messaging services. Visible to workspace admins only.",
     "breadcrumbSettings": "Chorus / Settings",
     "backToSettings": "Back to Settings",
     "denied": "Only workspace admins can see and change integrations. Ask a workspace admin if you need access.",
@@ -3215,7 +3401,6 @@
     "notAvailable": "Not available",
     "notInstalled": "Not installed",
     "connection": {
-      "connected": "Connected · Socket Mode",
       "connectedEnv": "Connected · env tokens",
       "disconnected": "Not connected",
       "disabled": "Disabled"
@@ -3246,6 +3431,15 @@
     "setNamed": "Set {label}",
     "replacing": "{label} — replacing",
     "savedEncrypted": "Saved encrypted with CHORUS_SECRETS_KEY (AES-256-GCM).",
+    "remove": "Remove",
+    "removeNamed": "Remove {label}",
+    "removing": "{label} — will be removed",
+    "tokenRemoveOnSave": "Will be removed when you save",
+    "keepToken": "Keep token",
+    "keepNamed": "Keep {label}",
+    "removeHelp": "The stored token is deleted when you save. Keep token or Discard cancels.",
+    "removeHelpNoKey": "The stored token is deleted when you save. A new token cannot be stored until CHORUS_SECRETS_KEY is configured.",
+    "tokenRemoveOnly": "Cannot be replaced until CHORUS_SECRETS_KEY is configured. It can still be removed.",
     "secretsDisabledTitle": "Token fields are disabled",
     "secretsDisabled": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus cannot encrypt tokens and will not store them in plaintext. Set CHORUS_SECRETS_KEY on the server and restart. Tokens supplied by environment variables keep working.",
     "rowLabel": "{label}, row {row}",
@@ -3329,8 +3523,8 @@
       "name": "Email (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "DMs, ops alerts, thread subscriptions",
+      "connected": "Connected · Socket Mode",
       "unavailable": "Slack is not available to this workspace. If this server hosts more than one workspace, its operator must set EXTERNAL_COMMS_SLACK_COMPANY_UUID to the UUID of the workspace that owns Slack and restart.",
       "sections": {
         "general": {

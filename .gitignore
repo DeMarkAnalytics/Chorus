@@ -14,6 +14,7 @@ package-lock.json
 !packages/openclaw-plugin/package-lock.json
 # The design scripts install their own dependencies with `npm ci`, outside the app's.
 !scripts/design/package-lock.json
+!packages/openpencil-render/package-lock.json
 
 # testing
 /coverage
@@ -78,3 +79,6 @@ packages/chorus-cdk/lib/*.d.ts
 
 #demo
 dev-story-demo/
+
+# OpenPencil end-to-end check output
+/openpencil-e2e-results/

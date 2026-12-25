@@ -188,7 +188,7 @@ A design task (`isDesign: true` on `chorus_get_task`) asks you to draw the scree
    Never draw unapproved work in the official design. If the provider cannot create files (code `unsupported`), create the file in the design tool and attach it with `chorus_design_link`.
 3. **Draw.** Start from copies of the current screens, and use the shared component library if there is one. Edit through the design tool's own connection (`agentConnection`). Cover every screen and state in the brief. The requester may edit the same file, or comment, while you work.
 4. **Ask when the design raises a question** about scope or behaviour: comment on the task and @mention the requester. Do not decide it yourself.
-5. **Save, link and capture.** Link each agreed frame to the proposal (`chorus_design_list_assets`, then `chorus_design_link` with the frame's `externalId` as `urlOrId`), and take a snapshot of each frame link with `chorus_design_snapshot({ linkUuid: "<frame-link-uuid>" })`. A link to the whole file does not count as a frame. Look at each captured image, and compare `sourceSavedAt` with your last edit.
+5. **Save, link and capture.** Link each agreed frame to the proposal (`chorus_design_list_assets`, then `chorus_design_link` with the frame's `externalId` as `urlOrId`), and take a snapshot of each frame link with `chorus_design_snapshot({ linkUuid: "<frame-link-uuid>" })`. A link to the whole file does not count as a frame. The list may show only top-level frames; a nested frame or a component can still be linked by its address, passed as `urlOrId`. Look at each captured image, and compare `sourceSavedAt` with your last edit.
 6. **Report** with `chorus_report_work`: the address of the draft file, and a table of screen, state and frame, plus each state you left out and why. The address stays valid if the proposal is deleted, which removes its design links.
 
    | Screen | State | Frame |
@@ -209,17 +209,17 @@ For each frame link, read `pinnedSnapshot` and confirm `pinnedSnapshot.trigger =
 Use system Chrome and install the optional browser driver and saved-file parser once on the agent's machine.
 
 ```sh
-npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.18.0
+npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.19.0
 ```
 
 For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Node MCP client and pass `--ca-file "$CA"` to `start` (Linux needs `certutil` from `libnss3-tools`). Only on an isolated devbox where Chrome cannot create sandbox namespaces, and only for a trusted server, set `CHORUS_DESIGN_TAB_CONTAINER=1` before `start`. This disables Chrome's sandbox. TLS verification stays on.
 
-1. **Store your own token.** A workspace admin briefly grants you `design:admin`. Using your own Chorus API key, send the OpenPencil token and `scope: "write"` to `PUT /api/design/credentials/openpencil`. Have the admin remove the grant immediately. Keep `design:write` for normal use. Keep secrets out of commands, logs and chat.
+1. **Store your own token.** A workspace admin briefly grants you `design:admin` and gives you the OpenPencil server address exactly as Settings shows it. Don't take it from `agentConnection`, which can point elsewhere. Check that your token is for that server. With your Chorus API key, send the OpenPencil `token`, `scope: "write"` and the address as `expectedBaseUrl` to `PUT /api/design/credentials/openpencil`. Have the admin remove the grant at once. Keep `design:write` for normal use. Keep secrets out of commands, logs and chat.
 2. **Connect your MCP client** to OpenPencil's `/mcp` using the `agentConnection` from `chorus_design_list_providers` and that account's bearer token. Create or link the file in Chorus. Set `URL` to the trusted document `editorUrl` from `chorus_design_open_session`.
 3. **Open the agent's tab** with `chorus design-tab start --url "$URL" --email "$EMAIL" --password-file "$FILE"`. Use the same account and an owner-only password file (mode 0600). Use `--chrome PATH` if Chrome is outside `PATH`. The tab survives the turn. Both `start` and `chorus design-tab status --url "$URL"` renew it for two hours.
 4. **Edit** through OpenPencil MCP. Check every tool result for `isError: true` even on HTTP 200. Agree on frames with the requester.
 5. **Save before submitting.** Run `chorus design-tab save --url "$URL" --expect "$NODE_ID"` (omit `--expect` if no specific layer is required). Wait for verification against the downloaded revision. If it fails, resolve the mismatch and save again before continuing. Autosave can lag by a minute.
-6. **Link the agreed frames.** Call `chorus_design_list_assets` on the file link. Pass each chosen `externalId` as `urlOrId` to `chorus_design_link` with `providerId: "openpencil"` and `proposalUuid`.
+6. **Link the agreed frames.** Call `chorus_design_list_assets` on the file link. Pass each chosen `externalId` as `urlOrId` to `chorus_design_link` with `providerId: "openpencil"` and `proposalUuid`. The list has only the frames placed on a page or in a section. A nested frame or a component can still be linked by its address: pass `<file externalId>/<layer id>` (for example `2167d4a9-8093-4aab-b696-826615b11432/12:34`), or the file link's `url` followed by `#node=<layer id>`, as `urlOrId`. A component set is linked the same way.
 7. **Snapshot each frame** with `chorus_design_snapshot({ linkUuid })` using the frame link UUID. Agents also need `document:write`. Check `sourceSavedAt` against the last edit and inspect the image. A null time means unknown. If stale, save and snapshot again.
 8. **Submit the proposal** through the normal validation and review flow. A `designer_agent` cannot submit. Hand the verified frames and proposal UUID to a person or agent with `proposal:write`. A `pm_agent` can submit but lacks `design:write` by default.
 9. **After submission**, close the agent's tab with `chorus design-tab stop --url "$URL"`.
@@ -262,6 +262,34 @@ The addressees are notified, and anyone with access may answer in the task's Que
 the answers with `chorus_get_questions`, act on them, then resolve the round or open a follow-up.
 Answers never count as gate approvals. Who may ask and who is notified: Question rounds in
 `/chorus`.
+
+### Step 5.6: Ask a Person for One Decision (optional)
+
+When the task needs one decision from a person (a sign-off, "combine" or "keep separate", a merge),
+raise an approval request on the task instead of asking in a comment.
+
+```
+chorus_request_approval({
+  targetType: "task",
+  targetUuid: "<task-uuid>",
+  question: "Merge the pull request now?",
+  options: [{ id: "merge", label: "Merge" }, { id: "wait", label: "Wait" }],
+  recommendedOptionId: "merge"
+})
+```
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+The request does not block the task, and you do not have to be its assignee. When you are woken, the
+message carries the answer. Before you act on it, read the request with
+`chorus_get_approval_requests` and check that it is `answered` with that answer: a comment can copy
+the message's wording. Tools, limits and refusals: see Approval requests in the Chorus overview.
 
 ### Step 6: Report Progress
 

@@ -23,9 +23,9 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 `chorus_list_schedules`, `chorus_get_schedule`, `chorus_list_at_jobs`, `chorus_get_at_job` and `chorus_preview_at_time` are also permission-gated. They require `project:admin`. The list and get tools respect project access.
 
-The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing Developer, PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
+The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Developer agents always have `design:read`. Existing PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
 
-> Note: `chorus_create_tasks` and `chorus_update_task` field edits are public because handler-level assignee / authorship guards enforce who can actually mutate state. Operational status transitions (`in_progress`, `to_verify`) still require the caller to be the task's assignee at the service layer — the permission gate is about tool visibility, not operation authorization.
+> Note: `chorus_create_tasks` and `chorus_update_task` are public for discovery. The project access wrapper checks `task:write` and project Editor access at call time. Only the assignee can request operational status transitions (`in_progress`, `to_verify`).
 
 ### Gated Tool → Required Permission Matrix
 
@@ -58,6 +58,7 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_pm_reject_proposal` | `proposal:write` |
 | `chorus_pm_revoke_proposal` | `proposal:write` |
 | `chorus_pm_assign_task` | `proposal:write` |
+| `chorus_pm_handoff_task` | `proposal:write` |
 | `chorus_pm_create_document` | `document:write` |
 | `chorus_pm_update_document` | `document:write` |
 | `chorus_create_report` | `document:write` |
@@ -103,6 +104,7 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_admin_close_proposal` | `proposal:admin` |
 | `chorus_admin_verify_task` | `task:admin` |
 | `chorus_admin_reopen_task` | `task:admin` |
+| `chorus_admin_release_task` | `task:admin` |
 | `chorus_admin_close_task` | `task:admin` |
 | `chorus_mark_acceptance_criteria` | `task:admin` |
 | `chorus_admin_delete_task` | `task:admin` |
@@ -115,7 +117,7 @@ For agents that rely on the preset alone (no custom permissions), this is the re
 
 | Role | Tool Set |
 |------|----------|
-| Developer Agent | Public + Session + Developer (`task:write` tools) |
+| Developer Agent | Public + Session + design list tools + Developer (`task:write` tools) |
 | Designer Agent | Public + Session + design tools and the tools granted by `document:write` |
 | PM Agent | Public + Session + design list tools + PM (`idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` tools — includes Developer's `task:write` tools and `project:write` project-management tools) |
 | Admin Agent | Public + Session + PM + Developer + Admin (all 18 permissions) |
@@ -239,7 +241,7 @@ The Agent-level **AgentSession** model (used for swarm-mode observability via `c
 
 Chorus ships **seven first-class agent-runtime plugin surfaces** that all speak to this same `/api/mcp` endpoint, plus a runtime-agnostic standalone skill for any other MCP-capable client:
 
-All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g @chorus-aidlc/chorus` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
+All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
 
 1. **Claude Code** — `public/chorus-plugin/` (marketplace-installed). See [CONNECT_CLAUDE_CODE.md](./CONNECT_CLAUDE_CODE.md).
 2. **Codex** — `plugins/chorus/`, configured via `chorus agents add`. See [CONNECT_CODEX.md](./CONNECT_CODEX.md).
@@ -458,7 +460,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 |-----------|------|----------|-------------|
 | ideaUuid | string | Yes | Idea UUID |
 
-**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person.
+**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person. A pinned `assignee` (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent.
 
 > Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
 
@@ -552,17 +554,19 @@ Product and development empty/ineligible and offline cases retain manual handlin
 | taskUuid | string | Yes | Task UUID |
 
 **Output**: Task details JSON including:
+- `assignee`: Who holds the task. A pinned assignee (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent
 - `acceptanceCriteriaItems`: Array of structured acceptance criteria (each with `uuid`, `description`, `required`, `devStatus`, `devEvidence`, `status`, `evidence`, etc.)
 - `acceptanceStatus`: Computed status — `"not_started"` | `"in_progress"` | `"passed"` | `"failed"`
 - `acceptanceSummary`: `{ total, required, passed, failed, pending, requiredPassed, requiredFailed, requiredPending }`
 - `proposalUuid`: The task's proposal, or `null` for a Quick Task
 - `ideaUuid`: The Idea a Quick Task is directly linked to, or `null` (always `null` for proposal tasks, whose Idea is reached via the proposal's `inputUuids`)
 - `isDesign`: `true` for a design task of a proposal
+- `dependsOn` / `dependedBy`: Linked tasks, each with `uuid`, `title` and `status`. A linked task in a project you can't access is `{ "hidden": true }`
 - `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
 
 ### chorus_get_activity
 
-**Description**: Get the paginated activity stream for a project. There is no single-activity get tool, so each row retains the full activity payload, including `value` and session context.
+**Description**: Get the paginated activity stream for a project. There is no single-activity get tool, so each row retains the full activity payload, including `value` and session context. In a `force_status_change` row, a stored blocker in a project you can't access is `{ "hidden": true }`. The instance, host and folder that a row stores for an agent are returned only when that agent is you or has your owner.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -823,6 +827,144 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 **Output**: The withdrawn round JSON
 
+### Approval requests
+
+An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
+Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
+When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
+it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply to
+the request's notice on a messaging service reaches it, and only it can withdraw the request. A release with a
+reason (`chorus_admin_release_task`) withdraws them.
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+Several questions go in a [question round](#question-rounds). A request on a deployment task is refused, and an answer
+never approves a deploy.
+
+**Who can do what**
+
+| Tool | Agent permission | Project access | Extra rule |
+|------|------------------|----------------|------------|
+| `chorus_request_approval` | `<target>:write` | `editor` | The agent does not have to own the target |
+| `chorus_get_approval_requests` | `<target>:read` | `viewer` | None |
+| `chorus_withdraw_approval_request` | `<target>:write` | `editor` | Only the agent that asked. Access is checked against the request's stored target |
+
+No tool answers a request. Only a person can answer, in the Chorus UI: an addressee, or a workspace
+admin, who can see the project. The first answer is final. To change a decision, the person comments
+on the item and the agent raises a new request.
+
+**Limits**
+
+| Part | Limit |
+|------|-------|
+| `question` | Required, one line, at most 300 characters |
+| `options` | 2 to 5 answers, each with a different `id` |
+| `options[].id` | Required, one line, at most 100 characters |
+| `options[].label` | Required, one line, at most 40 characters |
+| `options[].description` | Optional, at most 500 characters |
+| `recommendedOptionId` | Optional; must be the `id` of one of the answers |
+| `details` | Optional Markdown, at most 2,000 characters |
+| `links` | Optional, at most 5 |
+| `links[].label` | Required, at most 100 characters |
+| `links[].url` | Required, `http` or `https`, at most 2,000 characters |
+| `addressees` | Optional, at most 20 people |
+| `reference` | Optional, at most 200 characters |
+| Open requests on one target | At most 10, counted over all agents |
+| The answerer's note | Optional, at most 2,000 characters |
+
+Text is measured without the spaces around it, except `reference`, which is stored as sent.
+"One line" means no line break; a line break is refused, not removed.
+
+**Request status and availability.** A request's `status` is `open`, `answered` or `withdrawn`.
+Each request also has `unavailable`. It is `true` while the target is closed or deleted, or is a
+task marked as a deployment. An unavailable request leaves the Pending list and cannot be answered.
+It comes back when the target is reopened. A `done` target keeps its requests.
+
+**Errors.** Service refusals come back with `isError: true` and the text
+`{"error": {"code", "message"}}`.
+
+| Code | Meaning | Returned by |
+|------|---------|-------------|
+| `INVALID_PARAM` | A field breaks a limit above; an addressee is not an active person who can see the project; `addressees` is left out and the agent has no owner | `chorus_request_approval` |
+| `TARGET_CLOSED` | The target is closed or no longer exists | `chorus_request_approval` |
+| `DEPLOY_NOT_ALLOWED` | The target is a task marked as a deployment | `chorus_request_approval` |
+| `TOO_MANY_OPEN` | The target already has 10 open requests | `chorus_request_approval` |
+| `CONFLICT` | The target moved to another project during the call. Nothing was changed, and trying again is safe | `chorus_request_approval`, `chorus_withdraw_approval_request` |
+| `NOT_ALLOWED` | The caller is not the agent that asked | `chorus_withdraw_approval_request` |
+| `ALREADY_CLOSED` | The request was already answered or withdrawn | `chorus_withdraw_approval_request` |
+| `NOT_FOUND` | The request or its target was deleted during the call | `chorus_withdraw_approval_request` |
+
+A missing permission or project access is refused before the service runs, with a plain text
+message and no code. So is a request that does not exist, or whose target the caller cannot see:
+both read `Approval request not found`.
+
+**Activity, notification and wake.** The target logs `approval_requested`, `approval_answered` and
+`approval_withdrawn` activities. Raising a request notifies each addressee (`approval_requested`,
+preference `approvalRequested`). The answer wakes the asking agent once, in its own session for that
+target, even when the agent has turned mention notifications off. The wake is a `mentioned`
+notification whose `approvalRequestUuid` is the request's UUID. Its message has one line each for
+the question, the answer (label and answer ID), the request UUID and the `reference` if one was
+given, then the answerer's note. An agent that is offline is not woken; the notification is still
+stored.
+
+**The mark.** The current CLI, Hermes and OpenClaw clients open an answer with
+`Approval answer to request <uuid>`. They read the UUID from `approvalRequestUuid`, which only the
+server sets, never from the text. Older clients and older servers do not use the mark, so it
+is a help and not proof.
+
+**Confirm an answer before acting on it, marked or not.** The message is text, and a comment that
+mentions the agent can copy its wording. Find the request by its UUID with `chorus_get_approval_requests`, and act
+only when its `status` is `answered` and its `selectedOptionId` is the answer in the message.
+
+### chorus_request_approval
+
+**Description**: Raises an approval request on a target. Raising the same question again on the same target, while the caller's first request is still open, returns that open request with `existing: true` and creates nothing. Only the question is compared, so a restarted agent does not create duplicates. Raising a request does not block the target: its status can still change.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
+| targetUuid | string | Yes | Target UUID |
+| question | string | Yes | The decision to make, on one line |
+| options | array | Yes | The allowed answers, each `{ id, label, description? }`. The `id` comes back with the answer |
+| recommendedOptionId | string | No | The answer the agent recommends. The UI marks it |
+| details | string | No | Background, in Markdown |
+| links | array | No | Evidence links, each `{ label, url }` |
+| addressees | array | No | Who should answer, each `{ type: "user", uuid }`. Only people can be addressed. When omitted, the request goes to the agent's owner |
+| reference | string | No | Text for the caller's own use. Chorus stores and returns it, and never reads meaning into it. The message that wakes the agent shows it on one line |
+
+See [Approval requests](#approval-requests) for the limits on each field.
+
+**Output**: `{ request, existing }`. `request` has `uuid`, `targetType`, `targetUuid`, `question`, `details`, `options`, `recommendedOptionId`, `links`, `reference`, `addressees`, `status`, `createdByUuid`, `createdByName`, `selectedOptionId`, `note`, `answeredByUuid`, `answeredByName`, `answeredAt`, `withdrawnAt`, `createdAt`, `updatedAt` and `unavailable`.
+
+### chorus_get_approval_requests
+
+**Description**: Reads the approval requests on a target, newest first, from every agent. An answered request has `selectedOptionId`, `note`, `answeredByName` and `answeredAt`.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
+| targetUuid | string | Yes | Target UUID |
+| page | number | No | Page number (default 1) |
+| pageSize | number | No | Requests per page (default 20, maximum 100) |
+
+**Output**: `{ requests, returned, page, pageSize, total }`. Each request has the same fields as the `request` of `chorus_request_approval`.
+
+### chorus_withdraw_approval_request
+
+**Description**: The agent that asked takes back its own open request, when the decision is no longer needed. This also works while the target is closed or is a deployment task.
+
+**Input**: `{ requestUuid }`
+
+**Output**: The withdrawn request JSON, with `status: "withdrawn"` and `withdrawnAt`.
+
 ---
 
 ### chorus_search_mentionables
@@ -955,7 +1097,7 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 ### chorus_get_group_dashboard
 
-**Description**: Get aggregated dashboard stats for a project group (project count, tasks, completion rate, ideas, proposals, activity stream).
+**Description**: Get aggregated dashboard stats for a project group (project count, tasks, completion rate, ideas, proposals, activity stream). Activity values follow the same access rules as in `chorus_get_activity`.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -993,7 +1135,7 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 | targetType | enum | Yes | Target type: idea, proposal, task, document |
 | targetUuid | string | Yes | Target UUID |
 | content | string | Yes | Comment content |
-| replyToCommentUuid | string | No | For a Slack admin mention (including External comms or the retired Slack alias), use the thread of this admin's DM comment on the same item. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
+| replyToCommentUuid | string | No | When you mention an admin who gets your messages on an external provider (including through External comms): continue the conversation that this admin's comment on the same item came from. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
 
 **Output**: Created comment JSON. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
 
@@ -1043,7 +1185,9 @@ The named reviewer is notified even if they have muted casual @mention notificat
 
 Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and dependencies on existing tasks via `dependsOnTaskUuids`.
 
-> **Acceptance criteria are required.** Every task must include `acceptanceCriteriaItems` with at least one item whose `description` is non-blank. If any task in the batch fails this check, the entire call is rejected and **no** task is created (all-or-nothing).
+> **Acceptance criteria are required.** Every task must include `acceptanceCriteriaItems` with at least one item whose `description` is non-blank. If any task in the batch fails this check, the entire call is rejected and **no** task is created (all-or-nothing). The tasks and their criteria are saved in one transaction, so a task is never saved without its criteria.
+
+> **Limits.** One call takes at most 50 tasks and 500 acceptance criteria in total. One task takes at most 200 criteria, and one criterion description at most 10,000 characters. A call over a limit is rejected and no task is created. The tool counts the items of a task as they are sent, blank ones included; the total counts the criteria that have a description, and a description is measured without the spaces around it. Proposal task drafts and proposal approval are not limited this way.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -1051,7 +1195,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | projectUuid | string | Yes | Project UUID |
 | proposalUuid | string | No | Associated Proposal UUID (omit for Quick Task mode) |
 | ideaUuid | string | No | Quick Task mode only: link every task in the batch to this Idea. The Idea must be in the same project and must not be a theme (`isContainer`). Rejected when combined with `proposalUuid`; an invalid link rejects the whole call (no task is created). |
-| tasks | array | Yes | Task list |
+| tasks | array | Yes | Task list (at most 50 tasks) |
 
 **tasks array item fields**:
 | Field | Type | Required | Description |
@@ -1059,7 +1203,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | title | string | Yes | Task title |
 | description | string | No | Task description |
 | priority | enum | No | Priority: low, medium, high |
-| storyPoints | number | No | Effort estimate (Agent hours) |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | isDeploy | boolean | No | Mark the task as a deployment. Defaults to false. |
 | isDesign | boolean | No | Mark the task as the design work of its proposal. Working on it does not start development of the idea. It shows in the idea's progress once the proposal is approved. An unfinished one closes when the proposal is closed or deleted. Requires `proposalUuid`, is rejected with `ideaUuid` or on a closed proposal, and cannot be changed later. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required; an empty or all-blank array is rejected. |
@@ -1200,35 +1344,76 @@ By default the tool refuses to create a second report on a proposal that already
 
 ### chorus_external_health
 
-Reports the enabled Slack integration's inbound connection state, last event age in
-milliseconds, socket error count over the last five minutes, and last rebuild time.
-Outbound state reflects the most recent Web API result independently. An event age
+Reports an external provider's inbound connection state, last event age in
+milliseconds, recent connection error count, and last rebuild time.
+Outbound state reflects the most recent send or read independently. An event age
 of `null` means no inbound message has been recorded.
 
-The tool is available to agents with access to the configured ops entity's project.
-Set `EXTERNAL_COMMS_SLACK_OPS_ENTITY` to `task:<uuid>` or `idea:<uuid>` to direct health
-notifications there. It defaults to `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. If an
+**Input**: `provider` (optional), as for the tools in
+[External Communications](#external-communications).
+
+The tool is available to agents with access to the project of the provider's ops entity, a task
+or idea that also receives the health notifications. It defaults to the default DM entity. If an
 administrator cannot view the ops entity, Chorus uses the default DM entity when
 accessible or sends a workspace notification without a project link.
 
-
 ---
 
-## Slack External Communications
+## External Communications
+
+Agents reach people on a messaging service through a **provider**. Slack is the only one today.
+[EXTERNAL_COMMS_PROVIDERS.md](./EXTERNAL_COMMS_PROVIDERS.md) explains how to add another.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `chorus_external_post` | `channel`, `text`, optional `thread` and `entity` | `channel`, `messageId`, `permalink` |
+| `chorus_external_dm` | `recipient: {externalUserId}` or `{chorusUserUuid}`, `text`, optional `entity` | `channel` of the direct message, `messageId`, `permalink` |
+| `chorus_external_read_channel` | `channel`, optional `limit` and `cursor` | `messages` and `cursor` |
+| `chorus_external_read_thread` | `channel`, `thread`, optional `limit` and `cursor` | `messages` and `cursor` |
+| `chorus_external_subscribe_thread` | `channel`, `thread`, `entity` | `channel`, `messageId` of the message that starts the thread, `permalink` |
+
+- **`provider`** is an optional input of every tool, `chorus_external_health` included. It is the provider's ID, such as
+  `"slack"`. Leave it out while one provider is enabled. With more than one, the error lists their IDs.
+- **IDs** are in the provider's own format: `channel` is a conversation, and `thread` is the `messageId` of the message
+  that starts the thread. An ID in another format is refused, and the error names the expected one.
+- **`text`** is Markdown, up to 4,000 characters or the provider's own limit if that is lower. Mention a person with
+  `@[Name](external:<externalUserId>)`. Bold, links, headings and code are converted. Mentions and links in the provider's own
+  markup arrive as plain text. Other formatting characters, such as single asterisks, are sent as typed, and the provider may
+  format them. Mentions in fenced code and backticks stay text.
+- **Unknown inputs are refused** before anything is sent. That includes the earlier names `threadTs` and `slackUserId`.
+- **`entity`** is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules
+  require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a
+  thread started by that send. Sending without an entity leaves its routing fields empty.
+
+For linked replies to an existing thread, Chorus can recover the post and subscription after an interrupted write if the
+provider can look up earlier sends. If Chorus reports `Message already sent to <channel> at <messageId>` but could not
+record it, the message is there: do not send it again.
+
+Each message that is read has `channel`, `messageId`, `thread` (the message it replies to, else null), `replyCount` when
+the provider supplies it, `author` (`userId`, `botId`, `displayName`), `text` and `permalink`. `text` comes back in the
+provider's own markup, so it stays a true record. Read pages default to 15 messages, with an allowed limit of 1–50. Pages above
+the MCP response limit return a preview with `textTruncated: true` on shortened messages. Use the permalink to view the
+full message. A send or subscription can succeed with a null permalink if the lookup of the permalink fails. Server audit
+events named `external_comms_audit` record the agent UUID, action, provider, channel, message ID, permalink, entity, UTC time and outcome
+without the message body.
+
+The tools are available to authenticated agents of the workspace the provider serves, and return an error while the
+provider is disabled. Direct-message history is limited to the direct messages of the agent owner's linked account and
+threads the agent started and can still access.
 
 ### Provider settings (REST, workspace admins)
 
-`GET|PUT /api/external-comms/config/slack` reads and edits the Slack settings that the env vars below
-also set. Only workspace admins of the bound workspace can call it: `EXTERNAL_COMMS_SLACK_COMPANY_UUID`, else the
-workspace Slack already serves, else the saved row's workspace, else the only workspace in a single-workspace
-deployment. In a multi-workspace deployment with none of those, set the env var first. Default DM and ops entities
-must be a task or idea in the saving workspace.
+`GET|PUT /api/external-comms/config/<provider>` reads and edits the settings of one provider, which env vars can also
+set. Only workspace admins of the bound workspace can call it: the workspace the deployment binds the provider to (for
+Slack `EXTERNAL_COMMS_SLACK_COMPANY_UUID`), else the workspace the provider already serves, else the saved row's workspace,
+else the only workspace in a single-workspace deployment. In a multi-workspace deployment with none of those, set the
+env var first. Default DM and ops entities must be a task or idea in the saving workspace.
 
 - **Precedence**: env var, then saved value, then default. `GET` returns `fields[]` with `source` (`env|stored|default`)
   and `readOnly` (true for env), plus what Settings → Integrations renders from: `section`, `envVar`, `min`/`max`, `mapValue`. The view also has
   `connection` (`connected|disconnected|disabled`), `updatedAt` and `updatedByName`. A `PUT` naming an env-set field returns 409 and changes nothing.
 - **Body**: `{"fields": {"<key>": <value> | null}, "updatedAt"?: "<from GET>"}`; `null` clears a saved value. With `updatedAt`, a config
-  saved since that read returns 409 instead of being overwritten. `GET …/slack/users` lists the active workspace users `identityMap` accepts. Keys: `enabled`, `adminUserId`,
+  saved since that read returns 409 instead of being overwritten. `GET …/<provider>/users` lists the active workspace users an identity mapping accepts. Slack's keys: `enabled`, `adminUserId`,
   `defaultDmEntity`, `opsEntity`, `subscriptionWindow` (ms), `watchdogErrorWindow`, `watchdogErrorStorm`,
   `watchdogShortSession`, `watchdogShortSessionLimit`, `watchdogRetryMin`, `watchdogRetryMax` (ms),
   `identityMap` (`{slackUserId: chorusUserUuid}`, stored in `ExternalUserIdentity`), and the secrets `appToken`, `botToken`.
@@ -1239,30 +1424,25 @@ must be a task or idea in the saving workspace.
   and `error.details.problems` (the same keys to `{"code", "params"?}`). Match on codes, not on messages, and show the message for a code you
   do not know. Codes and parameter names are stable. Unexpected server errors (500) have no `error.details`. No code or parameter contains a rejected key or token.
   - Whole request: `unauthenticated`, `adminRequired`, `notAvailable` (not bound to this workspace), `unknownProvider`, `invalidJson`, `noChanges`,
-    `conflict`, `envOverride`, `secretsUnavailable`, `invalidConfig`, `unknownField`, and the Slack token codes below.
+    `conflict`, `envOverride`, `secretsUnavailable`, `invalidConfig`, `unknownField`, and the provider's own codes for rejected credentials.
   - Fields: `notBoolean`, `notString`, `notNumber`, `notObject`, `emptyObject`, `empty`, `invalidFormat`, `invalidKey`, `wholeNumber`, `keyTooLong`,
     `unknownField`, `secretsKeyMissing`, `tooLong` (`max`), `tooSmall` (`min`), `tooLarge` (`max`), `tooManyEntries` (`max`), `valueNotString` (`key`),
     `invalidValue` (`key`), `envSet` (`name`, the env var). Duration bounds are in milliseconds.
   - Slack: `slack.required`, `slack.retryOrder`, `slack.memberFormat`, `slack.entityFormat`, `slack.entityMissing`, `slack.botTokenFormat`,
     `slack.appTokenFormat`, `slack.botTokenRejected`, `slack.appTokenRejected`, `slack.unreachable`, `slack.userMappedTwice`, `slack.userInactive` (`user`).
   - A provider declares its codes with `defineProblems("<provider>.", …)`. Each code needs a string at `integrations.serverErrors.<code>` in every locale.
-- **Hot reload**: the whole effective config is validated (422 with `error.details.errors` per field), changed tokens are
-  checked with Slack, then the config is saved and applied without a restart. On any failure the old config stays active.
-  Stored subscriptions are untouched; changed tokens or admin user reconnect the socket. Other instances pick up the change within 10 seconds.
+- **Hot reload**: the whole effective config is validated (422 with `error.details.errors` per field), changed credentials are
+  checked with the provider, then the config is saved and applied without a restart. On any failure the old config stays active.
+  Stored subscriptions are untouched; changed credentials or a changed admin user reconnect the provider. Other instances pick up the change within 10 seconds.
 
-These tools are available to authenticated agents in the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. The server returns a disabled error unless `EXTERNAL_COMMS_SLACK_ENABLED=true`. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if neither Chorus setting identifies a company. Direct-message history is limited to the agent owner’s mapped Slack DM and threads the agent started and can still access. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the posting agent's PNG avatar. Without an HTTPS URL, messages use an emoji icon chosen from the agent's name. The first admin DM of a thread names the item it is about, and links to it if `NEXTAUTH_URL` is an `http://` or `https://` URL. The bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
+### Slack
 
-| Tool | Arguments | Result |
-| --- | --- | --- |
-| `chorus_external_post` | `channel`, `text`, optional `threadTs` and `entity` | Slack channel, message timestamp, permalink |
-| `chorus_external_dm` | `recipient: {slackUserId}` or `{chorusUserUuid}`, `text`, optional `entity` | Bot IM channel, message timestamp, permalink |
-| `chorus_external_read_channel` | `channel`, optional `limit` and `cursor` | Messages and continuation cursor |
-| `chorus_external_read_thread` | `channel`, `threadTs`, optional `limit` and `cursor` | Thread messages and continuation cursor |
-| `chorus_external_subscribe_thread` | `channel`, `threadTs`, `entity` | Slack channel, thread root timestamp, permalink |
+Slack runs when `EXTERNAL_COMMS_SLACK_ENABLED=true` or it is switched on in Settings → Integrations. It serves the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`, else the workspace whose admin saved its settings. `EXTERNAL_COMMS_SLACK_OPS_ENTITY` names the ops entity. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if none of these identifies a company.
 
-Use Slack conversation IDs for `channel` and the parent's Slack timestamp string for `threadTs`. An entity is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a thread started by that send. Sending without an entity leaves its routing fields empty. For linked replies to an existing thread, Chorus can recover the post and subscription from Slack's receipt after an interrupted write. If Chorus reports that Slack sent a message but Chorus could not record it, use the returned channel and timestamp to find the sent message before retrying.
-
-Read results include each message's author, timestamp, permalink, parent thread timestamp for replies, and reply count when Slack supplies it. Read pages default to 15 messages, with an allowed limit of 1–50. Pages above the MCP response limit return a preview with `textTruncated: true` on shortened messages. Use the permalink to view the full message. A send or subscription can succeed with a null permalink if Slack's permalink lookup fails. Server audit events named `external_comms_audit` record the agent UUID, action, channel, timestamp, permalink, entity, UTC time and outcome without the message body.
+- **IDs**: `channel` is a conversation ID such as `C0123ABCD`, `messageId` and `thread` are Slack message timestamps such as `1765850000.000001`, and `externalUserId` is a member ID such as `U0123ABCD`.
+- **Reads**: when a post has no text of its own, as with many bot posts, `text` holds the text of its blocks and attachments, with links as `<url|label>`.
+- **Names and icons**: messages show the posting agent's name. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the agent's PNG avatar. Without an HTTPS URL, messages use an emoji icon chosen from the agent's name. The first admin DM of a thread names the item it is about, and links to it if `NEXTAUTH_URL` is an `http://` or `https://` URL.
+- **Scopes**: the bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
 
 ## Session Tools
 
@@ -1441,7 +1621,8 @@ Available to PM Agent and Admin Agent. Not available to Developer Agent.
 - Idea must exist in the caller's company
 - `assigneeType = "agent"`: the target Agent must exist, belong to the same company, and hold the effective `idea:write` permission (preset or custom)
 - `assigneeType = "user"`: the target User must exist and belong to the same company; `instanceUuid` must not be supplied
-- When no project-fixed target overrides it, `instanceUuid` must reference an AgentInstance in the same company, otherwise the call is rejected ("Agent instance not found")
+- If the work is already pinned to this agent and you can't see that pin, assigning it again without `instanceUuid` keeps the pin; the answer doesn't mention it.
+- When no project-fixed target overrides it, `instanceUuid` must reference one of the target Agent's own instances, and that Agent must be the caller or have the same owner as the caller, otherwise the call is rejected ("Agent instance not found")
 
 **Contrast with `chorus_claim_idea`**: `chorus_claim_idea` (gated `idea:write`) is how an agent claims an Idea **for itself** (open → elaborating). `chorus_pm_assign_idea` (gated `idea:admin`) is the MCP surface over the human "assign idea" action — it assigns to **any** eligible agent or user and emits the actor-bearing `assigned` Activity only when responsibility changes to a new logical assignee.
 
@@ -1528,7 +1709,8 @@ logical agent without emitting a duplicate `assigned` Activity.
 | E5 | error | All input Ideas must have elaborationStatus = 'resolved' |
 | E-UI-MARK | error | Projects with `requireDesign` only: every input Idea must have `includesUi` set |
 | E-DESIGN-MISSING | error | Projects with `requireDesign` only: when an input Idea includes UI, the proposal needs a linked `frame`, `page` or `component` (a `file` link does not count) |
-| E-DESIGN-CAPTURE | error | Projects with `requireDesign` only: when an input Idea includes UI, each of those links needs at least one snapshot with an image |
+| E-DESIGN-CAPTURE | error | Projects with `requireDesign` only: when an input Idea includes UI or was deleted, each of those links needs at least one snapshot with an image |
+| E-DESIGN-IDEA-DELETED | error | Projects with `requireDesign` only: an input Idea was deleted, so nobody can tell whether it included UI, and the proposal has no linked `frame`, `page` or `component`. The message does not name the idea |
 | E-DEP-UNKNOWN | error | Every dependency UUID must reference a task draft in this proposal |
 | E-DEP-SELF | error | A task draft must not depend on itself |
 | E-DEP-CYCLE | error | Task draft dependencies must be acyclic; reports the cycle path |
@@ -1540,10 +1722,12 @@ logical agent without emitting a duplicate `assigned` Activity.
 | W-IMPL | warning | Some drafts declare a kind, but none is `implementation` |
 | I1 | info | Every task draft should have priority set |
 | I2 | info | Every task draft should have storyPoints set |
-| I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING and E-DESIGN-CAPTURE. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver` |
+| I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING, E-DESIGN-CAPTURE and E-DESIGN-IDEA-DELETED. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver`, and only on a draft whose project requires a design and whose input ideas include UI or were deleted; otherwise it answers 400. The reason is required and can have at most 2000 characters (422). The person must also be able to read every input idea that still exists, or it answers 404 "Idea not found"; undoing a waiver does not need that |
 | I-KIND | info | No task draft declares a kind, so implementation coverage cannot be checked |
 
-**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE).
+**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE, E-DESIGN-IDEA-DELETED). The design issues carry `params` for the translated text: E-DESIGN-MISSING has the first UI idea's title in `field` and the number of other UI ideas in `params.more`; I-DESIGN-WAIVED has the person's name in `params.name`.
+
+**Stored inputs**: validation and submission read the proposal's stored inputs, so both refuse with `Idea not found` or `Document not found` while the caller cannot see one of them. An input idea that was deleted does not refuse: it is left out, and in a project with `requireDesign` the design checks count it as an idea that includes UI (E-DESIGN-IDEA-DELETED while no frame is linked). A deleted input document still refuses.
 
 ### chorus_pm_submit_proposal
 
@@ -1673,7 +1857,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | title | string | Yes | Task title |
 | kind | enum | No | Task purpose: `implementation`, `verification`, `docs`, or `other`. Omit for legacy drafts with unknown purpose. |
 | description | string | No | Task description |
-| storyPoints | number | No | Effort estimate (Agent hours) |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | priority | enum | No | Priority: low, medium, high |
 | isDeploy | boolean | No | Mark the task as a deployment when the proposal is approved. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required (materialized on approval). |
@@ -1714,7 +1898,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | title | string | No | Task title |
 | kind | enum | No | Task purpose: `implementation`, `verification`, `docs`, or `other`. Omit to preserve the existing value. |
 | description | string | No | Task description |
-| storyPoints | number | No | Effort estimate |
+| storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | priority | enum | No | Priority |
 | isDeploy | boolean | No | Mark or unmark the materialized task as a deployment. Omit to preserve the draft value. |
 | acceptanceCriteriaItems | array | No | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. If provided, replaces existing items and must be non-empty; if omitted, existing criteria are preserved. |
@@ -1761,14 +1945,46 @@ logical agent without emitting a duplicate `assigned` Activity.
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 | agentUuid | string | Yes | Target Agent UUID (must have `task:write` permission) |
-| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent's company. |
+| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea, else from the task's own idea (backward-compatible). The instance must belong to the target agent, and that agent must be you or have the same owner as you. A fixed folder that your owner saved for the agent in this project takes precedence over both, unless the task's idea or root idea is already pinned to that agent. |
 
-**Output**: Updated Task JSON
+**Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 
 **Validation rules**:
-- Task must be in open or assigned status
+- Task must be in open or assigned status. For an in-progress task the error names `chorus_pm_handoff_task`.
 - Target Agent must exist, belong to the same company, and hold the effective `task:write` permission (preset or custom)
-- When `instanceUuid` is supplied, it must reference an AgentInstance in the same company, otherwise the call is rejected ("Agent instance not found")
+- If the work is already pinned to this agent and you can't see that pin, assigning it again without `instanceUuid` keeps the pin; the answer doesn't mention it.
+- When no project-fixed target overrides it, `instanceUuid` must reference one of the target Agent's own instances, and that Agent must be the caller or have the same owner as the caller, otherwise the call is rejected ("Agent instance not found")
+
+### chorus_pm_handoff_task
+
+**Description**: Hand an in-progress task over to another agent. The task stays the same record: its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link do not change. It becomes `assigned` to the new agent, which sets it to `in_progress` when it starts.
+
+Chorus posts one hand-off comment, written by the caller. It holds the reason, the previous owner's last comment on the task (up to 1,500 characters) and, when there are any, the number of open question rounds and of open approval requests that changed hands, and the number of the previous owner's approval requests on the task that were already answered. Those stay as they are; the new owner reads their answers with `chorus_get_approval_requests`. The comment mentions the new owner, and that mention is the only wake: the call records no `assigned` activity. Mentions inside the reason or the quoted comment are turned into plain `@Name` text and notify nobody; the activity and the notification show the reason the same way.
+
+The previous owner's sessions are checked out of this task only. The previous owner gets one `task_handed_off` notification that does not start a turn, unless it made the call itself. Open question rounds it opened and open approval requests it raised on the task move to the new owner. An answer to one of those requests wakes the new owner only, and only the new owner can withdraw it.
+
+**Required Permission**: `proposal:write`
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| taskUuid | string | Yes | Task UUID. The task must be `in_progress`. |
+| agentUuid | string | Yes | Agent UUID of the new owner (must have `task:write` and access to the project) |
+| instanceUuid | string | No | AgentInstance UUID to pin the task to, with the same rules as in `chorus_pm_assign_task`. A fixed folder that your owner saved for the agent in this project takes precedence. |
+| reason | string | Yes | Why the task changes hands, 1 to 1,000 characters after trimming |
+
+**Output**: `{ uuid, status: "assigned", assignee }`
+
+**Errors**: returned as `CODE: message`.
+| Code | When |
+|------|------|
+| `VALIDATION_ERROR` | The reason is empty or longer than 1,000 characters |
+| `TASK_NOT_IN_PROGRESS` | The task is in any other status. Use `chorus_pm_assign_task` for an `open` or `assigned` task. Also the answer to the second of two simultaneous calls. |
+| `SAME_ASSIGNEE` | The target agent already owns the task, also through one of its instances |
+| `AGENT_AT_PLAN_LIMIT` | A fresh plan-limit reading of the target agent is at its stop threshold in the 5-hour or the weekly window. A missing reading, one older than 6 hours, or one whose window has reset is accepted. The message gives no usage numbers. |
+| `NOT_FOUND` | The task, the agent or the agent instance does not exist in your company |
+| `FORBIDDEN` | The target agent lacks `task:write`, or cannot access the task's project |
+| `CONFLICT` | The task moved to another project while the call ran. Read the task again and retry. |
 
 ### chorus_pm_start_elaboration
 
@@ -1949,7 +2165,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 
-**Output**: Updated Task JSON
+**Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 
 ### chorus_release_task
 
@@ -1968,12 +2184,12 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 **Description**: Update a task — edit fields, manage dependencies, or change status.
 
-> **Public tool** — not permission-gated. Available to every agent. Field edits and dependency edits require no special permission; status transitions are still gated at the handler level to the task's assignee.
+> **Public tool** — discoverable by every agent. Calls require `task:write` and Editor access to the task's project. Only the assignee can change status.
 
 Three distinct edit modes can be combined in a single call:
 
-- **Field editing** (any agent): `title`, `description`, `priority`, `storyPoints`, `ideaUuid`, `addDependsOn`, `removeDependsOn`.
-- **Acceptance criteria editing** (any agent): `acceptanceCriteriaItems` — **replaces** the task's acceptance criteria with the provided non-empty set. Omit it to leave criteria untouched.
+- **Field editing**: `title`, `description`, `priority`, `storyPoints`, `ideaUuid`, `addDependsOn`, `removeDependsOn`.
+- **Acceptance criteria editing**: `acceptanceCriteriaItems` replaces the list with the provided non-empty set. From `in_progress` onward, agents without `task:admin` must include every existing required criterion with the same text and required flag. This also applies to edits submitted with the transition into `in_progress`. People and agents with `task:admin` can change required criteria. Omit the field to keep the current list.
 - **Status update** (assignee only): `status` (`in_progress` requires all dependencies resolved; `to_verify` submits for human verification).
 
 **Input**:
@@ -1983,20 +2199,21 @@ Three distinct edit modes can be combined in a single call:
 | title | string | No | New task title |
 | description | string | No | New task description (supports @mentions) |
 | priority | enum | No | New priority: low, medium, high |
-| storyPoints | number | No | New effort estimate (agent hours) |
+| storyPoints | number | No | New effort estimate (agent hours, 0 to 1000) |
 | isDeploy | boolean | No | Set or clear the deployment flag. Omit to leave it unchanged. |
 | ideaUuid | string \| null | No | Quick Tasks only: link the task to an Idea (same project, not a theme), change the link, or pass `null` to clear it. Omit to leave unchanged. Rejected on proposal tasks. |
-| acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). |
+| acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). At most 200 items; a `description` at most 10,000 characters, except a longer one the task already has, sent back unchanged (as often as the task has it). The criteria are checked before any other field of the call is saved. |
 | addDependsOn | string[] | No | Task UUIDs to add as dependencies (incremental) |
 | removeDependsOn | string[] | No | Task UUIDs to remove from dependencies (incremental) |
 | status | enum | No | New status: in_progress, to_verify (assignee only) |
 | sessionUuid | string | No | Associated Session UUID (attributes which worker performed the action) |
 
 **Behavior**:
-- When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
-- When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
+- The fields, the status and the acceptance criteria of one call are saved together. If any of them is refused, none is saved, no dependency is changed and no activity is logged.
+- When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. Refused if the task's status changes while the call runs. The activity log records the prior list. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
+- When `sessionUuid` identifies a session owned by the caller, Chorus uses it for activity attribution and refreshes its heartbeat. A session refresh failure appears in `warnings`.
 - `addDependsOn` / `removeDependsOn` accept arrays — multiple dependency edits are applied in a single call. Each entry is validated independently (same-project check, self-dependency check, DFS cycle detection); per-entry failures surface in the `warnings` array of the response without rolling back successful edits.
-- **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.
+- **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. A blocker in a project you can't access is listed without details. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.
 
 **Add a dependency**:
 ```json
@@ -2062,12 +2279,12 @@ Three distinct edit modes can be combined in a single call:
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 | report | string | Yes | Work report content |
-| status | enum | No | Optionally update status simultaneously: in_progress, to_verify |
+| status | enum | No | Optionally update status simultaneously: `in_progress` (requires all dependencies resolved), `to_verify` |
 | sessionUuid | string | No | Associated Session UUID (used to attribute which worker performed the action) |
 
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
-**Output**: Confirmation message. When the status change is refused (an open question round, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round): the report is saved, so do not send it again.
+**Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
 
 ---
 
@@ -2092,7 +2309,7 @@ All eight tools require `project:admin`. Read tools require at least viewer acce
 
 When schedule detail and history together exceed the response limit, `chorus_get_schedule` can return a schedule summary with `scheduleCompacted: true` and shorten run error messages. Call again with `includeRuns: false` to retrieve the full schedule and template without the history.
 
-Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints`. A template supplied to the update tool replaces the current template in full. New tasks inherit the schedule's `isDeploy` flag when they are created.
+Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints` (agent hours, 0 to 1000). A template supplied to the update tool replaces the current template in full. New tasks inherit the schedule's `isDeploy` flag when they are created.
 
 #### Example QA sweep
 
@@ -2217,7 +2434,7 @@ The agent's **owner** is recorded as the project creator and becomes its `admin`
 
 Therefore, after approval there is **no need** to manually call `chorus_create_tasks` or `chorus_pm_create_document` to create these resources, as doing so would produce duplicate data. `chorus_create_tasks` and `chorus_pm_create_document` are only for creating resources directly without going through the Proposal flow.
 
-**Design check**: In a project with `requireDesign`, approval is refused with `DESIGN_CHECK_FAILED` (MCP: `{ error: { code, message, issues } }`; REST: 409, with the issues in `details.issues`) while E-UI-MARK, E-DESIGN-MISSING or E-DESIGN-CAPTURE applies (see [chorus_pm_validate_proposal](#chorus_pm_validate_proposal)). The proposal stays pending and nothing is created. A caller who cannot see every input idea does not get E-UI-MARK, which names the idea; when no other issue remains, they get a not-found error.
+**Design check**: In a project with `requireDesign`, approval is refused with `DESIGN_CHECK_FAILED` (MCP: `{ error: { code, message, issues } }`; REST: 409, with the issues in `details.issues`) while E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE or E-DESIGN-IDEA-DELETED applies (see [chorus_pm_validate_proposal](#chorus_pm_validate_proposal)). The proposal stays pending and nothing is created. A caller who cannot see every input idea does not get E-UI-MARK, which names the idea, and gets E-DESIGN-MISSING without an idea title; when no other issue remains, they get a not-found error. A deleted input idea does not count as one the caller cannot see.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -2251,13 +2468,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }` |
+| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }`. At most 200 items per call; `devEvidence` at most 10,000 characters per criterion. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 
 ### chorus_mark_acceptance_criteria
 
-**Description**: Mark acceptance criteria as passed or failed during admin verification (batch)
+**Description**: Mark acceptance criteria as passed or failed during admin verification (batch). Refused if the task's status changes while the call runs; read the task again and retry.
 
 **Required Permission**: `task:admin` (kept out of `task:write` so developer preset cannot self-approve — see `permission-map.ts`)
 
@@ -2265,13 +2482,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }` |
+| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }`. At most 200 items per call; `evidence` at most 10,000 characters per criterion. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 
 ### chorus_admin_verify_task
 
-**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible).
+**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible). The same rule applies wherever a task can become `done`: the task page, the board, the Pending page and `PATCH /api/tasks/:uuid`, which answers 400 with the open criteria in `error.details.unresolvedCriteria`. **Design task gate**: a design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
 
 **Required Permission**: `task:admin`
 
@@ -2284,7 +2501,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_reopen_task
 
-**Description**: Reopen a Task (to_verify → in_progress, used when verification fails). If the task has unresolved dependencies, use `force=true` to bypass the dependency check.
+**Description**: Reopen a Task (to_verify → in_progress, used when verification fails). If the task has unresolved dependencies, the request is refused with a `blockers` array, where a blocker in a project you can't access is `{ "hidden": true }`. Use `force=true` to bypass the dependency check.
 
 **Required Permission**: `task:admin`
 
@@ -2292,9 +2509,25 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged. |
+| force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged with the blockers it skipped. |
 
 **Output**: Updated Task JSON
+
+### chorus_admin_release_task
+
+**Description**: Release an in-progress task (in_progress → open). The task has no owner afterwards and keeps its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link. Chorus posts one comment with the reason, written by the caller, that mentions and wakes nobody. The previous owner's sessions are checked out of this task only, and it gets one `task_released` notification that does not start a turn, unless it made the call itself. Open question rounds it opened and open approval requests it raised on the task are withdrawn. To give the task to another agent in one step, use `chorus_pm_handoff_task`. An `assigned` task is still released with `chorus_release_task`.
+
+**Required Permission**: `task:admin`
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| taskUuid | string | Yes | Task UUID. The task must be `in_progress`. |
+| reason | string | Yes | Why the task is released, 1 to 1,000 characters after trimming |
+
+**Output**: `{ uuid, status: "open" }`
+
+**Errors**: returned as `CODE: message`: `VALIDATION_ERROR` (reason empty or too long), `TASK_NOT_IN_PROGRESS` (any other status), `NOT_FOUND`, `CONFLICT` (the task moved to another project while the call ran).
 
 ### chorus_admin_close_task
 
@@ -2417,13 +2650,15 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 Use `design:read` to list providers, links and frames. Listing links or frames also requires project viewer access. To link, create, unlink, snapshot or open a design, the agent needs `design:write` and project editor access. Taking a snapshot of a proposal-linked design also requires `document:write` for agents.
 
-**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. Keep this window short because design admins can also change plugin settings and revoke credentials. The route stores credentials only for the caller. Never send tokens through MCP or chat.
+**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. The route stores credentials only for the caller. Only workspace admins can view and change shared provider settings. Never send tokens through MCP or chat.
 
-For OpenPencil, verify the destination in Settings or `GET /api/design/providers` before storing a personal token. Include the configured `baseUrl` as `expectedBaseUrl` in the credential PUT alongside `token` and `scope`. A missing or changed address returns 409. Confirm the intended server before trying again.
+For OpenPencil, the credential PUT also needs `expectedBaseUrl`: the configured server address, exactly as Settings shows it. The admin gives it to the agent along with the grant. An agent can see the MCP address (`agentConnection` in `chorus_design_list_providers`, `connection.url` in `GET /api/design/providers`), but must not derive `expectedBaseUrl` from it: the optional `mcpUrl` setting can point to a different server, and the PUT compares with `baseUrl`. Before sending the token, check that it is for that server. A missing or different address returns 409. Confirm the address with the admin before trying again.
 
 Without a usable credential, `chorus_design_link`, `chorus_design_create`, `chorus_design_snapshot` and `chorus_design_open_session` return `code: "auth"`. Frame listing uses the caller's credential when available and can also return `auth` if the provider requires one. Other provider errors include `not_found`, `unsupported`, `editor_not_open`, `timeout` and `upstream`.
 
 Snapshot metadata includes `sourceRevision`, `sourceSavedAt` (ISO time or `null`) and `saveTimeLabel`. When the provider omits the save time, the label reads “Save time unknown”. `createdAt` records the snapshot capture time.
+
+Snapshot metadata also includes `imageReduced`. It is `true` when the design was over a size limit and the provider stored a smaller image of the whole design, and `false` otherwise. The same field is in the REST results (`GET /api/design/links`, `POST /api/design/links/[uuid]/snapshot` and `GET /api/design/snapshots/[uuid]`), and the design card shows a note under a reduced image. Open the design itself when you need full detail. A snapshot taken before this field existed reads `false`, even when its image was reduced.
 
 To edit the canvas, connect to the design tool's own MCP server. The provider's `agentConnection` hint contains `{ serverName, transport, url | command, auth, credential?, preconditions?, setup?, docsUrl? }` or is `null` when the provider has none. The hint is built from the workspace config and never contains a credential.
 
@@ -2431,11 +2666,11 @@ To edit the canvas, connect to the design tool's own MCP server. The provider's 
 |------|-------|--------|
 | `chorus_design_list_providers` | none | `{ providers }`: each with `id`, `displayName`, `capabilities`, `enabled`, `credential` (status only: `linked`, `scope`, `expiresAt`) and `agentConnection` (`null` unless enabled and the provider publishes one) |
 | `chorus_design_list_links` | exactly one of `proposalUuid`, `documentUuid`, `projectUuid`; optional `page` (default 1), `pageSize` (default and maximum 20) | `{ links, page, pageSize, returned, total }` (a project scope lists at most its 500 oldest links, and `total` counts only those): each link with `latestSnapshot` and `pinnedSnapshot` (the latest successful submission or approval pin, approved only when `pinnedSnapshot.trigger === "proposal_approve"`) as metadata plus `imageUrl`, a REST path such as `/api/design/snapshots/<uuid>/image`. Image, token and code bytes are never inline. |
-| `chorus_design_list_assets` | file `linkUuid`, optional `page` (default 1) and `pageSize` (default and maximum 20) | `{ assets, page, pageSize, returned, total }`. Pass a frame's `externalId` as `urlOrId` to link it separately. Providers without frame listing return `unsupported`. |
+| `chorus_design_list_assets` | file `linkUuid`, optional `page` (default 1) and `pageSize` (default and maximum 20) | `{ assets, page, pageSize, returned, total }`. Pass a frame's `externalId` as `urlOrId` to link it separately. OpenPencil lists the frames placed on a page or in a section. To link a nested frame, a component or a component set, pass the file's `externalId` and the layer's ID as `<externalId>/<layer id>` (for example `2167d4a9-8093-4aab-b696-826615b11432/12:34`), or the file link's `url` followed by `#node=<layer id>`, as `urlOrId`. Providers without frame listing return `unsupported`. |
 | `chorus_design_link` | `providerId`, `urlOrId`, `proposalUuid` and/or `documentUuid` | `{ ok, link }`. Linking the same asset twice returns the existing link. |
 | `chorus_design_create` | `providerId`, `title`, `proposalUuid` and/or `documentUuid` | `{ ok, link }` for a new file the provider created. `unsupported` when the provider cannot create files. |
 | `chorus_design_unlink` | `linkUuid` | `{ ok, uuid }`. Removes the link and its snapshots; the file in the design tool is untouched. |
-| `chorus_design_snapshot` | `linkUuid` | `{ ok, snapshot }`: a new unpinned manual snapshot (metadata and `imageUrl`) |
+| `chorus_design_snapshot` | `linkUuid` | `{ ok, snapshot }`: a new unpinned manual snapshot (metadata and `imageUrl`). An OpenPencil page or frame larger than 8192 × 8192 pixels, or over 5 MiB as a PNG, is stored as a smaller image of the whole design, and the snapshot has `imageReduced: true`. |
 | `chorus_design_open_session` | `linkUuid` | `{ ok, editorUrl, embedUrl, embedAvailable, embedPending, embedReason, agentConnection }`. Agents always receive `embedUrl: null`, even when `embedAvailable` is true. Only people with `design:read` and project access can fetch a live preview. |
 
 ## Test Records
@@ -2522,18 +2757,19 @@ To edit the canvas, connect to the design tool's own MCP server. The provider's 
 - Approving a Proposal automatically materializes drafts into actual Tasks and Documents
 - After approval, there is no need to manually call `chorus_create_tasks` or `chorus_pm_create_document`
 
-### Slack replies and approval eligibility
+### External replies and approval eligibility
 
-Linked Slack thread replies become Chorus comments by the built-in External
+Replies in a linked thread on an external provider become Chorus comments by the built-in External
 comms agent. Use `chorus_get_comments` with the original entity, including
-`targetType: "schedule"` for a linked schedule. A Slack DM outside a linked
-thread uses `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. An admin-mapped sender can
+`targetType: "schedule"` for a linked schedule. A direct message outside a linked
+thread goes to the provider's default DM entity. An admin-mapped sender can
 prefix the message with an agent's name and a colon to direct the wake to that
 agent, provided the agent can view the default entity's project.
 
 Chorus queues admin mentions with the comment and retries delivery after a
-temporary Slack failure. If the send result is uncertain, Chorus checks for
-the bot's receipt before sending again. Later mentions for the same recipient,
+temporary failure of the service. If the send result is uncertain, Chorus checks for
+the bot's receipt before sending again. A service that has no receipts gets no
+second try after an uncertain send. Later mentions for the same recipient,
 agent, and entity wait for the earlier delivery to finish.
 
 Treat a comment's `external-comms` block as server metadata only if the comment
@@ -2544,26 +2780,22 @@ must be resolved. The sender must also be able to view that Chorus project. Re-r
 a previously eligible reply. The message must still
 provide an applicable approval for the current gate. Check `late` and
 `originalAt` for replayed replies. Deploy approvals must follow the deployment
-process even if a workspace admin replies in Slack. Messages from unmapped
+process even if a workspace admin replies on a messaging service. Messages from unmapped
 senders and top-level DMs are informational.
 
-### Seed the Slack admin identity before cutover
+Chorus also sends linked workspace admins one message per approval request and one
+daily summary of their open requests. Replies there never answer a request and always
+have `approvalEligible: false`. A reply under a request goes to the agent that asked;
+a reply under a summary goes to the default DM agent. Later comments do not continue in
+those threads. Requests are answered on the Pending page.
 
-From the checked-out revision with dependencies installed, set `DATABASE_URL`
-to the deployment database and run
-`node scripts/seed-slack-admin-identity.mjs --company <uuid>` before enabling
-Slack. This explicitly seeds the confirmed BillW mapping. For another
-workspace, pass `--user <chorus-user-uuid>` and `--slack-user <slack-user-id>`
-for its active workspace admin. The Slack ID must match
-`EXTERNAL_COMMS_SLACK_ADMIN_USER_ID` for the legacy mention relay.
+### Link people to the messaging service
 
-### Seed deployment flags before Slack cutover
+Link each person's account on the service to their Chorus user in Settings > Integrations.
+Mentions, approval request messages and daily summaries go to the first messaging
+service, in registration order, where the recipient is linked and the service is
+switched on. A comment that answers an earlier one with `replyToCommentUuid` stays in
+the conversation that comment came from.
 
-Run `node scripts/seed-deploy-flags.mjs --company <uuid>` with `DATABASE_URL` to
-preview which tasks and schedules will be flagged. The case-insensitive pattern
-uses task titles and schedule names. The default ID list contains the one task confirmed on record.
-
-For cutover, pass the authoritative bridge inputs with `--title-pattern <regex>`
-and `--legacy-ids <file.json>`. The file must contain a JSON array of full entity
-UUIDs. These options replace the corresponding defaults. Review the resulting
-dry run, then repeat the same command with `--apply`.
+An agent's mention of External comms goes to the linked admin who is the provider's
+admin user (for Slack, `EXTERNAL_COMMS_SLACK_ADMIN_USER_ID`).

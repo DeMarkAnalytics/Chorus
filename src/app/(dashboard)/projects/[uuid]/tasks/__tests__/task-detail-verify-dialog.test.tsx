@@ -3,7 +3,7 @@
 // Task detail panel — "Mark as verified" opens the shared VerifyTaskDialog with
 // the AcceptanceScope (add-pending-actions-view D7) instead of verifying in one
 // click. Confirm goes through the AC-gated verifyTaskAction (the same server
-// path as the Pending inline verify), never the ungated updateTaskStatusAction.
+// path as the Pending inline verify).
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -16,7 +16,12 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   loadScope: vi.fn(),
   refresh: vi.fn(),
+  mark: vi.fn(),
+  reset: vi.fn(),
+  toastError: vi.fn(),
 }));
+
+vi.mock("sonner", () => ({ toast: { error: mocks.toastError } }));
 
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() }) }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityEvent: () => {}, useRealtimeEntityTypeEvent: () => {} }));
@@ -30,7 +35,7 @@ vi.mock("../[taskUuid]/actions", () => ({
 }));
 vi.mock("@/app/(dashboard)/pending/actions", () => ({ getTaskAcceptanceScopeAction: mocks.loadScope }));
 vi.mock("../[taskUuid]/criteria-actions", () => ({
-  markCriteriaAction: vi.fn(), selfCheckCriteriaAction: vi.fn(), resetCriterionAction: vi.fn(),
+  markCriteriaAction: mocks.mark, selfCheckCriteriaAction: vi.fn(), resetCriterionAction: mocks.reset,
 }));
 vi.mock("../[taskUuid]/activity-actions", () => ({ getTaskActivitiesAction: vi.fn().mockResolvedValue({ activities: [] }) }));
 vi.mock("../[taskUuid]/source-actions", () => ({
@@ -70,10 +75,11 @@ const toVerifyTask = {
 };
 
 const onClose = vi.fn();
+const onStatusRefused = vi.fn();
 function renderPanel(task: typeof toVerifyTask) {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <TaskDetailPanel task={task} projectUuid="project-1" currentUserUuid="user-1" onClose={onClose} />
+      <TaskDetailPanel task={task} projectUuid="project-1" currentUserUuid="user-1" onClose={onClose} onStatusRefused={onStatusRefused} />
     </NextIntlClientProvider>,
   );
 }
@@ -148,5 +154,21 @@ describe("TaskDetailPanel — verify confirm dialog", () => {
     await user.click(within(dialog).getByTestId("verify-task-confirm"));
     expect((await within(dialog).findByRole("alert")).textContent).toBe("Failed to verify task");
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("TaskDetailPanel — a criterion change refused because the task moved", () => {
+  it.each([
+    ["Fail", "pending", mocks.mark],
+    ["Undo", "passed", mocks.reset],
+  ])("%s says so and reloads", async (button, status, action) => {
+    action.mockResolvedValue({ success: false, error: "refused", reason: "statusChanged" });
+    renderPanel({ ...toVerifyTask, acceptanceCriteriaItems: [criterion("a", true, status)] });
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(button) }));
+    expect(action).toHaveBeenCalledOnce();
+    expect(action.mock.calls[0].at(-1)).toBe("to_verify");
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(onStatusRefused).toHaveBeenCalledOnce();
   });
 });

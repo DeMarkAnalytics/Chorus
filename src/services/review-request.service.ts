@@ -5,8 +5,9 @@
 // named reviewer's wake alone.
 
 import { prisma } from "@/lib/prisma";
+import type { AuthContext } from "@/types/auth";
 import { formatSessionAnchor, type SessionAnchorEntityType } from "@/lib/session-anchor";
-import { buildMentionMarker } from "@/lib/mention-format";
+import { buildMentionMarker, escapeMentions } from "@/lib/mention-format";
 import * as commentService from "@/services/comment.service";
 import * as activityService from "@/services/activity.service";
 import { resolveDirectIdeaUuid } from "@/services/lineage.service";
@@ -19,6 +20,7 @@ export type ReviewTargetType = "task" | "proposal" | "idea";
 export interface RequestReviewParams {
   companyUuid: string;
   actorUuid: string;
+  auth?: AuthContext;
   targetType: ReviewTargetType;
   targetUuid: string;
   reviewerUuid: string;
@@ -82,17 +84,17 @@ export async function requestReview(params: RequestReviewParams) {
   const kind = KIND[targetType];
   const content = [
     `Team review request — ${kind}, round ${round}`,
-    `Target: ${targetType} ${targetUuid} (${target.title})`,
+    `Target: ${targetType} ${targetUuid} (${escapeMentions(target.title)})`,
     `Reviewer protocol: load your host's installed ${kind === "code" ? "code" : kind}-reviewer instructions`,
     `Reviewer: ${buildMentionMarker(reviewer.name, "agent", reviewer.uuid)}`,
-    `Expected recipient on PASS / PASS WITH NOTES: ${await agentName(companyUuid, orchestratorUuid)} (agent ${orchestratorUuid}), the orchestrator`,
-    `Expected recipient on FAIL: ${await agentName(companyUuid, failUuid)} (agent ${failUuid}), ${failRole}`,
+    `Expected recipient on PASS / PASS WITH NOTES: ${escapeMentions(await agentName(companyUuid, orchestratorUuid))} (agent ${orchestratorUuid}), the orchestrator`,
+    `Expected recipient on FAIL: ${escapeMentions(await agentName(companyUuid, failUuid))} (agent ${failUuid}), ${failRole}`,
     ...(note?.trim() ? ["", note.trim()] : []),
   ].join("\n");
 
   const sessionAnchorHint = formatSessionAnchor("review", targetType as SessionAnchorEntityType, targetUuid);
   const comment = await commentService.createComment({
-    companyUuid, targetType, targetUuid, content, authorType: "agent", authorUuid: actorUuid,
+    companyUuid, targetType, targetUuid, content, authorType: "agent", authorUuid: actorUuid, auth: params.auth,
     reviewAnchor: { agentUuid: reviewer.uuid, sessionAnchorHint },
   });
   const dispatch = comment.reviewDispatch;

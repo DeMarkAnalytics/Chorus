@@ -4,7 +4,9 @@ export async function register() {
     // never sets a fallback secret. Must run before any service is loaded.
     const { warnOnInsecureNextAuthSecret } = await import("./lib/secret-check");
     warnOnInsecureNextAuthSecret();
-    const { startTaskAssignmentRecovery } = await import("./services/notification-listener");
+    // Before recovery and the scheduler, so the events they publish at startup are handled.
+    const { startNotificationListener, startTaskAssignmentRecovery } = await import("./services/notification-listener");
+    startNotificationListener();
     startTaskAssignmentRecovery();
     const { startScheduler } = await import("./services/scheduler");
     startScheduler();
@@ -14,7 +16,7 @@ export async function register() {
     startPendingDigestScheduler();
     const { startDesignPlugins } = await import("./services/design-plugins");
     startDesignPlugins();
-    // Always run: stored settings (Settings → Integrations) can enable Slack without the env flag.
+    // Always run: stored settings (Settings → Integrations) can enable a provider without the env flag.
     const { startExternalCommsConfigSync } = await import("./services/external-comms/config/sync");
     void startExternalCommsConfigSync().catch(() => {});
   }

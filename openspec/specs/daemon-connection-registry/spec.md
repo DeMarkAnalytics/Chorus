@@ -53,6 +53,7 @@ exactly as before this change.
 
 #### Scenario: Self-reported metadata populates the registry row
 
+- **GIVEN** a caller authenticated as an agent
 - **WHEN** a client connects with `?clientType=claude_code&clientVersion=0.11.0&host=mac.local&startedAt=2026-06-15T03:00:00.000Z`
 - **THEN** the registered `DaemonConnection` row MUST record `clientType="claude_code"`,
   `clientVersion="0.11.0"`, `host="mac.local"`, and `startedAt` parsed from the
@@ -73,8 +74,10 @@ exactly as before this change.
 
 ### Requirement: Only recognized daemon client types SHALL be registered
 
-The server SHALL register a `DaemonConnection` row only when the self-reported
-`clientType` is a recognized daemon client type (`claude_code` or `openclaw`).
+The server SHALL register a `DaemonConnection` row only when the caller is
+authenticated as an agent and the self-reported `clientType` is a recognized
+daemon client type (listed in `DAEMON_CLIENT_TYPES`). A caller that is not an
+agent SHALL be served as a browser client.
 The `clientType` column SHALL nonetheless permit the values `browser` and `other`
 so that registering browser connections can be added later without a schema
 migration, but in this change a `clientType` of `browser`, `other`, an
@@ -82,13 +85,21 @@ unrecognized value, or an absent value SHALL NOT cause a row to be written.
 
 #### Scenario: A claude_code connection is registered
 
+- **GIVEN** a caller authenticated as an agent
 - **WHEN** a connection self-reports `clientType=claude_code`
 - **THEN** a `DaemonConnection` row MUST be written
 
 #### Scenario: An openclaw connection is registered
 
+- **GIVEN** a caller authenticated as an agent
 - **WHEN** a connection self-reports `clientType=openclaw`
 - **THEN** a `DaemonConnection` row MUST be written
+
+#### Scenario: A caller that is not an agent is served as a browser client
+
+- **WHEN** a connection is authenticated as a user or super admin
+- **THEN** no `DaemonConnection` row MUST be written
+- **AND** the SSE stream MUST be established without a registration or conflict event
 
 #### Scenario: A browser connection is not registered in this change
 
@@ -98,7 +109,7 @@ unrecognized value, or an absent value SHALL NOT cause a row to be written.
 
 #### Scenario: An unrecognized client type is not registered
 
-- **WHEN** a connection self-reports a `clientType` that is neither `claude_code` nor `openclaw`
+- **WHEN** a connection self-reports a `clientType` that is not in `DAEMON_CLIENT_TYPES`
 - **THEN** no `DaemonConnection` row MUST be written
 
 ### Requirement: A reconnecting daemon SHALL refresh its existing row rather than accumulate rows
@@ -191,7 +202,9 @@ delivery, and SHALL NOT propagate an error to the client.
 
 The server SHALL make the self-reported metadata of a `DaemonConnection` (notably
 `host` and `clientVersion`) visible only to the user who owns the agent that holds
-the connection. Any future read API or UI built on this registry SHALL enforce
+the connection. The assign dialogs, the wake preview and instance pins use the rule in
+the daemon-cwd-instance-addressing capability, which also covers the other callers who may
+manage the agent. Any other future read API or UI built on this registry SHALL enforce
 owner-scoped visibility and SHALL NOT expose another agent's connection metadata
 to other members of the same company. This change introduces no read endpoint;
 the requirement binds the consumer (`f2fe9a7f`) that adds one.
@@ -200,8 +213,8 @@ the requirement binds the consumer (`f2fe9a7f`) that adds one.
 
 - **GIVEN** a `DaemonConnection` belonging to an agent owned by user U
 - **WHEN** a future read API returns connection metadata
-- **THEN** it MUST return that connection only to user U (the agent's owner)
-- **AND** it MUST NOT return that connection's `host` or `clientVersion` to other members of U's company
+- **THEN** it MUST return that connection only to user U (the agent's owner) or, where the daemon-cwd-instance-addressing rule applies, to a caller that rule allows
+- **AND** it MUST NOT return that connection's `host` or `clientVersion` to any other member of U's company
 
 ### Requirement: Registration SHALL skip and signal a conflict when a live different-process daemon already holds the same (agent, host, cwd)
 

@@ -197,7 +197,8 @@ export async function createProjectWithAgentCwds(params: {
     params.agentCwds.map((draft) => resolveValidatedPreference({
       companyUuid: params.companyUuid,
       userUuid: params.userUuid,
-      ...draft,
+      agentUuid: draft.agentUuid,
+      validationRequestUuid: draft.validationRequestUuid,
     })),
   );
   let publishCreated = () => {};
@@ -278,6 +279,8 @@ export async function updateProjectWithAgentCwds(params: {
   description?: string | null;
   doneVisibleDays?: number;
   agentCwds: ProjectAgentCwdMutations;
+  // From resolveProjectDesignUpdate, which checks the caller and the values.
+  design?: { requireDesign?: boolean; designerAgentUuid?: string | null };
   auth?: AuthContext;
 }) {
   if (params.doneVisibleDays !== undefined && !isDoneVisibleDays(params.doneVisibleDays)) {
@@ -290,7 +293,8 @@ export async function updateProjectWithAgentCwds(params: {
         return await resolveValidatedPreference({
           companyUuid: params.companyUuid,
           userUuid: params.userUuid,
-          ...draft,
+          agentUuid: draft.agentUuid,
+          validationRequestUuid: draft.validationRequestUuid,
         });
       } catch (error) {
         if (error instanceof CwdServiceError) {
@@ -309,6 +313,7 @@ export async function updateProjectWithAgentCwds(params: {
         ...(params.name !== undefined ? { name: params.name } : {}),
         ...(params.description !== undefined ? { description: params.description } : {}),
         ...(params.doneVisibleDays !== undefined ? { doneVisibleDays: params.doneVisibleDays } : {}),
+        ...params.design,
       },
       select: {
         uuid: true,

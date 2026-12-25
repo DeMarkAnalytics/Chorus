@@ -13,8 +13,9 @@ import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
+import type { AuthContext } from "@/types/auth";
 import { enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
-import { slackSettings } from "@/services/external-comms/slack-settings";
+import { enabledProviders } from "@/services/external-comms/registry";
 
 export interface CommentListParams {
   companyUuid: string;
@@ -92,6 +93,8 @@ async function toCommentResponses(
 
 export interface CommentCreateParams {
   companyUuid: string;
+  /** The author. Without it, a folder in a mention is ignored. */
+  auth?: AuthContext;
   targetType: TargetType;
   targetUuid: string;
   content: string;
@@ -123,7 +126,7 @@ export interface CommentResponse {
   };
   createdAt: string;
   updatedAt: string;
-  /** Returned only on creation when the caller supplied a Slack reply hint. */
+  /** Returned only on creation when the caller supplied `replyToCommentUuid`. */
   replyToCommentUuidUsed?: boolean;
   /**
    * Present only for structured review requests: the named reviewer's notification
@@ -254,8 +257,19 @@ export async function createGeneratedTaskCommentInTx(
   projectUuid: string,
 ) {
   const taskComment = { ...params, targetType: "task" } as const;
-  await insertComment(db, taskComment);
-  return { publish: () => publishCommentChange(taskComment, projectUuid) };
+  const { uuid } = await insertComment(db, taskComment);
+  return { uuid, publish: () => publishCommentChange(taskComment, projectUuid) };
+}
+
+/**
+ * Notifies the people and agents that a stored comment mentions, as `createComment` does for its own comment.
+ * For a comment written inside a transaction: call it after the commit, with the stored text.
+ */
+export async function dispatchCommentMentions(
+  comment: Pick<CommentCreateParams, "companyUuid" | "targetType" | "targetUuid" | "content" | "authorType" | "authorUuid" | "auth"> & { uuid: string },
+): Promise<mentionService.MentionDelivery[]> {
+  const { companyUuid, targetType, targetUuid, uuid, content, authorType, authorUuid, auth } = comment;
+  return processCommentMentions(companyUuid, targetType, targetUuid, uuid, content, authorType, authorUuid, auth);
 }
 
 export async function storeExternalCommentInTx(
@@ -274,13 +288,13 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
-  const slackMentions = authorType === "agent" && slackSettings().enabled
+  const relayedMentions = authorType === "agent" && enabledProviders().length
     ? mentionService.parseMentions(content) : [];
-  const { comment, hintUsed } = slackMentions.length ? await prisma.$transaction(async tx => {
+  const { comment, hintUsed } = relayedMentions.length ? await prisma.$transaction(async tx => {
     const row = await insertComment(tx, params);
     const hintUsed = await enqueueAdminRelays(tx, {
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
-    }, slackMentions);
+    }, relayedMentions);
     return { comment: row, hintUsed };
   }) : { comment: await insertComment(prisma, params), hintUsed: false };
   const [response] = await toCommentResponses([comment], companyUuid);
@@ -299,6 +313,7 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     content,
     authorType,
     authorUuid,
+    params.auth,
     reviewAnchor,
   );
   if (reviewAnchor) {
@@ -513,6 +528,7 @@ async function processCommentMentions(
   content: string,
   authorType: string,
   authorUuid: string,
+  auth?: AuthContext,
   reviewAnchor?: { agentUuid: string; sessionAnchorHint: string },
 ): Promise<mentionService.MentionDelivery[]> {
   const mentions = mentionService.parseMentions(content);
@@ -532,6 +548,7 @@ async function processCommentMentions(
     actorUuid: authorUuid,
     projectUuid,
     entityTitle,
+    auth,
     ...(reviewAnchor ? { reviewAnchor } : {}),
   });
 

@@ -1,11 +1,7 @@
 "use client";
 
-// Pending-actions count for the sidebar badge (openspec add-pending-actions-view D10).
-// Mounted once in the dashboard shell under DashboardEventProvider. The count is
-// re-fetched from GET /api/pending whenever a notification SSE event arrives —
-// resource transitions that open or close a wait already emit notifications —
-// and when the tab becomes visible again. `generation` bumps on each such event
-// so the Pending page can re-fetch its list in step with the badge.
+// The count of pending actions for the sidebar badge (openspec add-pending-actions-view D10).
+// `generation` changes on every refresh event, so the Pending page reloads its list in step.
 
 import {
   createContext,
@@ -17,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { authFetch } from "@/lib/auth-client";
-import { useDashboardEventsOptional, type DashboardEvent } from "@/contexts/dashboard-event-context";
+import { STREAM_RESET_EVENT, useDashboardEventsOptional, type DashboardEvent } from "@/contexts/dashboard-event-context";
 
 interface PendingCountValue {
   count: number;
@@ -95,8 +91,13 @@ export function PendingCountProvider({ children }: { children: ReactNode }) {
         refreshAll();
       }, ENTITY_CHANGE_REFRESH_MS);
     };
+    let streamOpened = false;
     const unsubscribe = subscribe?.((data) => {
-      if (isNotificationEvent(data)) bump();
+      if (data.type === STREAM_RESET_EVENT) {
+        // Not the first open: the fetch below covers that one. A later one may follow missed events.
+        if (streamOpened) bump();
+        streamOpened = true;
+      } else if (isNotificationEvent(data)) bump();
       else if (isPendingEntityChange(data)) bumpForEntityChange();
     });
     const onVisibility = () => {

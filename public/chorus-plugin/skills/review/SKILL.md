@@ -4,7 +4,7 @@ description: Chorus Review workflow — approve/reject proposals, verify tasks, 
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0"
+  version: "0.25.0-demark.2"
   category: project-management
   mcp_server: chorus
 ---
@@ -47,6 +47,7 @@ Key responsibilities:
 | `chorus_admin_verify_task` | Verify completed task (to_verify -> done). Blocked if required AC not all passed. |
 | `chorus_mark_acceptance_criteria` | Mark acceptance criteria as passed/failed during verification (batch) |
 | `chorus_admin_reopen_task` | Reopen task for rework (to_verify -> in_progress) |
+| `chorus_admin_release_task` | Release an in-progress task back to open with no owner, with a reason (in_progress -> open) |
 | `chorus_admin_close_task` | Close task (any state -> closed) |
 | `chorus_admin_close_idea` | Close idea (any state -> closed) |
 | `chorus_admin_delete_idea` | Delete an idea permanently |
@@ -313,6 +314,16 @@ chorus_admin_close_task({ taskUuid: "<task-uuid>" })
 chorus_admin_delete_task({ taskUuid: "<task-uuid>" })
 ```
 
+#### B6: Release an In-Progress Task
+
+When the agent working on a task cannot continue and no other agent should take it yet, release it:
+
+```
+chorus_admin_release_task({ taskUuid: "<task-uuid>", reason: "<why the task is released>" })
+```
+
+The task goes back to `open` with no owner and keeps its comments, acceptance criteria, references and dependencies. The reason is required and is posted as a comment that wakes nobody. The previous owner is checked out and notified, and its open question rounds and approval requests on the task are withdrawn. Only an `in_progress` task can be released this way (`TASK_NOT_IN_PROGRESS` otherwise). To give the task to another agent in one step, use `chorus_pm_handoff_task` (see the orchestrate skill).
+
 ### Workflow C: Project & Idea Management
 
 #### Recurring task schedules
@@ -415,6 +426,24 @@ chorus_pm_update_document({ documentUuid: "<doc-uuid>", content: "Updated..." })
 ```
 
 ---
+
+## Asking a Person for a Decision
+
+When a review needs a person's decision that is not the proposal approval or the task verification
+itself (a ruling on a disputed finding, for example), ask for it in Chorus.
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+Only an item's owner can open a question round. A reviewer who is not the owner puts several
+questions, or one that needs free text, in one comment that @mentions the person.
+
+Tools, limits and refusals: see Approval requests in the Chorus overview.
 
 ## Daily Admin Routine
 

@@ -29,7 +29,7 @@ The system SHALL publish exactly two new company-wide session-activity event kin
 
 ### Requirement: Event-stream bootstrap SHALL reconstruct currently running activities
 
-The company-wide dashboard event stream SHALL forward live `session_started` and `session_ended` events for every session in the caller's company. On initial connection and reconnect it SHALL also query company-visible currently running turns and replay each through the same `session_started` payload shape. The stream SHALL attach its live listener before reading the bootstrap snapshot, and the client SHALL treat repeated starts idempotently by activity token. For a user subscriber, each activity SHALL include subscriber-relative `canOpen` authorization derived from existing agent ownership; for an agent-key subscriber, visibility SHALL remain self-only. Cross-company activity SHALL remain fenced. No periodic activity poll or new REST endpoint SHALL be added.
+The company-wide dashboard event stream SHALL forward live `session_started` and `session_ended` events for every session in the caller's company. On initial connection and reconnect it SHALL also query company-visible currently running turns and replay each through the same `session_started` payload shape. The stream SHALL attach its live listener before reading the bootstrap snapshot, and the client SHALL treat repeated starts idempotently by activity token. For a user subscriber, each activity SHALL include subscriber-relative `canOpen` authorization derived from existing agent ownership, and SHALL carry `originConnectionUuid` only when `canOpen` is true (null otherwise); for an agent-key subscriber, visibility SHALL remain self-only. Cross-company activity SHALL remain fenced. No periodic activity poll or new REST endpoint SHALL be added.
 
 #### Scenario: Already-running session appears on first connection
 
@@ -49,7 +49,7 @@ The company-wide dashboard event stream SHALL forward live `session_started` and
 #### Scenario: User observes another user's activity without chat authorization
 
 - **WHEN** another user in the same company has a running session
-- **THEN** its start, end, and bootstrap activity are forwarded with `canOpen: false`
+- **THEN** its start, end, and bootstrap activity are forwarded with `canOpen: false` and `originConnectionUuid: null`
 
 #### Scenario: Owned activity carries chat authorization
 

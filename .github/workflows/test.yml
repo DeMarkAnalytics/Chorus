@@ -45,6 +45,11 @@ jobs:
       - name: Install the design scripts' own dependencies
         run: npm ci --prefix scripts/design --ignore-scripts
 
+      - name: Test the OpenPencil renderer
+        run: |
+          npm ci --prefix packages/openpencil-render --ignore-scripts
+          node --test packages/openpencil-render/render.test.mjs
+
       - name: Dependency audit (root, high/critical)
         run: |
           node --test scripts/__tests__/audit-root.test.mjs
@@ -92,6 +97,13 @@ jobs:
           # Sub-agent session naming: name comes from the SubagentStart event's
           # agent_type (never the pre-fix `unknown-<digits>` pending filename).
           bash public/chorus-plugin/bin/tests/test-subagent-session-name.sh
+          # Post-submit and post-verify reminders of the Claude, Codex / TRAE and Kiro hooks.
+          bash public/chorus-plugin/bin/tests/test-on-post-submit-for-verify.sh
+          bash public/chorus-plugin/bin/tests/test-on-post-verify-task.sh
+          # The five Bash MCP wrappers: CLI delegation, the curl path and default arguments.
+          bash public/chorus-plugin/bin/tests/test-mcp-cli-delegation.sh
+          # The Claude, Kiro and Antigravity submit and verify hooks when Chorus never answers.
+          bash public/chorus-plugin/bin/tests/test-hook-read-limit.sh
           # Antigravity CLI (agy) plugin hooks: real agy payload fixtures + fake-CLI behaviour.
           bash public/agy-plugin/scripts/test-syntax.sh
 

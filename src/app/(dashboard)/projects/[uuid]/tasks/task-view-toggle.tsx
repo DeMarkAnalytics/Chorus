@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { LayoutGrid, GitBranch, Plus, List, Lightbulb, X } from "lucide-react";
@@ -10,7 +10,8 @@ import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePanelUrl } from "@/hooks/use-panel-url";
 import { ProposalFilter } from "@/components/proposal-filter";
-import type { BoardTasks } from "@/services/task.service";
+import type { BoardTasks, TaskLink, TaskResponse } from "@/services/task.service";
+import { clientLogger } from "@/lib/logger-client";
 import { KanbanBoard } from "./kanban-board";
 import { DagView } from "./dag-view";
 import { TaskDetailPanel } from "./task-detail-panel";
@@ -20,6 +21,7 @@ import { isAgentAssignee } from "@/lib/assignee-identity";
 import { motion } from "framer-motion";
 import { buildTaskScopeQuery, parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
+import { readProjectTask } from "./read-project-task";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 
@@ -40,7 +42,7 @@ interface Task {
     assignedAt: string | null;
     assignedBy: { type: string; uuid: string; name: string } | null;
   } | null;
-  dependsOn?: { uuid: string; title: string; status: string }[];
+  dependsOn?: TaskLink[];
   acceptanceStatus?: string;
   acceptanceSummary?: { total: number; required: number; passed: number; failed: number; pending: number; requiredPassed: number; requiredFailed: number; requiredPending: number };
 }
@@ -51,7 +53,6 @@ interface TaskViewToggleProps {
   initialBoard: BoardTasks;
   initialScopeKey?: string;
   currentUserUuid: string;
-  initialSelectedTaskUuid?: string | null;
 }
 
 // Status color configuration (same as kanban-board)
@@ -90,7 +91,40 @@ const priorityColors: Record<string, string> = {
   low: "bg-blue-100 text-blue-700",
 };
 
-export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
+/**
+ * The list holds at most 1,000 tasks. Reads a selected task it does not hold,
+ * and again after each server render, as listed tasks are refreshed.
+ * `listedTasks` must be the server's own array: a new one means a new render.
+ */
+function useUnlistedTask(
+  projectUuid: string, taskUuid: string | null, listedTasks: Task[], onTaskUnavailable: (taskUuid: string) => void,
+) {
+  const [found, setFound] = useState<TaskResponse | null>(null);
+  useEffect(() => {
+    if (!taskUuid) {
+      // A later selection of the same task must not start from this copy.
+      setFound(null);
+      return;
+    }
+    const controller = new AbortController();
+    readProjectTask(taskUuid, projectUuid, controller.signal).then((task) => {
+      // A read that failed for another reason keeps the task already shown.
+      if (controller.signal.aborted || task === "unknown") return;
+      if (task === "refused") {
+        setFound(null);
+        onTaskUnavailable(taskUuid);
+      } else {
+        setFound(task);
+      }
+    }).catch((error) => {
+      if (!controller.signal.aborted) clientLogger.error("Failed to load selected task:", error);
+    });
+    return () => { controller.abort(); };
+  }, [projectUuid, taskUuid, listedTasks, onTaskUnavailable]);
+  return found?.uuid === taskUuid && found.project?.uuid === projectUuid ? found : null;
+}
+
+export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid }: TaskViewToggleProps) {
   const t = useTranslations();
   const canEdit = useCanEditProject();
   const isMobile = useIsMobile();
@@ -104,8 +138,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
 
   const basePath = `/projects/${projectUuid}/tasks`;
-  const { selectedId: selectedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath, initialSelectedTaskUuid);
-
+  const { selectedId: linkedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -118,6 +151,24 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   }), [proposalParam, ideaParam]);
   const boardScope = useMemo(() => toBoardScope(scopeFilter), [scopeFilter]);
   const scopeKey = buildTaskScopeQuery(boardScope?.proposalUuids ?? [], boardScope?.ideaUuid);
+
+  const [unavailableTask, setUnavailableTask] = useState<{ projectUuid: string; taskUuid: string; scopeKey?: string } | null>(null);
+  const linkIsDismissed = unavailableTask?.projectUuid === projectUuid
+    && unavailableTask.taskUuid === linkedTaskUuid
+    && (unavailableTask.scopeKey === undefined || unavailableTask.scopeKey === scopeKey);
+  if (unavailableTask && !linkIsDismissed) setUnavailableTask(null);
+  const selectedTaskUuid = linkIsDismissed ? null : linkedTaskUuid;
+
+  // Share the dismissal across views. Writing history here could cancel a pending navigation.
+  const dismissUnavailableTask = useCallback((taskUuid: string, scopeKey?: string) => {
+    setUnavailableTask({ projectUuid, taskUuid, scopeKey });
+  }, [projectUuid]);
+
+  const openTaskPanel = useCallback((taskUuid: string) => {
+    setUnavailableTask(null);
+    openPanel(taskUuid);
+  }, [openPanel]);
+
   const currentBoard = lastBoard?.projectUuid === projectUuid && lastBoard.scopeKey === scopeKey
     ? lastBoard : null;
   const scopeIdeaUuid = scopeFilter?.ideaUuid ?? null;
@@ -148,6 +199,24 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
     }
   }, [router, pathname, searchParams, view]);
 
+  // Board filters skip the server render behind the other views. Next drops a pending
+  // refresh on history.replaceState, so ask again on URL changes until tasks arrive.
+  const lastScopeKey = useRef(scopeKey);
+  const boardFiltered = useRef(false);
+  const staleTasks = useRef<Task[] | null>(null);
+  useEffect(() => {
+    if (view === "kanban") {
+      if (lastScopeKey.current !== scopeKey) boardFiltered.current = true;
+    } else {
+      if (boardFiltered.current) {
+        boardFiltered.current = false;
+        staleTasks.current = initialTasks;
+      }
+      if (staleTasks.current === initialTasks) router.refresh();
+    }
+    lastScopeKey.current = scopeKey;
+  }, [view, scopeKey, initialTasks, pathname, searchParams, router]);
+
   // Switch to list view on mobile after hydration
   useEffect(() => {
     if (isMobile && view === "kanban") {
@@ -158,10 +227,13 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const [dagRefreshKey, setDagRefreshKey] = useState(0);
   const [activeFilter, setActiveFilter] = useState("all");
 
-  const selectedTask = useMemo(
+  const listedTask = useMemo(
     () => (selectedTaskUuid ? initialTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
     [selectedTaskUuid, initialTasks]
   );
+  // The board reads a selected task it does not hold itself, so only the other views read here.
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks, dismissUnavailableTask);
+  const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {
     setDagRefreshKey(prev => prev + 1);
@@ -263,7 +335,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
           <Button
             className="bg-primary hover:bg-[#B56A42] text-white"
             onClick={() => {
-              closePanel();
+              if (selectedTaskUuid) closePanel();
               setShowCreatePanel(true);
             }}
           >
@@ -319,7 +391,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
                 <Card
                   key={task.uuid}
                   className="cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm"
-                  onClick={() => openPanel(task.uuid)}
+                  onClick={() => openTaskPanel(task.uuid)}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -386,8 +458,9 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
           currentUserUuid={currentUserUuid}
           selectedTaskUuid={selectedTaskUuid}
           openQuestionTasks={openQuestionTasks}
-          onTaskSelect={openPanel}
+          onTaskSelect={openTaskPanel}
           onPanelClose={closePanel}
+          onTaskUnavailable={dismissUnavailableTask}
           selectedTab={selectedTab}
           onTabChange={switchTab}
           scope={boardScope}
@@ -396,7 +469,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
         <div className="flex flex-1 flex-col">
           <DagView
             projectUuid={projectUuid}
-            onTaskSelect={(taskUuid) => openPanel(taskUuid)}
+            onTaskSelect={openTaskPanel}
             refreshKey={dagRefreshKey}
           />
           {selectedTask && (
@@ -414,7 +487,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
       )}
 
       {/* Create Task Panel */}
-      {showCreatePanel && !selectedTask && (
+      {showCreatePanel && !selectedTaskUuid && (
         <TaskDetailPanel
           task={null}
           projectUuid={projectUuid}

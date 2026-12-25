@@ -6,6 +6,7 @@ import { CheckCircle2, XCircle, AlertTriangle, Info, ChevronDown, ChevronUp, Cli
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PROPOSAL_DESIGN_CHANGED } from "@/components/design-links/api";
 import type { ValidationIssue, ValidationResult } from "@/services/proposal.service";
 
 interface ProposalValidationChecklistProps {
@@ -21,10 +22,11 @@ const levelIcons = {
 } as const;
 
 const levelColors = {
-  error: { icon: "text-red-500", bg: "bg-red-50", badge: "bg-red-100 text-red-700" },
-  warning: { icon: "text-amber-500", bg: "bg-amber-50", badge: "bg-amber-100 text-amber-700" },
-  info: { icon: "text-blue-500", bg: "bg-blue-50", badge: "bg-blue-100 text-blue-700" },
+  error: { icon: "text-red-500 dark:text-[#F08078]", bg: "bg-red-50 dark:bg-[#331619]", badge: "bg-red-100 text-red-700 dark:bg-[#4A2024] dark:text-[#F08078]" },
+  warning: { icon: "text-amber-500 dark:text-[#F2C26B]", bg: "bg-amber-50 dark:bg-[#2E2310]", badge: "bg-amber-100 text-amber-700 dark:bg-[#4A3A14] dark:text-[#F2C26B]" },
+  info: { icon: "text-blue-500 dark:text-[#5AA9F0]", bg: "bg-blue-50 dark:bg-[#13253A]", badge: "bg-blue-100 text-blue-700 dark:bg-[#1B3552] dark:text-[#5AA9F0]" },
 } as const;
+const passedBadge = "bg-green-100 text-green-700 dark:bg-[#14281A] dark:text-[#6FD19A]";
 
 export function ProposalValidationChecklist({ projectUuid, proposalUuid, status }: ProposalValidationChecklistProps) {
   const t = useTranslations("proposalValidation");
@@ -32,6 +34,14 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  // Bumped when a design link, snapshot, waiver or an input idea's "Includes UI" mark changes; the rows stay on screen while they are checked again.
+  const [designVersion, setDesignVersion] = useState(0);
+
+  useEffect(() => {
+    const recheck = () => setDesignVersion((version) => version + 1);
+    window.addEventListener(PROPOSAL_DESIGN_CHANGED, recheck);
+    return () => window.removeEventListener(PROPOSAL_DESIGN_CHANGED, recheck);
+  }, []);
 
   useEffect(() => {
     if (status !== "draft") return;
@@ -40,7 +50,7 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
 
     async function fetchValidation() {
       try {
-        setLoading(true);
+        if (designVersion === 0) setLoading(true);
         setError(null);
         const res = await fetch(`/api/projects/${projectUuid}/proposals/${proposalUuid}/validate`);
         if (!res.ok) {
@@ -63,7 +73,7 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
 
     fetchValidation();
     return () => { cancelled = true; };
-  }, [projectUuid, proposalUuid, status]);
+  }, [projectUuid, proposalUuid, status, designVersion]);
 
   if (status !== "draft") return null;
 
@@ -83,13 +93,13 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
 
   if (error) {
     return (
-      <Card className="border-red-200 shadow-none rounded-2xl gap-0 py-0">
+      <Card className="border-red-200 dark:border-[#4A2024] shadow-none rounded-2xl gap-0 py-0">
         <div className="flex items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <ClipboardCheck className="h-4 w-4 text-primary" />
             <span className="text-[13px] font-semibold text-foreground">{t("title")}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-red-600">
+          <div className="flex items-center gap-1.5 text-xs text-red-600 dark:text-[#F08078]">
             <XCircle className="h-3.5 w-3.5" />
             <span>{error}</span>
           </div>
@@ -126,20 +136,20 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
       </div>
       <div className="flex items-center gap-2.5">
         {result.valid ? (
-          <Badge className="border-0 bg-green-100 text-green-700 text-[11px] font-medium">
+          <Badge className={`border-0 text-[11px] font-medium ${passedBadge}`}>
             <CheckCircle2 className="mr-1 h-3 w-3" />
             {t("passed")}
           </Badge>
         ) : (
           <>
             {errorCount > 0 && (
-              <Badge className="border-0 bg-red-100 text-red-700 text-[11px] font-medium">
+              <Badge className={`border-0 text-[11px] font-medium ${levelColors.error.badge}`}>
                 <XCircle className="mr-1 h-3 w-3" />
                 {t("errorCount", { count: errorCount })}
               </Badge>
             )}
             {warningCount > 0 && (
-              <Badge className="border-0 bg-amber-100 text-amber-700 text-[11px] font-medium">
+              <Badge className={`border-0 text-[11px] font-medium ${levelColors.warning.badge}`}>
                 <AlertTriangle className="mr-1 h-3 w-3" />
                 {t("warningCount", { count: warningCount })}
               </Badge>
@@ -161,7 +171,7 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
       {expanded && (
         <CardContent className="px-4 pb-4 pt-0">
           {orderedIssues.length === 0 ? (
-            <div className="flex items-center gap-2 text-xs text-green-600 px-1 py-2">
+            <div className="flex items-center gap-2 text-xs text-green-600 dark:text-[#6FD19A] px-1 py-2">
               <CheckCircle2 className="h-4 w-4" />
               <span>{t("passed")}</span>
             </div>

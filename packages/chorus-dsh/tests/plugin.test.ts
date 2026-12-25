@@ -367,6 +367,24 @@ describe("workflow handler-to-reminder delivery (offline)", () => {
     },
   );
 
+  // The text is fixed, so it states the design-task exception in words.
+  it("tells the agent not to verify a design task before its proposal is approved", async () => {
+    const ctx = new FakeContext();
+    const agent = fakeAgent();
+    apply(asContext(ctx), config());
+    ctx.emit("agent/session-start", { agent, source: "startup" });
+    try {
+      const exec = execution(agent, "mcp__chorus__chorus_submit_for_verify", { taskUuid: "5da668db-0b3f-4486-a58b-baa9b269d19b" });
+      await ctx.waterfall("tools/post-execute", [exec, success], async () => ({ kind: "accept" }));
+      await ctx.serial("agent/turn-stopping", { agent, turn: 1 });
+      expect(agent.steered[0].content[0].text).toContain(
+        "If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS",
+      );
+    } finally {
+      await ctx.dispose();
+    }
+  });
+
   it.each(negativeWorkflowNames)("does not queue or crash for $label", async ({ name }) => {
     const ctx = new FakeContext();
     const agent = fakeAgent();

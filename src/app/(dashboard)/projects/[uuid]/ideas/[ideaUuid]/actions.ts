@@ -4,15 +4,13 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { assignIdea, releaseIdea, getIdeaByUuid } from "@/services/idea.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
-import { listConnectionsForAgent } from "@/services/daemon-connection.service";
-import {
-  resolveProjectAgentCwdTarget,
-  type ResolvedProjectAgentCwdTarget,
-} from "@/services/project-agent-cwd.service";
+import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
-import type { InstanceCandidate } from "@/components/agent-presence/instance-picker";
+import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
+import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import type { UserAuthContext } from "@/types/auth";
 
 export async function claimIdeaAction(ideaUuid: string) {
   const auth = await getServerAuthContext();
@@ -59,14 +57,7 @@ export async function claimIdeaAction(ideaUuid: string) {
   }
 }
 
-// Claim idea to a specific agent, optionally pinning a DURABLE AgentInstance (the
-// (agent, host, cwd) place). The idea is the authoritative pin ROOT: when
-// `instanceUuid` is given the row is persisted as
-// assigneeType="agent_instance"/assigneeUuid=<that uuid> (validated company-scoped
-// in assignIdea), and proposals/tasks/wakes for the same agent inherit it.
-// Omitting it assigns the plain agent — which is also the path that REVERTS a
-// prior instance pin back to the plain agent on re-assignment. The InstancePicker
-// only offers ONLINE instances, so a pin is always to a reachable place.
+// Assigns the idea to an agent and wakes it. `resolveAssignmentTarget` decides which folder it is pinned to.
 export async function claimIdeaToAgentAction(
   ideaUuid: string,
   agentUuid: string,
@@ -76,6 +67,7 @@ export async function claimIdeaToAgentAction(
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(agentUuid) || !areOptionalIds(instanceUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
@@ -85,17 +77,7 @@ export async function claimIdeaToAgentAction(
       return { success: false, error: "Idea not found" };
     }
 
-    const target = await resolveProjectAgentCwdTarget({
-      companyUuid: auth.companyUuid,
-      actorUserUuid: auth.actorUuid,
-      projectUuid: idea.projectUuid,
-      agentUuid,
-    });
-    const resolvedInstanceUuid =
-      target.source === "project_fixed"
-        ? target.agentInstanceUuid
-        : instanceUuid;
-
+    const pin = await resolveAssignmentTarget(auth, idea, agentUuid, instanceUuid);
     await assignIdea({
       ideaUuid,
       companyUuid: auth.companyUuid,
@@ -103,10 +85,7 @@ export async function claimIdeaToAgentAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      instanceUuid: resolvedInstanceUuid ?? undefined,
-      cwdSource: target.source === "project_fixed" ? target.source : null,
-      cwdHost: target.source === "project_fixed" ? target.host : null,
-      runtimeCwd: target.source === "project_fixed" ? target.cwd : null,
+      ...pin,
     });
 
     await createActivity({
@@ -120,14 +99,7 @@ export async function claimIdeaToAgentAction(
       value: {
         assigneeType: "agent",
         assigneeUuid: agentUuid,
-        ...(resolvedInstanceUuid ? { instanceUuid: resolvedInstanceUuid } : {}),
-        ...(target.source === "project_fixed"
-          ? {
-              resolvedCwdSource: target.source,
-              resolvedCwdHost: target.host,
-              resolvedRuntimeCwd: target.cwd,
-            }
-          : {}),
+        ...pinActivityValue(agentUuid, pin),
       },
     });
 
@@ -141,17 +113,7 @@ export async function claimIdeaToAgentAction(
   }
 }
 
-// Pin an idea's assignee to a specific DURABLE AgentInstance WITHOUT waking the
-// agent (pin-cwd-before-wake, D2). This is the non-waking sibling of
-// `claimIdeaToAgentAction`: it calls the same non-waking `assignIdea` service
-// (which promotes the row to assigneeType="agent_instance" via
-// resolveAssigneeFields and emits only emitChange('updated')) but DELIBERATELY
-// omits the `createActivity({action:"assigned"})` call — that activity is what
-// triggers the wake today. The result is a durably-pinned idea that has NOT been
-// woken; the caller (the pin-then-wake button flow) fires the wake as a separate
-// step. `instanceUuid` MUST be one of the agent's own AgentInstance uuids;
-// assignIdea validates it belongs to the company and throws otherwise, which we
-// surface as a clean error result without mutating the assignee.
+// Pins the idea to a folder before a wake.
 export async function reassignIdeaInstanceNoWakeAction(
   ideaUuid: string,
   agentUuid: string,
@@ -161,6 +123,7 @@ export async function reassignIdeaInstanceNoWakeAction(
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(agentUuid, instanceUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
@@ -170,9 +133,8 @@ export async function reassignIdeaInstanceNoWakeAction(
       return { success: false, error: "Idea not found" };
     }
 
-    // Promote to agent_instance via the non-waking service primitive. A foreign
-    // or missing instance is rejected inside assignIdea (resolveAssigneeFields
-    // throws) BEFORE any assignee write, so the assignee is left unchanged.
+    const pin = await resolveRepin(auth, idea, agentUuid, instanceUuid);
+    if (!pin) return { success: true };
     await assignIdea({
       ideaUuid,
       companyUuid: auth.companyUuid,
@@ -180,7 +142,7 @@ export async function reassignIdeaInstanceNoWakeAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      instanceUuid,
+      ...pin,
       allowElaboratedInstanceRepin: true,
     });
 
@@ -203,6 +165,7 @@ export async function claimIdeaToUserAction(ideaUuid: string, userUuid: string) 
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(userUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
@@ -279,51 +242,10 @@ export async function getPmAgentsAction() {
   }
 }
 
-// Get one agent's daemon instances so the assign-IDEA modal can pin which ONLINE
-// (host, cwd) place roots the conversation. Mirrors the task-side action: returns
-// online + offline candidates (each with effectiveStatus + the durable
-// agentInstanceUuid); the modal filters to ONLINE before rendering the picker.
-// Company-scoped; returns [] for any non-user caller or on error (the picker then
-// shows its own "no instances" empty state — never a silent throw).
-export async function getAgentInstancesAction(
-  agentUuid: string,
-  projectUuid?: string,
-): Promise<{
-  instances: InstanceCandidate[];
-  resolvedTarget: ResolvedProjectAgentCwdTarget | null;
-}> {
+// The agent's instances for the assign dialog's folder picker.
+export async function getAgentInstancesAction(agentUuid: string, projectUuid?: string): Promise<AgentInstances> {
   const auth = await getServerAuthContext();
-  if (!auth || auth.type !== "user") {
-    return { instances: [], resolvedTarget: null };
-  }
-  if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) {
-    return { instances: [], resolvedTarget: null };
-  }
-
-  try {
-    const [connections, resolvedTarget] = await Promise.all([
-      listConnectionsForAgent(auth.companyUuid, agentUuid),
-      projectUuid
-        ? resolveProjectAgentCwdTarget({
-            companyUuid: auth.companyUuid,
-            actorUserUuid: auth.actorUuid,
-            projectUuid,
-            agentUuid,
-          })
-        : null,
-    ]);
-    return {
-      instances: connections.map((c) => ({
-        connectionUuid: c.uuid,
-        agentInstanceUuid: c.agentInstanceUuid,
-        host: c.host,
-        cwd: c.cwd,
-        effectiveStatus: c.effectiveStatus,
-      })),
-      resolvedTarget,
-    };
-  } catch (error) {
-    logger.error({ err: error }, "Failed to get agent instances");
-    return { instances: [], resolvedTarget: null };
-  }
+  if (!auth || auth.type !== "user" || !areIds(agentUuid)) return NO_AGENT_INSTANCES;
+  if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) return NO_AGENT_INSTANCES;
+  return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid);
 }

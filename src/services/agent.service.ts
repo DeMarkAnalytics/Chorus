@@ -6,6 +6,9 @@ import { prisma } from "@/lib/prisma";
 import { generateApiKey } from "@/lib/api-key";
 import { assignedPermissions, reassignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
+import type { Prisma } from "@/generated/prisma/client";
+import type { UserAuthContext } from "@/types/auth";
+import { keyIssuableAgents, manageableAgents } from "@/lib/agent-management";
 import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
 import { deleteActorCredentials } from "@/services/design-plugins/credential-cleanup";
@@ -35,7 +38,6 @@ export interface AgentUpdateParams {
 }
 
 export interface ApiKeyCreateParams {
-  companyUuid: string;
   agentUuid: string;
   name?: string | null;
   expiresAt?: Date | null;
@@ -67,10 +69,10 @@ export async function listAgents({ companyUuid, skip, take }: AgentListParams) {
   return { agents, total };
 }
 
-// Get Agent details
-export async function getAgent(companyUuid: string, uuid: string) {
+// Get full details of an agent the user may manage
+export async function getAgent(auth: UserAuthContext, uuid: string) {
   return prisma.agent.findFirst({
-    where: { uuid, companyUuid, builtInKind: null },
+    where: { uuid, ...manageableAgents(auth) },
     include: {
       apiKeys: {
         where: { revokedAt: null },
@@ -92,6 +94,14 @@ export async function getAgentByUuid(companyUuid: string, uuid: string) {
   return prisma.agent.findFirst({
     where: { uuid, companyUuid, builtInKind: null },
     select: { uuid: true, name: true, roles: true, permissions: true },
+  });
+}
+
+// Whether the user may manage this agent, its keys and its sessions
+export async function canManageAgent(auth: UserAuthContext, uuid: string) {
+  return !!await prisma.agent.findFirst({
+    where: { uuid, ...manageableAgents(auth) },
+    select: { uuid: true },
   });
 }
 
@@ -129,24 +139,19 @@ export async function createAgent({
   });
 }
 
-// Update Agent (by UUID, optionally scoped by company)
-export async function updateAgent(uuid: string, data: AgentUpdateParams, companyUuid?: string) {
+// Update Agent. Returns null when the user may not manage it.
+export async function updateAgent(auth: UserAuthContext, uuid: string, data: AgentUpdateParams) {
   const preserveCustom = data.roles !== undefined && data.permissions === undefined;
-  let previous: string[] = [];
-  if (companyUuid || preserveCustom) {
-    const agent = await prisma.agent.findFirst({
-      where: { uuid, companyUuid, builtInKind: null },
-      select: { uuid: true, ...(preserveCustom && { permissions: true }) },
-    });
-    if (!agent) {
-      throw new Error("Agent not found");
-    }
-    previous = agent.permissions ?? [];
-  }
+  const current = await prisma.agent.findFirst({
+    where: { uuid, ...manageableAgents(auth) },
+    select: { permissions: true },
+  });
+  if (!current) return null;
+  const previous = current.permissions;
 
   const { companyUuid: tenant, ...agent } = await prisma.agent.update({
     // A concurrent permission edit must not be overwritten by the earlier read.
-    where: { uuid, ...(preserveCustom && { permissions: { equals: previous } }) },
+    where: { uuid, ...manageableAgents(auth), ...(preserveCustom && { permissions: { equals: previous } }) },
     data: data.roles === undefined ? data : {
       ...data,
       permissions: reassignedPermissions(data.roles, data.permissions, previous),
@@ -171,26 +176,29 @@ export async function updateAgent(uuid: string, data: AgentUpdateParams, company
 }
 
 // Sync API key names when agent name changes
-export async function syncApiKeyNames(agentUuid: string, name: string) {
+export async function syncApiKeyNames(auth: UserAuthContext, agentUuid: string, name: string) {
   return prisma.apiKey.updateMany({
-    where: { agentUuid, revokedAt: null },
+    where: { agentUuid, revokedAt: null, agent: manageableAgents(auth) },
     data: { name },
   });
 }
 
-// Delete Agent (company-scoped). In one transaction, releases the agent's
-// unfinished assignments (tasks/ideas assigned to the agent or any of its
-// AgentInstances) and then deletes the agent, cascading its API keys and
-// instances. Returns null when the agent is not in this company.
-export async function deleteAgent(companyUuid: string, agentUuid: string, actorUuid: string) {
+// Releases the agent's unfinished assignments, then deletes it with its keys and instances, in one
+// transaction. Returns null when the user may not manage the agent.
+export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
+  const { companyUuid, actorUuid } = auth;
   const result = await prisma.$transaction(async (tx) => {
     // Take the agent lock before reading assignments. Schedule runs hold a
     // shared lock until their new assignment commits.
-    const [agent] = await tx.$queryRaw<{ uuid: string }[]>`
+    await tx.$queryRaw`
       SELECT uuid FROM "Agent"
       WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} AND "builtInKind" IS NULL
       FOR UPDATE
     `;
+    const agent = await tx.agent.findFirst({
+      where: { uuid: agentUuid, ...manageableAgents(auth) },
+      select: { uuid: true },
+    });
     if (!agent) return null;
 
     const release = await releaseAgentAssignments(companyUuid, agent.uuid, actorUuid, tx);
@@ -206,13 +214,9 @@ export async function deleteAgent(companyUuid: string, agentUuid: string, actorU
   return result.deleted;
 }
 
-// List API Keys
-export async function listApiKeys(companyUuid: string, skip: number, take: number, ownerUuid?: string) {
-  const where = {
-    companyUuid,
-    revokedAt: null,
-    ...(ownerUuid && { agent: { ownerUuid } }),
-  };
+// List API keys of the matching agents
+export async function listApiKeys(companyUuid: string, skip: number, take: number, agent: Prisma.AgentWhereInput) {
+  const where = { companyUuid, revokedAt: null, agent };
 
   const [apiKeys, total] = await Promise.all([
     prisma.apiKey.findMany({
@@ -230,20 +234,19 @@ export async function listApiKeys(companyUuid: string, skip: number, take: numbe
   return { apiKeys, total };
 }
 
-// Create API Key (UUID-based)
-export async function createApiKey({
-  companyUuid,
-  agentUuid,
-  name,
-  expiresAt,
-}: ApiKeyCreateParams) {
-  if (!await getAgentByUuid(companyUuid, agentUuid)) throw new Error("Agent not found");
+// Create API Key. Returns null when the user may not create one for this agent.
+export async function createApiKey(auth: UserAuthContext, { agentUuid, name, expiresAt }: ApiKeyCreateParams) {
+  const agent = await prisma.agent.findFirst({
+    where: { uuid: agentUuid, ...keyIssuableAgents(auth) },
+    select: { uuid: true, name: true, roles: true },
+  });
+  if (!agent) return null;
   const { key, hash, prefix } = generateApiKey();
 
   const apiKey = await prisma.apiKey.create({
     data: {
-      companyUuid,
-      agentUuid,
+      company: { connect: { uuid: auth.companyUuid } },
+      agent: { connect: { uuid: agent.uuid, ...keyIssuableAgents(auth) } },
       keyHash: hash,
       keyPrefix: prefix,
       name,
@@ -259,25 +262,21 @@ export async function createApiKey({
   });
 
   // Return plaintext key (only visible at creation time)
-  return { ...apiKey, key };
+  return { ...apiKey, key, agent };
 }
 
-// Get API Key details
-export async function getApiKey(companyUuid: string, uuid: string, ownerUuid?: string) {
+// Get a key the user may manage
+export async function getApiKey(auth: UserAuthContext, uuid: string) {
   return prisma.apiKey.findFirst({
-    where: {
-      uuid,
-      companyUuid,
-      ...(ownerUuid && { agent: { ownerUuid } }),
-    },
+    where: { uuid, companyUuid: auth.companyUuid, agent: manageableAgents(auth) },
     select: { uuid: true, agentUuid: true, revokedAt: true },
   });
 }
 
 // Revoke API Key (by UUID)
-export async function revokeApiKey(uuid: string) {
+export async function revokeApiKey(auth: UserAuthContext, uuid: string) {
   const key = await prisma.apiKey.update({
-    where: { uuid },
+    where: { uuid, agent: manageableAgents(auth) },
     data: { revokedAt: new Date() },
   });
   publishAccountAccessChanged({ companyUuid: key.companyUuid, keyUuid: key.uuid });

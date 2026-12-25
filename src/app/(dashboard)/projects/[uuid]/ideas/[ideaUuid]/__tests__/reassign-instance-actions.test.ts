@@ -30,8 +30,10 @@ vi.mock("@/services/agent.service", () => ({
   getCompanyUsers: vi.fn(),
 }));
 
+const mockRequirePinnableInstance = vi.hoisted(() => vi.fn());
 vi.mock("@/services/daemon-connection.service", () => ({
   listConnectionsForAgent: vi.fn(),
+  requirePinnableInstance: mockRequirePinnableInstance,
 }));
 
 const mockResolveProjectAgentCwdTarget = vi.hoisted(() => vi.fn());
@@ -110,6 +112,7 @@ function makeIdeaRow(
 describe("reassignIdeaInstanceNoWakeAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockResolveProjectAgentCwdTarget.mockResolvedValue({ source: "unconfigured" });
   });
 
   it("returns Unauthorized when there is no auth context", async () => {
@@ -191,6 +194,19 @@ describe("reassignIdeaInstanceNoWakeAction", () => {
     expect(result).toEqual({ success: false, error: "Failed to reassign idea" });
     // assignIdea threw before writing → no wake activity, no path revalidation.
     expect(mockCreateActivity).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("checks the instance before any write", async () => {
+    mockGetServerAuthContext.mockResolvedValue(humanAuth());
+    mockGetIdeaByUuid.mockResolvedValue(makeIdeaRow());
+    mockRequirePinnableInstance.mockRejectedValueOnce(new Error("Agent instance not found"));
+
+    const result = await reassignIdeaInstanceNoWakeAction(IDEA_UUID, AGENT_UUID, INSTANCE_UUID);
+
+    expect(result).toEqual({ success: false, error: "Failed to reassign idea" });
+    expect(mockRequirePinnableInstance).toHaveBeenCalledWith(humanAuth(), AGENT_UUID, INSTANCE_UUID);
+    expect(mockAssignIdea).not.toHaveBeenCalled();
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 

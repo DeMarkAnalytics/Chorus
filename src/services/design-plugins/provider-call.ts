@@ -5,6 +5,8 @@ import { DesignProviderError, toDesignResult, type DesignProvider, type DesignRe
 import { getDesignProvider } from "./registry";
 
 export const DESIGN_PROVIDER_TIMEOUT_MS = 30_000;
+export const DESIGN_RENDER_INTERACTIVE_TIMEOUT_MS = 60_000;
+export const DESIGN_RENDER_PIN_TIMEOUT_MS = 120_000;
 
 export interface ProviderCallScope {
   companyUuid: string;
@@ -13,10 +15,10 @@ export interface ProviderCallScope {
   actors: CredentialActor[];
   // Fail with `auth`, before the provider runs, when no actor has a usable credential.
   requireCredential?: boolean;
+  timeoutMs?: number;
 }
 
-// One provider call with the company config and the actor's credential, bounded by DESIGN_PROVIDER_TIMEOUT_MS
-// even when the provider ignores ctx.signal. Provider failures come back as a DesignResult, never a throw.
+// The deadline still applies when a provider ignores ctx.signal.
 export async function callDesignProvider<T extends object>(
   scope: ProviderCallScope,
   run: (provider: DesignProvider, ctx: ProviderContext) => Promise<T>,
@@ -32,23 +34,22 @@ export async function callDesignProvider<T extends object>(
     if (credential) break;
   }
 
-  if (scope.requireCredential && !credential) {
-    return { ok: false, code: "auth", message: `No usable credential is stored for the ${scope.providerId} design provider` };
-  }
-
-  return toDesignResult(() => withProviderTimeout((signal) => run(provider, {
-    companyUuid: scope.companyUuid, config, credential: credential?.token, credentialScope: credential?.scope, signal,
-  })));
+  const result: DesignResult<T> = scope.requireCredential && !credential
+    ? { ok: false, code: "auth", message: `No usable credential is stored for the ${scope.providerId} design provider` }
+    : await toDesignResult(() => withProviderTimeout((signal) => run(provider, {
+      companyUuid: scope.companyUuid, config, credential: credential?.token, credentialScope: credential?.scope, signal,
+    }), scope.timeoutMs));
+  return !result.ok && result.code === "auth" ? { ...result, providerId: scope.providerId } : result;
 }
 
-export async function withProviderTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function withProviderTimeout<T>(run: (signal: AbortSignal) => Promise<T>, timeoutMs = DESIGN_PROVIDER_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
       reject(new DesignProviderError("timeout", "Design provider timed out"));
-    }, DESIGN_PROVIDER_TIMEOUT_MS);
+    }, timeoutMs);
   });
   try {
     return await Promise.race([run(controller.signal), timeout]);

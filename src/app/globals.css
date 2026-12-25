@@ -55,8 +55,8 @@
 }
 
 @custom-variant dark (&:is(.dark *));
-@source "../../../node_modules/streamdown/dist/*.js";
-@source "../../../node_modules/@streamdown/mermaid/dist/*.js";
+@source "../../node_modules/streamdown/dist/*.js";
+@source "../../node_modules/@streamdown/mermaid/dist/*.js";
 
 @layer base {
   :root {
@@ -185,7 +185,7 @@
   background-color: var(--swatch-dark);
 }
 
-/* Streamdown code block fixes - Tailwind @source can't extract all classes from streamdown chunks */
+/* Streamdown code block fixes. Some of its classes miss a bracket (`bg-[var(--sdm-bg,inherit]`), so Tailwind skips them. */
 /* Shiki syntax highlighting token colors */
 pre code span[style*="--sdm-c"] {
   color: var(--sdm-c);

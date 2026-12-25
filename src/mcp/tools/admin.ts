@@ -15,9 +15,14 @@ import * as activityService from "@/services/activity.service";
 import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { zArray } from "./schema-utils";
+import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
+import { MAX_HANDOFF_REASON_LENGTH, releaseInProgressTask } from "@/services/task-handoff.service";
+import { ApiError } from "@/lib/api-handler";
 
 export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
   server = enforceToolClassification(server);
@@ -158,7 +163,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "task:admin",
     "chorus_admin_verify_task",
     {
-      description: "Verify a Task (to_verify -> done, Admin exclusive, acts on behalf of humans)",
+      description: "Verify a Task (to_verify -> done, Admin exclusive, acts on behalf of humans). A design task (isDesign) is refused until its proposal is approved.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -173,18 +178,18 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only verify Tasks in to_verify status, current status: ${task.status}` }], isError: true };
       }
 
-      // Check acceptance criteria gate
-      const gate = await taskService.checkAcceptanceCriteriaGate(task.uuid);
-      if (!gate.allowed) {
-        return { content: [{ type: "text", text: `Cannot verify task: ${gate.reason}` }], isError: true };
+      let updated: taskService.TaskResponse;
+      try {
+        updated = await taskService.updateTask(
+          task.uuid,
+          { status: "done" },
+          { actorType: auth.type, actorUuid: auth.actorUuid },
+          task.status
+        );
+      } catch (error) {
+        if (!(error instanceof UnmetCriteriaError)) throw error;
+        return { content: [{ type: "text", text: `Cannot verify task: ${error.message}` }], isError: true };
       }
-
-      const updated = await taskService.updateTask(
-        task.uuid,
-        { status: "done" },
-        { actorType: auth.type, actorUuid: auth.actorUuid },
-        task.status
-      );
 
       await activityService.createActivity({
         companyUuid: auth.companyUuid,
@@ -225,43 +230,23 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only reopen Tasks in to_verify status, current status: ${task.status}` }], isError: true };
       }
 
-      // Check dependencies unless force is true
-      if (force !== true) {
-        const depCheck = await taskService.checkDependenciesResolved(task.uuid);
-        if (!depCheck.resolved) {
-          return {
-            content: [{
-              type: "text",
-              text: JSON.stringify({
-                error: "blocked_by_dependencies",
-                message: `Task is blocked by ${depCheck.blockers.length} unresolved dependency(ies). Use force=true to bypass.`,
-                blockers: depCheck.blockers,
-              }),
-            }],
-            isError: true,
-          };
-        }
-      }
-
-      const updated = await taskService.updateTask(
-        task.uuid,
-        { status: "in_progress" },
-        { actorType: auth.type, actorUuid: auth.actorUuid },
-        task.status
-      );
-
-      // Log force_status_change activity when force is used
-      if (force === true) {
-        await activityService.createActivity({
-          companyUuid: auth.companyUuid,
-          projectUuid: task.projectUuid,
-          targetType: "task",
-          targetUuid: task.uuid,
-          actorType: "agent",
-          actorUuid: auth.actorUuid,
-          action: "force_status_change",
-          value: { status: "in_progress", force: true },
-        });
+      let updated: taskService.TaskResponse;
+      try {
+        const start = force === true ? taskService.forceUpdateTask : taskService.updateTask;
+        updated = await start(task.uuid, { status: "in_progress" }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
+      } catch (error) {
+        if (!(error instanceof UnresolvedDependenciesError)) throw error;
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({
+              error: "blocked_by_dependencies",
+              message: `Task is blocked by ${error.blockers.length} unresolved dependency(ies). Use force=true to bypass.`,
+              blockers: error.blockers,
+            }),
+          }],
+          isError: true,
+        };
       }
 
       await activityService.createActivity({
@@ -280,6 +265,39 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     }
   );
 
+  // chorus_admin_release_task - Put an in-progress task back to open. chorus_release_task stays the
+  // assignee's own tool for an assigned task.
+  registerPermissionedTool(
+    server,
+    auth,
+    "task:admin",
+    "chorus_admin_release_task",
+    {
+      description: "Release an in-progress task: it goes back to open with no owner, and keeps its comments, acceptance criteria, references and dependencies. Your reason is posted as a comment that wakes nobody. The previous owner is checked out and notified, and its open question rounds and approval requests on the task are withdrawn. In-progress tasks only (else TASK_NOT_IN_PROGRESS); to give the task to another agent in one step, use chorus_pm_handoff_task.",
+      inputSchema: z.object({
+        taskUuid: z.string().describe("Task UUID (the task must be in_progress)"),
+        reason: z.string().describe(`Why the task is released (1 to ${MAX_HANDOFF_REASON_LENGTH} characters). It is shown on the task and in its activity.`),
+      }),
+    },
+    async ({ taskUuid, reason }) => {
+      try {
+        const updated = await releaseInProgressTask({
+          companyUuid: auth.companyUuid,
+          taskUuid,
+          reason,
+          actor: { type: "agent", uuid: auth.actorUuid },
+          auth,
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status }) }],
+        };
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        return { content: [{ type: "text", text: `${error.code}: ${error.message}` }], isError: true };
+      }
+    }
+  );
+
   // chorus_mark_acceptance_criteria - Mark acceptance criteria as passed or failed
   registerPermissionedTool(
     server,
@@ -293,8 +311,8 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         criteria: zArray(z.object({
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           status: z.enum(["passed", "failed"]).describe("Verification result"),
-          evidence: z.string().optional().describe("Optional evidence/notes"),
-        })).describe("Criteria verification results (batch)"),
+          evidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
+        }), MAX_CRITERIA_PER_WRITE).describe("Criteria verification results (batch)"),
       }),
     },
     async ({ taskUuid, criteria }) => {

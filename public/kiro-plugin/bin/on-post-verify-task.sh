@@ -26,7 +26,7 @@
 # Silent exit 0 (no nudge) when: no parseable taskUuid, the task has neither
 # a proposal nor a linked idea (unlinked Quick Task), the proposal is not
 # idea-rooted, the task is a design task (isDesign) whose proposal is not
-# approved yet (it can be verified early, on a draft or pending proposal),
+# approved yet (only an older server allows verifying it that early),
 # tasks remain non-terminal, or Chorus is unreachable.
 #
 # Bash 3.2 compatible (CLAUDE.md pitfall #10). All JSON is parsed with
@@ -62,6 +62,9 @@ TASK_UUID=$(printf '%s' "$EVENT" | jq -r '.tool_input.taskUuid // empty' 2>/dev/
 if [ -z "$TASK_UUID" ]; then
   exit 0
 fi
+
+# This hook only reads. A server that hangs may cost 6 s per read, not the hook.
+export CHORUS_MCP_TIME_LIMIT=6
 
 # Resolve the verified task -> proposalUuid / ideaUuid + project.uuid. If
 # the lookup fails or the task has neither a proposal nor a linked idea
@@ -130,7 +133,11 @@ fi
 
 # Server-side completion: the idea's derivedStatus is the single source of
 # truth (same computation as the tracker/dashboard). Fire only on "done".
-IDEA_JSON=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$IDEA_UUID")" 2>/dev/null) || IDEA_JSON=""
+IDEA_JSON=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$IDEA_UUID")" 2>/dev/null) || {
+  # A read stopped by the time limit (status 128 or more) says nothing about the idea: stay silent.
+  [ $? -lt 128 ] || exit 0
+  IDEA_JSON=""
+}
 DERIVED_STATUS=""
 if [ -n "$IDEA_JSON" ]; then
   DERIVED_STATUS=$(printf '%s' "$IDEA_JSON" | jq -r '.derivedStatus // empty' 2>/dev/null) || DERIVED_STATUS=""

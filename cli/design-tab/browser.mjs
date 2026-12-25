@@ -8,7 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 export class TabError extends Error {}
 
 export const toolsDir = join(homedir(), ".chorus", "design-tab");
-export const install = 'npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.18.0';
+export const install = 'npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.19.0';
 
 export function ownerUid() {
   if (typeof process.getuid !== "function") {

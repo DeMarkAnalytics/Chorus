@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 
 const mockGetAuthContext = vi.fn();
-const mockGetAgentDashboard = vi.fn();
+const mockGetAgentDashboardList = vi.fn();
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
   getAuthContext: (...args: unknown[]) => mockGetAuthContext(...args),
 }));
 vi.mock("@/services/agent-dashboard.service", () => ({
-  getAgentDashboard: (...args: unknown[]) => mockGetAgentDashboard(...args),
+  getAgentDashboardList: (...args: unknown[]) => mockGetAgentDashboardList(...args),
 }));
 
 import { GET } from "@/app/api/agents/dashboard/route";
@@ -25,57 +25,10 @@ const dashboard = {
       name: "Bob",
       owner: { uuid: "user-1", name: "admin" },
       online: true,
-      activeSessions: [
-        {
-          sessionUuid: "session-1",
-          instance: null,
-          lastActiveAt: "2026-12-03T11:55:00.000Z",
-          stale: false,
-          checkins: [
-            { taskUuid: "task-1", taskTitle: "T", ideaUuid: null, ideaTitle: null, projectUuid: "project-1" },
-          ],
-        },
-      ],
       lastHeartbeatAt: "2026-12-03T11:59:50.000Z",
       busyPct: { "24h": 12.5, "7d": 30.1 },
       historyComplete: { "24h": true, "7d": false },
-      tokens: {
-        h24: { in: 1000, out: 200, cacheRead: 5000, cacheWrite: 300, estUsd: 0.0105 },
-        d7: { in: 9000, out: 900, cacheRead: 40000, cacheWrite: 1200, estUsd: 0.068 },
-        byModel: [
-          {
-            model: "claude-opus-5-5",
-            h24: { in: 1000, out: 200, cacheRead: 5000, cacheWrite: 300, estUsd: 0.0105 },
-            d7: { in: 9000, out: 900, cacheRead: 40000, cacheWrite: 1200, estUsd: 0.068 },
-          },
-        ],
-        coverage: ["daemon"],
-      },
-      planLimits: [
-        {
-          credentialKey: "Bob:daemon", credentialKind: "daemon", source: "claude_code", window: "five_hour",
-          usedPercent: 18, resetsAt: "2026-12-03T15:00:00.000Z", status: "allowed", observedAt: "2026-12-03T11:50:00.000Z", stale: false,
-        },
-        {
-          credentialKey: "Bob:daemon", credentialKind: "daemon", source: "claude_code", window: "seven_day",
-          usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false,
-        },
-      ],
-    },
-  ],
-  accounts: [
-    {
-      account: "Bob:daemon",
-      aliased: false,
-      credentialKeys: ["Bob:daemon"],
-      agents: [{ uuid: "agent-1", name: "Bob" }],
-      windows: [
-        {
-          window: "five_hour", credentialKey: "Bob:daemon", usedPercent: 18, resetsAt: "2026-12-03T15:00:00.000Z",
-          status: "allowed", observedAt: "2026-12-03T11:50:00.000Z", stale: false,
-        },
-        { window: "seven_day", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
-      ],
+      limits: { effectiveState: "ok", windows: [] },
     },
   ],
 };
@@ -85,7 +38,7 @@ const get = () => GET(new NextRequest(new URL("/api/agents/dashboard", "http://l
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", ` ${ADMIN.toUpperCase()} , 6a1f0d3e-7b2c-4c55-9e10-3f4a5b6c7d8e`);
-  mockGetAgentDashboard.mockResolvedValue(dashboard);
+  mockGetAgentDashboardList.mockResolvedValue(dashboard);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -99,7 +52,7 @@ describe("GET /api/agents/dashboard", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: dashboard });
-    expect(mockGetAgentDashboard).toHaveBeenCalledWith(expect.objectContaining({ companyUuid, actorUuid: ADMIN }));
+    expect(mockGetAgentDashboardList).toHaveBeenCalledWith(expect.objectContaining({ companyUuid, actorUuid: ADMIN }));
   });
 
   it("returns 403 for a user who is not allow-listed", async () => {
@@ -109,7 +62,7 @@ describe("GET /api/agents/dashboard", () => {
 
     expect(res.status).toBe(403);
     expect((await res.json()).success).toBe(false);
-    expect(mockGetAgentDashboard).not.toHaveBeenCalled();
+    expect(mockGetAgentDashboardList).not.toHaveBeenCalled();
   });
 
   it("returns 403 for an OIDC user whose email was rewritten to an admin's via /api/auth/callback", async () => {
@@ -118,7 +71,7 @@ describe("GET /api/agents/dashboard", () => {
     mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid: OTHER, email: "admin@chorus.local" });
 
     expect((await get()).status).toBe(403);
-    expect(mockGetAgentDashboard).not.toHaveBeenCalled();
+    expect(mockGetAgentDashboardList).not.toHaveBeenCalled();
   });
 
   it("returns 403 for an API-key agent, even when its owner is allow-listed", async () => {
@@ -128,7 +81,7 @@ describe("GET /api/agents/dashboard", () => {
     });
 
     expect((await get()).status).toBe(403);
-    expect(mockGetAgentDashboard).not.toHaveBeenCalled();
+    expect(mockGetAgentDashboardList).not.toHaveBeenCalled();
   });
 
   it("returns 403 for everyone when the allow-list env is unset", async () => {
@@ -136,13 +89,13 @@ describe("GET /api/agents/dashboard", () => {
     mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid: ADMIN, email: "admin@chorus.local" });
 
     expect((await get()).status).toBe(403);
-    expect(mockGetAgentDashboard).not.toHaveBeenCalled();
+    expect(mockGetAgentDashboardList).not.toHaveBeenCalled();
   });
 
   it("returns 401 when unauthenticated", async () => {
     mockGetAuthContext.mockResolvedValue(null);
 
     expect((await get()).status).toBe(401);
-    expect(mockGetAgentDashboard).not.toHaveBeenCalled();
+    expect(mockGetAgentDashboardList).not.toHaveBeenCalled();
   });
 });

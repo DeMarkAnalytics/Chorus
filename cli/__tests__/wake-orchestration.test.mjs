@@ -184,6 +184,14 @@ describe("buildPrompt", () => {
     expect(m).toContain("chorus_get_comments");
   });
 
+  it("does not wake the previous owner of a task that was handed off or released", () => {
+    // The new owner is woken by the hand-off comment's mention. The previous owner only gets a notice.
+    expect(WAKE_ACTIONS.has("task_handed_off")).toBe(false);
+    expect(WAKE_ACTIONS.has("task_released")).toBe(false);
+    expect(buildPrompt({ ...TASK_NOTIF, action: "task_handed_off" })).toBeNull();
+    expect(buildPrompt({ ...TASK_NOTIF, action: "task_released" })).toBeNull();
+  });
+
   it("builds a non-null prompt for every action in WAKE_ACTIONS (no dead/missing entries)", () => {
     for (const action of WAKE_ACTIONS) {
       // human_instruction is a wake action only when it carries a free-text body — its
@@ -229,7 +237,7 @@ describe("buildPrompt", () => {
     expect(p).toContain("chorus_get_unblocked_tasks");
   });
 
-  it("proposal_rejected still embeds the reviewer's reason (unchanged by the approve-note fix)", () => {
+  it("proposal_rejected still embeds the reviewer's reason as a quote", () => {
     const p = buildPrompt({
       ...TASK_NOTIF,
       action: "proposal_rejected",
@@ -240,7 +248,7 @@ describe("buildPrompt", () => {
     });
     expect(p).not.toBeNull();
     expect(p).toContain("REJECTED");
-    expect(p).toContain('Review note: "too risky, split it"');
+    expect(p).toContain("Review note:\n> too risky, split it\n");
     expect(p).toContain("chorus_pm_submit_proposal");
   });
 

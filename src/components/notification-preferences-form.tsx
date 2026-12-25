@@ -5,24 +5,11 @@ import { useTranslations } from "next-intl";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { clientLogger } from "@/lib/logger-client";
+import type { NotificationPreferenceKey } from "@/services/notification.service";
 
-interface NotificationPreferences {
-  taskAssigned: boolean;
-  taskStatusChanged: boolean;
-  taskVerified: boolean;
-  taskReopened: boolean;
-  proposalSubmitted: boolean;
-  proposalApproved: boolean;
-  proposalRejected: boolean;
-  ideaClaimed: boolean;
-  commentAdded: boolean;
-  elaborationRequested: boolean;
-  elaborationAnswered: boolean;
-  questionsRequested: boolean;
-  questionsAnswered: boolean;
-  mentioned: boolean;
-  pendingDigest: boolean;
-}
+// Keyed by the server's list of settings, so the defaults and the copy of the response below must
+// name exactly those. A toggle for a setting the server does not know fails the type check too.
+type NotificationPreferences = Record<NotificationPreferenceKey, boolean>;
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   taskAssigned: true,
@@ -38,6 +25,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   elaborationAnswered: true,
   questionsRequested: true,
   questionsAnswered: true,
+  approvalRequested: true,
   mentioned: true,
   pendingDigest: true,
 };
@@ -86,6 +74,10 @@ const PREFERENCE_GROUPS: PreferenceGroup[] = [
     ],
   },
   {
+    labelKey: "approvalEvents",
+    items: [{ key: "approvalRequested", labelKey: "approvalRequested" }],
+  },
+  {
     labelKey: "commentEvents",
     items: [{ key: "commentAdded", labelKey: "commentAdded" }],
   },
@@ -127,6 +119,7 @@ export function NotificationPreferencesForm() {
               elaborationAnswered,
               questionsRequested,
               questionsAnswered,
+              approvalRequested,
               mentioned,
               pendingDigest,
             } = json.data;
@@ -144,6 +137,7 @@ export function NotificationPreferencesForm() {
               elaborationAnswered: elaborationAnswered ?? true,
               questionsRequested: questionsRequested ?? true,
               questionsAnswered: questionsAnswered ?? true,
+              approvalRequested: approvalRequested ?? true,
               mentioned: mentioned ?? true,
               pendingDigest: pendingDigest ?? true,
             });

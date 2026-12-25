@@ -651,12 +651,14 @@
     "sch00272": {
       "name": "Modal - Create Schedule — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch00441": {
       "name": "Modal - Edit Schedule — Light",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrLight000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch00580": {
       "name": "Drawer - Schedule Run History — Light",
@@ -676,12 +678,14 @@
     "sch00863": {
       "name": "Modal - Create Schedule — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrDark000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch01032": {
       "name": "Modal - Edit Schedule — Dark",
       "area": "schedules",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by the tabbed schedule form in schTabOvrDark000 and the frames after it (Chorus#171). This single long form is no longer rendered."
     },
     "sch01171": {
       "name": "Drawer - Schedule Run History — Dark",
@@ -703,7 +707,7 @@
       "name": "Pixel Workspace Iso Scene — 20 agents, all five states",
       "area": "pixel-view",
       "action": "archive",
-      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the iso scene from before #103; isowsLI00 and isowsDI00 replace it."
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the iso scene from before #103. isowsLI00 and isowsDI00 replaced it, and pvfsLN00 and pvfsDN00 replaced those (Chorus#173)."
     },
     "pxa101": {
       "name": "Dialog - Pixel Workspace Agent Details — Light",
@@ -859,6 +863,41 @@
       "area": "notifications-questions",
       "action": "move"
     },
+    "aprnote01": {
+      "name": "NOTE Approval requests — answering on the Pending page and the item pages (task 24a2ac9d)",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apgL000": {
+      "name": "Pending — Approval requests — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apgD000": {
+      "name": "Pending — Approval requests — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apdL000": {
+      "name": "Dialog — Confirm an approval request answer (states) — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apdD000": {
+      "name": "Dialog — Confirm an approval request answer (states) — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apsL000": {
+      "name": "Item pages — Approval requests section (states) — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "apsD000": {
+      "name": "Item pages — Approval requests section (states) — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
     "A47dCK": {
       "name": "Schedule builder",
       "area": "ui-kit",
@@ -908,7 +947,7 @@
       "name": "Iso art direction — sample zone",
       "area": "pixel-view",
       "action": "archive",
-      "reason": "A style mock made for the 2026-12-17 art-direction approval, not a screen. Its own text says it stays preview-only; the shipped scene is isowsLI00 and isowsDI00."
+      "reason": "A style mock made for the 2026-12-17 art-direction approval, not a screen. Its own text says it stays preview-only; the shipped scene is drawn in pvfsLN00 and pvfsDN00."
     },
     "intgnote01": {
       "name": "NOTE Settings → Integrations (task 0418d670)",
@@ -932,6 +971,21 @@
     },
     "intgKD215": {
       "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Dark",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "rmtnote01": {
+      "name": "NOTE Settings → Integrations: remove a stored token (task 7311b783)",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "rmtL0000": {
+      "name": "Settings - Integrations: remove a stored token (states) — Light",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "rmtD0000": {
+      "name": "Settings - Integrations: remove a stored token (states) — Dark",
       "area": "settings-admin",
       "action": "move"
     },
@@ -967,6 +1021,56 @@
     },
     "dsgfD000": {
       "name": "Add frames dialog — Dark",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "rdsnote01": {
+      "name": "NOTE Design for UI ideas — project setting, Includes UI, design check and waiver (task 259cb737)",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "rdsL000": {
+      "name": "Project settings — Design section (Require a design for UI ideas) — Light",
+      "area": "projects",
+      "action": "move"
+    },
+    "rdsD000": {
+      "name": "Project settings — Design section (Require a design for UI ideas) — Dark",
+      "area": "projects",
+      "action": "move"
+    },
+    "iuiL000": {
+      "name": "Idea panel — Includes UI (Not set / Yes / No, read-only) — Light",
+      "area": "ideas",
+      "action": "move"
+    },
+    "iuiD000": {
+      "name": "Idea panel — Includes UI (Not set / Yes / No, read-only) — Dark",
+      "area": "ideas",
+      "action": "move"
+    },
+    "pdwL000": {
+      "name": "Proposal page — design check and “No design needed” waiver — Light",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdwD000": {
+      "name": "Proposal page — design check and “No design needed” waiver — Dark",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdsnote01": {
+      "name": "NOTE Proposal page — Designs as a collapsible section (task 77b022fb)",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdsL000": {
+      "name": "Proposal page — Designs section (collapsible, main column) — Light",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdsD000": {
+      "name": "Proposal page — Designs section (collapsible, main column) — Dark",
       "area": "proposals-documents",
       "action": "move"
     },
@@ -1019,7 +1123,8 @@
     "isowsLI00": {
       "name": "Dialog - Pixel Workspace Iso (shipped) — Light",
       "area": "pixel-view",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by pvfsLN00 and pvfsDN00, as the file's own note pvfsnote01 says: the fixed 896 px window no longer exists (Chorus#173)."
     },
     "isowsLF00": {
       "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Light",
@@ -1044,7 +1149,8 @@
     "isowsDI00": {
       "name": "Dialog - Pixel Workspace Iso (shipped) — Dark",
       "area": "pixel-view",
-      "action": "move"
+      "action": "archive",
+      "reason": "Replaced by pvfsLN00 and pvfsDN00, as the file's own note pvfsnote01 says: the fixed 896 px window no longer exists (Chorus#173)."
     },
     "isowsDF00": {
       "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Dark",
@@ -1066,6 +1172,86 @@
       "area": "pixel-view",
       "action": "move"
     },
+    "pvfsnote01": {
+      "name": "NOTE Pixel View window sizes, full size toggle and details panel (task c7d190e5)",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLN00": {
+      "name": "Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLND0": {
+      "name": "Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLF00": {
+      "name": "Dialog - Pixel Workspace full size (1440 × 900 browser) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLFD0": {
+      "name": "Dialog - Pixel Workspace full size, details panel over the scene — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLP00": {
+      "name": "Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLPW0": {
+      "name": "Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDN00": {
+      "name": "Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDND0": {
+      "name": "Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDF00": {
+      "name": "Dialog - Pixel Workspace full size (1440 × 900 browser) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDFD0": {
+      "name": "Dialog - Pixel Workspace full size, details panel over the scene — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDP00": {
+      "name": "Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDPW0": {
+      "name": "Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "ppanote01": {
+      "name": "NOTE Pixel View scope picker lists only projects with an agent at work (task b2bedc2e)",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "ppaLN00": {
+      "name": "Dialog - Pixel Workspace scope picker open (only projects with an agent at work) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "ppaDN00": {
+      "name": "Dialog - Pixel Workspace scope picker open (only projects with an agent at work) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
     "agentPageCapLight": {
       "name": "Agent detail - Capabilities — Light",
       "area": "agents",
@@ -1084,6 +1270,156 @@
     "agentPageSesDark": {
       "name": "Agent detail - Session limits — Dark",
       "area": "agents",
+      "action": "move"
+    },
+    "reopenDoneLight": {
+      "name": "Task Detail Panel — footer of a done task with Reopen — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "reopenDoneDark": {
+      "name": "Task Detail Panel — footer of a done task with Reopen — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "ltanote01": {
+      "name": "NOTE Linked task without details, and Assign Task with the folder of the task's idea (Chorus#178)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "ltdL0000": {
+      "name": "Task Detail Panel — Dependencies with a linked task without details — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "ltdD0000": {
+      "name": "Task Detail Panel — Dependencies with a linked task without details — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "atiL0000": {
+      "name": "Dialog — Assign Task, working directory of the task's idea (states) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "atiD0000": {
+      "name": "Dialog — Assign Task, working directory of the task's idea (states) — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hndnote01": {
+      "name": "NOTE Hand-off and release of an in-progress task — dialog, activity rows, notification rows (Chorus#205)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hndL000": {
+      "name": "Dialog — Hand off task (states) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hndD000": {
+      "name": "Dialog — Hand off task (states) — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnaL000": {
+      "name": "Task Detail Panel — Activity rows for hand-off and release — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnaD000": {
+      "name": "Task Detail Panel — Activity rows for hand-off and release — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnnL000": {
+      "name": "Notification rows — Task handed off, Task released — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "hnnD000": {
+      "name": "Notification rows — Task handed off, Task released — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "schFoldLight000": {
+      "name": "Chorus - Schedules (folded table, 768px) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schFoldDark000": {
+      "name": "Chorus - Schedules (folded table, 768px) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schStackLight000": {
+      "name": "Mobile - Schedules (stacked list) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schStackDark000": {
+      "name": "Mobile - Schedules (stacked list) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabOvrLight000": {
+      "name": "Modal - Edit Schedule (Overview tab) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabCalLight000": {
+      "name": "Modal - Edit Schedule (Calendar tab) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabCronLight000": {
+      "name": "Modal - Edit Schedule (Cron schedule tab) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabOvrDark000": {
+      "name": "Modal - Edit Schedule (Overview tab) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabCalDark000": {
+      "name": "Modal - Edit Schedule (Calendar tab) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabCronDark000": {
+      "name": "Modal - Edit Schedule (Cron schedule tab) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "blockedStartLight": {
+      "name": "Dialog — Start blocked by dependencies (board and task panel) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedStartDark": {
+      "name": "Dialog — Start blocked by dependencies (board and task panel) — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedReopenLight": {
+      "name": "Pending — Reopen refused by dependencies — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedReopenDark": {
+      "name": "Pending — Reopen refused by dependencies — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "leaveUnsentLight": {
+      "name": "Dialog — Leave without sending (Chorus link with unsent text) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "leaveUnsentDark": {
+      "name": "Dialog — Leave without sending (Chorus link with unsent text) — Dark",
+      "area": "tasks",
       "action": "move"
     }
   }

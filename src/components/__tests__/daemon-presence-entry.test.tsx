@@ -431,7 +431,7 @@ describe("DaemonPresenceEntry — popover content", () => {
     await user.click(screen.getByRole("button", { name: TRIGGER_LABEL }));
 
     expect(
-      await screen.findByText("npx @chorus-aidlc/chorus daemon"),
+      await screen.findByText("chorus daemon"),
     ).toBeTruthy();
     expect(screen.getByText(enMessages.daemonConnectCta.body)).toBeTruthy();
     expect(
@@ -560,7 +560,7 @@ describe("DaemonPresenceEntry — pixel 'Open pixel workspace' affordance", () =
     await user.click(screen.getByRole("button", { name: TRIGGER_LABEL }));
 
     // The roster/CTA renders (portal mounted) but no "Open pixel workspace" action.
-    await screen.findByText("npx @chorus-aidlc/chorus daemon");
+    await screen.findByText("chorus daemon");
     expect(
       screen.queryByRole("button", { name: "Open pixel workspace" }),
     ).toBeNull();

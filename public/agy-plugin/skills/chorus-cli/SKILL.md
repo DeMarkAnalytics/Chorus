@@ -4,14 +4,14 @@ description: How to install, configure, and use the `chorus` CLI — install it,
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0"
+  version: "0.25.0-demark.2"
   category: project-management
   mcp_server: chorus
 ---
 
 # chorus-cli — using the `chorus` CLI
 
-`chorus` (published as `@chorus-aidlc/chorus`) is the one command that configures this
+`chorus` (DeMark's fork build, installed from its GitHub release) is the one command that configures this
 machine's coding agents for Chorus and talks to the Chorus MCP endpoint from the shell.
 This is a concise reference — run `chorus --help` and `chorus <command> --help` for the
 full flag surface.
@@ -19,8 +19,10 @@ full flag surface.
 ## 1. Install
 
 ```bash
-npm install -g @chorus-aidlc/chorus       # unpinned — always installs the latest
+# DeMark's build. Never install @chorus-aidlc/chorus from npm: that is upstream's and replaces it.
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
 chorus --version                          # must be >= 0.17.0 (provides `chorus agents` + `chorus mcp`)
+                                          # `chorus design-tab` needs DeMark's 0.25.0-demark.4 or later
 ```
 
 ## 2. Configure agents — `chorus agents`

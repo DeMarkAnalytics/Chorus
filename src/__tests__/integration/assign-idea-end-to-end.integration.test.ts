@@ -24,7 +24,7 @@
 //                                             under test; keeps formatNotifications clean)
 //
 // WHY re-feed the captured activity event into handleActivity directly (rather than let
-// the eventBus fan it out): the real listener subscribes via a FIRE-AND-FORGET
+// the eventBus fan it out): the real listener is a FIRE-AND-FORGET
 // eventBus.on handler that is never awaited, so relying on it would be non-deterministic.
 // Capturing the exact payload activity.service emits and awaiting handleActivity on it is
 // the deterministic equivalent (the same pattern the notification-listener unit test uses)
@@ -68,8 +68,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 // emit("activity", …) is captured so the test can re-feed the exact payload to the
-// listener; emitChange (assignIdea's `updated` event) is inert; on is a no-op so the
-// listener's module-load subscription does not throw.
+// listener; emitChange (assignIdea's `updated` event) and on are inert.
 vi.mock("@/lib/event-bus", () => ({
   eventBus: {
     emit: vi.fn((name: string, payload: Record<string, unknown>) => {

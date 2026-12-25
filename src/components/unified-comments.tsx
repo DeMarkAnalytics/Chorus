@@ -39,6 +39,7 @@ import { MentionBadge } from "@/components/agent-presence";
 import { UserMention, UserMentionProvider } from "@/components/user-mention";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
+import { useUnsentText } from "@/contexts/unsent-text-context";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { getAgentColor } from "@/lib/agent-color";
 import { formatDateTime } from "@/lib/format-date";
@@ -264,6 +265,7 @@ function UnifiedCommentsContent({
   // Defaults to editable outside a ProjectAccessProvider.
   const canComment = useCanEditProject();
   const [comment, setComment] = useState("");
+  useUnsentText(comment);
   // Comments are held NEWEST-FIRST and rendered top-down (no reverse). Scrolling
   // down loads OLDER pages, appended to the end of this array.
   const [comments, setComments] = useState<CommentWithOwner[]>([]);

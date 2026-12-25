@@ -117,10 +117,8 @@ async function selectOption(combobox: HTMLElement, option: string) {
   fireEvent.click(await screen.findByRole("option", { name: option }));
 }
 
-/** New schedules open in the builder; switch to typed cron. */
-function switchToCron(form: ReturnType<typeof within>) {
-  expect(form.getByRole("radio", { name: en.schedules.builder.presets.week })).toBeChecked();
-  fireEvent.click(form.getByRole("switch", { name: en.schedules.editor.advanced }));
+function openTab(form: ReturnType<typeof within>, tab: "overview" | "calendar" | "cron") {
+  fireEvent.mouseDown(form.getByRole("tab", { name: new RegExp(`^${en.schedules.editor.tabs[tab]}`) }), { button: 0 });
 }
 
 async function startDelete() {
@@ -233,10 +231,11 @@ describe("Schedules dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const dialog = screen.getByRole("dialog", { name: en.schedules.editor.createTitle });
     const form = within(dialog);
-    switchToCron(form);
+    openTab(form, "cron");
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: report.timezone } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: report.cron } });
 
+    openTab(form, "calendar");
     const preview = await form.findByRole("list", { name: en.schedules.editor.nextRuns });
     expect(within(preview).getAllByRole("listitem")).toHaveLength(5);
     expect([...preview.querySelectorAll("time")].map((time) => time.dateTime)).toEqual(upcoming);
@@ -246,6 +245,7 @@ describe("Schedules dashboard", () => {
       body: JSON.stringify({ cron: report.cron, timezone: report.timezone }),
     }));
 
+    openTab(form, "overview");
     await selectOption(form.getByRole("combobox", { name: en.schedules.editor.project }), project.name);
     const assignee = form.getByRole("combobox", { name: en.schedules.editor.assignee });
     await waitFor(() => expect(assignee).toBeEnabled());
@@ -263,10 +263,11 @@ describe("Schedules dashboard", () => {
     await screen.findByRole("row", { name: /Daily report/ });
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const form = within(screen.getByRole("dialog", { name: en.schedules.editor.createTitle }));
-    switchToCron(form);
+    openTab(form, "cron");
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "Asia/Tokyo" } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
 
+    openTab(form, "calendar");
     const calendar = await form.findByRole("region", { name: en.schedules.calendar.label });
     const times = () => [...calendar.querySelectorAll("time")];
     expect(times()).toHaveLength(23);
@@ -299,12 +300,13 @@ describe("Schedules dashboard", () => {
     await screen.findByRole("row", { name: /Daily report/ });
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const form = within(screen.getByRole("dialog", { name: en.schedules.editor.createTitle }));
-    switchToCron(form);
+    openTab(form, "cron");
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "UTC" } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 0 31 2 *" } });
 
     // The form rejects it before asking the server, with the same rule save uses.
     expect(await form.findByRole("alert")).toHaveTextContent(/never runs/);
+    openTab(form, "calendar");
     expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument();
     expect(request).not.toHaveBeenCalledWith("/api/schedules/preview", expect.anything());
 
@@ -320,6 +322,7 @@ describe("Schedules dashboard", () => {
     fireEvent.keyDown(actions, { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("menuitem", { name: en.schedules.edit }));
     const dialog = await screen.findByRole("dialog", { name: en.schedules.editor.editTitle });
+    openTab(within(dialog), "cron");
     expect(within(dialog).getByRole("radio", { name: en.schedules.builder.presets.day })).toBeChecked();
     const save = within(dialog).getByRole("button", { name: en.common.save });
     await waitFor(() => expect(save).toBeEnabled());
@@ -498,15 +501,15 @@ describe("Schedules grid view", () => {
     expect(screen.queryByTestId("schedule-card")).not.toBeInTheDocument();
   });
 
-  it("keeps only the table below md even when grid is stored", async () => {
+  it("shows the stacked list, never the grid, below md even when grid is stored", async () => {
     mockViewport({ mobile: true });
     localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
     mockSchedules();
     renderLocalized();
-    expect(await screen.findByRole("row", { name: /Daily report/ })).toBeVisible();
+    expect(await screen.findByRole("list", { name: en.schedules.title })).toBeVisible();
     await waitFor(() => expect(screen.getByRole("button", { name: en.common.gridView })).toHaveAttribute("aria-pressed", "true"));
     expect(screen.queryByTestId("schedule-card")).not.toBeInTheDocument();
-    expect(screen.getByRole("table")).toBeVisible();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expectSingleActionTriggers();
   });
 
@@ -660,5 +663,203 @@ describe("Schedules grid view", () => {
     expect(await within(container).findByRole("group", { name: report.name })).toBeVisible();
     act(() => root?.unmount());
     container.remove();
+  });
+});
+
+describe("Schedules list at narrow widths", () => {
+  const actionsLabel = (name: string) => en.schedules.rowActions.replace("{name}", name);
+  const { columns } = en.schedules;
+  const allHeaders = [
+    columns.name, columns.project, columns.cron, columns.assignee, columns.status, columns.nextRun, columns.lastRun,
+    en.schedules.actions,
+  ];
+  const foldedHeaders = [columns.name, columns.cron, columns.status, columns.nextRun, en.schedules.actions];
+  let resize: (width: number) => void;
+
+  /** jsdom has no layout, so the list's own width is reported by hand. */
+  function mockListWidth(initial: number) {
+    let width = initial;
+    const notify = new Set<() => void>();
+    vi.stubGlobal("ResizeObserver", class {
+      private report: () => void;
+      constructor(callback: (entries: { contentRect: { width: number } }[]) => void) {
+        this.report = () => callback([{ contentRect: { width } }]);
+      }
+      // Browsers also report once on observe.
+      observe() { notify.add(this.report); this.report(); }
+      unobserve() {}
+      disconnect() { notify.delete(this.report); }
+    });
+    resize = (next) => act(() => { width = next; notify.forEach((report) => report()); });
+  }
+
+  const headers = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
+
+  /** The value of a labelled field; throws unless the label occurs exactly once. */
+  function fieldValue(container: HTMLElement, label: string) {
+    const term = within(container).getByText(label, { selector: "dt" });
+    return term.nextElementSibling as HTMLElement;
+  }
+
+  function expectEachValueOnce(container: HTMLElement) {
+    const item = within(container);
+    for (const text of [
+      project.name, agent.name, report.cron, /At 06:00 AM and 03:00 PM/, new RegExp(report.timezone),
+      en.schedules.enabled, en.common.deployment, "Dec 6, 2026, 6:00 AM", en.schedules.outcomes.created,
+    ]) expect(item.getAllByText(text)).toHaveLength(1);
+    expect(item.getByRole("button", { name: report.name })).toBeVisible();
+    expect(item.getByRole("button", { name: actionsLabel(report.name) })).toBeEnabled();
+    expect(item.getByRole("link", { name: en.schedules.viewTask })).toHaveAttribute("href", "/projects/reports/tasks/report-task");
+  }
+
+  it("folds project, assignee and last outcome by the list's own width, and unfolds them again", async () => {
+    mockListWidth(500);
+    mockSchedules();
+    renderLocalized();
+    const row = await screen.findByRole("row", { name: /Daily report/ });
+    expect(headers()).toEqual(foldedHeaders);
+    const [nameCell, , , nextRunCell] = within(row).getAllByRole("cell");
+    expect(fieldValue(nameCell, columns.project)).toHaveTextContent(project.name);
+    expect(fieldValue(nameCell, columns.assignee)).toHaveTextContent(agent.name);
+    expect(fieldValue(nextRunCell, columns.lastRun)).toHaveTextContent(en.schedules.outcomes.created);
+    expect(within(fieldValue(nextRunCell, columns.lastRun)).getByRole("link", { name: en.schedules.viewTask })).toBeVisible();
+    expectEachValueOnce(row);
+
+    resize(1012);
+    expect(headers()).toEqual(allHeaders);
+    expect(within(row).queryByText(columns.project)).not.toBeInTheDocument();
+    expectEachValueOnce(row);
+
+    resize(847);
+    expect(headers()).toEqual(foldedHeaders);
+  });
+
+  it.each([[848, allHeaders], [847, foldedHeaders]])("decides a first load at a %dpx list width by the fold point", async (width, expected) => {
+    mockListWidth(width);
+    mockSchedules();
+    renderLocalized();
+    await screen.findByRole("row", { name: /Daily report/ });
+    expect(headers()).toEqual(expected);
+  });
+
+  it("does not flip back when folding toggles a ~17px page scrollbar", async () => {
+    mockListWidth(885);
+    mockSchedules();
+    renderLocalized();
+    await screen.findByRole("row", { name: /Daily report/ });
+    expect(headers()).toEqual(allHeaders);
+    resize(868); // eight-column rows add a scrollbar
+    expect(headers()).toEqual(allHeaders);
+    resize(840);
+    expect(headers()).toEqual(foldedHeaders);
+    resize(857); // folded rows drop it again
+    expect(headers()).toEqual(foldedHeaders);
+  });
+
+  it.each(["name", "menu"])("returns focus to the same schedule when the layout changes under a dialog opened from its %s", async (from) => {
+    mockListWidth(1012);
+    let setMobile: ((event: { matches: boolean }) => void) | undefined;
+    vi.stubGlobal("matchMedia", vi.fn(() => ({
+      matches: false,
+      addEventListener: (_: string, listener: typeof setMobile) => { setMobile = listener; },
+      removeEventListener: vi.fn(),
+    })));
+    mockSchedules();
+    renderLocalized();
+    const trigger = await screen.findByRole("button", { name: actionsLabel(report.name) });
+    if (from === "name") fireEvent.click(screen.getByRole("button", { name: report.name }));
+    else {
+      fireEvent.keyDown(trigger, { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: en.schedules.history.title }));
+    }
+    const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
+    act(() => setMobile!({ matches: true }));
+    expect(trigger).not.toBeInTheDocument();
+    fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
+    await waitFor(() => expect(screen.getByRole("button", { name: actionsLabel(report.name) })).toHaveFocus());
+  });
+
+  it("spans every folded column with the empty message", async () => {
+    mockListWidth(500);
+    const request = mockSchedules();
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (path, init) => path === "/api/schedules" ? success([]) : base(path, init));
+    renderLocalized();
+    expect(await screen.findByRole("cell", { name: en.schedules.empty })).toHaveAttribute("colspan", String(foldedHeaders.length));
+  });
+
+  it("stacks every field of a schedule below md, each labelled and present once", async () => {
+    mockViewport({ mobile: true });
+    mockSchedules();
+    renderLocalized();
+    const list = await screen.findByRole("list", { name: en.schedules.title });
+    const [reportItem, auditItem] = within(list).getAllByRole("listitem");
+    expectEachValueOnce(reportItem);
+    expect(within(reportItem).getAllByRole("term").map((term) => term.textContent)).toEqual([
+      columns.cron, columns.nextRun, columns.lastRun, columns.project, columns.assignee,
+    ]);
+    expect(fieldValue(reportItem, columns.project)).toHaveTextContent(project.name);
+    expect(fieldValue(reportItem, columns.assignee)).toHaveTextContent(agent.name);
+    expect(fieldValue(auditItem, columns.nextRun)).toHaveTextContent(en.schedules.noValue);
+    expect(fieldValue(auditItem, columns.lastRun)).toHaveTextContent(en.schedules.noValue);
+    expect(within(auditItem).getByText(en.schedules.paused)).toBeVisible();
+  });
+
+  it("shows the empty and error states below md", async () => {
+    mockViewport({ mobile: true });
+    const request = mockSchedules();
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (path, init) => path === "/api/schedules" ? success([]) : base(path, init));
+    renderLocalized();
+    expect(await screen.findByText(en.schedules.empty)).toBeVisible();
+    cleanup();
+
+    request.mockImplementation(async (path, init) => path === "/api/schedules"
+      ? Response.json({ success: false, error: { code: "INTERNAL_ERROR", message: "down" } }, { status: 500 })
+      : base(path, init));
+    renderLocalized();
+    expect(await screen.findByRole("alert")).toHaveTextContent(en.schedules.loadError);
+    expect(screen.queryByRole("list", { name: en.schedules.title })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["folded table", () => mockListWidth(500)],
+    ["stacked list", () => mockViewport({ mobile: true })],
+  ])("keeps permissions and focus return in the %s", async (_, arrange) => {
+    arrange();
+    const request = mockSchedules();
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (path, init) => path === "/api/schedules/options"
+      ? success({ projects: [project, { ...otherProject, canEdit: false }], assignees: [agent, otherAgent] })
+      : base(path, init));
+    renderLocalized();
+
+    const readOnlyTrigger = await screen.findByRole("button", { name: actionsLabel(audit.name) });
+    fireEvent.keyDown(readOnlyTrigger, { key: "ArrowDown" });
+    const readOnlyMenu = within(await screen.findByRole("menu"));
+    expect(readOnlyMenu.getByRole("menuitem", { name: en.schedules.history.title })).not.toHaveAttribute("aria-disabled");
+    for (const name of [en.schedules.runNow, en.schedules.resume, en.schedules.edit, en.schedules.delete]) {
+      expect(readOnlyMenu.getByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+    }
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+    const nameButton = screen.getByRole("button", { name: report.name });
+    fireEvent.click(nameButton);
+    const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
+    fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
+    await waitFor(() => expect(nameButton).toHaveFocus());
+
+    const trigger = screen.getByRole("button", { name: actionsLabel(report.name) });
+    for (const [item, role, title, close] of [
+      [en.schedules.edit, "dialog", en.schedules.editor.editTitle, en.common.cancel],
+      [en.schedules.delete, "alertdialog", en.schedules.deleteTitle, en.schedules.cancel],
+    ] as const) {
+      fireEvent.keyDown(trigger, { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+      const dialog = await screen.findByRole(role, { name: title });
+      fireEvent.click(within(dialog).getByRole("button", { name: close }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+    }
   });
 });

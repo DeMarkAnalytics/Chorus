@@ -18,6 +18,7 @@
 // non-wake actions); the job additionally refuses any non-user recipient.
 
 import { prisma } from "@/lib/prisma";
+import { pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
 import logger from "@/lib/logger";
 import type { AuthContext } from "@/types/auth";
 import * as notificationService from "@/services/notification.service";
@@ -29,35 +30,24 @@ import {
   type PendingItem,
   type PendingItemType,
 } from "@/services/pending-actions.service";
+import { enqueuePendingSummaries } from "@/services/external-comms/user-notices-enqueue";
 
 const digestLogger = logger.child({ module: "pending-digest" });
 
 export const PENDING_DIGEST_ACTION = "pending_digest";
 /** Arbitrary constant key for pg_try_advisory_xact_lock ("chorus-pending-digest"). */
 export const PENDING_DIGEST_LOCK_KEY = 7_265_340_101;
-export const DEFAULT_PENDING_DIGEST_HOUR = 9;
 const HOUR_MS = 60 * 60 * 1000;
 /** Long enough for a full digest pass; the lock is released when the transaction ends. */
 const LOCK_TRANSACTION_TIMEOUT_MS = 30 * 60 * 1000;
 const SYSTEM_ACTOR = { actorType: "system", actorUuid: "system", actorName: "Chorus" } as const;
-
-export function pendingDigestHour(raw: string | undefined = process.env.PENDING_DIGEST_HOUR): number {
-  if (raw === undefined || raw.trim() === "") return DEFAULT_PENDING_DIGEST_HOUR;
-  const hour = Number(raw);
-  return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_PENDING_DIGEST_HOUR;
-}
-
-export function startOfLocalDay(now: Date): Date {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  return start;
-}
 
 const TYPE_LABELS: Record<PendingItemType, [singular: string, plural: string]> = {
   proposal_pending: ["proposal awaiting approval", "proposals awaiting approval"],
   task_to_verify: ["task to verify", "tasks to verify"],
   elaboration_pending: ["elaboration awaiting answers", "elaborations awaiting answers"],
   questions_pending: ["question round awaiting answers", "question rounds awaiting answers"],
+  approval_requested: ["approval request to answer", "approval requests to answer"],
   exec_interrupted: ["interrupted execution", "interrupted executions"],
   exec_failed_turn: ["failed agent turn", "failed agent turns"],
   agent_offline: ["offline agent with work", "offline agents with work"],
@@ -156,7 +146,13 @@ export async function runPendingDigest(options: RunPendingDigestOptions = {}): P
   running = true;
   try {
     const lock = options.lock ?? withPendingDigestLock;
-    const outcome = await lock(() => digestPass(now));
+    const outcome = await lock(async () => {
+      // The summary sent as a direct message is separate: neither it nor the in-app digest depends on the other.
+      await enqueuePendingSummaries(now).catch((err) => {
+        digestLogger.error({ err }, "Could not queue pending summaries for direct messages");
+      });
+      return digestPass(now);
+    });
     if (!outcome.acquired) return emptyResult("lock_not_acquired");
     return outcome.value;
   } finally {

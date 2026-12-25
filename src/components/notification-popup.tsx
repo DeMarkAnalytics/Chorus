@@ -12,10 +12,13 @@ import {
   Send,
   RefreshCw,
   AtSign,
+  ArrowRightLeft,
+  Undo2,
   Flag,
   Lightbulb,
   Search,
   Inbox,
+  CircleHelp,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { staggerItem } from "@/lib/animation";
@@ -94,10 +97,16 @@ function getTypeIcon(action: string) {
       return { Icon: Send, color: "text-blue-500" };
     case "task_status_changed":
       return { Icon: RefreshCw, color: "text-blue-500" };
+    case "task_handed_off":
+      return { Icon: ArrowRightLeft, color: "text-primary" };
+    case "task_released":
+      return { Icon: Undo2, color: "text-muted-foreground" };
     case "report_created":
       return { Icon: Flag, color: "text-emerald-600" };
     case "pending_digest":
       return { Icon: Inbox, color: "text-primary" };
+    case "approval_requested":
+      return { Icon: CircleHelp, color: "text-primary" };
     default:
       return { Icon: Send, color: "text-muted-foreground" };
   }

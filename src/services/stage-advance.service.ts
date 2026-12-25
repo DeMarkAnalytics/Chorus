@@ -13,6 +13,7 @@
 // resolution, the notification-turn chokepoint with session-origin pinning,
 // daemon prompt rendering) is the existing wake pipeline, deliberately NOT
 // abstracted here. Registration surfaces stay explicit per stage:
+// notification-types.ts (the type table and AGENT_ONLY_NOTIFICATION_TYPES),
 // notification-listener.ts, notification-turn.ts, daemon-session.service.ts
 // TURN_TRIGGERS, cli/event-router.mjs and cli/prompts.mjs each declare the new
 // literal — the spec's parity scenarios are the drift guard, not a magic
@@ -85,6 +86,13 @@ export interface StageAdvanceContext {
   idea: StageAdvanceIdea;
 }
 
+/** A one-off folder, with the agent it was validated for. */
+export interface TemporaryStageCwd {
+  agentUuid: string;
+  host: string;
+  cwd: string;
+}
+
 export interface StageAdvanceDefinition {
   // Activity action string, e.g. "elaboration_verified", "start_development".
   action: string;
@@ -132,7 +140,7 @@ export async function executeStageAdvance(
     ideaUuid: string;
     actorUuid: string;
     actorType: string;
-    temporaryCwd?: { host: string; cwd: string } | null;
+    temporaryCwd?: TemporaryStageCwd | null;
   }
 ): Promise<void> {
   // 1. Stage-advance is a human affordance. Agents keep their own paths (e.g.
@@ -180,12 +188,15 @@ export async function executeStageAdvance(
   );
   let resolvedTarget: ResolvedProjectAgentCwdTarget | null = null;
   if (agentUuid) {
+    if (temporaryCwd && temporaryCwd.agentUuid !== agentUuid) {
+      throw new StageAdvanceError("PRECONDITION_FAILED", "The folder was chosen for another agent");
+    }
     resolvedTarget = await resolveProjectAgentCwdTarget({
       companyUuid,
       actorUserUuid: actorUuid,
       projectUuid: ctx.idea.projectUuid,
       agentUuid,
-      temporaryTarget: temporaryCwd,
+      temporaryTarget: temporaryCwd && { host: temporaryCwd.host, cwd: temporaryCwd.cwd },
       registeredInstanceUuid:
         ctx.idea.assigneeType === "agent_instance"
           ? ctx.idea.assigneeUuid
@@ -201,6 +212,7 @@ export async function executeStageAdvance(
     ...(resolvedTarget
       ? {
           resolvedCwdActorUserUuid: resolvedTarget.actorUserUuid,
+          resolvedCwdAgentUuid: resolvedTarget.agentUuid,
           resolvedCwdSource: resolvedTarget.source,
           resolvedCwdHost: resolvedTarget.host,
           resolvedRuntimeCwd: resolvedTarget.cwd,

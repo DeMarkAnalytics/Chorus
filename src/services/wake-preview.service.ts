@@ -15,7 +15,8 @@
 // The three-way outcome (owner choice B, superseding the original Tech Design D1
 // session-origin short-circuit):
 //
-//   if assignee is `agent_instance`            → direct   (already pinned)
+//   if the caller may not manage the agent     → direct   (no instances returned)
+//   elif assignee is `agent_instance`          → direct   (already pinned)
 //   elif no online connection                  → direct   (nothing to pick; server
 //                                                           handles the offline case)
 //   elif exactly one online connection          → auto_pin (persist the sole cwd, no prompt)
@@ -41,9 +42,11 @@ import { prisma } from "@/lib/prisma";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import {
   listConnectionsForAgent,
+  mayReadConnections,
   type ConnectionView,
 } from "@/services/daemon-connection.service";
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import type { AuthContext } from "@/types/auth";
 // Type-only import (erased at compile) of the ONE canonical selectable-instance shape,
 // so the preview's `onlineInstances` are byte-compatible with what the InstancePicker
 // consumes and what a subsequent non-waking reassign persists (via `agentInstanceUuid`).
@@ -57,7 +60,7 @@ import type { InstanceCandidate } from "@/components/agent-presence/instance-pic
  *  - `auto_pin` — bare `agent` with EXACTLY ONE effectively-online connection. The client
  *                 silently persists that sole instance, then wakes.
  *  - `direct`   — every other case (already `agent_instance`; OR zero online; OR no
- *                 assignee agent). The client wakes as-is, no prompt, no reassign.
+ *                 assignee agent; OR one the caller may not manage). The client wakes as-is, no prompt, no reassign.
  */
 export type WakeTargetOutcome = "pick" | "auto_pin" | "direct";
 
@@ -81,13 +84,8 @@ export interface WakeTargetPreview {
   resolvedTarget?: Awaited<ReturnType<typeof resolveProjectAgentCwdTarget>>;
 }
 
-/**
- * Map an ONLINE `ConnectionView` to the canonical `InstanceCandidate` the picker consumes.
- * Identical projection to the assign-modal instance actions (idea/task
- * `getAgentInstancesAction`) so the "" / null sentinels and the durable
- * `agentInstanceUuid` pointer never drift across surfaces.
- */
-function toInstanceCandidate(c: ConnectionView): InstanceCandidate {
+/** A connection as the instance picker shows it, for the assign dialogs and the wake preview. */
+export function toInstanceCandidate(c: ConnectionView): InstanceCandidate {
   return {
     connectionUuid: c.uuid,
     agentInstanceUuid: c.agentInstanceUuid,
@@ -108,10 +106,10 @@ function toInstanceCandidate(c: ConnectionView): InstanceCandidate {
  * wakes, mutates the assignee, or emits an activity.
  */
 export async function previewIdeaWakeTarget(
-  companyUuid: string,
+  auth: AuthContext,
   ideaUuid: string,
-  userUuid?: string,
 ): Promise<WakeTargetPreview | null> {
+  const { companyUuid, actorUuid: userUuid } = auth;
   // (1) The idea's assignee — company-scoped. A miss is a not-found (route → 404), NOT a
   // cross-company read: an idea in another tenant simply is not returned.
   const idea = await prisma.idea.findFirst({
@@ -140,24 +138,27 @@ export async function previewIdeaWakeTarget(
     return { outcome: "direct", assigneeAgentUuid: null, onlineInstances: [] };
   }
 
+  // Someone else's agent: nothing to show or pin, so the wake is routed by the server.
+  if (!(await mayReadConnections(auth, assigneeAgentUuid))) {
+    return { outcome: "direct", assigneeAgentUuid, onlineInstances: [] };
+  }
+
   // Already `agent_instance`-pinned → `direct` (the pin fixes the cwd; nothing to prompt).
   // Resolved BEFORE the connection read matters, but we still surface the agent's online
   // instances for completeness (the client ignores them on `direct`).
   const alreadyPinned = idea.assigneeType === "agent_instance";
-  const resolvedTarget = userUuid
-    ? await resolveProjectAgentCwdTarget({
-        companyUuid,
-        actorUserUuid: userUuid,
-        projectUuid: idea.projectUuid,
-        agentUuid: assigneeAgentUuid,
-        registeredInstanceUuid:
-          idea.assigneeType === "agent_instance" ? idea.assigneeUuid : null,
-        registeredSource:
-          idea.cwdSource === "project_fixed" ? "project_fixed" : null,
-        registeredHost: idea.cwdHost,
-        registeredRuntimeCwd: idea.runtimeCwd,
-      })
-    : null;
+  const resolvedTarget = await resolveProjectAgentCwdTarget({
+    companyUuid,
+    actorUserUuid: userUuid,
+    projectUuid: idea.projectUuid,
+    agentUuid: assigneeAgentUuid,
+    registeredInstanceUuid:
+      idea.assigneeType === "agent_instance" ? idea.assigneeUuid : null,
+    registeredSource:
+      idea.cwdSource === "project_fixed" ? "project_fixed" : null,
+    registeredHost: idea.cwdHost,
+    registeredRuntimeCwd: idea.runtimeCwd,
+  });
 
   // (2) The agent's live registry (online-first sorted; carries effectiveStatus + the
   // durable agentInstanceUuid). Take the ONLINE subset as the picker candidates —
@@ -169,13 +170,13 @@ export async function previewIdeaWakeTarget(
   const onlineInstances = onlineConnections.map(toInstanceCandidate);
 
   // (3) The three-way decision tree (Tech Design D1), in exact priority order.
-  if (resolvedTarget?.source === "project_fixed" || alreadyPinned) {
+  if (resolvedTarget.source === "project_fixed" || alreadyPinned) {
     // Already pinned to a specific instance → wake as-is.
     return {
       outcome: "direct",
       assigneeAgentUuid,
       onlineInstances,
-      ...(resolvedTarget ? { resolvedTarget } : {}),
+      resolvedTarget,
     };
   }
   if (onlineConnections.length === 0) {

@@ -7,7 +7,7 @@
 //  - proposal tasks are never offered the Idea Select.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
@@ -25,6 +25,7 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", ()
   getOpenQuestionTargetsAction: vi.fn(async () => ({ success: true, data: [] })),
   getQuestionRoundsAction: vi.fn(async () => ({ success: true, data: { rounds: [], open: false, pendingRoundUuid: null, viewer: { type: "user", uuid: "u" } } })),
 }));
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() }) }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityEvent: () => {}, useRealtimeEntityTypeEvent: () => {} }));
 vi.mock("../[taskUuid]/actions", () => ({
@@ -55,6 +56,7 @@ vi.mock("@/components/references-section", () => ({ ReferencesSection: () => nul
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
+import { linkPush } from "@/__test-utils__/next-link";
 import { TaskDetailPanel } from "../task-detail-panel";
 
 const PROJECT = "project-1";
@@ -113,6 +115,19 @@ describe("TaskDetailPanel — Quick Task Idea link", () => {
     })));
   });
 
+  it("create mode sends the criteria that were entered, without blank rows", async () => {
+    const user = userEvent.setup();
+    renderPanel(null);
+    await user.type(screen.getByLabelText(en.tasks.titleLabel), "With criteria");
+    await user.click(screen.getByRole("button", { name: en.acceptanceCriteria.addCriterion }));
+    await user.click(screen.getByRole("button", { name: en.acceptanceCriteria.addCriterion }));
+    await user.type(screen.getAllByPlaceholderText(en.acceptanceCriteria.criterionPlaceholder)[0], "It works");
+    await user.click(screen.getByRole("button", { name: en.common.create }));
+    await waitFor(() => expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({
+      title: "With criteria", acceptanceCriteriaItems: [{ description: "It works", required: true }],
+    })));
+  });
+
   it("create mode without a choice sends no link (null)", async () => {
     const user = userEvent.setup();
     renderPanel(null);
@@ -125,6 +140,9 @@ describe("TaskDetailPanel — Quick Task Idea link", () => {
     renderPanel(quickTask);
     const link = await screen.findByRole("link", { name: /Login idea/ });
     expect(link.getAttribute("href")).toBe(`/projects/${PROJECT}/dashboard?panel=idea-1`);
+    // Opened by the app router: the old plain link reloaded the whole page.
+    fireEvent.click(link);
+    expect(linkPush).toHaveBeenCalledExactlyOnceWith(`/projects/${PROJECT}/dashboard?panel=idea-1`);
     expect(mocks.ideaSource).toHaveBeenCalledWith("idea-1");
     expect(mocks.proposalSource).not.toHaveBeenCalled();
   });

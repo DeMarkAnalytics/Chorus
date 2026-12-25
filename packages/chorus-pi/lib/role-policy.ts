@@ -4,6 +4,7 @@ const REVIEWER_TOOLS = new Set([
   "chorus_list_tasks",
   "chorus_list_projects",
   "chorus_search",
+  "chorus_design_list_links",
   "chorus_checkin",
   "chorus_add_comment",
 ]);

@@ -36,9 +36,9 @@
 # proposalUuid) can only trigger Branch C.
 #
 # No branch runs for a design task (isDesign) whose proposal is not
-# approved. A design task sits on a draft or pending proposal and can be
-# verified early; it is then often the proposal's only task, and nothing
-# is finished yet. Every other task keeps the checks below.
+# approved. Chorus refuses to verify one that early, but an older server
+# allows it; it is then often the proposal's only task, and nothing is
+# finished yet. Every other task keeps the checks below.
 #
 # Each branch is computed independently into its own context variable;
 # any non-empty contexts are concatenated and emitted as one
@@ -88,6 +88,9 @@ TASK_UUID=$(printf '%s' "$EVENT" | jq -r '.tool_input.taskUuid // empty' 2>/dev/
 if [ -z "$TASK_UUID" ]; then
   exit 0
 fi
+
+# This hook only reads. A server that hangs may cost 6 s per read, not the hook.
+export CHORUS_MCP_TIME_LIMIT=6
 
 # Resolve the verified task once — every branch needs project.uuid plus
 # either proposalUuid (Branches A/B/C) or ideaUuid (Branch C for a Quick
@@ -211,7 +214,7 @@ branch_openspec_archive() {
   # fire prematurely). pageSize=100 (the MCP maximum) is far above the design expectation
   # of ~10-20 tasks per proposal.
   local tasks_json
-  tasks_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || return 0
+  tasks_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || return $?
   if [ -z "$tasks_json" ]; then
     return 0
   fi
@@ -287,7 +290,7 @@ branch_idea_report_reminder() {
   # check by happening to fit "done" tasks on page 1 while non-terminals
   # remain on later pages. (Same belt-and-suspenders pattern as Branch A.)
   local tasks_json non_terminal_count tasks_total tasks_returned
-  tasks_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || return 0
+  tasks_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || return $?
   [ -n "$tasks_json" ] || return 0
   tasks_total=$(printf '%s' "$tasks_json" | jq -r '.total // 0' 2>/dev/null) || return 0
   tasks_returned=$(printf '%s' "$tasks_json" | jq -r '(.tasks // []) | length' 2>/dev/null) || return 0
@@ -303,7 +306,7 @@ branch_idea_report_reminder() {
   # avoids a false "no report" when the proposal's existing report is on
   # a later page in a long-lived project.
   local docs_json existing_report_count docs_total docs_returned
-  docs_json=$("$API" mcp-tool chorus_get_documents "$(printf '{"projectUuid":"%s","type":"report","pageSize":100}' "$PROJECT_UUID")" 2>/dev/null) || return 0
+  docs_json=$("$API" mcp-tool chorus_get_documents "$(printf '{"projectUuid":"%s","type":"report","pageSize":100}' "$PROJECT_UUID")" 2>/dev/null) || return $?
   [ -n "$docs_json" ] || return 0
   docs_total=$(printf '%s' "$docs_json" | jq -r '.total // 0' 2>/dev/null) || return 0
   docs_returned=$(printf '%s' "$docs_json" | jq -r '(.documents // []) | length' 2>/dev/null) || return 0
@@ -350,7 +353,7 @@ branch_code_review() {
     return 0
   fi
 
-  local idea_uuid tasks_json linked_json idea_json derived_status
+  local idea_uuid tasks_json linked_json idea_json derived_status status
   if [ -n "$PROPOSAL_UUID" ]; then
     # Only idea-rooted proposals get a code-review gateway.
     local input_type
@@ -370,7 +373,11 @@ branch_code_review() {
 
   # Server-side completion: the idea's derivedStatus is the single source of
   # truth (same computation as the tracker/dashboard). Fire only on "done".
-  idea_json=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$idea_uuid")" 2>/dev/null) || idea_json=""
+  idea_json=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$idea_uuid")" 2>/dev/null) || {
+    status=$?
+    [ "$status" -lt 128 ] || return "$status"
+    idea_json=""
+  }
   derived_status=""
   if [ -n "$idea_json" ]; then
     derived_status=$(printf '%s' "$idea_json" | jq -r '.derivedStatus // empty' 2>/dev/null) || derived_status=""
@@ -381,17 +388,17 @@ branch_code_review() {
   elif [ -n "$PROPOSAL_UUID" ]; then
     # Legacy fallback (no derivedStatus): all tasks of this proposal must be
     # terminal (zero-task proposal -> skip) ...
-    tasks_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || return 0
+    tasks_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || return $?
     tasks_all_terminal "$tasks_json" no || return 0
 
     # ... and Quick Tasks linked directly to the idea too (none is fine).
-    linked_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","ideaUuid":"%s","pageSize":100}' "$PROJECT_UUID" "$idea_uuid")" 2>/dev/null) || return 0
+    linked_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","ideaUuid":"%s","pageSize":100}' "$PROJECT_UUID" "$idea_uuid")" 2>/dev/null) || return $?
     tasks_all_terminal "$linked_json" yes || return 0
   else
     # Legacy fallback (no derivedStatus), proposal-less Quick Task: every
     # linked Quick Task must be terminal (the verified task itself is in the
     # list, so an empty list means the read is stale -> skip).
-    linked_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","ideaUuid":"%s","pageSize":100}' "$PROJECT_UUID" "$idea_uuid")" 2>/dev/null) || return 0
+    linked_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","ideaUuid":"%s","pageSize":100}' "$PROJECT_UUID" "$idea_uuid")" 2>/dev/null) || return $?
     tasks_all_terminal "$linked_json" no || return 0
   fi
 
@@ -428,9 +435,12 @@ CTX
 
 # ===== Run all branches and emit combined output =====
 
-OPENSPEC_CONTEXT=$(branch_openspec_archive || true)
-CODEREVIEW_CONTEXT=$(branch_code_review || true)
-REPORT_CONTEXT=$(branch_idea_report_reminder || true)
+# One read stopped by the time limit (status 128 or more) silences all three: the report
+# reminder alone would skip the code review that has to come first.
+silent_after_timeout() { [ "$1" -lt 128 ] || exit 0; }
+OPENSPEC_CONTEXT=$(branch_openspec_archive) || silent_after_timeout $?
+CODEREVIEW_CONTEXT=$(branch_code_review) || silent_after_timeout $?
+REPORT_CONTEXT=$(branch_idea_report_reminder) || silent_after_timeout $?
 
 # Join any non-empty reminders with a blank-line separator, in order
 # [OpenSpec archive][code review][completion report] — code review

@@ -9,6 +9,7 @@ import {
   CollapsibleContent,
 } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
+import { FORK_CLI_INSTALL_COMMAND } from "@/lib/fork-release";
 import { CodeBlock } from "./CodeBlock";
 
 interface AgentInstallGuideProps {
@@ -93,7 +94,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`npm install -g @chorus-aidlc/chorus\nchorus agents add --agents claude`}
+                code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents claude`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.claudeCode.step2Tip")}
@@ -122,7 +123,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`npm install -g @chorus-aidlc/chorus\nchorus agents add --agents codex`}
+                code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents codex`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.codex.step2Tip")}
@@ -152,7 +153,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`npm install -g @chorus-aidlc/chorus\nchorus agents add --agents trae`}
+                code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents trae`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.trae.step2Tip")}
@@ -200,7 +201,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`npm install -g @chorus-aidlc/chorus\nchorus agents add --agents kiro`}
+                code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents kiro`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.kiro.step2Tip")}
@@ -232,7 +233,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               <p className="text-sm text-muted-foreground">
                 {t("install.agy.step2Desc")}{" "}
                 <a
-                  href="https://github.com/Chorus-AIDLC/Chorus/blob/main/docs/CONNECT_AGY.md"
+                  href="https://github.com/DeMarkAnalytics/chorus/blob/demark/main/docs/CONNECT_AGY.md"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-primary underline-offset-4 hover:underline"
@@ -249,7 +250,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\nnpm install -g @chorus-aidlc/chorus\nchorus agents add --agents agy`}
+                code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\n${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents agy`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.agy.step3Tip")}
@@ -288,7 +289,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`npm install -g @chorus-aidlc/chorus\nchorus agents add --agents pi`}
+                code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents pi`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.pi.step2Tip")}
@@ -332,7 +333,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`npm install -g @chorus-aidlc/chorus\nchorus agents add --agents dsh --dsh-profile <name>`}
+                code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents dsh --dsh-profile <name>`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.dsh.step3Tip", { name: "<name>" })}
@@ -370,7 +371,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`npm install -g @chorus-aidlc/chorus\nchorus agents add --agents opencode`}
+                code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents opencode`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.opencode.step2Tip")}
@@ -507,7 +508,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\nnpm install -g @chorus-aidlc/chorus\ncd /path/to/your/repo\nchorus agents add --agents hermes`}
+                code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\n${FORK_CLI_INSTALL_COMMAND}\ncd /path/to/your/repo\nchorus agents add --agents hermes`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.hermes.step2Tip")}

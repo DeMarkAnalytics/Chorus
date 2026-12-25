@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
 function matchesWhere(p: P, where: Record<string, unknown>): boolean {
   if (where.companyUuid && p.companyUuid !== where.companyUuid) return false;
   if (where.uuid && typeof where.uuid === "string" && p.uuid !== where.uuid) return false;
+  const uuidIn = (where.uuid as { in?: string[] } | undefined)?.in;
+  if (uuidIn && !uuidIn.includes(p.uuid)) return false;
   if (Array.isArray(where.OR)) {
     return (where.OR as Record<string, unknown>[]).some((clause) => {
       const vis = clause.visibility as { not?: string } | undefined;
@@ -51,7 +53,7 @@ Object.assign(mockPrisma, {
       return p ? { ...p } : null;
     }),
     findMany: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
-      db.projects.filter((x) => matchesWhere(x, where)).map((p) => ({ uuid: p.uuid })),
+      db.projects.filter((x) => matchesWhere(x, where)).map((p) => ({ uuid: p.uuid, visibility: p.visibility, groupUuid: p.groupUuid })),
     ),
   },
   projectMember: {
@@ -62,11 +64,12 @@ Object.assign(mockPrisma, {
       const m = db.members.find((x) => x.companyUuid === where.companyUuid && x.projectUuid === k.projectUuid && x.userUuid === k.userUuid);
       return m ? { role: m.role } : null;
     }),
-    findMany: vi.fn(async ({ where }: { where: { companyUuid?: string; projectUuid?: string; userUuid?: string | { in: string[] } } }) => {
+    findMany: vi.fn(async ({ where }: { where: { companyUuid?: string; projectUuid?: string | { in: string[] }; userUuid?: string | { in: string[] } } }) => {
       const scoped = db.members.filter((member) => where.companyUuid === undefined || member.companyUuid === where.companyUuid);
       if (where.userUuid === undefined) {
-        return scoped.filter((x) => x.projectUuid === where.projectUuid)
-          .map((m) => ({ userUuid: m.userUuid }));
+        const projects = typeof where.projectUuid === "object" ? where.projectUuid.in : [where.projectUuid];
+        return scoped.filter((x) => projects.includes(x.projectUuid))
+          .map((m) => ({ projectUuid: m.projectUuid, userUuid: m.userUuid, role: m.role }));
       }
       if (typeof where.userUuid === "object") {
         const inSet = where.userUuid.in;
@@ -474,16 +477,33 @@ describe("privateProjectMemberUuids", () => {
 });
 
 describe("requireProposalInputsAccess", () => {
-  it("passes when every stored input is visible, 404s on a hidden or missing one", async () => {
+  it("passes when every stored input is visible, 404s on a hidden one", async () => {
     db.entities.proposal = [
       { uuid: "pr-ok", companyUuid: C, projectUuid: "pub", inputType: "idea", inputUuids: ["i-priv"] } as never,
-      { uuid: "pr-gone", companyUuid: C, projectUuid: "pub", inputType: "idea", inputUuids: ["i-nope"] } as never,
     ];
     await expect(requireProposalInputsAccess(user("u-viewer"), "pr-ok")).resolves.toBeUndefined();
     const hidden = await requireProposalInputsAccess(user("u-nobody"), "pr-ok").catch((e) => e);
     expect(hidden).toBeInstanceOf(ProjectNotFoundError);
     expect(hidden.message).toBe("Idea not found");
-    await expect(requireProposalInputsAccess(user("u-admin"), "pr-gone")).rejects.toBeInstanceOf(ProjectNotFoundError);
+  });
+
+  it("skips an input idea that no longer exists, but not a hidden idea beside it or a missing document", async () => {
+    db.entities.proposal = [
+      { uuid: "pr-gone", companyUuid: C, projectUuid: "pub", inputType: "idea", inputUuids: ["i-nope"] } as never,
+      { uuid: "pr-both", companyUuid: C, projectUuid: "pub", inputType: "idea", inputUuids: ["i-nope", "i-priv"] } as never,
+      { uuid: "pr-doc", companyUuid: C, projectUuid: "pub", inputType: "document", inputUuids: ["d-nope"] } as never,
+      { uuid: "pr-odd", companyUuid: C, projectUuid: "pub", inputType: "manual", inputUuids: ["i-nope"] } as never,
+    ];
+    await expect(requireProposalInputsAccess(user("u-nobody"), "pr-gone")).resolves.toBeUndefined();
+    await expect(requireProposalInputsAccess(user("u-viewer"), "pr-both")).resolves.toBeUndefined();
+    const hidden = await requireProposalInputsAccess(user("u-nobody"), "pr-both").catch((e) => e);
+    expect(hidden).toBeInstanceOf(ProjectNotFoundError);
+    expect(hidden.message).toBe("Idea not found");
+    const document = await requireProposalInputsAccess(user("u-admin"), "pr-doc").catch((e) => e);
+    expect(document).toBeInstanceOf(ProjectNotFoundError);
+    expect(document.message).toBe("Document not found");
+    // Only a stored "idea" input is skipped; any other type keeps refusing what it cannot find.
+    await expect(requireProposalInputsAccess(user("u-admin"), "pr-odd")).rejects.toBeInstanceOf(ProjectNotFoundError);
   });
 
   it("404s a proposal outside the company", async () => {

@@ -5,7 +5,7 @@ import { requireEntityAccess, requireProjectAccess } from "@/services/project-ac
 import type { AuthContext } from "@/types/auth";
 import { credentialActorOf } from "./credential.service";
 import { endPreview } from "./embed.service";
-import { LINK_SELECT, loadLink, type LinkRow } from "./link-row";
+import { cleanTitle, LINK_SELECT, loadLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { callDesignProvider, httpUrlOrNull } from "./provider-call";
 import { DESIGN_ASSET_KINDS, DesignProviderError, type DesignAssetKind, type DesignAssetRef, type DesignResult } from "./provider";
@@ -68,8 +68,12 @@ async function resolveTarget(auth: AuthContext, target: DesignTarget, level: "vi
 export function cleanRef(ref: DesignAssetRef): { externalId: string; kind: DesignAssetKind; url: string | null; title: string | null } | null {
   if (!ref || typeof ref.externalId !== "string" || !ref.externalId || ref.externalId.length > 512) return null;
   if (!DESIGN_ASSET_KINDS.includes(ref.kind)) return null;
-  const title = typeof ref.title === "string" && ref.title.trim() ? ref.title.trim().slice(0, 300) : null;
-  return { externalId: ref.externalId, kind: ref.kind, url: httpUrlOrNull(ref.url), title };
+  return { externalId: ref.externalId, kind: ref.kind, url: httpUrlOrNull(ref.url), title: cleanTitle(ref.title) };
+}
+
+/** Every link of one proposal or document. */
+function targetWhere(auth: AuthContext, target: DesignTarget) {
+  return { companyUuid: auth.companyUuid, ...(target.proposalUuid ? { proposalUuid: target.proposalUuid } : { documentUuid: target.documentUuid }) };
 }
 
 async function store(auth: AuthContext, scope: Awaited<ReturnType<typeof resolveTarget>>, providerId: string, ref: DesignAssetRef): Promise<DesignResult<{ link: DesignLinkDto }>> {
@@ -87,7 +91,7 @@ async function store(auth: AuthContext, scope: Awaited<ReturnType<typeof resolve
     if (locked[0].projectUuid !== scope.projectUuid) throw new ApiError("CONFLICT", "The target moved to another project; try again", 409);
     const existing = await tx.designLink.findFirst({ where, select: LINK_SELECT });
     if (existing) return existing;
-    const count = await tx.designLink.count({ where: { companyUuid: auth.companyUuid, ...(scope.proposalUuid ? { proposalUuid: scope.proposalUuid } : { documentUuid: scope.documentUuid }) } });
+    const count = await tx.designLink.count({ where: targetWhere(auth, scope) });
     if (count >= MAX_LINKS_PER_TARGET) throw new ApiError("CONFLICT", `A target can hold at most ${MAX_LINKS_PER_TARGET} design links`, 409);
     return tx.designLink.create({
       data: { projectUuid: scope.projectUuid, ...where, kind: clean.kind, url: clean.url, title: clean.title, createdByUuid: auth.actorUuid },
@@ -158,6 +162,13 @@ export async function unlinkDesign(auth: AuthContext, linkUuid: string): Promise
   return { uuid: link.uuid };
 }
 
+/** How many designs a proposal or document has linked, under the same checks as listing them. */
+export async function countLinks(auth: AuthContext, scope: DesignTarget): Promise<number> {
+  requireDesignPermission(auth, "read");
+  const target = await resolveTarget(auth, scope, "viewer");
+  return prisma.designLink.count({ where: targetWhere(auth, target) });
+}
+
 export async function listLinks(auth: AuthContext, scope: DesignLinkScope): Promise<DesignLinkDto[]> {
   requireDesignPermission(auth, "read");
   const projectUuid = optionalUuid(scope.projectUuid, "projectUuid");
@@ -170,7 +181,7 @@ export async function listLinks(auth: AuthContext, scope: DesignLinkScope): Prom
     where = { companyUuid: auth.companyUuid, projectUuid };
   } else {
     const target = await resolveTarget(auth, scope, "viewer");
-    where = { companyUuid: auth.companyUuid, ...(target.proposalUuid ? { proposalUuid: target.proposalUuid } : { documentUuid: target.documentUuid }) };
+    where = targetWhere(auth, target);
   }
   const rows = await prisma.designLink.findMany({ where, orderBy: { createdAt: "asc" }, take: 500, select: LINK_SELECT });
   const { latest, pinned } = await snapshotSummariesFor(rows.map((r) => r.uuid));

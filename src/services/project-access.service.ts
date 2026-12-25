@@ -260,6 +260,16 @@ export async function requireEntityAccess(
   min: ProjectMemberRole,
 ): Promise<{ projectUuid: string; accessLevel: ProjectMemberRole }> {
   const projectUuid = await resolveEntityProjectUuid(auth.companyUuid, entityType, entityUuid);
+  return requireResolvedEntityAccess(auth, entityType, projectUuid, min);
+}
+
+// requireEntityAccess for a caller that already looked up the entity's project (null: the entity does not exist).
+async function requireResolvedEntityAccess(
+  auth: AuthContext,
+  entityType: AccessEntityType,
+  projectUuid: string | null,
+  min: ProjectMemberRole,
+): Promise<{ projectUuid: string; accessLevel: ProjectMemberRole }> {
   if (!projectUuid) throw new ProjectNotFoundError(entityType);
   const { project, level } = await getProjectAccess(auth, projectUuid);
   if (!project || level === "none") throw new ProjectNotFoundError(entityType);
@@ -497,28 +507,73 @@ export async function filterRecipientsByProjectAccess<T extends { type: string; 
   });
 }
 
+/** The users of `rows`, listed under each row's key, in row order. */
+function usersByKey<R extends { userUuid: string }>(rows: R[], keyOf: (row: R) => string): Map<string, string[]> {
+  const users = new Map<string, string[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const listed = users.get(key);
+    if (listed) listed.push(row.userUuid);
+    else users.set(key, [row.userUuid]);
+  }
+  return users;
+}
+
+/**
+ * For each private project in `projectUuids`, the users who may see it: project members, members of its group, and
+ * the automatic admin where one applies. Public, unknown and other-company projects are left out.
+ * The number of queries does not depend on the number of projects.
+ */
+export async function privateProjectMembers(companyUuid: string, projectUuids: string[]): Promise<Map<string, string[]>> {
+  const members = new Map<string, string[]>();
+  if (projectUuids.length === 0) return members;
+  const projects = (await prisma.project.findMany({
+    where: { companyUuid, uuid: { in: projectUuids } },
+    select: { uuid: true, visibility: true, groupUuid: true },
+  })).filter((project) => project.visibility === "private");
+  if (projects.length === 0) return members;
+  const groupUuids = [...new Set(projects.flatMap((project) => (project.groupUuid ? [project.groupUuid] : [])))];
+  const [direct, inherited, groups] = await Promise.all([
+    prisma.projectMember.findMany({
+      where: { companyUuid, projectUuid: { in: projects.map((project) => project.uuid) } },
+      select: { projectUuid: true, userUuid: true, role: true },
+    }),
+    groupUuids.length > 0 ? prisma.projectGroupMember.findMany({
+      where: { companyUuid, groupUuid: { in: groupUuids }, role: { in: [...PROJECT_MEMBER_ROLES] } },
+      select: { groupUuid: true, userUuid: true, role: true },
+    }) : [],
+    groupUuids.length > 0 ? prisma.projectGroup.findMany({
+      where: { companyUuid, uuid: { in: groupUuids } }, select: { uuid: true },
+    }) : [],
+  ]);
+  const liveGroups = new Set(groups.map((group) => group.uuid));
+  const groupsWithAdmin = new Set(inherited.filter((row) => row.role === "admin").map((row) => row.groupUuid));
+  const projectsWithAdmin = new Set(direct.filter((row) => row.role === "admin").map((row) => row.projectUuid));
+  // The same fallbacks as implicitGroupAdmin and implicitProjectAdmin: a live group with no admin, and a project
+  // with no admin of its own and no live group, are administered by the company's first user.
+  const needsFirstUser = new Set(projects.filter(({ uuid, groupUuid }) => (
+    groupUuid && liveGroups.has(groupUuid) ? !groupsWithAdmin.has(groupUuid) : !projectsWithAdmin.has(uuid)
+  )).map((project) => project.uuid));
+  const firstUser = needsFirstUser.size > 0 ? await firstCompanyUser(companyUuid) : null;
+  // Indexed once, so no project rescans other projects' rows. What is left is the size of the lists returned.
+  const directUsers = usersByKey(direct, (row) => row.projectUuid);
+  const inheritedUsers = usersByKey(inherited, (row) => row.groupUuid);
+  for (const project of projects) {
+    members.set(project.uuid, [...new Set([
+      ...(directUsers.get(project.uuid) ?? []),
+      ...((project.groupUuid && inheritedUsers.get(project.groupUuid)) || []),
+      ...(firstUser && needsFirstUser.has(project.uuid) ? [firstUser] : []),
+    ])]);
+  }
+  return members;
+}
+
 // For a PRIVATE project, the user UUIDs of its members (so candidate queries can
 // be scoped in the database instead of filtered after a `take`). Returns null
 // for public projects or a project not in the company — callers then apply no
 // membership restriction (and should still run their usual post-filter).
 export async function privateProjectMemberUuids(companyUuid: string, projectUuid: string): Promise<string[] | null> {
-  const project = await prisma.project.findFirst({
-    where: { uuid: projectUuid, companyUuid },
-    select: { visibility: true, groupUuid: true },
-  });
-  if (!project || project.visibility !== "private") return null;
-  const rows = await prisma.projectMember.findMany({
-    where: { projectUuid, companyUuid },
-    select: { userUuid: true },
-  });
-  const inherited = project.groupUuid ? await prisma.projectGroupMember.findMany({
-    where: { companyUuid, groupUuid: project.groupUuid, role: { in: [...PROJECT_MEMBER_ROLES] } },
-    select: { userUuid: true },
-  }) : [];
-  const automaticAdmin = project.groupUuid ? await implicitGroupAdmin(companyUuid, project.groupUuid) : null;
-  const automaticProjectAdmin = await implicitProjectAdmin(companyUuid, projectUuid);
-  return [...new Set([...rows, ...inherited].map((r) => r.userUuid)
-    .concat(automaticAdmin ? [automaticAdmin] : [], automaticProjectAdmin ? [automaticProjectAdmin] : []))];
+  return (await privateProjectMembers(companyUuid, [projectUuid])).get(projectUuid) ?? null;
 }
 
 // A proposal's stored inputs (ideas / documents) may live in other projects and
@@ -526,6 +581,12 @@ export async function privateProjectMemberUuids(companyUuid: string, projectUuid
 // membership removal). Any consumer that reads them on the caller's behalf —
 // validate, submit — must re-check viewer access to EVERY input first; a hidden
 // input 404s exactly like a missing one. Missing proposal → 404 "Proposal".
+//
+// One exception: an input IDEA that no longer exists in the workspace is skipped.
+// It has no title or content left to hide, and refusing it would leave a person
+// with no way to submit the proposal. A hidden idea still refuses, also beside
+// a deleted one. Documents are unchanged. The MCP validate and submit tools
+// follow the same rule in their own guard (src/mcp/tools/project-access.ts).
 export async function requireProposalInputsAccess(auth: AuthContext, proposalUuid: string): Promise<void> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, companyUuid: auth.companyUuid },
@@ -537,7 +598,9 @@ export async function requireProposalInputsAccess(auth: AuthContext, proposalUui
     ? proposal.inputUuids.filter((u): u is string => typeof u === "string")
     : [];
   for (const uuid of inputUuids) {
-    await requireEntityAccess(auth, inputType, uuid, "viewer");
+    const projectUuid = await resolveEntityProjectUuid(auth.companyUuid, inputType, uuid);
+    if (!projectUuid && proposal.inputType === "idea") continue;
+    await requireResolvedEntityAccess(auth, inputType, projectUuid, "viewer");
   }
 }
 

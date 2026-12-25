@@ -123,6 +123,9 @@ const designIdeaRules = [
   /Design task template/,
   /Draft: <idea title/,
   /\| Screen \| New or changed \| States needed \|/,
+  /Light, Dark, <each of mobile, empty and error that the change affects/,
+  /Draw every new or changed screen in Light and Dark, plus the mobile, empty and error states the change affects\. Give a reason for each state you leave out/,
+  /If the app has only one theme, say so in the report instead/,
   /OpenSpec change slug: <slug or Spec-lite: \.chorus\/specs\/<slug\//,
 ] as const;
 
@@ -131,7 +134,15 @@ const designIdeaOrder = ["Mark the idea.", "Wait for a direction.", "Create the 
 const designProposalOrder = ["Reuse the draft proposal", "Wait for the designer.", "Check the design against the brief.", "Put the design table in the tech design", "Add the copy task.", "Validate and submit"] as const;
 const designDevelopOrder = ["Read the brief", "Create the draft file on the proposal", "Save, link and capture.", "Report", "Self-check and submit"] as const;
 
+// The frame list can leave out nested frames and components, so each skill says they are linked by address.
+const nestedFrameRules = [
+  /may (?:list|show) only (?:a file's )?top-level frames/,
+  /a nested frame or a component can still be linked by its address/i,
+  /pass <file externalId\/<layer id \(for example [0-9a-f-]{36}\/12:34\), or the file link's url followed by #node=<layer id, as urlOrId/,
+] as const;
+
 const designProposalRules = [
+  ...nestedFrameRules,
   // The default page holds 20 proposals; a draft past it would be missed and a second one created.
   /status: "draft", pageSize: 100 \}\), reading every page until you have seen total proposals/,
   /If a draft exists for this idea, reuse it and skip this create/,
@@ -141,10 +152,12 @@ const designProposalRules = [
   /Do not verify the design task/,
   /the person approves the design once, together with the plan/,
   /\| Screen \| State \| Frame \| Notes \|/,
+  /If the app has only one theme, say so under the table/,
   /copy the approved frames from the draft file into the official design/,
   /E-UI-MARK/,
   /E-DESIGN-MISSING/,
   /E-DESIGN-CAPTURE/,
+  /E-DESIGN-IDEA-DELETED/,
   /I-DESIGN-WAIVED/,
   /You cannot waive a design/,
   /ask a person in a comment and wait/,
@@ -156,6 +169,7 @@ const designDevelopRules = [
   /Never draw unapproved work in the official design/,
   /chorus_design_list_assets/,
   /chorus_design_link/,
+  ...nestedFrameRules,
   /chorus_design_snapshot/,
   /\| Screen \| State \| Frame \|/,
   /verified only after the proposal is approved/,
@@ -171,7 +185,10 @@ const designReviewerRules = [
   /check each input idea's includesUi against the PRD/,
   /the idea is marked false, raise a BLOCKER/,
   /compare the design table in the tech design with the PRD/,
-  /A screen or affected state that is neither drawn nor explained is a BLOCKER/,
+  /must be drawn in Light and in Dark, and in each mobile, empty and error state that the change affects/,
+  /or is listed as left out with a reason/,
+  /For an app with only one theme, the table says so instead/,
+  /A screen, theme or affected state that is neither drawn nor explained is a BLOCKER/,
   /Skip this check when requireDesign is false/,
   /your host lets a reviewer call it; otherwise rely on the table/,
 ] as const;
@@ -365,7 +382,7 @@ describe("host skill workflow parity", () => {
     for (const tool of named) expect(tools, tool).toContain(`"${tool}"`);
 
     const gate = readDocument("src/services/design-plugins/design-gate.service.ts");
-    for (const issue of ["E-UI-MARK", "E-DESIGN-MISSING", "E-DESIGN-CAPTURE", "I-DESIGN-WAIVED", "DESIGN_CHECK_FAILED"]) expect(gate, issue).toContain(issue);
+    for (const issue of ["E-UI-MARK", "E-DESIGN-MISSING", "E-DESIGN-CAPTURE", "E-DESIGN-IDEA-DELETED", "I-DESIGN-WAIVED", "DESIGN_CHECK_FAILED"]) expect(gate, issue).toContain(issue);
     expect(tools).toMatch(/includesUi: z\.boolean\(\)/);
     expect(tools).toMatch(/isDesign: z\.boolean\(\)/);
     const settings = readDocument("src/services/design-plugins/project-design.service.ts");

@@ -92,7 +92,7 @@ describe("chorus_edit_idea handler", () => {
       ideaUuid,
       companyUuid,
       { title: "New", content: "Body" },
-      { actorType: "agent", actorUuid: callerUuid },
+      { actorType: "agent", actorUuid: callerUuid, auth: expect.objectContaining({ actorUuid: callerUuid }) },
     );
     // Pure title/content edit must not touch the lineage parent.
     expect(mockIdeaService.setIdeaParent).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe("chorus_edit_idea handler", () => {
       ideaUuid,
       companyUuid,
       { isContainer: true },
-      { actorType: "agent", actorUuid: callerUuid },
+      { actorType: "agent", actorUuid: callerUuid, auth: expect.objectContaining({ actorUuid: callerUuid }) },
     );
     // Container-only edit must not touch the lineage parent.
     expect(mockIdeaService.setIdeaParent).not.toHaveBeenCalled();

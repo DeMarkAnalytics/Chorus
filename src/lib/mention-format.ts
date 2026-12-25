@@ -73,6 +73,33 @@ export function decodePinSuffix(suffix: string | undefined | null): {
   return decoded;
 }
 
+/** Text to quote inside generated content: reads the same, but never parses as a mention. */
+export function escapeMentions(text: string): string {
+  return text.replace(/@\[/g, "@\u200b[");
+}
+
+/**
+ * The marker as a pattern for a new `RegExp`, shared so the parser and the text that must not parse can't drift.
+ * Groups: display name, type, UUID, and the pin's query string when there is one.
+ */
+export const MENTION_MARKER_SOURCE =
+  "@\\[([^\\]]+)\\]\\((user|agent):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\\?([^)]*))?\\)";
+
+/**
+ * Text to quote inside generated content that is then parsed for mentions: every marker becomes a plain
+ * `@Name`, so it notifies nobody. Unlike `escapeMentions`, the result has no hidden characters.
+ */
+export function neutralizeMentions(text: string): string {
+  // Removing a marker can join the text around it into a new one, so repeat until none is left.
+  const marker = new RegExp(MENTION_MARKER_SOURCE, "gi");
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(marker, "@$1");
+  } while (text !== previous);
+  return text;
+}
+
 /**
  * Build a full mention marker, optionally pinned. `@[Name](type:uuid)` when
  * un-pinned (unchanged), `@[Name](type:uuid?cwd=…&host=…)` when pinned. Shared
@@ -86,5 +113,7 @@ export function buildMentionMarker(
   pinnedCwd?: string | null,
   runtimeCwd = false,
 ): string {
-  return `@[${displayName}](${type}:${uuid}${encodePinSuffix(pinnedHost, pinnedCwd, runtimeCwd)})`;
+  // "]" would end the name early and let the rest be read as markup.
+  const name = displayName.replace(/\[/g, "(").replace(/\]/g, ")").replace(/[\r\n]+/g, " ");
+  return `@[${name}](${type}:${uuid}${encodePinSuffix(pinnedHost, pinnedCwd, runtimeCwd)})`;
 }

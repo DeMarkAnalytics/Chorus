@@ -36,6 +36,8 @@ import {
   ProjectAgentCwdSettings,
   type ProjectAgentCwdSettingsHandle,
 } from "@/components/project-agent-cwd-settings";
+import { ProjectDesignSettings, type ProjectDesignSaveError } from "./project-design-settings";
+import type { ProjectDesignOptions } from "@/services/design-plugins/project-design.service";
 import {
   ProjectAccessTab,
   type ProjectAccessLevel,
@@ -87,6 +89,11 @@ export function ProjectSettingsModal({
   const cwdSettingsRef = useRef<ProjectAgentCwdSettingsHandle>(null);
   const [cwdError, setCwdError] = useState<{ agentUuid: string; message: string } | null>(null);
   const [access, setAccess] = useState<ProjectAccessInfo | null>(null);
+  const [design, setDesign] = useState<ProjectDesignOptions | null>(null);
+  // Unsaved edits of the two design fields; null means "as stored".
+  const [requireDesignDraft, setRequireDesignDraft] = useState<boolean | null>(null);
+  const [designerDraft, setDesignerDraft] = useState<string | null>(null);
+  const [designSaveError, setDesignSaveError] = useState<ProjectDesignSaveError | null>(null);
   const [accessFailed, setAccessFailed] = useState(false);
 
   // The caller's effective access level and the project's visibility drive
@@ -98,10 +105,13 @@ export function ProjectSettingsModal({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/projects/${projectUuid}`);
-        const body = await res.json();
+        const [res, designRes] = await Promise.all([
+          fetch(`/api/projects/${projectUuid}`),
+          fetch(`/api/projects/${projectUuid}/design-settings`),
+        ]);
+        const [body, designBody] = await Promise.all([res.json(), designRes.json()]);
         if (cancelled) return;
-        if (res.ok && body?.success && isDoneVisibleDays(body.data.doneVisibleDays)) {
+        if (res.ok && body?.success && isDoneVisibleDays(body.data.doneVisibleDays) && designRes.ok && designBody?.success) {
           let publicAllowed = !body.data.groupUuid;
           if (body.data.groupUuid) {
             const groupRes = await fetch(`/api/project-groups/${body.data.groupUuid}`);
@@ -115,14 +125,17 @@ export function ProjectSettingsModal({
             doneVisibleDays: body.data.doneVisibleDays,
             publicAllowed,
           });
+          setDesign(designBody.data);
           setAccessFailed(false);
         } else {
           setAccess(null);
+          setDesign(null);
           setAccessFailed(true);
         }
       } catch {
         if (!cancelled) {
           setAccess(null);
+          setDesign(null);
           setAccessFailed(true);
         }
       }
@@ -141,15 +154,18 @@ export function ProjectSettingsModal({
   const settingsLocked = lockedByAccess || !access;
   const doneDays = doneDaysDraft ?? String(access?.doneVisibleDays ?? "");
   const invalidDoneDays = doneDays === "" || !isDoneVisibleDays(Number(doneDays));
+  const requireDesign = requireDesignDraft ?? design?.requireDesign ?? false;
+  const designerAgentUuid = designerDraft ?? design?.designerAgent?.uuid ?? "";
 
   const handleVisibilityChange = (visibility: ProjectVisibility) => {
     setAccess((prev) => (prev ? { ...prev, visibility } : prev));
     router.refresh();
   };
   const handleSave = async () => {
-    if (settingsLocked || invalidDoneDays) return;
+    if (settingsLocked || invalidDoneDays || !design) return;
     setSaving(true);
     setCwdError(null);
+    setDesignSaveError(null);
     const cwdMutations = await cwdSettingsRef.current?.validate();
     if (!cwdMutations) {
       setSaving(false);
@@ -159,6 +175,9 @@ export function ProjectSettingsModal({
       name,
       description: description || null,
       ...(Number(doneDays) !== access.doneVisibleDays ? { doneVisibleDays: Number(doneDays) } : {}),
+      // Only changed fields are sent, so a setting that is already on still saves after its plugin was disabled.
+      ...(requireDesign !== design.requireDesign ? { requireDesign } : {}),
+      ...(designerAgentUuid !== (design.designerAgent?.uuid ?? "") ? { designerAgentUuid: designerAgentUuid || null } : {}),
       agentCwds: {
         upserts: cwdMutations.upserts.map(({ agentUuid, validationRequestUuid }) => ({
           agentUuid,
@@ -176,6 +195,8 @@ export function ProjectSettingsModal({
       router.refresh();
     } else if (result.error.agentUuid) {
       setCwdError({ agentUuid: result.error.agentUuid, message: result.error.message });
+    } else if (result.error.code === "design_plugin_disabled" || result.error.code === "designer_not_eligible") {
+      setDesignSaveError(result.error.code);
     }
   };
 
@@ -191,7 +212,11 @@ export function ProjectSettingsModal({
     <Dialog open={open} onOpenChange={(next) => {
       if (next) {
         setAccess(null);
+        setDesign(null);
         setDoneDaysDraft(null);
+        setRequireDesignDraft(null);
+        setDesignerDraft(null);
+        setDesignSaveError(null);
         setOpen(true);
       } else {
         navigateSettings("close");
@@ -308,6 +333,18 @@ export function ProjectSettingsModal({
             agentError={cwdError}
           />
 
+          <Separator className="bg-[#E5E2DC] dark:bg-[#26241f]" />
+
+          <ProjectDesignSettings
+            options={design}
+            requireDesign={requireDesign}
+            designerAgentUuid={designerAgentUuid}
+            onRequireDesignChange={setRequireDesignDraft}
+            onDesignerChange={setDesignerDraft}
+            disabled={settingsLocked || saving}
+            saveError={designSaveError}
+          />
+
           <Button
             onClick={handleSave}
             disabled={saving || settingsLocked || invalidDoneDays || !name.trim()}
@@ -417,7 +454,7 @@ export function ProjectSettingsModal({
         </TabsContent>
         <TabsContent value="team" className="min-h-0 overflow-y-auto">
           <div className="p-5 sm:p-7">
-            <ProjectTeamTab projectUuid={projectUuid} onDirtyChange={setTeamDirty} onBusyChange={setTeamBusy} />
+            <ProjectTeamTab projectUuid={projectUuid} onDirtyChange={setTeamDirty} onBusyChange={setTeamBusy} onLeave={() => setOpen(false)} />
           </div>
         </TabsContent>
         </Tabs>

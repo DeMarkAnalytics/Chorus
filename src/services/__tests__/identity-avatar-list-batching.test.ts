@@ -19,7 +19,7 @@ import { createTasksFromProposal } from "@/services/task.service";
 const companyUuid = "tenant";
 const projectUuid = "authorized-project";
 const timestamp = new Date("2020-01-01T00:00:00Z");
-const params = { companyUuid, projectUuid, skip: 0, take: 30 };
+const params = { companyUuid, projectUuid, skip: 0, take: 30, viewer: { type: "user" as const, companyUuid, actorUuid: "viewer" } };
 let seed = "current-seed";
 
 function proposal(overrides = {}) {

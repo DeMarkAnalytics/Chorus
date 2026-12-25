@@ -28,7 +28,7 @@ vi.mock("@/services/agent.service", () => ({ getAgentByUuid: vi.fn() }));
 
 import type { AgentAuthContext } from "@/types/auth";
 import type { Permission } from "@/lib/authz/types";
-import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { ROLE_PRESETS } from "@/lib/authz/presets";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
@@ -311,11 +311,10 @@ describe("MCP tool permission wiring", () => {
   });
 
   describe("backward-compat: developer_agent preset (AC4)", () => {
-    it("developer_agent sees the 0.6.x developer tool set, plus the design reads once it stores design:read", () => {
-      const without = computeEffectivePermissions(["developer_agent"], []);
-      expect(registeredFor([...without])).toEqual(new Set(OLD_DEVELOPER_TOOLS));
-      const assigned = computeEffectivePermissions(["developer_agent"], assignedPermissions(["developer_agent"]));
-      expect(registeredFor([...assigned])).toEqual(new Set([...OLD_DEVELOPER_TOOLS, ...DESIGN_READ_TOOLS]));
+    it.each(["developer", "developer_agent"])("%s with nothing stored sees the 0.6.x developer tool set plus the design reads", (role) => {
+      const registered = registeredFor([...computeEffectivePermissions([role], [])]);
+      expect(registered).toContain("chorus_design_list_links");
+      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, ...DESIGN_READ_TOOLS]));
     });
 
     it("designer_agent can claim, report and submit tasks and use every design tool, but not write proposals", () => {
@@ -353,6 +352,7 @@ describe("MCP tool permission wiring", () => {
         "chorus_admin_close_proposal",
         "chorus_admin_verify_task",
         "chorus_admin_reopen_task",
+        "chorus_admin_release_task",
         "chorus_admin_close_task",
         "chorus_mark_acceptance_criteria",
         "chorus_admin_delete_task",
@@ -361,6 +361,17 @@ describe("MCP tool permission wiring", () => {
       ]) {
         expect(registered.has(adminOnly)).toBe(false);
       }
+    });
+
+    it("the hand-off tool follows proposal:write and the release tool follows task:admin", () => {
+      expect(registeredFor([...ROLE_PRESETS.pm_agent]).has("chorus_pm_handoff_task")).toBe(true);
+      const developer = registeredFor([...ROLE_PRESETS.developer_agent]);
+      expect(developer.has("chorus_pm_handoff_task")).toBe(false);
+      expect(developer.has("chorus_admin_release_task")).toBe(false);
+      expect(registeredFor(["proposal:write"]).has("chorus_pm_handoff_task")).toBe(true);
+      expect(registeredFor(["proposal:write"]).has("chorus_admin_release_task")).toBe(false);
+      expect(registeredFor(["task:admin"]).has("chorus_admin_release_task")).toBe(true);
+      expect(registeredFor(["task:admin"]).has("chorus_pm_handoff_task")).toBe(false);
     });
   });
 
@@ -395,6 +406,9 @@ describe("MCP tool permission wiring", () => {
         // idea:admin-gated (a directed reassignment/takeover). admin_agent
         // carries idea:admin; pm_agent (idea:write only) does not.
         "chorus_pm_assign_idea",
+        // Hand-off and release of an in-progress task: proposal:write and task:admin.
+        "chorus_pm_handoff_task",
+        "chorus_admin_release_task",
         // Design plugins: design:read / design:write gated.
         ...DESIGN_READ_TOOLS,
         ...DESIGN_WRITE_TOOLS,
@@ -437,6 +451,7 @@ describe("MCP tool permission wiring", () => {
     it("admin task state tools require task:admin", () => {
       expect(TOOL_PERMISSIONS.chorus_admin_verify_task).toBe("task:admin");
       expect(TOOL_PERMISSIONS.chorus_admin_reopen_task).toBe("task:admin");
+      expect(TOOL_PERMISSIONS.chorus_admin_release_task).toBe("task:admin");
       expect(TOOL_PERMISSIONS.chorus_admin_close_task).toBe("task:admin");
     });
 

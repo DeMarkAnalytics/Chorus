@@ -10,6 +10,7 @@ import type { Notification, Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import { createTurnAndResolveTarget } from "@/services/notification-turn";
 import { createWakeContext } from "@/services/daemon-wake-context";
+import { answerableRequestUuids } from "@/services/approval-request-target";
 import {
   publishTranscriptEvent,
   resolveDirectIdeaUuid,
@@ -49,6 +50,9 @@ export interface NotificationCreateParams {
   // copy lives on the created `DaemonSessionTurn.promptText`. Null for every
   // non-instruction notification.
   instructionText?: string | null;
+  // The approval request this notification is about. On `approval_requested` its state drives
+  // `stillPending`; on the `mentioned` wake that carries the answer it marks the wake as an answer.
+  approvalRequestUuid?: string;
   // Pinned target daemon instance carried by a `mentioned` wake (cwd-addressable
   // instances). The mention markup encodes the owner-chosen `(host, cwd)` and
   // mention.service threads it here so the autonomous wake (notification-turn.ts)
@@ -56,15 +60,20 @@ export interface NotificationCreateParams {
   // are transport-only into the wake-turn chokepoint, which resolves them to a live
   // connection at wake time. A `task_assigned` / `idea_claimed` wake instead reads
   // its pin from the assignment itself: an `agent_instance` assignee resolves to its
-  // AgentInstance, with the root idea's instance inherited for same-agent lineage
+  // AgentInstance, with the instance of the root idea or its own idea inherited for the same agent
   // (notification-turn.ts resolvePinnedTarget), so it does not need these fields.
   // Both undefined/null → no pin (online-first, exactly as before).
   // `pinnedHost` "" = unknown-host instance; `pinnedCwd` null = unknown-path instance.
   sessionAnchorHint?: string | null;
   pinnedHost?: string | null;
   pinnedCwd?: string | null;
+  // The agent each folder was chosen for; the folder is used only for that recipient.
+  temporaryAgentUuid?: string | null;
   temporaryHost?: string | null;
   temporaryRuntimeCwd?: string | null;
+  resolvedCwdAgentUuid?: string | null;
+  /** See WakeNotificationContext.resumeOwnSession. */
+  resumeOwnSession?: boolean;
   resolvedCwdSource?: string | null;
   resolvedCwdHost?: string | null;
   resolvedRuntimeCwd?: string | null;
@@ -108,6 +117,10 @@ export interface NotificationResponse {
   // fetch). Surfaced here in the read projection so the daemon's event-router can thread
   // it into the wake prompt.
   instructionText: string | null;
+  // Present only when the notification is about an approval request: the request raised
+  // (`approval_requested`) or the answer that wakes the asking agent (`mentioned`). The daemon
+  // keeps every answer visible when it merges queued mentions, so it must not be dropped here.
+  approvalRequestUuid?: string;
   orchestrator: OrchestratorAttribution | null;
   // Derived, NON-persisted waker-session anchor (wake-carry-waker-session-anchor, T1). Present
   // (non-null) ONLY for an agent-caused wake on an idea/task-anchored resource whose waking
@@ -125,44 +138,36 @@ export interface NotificationResponse {
   stillPending?: boolean;
 }
 
-export interface NotificationPreferenceFields {
-  taskAssigned?: boolean;
-  taskStatusChanged?: boolean;
-  taskVerified?: boolean;
-  taskReopened?: boolean;
-  proposalSubmitted?: boolean;
-  proposalApproved?: boolean;
-  proposalRejected?: boolean;
-  ideaClaimed?: boolean;
-  commentAdded?: boolean;
-  elaborationRequested?: boolean;
-  elaborationAnswered?: boolean;
-  questionsRequested?: boolean;
-  questionsAnswered?: boolean;
-  mentioned?: boolean;
-  pendingDigest?: boolean;
-}
+// The settings an owner can switch on and off. Every other column of a preferences row is
+// set by the server.
+export const NOTIFICATION_PREFERENCE_KEYS = [
+  "taskAssigned",
+  "taskStatusChanged",
+  "taskVerified",
+  "taskReopened",
+  "proposalSubmitted",
+  "proposalApproved",
+  "proposalRejected",
+  "ideaClaimed",
+  "commentAdded",
+  "elaborationRequested",
+  "elaborationAnswered",
+  "questionsRequested",
+  "questionsAnswered",
+  "approvalRequested",
+  "mentioned",
+  "pendingDigest",
+] as const;
 
-export interface NotificationPreferenceResponse {
+export type NotificationPreferenceKey = (typeof NOTIFICATION_PREFERENCE_KEYS)[number];
+
+export type NotificationPreferenceFields = Partial<Record<NotificationPreferenceKey, boolean>>;
+
+export type NotificationPreferenceResponse = {
   uuid: string;
   ownerType: string;
   ownerUuid: string;
-  taskAssigned: boolean;
-  taskStatusChanged: boolean;
-  taskVerified: boolean;
-  taskReopened: boolean;
-  proposalSubmitted: boolean;
-  proposalApproved: boolean;
-  proposalRejected: boolean;
-  ideaClaimed: boolean;
-  commentAdded: boolean;
-  elaborationRequested: boolean;
-  elaborationAnswered: boolean;
-  questionsRequested: boolean;
-  questionsAnswered: boolean;
-  mentioned: boolean;
-  pendingDigest: boolean;
-}
+} & Record<NotificationPreferenceKey, boolean>;
 
 // ===== Internal Helper Functions =====
 
@@ -185,6 +190,7 @@ type RawNotification = {
   archivedAt: Date | null;
   createdAt: Date;
   instructionText?: string | null;
+  approvalRequestUuid?: string | null;
 };
 
 function notificationResourceKey(n: RawNotification): string | null {
@@ -345,6 +351,7 @@ function formatNotification(
     createdAt: n.createdAt.toISOString(),
     // Denormalized human_instruction body (子1) — null for every non-instruction action.
     instructionText: n.instructionText ?? null,
+    ...(n.approvalRequestUuid ? { approvalRequestUuid: n.approvalRequestUuid } : {}),
     orchestrator,
     // Derived waker-session anchor (T1) — sibling of `orchestrator`, null unless the waking
     // agent has a live, online-origin session for this resource's idea.
@@ -510,6 +517,7 @@ function notificationData(params: NotificationCreateParams) {
     actorUuid: params.actorUuid,
     actorName: params.actorName,
     instructionText: params.instructionText ?? null,
+    ...(params.approvalRequestUuid ? { approvalRequestUuid: params.approvalRequestUuid } : {}),
   };
 }
 
@@ -572,22 +580,28 @@ export async function create(
   return notification;
 }
 
-type AssignmentNotification = { notification: Notification; created: boolean };
+type StoredNotification = { notification: Notification; created: boolean };
 export type AssignmentDeliveryState = { notificationUuid: string | null; mayWake: boolean };
-type CommitAssignmentDelivery = <T extends AssignmentNotification>(
-  write: (db: ExtendedTransactionClient, state: AssignmentDeliveryState) => Promise<T | null>,
+const NEW_DELIVERY: AssignmentDeliveryState = { notificationUuid: null, mayWake: true };
+/** Runs `write` in the caller's transaction. Without a `state`, the notification is new and may wake. */
+export type CommitNotification = <T extends StoredNotification>(
+  write: (db: ExtendedTransactionClient, state?: AssignmentDeliveryState) => Promise<T | null>,
   defer?: boolean,
 ) => Promise<T | null>;
 
-export async function createAssignmentNotification(
+/**
+ * Stores the notification and its wake turn inside the caller's transaction, then publishes.
+ * `commit` runs exactly once, also when nobody can be woken. A throw can come after it committed.
+ */
+export async function createNotificationInCommit(
   params: NotificationCreateParams,
-  commit: CommitAssignmentDelivery,
-  recovering: boolean,
+  commit: CommitNotification,
+  recovering = false,
 ): Promise<void> {
-  const delivery: { storedNotification: AssignmentNotification | null; attemptedWake: boolean } = {
+  const delivery: { storedNotification: StoredNotification | null; attemptedWake: boolean } = {
     storedNotification: null, attemptedWake: false,
   };
-  const writeNotification = async (db: ExtendedTransactionClient, { notificationUuid }: AssignmentDeliveryState) => {
+  const writeNotification = async (db: ExtendedTransactionClient, { notificationUuid } = NEW_DELIVERY) => {
     const recipient = { type: params.recipientType, uuid: params.recipientUuid };
     if (!await canActorAccessProject(params.companyUuid, recipient, params.projectUuid, "viewer", db)) return null;
     const existing = notificationUuid
@@ -600,12 +614,12 @@ export async function createAssignmentNotification(
 
   const wake = await createTurnAndResolveTarget(params, async (writeWake) => {
     delivery.attemptedWake = true;
-    const stored = await commit(async (db, state) => {
+    const stored = await commit(async (db, state = NEW_DELIVERY) => {
       const result = await writeNotification(db, state);
       if (!result) return null;
       if (!state.mayWake) return { ...result, wake: null };
       const wakeContext = createWakeContext(result.notification);
-      if (!wakeContext) throw new Error("Missing context for assignment wake");
+      if (!wakeContext) throw new Error("Missing context for notification wake");
       return { ...result, wake: await writeWake(db, wakeContext) };
     });
     if (!stored) return null;
@@ -780,23 +794,29 @@ const QUESTION_WAIT_ENTITY_TYPES = new Set(["task", "proposal", "document"]);
 
 /**
  * Batch-resolve `stillPending` for the wait-type notifications in `notifications`.
- * At most three queries (one per source type), each scoped by companyUuid:
+ * A fixed number of queries, each scoped by companyUuid:
  *   proposal_submitted        → Proposal.status = pending
  *   task_submitted_for_verify → Task.status = to_verify
  *   elaboration_requested     → the Idea's latest QuestionRound is pending_answers
  *   questions_requested       → the task / proposal / document has a pending_answers round
  *                               opened no later than the notification (a later round on the
  *                               same target has its own notification and must not revive this one)
+ *   approval_requested        → its own request is open and the item can still be answered on
  * A deleted source resolves to false. Returns notificationUuid → stillPending.
  */
 export async function resolveStillPending(
   companyUuid: string,
-  notifications: Array<Pick<RawNotification, "uuid" | "action" | "entityType" | "entityUuid" | "createdAt">>,
+  notifications: Array<Pick<RawNotification, "uuid" | "action" | "entityType" | "entityUuid" | "createdAt" | "approvalRequestUuid">>,
 ): Promise<Map<string, boolean>> {
   const wanted = { proposal: new Set<string>(), task: new Set<string>(), idea: new Set<string>(), questions: new Set<string>() };
   const waits: Array<{ uuid: string; source: Exclude<keyof typeof wanted, "questions">; entityUuid: string }> = [];
   const questionWaits: Array<{ uuid: string; entityUuid: string; createdAt: Date }> = [];
+  const approvalWaits: Array<{ uuid: string; requestUuid: string }> = [];
   for (const n of notifications) {
+    if (n.action === "approval_requested") {
+      if (n.approvalRequestUuid) approvalWaits.push({ uuid: n.uuid, requestUuid: n.approvalRequestUuid });
+      continue;
+    }
     if (n.action === QUESTION_WAIT_ACTION) {
       if (!QUESTION_WAIT_ENTITY_TYPES.has(n.entityType)) continue;
       wanted.questions.add(n.entityUuid);
@@ -809,9 +829,9 @@ export async function resolveStillPending(
     waits.push({ uuid: n.uuid, source, entityUuid: n.entityUuid });
   }
   const result = new Map<string, boolean>();
-  if (waits.length === 0 && questionWaits.length === 0) return result;
+  if (waits.length === 0 && questionWaits.length === 0 && approvalWaits.length === 0) return result;
 
-  const [proposals, tasks, rounds, openQuestionRounds] = await Promise.all([
+  const [proposals, tasks, rounds, openQuestionRounds, answerable] = await Promise.all([
     wanted.proposal.size
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: [...wanted.proposal] }, status: "pending" },
@@ -843,7 +863,9 @@ export async function resolveStillPending(
           select: { targetUuid: true, createdAt: true },
         })
       : Promise.resolve([] as Array<{ targetUuid: string; createdAt: Date }>),
+    answerableRequestUuids(companyUuid, approvalWaits.map((w) => w.requestUuid)),
   ]);
+  for (const wait of approvalWaits) result.set(wait.uuid, answerable.has(wait.requestUuid));
 
   const latestRound = new Map<string, { roundNumber: number; status: string }>();
   for (const round of rounds) {
@@ -1097,13 +1119,15 @@ export async function getPreferences(
     elaborationAnswered: pref.elaborationAnswered,
     questionsRequested: pref.questionsRequested,
     questionsAnswered: pref.questionsAnswered,
+    approvalRequested: pref.approvalRequested,
     mentioned: pref.mentioned,
     pendingDigest: pref.pendingDigest,
   };
 }
 
 /**
- * Update (upsert) notification preferences for an owner
+ * Update (upsert) notification preferences for an owner. Only the known on/off settings
+ * are written; anything else in `prefs` is ignored.
  */
 export async function updatePreferences(
   companyUuid: string,
@@ -1111,15 +1135,21 @@ export async function updatePreferences(
   ownerUuid: string,
   prefs: NotificationPreferenceFields
 ): Promise<NotificationPreferenceResponse> {
+  const settings: NotificationPreferenceFields = {};
+  for (const key of NOTIFICATION_PREFERENCE_KEYS) {
+    const value: unknown = prefs[key];
+    if (typeof value === "boolean") settings[key] = value;
+  }
+
   const pref = await prisma.notificationPreference.upsert({
     where: { ownerType_ownerUuid: { ownerType, ownerUuid } },
     create: {
+      ...settings,
       companyUuid,
       ownerType,
       ownerUuid,
-      ...prefs,
     },
-    update: prefs,
+    update: settings,
   });
 
   return {
@@ -1139,6 +1169,7 @@ export async function updatePreferences(
     elaborationAnswered: pref.elaborationAnswered,
     questionsRequested: pref.questionsRequested,
     questionsAnswered: pref.questionsAnswered,
+    approvalRequested: pref.approvalRequested,
     mentioned: pref.mentioned,
     pendingDigest: pref.pendingDigest,
   };

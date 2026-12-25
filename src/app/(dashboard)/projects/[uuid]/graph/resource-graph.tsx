@@ -41,6 +41,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
+import type { TaskLink } from "@/services/task.service";
 import {
   Lightbulb,
   ClipboardList,
@@ -180,8 +181,8 @@ interface TaskForPanel {
     assignedAt: string | null;
     assignedBy: { type: string; uuid: string; name: string } | null;
   } | null;
-  dependsOn?: { uuid: string; title: string; status: string }[];
-  dependedBy?: { uuid: string; title: string; status: string }[];
+  dependsOn?: TaskLink[];
+  dependedBy?: TaskLink[];
 }
 
 interface DocumentForPanel {
@@ -205,24 +206,12 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState<VisibleTypes>(ALL_VISIBLE);
 
-  // URL-driven panels: Idea (single-uuid) and Proposal (uuid of the source
-  // idea + tab=proposal). Mirrors idea-tracker.tsx — the dashboard host that
-  // already drives the same two panels off ?panel= and ?tab=.
-  //
-  // Seed `initialSelectedId` with null on purpose: the graph route has no
-  // server-side selected entity to pre-pick, so there's no SSR seed to leak.
-  // `hasRenderedRef` inside usePanelUrl is what actually prevents the seed
-  // from re-sticking past first paint; passing null keeps the URL the sole
-  // source of truth from frame 0 onward, but the test pitfall
-  // (`null ?? initialSelectedId` re-opening after close) only matters when
-  // there IS an SSR seed. Passing `null` is the right choice here AND
-  // preserves the gate inside the hook untouched.
+  // The address picks the open panel (?panel=, ?tab=), as in idea-tracker.tsx. The graph has no first
+  // selection from the server, hence null.
   const basePath = `/projects/${projectUuid}/graph`;
-  // `selectedTab` is left to the IdeaDetailPanel to consume — it reads
-  // ?tab from URLSearchParams itself (idea-detail-panel.tsx, urlTabRef).
-  // Pulling it here too would cost a render with no consumer.
   const {
     selectedId: urlPanelUuid,
+    selectedTab: urlPanelTab,
     openPanel,
     closePanel,
   } = usePanelUrl(basePath, null);
@@ -233,6 +222,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // panels behave identically to elsewhere in the app.
   const [selectedTaskUuid, setSelectedTaskUuid] = useState<string | null>(null);
   const [selectedTask, setSelectedTask] = useState<TaskForPanel | null>(null);
+  const [taskReloadKey, setTaskReloadKey] = useState(0);
   const [selectedDoc, setSelectedDoc] = useState<DocumentForPanel | null>(null);
 
   // Set<ideaUuid> of currently-expanded Ideas. Empty default = every Idea
@@ -399,7 +389,13 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // request.
   useRealtimeEntityTypeEvent("idea", reloadGraph);
   useRealtimeEntityTypeEvent("proposal", reloadGraph);
-  useRealtimeEntityTypeEvent("task", reloadGraph);
+  // The open task panel gets its task from this host, so a change to a task reloads that one too.
+  // Without it, the panel's edit form would start from the task as it was before the last save.
+  const reloadTasks = useCallback(() => {
+    void reloadGraph();
+    setTaskReloadKey((key) => key + 1);
+  }, [reloadGraph]);
+  useRealtimeEntityTypeEvent("task", reloadTasks);
   useRealtimeEntityTypeEvent("document", reloadGraph);
 
   const toggleType = useCallback((type: NodeType) => {
@@ -780,7 +776,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   }, []);
 
   // Whenever selectedTaskUuid is set, fetch the task once (or refetch on
-  // UUID change). Same pattern as the host's useEffect chain — keeps
+  // UUID change or a status refusal). Same pattern as the host's useEffect chain — keeps
   // TaskDetailPanel's `task` prop fresh without making it the fetcher.
   useEffect(() => {
     if (!selectedTaskUuid) {
@@ -804,7 +800,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     return () => {
       cancelled = true;
     };
-  }, [selectedTaskUuid]);
+  }, [selectedTaskUuid, taskReloadKey]);
 
   // Whenever a Document node is clicked, the panel needs full content but
   // the graph aggregation only carries { uuid, type, title }. Fetch the
@@ -939,6 +935,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         <IdeaDetailPanel
           key={urlPanelUuid}
           ideaUuid={urlPanelUuid}
+          urlTab={urlPanelTab}
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           onClose={closePanel}
@@ -956,6 +953,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           mode="overlay"
+          onStatusRefused={() => setTaskReloadKey((key) => key + 1)}
           onClose={() => {
             setSelectedTaskUuid(null);
             setSelectedTask(null);

@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { lockResearchProject } from "@/services/research-eligibility.service";
+import { activitiesForViewer } from "@/services/assignee-access.service";
+import type { AuthContext } from "@/types/auth";
 
 export type TargetType = "idea" | "task" | "proposal" | "document" | "project";
 
@@ -16,6 +18,7 @@ export interface ActivityListParams {
   take: number;
   targetType?: TargetType;
   targetUuid?: string;
+  viewer: AuthContext;
 }
 
 export interface ActivityCreateParams {
@@ -26,6 +29,7 @@ export interface ActivityCreateParams {
   actorType: string;
   actorUuid: string;
   action: string;
+  /** Keys that hold an instance, host or folder must match `RUN_TARGET_KEY` in assignee-access.service. */
   value?: unknown;
   sessionUuid?: string;
   sessionName?: string;
@@ -55,6 +59,7 @@ export async function listActivities({
   take,
   targetType,
   targetUuid,
+  viewer,
 }: ActivityListParams) {
   const where = {
     projectUuid,
@@ -85,7 +90,7 @@ export async function listActivities({
     prisma.activity.count({ where }),
   ]);
 
-  return { activities, total };
+  return { activities: await activitiesForViewer(viewer, [projectUuid], activities), total };
 }
 
 // List activities query (with actor name resolution)

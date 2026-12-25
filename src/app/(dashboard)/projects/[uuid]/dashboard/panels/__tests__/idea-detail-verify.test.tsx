@@ -9,7 +9,7 @@
 
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expectResizedPanel, mockDesktopPanelViewport } from "@/__test-utils__/resizable-panel";
 import userEvent from "@testing-library/user-event";
 
@@ -65,7 +65,14 @@ vi.mock("../elaboration-view", () => ({
   ),
 }));
 vi.mock("../proposal-view", () => ({ ProposalView: () => <div /> }));
-vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <div /> }));
+vi.mock("../overview-timeline", () => ({
+  OverviewTimeline: ({ onSelectTask }: { onSelectTask?: (uuid: string) => void }) => (
+    <>
+      <button type="button" data-testid="open-task-1" onClick={() => onSelectTask?.("task-1")} />
+      <button type="button" data-testid="open-task-2" onClick={() => onSelectTask?.("task-2")} />
+    </>
+  ),
+}));
 vi.mock("../reports-list", () => ({
   ReportsList: ({ onDocClick }: { onDocClick?: (doc: { title: string; type: string; content: string }) => void }) => (
     <button type="button" data-testid="open-report" onClick={() => onDocClick?.({ title: "Doc", type: "prd", content: "x" })} />
@@ -78,7 +85,11 @@ vi.mock("../document-panel", () => ({ DocumentPanel: () => <div /> }));
 vi.mock("../move-idea-dialog", () => ({ MoveIdeaDialog: () => <div /> }));
 vi.mock("../set-parent-dialog", () => ({ SetParentDialog: () => <div /> }));
 vi.mock("../new-idea-dialog", () => ({ NewIdeaDialog: () => <div /> }));
-vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel", () => ({ TaskDetailPanel: () => <div /> }));
+vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel", () => ({
+  TaskDetailPanel: ({ task, onStatusRefused }: { task: { status: string }; onStatusRefused?: () => void }) => (
+    <button type="button" data-testid="refuse-reopen" onClick={onStatusRefused}>{task.status}</button>
+  ),
+}));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({ AssignIdeaModal: () => <div /> }));
 
 vi.mock("next-intl", async () => {
@@ -209,6 +220,38 @@ beforeEach(() => {
       }),
     })),
   );
+});
+
+describe("dashboard IdeaDetailPanel — task panel", () => {
+  it("reloads the open task when its panel reports a refused reopen", async () => {
+    getTaskActionMock
+      .mockResolvedValueOnce({ success: true, data: { uuid: "task-1", status: "done" } })
+      .mockResolvedValueOnce({ success: true, data: { uuid: "task-1", status: "closed" } });
+    renderPanel();
+    fireEvent.click(await screen.findByTestId("open-task-1"));
+    const panel = await screen.findByTestId("refuse-reopen");
+    expect(panel.textContent).toBe("done");
+
+    fireEvent.click(panel);
+    await waitFor(() => expect(panel.textContent).toBe("closed"));
+  });
+
+  it("ignores a late reload of the previous task", async () => {
+    const late = Promise.withResolvers<unknown>();
+    getTaskActionMock
+      .mockResolvedValueOnce({ success: true, data: { uuid: "task-1", status: "done" } })
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce({ success: true, data: { uuid: "task-2", status: "open" } });
+    renderPanel();
+    fireEvent.click(await screen.findByTestId("open-task-1"));
+    const panel = await screen.findByTestId("refuse-reopen");
+    fireEvent.click(panel);
+    fireEvent.click(screen.getByTestId("open-task-2"));
+    await waitFor(() => expect(panel.textContent).toBe("open"));
+
+    await act(async () => { late.resolve({ success: true, data: { uuid: "task-1", status: "closed" } }); });
+    expect(panel.textContent).toBe("open");
+  });
 });
 
 describe("dashboard IdeaDetailPanel — Verify Elaborate menu action", () => {

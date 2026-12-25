@@ -198,6 +198,7 @@ check "invoke_subagent PostToolUse: does NOT close the session" [ "$(calls choru
 run_hook on-session-start.sh "$SUB_START" >"$WORK/sub.json"
 S=$(sysmsg "$WORK/sub.json")
 check "sub SessionStart: injects its Chorus session UUID" sh -c 'case "$1" in *"Your Chorus session UUID is: '"$SUB_SESSION"'"*) exit 0;; esac; exit 1' _ "$S"
+check "sub SessionStart: the hand-over text states the design task exception" sh -c 'case "$1" in *"ACT ON VERDICT"*"For a design task (isDesign) whose proposal is not approved yet, do NOT verify after a PASS"*) exit 0;; esac; exit 1' _ "$S"
 check "sub SessionStart: does NOT inject the full checkin" sh -c 'case "$1" in *"## Checkin"*) exit 1;; esac; exit 0' _ "$S"
 check "sub SessionStart: no chorus_checkin call" [ "$(calls chorus_checkin)" = "0" ]
 check "exactly one Chorus session created for the subagent" [ "$(calls chorus_create_session)" = "1" ]
@@ -250,6 +251,36 @@ mock_proposal approved
 printf '{"uuid":"%s","derivedStatus":"done"}' "$IDEA" >"$MOCK_DIR/chorus_get_idea.json"
 printf '%s' '{"total":1,"tasks":[{"status":"done"}]}' >"$MOCK_DIR/chorus_list_tasks.json"
 printf '%s' '{"total":0,"documents":[]}' >"$MOCK_DIR/chorus_get_documents.json"
+# A submitted design task waits for its proposal's approval; every other task keeps its reminder.
+submit_reminder() { # <file>
+  run_hook on-post-tool.sh "$WORK/post-sfv.json" >/dev/null
+  run_hook on-pre-invocation.sh "$PREINV" >"$1"
+  sysmsg "$1"
+}
+says_verify() { case "$1" in *"call chorus_admin_verify_task"*"Still proceed to verify"*) return 0;; esac; return 1; }
+says_wait() { case "$1" in *"Do NOT verify the task now"*"wait for the proposal's approval"*) return 0;; esac; return 1; }
+names_design() { case "$1" in *"design task"*) return 0;; esac; return 1; }
+not() { ! "$@"; }
+S=$(submit_reminder "$WORK/rem-sfv.json")
+check "submit_for_verify (other task): says to verify after a PASS" says_verify "$S"
+check "submit_for_verify (other task): no word about design" not names_design "$S"
+mock_task true
+S=$(submit_reminder "$WORK/rem-sfv.json")
+check "submit_for_verify (design task, approved proposal): says to verify after a PASS" says_verify "$S"
+check "submit_for_verify (design task, approved proposal): no exception" not names_design "$S"
+for status in draft pending; do
+  mock_proposal "$status"
+  S=$(submit_reminder "$WORK/rem-sfv.json")
+  check "submit_for_verify (design task, $status proposal): says to wait" says_wait "$S"
+  check "submit_for_verify (design task, $status proposal): never says to verify" not says_verify "$S"
+done
+rm "$MOCK_DIR/chorus_get_task.json"
+S=$(submit_reminder "$WORK/rem-sfv.json")
+check "submit_for_verify (task can't be read): states the exception" names_design "$S"
+check "submit_for_verify (task can't be read): keeps the reminder" says_verify "$S"
+mock_task false
+mock_proposal approved
+
 jq -c --arg t "$TASK" '.toolCall.args.ToolName = "chorus_admin_verify_task" | .toolCall.args.Arguments = {taskUuid: $t}' "$MCP_POST" >"$WORK/post-verify.json"
 run_hook on-post-tool.sh "$WORK/post-verify.json" >/dev/null
 run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem3.json"

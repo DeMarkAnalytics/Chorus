@@ -5,11 +5,11 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../../generated/prisma/client";
 import { acquireExternalConnectionLock } from "../connection-lock";
-import { flushSlackHealthNotice, recordSlackOutbound } from "../health";
-import { registerPublicTools } from "@/mcp/tools/public";
+import { flushHealthNotice, recordOutbound } from "../health";
+import { registerExternalCommsTools } from "@/mcp/tools/external-comms";
 import { InboundQueue, type InboundDelivery } from "../inbound";
 import { ReplayRateLimited } from "../provider";
-import { SlackProvider } from "../slack";
+import { SlackProvider } from "../providers/slack/adapter";
 import { SocketWatchdog, type HealthNotice } from "../watchdog";
 import { InboundWorker } from "../worker";
 
@@ -163,18 +163,18 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       await vi.waitFor(() => expect(lock.signal.aborted).toBe(true));
       await lock.close();
       lock = (await acquireExternalConnectionLock("slack", dedicatedClient()))!;
-      await recordSlackOutbound({ at: now, ok: true });
-      await recordSlackOutbound({ at: new Date(+now - 1), ok: false });
+      await recordOutbound("slack", { at: now, ok: true });
+      await recordOutbound("slack", { at: new Date(+now - 1), ok: false });
 
-      type Handler = () => Promise<{ isError: boolean; content: [{ text: string }] }>;
+      type Handler = (input: object) => Promise<{ isError: boolean; content: [{ text: string }] }>;
       const callHealth = (companyUuid = company.uuid) => {
         const handlers: Record<string, Handler> = {};
-        registerPublicTools({ registerTool: (name: string, _config: unknown, handler: Handler) => {
+        registerExternalCommsTools({ registerTool: (name: string, _config: unknown, handler: Handler) => {
           handlers[name] = handler;
         } } as never, {
           type: "agent", companyUuid, actorUuid: agent.uuid, agentName: agent.name, roles: [], permissions: [],
         });
-        return handlers.chorus_external_health();
+        return handlers.chorus_external_health({});
       };
       const { isError, content } = await callHealth();
       expect(isError).toBe(false);
@@ -194,9 +194,9 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       expect(watchdog.snapshot().state).toBe("unhealthy");
       await watchdog.tick(startedAt + 31_000);
       await lock.publishHealth(watchdog.snapshot(startedAt + 31_000), recovery);
-      await flushSlackHealthNotice(() => true);
+      await flushHealthNotice("slack", () => true);
       expect(await db.notification.count({ where: { entityUuid: ops.uuid, action: "external_inbound_recovered" } })).toBe(0);
-      await Promise.all([flushSlackHealthNotice(() => true), flushSlackHealthNotice(() => true)]);
+      await Promise.all([flushHealthNotice("slack", () => true), flushHealthNotice("slack", () => true)]);
       await watchdog.stop();
       const notifications = await db.notification.findMany({
         where: { entityUuid: ops.uuid },
@@ -212,7 +212,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
 
       async function notifySlackHealth(notice: HealthNotice) {
         await lock.publishHealth(watchdog.snapshot(), [notice]);
-        await flushSlackHealthNotice(() => true);
+        await flushHealthNotice("slack", () => true);
       }
 
       const otherProject = await db.project.create({ data: { companyUuid: otherCompany.uuid, name: "Other ops" } });
@@ -277,6 +277,58 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       await db.agent.deleteMany({ where: { companyUuid } });
       await db.user.deleteMany({ where: { companyUuid } });
       await db.company.deleteMany({ where: { uuid: companyUuid } });
+    }
+  });
+
+  it("keeps the exact wording of Slack health notices and errors", async () => {
+    const { uuid: companyUuid } = await db.company.create({ data: { name: "Slack health wording" } });
+    const project = await db.project.create({ data: { companyUuid, name: "Ops", visibility: "public" } });
+    const agent = await db.agent.create({ data: { companyUuid, name: "Health reader" } });
+    const ops = await db.idea.create({ data: { companyUuid, projectUuid: project.uuid, createdByUuid: agent.uuid, title: "Ops" } });
+    await db.user.create({ data: { companyUuid, oidcSub: "wording", workspaceAdmin: true } });
+    const health = async () => {
+      const auth = { type: "agent", companyUuid, actorUuid: agent.uuid, agentName: agent.name, roles: [], permissions: [] };
+      let run!: (input: object) => Promise<{ content: [{ text: string }] }>;
+      registerExternalCommsTools({ registerTool: (name: string, _config: unknown, handler: typeof run) => {
+        if (name === "chorus_external_health") run = handler;
+      } } as never, auth as never);
+      return JSON.parse((await run({})).content[0].text);
+    };
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false");
+    const lock = (await acquireExternalConnectionLock("slack", dedicatedClient()))!;
+    try {
+      expect(await health()).toEqual({ error: "Slack external communications is disabled." });
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", companyUuid);
+      expect(await health()).toEqual({ error: "Slack health is unavailable in this workspace or project." });
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${ops.uuid}`);
+      expect(await health()).toMatchObject({ provider: "slack", inbound: { state: "starting" }, outbound: { state: "unknown" } });
+
+      const notices: HealthNotice[] = ["unhealthy", "recovered", "rebuild_failed"];
+      await lock.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined }, notices);
+      for (const _ of notices) await flushHealthNotice("slack", () => true);
+      const sent = await db.notification.findMany({
+        where: { companyUuid }, orderBy: { id: "asc" },
+        select: { action: true, message: true, actorType: true, actorUuid: true, actorName: true },
+      });
+      const actor = { actorType: "system", actorUuid: "external-comms.slack", actorName: "Slack" };
+      expect(sent).toEqual([
+        { ...actor, action: "external_inbound_unhealthy", message: "Slack inbound is unhealthy." },
+        { ...actor, action: "external_inbound_recovered", message: "Slack inbound recovered." },
+        { ...actor, action: "external_inbound_rebuild_failed", message: "Slack Socket Mode failed to rebuild three times. Retries are continuing." },
+      ]);
+      const { requireWorkspace } = await import("../routing");
+      await expect(requireWorkspace("slack", "other")).rejects.toThrow(/^Slack external communications is unavailable in this workspace$/);
+    } finally {
+      vi.unstubAllEnvs();
+      await lock.close();
+      await db.externalConnectionLock.deleteMany({ where: { provider: "slack" } });
+      await db.notification.deleteMany({ where: { companyUuid } });
+      await db.idea.deleteMany({ where: { companyUuid } });
+      await db.project.deleteMany({ where: { companyUuid } });
+      await db.agent.deleteMany({ where: { companyUuid } });
+      await db.user.deleteMany({ where: { companyUuid } });
+      await db.company.delete({ where: { uuid: companyUuid } });
     }
   });
 
@@ -459,7 +511,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       data: { backfilledThroughTs: next, replayAfterTs: next },
     });
     await queue.persist({ channel: threadChannel, thread: top, ts: live, originalAt: new Date(Number(live) * 1000),
-      user: "UOTHER", text: live, raw: {} });
+      user: "UOTHER", text: live, directMessage: false, raw: {} });
     pages.set("conversations.replies:", new Response(null, { status: 503 }));
     await worker.tick({ recovered: { channel: threadChannel, thread: top, after: next } });
     expect(delivered).toEqual([]);
@@ -505,7 +557,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       data: { backfilledThroughTs: later, replayAfterTs: early },
     });
     await queue.persist({ channel: threadChannel, thread: top, ts: live, originalAt: new Date(Number(live) * 1000),
-      user: "UOTHER", text: live, raw: {} });
+      user: "UOTHER", text: live, directMessage: false, raw: {} });
     const handler = vi.fn();
     const worker = new InboundWorker(
       queue, { user: "UADMIN", open: async () => ({ channel, after: top }) },
@@ -537,7 +589,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       data: { replayAfterTs: early },
     });
     await queue.persist({ channel: threadChannel, thread: top, ts: next, originalAt: new Date(Number(next) * 1000),
-      user: "UOTHER", text: next, raw: {} });
+      user: "UOTHER", text: next, directMessage: false, raw: {} });
     const delivered: InboundDelivery[] = [];
     const worker = new InboundWorker(
       queue, { user: "UADMIN", open: async () => ({ channel, after: top }) },
@@ -566,7 +618,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
   it("rolls back a failed delivery and delays its later replies while other threads progress", async () => {
     const { queue, id } = makeQueue();
     for (const [ts, thread] of [[early, top], [later, top], [live, "other"]]) {
-      await queue.persist({ channel: threadChannel, thread, ts, originalAt: new Date(Number(ts) * 1000), text: ts, raw: {} });
+      await queue.persist({ channel: threadChannel, thread, ts, originalAt: new Date(Number(ts) * 1000), text: ts, directMessage: false, raw: {} });
     }
     const attempted: string[] = [];
     await queue.drain(async ({ message }, tx) => {
@@ -598,7 +650,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     for (let index = 0; index <= 50; index++) {
       const ts = String(Number(top.split(".")[0]) + index) + ".000001";
       await queue.persist({ channel: threadChannel, thread: ts, ts, originalAt: new Date(Number(ts) * 1000),
-        text: String(index), raw: {} });
+        text: String(index), directMessage: false, raw: {} });
     }
 
     const retryAt = Date.now() + 120_000;
@@ -626,7 +678,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       ["conversations.history:next", { messages: [message(later, { user: undefined, bot_id: "BBOT", metadata })] }],
     ]);
     const { provider } = slack(queue, new TestSocket(), pages);
-    const request = { channel, relayUuid: "queued-job", after: top };
+    const request = { channel, sendId: "queued-job", after: top };
     await expect(provider.findRelayedMessage(request)).resolves.toEqual({ channel, ts: later });
     pages.set("conversations.history:next", { messages: [] });
     await expect(provider.findRelayedMessage(request)).resolves.toBeUndefined();

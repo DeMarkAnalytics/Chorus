@@ -9,7 +9,6 @@ const mockTaskService = vi.hoisted(() => ({
   updateTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
   reportCriteriaSelfCheck: vi.fn(),
-  checkAcceptanceCriteriaGate: vi.fn(),
 }));
 
 const mockIdeaService = vi.hoisted(() => ({ getIdeaByUuid: vi.fn(), releaseIdea: vi.fn() }));

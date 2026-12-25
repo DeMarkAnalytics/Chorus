@@ -9,7 +9,7 @@ import { BUSY_WINDOWS_MS } from "@/lib/agent-busy-time";
 const H24_MS = BUSY_WINDOWS_MS["24h"];
 const D7_MS = BUSY_WINDOWS_MS["7d"];
 
-export type TokenCoverage = "daemon" | "cli_session";
+type TokenCoverage = "daemon" | "cli_session";
 
 export interface TokenTotals {
   /** Uncached input for every backend; Codex-family input_tokens has its cached part removed. */

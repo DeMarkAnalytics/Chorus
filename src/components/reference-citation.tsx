@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { ChorusLink, useChorusHref } from "@/components/chorus-link";
+import { WithOutsideHost } from "@/components/outside-host";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isKnownReferenceType, referenceTypeConfig } from "@/components/reference-type-config";
 import type { CitationStore } from "@/lib/reference-citation-store";
@@ -11,10 +13,13 @@ import { cn } from "@/lib/utils";
 export function ReferenceCitation({
   uuid,
   store,
+  guardOutside = false,
   children,
 }: {
   uuid: string;
   store: CitationStore;
+  /** See `MarkdownContent`. */
+  guardOutside?: boolean;
   children: ReactNode;
 }) {
   const t = useTranslations();
@@ -42,33 +47,46 @@ export function ReferenceCitation({
   const state = useSyncExternalStore(subscribe, snapshot, store.serverSnapshot);
   const reference = state.status === "ready" ? state.reference : undefined;
   const href = reference ? safeReferenceUrl(reference.url) : undefined;
+  const chorusHref = useChorusHref(href);
+  const sameTab = chorusHref !== null;
+  const focused = useRef(false);
+  // The two kinds of link are different elements, so a change between them drops the focus.
+  useLayoutEffect(() => {
+    if (focused.current) anchor.current?.focus({ preventScroll: true });
+  }, [sameTab]);
   const description = reference
-    ? `${reference.title} — ${t(href ? "references.citationOpen" : "references.citationUnsafe")}`
+    ? `${reference.title} — ${t(sameTab ? "references.citationOpenHere" : href ? "references.citationOpen" : "references.citationUnsafe")}`
     : t(`references.citation${state.status === "loading" ? "Loading" : state.status === "missing" ? "Missing" : "Error"}`);
 
-  return (
+  const link = {
+    ref: anchor,
+    role: "link",
+    tabIndex: 0,
+    "aria-disabled": !href,
+    "aria-label": description,
+    "data-citation-state": state.status,
+    onMouseEnter: () => { setVisible(true); store.refresh(uuid); },
+    onFocus: () => { focused.current = true; setVisible(true); store.refresh(uuid); },
+    onBlur: () => { focused.current = false; },
+    className: cn(
+      "inline rounded-sm px-0.5 text-xs font-medium align-super focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      // Keep unavailable citations muted inside prose wrappers that color all anchors.
+      href ? "text-primary hover:underline" : "text-muted-foreground aria-disabled:text-muted-foreground",
+    ),
+    children: <>[{children}]</>,
+  };
+
+  const citation = (
     <Tooltip>
       <TooltipTrigger asChild>
-        <a
-          ref={anchor}
-          href={href}
-          target={href ? "_blank" : undefined}
-          rel={href ? "noopener noreferrer" : undefined}
-          role="link"
-          tabIndex={0}
-          aria-disabled={!href}
-          aria-label={description}
-          data-citation-state={state.status}
-          onMouseEnter={() => { setVisible(true); store.refresh(uuid); }}
-          onFocus={() => { setVisible(true); store.refresh(uuid); }}
-          className={cn(
-            "inline rounded-sm px-0.5 text-xs font-medium align-super focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            // Keep unavailable citations muted inside prose wrappers that color all anchors.
-            href ? "text-primary hover:underline" : "text-muted-foreground aria-disabled:text-muted-foreground",
-          )}
-        >
-          [{children}]
-        </a>
+        {sameTab ? <ChorusLink {...link} href={chorusHref} /> : (
+          <a
+            {...link}
+            href={href}
+            target={href ? "_blank" : undefined}
+            rel={href ? "noopener noreferrer" : undefined}
+          />
+        )}
       </TooltipTrigger>
       <TooltipContent
         sideOffset={4}
@@ -91,4 +109,6 @@ export function ReferenceCitation({
       </TooltipContent>
     </Tooltip>
   );
+  if (!guardOutside) return citation;
+  return <WithOutsideHost url={sameTab ? undefined : href}>{citation}</WithOutsideHost>;
 }

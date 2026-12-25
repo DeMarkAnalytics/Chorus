@@ -7,7 +7,7 @@ import type { AuthContext } from "@/types/auth";
 import { getProviderConfig, requireProvider } from "./config.service";
 import { getDesignProvider } from "./registry";
 import type { CredentialActor, CredentialActorType } from "./credential-cleanup";
-import { requireDesignPermission } from "./permissions";
+import { requireDesignPermission, requireWorkspaceAdmin } from "./permissions";
 
 const log = logger.child({ module: "design-plugins" });
 
@@ -46,17 +46,19 @@ export function credentialActorOf(auth: AuthContext): CredentialActor {
   return { actorType: auth.type, actorUuid: auth.actorUuid };
 }
 
-// OpenPencil tokens belong to the normalized server URL, including its path prefix.
-// The public prefix lets status reads detect server changes without decrypting tokens.
-// Authenticate it as well, preserving the existing format for other providers.
+// An OpenPencil token belongs to one server, so the caller names that server (expectedBaseUrl) when saving it.
+export const credentialNeedsServerAddress = (providerId: string) => providerId === "openpencil";
+
+// A public prefix made from the normalized server URL, path prefix included: status reads detect a server
+// change without decrypting. It is authenticated too. Other providers keep the existing format, with no prefix.
 function serverBinding(providerId: string, config: Record<string, unknown>): string | null {
-  if (providerId !== "openpencil") return "";
+  if (!credentialNeedsServerAddress(providerId)) return "";
   if (typeof config.baseUrl !== "string" || !config.baseUrl) return null;
   return createHash("sha256").update(config.baseUrl).digest("hex") + ":";
 }
 
 async function currentBinding(companyUuid: string, providerId: string) {
-  if (providerId !== "openpencil") return "";
+  if (!credentialNeedsServerAddress(providerId)) return "";
   return serverBinding(providerId, (await getProviderConfig(companyUuid, providerId)).config);
 }
 
@@ -82,9 +84,9 @@ export async function listOwnCredentialStatuses(auth: AuthContext): Promise<Map<
     [row.providerId, toStatus(row, await currentBinding(auth.companyUuid, row.providerId))] as const)));
 }
 
-// Design admin only: list linked actors for provider credential revocation.
+// Workspace admin only: list linked actors for provider credential revocation.
 export async function listProviderCredentials(auth: AuthContext, providerId: string): Promise<CredentialStatusWithActor[]> {
-  requireDesignPermission(auth, "admin");
+  requireWorkspaceAdmin(auth);
   requireProvider(providerId);
   const rows = await prisma.designCredential.findMany({
     where: { companyUuid: auth.companyUuid, providerId },
@@ -123,15 +125,20 @@ export interface SetCredentialInput { expectedBaseUrl?: unknown; token?: unknown
 export async function setOwnCredential(auth: AuthContext, providerId: string, input: SetCredentialInput): Promise<CredentialStatus> {
   requireDesignPermission(auth, "admin");
   const actor = credentialActorOf(auth);
-  requireProvider(providerId);
+  const { displayName } = requireProvider(providerId);
   const { enabled, config } = await getProviderConfig(auth.companyUuid, providerId);
   const binding = serverBinding(providerId, config);
   if (!enabled || binding === null) {
     throw new ApiError("CONFLICT", "This design provider is not enabled for the workspace", 409);
   }
 
-  if (providerId === "openpencil" && input.expectedBaseUrl !== config.baseUrl) {
-    throw new ApiError("CONFLICT", "Confirm the current OpenPencil server before saving a token. Reload Settings or supply its baseUrl as expectedBaseUrl.", 409);
+  if (credentialNeedsServerAddress(providerId) && input.expectedBaseUrl !== config.baseUrl) {
+    // The caller confirms which server its token is for, so the reply never names the configured address.
+    // A person with design:admin is a workspace admin and reads it in Settings; the admin gives it to an agent.
+    const next = auth.type === "agent"
+      ? "Send its address as expectedBaseUrl, exactly as Settings shows it. The workspace administrator gives you that address along with the design:admin grant; don't take it from agentConnection."
+      : "Reload Settings and save again, or send the address shown there as expectedBaseUrl.";
+    throw new ApiError("CONFLICT", `Confirm the current ${displayName} server before saving a token. ${next}`, 409);
   }
 
   const token = typeof input.token === "string" ? input.token.trim() : "";
@@ -159,11 +166,18 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
   return toStatus(row, binding);
 }
 
-// Own token by default; naming another actor needs a design admin. Idempotent.
+async function ownsAgent(auth: AuthContext, { actorType, actorUuid }: CredentialActor): Promise<boolean> {
+  if (actorType !== "agent") return false;
+  const where = { uuid: actorUuid, companyUuid: auth.companyUuid, ownerUuid: auth.actorUuid, builtInKind: null };
+  return (await prisma.agent.count({ where })) > 0;
+}
+
+// Own token by default; naming another actor needs that agent's owner or a workspace admin. Idempotent.
 export async function revokeCredential(auth: AuthContext, providerId: string, target?: CredentialActor): Promise<CredentialStatus> {
-  requireDesignPermission(auth, "admin");
   const self = credentialActorOf(auth);
   const actor = target ?? self;
+  if (actor.actorType === self.actorType && actor.actorUuid === self.actorUuid) requireDesignPermission(auth, "admin");
+  else if (!(await ownsAgent(auth, actor))) requireWorkspaceAdmin(auth);
   await prisma.designCredential.deleteMany({ where: { companyUuid: auth.companyUuid, providerId, ...actor } });
   log.info({ providerId, ...actor, revokedBy: self.actorUuid }, "Design credential revoked");
   return UNLINKED;

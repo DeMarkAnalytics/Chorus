@@ -4,7 +4,7 @@ description: Full-auto AI-DLC pipeline — from prompt to done. Automates the en
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0"
+  version: "0.25.0-demark.2"
   category: project-management
   mcp_server: chorus
 ---
@@ -165,7 +165,7 @@ chorus_claim_idea({ ideaUuid: "<idea-uuid>" })
 
 Read `requireDesign` and `designerAgent` from `chorus_get_project`. **When `requireDesign` is false, skip this step: yolo is unchanged.** When it is true:
 
-1. **Mark the idea**: `chorus_edit_idea({ ideaUuid: "<idea-uuid>", includesUi: true })`, or `false` when it changes no screen. Decide from the prompt. When you cannot tell, ask a person and stop. To ask a person, post a comment (`chorus_add_comment`) that @mentions the person who asked for the run, then end the turn.
+1. **Mark the idea**: `chorus_edit_idea({ ideaUuid: "<idea-uuid>", includesUi: true })`, or `false` when it changes no screen. Decide from the prompt. When you cannot tell, ask the person who asked for the run, and stop: raise an approval request on the idea (`chorus_request_approval`, with that person in `addressees`) that asks "Does this idea add or change a screen?" with the answers `ui` ("Yes, it changes a screen") and `no_ui` ("No screen changes"), then end the turn. When you are woken, confirm the answer with `chorus_get_approval_requests` and set the mark to match it. On a server without `chorus_request_approval`, post a comment (`chorus_add_comment`) that @mentions that person instead.
 2. **For an idea that includes UI, follow the same design steps as the idea and proposal skills** (they hold the detail and the design task template), in this order:
    1. Pick the direction in self-elaboration (Step 1.3), but do not resolve the elaboration yet.
    2. Create the draft proposal, with its spec locator line when a spec mode is in use (Step 4.6 of the idea skill gives the formats). Its `description` cannot be changed later.
@@ -173,7 +173,7 @@ Read `requireDesign` and `designerAgent` from `chorus_get_project`. **When `requ
    4. When the designer has submitted the design task, check the report against that list. If a screen or state is missing, comment on the task, @mention the designer, and end the turn again. Do not verify it.
    5. Add the documents, the design table (screen, state and frame, in the tech design), the task drafts and the copy task (a normal task draft for the designer: copy the approved frames into the official design) to the same proposal. Never create a second proposal: from Step 1.4 on, use this one and skip the create call.
    6. Resolve the elaboration, validate, and submit.
-3. **No designer, or you think no design is needed:** ask a person, and stop. Never draw the design yourself, never choose a designer, and never mark a UI idea `false` to get past the check.
+3. **No designer, or you think no design is needed:** ask the person who asked for the run in a comment that @mentions them (`chorus_add_comment`), and stop. This is not an approval request: only a person can name a designer or waive a design, and an answer does neither. Never draw the design yourself, never choose a designer, and never mark a UI idea `false` to get past the check.
 4. **Stop for a person's approval.** In a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design. After the proposal reviewer's PASS (Phase 2), do **not** call `chorus_admin_approve_proposal`. Post one comment on the proposal that @mentions the person who asked for the run and asks for approval of the plan and the design, then end the turn. Continue with Phase 3 once a person has approved it.
 5. **After approval**, verify the design task as in Phase 4, then run Phase 3 as usual. The copy task is a normal task: assign it to the designer.
 
@@ -329,20 +329,6 @@ In `/chorus-yolo` mode, the agent generates elaboration questions and answers th
    chorus_pm_submit_proposal({ proposalUuid: "<proposal-uuid>" })
    ```
    After this call, the `PostToolUse` hook injects a nudge to spawn the `chorus-proposal-reviewer` subagent. You MUST spawn it yourself — it is NOT auto-launched — and wait for it to complete before approving.
-
----
-
-### Reviewer contract (applies to every review gate below)
-
-Every gate in Phases 2, 4 and 4.5 follows the same three steps. They are written once here; the phases below only name their entity and their stage-specific actions.
-
-1. **Spawn and wait.** Spawn the reviewer as a read-only sub-agent, then wait for it: spawn it with the `invoke_subagent` tool (`TypeName` = the reviewer name) and wait for its completion message — `invoke_subagent` returns immediately and the subagent messages you when it finishes. Neither the call result nor that message is the verdict — the verdict is the `VERDICT:` comment the reviewer posts.
-2. **Read THIS round's VERDICT.** Call `chorus_get_comments` on the entity and find the `VERDICT:` comment posted **after your dispatch**, not an older round's. Do not advance the gate before you have read it.
-3. **No VERDICT for this round?** Check what the reviewer *did* post:
-   - **A reported round limit, or any other explicit refusal to review** — a deliberate escalation to a human. STOP: do not respawn, do not self-review, do not post a VERDICT of your own.
-   - **Nothing at all** — respawn ONCE, telling it to stay within its turn budget and reserve its last turns for the VERDICT, then apply this same check again to what the retry posts. An explicit refusal from the retry still means STOP; only a second true silence lets you review the entity yourself as a read-only pass and POST the VERDICT, then proceed on what you posted rather than looping forever.
-
-**Absence is never a PASS**, and a round limit reached by someone else is never yours to clear.
 
 ---
 

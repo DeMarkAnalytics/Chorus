@@ -14,7 +14,6 @@ import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import {
   Link as LinkIcon,
-  ExternalLink,
   Plus,
   Pencil,
   Trash2,
@@ -63,6 +62,7 @@ import {
   isKnownReferenceType as isKnownType,
 } from "@/components/reference-type-config";
 import { ReferenceNotes } from "@/components/reference-notes";
+import { ReferenceTitleLink } from "@/components/reference-title-link";
 import { useCanEditProject } from "@/contexts/project-access-context";
 
 interface ReferencesSectionProps {
@@ -228,16 +228,7 @@ export function ReferencesSection({
                           : ref.type}
                       </Badge>
                     </div>
-                    <a
-                      href={ref.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={ref.title}
-                      className="flex min-w-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
-                    >
-                      <span className="truncate">{ref.title}</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
+                    <ReferenceTitleLink url={ref.url} title={ref.title} />
                     <ReferenceNotes notes={ref.notes} />
                   </div>
 

@@ -90,7 +90,7 @@ const svc = vi.hoisted(() => {
   return {
     // task.service
     getTask: f(), getTaskByUuid: f(), updateTask: f(), deleteTask: f(), isValidTaskStatusTransition: f(),
-    checkDependenciesResolved: f(), claimTask: f(), releaseTask: f(), addTaskDependency: f(),
+    claimTask: f(), releaseTask: f(), addTaskDependency: f(),
     getTaskDependencies: f(), removeTaskDependency: f(),
     // session.service
     getSessionsForTask: f(),
@@ -120,7 +120,7 @@ const svc = vi.hoisted(() => {
 vi.mock("@/services/task.service", () => ({
   getTask: svc.getTask, getTaskByUuid: svc.getTaskByUuid, updateTask: svc.updateTask, deleteTask: svc.deleteTask,
   isValidTaskStatusTransition: svc.isValidTaskStatusTransition,
-  checkDependenciesResolved: svc.checkDependenciesResolved, claimTask: svc.claimTask,
+  claimTask: svc.claimTask,
   releaseTask: svc.releaseTask, addTaskDependency: svc.addTaskDependency,
   getTaskDependencies: svc.getTaskDependencies, removeTaskDependency: svc.removeTaskDependency,
 }));
@@ -228,7 +228,6 @@ beforeEach(() => {
   svc.getTask.mockImplementation(async (_c: string, uuid: string) => task(uuid));
   svc.getTaskByUuid.mockImplementation(async (_c: string, uuid: string) => task(uuid));
   svc.isValidTaskStatusTransition.mockReturnValue(true);
-  svc.checkDependenciesResolved.mockResolvedValue({ resolved: true, blockers: [] });
   svc.updateTask.mockImplementation(async (uuid: string, data: object) => ({ ...task(uuid), ...data }));
   svc.deleteTask.mockResolvedValue(undefined);
   svc.claimTask.mockResolvedValue({ claimed: true });

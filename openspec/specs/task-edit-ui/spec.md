@@ -32,7 +32,7 @@ SHALL NOT present acceptance criteria as a single free-text / Markdown field.
 
 Saving structured acceptance-criteria edits from the Task panel SHALL persist them by
 replacing the task's acceptance-criteria set through the existing service path
-(`replaceAcceptanceCriteria`), reached by extending the existing task-fields update action
+(`updateTask`), reached by extending the existing task-fields update action
 with an optional structured-criteria field. No new persistence service, REST endpoint, or
 database schema change SHALL be introduced.
 

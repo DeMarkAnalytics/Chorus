@@ -3,10 +3,11 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { withErrorHandler } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
+import { manageableAgents } from "@/lib/agent-management";
+import { canManageAgent } from "@/services/agent.service";
 import { listAgentSessionsForUI } from "@/services/session.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
@@ -28,17 +29,11 @@ export const GET = withErrorHandler<{ uuid: string }>(
 
     const { uuid } = await context.params;
 
-    // Verify agent belongs to company
-    const agent = await prisma.agent.findFirst({
-      where: { uuid, companyUuid: auth.companyUuid },
-      select: { uuid: true },
-    });
-
-    if (!agent) {
+    if (!await canManageAgent(auth, uuid)) {
       return errors.notFound("Agent");
     }
 
-    const sessions = await listAgentSessionsForUI(auth.companyUuid, uuid);
+    const sessions = await listAgentSessionsForUI(auth.companyUuid, uuid, manageableAgents(auth));
 
     return success(sessions);
   }

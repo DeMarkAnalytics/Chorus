@@ -124,8 +124,6 @@ describe.skipIf(!url)("agent dashboard v2 against a real database", () => {
     expect(h.tokens.byModel.map((b) => b.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
     expect(h.tokens.coverage).toEqual(["daemon", "cli_session"]);
     expect(m.tokens.d7.in).toBe(0);
-
-    expect(result.accounts.map((a) => a.account)).toEqual(["homer:daemon", "mario:codex"]);
   });
 
   it("hides readings older than 24 hours from the dashboard and the MCP tool but keeps them stored", async () => {
@@ -150,7 +148,6 @@ describe.skipIf(!url)("agent dashboard v2 against a real database", () => {
       ["seat", "five_hour", 93, expired], ["seat", "seven_day", 94, expired],
     ]);
     await seed(seatPartial, "seat-partial", [["seat", "five_hour", 95, expired], ["seat", "seven_day", 41, edge]]);
-    const agentUuids: string[] = [idle, seatGone, seatPartial];
 
     const result = await dashboard.getAgentDashboard(auth, now);
     const rows = (uuid: string) =>
@@ -175,14 +172,6 @@ describe.skipIf(!url)("agent dashboard v2 against a real database", () => {
     const limits = (uuid: string) => result.agents.find((a) => a.uuid === uuid)!.limits;
     expect(limits(idle)).toMatchObject({ effectiveState: "ok", windows: [noReading, noReading] });
     expect(limits(seatPartial)).toMatchObject({ effectiveState: "ok", windows: [noReading, atEdge] });
-
-    const accounts = result.accounts.filter((a) => a.agents.some((g) => agentUuids.includes(g.uuid)));
-    expect(accounts.map((a) => [a.account, a.windows.map((w) => w.usedPercent)])).toEqual([
-      ["idle:daemon", [null, null]],
-      ["seat-gone:daemon", [11, 12]],
-      ["seat-partial:daemon", [null, null]],
-      ["seat-partial:seat", [null, 41]],
-    ]);
 
     const mcp = await planLimits.getAgentPlanLimitsForCaller({ companyUuid, ownerUuid, now });
     if ("notFound" in mcp) throw new Error("agents not found");

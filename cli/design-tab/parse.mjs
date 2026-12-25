@@ -9,4 +9,4 @@ const { BUILTIN_IO_FORMATS, IORegistry } = await import(local.resolve("@open-pen
 const { populateAllFigPages } = await import(local.resolve("@open-pencil/core/io/formats/fig"));
 const { graph } = await new IORegistry(BUILTIN_IO_FORMATS).readDocument({ name: "download.fig", data: bytes });
 populateAllFigPages(graph);
-parentPort.postMessage(await layers(graph));
+parentPort.postMessage(layers(graph));

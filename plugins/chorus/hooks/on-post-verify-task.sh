@@ -40,9 +40,9 @@
 # proposalUuid) can only trigger Branch C.
 #
 # No branch runs for a design task (isDesign) whose proposal is not
-# approved. A design task sits on a draft or pending proposal and can be
-# verified early; it is then often the proposal's only task, and nothing
-# is finished yet. Every other task keeps the checks below.
+# approved. Chorus refuses to verify one that early, but an older server
+# allows it; it is then often the proposal's only task, and nothing is
+# finished yet. Every other task keeps the checks below.
 #
 # Each branch is computed independently into its own context variable;
 # any non-empty contexts are concatenated and emitted as one

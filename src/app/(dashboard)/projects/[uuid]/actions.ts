@@ -9,7 +9,14 @@ import {
   updateProjectWithAgentCwds,
 } from "@/services/project-agent-cwd.service";
 import { revalidatePath } from "next/cache";
+import { ApiError } from "@/lib/api-handler";
+import {
+  DESIGNER_NOT_ELIGIBLE,
+  DESIGN_PLUGIN_DISABLED,
+  resolveProjectDesignUpdate,
+} from "@/services/design-plugins/project-design.service";
 import logger from "@/lib/logger";
+import { areIds, INVALID_ARGS, isDirectoryDraft, isIdList } from "@/lib/action-args";
 import {
   denyUnlessProjectOperation,
 } from "@/lib/project-access-action";
@@ -35,12 +42,22 @@ export async function deleteProjectAction(projectUuid: string) {
   redirect("/projects");
 }
 
+function areAgentCwdIds(agentCwds: ProjectAgentCwdMutations): boolean {
+  return (
+    Array.isArray(agentCwds?.upserts) &&
+    agentCwds.upserts.every(isDirectoryDraft) &&
+    isIdList(agentCwds.clears)
+  );
+}
+
 export async function updateProjectAction(
   projectUuid: string,
   data: {
     name?: string;
     description?: string | null;
     doneVisibleDays?: number;
+    requireDesign?: boolean;
+    designerAgentUuid?: string | null;
     agentCwds: ProjectAgentCwdMutations;
   },
 ): Promise<
@@ -50,6 +67,9 @@ export async function updateProjectAction(
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } };
+  }
+  if (!areIds(projectUuid) || !areAgentCwdIds(data?.agentCwds)) {
+    return { success: false, error: { code: "VALIDATION_ERROR", message: INVALID_ARGS.error } };
   }
   const denied = await denyUnlessProjectOperation(auth, projectUuid, "manage_project");
   if (denied) {
@@ -63,10 +83,15 @@ export async function updateProjectAction(
   }
 
   try {
+    const design = await resolveProjectDesignUpdate(auth, projectUuid, {
+      requireDesign: data.requireDesign,
+      designerAgentUuid: data.designerAgentUuid,
+    });
     const updated = await updateProjectWithAgentCwds({
       name: data.name,
       description: data.description,
       doneVisibleDays: data.doneVisibleDays,
+      design,
       agentCwds: data.agentCwds,
       companyUuid: auth.companyUuid,
       userUuid: auth.actorUuid,
@@ -85,6 +110,12 @@ export async function updateProjectAction(
           ...(error.agentUuid ? { agentUuid: error.agentUuid } : {}),
         },
       };
+    }
+    if (error instanceof ApiError) {
+      const reason = (error.details as { reason?: unknown } | undefined)?.reason;
+      if (reason === DESIGN_PLUGIN_DISABLED || reason === DESIGNER_NOT_ELIGIBLE) {
+        return { success: false, error: { code: reason, message: error.message } };
+      }
     }
     logger.error({ err: error }, "Failed to update project");
     return {

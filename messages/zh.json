@@ -175,6 +175,13 @@
       "editTitle": "编辑计划",
       "createTitle": "创建计划",
       "description": "设置 Chorus 何时根据此模板创建并分配任务。",
+      "tabs": {
+        "label": "计划表单分区",
+        "overview": "概览",
+        "calendar": "日历",
+        "cron": "Cron 计划",
+        "needsAttention": "需要处理"
+      },
       "name": "计划名称",
       "project": "项目",
       "chooseProject": "选择项目",
@@ -187,10 +194,14 @@
       "cron": "Cron 表达式",
       "cronExample": "0 6,15 * * *",
       "when": "运行时间",
-      "advanced": "以 Cron 编辑",
       "notRepresentable": "构建器无法表示此表达式，请以 Cron 文本编辑。",
-      "builderNeedsValidCron": "输入有效的 Cron 表达式后才能切回构建器。",
+      "builderPaused": "输入有效的 Cron 表达式后即可再次使用构建器。",
       "customSummary": "自定义计划",
+      "summaryProblem": {
+        "cron": "计划缺失或无效。",
+        "timezone": "时区缺失或无效。",
+        "refused": "服务器拒绝了此计划。"
+      },
       "timezone": "时区",
       "timezoneExample": "America/Phoenix",
       "nextRuns": "接下来 5 次运行",
@@ -353,6 +364,10 @@
     "taskSubmitted": "{actor} 提交了此任务待审核",
     "taskCompleted": "{actor} 完成了此任务",
     "taskReleased": "{actor} 释放了此任务",
+    "taskHandedOff": "{actor} 将此任务从 {from} 移交给 {to}",
+    "taskHandedOffTo": "{actor} 将此任务移交给 {to}",
+    "taskReleasedFrom": "{actor} 释放了 {from} 负责的此任务",
+    "taskHandoffReason": "理由：{reason}",
     "taskStatusChanged": "{actor} 更改了任务状态",
     "ideaCreated": "{actor} 创建了此想法",
     "ideaAssigned": "{actor} 被分配到此想法",
@@ -366,6 +381,9 @@
     "elaborationSkipped": "{actor} 跳过了需求澄清",
     "elaborationResolved": "{actor} 完成了需求澄清",
     "elaborationFollowup": "{actor} 发起了追加需求澄清",
+    "approvalRequested": "{actor} 请求做出决定",
+    "approvalAnswered": "{actor} 回复了审批请求",
+    "approvalWithdrawn": "{actor} 撤回了审批请求",
     "genericAction": "{actor} 执行了 {action}",
     "entityIdea": "想法",
     "entityProposal": "提案",
@@ -379,8 +397,16 @@
     "actionClaimed": "认领了",
     "actionAtJobRan": "运行了一次性作业",
     "actionAtJobMissed": "将一次性作业标记为错过",
+    "actionApprovalRequested": "请求决定",
+    "actionApprovalAnswered": "回复了审批请求",
+    "actionApprovalWithdrawn": "撤回了审批请求",
     "actionCompleted": "完成了",
     "actionRevoked": "已撤回",
+    "actionDesignWaived": "已标记为不需要设计",
+    "actionDesignWaiverRemoved": "已撤销“不需要设计”",
+    "designWaiverReason": "理由：{reason}",
+    "actionDesignSnapshotFailed": "设计快照失败",
+    "designSnapshotFailures": "未生成快照：{designs}",
     "title": "动态",
     "subtitle": "项目最近活动",
     "noActivity": "暂无动态",
@@ -437,6 +463,38 @@
     "liveSendNote": "立即发送指令。实时发送要求该路径处于在线状态。",
     "offlineCantRun": "离线 — 重新连接前无法运行"
   },
+  "handoff": {
+    "title": "移交任务",
+    "choose": "此任务正在进行中。可以移交给其他智能体，或将其释放。",
+    "toAgent": "移交给其他智能体",
+    "toAgentDesc": "任务仍是同一条记录，状态变为已分配。新的智能体会被唤醒，并收到您填写的理由和原负责人的最后一条评论。",
+    "release": "释放",
+    "releaseDesc": "将任务恢复为开放状态，不再有负责人。您填写的理由会作为评论发布，不会唤醒任何人。",
+    "reason": "理由",
+    "required": "必填",
+    "reasonPlaceholder": "为什么要移交此任务？",
+    "reasonPlaceholderRelease": "为什么要释放此任务？",
+    "reasonHelp": "新的智能体会在移交评论中看到这段内容。",
+    "reasonHelpRelease": "会作为评论发布在此任务上。",
+    "reasonCount": "{count}/{max}",
+    "agentAtStop": "停止：已达到套餐限额。限额重置前无法接手任务。",
+    "agentAtSlow": "减速：接近套餐限额",
+    "slowNote": "{agent} 已接近套餐限额。它可以接手此任务，但可能在完成前达到限额。",
+    "noAgents": "没有其他智能体可以接手此任务",
+    "handOff": "移交",
+    "handOffAt": "移交到 {path}",
+    "handOffAtWithHost": "移交到 {path} · {host}",
+    "handOffFailed": "无法移交此任务，请重试。",
+    "releaseFailed": "无法释放此任务，请重试。",
+    "errorReason": "请填写 1 到 {max} 个字符的理由。",
+    "errorNotInProgress": "此任务已不在进行中，无法在这里移交或释放。请关闭此对话框查看任务的当前状态。",
+    "errorSameAssignee": "{agent} 已是此任务的负责人。请选择其他智能体。",
+    "errorAtLimit": "{agent} 已达到套餐限额，现在无法接手此任务。请选择其他智能体，或在限额重置后重试。",
+    "errorConflict": "此对话框打开期间任务发生了变化。请关闭对话框，刷新页面后重试。",
+    "errorForbidden": "{agent} 无权处理此任务。请选择其他智能体。",
+    "errorNotFound": "任务、智能体或其工作目录已不可用。请关闭对话框，刷新页面后重试。",
+    "errorNoAccess": "您无法移交或释放此任务。这需要其项目的编辑者权限。"
+  },
   "time": {
     "justNow": "刚刚",
     "minutesAgo": "{minutes}分钟前",
@@ -471,6 +529,7 @@
     "backToSettings": "返回设置",
     "tabsLabel": "智能体页面分区",
     "capabilities": "能力",
+    "sessions": "会话",
     "limits": "会话限制",
     "asOf": "截至 {time}"
   },
@@ -480,7 +539,6 @@
     "owner": "所有者",
     "status": "状态",
     "activeSessions": "活跃会话",
-    "checkins": "会话签到",
     "heartbeat": "最近心跳",
     "heartbeatHint": "守护进程连接或会话的最近一次心跳",
     "busy24h": "忙碌占比（24 小时）",
@@ -504,9 +562,6 @@
     "sortBy": "排序方式",
     "sortAscending": "升序排列",
     "sortDescending": "降序排列",
-    "tabsLabel": "智能体仪表板分区",
-    "presenceTab": "在线状态",
-    "usageTab": "用量",
     "usageTitle": "令牌用量与套餐限额",
     "tokens24h": "令牌（24 小时）",
     "tokens7d": "令牌（7 天）",
@@ -520,8 +575,6 @@
     "noTokenData": "过去 7 天未上报令牌用量",
     "model": "模型",
     "unknownModel": "未知模型",
-    "showModels": "显示 {name} 的模型",
-    "hideModels": "隐藏 {name} 的模型",
     "planLimits": "套餐限额",
     "window5h": "5 小时",
     "windowWeekly": "每周",
@@ -547,13 +600,9 @@
     "uncounted": {
       "unreportedSessions": "从不向 Chorus 上报的会话",
       "handStartedCodex": "手动启动的 Codex 会话",
-      "handStartedClaude": "手动启动的 Claude 会话（尚无智能体上报）"
+      "handStartedClaude": "手动启动的 Claude 会话（尚无上报）"
     },
-    "listSeparator": "、",
-    "accountsTitle": "账户",
-    "account": "账户",
-    "accountAgents": "智能体",
-    "noAccounts": "尚未上报任何套餐限额账户。"
+    "listSeparator": "、"
   },
   "nav": {
     "agents": "智能体",
@@ -756,6 +805,21 @@
     "dangerZone": "危险区域",
     "deleteTitle": "删除此项目",
     "deleteDescription": "永久删除此项目及其所有数据，此操作无法撤销。",
+    "design": {
+      "title": "设计",
+      "description": "适用于新增或更改界面的想法。",
+      "requireLabel": "UI 想法必须有设计",
+      "requireDescription": "包含 UI 的想法，其提案须先捕获设计画框，或由人确认不需要设计，才能提交。",
+      "designer": "设计师",
+      "designerPlaceholder": "选择设计师",
+      "designerHint": "此项目中 UI 想法的设计任务会分配给这个 Agent。",
+      "noCandidates": "暂时没有可担任设计师的 Agent。设计师需要对设计稿、任务和文档的写入权限。",
+      "noDesigner": "尚未选择设计师，设计任务无法分配。",
+      "noPlugin": "此工作区尚未启用设计插件。工作区管理员可以先启用一个。",
+      "pluginLink": "设置 → 设计插件",
+      "pluginDisabledOnSave": "未保存：此工作区已不再启用设计插件。",
+      "designerNotEligible": "未保存：所选 Agent 已不能担任设计师，请另选一个。"
+    },
     "agentCwds": {
       "title": "Agent 工作目录",
       "description": "为此项目中的每个 Agent 固定主机和目录。",
@@ -778,6 +842,8 @@
   },
   "fixedCwdAnchor": {
     "title": "固定工作目录",
+    "ideaTitle": "任务所属想法的工作目录",
+    "ideaNote": "任务所属的想法已为该智能体固定到此目录。任务会跟随该想法，而不是项目的固定目录。",
     "host": "主机",
     "cwd": "目录",
     "status": "状态",
@@ -895,6 +961,7 @@
     "saveChanges": "保存更改",
     "titleRequired": "标题不能为空",
     "updateFailed": "更新想法失败",
+    "changedSinceLoaded": "此想法在你编辑期间已被更改，因此你的修改未保存。请复制你的文本，刷新页面后重新修改。",
     "deleteIdea": "删除想法",
     "deleteIdeaConfirm": "确定要删除「{title}」吗？此操作无法撤销。",
     "createFailed": "创建想法失败",
@@ -948,6 +1015,9 @@
     "submitForReview": "提交验证",
     "markAsVerified": "标记为已验证",
     "taskCompleted": "任务已完成",
+    "reopen": "重新打开",
+    "statusChanged": "此任务的状态已更改。请确认后重试。",
+    "designTaskStaysFinished": "此设计任务的提案已关闭或删除，因此无法重新打开。",
     "noActionsAvailable": "无可用操作",
     "onlySelectedAgentCanWork": "仅选定的智能体可以处理此任务",
     "selectAgent": "选择智能体",
@@ -968,6 +1038,7 @@
     "saveChanges": "保存更改",
     "createFailed": "创建任务失败",
     "updateFailed": "更新任务失败",
+    "changedSinceLoaded": "此任务在你编辑期间已被更改，因此你的修改未保存。请复制你的文本，刷新页面后重新修改。",
     "dependencies": "依赖关系",
     "dependsOn": "依赖于",
     "blockedByThis": "被此任务阻塞",
@@ -985,6 +1056,7 @@
     "forceMove": "强制移动",
     "forceMoveConfirm": "确定要将此任务移动到进行中吗？其前置依赖尚未完成。",
     "blockerList": "阻塞任务",
+    "hiddenLinkedTask": "你无权访问的项目中的任务",
     "blockedTooltip": "被 {count} 个未完成的依赖阻塞",
     "blockedBy": "阻塞于：{tasks}",
     "noActiveSession": "无活跃会话",
@@ -1158,10 +1230,11 @@
     "E-DEP-CYCLE": "任务草稿存在循环依赖：{cycle}",
     "W-IMPL": "没有任务标记为实现工作。提交前请确认已有任务涵盖实现工作。",
     "I-KIND": "尚无任务声明 kind，无法检查实现工作的覆盖情况。请将每个任务的 kind 设为 implementation、verification、docs 或 other。",
-    "E-UI-MARK": "想法“{title}”尚未标记是否包含 UI",
-    "E-DESIGN-MISSING": "此提案包含 UI，但没有关联的设计画框",
-    "E-DESIGN-CAPTURE": "设计画框“{title}”没有已捕获的图片",
-    "I-DESIGN-WAIVED": "已有人确认此提案不需要设计"
+    "E-UI-MARK": "想法“{title}”尚未说明是否包含 UI。请在该想法上设置“包含 UI”。",
+    "E-DESIGN-MISSING": "{ideas, select, one {想法“{title}”包含 UI} many {想法“{title}”和另外 {more} 个想法包含 UI} other {此提案包含 UI}}，但没有关联设计画框。请在“设计稿”中关联画框、页面或组件。仅关联整个文件不算。",
+    "E-DESIGN-CAPTURE": "画框“{title}”还没有已捕获的图片。请在“设计稿”中刷新。",
+    "E-DESIGN-IDEA-DELETED": "有一个输入想法已被删除，无法得知它是否包含 UI。请在“设计稿”中关联画框、页面或组件，或在提案为草稿时选择“不需要设计”。",
+    "I-DESIGN-WAIVED": "{named, select, yes {{name}} other {有人}}已确认此提案不需要设计。"
   },
   "documents": {
     "title": "文档",
@@ -1204,12 +1277,19 @@
     "deleteFailed": "删除文档失败。",
     "deleteFailedNotFound": "该文档已不存在。"
   },
+  "unsentText": {
+    "title": "不发送就离开？",
+    "description": "您有尚未发送的文字。如果打开此链接，这些文字将会丢失。",
+    "stay": "留在此页",
+    "openLink": "打开链接"
+  },
   "references": {
     "citationLoading": "正在加载证据…",
     "citationMissing": "证据不存在",
     "citationError": "无法加载证据。悬停或聚焦以重试。",
     "citationRefreshError": "无法刷新证据，当前显示上次加载的详情。",
     "citationOpen": "在新标签页打开证据",
+    "citationOpenHere": "打开证据",
     "citationUnsafe": "无法打开此证据链接。",
     "title": "参考资料",
     "empty": "链接官方文档、参考实现或 issue 讨论，为它提供佐证。",
@@ -1378,9 +1458,9 @@
     "personaHint": "人设会在每次 check-in 时自动注入到智能体的上下文。",
     "personaHintNoRoles": "为您的智能体编写自定义人设。",
     "creating": "创建中...",
-    "confirmDelete": "确定要删除此 API 密钥吗？",
-    "confirmDeleteTitle": "删除 API 密钥",
-    "confirmDeleteDesc": "确定要删除此 API 密钥吗？此操作无法撤销。",
+    "deleteAgent": "删除智能体",
+    "confirmDeleteTitle": "删除智能体「{name}」？",
+    "confirmDeleteDesc": "智能体「{name}」及其所有 API 密钥都将被删除。其「已分配」和「进行中」的任务以及未完成的想法将被释放，不再有负责人。此操作无法撤销。",
     "editAgent": "编辑智能体",
     "saveChanges": "保存更改",
     "saving": "保存中...",
@@ -1537,6 +1617,10 @@
     "agentCountHidden": "{count} 个智能体（{hidden} 个未显示）",
     "refreshFailed": "无法刷新工作区活动。",
     "inspectAgent": "查看智能体",
+    "fullSize": "最大化",
+    "normalSize": "正常大小",
+    "details": "智能体详情",
+    "closeDetails": "关闭详情",
     "scope": "工作区范围",
     "scopeAll": "所有项目",
     "scopeGroups": "项目组",
@@ -1596,23 +1680,28 @@
       "proposal_rejected": "提案已拒绝",
       "proposal_submitted": "提案已提交",
       "at_job_missed": "一次性作业错过了计划运行时间",
-      "external_inbound_unhealthy": "Slack 入站连接异常",
-      "external_inbound_recovered": "Slack 入站连接已恢复",
-      "external_inbound_rebuild_failed": "Slack Socket Mode 连续三次重建失败",
+      "external_inbound_unhealthy": "入站连接异常",
+      "external_inbound_recovered": "入站连接已恢复",
+      "external_inbound_rebuild_failed": "连接连续三次重建失败",
       "task_assigned": "任务已分配给你",
       "task_status_changed": "任务状态已变更",
       "task_submitted_for_verify": "任务已提交验证",
       "task_verified": "任务已验证",
       "task_reopened": "任务已重新打开",
+      "task_handed_off": "任务已移交给其他 Agent",
+      "task_released": "任务已被释放",
       "comment_added": "新评论",
       "idea_claimed": "想法已认领",
       "idea_creation_requested": "创建 Idea",
       "research_requested": "调研",
       "elaboration_requested": "需求澄清已请求",
       "elaboration_answered": "需求澄清已回答",
+      "questions_requested": "收到提问",
+      "questions_answered": "问题已回答",
       "mentioned": "你被提及了",
       "agent_checkin": "Agent 已成功连接",
       "report_created": "新报告",
+      "approval_requested": "请求你做出决定",
       "pending_digest": "每日待处理摘要"
     },
     "preferences": {
@@ -1639,6 +1728,8 @@
       "questionsAnswered": "问题已回答",
       "mentionEvents": "提及事件",
       "mentioned": "在评论或内容中被提及",
+      "approvalEvents": "审批请求事件",
+      "approvalRequested": "收到决定请求",
       "digestEvents": "每日摘要",
       "pendingDigest": "每日推送等待你处理的事项摘要"
     }
@@ -1678,6 +1769,67 @@
       "technicalContext": "技术背景",
       "userScenario": "用户场景",
       "scope": "范围"
+    }
+  },
+  "approvalRequests": {
+    "title": "审批请求",
+    "openCount": "{count} 个待回复",
+    "status": {
+      "open": "待回复",
+      "answered": "已回复",
+      "withdrawn": "已撤回",
+      "onHold": "已暂停"
+    },
+    "for": "发给 {names}",
+    "nameSeparator": "、",
+    "askedBy": "由 {name} 提出 · {time}",
+    "onItem": "{targetType, select, idea {想法：} proposal {提案：} task {任务：} other {文档：}}",
+    "unknownAgent": "未知 Agent",
+    "unknownPerson": "未知用户",
+    "links": "链接",
+    "answers": "可选回复",
+    "recommended": "推荐",
+    "onlyThesePeople": "只有 {names} 或工作区管理员可以回复。",
+    "onlyAdmin": "只有工作区管理员可以回复。",
+    "onHoldClosed": "此{targetType, select, idea {想法} proposal {提案} other {任务}}已关闭，因此无法回复该请求。重新打开此{targetType, select, idea {想法} proposal {提案} other {任务}}后可再次回复。",
+    "onHoldDeploy": "此任务是部署任务，部署有单独的审批流程，因此无法回复该请求。",
+    "answeredBy": "{name} · {time}",
+    "withdrawnBy": "{name} 撤回了此请求 · {time}",
+    "note": "备注：",
+    "showEarlier": "显示更早的 {count} 个请求",
+    "showFewer": "收起",
+    "dialog": {
+      "title": "确认你的回复",
+      "yourAnswer": "你的回复",
+      "noteLabel": "备注（可选）",
+      "notePlaceholder": "希望 Agent 了解的与此回复有关的信息",
+      "noteCount": "{count, number} / {max, number}",
+      "noteLimit": "备注最多 {max, number} 个字符。",
+      "finalHint": "回复后无法更改。确认后会立即通知提出请求的 Agent。",
+      "cancel": "取消",
+      "confirm": "确认回复",
+      "sending": "发送中…",
+      "close": "关闭"
+    },
+    "toast": {
+      "answered": "回复已发送给 {name}"
+    },
+    "alreadyClosed": {
+      "title": "此请求已关闭",
+      "answered": "已有人在你之前回复了此请求。你的回复未保存。",
+      "answeredByYou": "你已回复过此请求。仅第一次的回复有效，这次的回复未保存。",
+      "withdrawn": "此请求在你回复之前已被撤回。你的回复未保存。",
+      "unknown": "此请求在你回复之前已被回复或撤回。你的回复未保存。"
+    },
+    "errors": {
+      "conflict": "在你回复时，该事项被移到了另一个项目，因此未保存任何内容。请重试。",
+      "notFound": "此请求已不存在，或你已无法打开它所在的事项。",
+      "notAllowed": "只有该请求指定的人员或工作区管理员可以回复。",
+      "targetClosed": "该事项已关闭，因此现在无法回复此请求。重新打开该事项后可再次回复。",
+      "deployNotAllowed": "此任务现在是部署任务，部署有单独的审批流程，因此无法回复此请求。",
+      "unauthorized": "会话已过期。请重新登录后再回复。",
+      "invalid": "回复未能保存。请确认备注不超过 {max, number} 个字符，然后重试。",
+      "failed": "回复未能保存。请重试。"
     }
   },
   "questions": {
@@ -2099,6 +2251,21 @@
       "inProgress": "进行中",
       "humanConductRequired": "需要指挥",
       "done": "已完成"
+    },
+    "includesUi": {
+      "label": "包含 UI",
+      "unset": "未设置",
+      "yes": "是",
+      "no": "否",
+      "description": "这个想法是否新增或更改界面？设置为“是”或“否”后，其提案才能提交。",
+      "setBy": {
+        "agent": "由 Agent 设置。你可以更改。",
+        "person": "由人设置。Agent 不能更改。"
+      },
+      "setByReadOnly": {
+        "agent": "由 Agent 设置。",
+        "person": "由人设置。"
+      }
     },
     "lineage": {
       "derivedCount": "{count} 派生",
@@ -2705,7 +2872,9 @@
     "docsAria": "打开 Chorus 文档站（在新标签页打开）"
   },
   "markdown": {
-    "frontmatterLabel": "文档元信息"
+    "frontmatterLabel": "文档元信息",
+    "imageNotLoaded": "图片未加载：{name}",
+    "unnamedImageNotLoaded": "图片未加载"
   },
   "research": {
     "button": "调研",
@@ -2961,6 +3130,7 @@
       "task_to_verify": "任务验收",
       "elaboration_pending": "需求澄清",
       "questions_pending": "待答问题",
+      "approval_requested": "审批请求",
       "exec_interrupted": "运行中断",
       "exec_failed_turn": "唤醒失败",
       "agent_offline": "Agent 离线"
@@ -2976,6 +3146,7 @@
       "taskToVerify": "{acTotal, plural, =0 {已提交验收} other {已提交验收 · 验收标准通过 {acPassed}/{acTotal}}}",
       "elaborationPending": "第 {roundNumber} 轮需求澄清问题等待你回答",
       "questionsPending": "此{targetType, select, task {任务} proposal {提案} other {文档}}的第 {roundNumber} 轮问题正等待你的回答{targetType, select, document {} other {，解决前无法提交}}",
+      "approvalRequested": "需要你决定：{question}",
       "execInterrupted": "{agentName} 的运行已中断（{interruptedReason, select, user {被用户停止} crash {Agent 崩溃} other {原因未知}}）",
       "execFailedTurn": "唤醒 {agentName} 失败{errorCode, select, none {} other {（{errorCode}）}}",
       "agentOffline": "{agentName} 已离线，仍有 {stalledItems} 项已分配的工作未完成"
@@ -3143,10 +3314,12 @@
     "framePickerDesc": "从「{title}」中选择画框。每个画框都会单独关联。",
     "loadingFrames": "正在加载画框…",
     "noFrames": "此文件中没有画框。",
+    "noFramesOpenPencil": "此文件中没有直接位于页面或分区中的画框。要关联嵌套画框或组件，请选择“关联设计稿”，粘贴文件地址，并在后面加上 #node= 和图层 ID，例如 #node=12:34。",
     "alreadyLinked": "已关联",
     "linkSelected": "关联所选画框",
     "designSaved": "设计保存于 {time}",
     "saveTimeUnknown": "保存时间未知",
+    "imageReduced": "图片已缩小以符合大小限制，细节可能不易辨认。",
     "embedReasons": {
       "not_saved": "请在编辑器中打开设计并保存一次，即可查看预览。",
       "pending": "正在准备实时预览…",
@@ -3187,6 +3360,19 @@
     "createFile": "创建新文件",
     "noProviders": "尚未启用任何设计提供方。工作区管理员可在“设置 → 设计插件”中启用。",
     "providersFailed": "无法加载设计提供方。请关闭此对话框后重试。",
+    "waiver": {
+      "title": "不需要设计",
+      "dialogDescription": "之后此提案无需捕获设计即可提交。你的姓名、时间和理由会显示在提案上。",
+      "reason": "理由",
+      "reasonPlaceholder": "为什么此提案不需要设计？",
+      "required": "必填。",
+      "confirm": "确认",
+      "undo": "撤销",
+      "waived": "已标记为不需要设计",
+      "undone": "已撤销，此提案重新需要设计",
+      "stale": "此提案在你打开后已有变更。页面现在显示的是最新状态。",
+      "unknownPerson": "某人"
+    },
     "errors": {
       "generic": "请求失败，请重试。",
       "forbidden": "你没有执行此操作的权限。",
@@ -3203,7 +3389,7 @@
     "navLabel": "集成",
     "subtitle": "配置外部通信提供方。由环境变量设置的字段在此为只读。",
     "manage": "管理集成",
-    "manageDesc": "将 Chorus 连接到 Slack。仅工作区管理员可见。",
+    "manageDesc": "将 Chorus 连接到消息服务。仅工作区管理员可见。",
     "breadcrumbSettings": "Chorus / 设置",
     "backToSettings": "返回设置",
     "denied": "只有工作区管理员可以查看和更改集成。如需访问，请联系工作区管理员。",
@@ -3215,7 +3401,6 @@
     "notAvailable": "不可用",
     "notInstalled": "未安装",
     "connection": {
-      "connected": "已连接 · Socket Mode",
       "connectedEnv": "已连接 · 环境变量令牌",
       "disconnected": "未连接",
       "disabled": "已停用"
@@ -3246,6 +3431,15 @@
     "setNamed": "设置{label}",
     "replacing": "{label} — 替换中",
     "savedEncrypted": "使用 CHORUS_SECRETS_KEY 加密保存（AES-256-GCM）。",
+    "remove": "移除",
+    "removeNamed": "移除{label}",
+    "removing": "{label} — 将被移除",
+    "tokenRemoveOnSave": "保存后将被移除",
+    "keepToken": "保留令牌",
+    "keepNamed": "保留{label}",
+    "removeHelp": "保存后将删除已保存的令牌。点击“保留令牌”或“放弃更改”可取消。",
+    "removeHelpNoKey": "保存后将删除已保存的令牌。在配置 CHORUS_SECRETS_KEY 之前无法保存新令牌。",
+    "tokenRemoveOnly": "在配置 CHORUS_SECRETS_KEY 之前无法替换，但仍可移除。",
     "secretsDisabledTitle": "令牌字段已禁用",
     "secretsDisabled": "CHORUS_SECRETS_KEY 未设置或不是有效密钥，因此 Chorus 无法加密令牌，也不会以明文保存。请在服务器上设置 CHORUS_SECRETS_KEY 并重启。由环境变量提供的令牌仍可正常使用。",
     "rowLabel": "{label}，第 {row} 行",
@@ -3329,8 +3523,8 @@
       "name": "邮件 (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "私信、运维告警、话题订阅",
+      "connected": "已连接 · Socket Mode",
       "unavailable": "Slack 对此工作区不可用。如果此服务器承载多个工作区，运维人员必须将 EXTERNAL_COMMS_SLACK_COMPANY_UUID 设置为拥有 Slack 的工作区的 UUID 并重启。",
       "sections": {
         "general": {

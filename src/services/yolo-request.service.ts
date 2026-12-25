@@ -22,6 +22,7 @@ import {
   executeStageAdvance,
   StageAdvanceError,
   type StageAdvanceDefinition,
+  type TemporaryStageCwd,
 } from "@/services/stage-advance.service";
 
 const YOLO_REQUESTED_STAGE: StageAdvanceDefinition = {
@@ -59,7 +60,7 @@ export async function requestYolo({
   ideaUuid: string;
   actorUuid: string;
   actorType: string;
-  temporaryCwd?: { host: string; cwd: string } | null;
+  temporaryCwd?: TemporaryStageCwd | null;
 }): Promise<void> {
   await executeStageAdvance(YOLO_REQUESTED_STAGE, {
     companyUuid,

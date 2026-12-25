@@ -9,6 +9,7 @@
 #   CHORUS_URL           — Chorus base URL (e.g., http://localhost:8637)
 #   CHORUS_API_KEY       — Agent API key (cho_xxx)
 #   CHORUS_STATE_DIR     — optional override for the hook state directory
+#   CHORUS_MCP_TIME_LIMIT — optional, seconds: stop a hung mcp-tool read (never set it for a write)
 #   PLUGIN_DATA          — set by agy: the plugin's writable data dir
 #
 # State lives under STATE_DIR — never in the (read-only) plugin root. agy sets
@@ -88,7 +89,8 @@ cmd_checkin() {
 # Returns the text content from the tool result
 cmd_mcp_tool() {
   local tool_name="${1:-}"
-  local arguments="${2:-{\}}"
+  local arguments="${2:-}"
+  [ -n "$arguments" ] || arguments='{}'   # Bash 3.2 turns "${2:-{\}}" into {\}
   [ -n "$tool_name" ] || die "Usage: chorus-api.sh mcp-tool <tool_name> [arguments_json]"
 
   # Decide ONCE whether we can delegate to the native `chorus` CLI. `chorus mcp`
@@ -132,7 +134,7 @@ cmd_mcp_tool() {
   if [ -z "${CHORUS_MCP_NO_CLI:-}" ] && command -v chorus >/dev/null 2>&1; then
     # `chorus` is present but too old for `chorus mcp` -> actionable upgrade error
     # (no silent curl fallback).
-    echo "ERROR: chorus CLI version '${_cli_ver:-unknown}' is too old; 'chorus mcp' requires chorus >= 0.17.0. Upgrade with: npm install -g @chorus-aidlc/chorus" >&2
+    echo "ERROR: chorus CLI version '${_cli_ver:-unknown}' is too old; 'chorus mcp' requires chorus >= 0.17.0. Upgrade with: npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz" >&2
     return 1
   fi
 
@@ -148,7 +150,7 @@ cmd_mcp_tool() {
     # Step 1: Initialize MCP session
     local init_payload
     init_payload=$(cat <<JSONEOF
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"chorus-hook","version":"0.25.0"}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"chorus-hook","version":"0.25.0-demark.2"}}}
 JSONEOF
 )
 
@@ -270,6 +272,32 @@ JSONEOF
   fi
 }
 
+# Run a function; with CHORUS_MCP_TIME_LIMIT set, stop it after that many seconds (status 143).
+# For reads only: a write that is cut off may still have reached the server.
+with_time_limit() {
+  local limit="${CHORUS_MCP_TIME_LIMIT:-}" job timer status=0 headers_file="" response_file=""
+  if [ -z "$limit" ]; then "$@"; return; fi
+  case "$limit" in *[!0-9]*) die "CHORUS_MCP_TIME_LIMIT must be a whole number of seconds" ;; esac
+  # Job control gives each job its own process group. Killing only the shell would leave a
+  # hung curl or CLI behind, holding the caller's $(...) open. Stock macOS has no `timeout`.
+  set -m
+  (
+    # cmd_mcp_tool sets the two files in its own locals of the same names.
+    trap 'rm -f "$headers_file" "$response_file"; exit 143' TERM
+    "$@"
+  ) </dev/null &
+  job=$!
+  { sleep "$limit"; kill -TERM -- "-$job"; sleep 1; kill -KILL -- "-$job"; } >/dev/null 2>&1 &
+  timer=$!
+  wait "$job" || status=$?
+  # Stopped: also kill anything in the group that ignored TERM and outlived its shell.
+  if [ "$status" -ge 128 ]; then kill -KILL -- "-$job" 2>/dev/null || true; fi
+  # The wait keeps Bash 3.2 from reporting the timer as "Terminated".
+  { kill -TERM -- "-$timer"; wait "$timer"; } 2>/dev/null || true
+  set +m
+  return "$status"
+}
+
 # ===== Main Dispatch =====
 
 cmd="${1:-}"
@@ -277,7 +305,7 @@ shift || true
 
 case "$cmd" in
   checkin)          cmd_checkin "$@" ;;
-  mcp-tool)         cmd_mcp_tool "$@" ;;
+  mcp-tool)         with_time_limit cmd_mcp_tool "$@" ;;
   state-get)        state_get "${1:-}" ;;
   state-set)        state_set "${1:-}" "${2:-}" ;;
   state-delete)     state_delete "${1:-}" ;;

@@ -175,6 +175,13 @@
       "editTitle": "일정 수정",
       "createTitle": "일정 만들기",
       "description": "이 템플릿으로 작업을 생성하고 할당할 시점을 설정합니다.",
+      "tabs": {
+        "label": "일정 양식 섹션",
+        "overview": "개요",
+        "calendar": "캘린더",
+        "cron": "Cron 일정",
+        "needsAttention": "확인 필요"
+      },
       "name": "일정 이름",
       "project": "프로젝트",
       "chooseProject": "프로젝트 선택",
@@ -187,10 +194,14 @@
       "cron": "Cron 표현식",
       "cronExample": "0 6,15 * * *",
       "when": "실행 시점",
-      "advanced": "cron으로 편집",
       "notRepresentable": "빌더로 표시할 수 없는 식이므로 cron 텍스트로 편집하세요.",
-      "builderNeedsValidCron": "빌더로 돌아가려면 올바른 cron 식을 입력하세요.",
+      "builderPaused": "올바른 cron 식을 입력하면 빌더를 다시 사용할 수 있습니다.",
       "customSummary": "사용자 지정 일정",
+      "summaryProblem": {
+        "cron": "일정이 없거나 올바르지 않습니다.",
+        "timezone": "시간대가 없거나 올바르지 않습니다.",
+        "refused": "서버가 이 일정을 거부했습니다."
+      },
       "timezone": "시간대",
       "timezoneExample": "America/Phoenix",
       "nextRuns": "다음 실행 5회",
@@ -353,6 +364,10 @@
     "taskSubmitted": "{actor}님이 이 작업을 검토 요청했습니다",
     "taskCompleted": "{actor}님이 이 작업을 완료했습니다",
     "taskReleased": "{actor}님이 이 작업을 해제했습니다",
+    "taskHandedOff": "{actor}님이 이 작업을 {from}에서 {to}에게 인계했습니다",
+    "taskHandedOffTo": "{actor}님이 이 작업을 {to}에게 인계했습니다",
+    "taskReleasedFrom": "{actor}님이 {from}의 이 작업을 해제했습니다",
+    "taskHandoffReason": "사유: {reason}",
     "taskStatusChanged": "{actor}님이 작업 상태를 변경했습니다",
     "ideaCreated": "{actor}님이 이 아이디어를 생성했습니다",
     "ideaAssigned": "{actor}님이 이 아이디어에 배정되었습니다",
@@ -366,6 +381,9 @@
     "elaborationSkipped": "{actor}님이 요구사항 구체화를 건너뛰었습니다",
     "elaborationResolved": "{actor}님이 요구사항 구체화를 해결했습니다",
     "elaborationFollowup": "{actor}님이 후속 요구사항 구체화를 요청했습니다",
+    "approvalRequested": "{actor}님이 결정을 요청했습니다",
+    "approvalAnswered": "{actor}님이 승인 요청에 답변했습니다",
+    "approvalWithdrawn": "{actor}님이 승인 요청을 철회했습니다",
     "genericAction": "{actor}님이 {action}을(를) 수행했습니다",
     "entityIdea": "아이디어",
     "entityProposal": "제안",
@@ -379,8 +397,16 @@
     "actionClaimed": "가져감",
     "actionAtJobRan": "일회성 작업 실행",
     "actionAtJobMissed": "일회성 작업을 실행 누락으로 표시함",
+    "actionApprovalRequested": "결정 요청",
+    "actionApprovalAnswered": "승인 요청에 답변",
+    "actionApprovalWithdrawn": "승인 요청 철회",
     "actionCompleted": "완료함",
     "actionRevoked": "취소함",
+    "actionDesignWaived": "디자인 불필요로 표시함",
+    "actionDesignWaiverRemoved": "디자인 불필요 표시를 취소함",
+    "designWaiverReason": "사유: {reason}",
+    "actionDesignSnapshotFailed": "디자인 스냅샷 생성에 실패함",
+    "designSnapshotFailures": "스냅샷 없음: {designs}",
     "title": "활동",
     "subtitle": "프로젝트 전반의 최근 활동",
     "noActivity": "아직 활동이 없습니다",
@@ -437,6 +463,38 @@
     "liveSendNote": "지금 바로 지시를 전송합니다. 실시간 전송은 경로가 온라인 상태여야 합니다.",
     "offlineCantRun": "오프라인 — 다시 연결될 때까지 실행할 수 없습니다"
   },
+  "handoff": {
+    "title": "작업 인계",
+    "choose": "이 작업은 진행 중입니다. 다른 에이전트에게 인계하거나 해제하세요.",
+    "toAgent": "다른 에이전트에게 인계",
+    "toAgentDesc": "작업은 같은 기록으로 유지되고 배정됨 상태가 됩니다. 새 에이전트가 깨어나 입력한 사유와 이전 담당자의 마지막 댓글을 받습니다.",
+    "release": "해제",
+    "releaseDesc": "작업을 담당자 없는 열림 상태로 되돌립니다. 입력한 사유는 댓글로 게시되며 아무도 깨우지 않습니다.",
+    "reason": "사유",
+    "required": "필수",
+    "reasonPlaceholder": "이 작업을 인계하는 이유는 무엇인가요?",
+    "reasonPlaceholderRelease": "이 작업을 해제하는 이유는 무엇인가요?",
+    "reasonHelp": "새 에이전트가 인계 댓글에서 이 내용을 읽습니다.",
+    "reasonHelpRelease": "이 작업에 댓글로 게시됩니다.",
+    "reasonCount": "{count}/{max}",
+    "agentAtStop": "중지: 요금제 한도에 도달했습니다. 한도가 재설정될 때까지 작업을 맡을 수 없습니다.",
+    "agentAtSlow": "느림: 요금제 한도에 가까움",
+    "slowNote": "{agent}은(는) 요금제 한도에 가깝습니다. 작업을 맡을 수 있지만 완료하기 전에 한도에 도달할 수 있습니다.",
+    "noAgents": "이 작업을 맡을 수 있는 다른 에이전트가 없습니다",
+    "handOff": "인계",
+    "handOffAt": "{path}에 인계",
+    "handOffAtWithHost": "{path} · {host}에 인계",
+    "handOffFailed": "작업을 인계하지 못했습니다. 다시 시도하세요.",
+    "releaseFailed": "작업을 해제하지 못했습니다. 다시 시도하세요.",
+    "errorReason": "사유를 1~{max}자로 입력하세요.",
+    "errorNotInProgress": "이 작업은 더 이상 진행 중이 아니므로 여기에서 인계하거나 해제할 수 없습니다. 이 대화 상자를 닫고 현재 상태를 확인하세요.",
+    "errorSameAssignee": "{agent}이(가) 이미 이 작업의 담당자입니다. 다른 에이전트를 선택하세요.",
+    "errorAtLimit": "{agent}이(가) 요금제 한도에 도달하여 지금은 이 작업을 맡을 수 없습니다. 다른 에이전트를 선택하거나 한도가 재설정된 후 다시 시도하세요.",
+    "errorConflict": "이 대화 상자가 열려 있는 동안 작업이 변경되었습니다. 대화 상자를 닫고 페이지를 새로 고친 후 다시 시도하세요.",
+    "errorForbidden": "{agent}은(는) 이 작업을 맡을 수 없습니다. 다른 에이전트를 선택하세요.",
+    "errorNotFound": "작업, 에이전트 또는 작업 디렉터리를 더 이상 사용할 수 없습니다. 대화 상자를 닫고 페이지를 새로 고친 후 다시 시도하세요.",
+    "errorNoAccess": "이 작업을 인계하거나 해제할 수 없습니다. 프로젝트의 편집자 권한이 필요합니다."
+  },
   "time": {
     "justNow": "방금 전",
     "minutesAgo": "{minutes}분 전",
@@ -471,6 +529,7 @@
     "backToSettings": "설정으로 돌아가기",
     "tabsLabel": "에이전트 페이지 섹션",
     "capabilities": "기능",
+    "sessions": "세션",
     "limits": "세션 한도",
     "asOf": "{time} 기준"
   },
@@ -480,7 +539,6 @@
     "owner": "소유자",
     "status": "상태",
     "activeSessions": "활성 세션",
-    "checkins": "세션 체크인",
     "heartbeat": "마지막 하트비트",
     "heartbeatHint": "데몬 연결 또는 세션의 가장 최근 하트비트",
     "busy24h": "가동률(24시간)",
@@ -504,9 +562,6 @@
     "sortBy": "정렬 기준",
     "sortAscending": "오름차순 정렬",
     "sortDescending": "내림차순 정렬",
-    "tabsLabel": "에이전트 대시보드 섹션",
-    "presenceTab": "상태",
-    "usageTab": "사용량",
     "usageTitle": "토큰 사용량 및 요금제 한도",
     "tokens24h": "토큰(24시간)",
     "tokens7d": "토큰(7일)",
@@ -520,8 +575,6 @@
     "noTokenData": "최근 7일간 보고된 토큰 사용량 없음",
     "model": "모델",
     "unknownModel": "알 수 없는 모델",
-    "showModels": "{name}의 모델 표시",
-    "hideModels": "{name}의 모델 숨기기",
     "planLimits": "요금제 한도",
     "window5h": "5시간",
     "windowWeekly": "주간",
@@ -547,13 +600,9 @@
     "uncounted": {
       "unreportedSessions": "Chorus에 보고하지 않는 세션",
       "handStartedCodex": "수동으로 시작한 Codex 세션",
-      "handStartedClaude": "수동으로 시작한 Claude 세션(아직 보고한 에이전트 없음)"
+      "handStartedClaude": "수동으로 시작한 Claude 세션(아직 보고 없음)"
     },
-    "listSeparator": ", ",
-    "accountsTitle": "계정",
-    "account": "계정",
-    "accountAgents": "에이전트",
-    "noAccounts": "보고된 요금제 한도 계정이 없습니다."
+    "listSeparator": ", "
   },
   "nav": {
     "agents": "에이전트",
@@ -756,6 +805,21 @@
     "dangerZone": "위험 구역",
     "deleteTitle": "이 프로젝트 삭제",
     "deleteDescription": "이 프로젝트와 모든 데이터를 영구적으로 제거합니다. 이 작업은 되돌릴 수 없습니다.",
+    "design": {
+      "title": "디자인",
+      "description": "화면을 추가하거나 변경하는 아이디어에 적용됩니다.",
+      "requireLabel": "UI 아이디어에 디자인 필수",
+      "requireDescription": "UI가 포함된 아이디어의 제안은 디자인 프레임을 캡처하거나 사람이 디자인이 필요 없다고 확인하기 전까지 제출할 수 없습니다.",
+      "designer": "디자이너",
+      "designerPlaceholder": "디자이너 선택",
+      "designerHint": "이 프로젝트의 UI 아이디어에 대한 디자인 작업은 이 Agent에게 배정됩니다.",
+      "noCandidates": "아직 디자이너가 될 수 있는 Agent가 없습니다. 디자이너에게는 디자인, 작업, 문서에 대한 쓰기 권한이 필요합니다.",
+      "noDesigner": "디자이너가 선택되지 않아 디자인 작업을 배정할 수 없습니다.",
+      "noPlugin": "이 워크스페이스에 사용 설정된 디자인 플러그인이 없습니다. 워크스페이스 관리자가 먼저 사용 설정해야 합니다.",
+      "pluginLink": "설정 → 디자인 플러그인",
+      "pluginDisabledOnSave": "저장되지 않았습니다. 이 워크스페이스에서 디자인 플러그인이 더 이상 사용 설정되어 있지 않습니다.",
+      "designerNotEligible": "저장되지 않았습니다. 선택한 Agent는 더 이상 디자이너가 될 수 없습니다. 다른 Agent를 선택하세요."
+    },
     "agentCwds": {
       "title": "Agent 작업 디렉터리",
       "description": "이 프로젝트의 Agent마다 호스트와 디렉터리를 고정합니다.",
@@ -778,6 +842,8 @@
   },
   "fixedCwdAnchor": {
     "title": "고정 작업 디렉터리",
+    "ideaTitle": "작업이 속한 아이디어의 작업 디렉터리",
+    "ideaNote": "작업이 속한 아이디어는 이 에이전트에 대해 이미 이 디렉터리에 고정되어 있습니다. 작업은 프로젝트의 고정 디렉터리가 아니라 아이디어를 따릅니다.",
     "host": "호스트",
     "cwd": "디렉터리",
     "status": "상태",
@@ -895,6 +961,7 @@
     "saveChanges": "변경사항 저장",
     "titleRequired": "제목은 필수입니다",
     "updateFailed": "아이디어를 수정하지 못했습니다",
+    "changedSinceLoaded": "편집하는 동안 이 아이디어가 변경되어 변경 사항이 저장되지 않았습니다. 입력한 내용을 복사하고 페이지를 새로 고친 다음 다시 수정하세요.",
     "deleteIdea": "아이디어 삭제",
     "deleteIdeaConfirm": "\"{title}\"을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
     "createFailed": "아이디어를 만들지 못했습니다",
@@ -948,6 +1015,9 @@
     "submitForReview": "검토 요청",
     "markAsVerified": "검증 완료로 표시",
     "taskCompleted": "작업 완료됨",
+    "reopen": "다시 열기",
+    "statusChanged": "이 작업의 상태가 변경되었습니다. 확인한 후 다시 시도하세요.",
+    "designTaskStaysFinished": "제안이 종료되었거나 삭제되어 이 디자인 작업을 다시 열 수 없습니다.",
     "noActionsAvailable": "사용 가능한 작업이 없습니다",
     "onlySelectedAgentCanWork": "선택한 에이전트만 이 작업을 처리할 수 있습니다",
     "selectAgent": "에이전트 선택",
@@ -968,6 +1038,7 @@
     "saveChanges": "변경사항 저장",
     "createFailed": "작업을 만들지 못했습니다",
     "updateFailed": "작업을 수정하지 못했습니다",
+    "changedSinceLoaded": "편집하는 동안 이 작업이 변경되어 변경 사항이 저장되지 않았습니다. 입력한 내용을 복사하고 페이지를 새로 고친 다음 다시 수정하세요.",
     "dependencies": "의존성",
     "dependsOn": "선행 작업",
     "blockedByThis": "이 작업에 막힌 항목",
@@ -985,6 +1056,7 @@
     "forceMove": "강제 이동",
     "forceMoveConfirm": "이 작업을 진행 중으로 이동하시겠습니까? 의존성이 아직 완료되지 않았습니다.",
     "blockerList": "차단 중인 작업",
+    "hiddenLinkedTask": "접근할 수 없는 프로젝트의 작업",
     "blockedTooltip": "해결되지 않은 의존성 {count}개로 인해 차단됨",
     "blockedBy": "차단 항목: {tasks}",
     "noActiveSession": "활성 세션 없음",
@@ -1158,10 +1230,11 @@
     "E-DEP-CYCLE": "작업 초안에 순환 의존성이 있습니다: {cycle}",
     "W-IMPL": "구현 작업으로 표시된 작업이 없습니다. 제출 전에 기존 작업이 구현을 포함하는지 확인하세요.",
     "I-KIND": "종류(kind)가 지정된 작업이 없어 구현 작업의 포함 여부를 확인할 수 없습니다. 각 작업의 kind를 implementation, verification, docs 또는 other로 설정하세요.",
-    "E-UI-MARK": "아이디어 \"{title}\"에 UI 포함 여부가 표시되지 않았습니다",
-    "E-DESIGN-MISSING": "이 제안에는 UI가 포함되지만 연결된 디자인 프레임이 없습니다",
-    "E-DESIGN-CAPTURE": "디자인 프레임 \"{title}\"에 캡처된 이미지가 없습니다",
-    "I-DESIGN-WAIVED": "이 제안에는 디자인이 필요하지 않다고 결정되었습니다"
+    "E-UI-MARK": "아이디어 \"{title}\"에 UI 포함 여부가 설정되지 않았습니다. 아이디어에서 \"UI 포함\"을 설정하세요.",
+    "E-DESIGN-MISSING": "{ideas, select, one {아이디어 \"{title}\"에 UI가 포함되지만} many {아이디어 \"{title}\" 외 {more}개에 UI가 포함되지만} other {이 제안에 UI가 포함되지만}} 연결된 디자인 프레임이 없습니다. \"디자인\"에서 프레임, 페이지 또는 컴포넌트를 연결하세요. 파일 전체 링크는 인정되지 않습니다.",
+    "E-DESIGN-CAPTURE": "프레임 \"{title}\"에 아직 캡처된 이미지가 없습니다. \"디자인\"에서 새로 고침하세요.",
+    "E-DESIGN-IDEA-DELETED": "입력 아이디어가 삭제되어 UI 포함 여부를 알 수 없습니다. \"디자인\"에서 프레임, 페이지 또는 컴포넌트를 연결하거나, 제안이 초안 상태일 때 \"디자인 불필요\"를 선택하세요.",
+    "I-DESIGN-WAIVED": "{named, select, yes {{name}님이} other {사람이}} 이 제안에는 디자인이 필요 없다고 확인했습니다."
   },
   "documents": {
     "title": "문서",
@@ -1204,12 +1277,19 @@
     "deleteFailed": "문서를 삭제하지 못했습니다.",
     "deleteFailedNotFound": "이 문서는 더 이상 존재하지 않습니다."
   },
+  "unsentText": {
+    "title": "보내지 않고 나가시겠습니까?",
+    "description": "아직 보내지 않은 텍스트가 있습니다. 이 링크를 열면 텍스트가 사라집니다.",
+    "stay": "머무르기",
+    "openLink": "링크 열기"
+  },
   "references": {
     "citationLoading": "근거를 불러오는 중…",
     "citationMissing": "근거를 찾을 수 없습니다",
     "citationError": "근거를 불러오지 못했습니다. 마우스를 올리거나 포커스하여 다시 시도하세요.",
     "citationRefreshError": "근거를 새로 고치지 못했습니다. 이전에 불러온 상세 정보를 표시합니다.",
     "citationOpen": "새 탭에서 근거 열기",
+    "citationOpenHere": "근거 열기",
     "citationUnsafe": "이 근거 URL을 열 수 없습니다.",
     "title": "참고 자료",
     "empty": "공식 문서, 참고 구현체 또는 이슈 스레드를 연결해 근거를 마련하세요.",
@@ -1378,9 +1458,9 @@
     "personaHint": "페르소나는 매 체크인마다 에이전트의 컨텍스트에 주입됩니다.",
     "personaHintNoRoles": "에이전트를 위한 맞춤 페르소나를 작성하세요.",
     "creating": "생성 중...",
-    "confirmDelete": "이 API 키를 삭제하시겠습니까?",
-    "confirmDeleteTitle": "API 키 삭제",
-    "confirmDeleteDesc": "이 API 키를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+    "deleteAgent": "에이전트 삭제",
+    "confirmDeleteTitle": "에이전트 “{name}”을(를) 삭제하시겠습니까?",
+    "confirmDeleteDesc": "에이전트 “{name}”와(과) 모든 API 키가 삭제됩니다. “배정됨” 및 “진행 중” 상태의 작업과 완료되지 않은 아이디어는 해제되어 담당자가 없는 상태가 됩니다. 이 작업은 되돌릴 수 없습니다.",
     "editAgent": "에이전트 수정",
     "saveChanges": "변경사항 저장",
     "saving": "저장 중...",
@@ -1537,6 +1617,10 @@
     "agentCountHidden": "에이전트 {count}명 ({hidden}명 숨김)",
     "refreshFailed": "작업 공간 활동을 새로 고칠 수 없습니다.",
     "inspectAgent": "에이전트 살펴보기",
+    "fullSize": "최대화",
+    "normalSize": "기본 크기",
+    "details": "에이전트 상세 정보",
+    "closeDetails": "상세 정보 닫기",
     "scope": "워크스페이스 범위",
     "scopeAll": "모든 프로젝트",
     "scopeGroups": "그룹",
@@ -1596,23 +1680,28 @@
       "proposal_rejected": "제안이 거부됨",
       "proposal_submitted": "제안이 제출됨",
       "at_job_missed": "일회성 작업이 예정된 실행 시간을 놓쳤습니다",
-      "external_inbound_unhealthy": "Slack 수신 연결에 문제가 있습니다",
-      "external_inbound_recovered": "Slack 수신 연결이 복구되었습니다",
-      "external_inbound_rebuild_failed": "Slack Socket Mode 재구축이 세 번 연속 실패했습니다",
+      "external_inbound_unhealthy": "수신 연결에 문제가 있습니다",
+      "external_inbound_recovered": "수신 연결이 복구되었습니다",
+      "external_inbound_rebuild_failed": "연결 재구축이 세 번 연속 실패했습니다",
       "task_assigned": "작업이 배정됨",
       "task_status_changed": "작업 상태가 변경됨",
       "task_submitted_for_verify": "작업이 검증 요청됨",
       "task_verified": "작업이 검증됨",
       "task_reopened": "작업이 다시 열림",
+      "task_handed_off": "작업이 다른 에이전트에게 인계됨",
+      "task_released": "작업이 해제됨",
       "comment_added": "새 댓글",
       "idea_claimed": "아이디어를 가져감",
       "idea_creation_requested": "Idea 생성",
       "research_requested": "리서치",
       "elaboration_requested": "구체화가 요청됨",
       "elaboration_answered": "구체화에 답변함",
+      "questions_requested": "질문이 요청됨",
+      "questions_answered": "질문에 답변함",
       "mentioned": "회원님이 멘션되었습니다",
       "agent_checkin": "에이전트가 성공적으로 연결됨",
       "report_created": "새 리포트",
+      "approval_requested": "결정 요청",
       "pending_digest": "일일 대기 항목 요약"
     },
     "preferences": {
@@ -1639,6 +1728,8 @@
       "questionsAnswered": "질문 답변됨",
       "mentionEvents": "멘션 이벤트",
       "mentioned": "댓글이나 콘텐츠에서 멘션됨",
+      "approvalEvents": "승인 요청 이벤트",
+      "approvalRequested": "결정 요청됨",
       "digestEvents": "일일 요약",
       "pendingDigest": "나를 기다리는 항목의 일일 요약"
     }
@@ -1678,6 +1769,67 @@
       "technicalContext": "기술적 맥락",
       "userScenario": "사용자 시나리오",
       "scope": "범위"
+    }
+  },
+  "approvalRequests": {
+    "title": "승인 요청",
+    "openCount": "미답변 {count}건",
+    "status": {
+      "open": "미답변",
+      "answered": "답변됨",
+      "withdrawn": "철회됨",
+      "onHold": "보류됨"
+    },
+    "for": "받는 사람: {names}",
+    "nameSeparator": ", ",
+    "askedBy": "{name}님이 요청 · {time}",
+    "onItem": "{targetType, select, idea {아이디어:} proposal {제안:} task {작업:} other {문서:}}",
+    "unknownAgent": "알 수 없는 에이전트",
+    "unknownPerson": "알 수 없는 사용자",
+    "links": "링크",
+    "answers": "선택할 수 있는 답변",
+    "recommended": "추천",
+    "onlyThesePeople": "{names} 또는 워크스페이스 관리자만 답변할 수 있습니다.",
+    "onlyAdmin": "워크스페이스 관리자만 답변할 수 있습니다.",
+    "onHoldClosed": "이 {targetType, select, idea {아이디어} proposal {제안} other {작업}}이(가) 닫혀 있어 이 요청에 답변할 수 없습니다. 다시 열면 다시 답변할 수 있습니다.",
+    "onHoldDeploy": "이 작업은 배포 작업입니다. 배포에는 별도의 승인이 있으므로 이 요청에 답변할 수 없습니다.",
+    "answeredBy": "{name} · {time}",
+    "withdrawnBy": "{name}님이 이 요청을 철회했습니다 · {time}",
+    "note": "메모:",
+    "showEarlier": "이전 요청 {count}건 보기",
+    "showFewer": "간략히 보기",
+    "dialog": {
+      "title": "답변 확인",
+      "yourAnswer": "내 답변",
+      "noteLabel": "메모 (선택)",
+      "notePlaceholder": "이 답변과 관련해 에이전트가 알아야 할 내용",
+      "noteCount": "{count, number} / {max, number}",
+      "noteLimit": "메모는 최대 {max, number}자까지 입력할 수 있습니다.",
+      "finalHint": "답변은 변경할 수 없습니다. 확인하면 요청한 에이전트에게 바로 알립니다.",
+      "cancel": "취소",
+      "confirm": "답변 확정",
+      "sending": "보내는 중…",
+      "close": "닫기"
+    },
+    "toast": {
+      "answered": "{name}에게 답변을 보냈습니다"
+    },
+    "alreadyClosed": {
+      "title": "이미 닫힌 요청입니다",
+      "answered": "다른 사용자가 먼저 이 요청에 답변했습니다. 내 답변은 저장되지 않았습니다.",
+      "answeredByYou": "이미 이 요청에 답변했습니다. 첫 번째 답변만 유효하며, 이번 답변은 저장되지 않았습니다.",
+      "withdrawn": "답변하기 전에 이 요청이 철회되었습니다. 내 답변은 저장되지 않았습니다.",
+      "unknown": "답변하기 전에 이 요청이 답변되었거나 철회되었습니다. 내 답변은 저장되지 않았습니다."
+    },
+    "errors": {
+      "conflict": "답변하는 동안 이 항목이 다른 프로젝트로 이동되어 아무것도 저장되지 않았습니다. 다시 시도해 주세요.",
+      "notFound": "이 요청이 더 이상 없거나, 해당 항목을 열 수 없습니다.",
+      "notAllowed": "이 요청의 받는 사람 또는 워크스페이스 관리자만 답변할 수 있습니다.",
+      "targetClosed": "항목이 닫혀 지금은 이 요청에 답변할 수 없습니다. 항목을 다시 열면 다시 답변할 수 있습니다.",
+      "deployNotAllowed": "이 작업은 이제 배포 작업입니다. 배포에는 별도의 승인이 있으므로 이 요청에 답변할 수 없습니다.",
+      "unauthorized": "세션이 만료되었습니다. 다시 로그인한 후 답변해 주세요.",
+      "invalid": "답변을 저장하지 못했습니다. 메모가 {max, number}자 이하인지 확인한 후 다시 시도해 주세요.",
+      "failed": "답변을 저장하지 못했습니다. 다시 시도해 주세요."
     }
   },
   "questions": {
@@ -2099,6 +2251,21 @@
       "inProgress": "진행 중",
       "humanConductRequired": "사람의 처리 필요",
       "done": "완료"
+    },
+    "includesUi": {
+      "label": "UI 포함",
+      "unset": "미설정",
+      "yes": "예",
+      "no": "아니요",
+      "description": "이 아이디어가 화면을 추가하거나 변경하나요? 예 또는 아니요로 설정해야 제안을 제출할 수 있습니다.",
+      "setBy": {
+        "agent": "Agent가 설정했습니다. 변경할 수 있습니다.",
+        "person": "사람이 설정했습니다. Agent는 변경할 수 없습니다."
+      },
+      "setByReadOnly": {
+        "agent": "Agent가 설정했습니다.",
+        "person": "사람이 설정했습니다."
+      }
     },
     "lineage": {
       "derivedCount": "파생 {count}개",
@@ -2705,7 +2872,9 @@
     "docsAria": "Chorus 문서 사이트 열기(새 탭에서 열림)"
   },
   "markdown": {
-    "frontmatterLabel": "문서 메타데이터"
+    "frontmatterLabel": "문서 메타데이터",
+    "imageNotLoaded": "이미지를 불러오지 않음: {name}",
+    "unnamedImageNotLoaded": "이미지를 불러오지 않음"
   },
   "research": {
     "button": "리서치",
@@ -2961,6 +3130,7 @@
       "task_to_verify": "작업 검수",
       "elaboration_pending": "요구사항 정리",
       "questions_pending": "질문",
+      "approval_requested": "승인 요청",
       "exec_interrupted": "실행 중단",
       "exec_failed_turn": "깨우기 실패",
       "agent_offline": "에이전트 오프라인"
@@ -2976,6 +3146,7 @@
       "taskToVerify": "{acTotal, plural, =0 {검수 요청됨} other {검수 요청됨 · 인수 기준 {acPassed}/{acTotal} 통과}}",
       "elaborationPending": "{roundNumber}차 요구사항 정리 질문이 답변을 기다리고 있습니다",
       "questionsPending": "이 {targetType, select, task {작업} proposal {제안} other {문서}}의 {roundNumber}라운드 질문이 답변을 기다리고 있습니다{targetType, select, document {} other { · 해결될 때까지 제출할 수 없습니다}}",
+      "approvalRequested": "결정이 필요합니다: {question}",
       "execInterrupted": "{agentName}의 실행이 중단되었습니다 ({interruptedReason, select, user {사용자가 중지} crash {에이전트 충돌} other {원인 불명}})",
       "execFailedTurn": "{agentName} 깨우기에 실패했습니다{errorCode, select, none {} other { ({errorCode})}}",
       "agentOffline": "{agentName}이(가) 오프라인 상태이며 할당된 미완료 작업이 {stalledItems}개 있습니다"
@@ -3143,10 +3314,12 @@
     "framePickerDesc": "‘{title}’에서 프레임을 선택하세요. 각 프레임이 개별 링크로 추가됩니다.",
     "loadingFrames": "프레임 불러오는 중…",
     "noFrames": "이 파일에 프레임이 없습니다.",
+    "noFramesOpenPencil": "이 파일에는 페이지나 섹션에 직접 놓인 프레임이 없습니다. 중첩된 프레임이나 컴포넌트를 연결하려면 ‘디자인 연결’을 선택하고 파일 주소 뒤에 #node=와 레이어 ID를 붙여 넣으세요(예: #node=12:34).",
     "alreadyLinked": "연결됨",
     "linkSelected": "선택한 프레임 연결",
     "designSaved": "디자인 저장 시각 {time}",
     "saveTimeUnknown": "저장 시각 알 수 없음",
+    "imageReduced": "크기 제한에 맞춰 이미지를 축소했습니다. 세부 내용이 잘 보이지 않을 수 있습니다.",
     "embedReasons": {
       "not_saved": "미리보기를 보려면 편집기에서 열고 한 번 저장하세요.",
       "pending": "실시간 미리보기 준비 중…",
@@ -3187,6 +3360,19 @@
     "createFile": "새 파일 만들기",
     "noProviders": "사용 설정된 디자인 제공자가 아직 없습니다. 워크스페이스 관리자가 “설정 → 디자인 플러그인”에서 사용 설정할 수 있습니다.",
     "providersFailed": "디자인 제공자를 불러오지 못했습니다. 이 대화상자를 닫고 다시 시도하세요.",
+    "waiver": {
+      "title": "디자인 불필요",
+      "dialogDescription": "그러면 이 제안은 캡처된 디자인 없이 제출할 수 있습니다. 내 이름, 시간, 사유가 제안에 표시됩니다.",
+      "reason": "사유",
+      "reasonPlaceholder": "이 제안에 디자인이 필요 없는 이유는 무엇인가요?",
+      "required": "필수 항목입니다.",
+      "confirm": "확인",
+      "undo": "실행 취소",
+      "waived": "디자인 불필요로 표시했습니다",
+      "undone": "디자인 불필요 표시를 취소했습니다",
+      "stale": "이 제안은 연 뒤에 변경되었습니다. 페이지에 현재 상태가 표시됩니다.",
+      "unknownPerson": "알 수 없는 사용자"
+    },
     "errors": {
       "generic": "요청에 실패했습니다. 다시 시도하세요.",
       "forbidden": "이 작업을 수행할 권한이 없습니다.",
@@ -3203,7 +3389,7 @@
     "navLabel": "통합",
     "subtitle": "외부 커뮤니케이션 제공자를 설정합니다. 환경 변수로 설정된 필드는 여기에서 읽기 전용입니다.",
     "manage": "통합 관리",
-    "manageDesc": "Chorus를 Slack에 연결합니다. 워크스페이스 관리자에게만 표시됩니다.",
+    "manageDesc": "Chorus를 메시징 서비스에 연결합니다. 워크스페이스 관리자에게만 표시됩니다.",
     "breadcrumbSettings": "Chorus / 설정",
     "backToSettings": "설정으로 돌아가기",
     "denied": "워크스페이스 관리자만 통합을 보고 변경할 수 있습니다. 접근이 필요하면 워크스페이스 관리자에게 문의하세요.",
@@ -3215,7 +3401,6 @@
     "notAvailable": "사용할 수 없음",
     "notInstalled": "설치되지 않음",
     "connection": {
-      "connected": "연결됨 · Socket Mode",
       "connectedEnv": "연결됨 · 환경 변수 토큰",
       "disconnected": "연결되지 않음",
       "disabled": "비활성화됨"
@@ -3246,6 +3431,15 @@
     "setNamed": "{label} 설정",
     "replacing": "{label} — 교체 중",
     "savedEncrypted": "CHORUS_SECRETS_KEY로 암호화되어 저장됩니다(AES-256-GCM).",
+    "remove": "제거",
+    "removeNamed": "{label} 제거",
+    "removing": "{label} — 제거 예정",
+    "tokenRemoveOnSave": "저장하면 제거됩니다",
+    "keepToken": "토큰 유지",
+    "keepNamed": "{label} 유지",
+    "removeHelp": "저장하면 저장된 토큰이 삭제됩니다. '토큰 유지' 또는 '취소'로 되돌릴 수 있습니다.",
+    "removeHelpNoKey": "저장하면 저장된 토큰이 삭제됩니다. CHORUS_SECRETS_KEY가 설정될 때까지 새 토큰을 저장할 수 없습니다.",
+    "tokenRemoveOnly": "CHORUS_SECRETS_KEY가 설정될 때까지 교체할 수 없습니다. 제거는 가능합니다.",
     "secretsDisabledTitle": "토큰 필드가 비활성화되었습니다",
     "secretsDisabled": "CHORUS_SECRETS_KEY가 설정되지 않았거나 유효한 키가 아니어서 Chorus가 토큰을 암호화할 수 없으며 평문으로 저장하지 않습니다. 서버에 CHORUS_SECRETS_KEY를 설정하고 재시작하세요. 환경 변수로 제공된 토큰은 계속 작동합니다.",
     "rowLabel": "{label}, {row}행",
@@ -3329,8 +3523,8 @@
       "name": "이메일 (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "DM, 운영 알림, 스레드 구독",
+      "connected": "연결됨 · Socket Mode",
       "unavailable": "이 워크스페이스에서는 Slack을 사용할 수 없습니다. 이 서버에 워크스페이스가 둘 이상이면 운영자가 EXTERNAL_COMMS_SLACK_COMPANY_UUID를 Slack을 소유한 워크스페이스의 UUID로 설정하고 재시작해야 합니다.",
       "sections": {
         "general": {

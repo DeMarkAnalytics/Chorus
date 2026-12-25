@@ -57,6 +57,7 @@ Elaboration resolved --> Create Proposal --> Add drafts --> Validate --> Submit 
 |------|---------|
 | `chorus_create_tasks` | Batch create tasks (supports intra-batch dependencies via draftUuid) |
 | `chorus_pm_assign_task` | Assign a task to a Developer Agent |
+| `chorus_pm_handoff_task` | Move an in-progress task to another agent, with a reason (see the orchestrate skill) |
 | `chorus_pm_create_document` | Create standalone document |
 | `chorus_pm_update_document` | Update document content (increments version) |
 | `chorus_update_task` (with `addDependsOn` / `removeDependsOn`) | Add or remove task dependencies (with cycle detection) |
@@ -211,7 +212,7 @@ chorus_pm_remove_task_draft({
 
 ### Proposals for UI ideas (projects that require a design)
 
-This applies when `chorus_get_project` returns `requireDesign: true` and an input idea has `includesUi: true`. **When `requireDesign` is false, skip this section.** The earlier steps (mark the idea, wait for a direction, create the draft proposal and the design task) are in the idea skill.
+This applies when `chorus_get_project` returns `requireDesign: true` and an input idea has `includesUi: true` or was deleted. **When `requireDesign` is false, skip this section.** The earlier steps (mark the idea, wait for a direction, create the draft proposal and the design task) are in the idea skill.
 
 1. **Reuse the draft proposal** that holds the design task. Add the PRD, the tech design and the task drafts to it (Steps 2 to 4). Never create a second proposal for the idea.
 2. **Wait for the designer.** Write the documents while the designer works, but do not submit until the designer has submitted the design task (`to_verify`).
@@ -223,11 +224,14 @@ This applies when `chorus_get_project` returns `requireDesign: true` and an inpu
    | <screen> | <state> | <frame name> | |
    | <screen> | <state> | not drawn | <why it was left out> |
 
+   If the app has only one theme, say so under the table.
+
 5. **Add the copy task.** It is a normal task draft (`chorus_pm_add_task_draft` with `kind: "other"`, not a design task) for the designer: after approval, copy the approved frames from the draft file into the official design. Its description tells the designer to compare the draft with the current official screen first, and to ask a person when that screen has changed since the draft was started. Build tasks do not depend on it, because they follow the approved images.
 6. **Validate and submit** (Step 5). The design check adds these issues:
    - `E-UI-MARK`: an input idea has no mark. Set `includesUi` on the idea.
    - `E-DESIGN-MISSING`: no frame is linked to the proposal. A link to a whole file does not count.
    - `E-DESIGN-CAPTURE`: a linked frame has no captured image. Ask the designer to take a snapshot of it.
+   - `E-DESIGN-IDEA-DELETED`: an input idea was deleted, so nobody can tell whether it included UI. Link a frame and have it captured, or ask a person to waive the design.
    - `I-DESIGN-WAIVED`: a person decided that this proposal needs no design. `chorus_get_proposal` returns it as `designWaiver`.
 
    The same check runs again when the proposal is approved.
@@ -250,6 +254,7 @@ chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # check pinnedSn
 
 - Provider credentials are per caller. Use the temporary admin grant described below with `PUT /api/design/credentials/[providerId]`. Never send tokens through MCP or chat.
 - **Chorus only records links and snapshots. Edit the canvas through the design tool's own MCP.** Read `agentConnection` from `chorus_design_list_providers` or `chorus_design_open_session` (`null` means the provider offers none): `serverName`, `transport`, `url` or `command`, `auth`, and `preconditions` (for example "the file must be open in a signed-in editor"). Connect with its `setup` line for your client (for example `claude mcp add --transport http <serverName> <url> ...`), authenticate as `auth` says, then use that server's tools.
+- `chorus_design_list_assets` may list only a file's top-level frames. A nested frame or a component can still be linked by its address: pass that address to `chorus_design_link` as `urlOrId`. The steps for your design tool below give its form.
 - Submission and approval both pin snapshots. In `chorus_design_list_links`, `pinnedSnapshot` is the latest successful pin. Treat it as an approval capture only when `pinnedSnapshot.trigger === "proposal_approve"`. If the pin is missing or shows `proposal_submit`, check whether approval capture is pending or failed before building. Fetch `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
 
 #### Live editing in OpenPencil Cloud
@@ -257,17 +262,17 @@ chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # check pinnedSn
 Use system Chrome and install the optional browser driver and saved-file parser once on the agent's machine.
 
 ```sh
-npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.18.0
+npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.19.0
 ```
 
 For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Node MCP client and pass `--ca-file "$CA"` to `start` (Linux needs `certutil` from `libnss3-tools`). Only on an isolated devbox where Chrome cannot create sandbox namespaces, and only for a trusted server, set `CHORUS_DESIGN_TAB_CONTAINER=1` before `start`. This disables Chrome's sandbox. TLS verification stays on.
 
-1. **Store your own token.** A workspace admin briefly grants you `design:admin`. Using your own Chorus API key, send the OpenPencil token and `scope: "write"` to `PUT /api/design/credentials/openpencil`. Have the admin remove the grant immediately. Keep `design:write` for normal use. Keep secrets out of commands, logs and chat.
+1. **Store your own token.** A workspace admin briefly grants you `design:admin` and gives you the OpenPencil server address exactly as Settings shows it. Don't take it from `agentConnection`, which can point elsewhere. Check that your token is for that server. With your Chorus API key, send the OpenPencil `token`, `scope: "write"` and the address as `expectedBaseUrl` to `PUT /api/design/credentials/openpencil`. Have the admin remove the grant at once. Keep `design:write` for normal use. Keep secrets out of commands, logs and chat.
 2. **Connect your MCP client** to OpenPencil's `/mcp` using the `agentConnection` from `chorus_design_list_providers` and that account's bearer token. Create or link the file in Chorus. Set `URL` to the trusted document `editorUrl` from `chorus_design_open_session`.
 3. **Open the agent's tab** with `chorus design-tab start --url "$URL" --email "$EMAIL" --password-file "$FILE"`. Use the same account and an owner-only password file (mode 0600). Use `--chrome PATH` if Chrome is outside `PATH`. The tab survives the turn. Both `start` and `chorus design-tab status --url "$URL"` renew it for two hours.
 4. **Edit** through OpenPencil MCP. Check every tool result for `isError: true` even on HTTP 200. Agree on frames with the requester.
 5. **Save before submitting.** Run `chorus design-tab save --url "$URL" --expect "$NODE_ID"` (omit `--expect` if no specific layer is required). Wait for verification against the downloaded revision. If it fails, resolve the mismatch and save again before continuing. Autosave can lag by a minute.
-6. **Link the agreed frames.** Call `chorus_design_list_assets` on the file link. Pass each chosen `externalId` as `urlOrId` to `chorus_design_link` with `providerId: "openpencil"` and `proposalUuid`.
+6. **Link the agreed frames.** Call `chorus_design_list_assets` on the file link. Pass each chosen `externalId` as `urlOrId` to `chorus_design_link` with `providerId: "openpencil"` and `proposalUuid`. The list has only the frames placed on a page or in a section. A nested frame or a component can still be linked by its address: pass `<file externalId>/<layer id>` (for example `2167d4a9-8093-4aab-b696-826615b11432/12:34`), or the file link's `url` followed by `#node=<layer id>`, as `urlOrId`. A component set is linked the same way.
 7. **Snapshot each frame** with `chorus_design_snapshot({ linkUuid })` using the frame link UUID. Agents also need `document:write`. Check `sourceSavedAt` against the last edit and inspect the image. A null time means unknown. If stale, save and snapshot again.
 8. **Submit the proposal** through the normal validation and review flow. A `designer_agent` cannot submit. Hand the verified frames and proposal UUID to a person or agent with `proposal:write`. A `pm_agent` can submit but lacks `design:write` by default.
 9. **After submission**, close the agent's tab with `chorus design-tab stop --url "$URL"`.
@@ -398,7 +403,7 @@ chorus_pm_assign_task({ taskUuid: "<task-uuid>", agentUuid: "<developer-agent-uu
 
 - Task must be `open` or `assigned`
 - Target agent must have `task: ["write"]` permission
-- Pass `instanceUuid` to pin the task to a specific online instance (assigns as `agent_instance`); omit it for a plain `agent` assignment that inherits the root idea's pinned instance at wake time
+- Pass `instanceUuid` to pin the task to a specific online instance (assigns as `agent_instance`; only for yourself or an agent with your owner); omit it for a plain `agent` assignment that inherits the root idea's pinned instance at wake time
 
 ---
 

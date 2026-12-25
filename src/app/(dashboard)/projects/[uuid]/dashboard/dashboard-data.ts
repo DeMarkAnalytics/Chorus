@@ -14,6 +14,7 @@ export async function getDashboardData(projectUuid: string) {
     projectUuid,
     skip: 0,
     take: 5,
+    viewer: auth,
   });
 
   return {

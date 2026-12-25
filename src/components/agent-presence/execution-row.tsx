@@ -47,8 +47,8 @@ import { execHref, useElapsedMono, useEntityTypeLabel } from "./hooks";
 // Visibility: the Agent Connections page is already viewer-scoped — a user only
 // ever sees connections of agents they OWN, and an agent only sees its own (see
 // GET /api/agent-connections). So every row rendered here belongs to a
-// connection the viewer is authorized to control; the server re-checks
-// owner-or-`task:admin` on POST /api/daemon/control as defense in depth. We
+// connection the viewer is authorized to control; the server re-checks with
+// `authorizeConnectionControl` on POST /api/daemon/control. We
 // therefore show Interrupt on every running row without a separate client-side
 // authz probe.
 //

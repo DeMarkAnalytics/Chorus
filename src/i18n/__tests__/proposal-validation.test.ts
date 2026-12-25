@@ -16,15 +16,32 @@ describe.each(Object.entries({ en, zh, ko, ja }))("%s proposal validation messag
       { id: "W-IMPL", values: {} },
       { id: "I-KIND", values: {} },
       { id: "E-UI-MARK", values: { title: "Export button" } },
-      { id: "E-DESIGN-MISSING", values: {} },
+      { id: "E-DESIGN-MISSING", values: { ideas: "one", more: "0", title: "Export button" }, shown: ["Export button"] },
+      { id: "E-DESIGN-MISSING", values: { ideas: "many", more: "2", title: "Export button" }, shown: ["Export button", "2"] },
       { id: "E-DESIGN-CAPTURE", values: { title: "Checkout frame" } },
-      { id: "I-DESIGN-WAIVED", values: {} },
+      { id: "E-DESIGN-IDEA-DELETED", values: {} },
+      { id: "I-DESIGN-WAIVED", values: { named: "yes", name: "Ada Lovelace" }, shown: ["Ada Lovelace"] },
     ] as const;
     for (const issue of issues) {
       const text = t(issue.id, issue.values);
       expect(text).not.toContain(`proposalValidation.${issue.id}`);
-      for (const value of Object.values(issue.values ?? {})) expect(text).toContain(value);
+      // Every value appears in the text, except the selectors that only choose its wording.
+      for (const value of "shown" in issue ? issue.shown : Object.values(issue.values ?? {})) expect(text).toContain(value);
     }
+    expect(errors).toEqual([]);
+  });
+
+  it("names no idea and no person when the server gives none", () => {
+    const errors: Error[] = [];
+    const t = createTranslator({ locale, messages, namespace: "proposalValidation", onError: (error) => errors.push(error) });
+    // An approver who cannot see every input idea, and a waiver whose author no longer has a name.
+    const hidden = t("E-DESIGN-MISSING", { ideas: "hidden", more: "0", title: "" });
+    const unnamed = t("I-DESIGN-WAIVED", { named: "no", name: "" });
+    for (const text of [hidden, unnamed]) {
+      expect(text).not.toContain("proposalValidation.");
+      expect(text).not.toMatch(/[“"「]\s*[”"」]/);
+    }
+    expect(hidden).not.toBe(t("E-DESIGN-MISSING", { ideas: "one", more: "0", title: "Export button" }));
     expect(errors).toEqual([]);
   });
 });

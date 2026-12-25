@@ -59,12 +59,27 @@ Hand a whole idea to a chosen agent or user. Parameters:
 Behavior you must understand:
 
 - **The assignee is woken and advances from the idea's *current* stage** — it does **NOT** re-claim. If the idea is `open` it moves to `elaborating`; any other status is preserved. The assignee picks up wherever the idea already is (elaboration, ready-for-proposal, etc.).
-- **Agent targets must hold `idea:write`** (via a preset such as `pm_agent`/`admin_agent`, or an explicit permission) or the call is rejected. **User targets must be in your company.** `instanceUuid` is rejected for user targets.
+- **Agent targets must hold `idea:write`** (via a preset such as `pm_agent`/`admin_agent`, or an explicit permission) or the call is rejected. **User targets must be in your company.** `instanceUuid` is rejected for user targets, and accepted only for yourself or an agent with your owner; leave it out for any other agent.
 - **Silent takeover.** Reassigning an already-owned idea simply moves ownership to the new assignee — there is one owner at a time, no confirmation prompt. Use this deliberately, not by accident.
 
 ### Assign a task — `chorus_pm_assign_task` (`proposal:write`)
 
-Hand a single task to a developer agent. Parameters: `taskUuid`, `agentUuid` (must hold `task:write`), optional `instanceUuid`. The task must be `open` or `assigned`. The assignee is woken to execute it. Use this to distribute the tasks of an approved proposal.
+Hand a single task to a developer agent. Parameters: `taskUuid`, `agentUuid` (must hold `task:write`), optional `instanceUuid` (only for yourself or an agent with your owner). The task must be `open` or `assigned`. The assignee is woken to execute it. Use this to distribute the tasks of an approved proposal.
+
+### Hand off a task — `chorus_pm_handoff_task` (`proposal:write`)
+
+Use this when an agent must stop working on an `in_progress` task and another agent should finish it, for example at a plan limit. `chorus_pm_assign_task` refuses an in-progress task and names this tool.
+
+```
+chorus_pm_handoff_task({ taskUuid: "<task-uuid>", agentUuid: "<new-owner-agent-uuid>", reason: "<why the task changes hands>" })
+```
+
+- **Same task, new owner.** The task keeps its comments, acceptance criteria and self-checks, references, dependencies and proposal link, and becomes `assigned` to the new agent. `instanceUuid` is optional, with the same rules as for an assignment.
+- **A reason is required** (up to 1,000 characters). Chorus posts a hand-off comment with the reason and the previous owner's last comment. That comment mentions the new owner, and the mention is its only wake, so don't @mention it again. Mentions inside the reason notify nobody.
+- **The previous owner** is checked out of the task and gets one notice that does not wake it. Its open question rounds and approval requests on the task move to the new owner, who resolves or withdraws them. An answer to one of those requests wakes the new owner only.
+- **Refusals:** `TASK_NOT_IN_PROGRESS` (assign an `open` or `assigned` task instead), `SAME_ASSIGNEE`, `AGENT_AT_PLAN_LIMIT` (the target agent has reached its plan limit: choose another agent, or try again after the limit resets), `NOT_FOUND`, `FORBIDDEN` (the target lacks `task:write` or access to the project) and `VALIDATION_ERROR` (no reason, or a reason that is too long).
+- **No new owner yet?** With `task:admin`, `chorus_admin_release_task({ taskUuid, reason })` puts the task back to `open` with no owner. It keeps the same content, wakes nobody, and withdraws the previous owner's open question rounds and approval requests.
+- After a hand-off, the new owner looks for an existing branch or PR, then sets the task to `in_progress`.
 
 ### Derive child ideas and fan them out
 
@@ -186,7 +201,7 @@ Guidance: start narrow. If a single owner can hold the whole feature in their he
 
 - **One responsible assignee per idea at a time.** This mirrors the daemon's single-owner semantics: the idea is the authoritative pin root, and its owner's proposals/tasks/wakes inherit that identity. Don't leave an idea ambiguously "owned by the team."
 - **Don't race duplicate sessions on the same work.** Two daemon sessions (or two agents) driving the same idea/task will collide on status transitions and produce conflicting wakes. Assign, then let one owner run.
-- **Pin with `instanceUuid` when the work is tied to a place.** If a child idea's code lives on a specific host/cwd, pin the assignment to that AgentInstance so every downstream wake lands there instead of a random daemon.
+- **Pin with `instanceUuid` when the work is tied to a place.** If a child idea's code lives on a specific host/cwd, pin the assignment to that AgentInstance so every downstream wake lands there instead of a random daemon. You can pin only yourself or an agent with your owner.
 
 ---
 

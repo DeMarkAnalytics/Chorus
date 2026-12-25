@@ -1,25 +1,25 @@
 import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { CHORUS_SECRETS_KEY_ENV, decryptSecret, encryptSecret, getSecretBoxStatus, secretAad } from "@/lib/secret-box";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { requireWorkspaceAdmin } from "@/services/design-plugins/permissions";
 import type { AuthContext } from "@/types/auth";
-import { configProblem, problemDetails, type FieldProblems, type Problem } from "./problems";
-import { getConfigRuntime, ConfigReloadError } from "./runtime";
+import { startExternalComms } from "../index";
+import { isProviderConnected } from "../health";
+import type { ExternalProviderModule } from "../provider";
+import { findProviderModule } from "../registry";
+import { applySettings, currentValues, savedCompanyUuid, type ConfigValues } from "../settings";
+import { boundCompany } from "../targets";
+import { mappableUsers } from "./identity";
+import { ConfigReloadError, configProblem, problemDetails, type FieldProblems, type Problem } from "./problems";
 import {
   UNREADABLE, effectiveValues, resolveFields, toFieldView, validateResolved,
   type FieldView, type ProviderConfigDeclaration, type ResolvedField, type StoredConfig,
 } from "./schema";
-import { SLACK_DECLARATION, slackSettingsFromValues } from "./slack-config";
-import { isSlackConnected } from "../health";
-import { slackBoundCompany, slackCheckWrites } from "./slack-bindings";
-import { mappableUsers, slackIdentityTable } from "./slack-identity";
 
 const log = logger.child({ module: "external-comms.config" });
-const declarations = new Map<string, ProviderConfigDeclaration>([
-  ["slack", { ...SLACK_DECLARATION, tables: { identityMap: slackIdentityTable }, boundCompany: slackBoundCompany, checkWrites: slackCheckWrites, isConnected: isSlackConnected }],
-]);
 const queues = new Map<string, Promise<unknown>>();
 
 export interface ProviderConfigView {
@@ -52,8 +52,8 @@ function requireAdmin(auth: AuthContext): void {
   requireWorkspaceAdmin(auth, problemDetails(configProblem("adminRequired")));
 }
 
-function declaration(provider: string): ProviderConfigDeclaration {
-  const found = declarations.get(provider);
+function requireProvider(id: string): ExternalProviderModule {
+  const found = findProviderModule(id);
   if (!found) throw failure(404, "NOT_FOUND", configProblem("unknownProvider"));
   return found;
 }
@@ -83,8 +83,8 @@ function readRow(provider: string, db: Db = prisma): Promise<Row | null> {
 
 // The company that owns a provider's config: the one it is bound to (env or already served), else the saved row's.
 // An unbound provider is claimed only in a single-company deployment, never by whichever admin saves first.
-async function assertCompany(decl: ProviderConfigDeclaration, auth: AuthContext, row: Row | null): Promise<void> {
-  const owner = (await decl.boundCompany?.()) ?? row?.companyUuid ?? await soleCompany();
+async function assertCompany(extension: ExternalProviderModule, auth: AuthContext, row: Row | null): Promise<void> {
+  const owner = (await boundCompany(extension)) ?? row?.companyUuid ?? await soleCompany();
   if (owner !== auth.companyUuid) {
     throw failure(403, "FORBIDDEN", configProblem("notAvailable"));
   }
@@ -108,16 +108,17 @@ function resolveWithTables(decl: ProviderConfigDeclaration, stored: StoredConfig
 // Admin view. Secrets expose only isSet and source; stored ciphertext is never read into the response.
 export async function getProviderConfigView(auth: AuthContext, provider: string): Promise<ProviderConfigView> {
   requireAdmin(auth);
-  const decl = declaration(provider);
+  const extension = requireProvider(provider);
+  const { declaration: decl } = extension;
   const row = await readRow(provider);
-  await assertCompany(decl, auth, row);
+  await assertCompany(extension, auth, row);
   const own = row && row.companyUuid === auth.companyUuid ? row : null;
   // The view only reports isSet, so stored secrets need no decrypting (and stay "set" even when the key is unavailable).
   const secrets = Object.fromEntries(Object.keys(asRecord(own?.secrets)).map(key => [key, ""]));
   const resolved = resolveWithTables(decl, { values: asRecord(own?.values), secrets }, await tableValues(decl, auth.companyUuid, prisma));
   const [updatedByName, connection] = await Promise.all([
     own ? userName(auth.companyUuid, own.updatedByUuid) : null,
-    connectionState(decl, resolved),
+    connectionState(extension, resolved),
   ]);
   return {
     provider,
@@ -133,7 +134,7 @@ export interface MappableUser { uuid: string; name: string | null; email: string
 
 export async function listMappableUsers(auth: AuthContext, provider: string): Promise<MappableUser[]> {
   requireAdmin(auth);
-  await assertCompany(declaration(provider), auth, await readRow(provider));
+  await assertCompany(requireProvider(provider), auth, await readRow(provider));
   const users = await prisma.user.findMany({
     where: mappableUsers(auth.companyUuid), select: { uuid: true, name: true, username: true, email: true, localEmail: true }, orderBy: [{ name: "asc" }, { uuid: "asc" }],
   });
@@ -144,9 +145,9 @@ async function userName(companyUuid: string, uuid: string): Promise<string | nul
   return (await batchResolveActorIdentities(companyUuid, [{ type: "user", uuid }])).get(`user:${uuid}`)?.name ?? null;
 }
 
-async function connectionState(decl: ProviderConfigDeclaration, resolved: ResolvedField[]): Promise<ProviderConfigView["connection"]> {
-  if (effectiveValues(resolved).enabled !== true) return "disabled";
-  return await decl.isConnected?.() ? "connected" : "disconnected";
+async function connectionState(extension: ExternalProviderModule, resolved: ResolvedField[]): Promise<ProviderConfigView["connection"]> {
+  if (!extension.commonSettings(effectiveValues(resolved)).enabled) return "disabled";
+  return await isProviderConnected(extension.id) ? "connected" : "disconnected";
 }
 
 function serialize<T>(provider: string, task: () => Promise<T>): Promise<T> {
@@ -159,18 +160,19 @@ function serialize<T>(provider: string, task: () => Promise<T>): Promise<T> {
 // `updatedAt` is the one the caller read; a config saved since then is a conflict, so a stale page cannot overwrite it.
 export function updateProviderConfig(auth: AuthContext, provider: string, input: unknown): Promise<ProviderConfigView> {
   requireAdmin(auth);
-  const decl = declaration(provider);
+  const extension = requireProvider(provider);
   const fields = asRecord(asRecord(input).fields);
   if (!input || typeof input !== "object" || !("fields" in input) || Object.keys(fields).length === 0) {
     throw failure(422, "VALIDATION_ERROR", configProblem("noChanges"), { fields: configProblem("emptyObject") });
   }
   const { updatedAt } = asRecord(input);
-  return serialize(provider, () => applyUpdate(auth, provider, decl, fields, updatedAt));
+  return serialize(provider, () => applyUpdate(auth, extension, fields, updatedAt));
 }
 
-async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderConfigDeclaration, patch: Record<string, unknown>, readAt?: unknown) {
+async function applyUpdate(auth: AuthContext, extension: ExternalProviderModule, patch: Record<string, unknown>, readAt?: unknown) {
+  const { id: provider, declaration: decl } = extension;
   const row = await readRow(provider);
-  await assertCompany(decl, auth, row);
+  await assertCompany(extension, auth, row);
   const { companyUuid } = auth;
   const savedAt = row?.companyUuid === companyUuid ? row.updatedAt.toISOString() : null;
   if (readAt !== undefined && readAt !== savedAt) throw conflict();
@@ -225,10 +227,8 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
 
   const previousEffective = effectiveValues(before);
   const nextEffective = effectiveValues(after);
-  const runtime = getConfigRuntime(provider);
-  let prepared;
   try {
-    prepared = await runtime?.prepare(nextEffective, previousEffective, companyUuid);
+    await decl.prepare?.(nextEffective, previousEffective);
   } catch (error) {
     if (error instanceof ConfigReloadError) throw failure(422, "RELOAD_REJECTED", error.problem, error.fields);
     throw error;
@@ -246,8 +246,10 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
       const data = { companyUuid, values: storedValues as object, secrets: ciphertext as object, updatedByUuid: auth.actorUuid };
       if (row) {
         // A row from another workspace is replaced on purpose: the deployer rebound the integration, and nothing of the old row is carried over.
-        const result = await tx.externalProviderConfig.updateMany({ where: { provider, updatedAt: row.updatedAt }, data });
-        if (result.count !== 1) throw conflict();
+        const saved = await didUpdate(tx.externalProviderConfig.update({
+          where: { provider, updatedAt: row.updatedAt }, data, select: { provider: true },
+        }));
+        if (!saved) throw conflict();
       } else {
         await tx.externalProviderConfig.create({ data: { provider, ...data } });
       }
@@ -256,13 +258,12 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
       }
     });
   } catch (error) {
-    await prepared?.discard();
     if (error instanceof ApiError) throw error;
     if ((error as { code?: string }).code === "P2002") throw conflict();
     throw error;
   }
   try {
-    await prepared?.commit();
+    applyAndStart(extension, nextEffective, companyUuid);
   } catch (error) {
     // The row is saved; every instance, this one included, picks it up on the next sync.
     log.error({ provider, error: error instanceof Error ? error.name : "unknown" }, "Saved provider configuration could not be applied immediately");
@@ -270,33 +271,46 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   return getProviderConfigView(auth, provider);
 }
 
-// Effective Slack settings (env > stored > default) for the running process; null when the config is unusable.
-export async function slackConfigUpdatedAt(db: Db = prisma): Promise<number> {
-  const row = await db.externalProviderConfig.findUnique({ where: { provider: "slack" }, select: { updatedAt: true } });
+function applyAndStart(extension: ExternalProviderModule, values: ConfigValues, companyUuid: string): void {
+  const { id } = extension;
+  const previous = { values: currentValues(extension), companyUuid: savedCompanyUuid(id) };
+  applySettings(id, values, companyUuid);
+  try {
+    startExternalComms(extension);
+  } catch (error) {
+    // Do not leave settings active that the runner could not start with.
+    applySettings(id, previous.values, previous.companyUuid);
+    throw error;
+  }
+}
+
+export async function configUpdatedAt(provider: string, db: Db = prisma): Promise<number> {
+  const row = await db.externalProviderConfig.findUnique({ where: { provider }, select: { updatedAt: true } });
   return row?.updatedAt.getTime() ?? 0;
 }
 
-export async function loadSlackSettings(db: Db = prisma) {
-  const saved = await readRow("slack", db);
+// Effective settings (env > stored > default) for the running process; null when the config is unusable.
+export async function loadProviderSettings(extension: ExternalProviderModule, db: Db = prisma) {
+  const { id: provider, declaration: decl } = extension;
+  const saved = await readRow(provider, db);
   // A row saved for a workspace the deployment is no longer bound to is not applied (nor shown to the new workspace's admins).
-  const bound = saved ? await declaration("slack").boundCompany?.() : undefined;
+  const bound = saved ? await boundCompany(extension) : undefined;
   const row = saved && bound && saved.companyUuid !== bound ? null : saved;
-  if (saved && !row) log.warn({ saved: saved.companyUuid }, "Stored Slack configuration belongs to another workspace and is ignored");
-  const stored = storedConfig("slack", row);
-  // Entities decide which workspace Slack routes into; ignore any that is not in the row's own workspace.
-  const decl = declaration("slack");
+  if (saved && !row) log.warn({ provider, saved: saved.companyUuid }, "Stored provider configuration belongs to another workspace and is ignored");
+  const stored = storedConfig(provider, row);
+  // Entities decide which workspace a provider routes into; ignore any that is not in the row's own workspace.
   if (row && decl.checkWrites) {
     const bad = await decl.checkWrites(row.companyUuid, stored.values, db);
     for (const key of Object.keys(bad)) {
-      log.error({ field: key }, "Stored Slack entity is not in the bound workspace and is ignored");
+      log.error({ provider, field: key }, "Stored entity is not in the bound workspace and is ignored");
       delete stored.values[key];
     }
   }
-  const resolved = resolveFields(SLACK_DECLARATION, stored);
-  const errors = validateResolved(SLACK_DECLARATION, resolved);
+  const resolved = resolveFields(decl, stored);
+  const errors = validateResolved(decl, resolved);
   if (Object.keys(errors).length) {
-    log.error({ fields: Object.keys(errors) }, "Slack configuration is invalid and is ignored");
+    log.error({ provider, fields: Object.keys(errors) }, "Provider configuration is invalid and is ignored");
     return null;
   }
-  return { settings: { ...slackSettingsFromValues(effectiveValues(resolved)), companyUuid: row?.companyUuid }, updatedAt: saved?.updatedAt.getTime() ?? 0 };
+  return { values: effectiveValues(resolved), companyUuid: row?.companyUuid, updatedAt: saved?.updatedAt.getTime() ?? 0 };
 }

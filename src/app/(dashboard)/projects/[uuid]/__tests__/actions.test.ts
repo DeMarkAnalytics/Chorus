@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   update: vi.fn(),
   revalidatePath: vi.fn(),
+  resolveDesign: vi.fn(),
   CwdServiceError: class CwdServiceError extends Error {
     constructor(
       public readonly code: string,
@@ -31,10 +32,16 @@ vi.mock("@/services/project-agent-cwd.service", () => ({
   CwdServiceError: mocks.CwdServiceError,
   updateProjectWithAgentCwds: mocks.update,
 }));
+vi.mock("@/services/design-plugins/project-design.service", () => ({
+  DESIGN_PLUGIN_DISABLED: "design_plugin_disabled",
+  DESIGNER_NOT_ELIGIBLE: "designer_not_eligible",
+  resolveProjectDesignUpdate: mocks.resolveDesign,
+}));
 vi.mock("@/lib/logger", () => ({
   default: { error: vi.fn() },
 }));
 
+import { ApiError } from "@/lib/api-handler";
 import { CwdServiceError } from "@/services/project-agent-cwd.service";
 import { denyUnlessProjectOperation } from "@/lib/project-access-action";
 import { updateProjectAction } from "../actions";
@@ -46,6 +53,7 @@ describe("updateProjectAction", () => {
       companyUuid: "company-1",
       actorUuid: "user-1",
     });
+    mocks.resolveDesign.mockResolvedValue({});
   });
 
   it.each([null, { type: "user", companyUuid: "other-company", actorUuid: "other-admin" }])(
@@ -61,12 +69,48 @@ describe("updateProjectAction", () => {
       };
       expect((await updateProjectAction("project-1", payload)).success).toBe(true);
       expect(mocks.update).toHaveBeenCalledWith({
-        name: "Updated", description: null, doneVisibleDays: 0, agentCwds: payload.agentCwds,
+        name: "Updated", description: null, doneVisibleDays: 0, design: {}, agentCwds: payload.agentCwds,
         companyUuid: trustedAuth.companyUuid, userUuid: trustedAuth.actorUuid,
         projectUuid: "project-1", auth: trustedAuth,
       });
     },
   );
+
+  it("has the design fields checked for the signed-in person, and stores what the check returns", async () => {
+    const auth = { type: "user", companyUuid: "company-1", actorUuid: "user-1" };
+    mocks.auth.mockResolvedValue(auth);
+    mocks.resolveDesign.mockResolvedValue({ requireDesign: true, designerAgentUuid: null });
+    mocks.update.mockResolvedValue({ uuid: "project-1" });
+    const agentCwds = { upserts: [], clears: [] };
+    expect((await updateProjectAction("project-1", { requireDesign: true, designerAgentUuid: null, agentCwds })).success).toBe(true);
+    expect(mocks.resolveDesign).toHaveBeenCalledWith(auth, "project-1", { requireDesign: true, designerAgentUuid: null });
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ design: { requireDesign: true, designerAgentUuid: null } }));
+  });
+
+  it.each(["design_plugin_disabled", "designer_not_eligible"])("names the design refusal %s so the form can explain it", async (reason) => {
+    mocks.resolveDesign.mockRejectedValue(new ApiError("VALIDATION_ERROR", "Refused", 422, { reason }));
+    await expect(updateProjectAction("project-1", { requireDesign: true, agentCwds: { upserts: [], clears: [] } }))
+      .resolves.toEqual({ success: false, error: { code: reason, message: "Refused" } });
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new ApiError("FORBIDDEN", "Only people can change a project's design settings", 403),
+    new ApiError("VALIDATION_ERROR", "requireDesign must be a boolean", 422, { reason: "something_else" }),
+    new Error("boom"),
+  ])("gives the general failure for any other error of the design check: %s", async (error) => {
+    mocks.resolveDesign.mockRejectedValue(error);
+    await expect(updateProjectAction("project-1", { requireDesign: true, agentCwds: { upserts: [], clears: [] } }))
+      .resolves.toEqual({ success: false, error: { code: "INTERNAL_ERROR", message: "Failed to update project" } });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("does not ask for the design check before the person may manage the project", async () => {
+    vi.mocked(denyUnlessProjectOperation).mockResolvedValueOnce({ success: false, error: "Only project admins can manage this project" });
+    await updateProjectAction("project-1", { requireDesign: true, agentCwds: { upserts: [], clears: [] } });
+    expect(mocks.resolveDesign).not.toHaveBeenCalled();
+  });
 
   it("returns the stable Agent-scoped cwd error contract", async () => {
     mocks.update.mockRejectedValue(

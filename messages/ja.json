@@ -175,6 +175,13 @@
       "editTitle": "スケジュールを編集",
       "createTitle": "スケジュールを作成",
       "description": "このテンプレートからタスクを作成して割り当てる時刻を設定します。",
+      "tabs": {
+        "label": "スケジュールフォームのセクション",
+        "overview": "概要",
+        "calendar": "カレンダー",
+        "cron": "Cron スケジュール",
+        "needsAttention": "要確認"
+      },
       "name": "スケジュール名",
       "project": "プロジェクト",
       "chooseProject": "プロジェクトを選択",
@@ -187,10 +194,14 @@
       "cron": "Cron 式",
       "cronExample": "0 6,15 * * *",
       "when": "実行タイミング",
-      "advanced": "cron で編集",
       "notRepresentable": "この式はビルダーで表示できないため、cron テキストで編集してください。",
-      "builderNeedsValidCron": "ビルダーに戻すには有効な cron 式を入力してください。",
+      "builderPaused": "有効な cron 式を入力すると、ビルダーを再び使えます。",
       "customSummary": "カスタムスケジュール",
+      "summaryProblem": {
+        "cron": "スケジュールが未入力か、無効です。",
+        "timezone": "タイムゾーンが未入力か、無効です。",
+        "refused": "サーバーがこのスケジュールを拒否しました。"
+      },
       "timezone": "タイムゾーン",
       "timezoneExample": "America/Phoenix",
       "nextRuns": "次回の実行（5 件）",
@@ -353,6 +364,10 @@
     "taskSubmitted": "{actor}がこの課題をレビューに提出しました",
     "taskCompleted": "{actor}がこの課題を完了しました",
     "taskReleased": "{actor}がこの課題の担当を解除しました",
+    "taskHandedOff": "{actor}がこの課題を{from}から{to}に引き継ぎました",
+    "taskHandedOffTo": "{actor}がこの課題を{to}に引き継ぎました",
+    "taskReleasedFrom": "{actor}がこの課題の{from}の担当を解除しました",
+    "taskHandoffReason": "理由：{reason}",
     "taskStatusChanged": "{actor}が課題のステータスを変更しました",
     "ideaCreated": "{actor}がこの着想を作成しました",
     "ideaAssigned": "{actor}がこの着想に割り当てられました",
@@ -366,6 +381,9 @@
     "elaborationSkipped": "{actor}が要件詳細化をスキップしました",
     "elaborationResolved": "{actor}が要件詳細化を確定しました",
     "elaborationFollowup": "{actor}が追加の要件詳細化を依頼しました",
+    "approvalRequested": "{actor}が判断を依頼しました",
+    "approvalAnswered": "{actor}が承認リクエストに回答しました",
+    "approvalWithdrawn": "{actor}が承認リクエストを取り下げました",
     "genericAction": "{actor}が{action}を実行しました",
     "entityIdea": "着想",
     "entityProposal": "提案",
@@ -379,8 +397,16 @@
     "actionClaimed": "担当",
     "actionAtJobRan": "が一回限りのジョブを実行しました",
     "actionAtJobMissed": "が一回限りのジョブを未実行にしました",
+    "actionApprovalRequested": "が判断を依頼",
+    "actionApprovalAnswered": "が承認リクエストに回答",
+    "actionApprovalWithdrawn": "が承認リクエストを取り下げ",
     "actionCompleted": "完了",
     "actionRevoked": "取り消し",
+    "actionDesignWaived": "デザイン不要に設定",
+    "actionDesignWaiverRemoved": "デザイン不要を取り消し",
+    "designWaiverReason": "理由：{reason}",
+    "actionDesignSnapshotFailed": "デザインのスナップショットに失敗",
+    "designSnapshotFailures": "スナップショットなし：{designs}",
     "title": "アクティビティ",
     "subtitle": "プロジェクト全体の最近のアクティビティ",
     "noActivity": "まだアクティビティはありません",
@@ -437,6 +463,38 @@
     "liveSendNote": "今すぐ指示を送信します。ライブ送信にはパスがオンラインである必要があります。",
     "offlineCantRun": "オフライン — 再接続するまで実行できません"
   },
+  "handoff": {
+    "title": "課題を引き継ぐ",
+    "choose": "この課題は進行中です。別のエージェントに引き継ぐか、担当を解除してください。",
+    "toAgent": "別のエージェントに引き継ぐ",
+    "toAgentDesc": "課題は同じレコードのまま、割り当て済みになります。新しいエージェントが起動され、入力した理由と前の担当者の最後のコメントを受け取ります。",
+    "release": "担当を解除",
+    "releaseDesc": "課題を担当者なしの未着手に戻します。入力した理由はコメントとして投稿され、誰も起動されません。",
+    "reason": "理由",
+    "required": "必須",
+    "reasonPlaceholder": "この課題を引き継ぐ理由は？",
+    "reasonPlaceholderRelease": "この課題の担当を解除する理由は？",
+    "reasonHelp": "新しいエージェントは引き継ぎコメントでこの内容を読みます。",
+    "reasonHelpRelease": "この課題にコメントとして投稿されます。",
+    "reasonCount": "{count}/{max}",
+    "agentAtStop": "停止：プラン上限に達しています。上限がリセットされるまで課題を引き受けられません。",
+    "agentAtSlow": "低速：プラン上限に近づいています",
+    "slowNote": "{agent}はプラン上限に近づいています。課題を引き受けられますが、完了前に上限に達する可能性があります。",
+    "noAgents": "この課題を引き受けられる他のエージェントがいません",
+    "handOff": "引き継ぐ",
+    "handOffAt": "{path} に引き継ぐ",
+    "handOffAtWithHost": "{path} · {host} に引き継ぐ",
+    "handOffFailed": "課題を引き継げませんでした。もう一度お試しください。",
+    "releaseFailed": "課題の担当を解除できませんでした。もう一度お試しください。",
+    "errorReason": "理由を 1〜{max} 文字で入力してください。",
+    "errorNotInProgress": "この課題はすでに進行中ではないため、ここでは引き継ぎも担当解除もできません。このダイアログを閉じて現在の状態を確認してください。",
+    "errorSameAssignee": "{agent}はすでにこの課題の担当者です。別のエージェントを選択してください。",
+    "errorAtLimit": "{agent}はプラン上限に達しており、今はこの課題を引き受けられません。別のエージェントを選択するか、上限のリセット後にもう一度お試しください。",
+    "errorConflict": "このダイアログを開いている間に課題が変更されました。ダイアログを閉じ、ページを更新してからもう一度お試しください。",
+    "errorForbidden": "{agent}はこの課題を担当できません。別のエージェントを選択してください。",
+    "errorNotFound": "課題、エージェント、またはその作業ディレクトリは利用できなくなりました。ダイアログを閉じ、ページを更新してからもう一度お試しください。",
+    "errorNoAccess": "この課題の引き継ぎや担当解除はできません。プロジェクトの編集者権限が必要です。"
+  },
   "time": {
     "justNow": "たった今",
     "minutesAgo": "{minutes}分前",
@@ -471,6 +529,7 @@
     "backToSettings": "設定に戻る",
     "tabsLabel": "エージェントページのセクション",
     "capabilities": "機能",
+    "sessions": "セッション",
     "limits": "セッション制限",
     "asOf": "{time} 時点"
   },
@@ -480,7 +539,6 @@
     "owner": "所有者",
     "status": "ステータス",
     "activeSessions": "アクティブセッション",
-    "checkins": "セッションのチェックイン",
     "heartbeat": "最終ハートビート",
     "heartbeatHint": "デーモン接続またはセッションの最新ハートビート",
     "busy24h": "稼働率（24時間）",
@@ -504,9 +562,6 @@
     "sortBy": "並べ替え",
     "sortAscending": "昇順に並べ替え",
     "sortDescending": "降順に並べ替え",
-    "tabsLabel": "エージェントダッシュボードのセクション",
-    "presenceTab": "在席状況",
-    "usageTab": "使用量",
     "usageTitle": "トークン使用量とプラン上限",
     "tokens24h": "トークン（24時間）",
     "tokens7d": "トークン（7日間）",
@@ -520,8 +575,6 @@
     "noTokenData": "過去 7 日間に報告されたトークン使用量はありません",
     "model": "モデル",
     "unknownModel": "不明なモデル",
-    "showModels": "{name} のモデルを表示",
-    "hideModels": "{name} のモデルを隠す",
     "planLimits": "プラン上限",
     "window5h": "5時間",
     "windowWeekly": "週間",
@@ -547,13 +600,9 @@
     "uncounted": {
       "unreportedSessions": "Chorus に報告しないセッション",
       "handStartedCodex": "手動で開始した Codex セッション",
-      "handStartedClaude": "手動で開始した Claude セッション（まだどのエージェントも報告していません）"
+      "handStartedClaude": "手動で開始した Claude セッション（まだ報告なし）"
     },
-    "listSeparator": "、",
-    "accountsTitle": "アカウント",
-    "account": "アカウント",
-    "accountAgents": "エージェント",
-    "noAccounts": "報告されたプラン上限アカウントはありません。"
+    "listSeparator": "、"
   },
   "nav": {
     "agents": "エージェント",
@@ -756,6 +805,21 @@
     "dangerZone": "危険な操作",
     "deleteTitle": "このプロジェクトを削除",
     "deleteDescription": "このプロジェクトとすべてのデータを完全に削除します。この操作は取り消せません。",
+    "design": {
+      "title": "デザイン",
+      "description": "画面を追加または変更する着想が対象です。",
+      "requireLabel": "UI を含む着想にデザインを必須にする",
+      "requireDescription": "UI を含む着想の提案は、デザインフレームを取得するか、人がデザイン不要と指定するまで提出できません。",
+      "designer": "デザイナー",
+      "designerPlaceholder": "デザイナーを選択",
+      "designerHint": "このプロジェクトの UI を含む着想のデザイン課題は、この Agent に割り当てられます。",
+      "noCandidates": "デザイナーにできる Agent がまだいません。デザイナーには、デザイン、課題、文書への書き込み権限が必要です。",
+      "noDesigner": "デザイナーが選択されていないため、デザイン課題を割り当てられません。",
+      "noPlugin": "このワークスペースではデザインプラグインが有効になっていません。先にワークスペース管理者が有効にする必要があります。",
+      "pluginLink": "設定 → デザインプラグイン",
+      "pluginDisabledOnSave": "保存されませんでした。このワークスペースではデザインプラグインが有効ではなくなっています。",
+      "designerNotEligible": "保存されませんでした。選択した Agent はデザイナーにできなくなっています。別の Agent を選んでください。"
+    },
     "agentCwds": {
       "title": "Agent の作業ディレクトリ",
       "description": "このプロジェクトの Agent ごとにホストとディレクトリを固定します。",
@@ -778,6 +842,8 @@
   },
   "fixedCwdAnchor": {
     "title": "固定作業ディレクトリ",
+    "ideaTitle": "課題の着想の作業ディレクトリ",
+    "ideaNote": "課題の着想は、このエージェント用にすでにこのディレクトリへ固定されています。課題はプロジェクトの固定ディレクトリではなく、着想に従います。",
     "host": "ホスト",
     "cwd": "ディレクトリ",
     "status": "状態",
@@ -895,6 +961,7 @@
     "saveChanges": "変更を保存",
     "titleRequired": "タイトルは必須です",
     "updateFailed": "着想の更新に失敗しました",
+    "changedSinceLoaded": "編集中にこの着想が変更されたため、変更は保存されませんでした。入力した文章をコピーし、ページを再読み込みしてから、もう一度変更してください。",
     "deleteIdea": "着想を削除",
     "deleteIdeaConfirm": "「{title}」を削除してもよろしいですか？この操作は取り消せません。",
     "createFailed": "着想の作成に失敗しました",
@@ -948,6 +1015,9 @@
     "submitForReview": "レビューに提出",
     "markAsVerified": "検証済みにする",
     "taskCompleted": "課題が完了しました",
+    "reopen": "再オープン",
+    "statusChanged": "このタスクのステータスが変更されました。確認してからもう一度お試しください。",
+    "designTaskStaysFinished": "提案が終了または削除されているため、このデザインタスクは再オープンできません。",
     "noActionsAvailable": "利用可能な操作はありません",
     "onlySelectedAgentCanWork": "選択したエージェントのみがこの課題を作業できます",
     "selectAgent": "エージェントを選択",
@@ -968,6 +1038,7 @@
     "saveChanges": "変更を保存",
     "createFailed": "課題の作成に失敗しました",
     "updateFailed": "課題の更新に失敗しました",
+    "changedSinceLoaded": "編集中にこの課題が変更されたため、変更は保存されませんでした。入力した文章をコピーし、ページを再読み込みしてから、もう一度変更してください。",
     "dependencies": "依存関係",
     "dependsOn": "依存先",
     "blockedByThis": "これにブロックされている課題",
@@ -985,6 +1056,7 @@
     "forceMove": "強制的に移動",
     "forceMoveConfirm": "この課題を進行中に移動してもよろしいですか？依存関係がまだ完了していません。",
     "blockerList": "ブロックしている課題",
+    "hiddenLinkedTask": "アクセス権のないプロジェクトの課題",
     "blockedTooltip": "未解決の依存関係 {count} 件によりブロック中",
     "blockedBy": "ブロック元：{tasks}",
     "noActiveSession": "アクティブなセッションはありません",
@@ -1158,10 +1230,11 @@
     "E-DEP-CYCLE": "タスクドラフトに循環依存があります：{cycle}",
     "W-IMPL": "実装作業として指定されたタスクがありません。提出前に、既存のタスクが実装作業をカバーしていることを確認してください。",
     "I-KIND": "種類（kind）が指定されたタスクがないため、実装作業の有無を確認できません。各タスクの kind を implementation、verification、docs、other のいずれかに設定してください。",
-    "E-UI-MARK": "着想「{title}」に UI を含むかどうかが設定されていません",
-    "E-DESIGN-MISSING": "この提案には UI が含まれますが、デザインフレームがリンクされていません",
-    "E-DESIGN-CAPTURE": "デザインフレーム「{title}」の画像が取得されていません",
-    "I-DESIGN-WAIVED": "この提案にデザインは不要と判断されました"
+    "E-UI-MARK": "着想「{title}」に UI を含むかどうかが設定されていません。着想で「UI を含む」を設定してください。",
+    "E-DESIGN-MISSING": "{ideas, select, one {着想「{title}」は UI を含みますが} many {着想「{title}」ほか {more} 件は UI を含みますが} other {この提案は UI を含みますが}}、デザインフレームがリンクされていません。「デザイン」でフレーム、ページ、またはコンポーネントをリンクしてください。ファイル全体のリンクは対象外です。",
+    "E-DESIGN-CAPTURE": "フレーム「{title}」の画像がまだ取得されていません。「デザイン」で更新してください。",
+    "E-DESIGN-IDEA-DELETED": "入力の着想が削除されたため、UI を含んでいたかどうかを確認できません。「デザイン」でフレーム、ページ、またはコンポーネントをリンクするか、提案が下書きの間に「デザイン不要」を選択してください。",
+    "I-DESIGN-WAIVED": "{named, select, yes {{name}} other {人}}が、この提案にデザインは不要と指定しました。"
   },
   "documents": {
     "title": "文書",
@@ -1204,12 +1277,19 @@
     "deleteFailed": "文書の削除に失敗しました。",
     "deleteFailedNotFound": "この文書はすでに存在しません。"
   },
+  "unsentText": {
+    "title": "送信せずに移動しますか？",
+    "description": "未送信のテキストがあります。このリンクを開くと、テキストは失われます。",
+    "stay": "このページに残る",
+    "openLink": "リンクを開く"
+  },
   "references": {
     "citationLoading": "エビデンスを読み込み中…",
     "citationMissing": "エビデンスが見つかりません",
     "citationError": "エビデンスを読み込めませんでした。ホバーまたはフォーカスで再試行します。",
     "citationRefreshError": "エビデンスを更新できませんでした。前回読み込んだ詳細を表示しています。",
     "citationOpen": "新しいタブでエビデンスを開く",
+    "citationOpenHere": "エビデンスを開く",
     "citationUnsafe": "このエビデンスのURLは開けません。",
     "title": "参考資料",
     "empty": "公式ドキュメント・参考実装・課題スレッドをリンクして、根拠を示しましょう。",
@@ -1378,9 +1458,9 @@
     "personaHint": "ペルソナはチェックインのたびにエージェントのコンテキストに注入されます。",
     "personaHintNoRoles": "エージェント用のカスタムペルソナを記述してください。",
     "creating": "作成中...",
-    "confirmDelete": "この API キーを削除してもよろしいですか？",
-    "confirmDeleteTitle": "API キーを削除",
-    "confirmDeleteDesc": "この API キーを削除してもよろしいですか？この操作は取り消せません。",
+    "deleteAgent": "エージェントを削除",
+    "confirmDeleteTitle": "エージェント「{name}」を削除しますか？",
+    "confirmDeleteDesc": "エージェント「{name}」とそのすべての API キーが削除されます。「割り当て済み」と「進行中」の課題、および未完了の着想は担当が解除され、担当者がいない状態になります。この操作は取り消せません。",
     "editAgent": "エージェントを編集",
     "saveChanges": "変更を保存",
     "saving": "保存中...",
@@ -1537,6 +1617,10 @@
     "agentCountHidden": "{count} エージェント（{hidden} 件は非表示）",
     "refreshFailed": "ワークスペースの活動を更新できませんでした。",
     "inspectAgent": "エージェントを確認",
+    "fullSize": "最大化",
+    "normalSize": "通常サイズ",
+    "details": "エージェントの詳細",
+    "closeDetails": "詳細を閉じる",
     "scope": "ワークスペースの範囲",
     "scopeAll": "すべてのプロジェクト",
     "scopeGroups": "グループ",
@@ -1596,23 +1680,28 @@
       "proposal_rejected": "提案が却下されました",
       "proposal_submitted": "提案が提出されました",
       "at_job_missed": "一回限りのジョブが予定時刻に実行されませんでした",
-      "external_inbound_unhealthy": "Slack の受信接続に問題があります",
-      "external_inbound_recovered": "Slack の受信接続が復旧しました",
-      "external_inbound_rebuild_failed": "Slack Socket Mode の再構築が3回連続で失敗しました",
+      "external_inbound_unhealthy": "受信接続に問題があります",
+      "external_inbound_recovered": "受信接続が復旧しました",
+      "external_inbound_rebuild_failed": "接続の再構築が3回連続で失敗しました",
       "task_assigned": "課題が割り当てられました",
       "task_status_changed": "課題のステータスが変更されました",
       "task_submitted_for_verify": "課題が検証に提出されました",
       "task_verified": "課題が検証されました",
       "task_reopened": "課題が再オープンされました",
+      "task_handed_off": "課題が別のエージェントに引き継がれました",
+      "task_released": "課題の担当が解除されました",
       "comment_added": "新しいコメント",
       "idea_claimed": "着想が担当されました",
       "idea_creation_requested": "Idea を作成",
       "research_requested": "リサーチ",
       "elaboration_requested": "要件詳細化が依頼されました",
       "elaboration_answered": "要件詳細化に回答がありました",
+      "questions_requested": "質問が届きました",
+      "questions_answered": "質問に回答がありました",
       "mentioned": "あなたがメンションされました",
       "agent_checkin": "エージェントが正常に接続しました",
       "report_created": "新しいレポート",
+      "approval_requested": "判断の依頼",
       "pending_digest": "毎日の保留中ダイジェスト"
     },
     "preferences": {
@@ -1639,6 +1728,8 @@
       "questionsAnswered": "質問への回答",
       "mentionEvents": "メンションイベント",
       "mentioned": "コメントや内容でのメンション",
+      "approvalEvents": "承認リクエストイベント",
+      "approvalRequested": "判断の依頼",
       "digestEvents": "デイリーダイジェスト",
       "pendingDigest": "あなたを待っている項目の毎日のダイジェスト"
     }
@@ -1678,6 +1769,67 @@
       "technicalContext": "技術的背景",
       "userScenario": "ユーザーシナリオ",
       "scope": "スコープ"
+    }
+  },
+  "approvalRequests": {
+    "title": "承認リクエスト",
+    "openCount": "未回答 {count} 件",
+    "status": {
+      "open": "未回答",
+      "answered": "回答済み",
+      "withdrawn": "取り下げ済み",
+      "onHold": "保留中"
+    },
+    "for": "宛先：{names}",
+    "nameSeparator": "、",
+    "askedBy": "{name} が依頼 · {time}",
+    "onItem": "{targetType, select, idea {アイデア：} proposal {提案：} task {タスク：} other {ドキュメント：}}",
+    "unknownAgent": "不明なエージェント",
+    "unknownPerson": "不明なユーザー",
+    "links": "リンク",
+    "answers": "回答の選択肢",
+    "recommended": "推奨",
+    "onlyThesePeople": "回答できるのは {names} またはワークスペース管理者のみです。",
+    "onlyAdmin": "回答できるのはワークスペース管理者のみです。",
+    "onHoldClosed": "この{targetType, select, idea {アイデア} proposal {提案} other {タスク}}はクローズされているため、このリクエストには回答できません。再オープンすると、再び回答できます。",
+    "onHoldDeploy": "このタスクはデプロイです。デプロイには専用の承認があるため、このリクエストには回答できません。",
+    "answeredBy": "{name} · {time}",
+    "withdrawnBy": "{name} がこのリクエストを取り下げました · {time}",
+    "note": "メモ：",
+    "showEarlier": "以前のリクエストを {count} 件表示",
+    "showFewer": "折りたたむ",
+    "dialog": {
+      "title": "回答を確認",
+      "yourAnswer": "あなたの回答",
+      "noteLabel": "メモ（任意）",
+      "notePlaceholder": "この回答についてエージェントに伝えたいこと",
+      "noteCount": "{count, number} / {max, number}",
+      "noteLimit": "メモは {max, number} 文字までです。",
+      "finalHint": "回答は変更できません。確認すると、依頼したエージェントにすぐ通知されます。",
+      "cancel": "キャンセル",
+      "confirm": "回答を確定",
+      "sending": "送信中…",
+      "close": "閉じる"
+    },
+    "toast": {
+      "answered": "{name} に回答を送信しました"
+    },
+    "alreadyClosed": {
+      "title": "このリクエストはすでにクローズされています",
+      "answered": "あなたより先に他のユーザーがこのリクエストに回答しました。あなたの回答は保存されていません。",
+      "answeredByYou": "あなたはすでにこのリクエストに回答しています。有効なのは最初の回答だけで、今回の回答は保存されていません。",
+      "withdrawn": "あなたが回答する前に、このリクエストは取り下げられました。あなたの回答は保存されていません。",
+      "unknown": "あなたが回答する前に、このリクエストは回答済みまたは取り下げ済みになりました。あなたの回答は保存されていません。"
+    },
+    "errors": {
+      "conflict": "回答中にこの項目が別のプロジェクトへ移動されたため、何も保存されていません。もう一度お試しください。",
+      "notFound": "このリクエストは存在しないか、対象の項目を開けなくなっています。",
+      "notAllowed": "回答できるのは、このリクエストの宛先のユーザーまたはワークスペース管理者のみです。",
+      "targetClosed": "項目がクローズされたため、現在このリクエストには回答できません。項目を再オープンすると、再び回答できます。",
+      "deployNotAllowed": "このタスクはデプロイになりました。デプロイには専用の承認があるため、このリクエストには回答できません。",
+      "unauthorized": "セッションの有効期限が切れました。もう一度サインインしてから回答してください。",
+      "invalid": "回答を保存できませんでした。メモが {max, number} 文字以内であることを確認して、もう一度お試しください。",
+      "failed": "回答を保存できませんでした。もう一度お試しください。"
     }
   },
   "questions": {
@@ -2099,6 +2251,21 @@
       "inProgress": "進行中",
       "humanConductRequired": "人間の対応が必要",
       "done": "完了"
+    },
+    "includesUi": {
+      "label": "UI を含む",
+      "unset": "未設定",
+      "yes": "はい",
+      "no": "いいえ",
+      "description": "この着想は画面を追加または変更しますか？「はい」か「いいえ」に設定するまで、提案を提出できません。",
+      "setBy": {
+        "agent": "Agent が設定しました。変更できます。",
+        "person": "人が設定しました。Agent は変更できません。"
+      },
+      "setByReadOnly": {
+        "agent": "Agent が設定しました。",
+        "person": "人が設定しました。"
+      }
     },
     "lineage": {
       "derivedCount": "{count} 件の派生",
@@ -2705,7 +2872,9 @@
     "docsAria": "Chorus のドキュメントサイトを開く（新しいタブで開きます）"
   },
   "markdown": {
-    "frontmatterLabel": "ドキュメントのメタ情報"
+    "frontmatterLabel": "ドキュメントのメタ情報",
+    "imageNotLoaded": "画像は読み込まれていません: {name}",
+    "unnamedImageNotLoaded": "画像は読み込まれていません"
   },
   "research": {
     "button": "リサーチ",
@@ -2961,6 +3130,7 @@
       "task_to_verify": "タスクの検収",
       "elaboration_pending": "要件整理",
       "questions_pending": "質問",
+      "approval_requested": "承認リクエスト",
       "exec_interrupted": "実行中断",
       "exec_failed_turn": "起動失敗",
       "agent_offline": "エージェントオフライン"
@@ -2976,6 +3146,7 @@
       "taskToVerify": "{acTotal, plural, =0 {検収に提出済み} other {検収に提出済み · 受け入れ基準 {acPassed}/{acTotal} 合格}}",
       "elaborationPending": "第 {roundNumber} ラウンドの要件整理の質問があなたの回答を待っています",
       "questionsPending": "この{targetType, select, task {タスク} proposal {提案} other {ドキュメント}}のラウンド {roundNumber} の質問があなたの回答を待っています{targetType, select, document {} other {（解決されるまで提出できません）}}",
+      "approvalRequested": "判断が必要です：{question}",
       "execInterrupted": "{agentName} の実行が中断されました（{interruptedReason, select, user {ユーザーが停止} crash {エージェントがクラッシュ} other {原因不明}}）",
       "execFailedTurn": "{agentName} の起動に失敗しました{errorCode, select, none {} other {（{errorCode}）}}",
       "agentOffline": "{agentName} はオフラインで、割り当て済みの未完了作業が {stalledItems} 件あります"
@@ -3143,10 +3314,12 @@
     "framePickerDesc": "「{title}」からフレームを選択してください。フレームごとにリンクが作成されます。",
     "loadingFrames": "フレームを読み込んでいます…",
     "noFrames": "このファイルにフレームはありません。",
+    "noFramesOpenPencil": "このファイルには、ページまたはセクションに直接置かれたフレームがありません。ネストされたフレームやコンポーネントをリンクするには、「デザインをリンク」を選び、ファイルのアドレスの後に #node= とレイヤー ID を付けて貼り付けてください（例：#node=12:34）。",
     "alreadyLinked": "リンク済み",
     "linkSelected": "選択したフレームをリンク",
     "designSaved": "デザインの保存日時：{time}",
     "saveTimeUnknown": "保存日時不明",
+    "imageReduced": "サイズ上限に合わせて画像を縮小しています。細部が見づらい場合があります。",
     "embedReasons": {
       "not_saved": "プレビューを表示するには、エディターで開いて一度保存してください。",
       "pending": "ライブプレビューを準備しています…",
@@ -3187,6 +3360,19 @@
     "createFile": "新しいファイルを作成",
     "noProviders": "有効なデザインプロバイダーがまだありません。ワークスペース管理者が「設定 → デザインプラグイン」で有効にできます。",
     "providersFailed": "デザインプロバイダーを読み込めませんでした。このダイアログを閉じてもう一度お試しください。",
+    "waiver": {
+      "title": "デザイン不要",
+      "dialogDescription": "この提案は、デザインを取得しなくても提出できるようになります。あなたの名前、日時、理由が提案に表示されます。",
+      "reason": "理由",
+      "reasonPlaceholder": "この提案にデザインが不要な理由は？",
+      "required": "必須です。",
+      "confirm": "確定",
+      "undo": "元に戻す",
+      "waived": "デザイン不要に設定しました",
+      "undone": "デザイン不要を取り消しました",
+      "stale": "この提案は、開いた後に変更されました。ページに現在の状態を表示しています。",
+      "unknownPerson": "不明なユーザー"
+    },
     "errors": {
       "generic": "リクエストに失敗しました。もう一度お試しください。",
       "forbidden": "この操作を行う権限がありません。",
@@ -3203,7 +3389,7 @@
     "navLabel": "連携",
     "subtitle": "外部コミュニケーションのプロバイダーを設定します。環境変数で設定された項目はここでは読み取り専用です。",
     "manage": "連携を管理",
-    "manageDesc": "Chorus を Slack に接続します。ワークスペース管理者にのみ表示されます。",
+    "manageDesc": "Chorus をメッセージサービスに接続します。ワークスペース管理者にのみ表示されます。",
     "breadcrumbSettings": "Chorus / 設定",
     "backToSettings": "設定に戻る",
     "denied": "連携を表示・変更できるのはワークスペース管理者のみです。必要な場合はワークスペース管理者にお問い合わせください。",
@@ -3215,7 +3401,6 @@
     "notAvailable": "利用不可",
     "notInstalled": "未インストール",
     "connection": {
-      "connected": "接続済み · Socket Mode",
       "connectedEnv": "接続済み · 環境変数のトークン",
       "disconnected": "未接続",
       "disabled": "無効"
@@ -3246,6 +3431,15 @@
     "setNamed": "{label}を設定",
     "replacing": "{label} — 置き換え中",
     "savedEncrypted": "CHORUS_SECRETS_KEY で暗号化して保存されます（AES-256-GCM）。",
+    "remove": "削除",
+    "removeNamed": "{label}を削除",
+    "removing": "{label} — 削除予定",
+    "tokenRemoveOnSave": "保存すると削除されます",
+    "keepToken": "トークンを保持",
+    "keepNamed": "{label}を保持",
+    "removeHelp": "保存すると、保存済みのトークンが削除されます。「トークンを保持」または「破棄」で取り消せます。",
+    "removeHelpNoKey": "保存すると、保存済みのトークンが削除されます。CHORUS_SECRETS_KEY が設定されるまで、新しいトークンは保存できません。",
+    "tokenRemoveOnly": "CHORUS_SECRETS_KEY が設定されるまで置き換えできません。削除は可能です。",
     "secretsDisabledTitle": "トークン項目は無効です",
     "secretsDisabled": "CHORUS_SECRETS_KEY が未設定か有効なキーではないため、Chorus はトークンを暗号化できず、平文では保存しません。サーバーで CHORUS_SECRETS_KEY を設定して再起動してください。環境変数で指定したトークンは引き続き機能します。",
     "rowLabel": "{label}、{row} 行目",
@@ -3329,8 +3523,8 @@
       "name": "メール (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "DM、運用アラート、スレッド購読",
+      "connected": "接続済み · Socket Mode",
       "unavailable": "Slack はこのワークスペースでは利用できません。このサーバーに複数のワークスペースがある場合、運用者が EXTERNAL_COMMS_SLACK_COMPANY_UUID に Slack を所有するワークスペースの UUID を設定し、再起動する必要があります。",
       "sections": {
         "general": {

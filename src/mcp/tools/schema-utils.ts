@@ -12,8 +12,9 @@ import { z } from "zod";
  *
  * Usage:  zArray(z.string())          // replaces z.array(z.string())
  *         zArray(z.object({...}))     // replaces z.array(z.object({...}))
+ *         zArray(z.string(), 200)     // replaces z.array(z.string()).max(200)
  */
-export function zArray<T extends z.ZodTypeAny>(schema: T) {
+export function zArray<T extends z.ZodTypeAny>(schema: T, max?: number) {
   return z.preprocess((val) => {
     if (typeof val === "string") {
       try {
@@ -24,7 +25,7 @@ export function zArray<T extends z.ZodTypeAny>(schema: T) {
       }
     }
     return val;
-  }, z.array(schema));
+  }, max === undefined ? z.array(schema) : z.array(schema).max(max));
 }
 
 /** One structured question, shared by the elaboration and generic question-round tools. */

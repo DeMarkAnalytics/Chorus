@@ -3,19 +3,22 @@ import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AgentAuthContext } from "@/types/auth";
 import { canActorAccessProject } from "@/services/project-access.service";
 import type { HealthNotice } from "./watchdog";
-import { slackCompanyUuid, slackSettings } from "./slack-settings";
+import { commonSettings, providerCompanyUuid, providerModule } from "./registry";
 
 const log = logger.child({ module: "external-comms.health" });
 export const HEALTH_HEARTBEAT_MS = 10_000;
 
-const messages: Record<HealthNotice, { action: string; message: string }> = {
-  unhealthy: { action: "external_inbound_unhealthy", message: "Slack inbound is unhealthy." },
-  recovered: { action: "external_inbound_recovered", message: "Slack inbound recovered." },
-  rebuild_failed: {
-    action: "external_inbound_rebuild_failed",
-    message: "Slack Socket Mode failed to rebuild three times. Retries are continuing.",
-  },
-};
+function healthMessage(notice: HealthNotice, provider: string): { action: string; message: string } {
+  const { displayName, connectionName } = providerModule(provider);
+  switch (notice) {
+    case "unhealthy": return { action: "external_inbound_unhealthy", message: `${displayName} inbound is unhealthy.` };
+    case "recovered": return { action: "external_inbound_recovered", message: `${displayName} inbound recovered.` };
+    case "rebuild_failed": return {
+      action: "external_inbound_rebuild_failed",
+      message: `${connectionName} failed to rebuild three times. Retries are continuing.`,
+    };
+  }
+}
 
 async function resolveHealthEntity(db: ExtendedTransactionClient, configured: string | undefined, companyUuid?: string) {
   if (!configured) return;
@@ -37,9 +40,9 @@ async function resolveHealthEntity(db: ExtendedTransactionClient, configured: st
   }
 }
 
-async function resolveHealthRoutes(db: ExtendedTransactionClient = prisma) {
-  const { defaultDmEntity, opsEntity } = slackSettings();
-  const configuredCompany = slackCompanyUuid();
+async function resolveHealthRoutes(provider: string, db: ExtendedTransactionClient = prisma) {
+  const { defaultDmEntity, opsEntity } = commonSettings(provider);
+  const configuredCompany = providerCompanyUuid(provider);
   const defaultDm = await resolveHealthEntity(db, defaultDmEntity, configuredCompany);
   const companyUuid = configuredCompany ?? defaultDm?.companyUuid;
   if (!companyUuid) return {};
@@ -51,10 +54,11 @@ async function resolveHealthRoutes(db: ExtendedTransactionClient = prisma) {
   };
 }
 
-async function storeSlackHealthNotice(tx: ExtendedTransactionClient, notice: HealthNotice) {
-  const { entity, fallback } = await resolveHealthRoutes(tx);
+async function storeHealthNotice(provider: string, tx: ExtendedTransactionClient, notice: HealthNotice) {
+  const { displayName } = providerModule(provider);
+  const { entity, fallback } = await resolveHealthRoutes(provider, tx);
   if (!entity) {
-    log.warn({ notice }, "Set a valid Slack ops entity or default DM entity to receive health notifications");
+    log.warn({ provider, notice }, "Set a valid ops entity or default DM entity to receive health notifications");
     return [];
   }
   const { companyUuid } = entity;
@@ -72,8 +76,8 @@ async function storeSlackHealthNotice(tx: ExtendedTransactionClient, notice: Hea
     const noticeParams = {
       companyUuid,
       recipientType: "user", recipientUuid: uuid,
-      actorType: "system", actorUuid: "external-comms.slack", actorName: "Slack",
-      ...messages[notice],
+      actorType: "system", actorUuid: `external-comms.${provider}`, actorName: displayName,
+      ...healthMessage(notice, provider),
     };
     for (const route of routes) {
       const project = projects.find(item => item.uuid === route.projectUuid);
@@ -91,37 +95,37 @@ async function storeSlackHealthNotice(tx: ExtendedTransactionClient, notice: Hea
     return createInAppNotificationInTx(tx, {
       ...noticeParams,
       projectUuid: "", projectName: "",
-      entityType: "system", entityUuid: "", entityTitle: "Slack",
+      entityType: "system", entityUuid: "", entityTitle: displayName,
     });
   }));
 }
 
-export async function flushSlackHealthNotice(current: () => boolean): Promise<void> {
+export async function flushHealthNotice(provider: string, current: () => boolean): Promise<void> {
   const deliveries = await prisma.$transaction(async tx => {
     if (!current()) return [];
     const [pending] = await tx.$queryRaw<{ notice: HealthNotice }[]>`
       SELECT "pendingHealthNotices"[1] AS notice
       FROM "ExternalConnectionLock"
-      WHERE "provider" = 'slack' AND cardinality("pendingHealthNotices") > 0
+      WHERE "provider" = ${provider} AND cardinality("pendingHealthNotices") > 0
       FOR UPDATE
     `;
     if (!pending || !current()) return [];
-    const created = await storeSlackHealthNotice(tx, pending.notice);
+    const created = await storeHealthNotice(provider, tx, pending.notice);
     // Advance the queue with the notification rows so a takeover cannot lose or repeat a notice.
     await tx.$executeRaw`
       UPDATE "ExternalConnectionLock"
       SET "pendingHealthNotices" = "pendingHealthNotices"[2:]
-      WHERE "provider" = 'slack'
+      WHERE "provider" = ${provider}
     `;
     return created;
   });
   await Promise.allSettled(deliveries.map(delivery => delivery?.publish()));
 }
 
-export async function recordSlackOutbound({ at, ok }: { at: Date; ok: boolean }): Promise<void> {
+export async function recordOutbound(provider: string, { at, ok }: { at: Date; ok: boolean }): Promise<void> {
   await prisma.$executeRaw`
     INSERT INTO "ExternalConnectionLock" ("provider", "outboundOk", "lastOutboundAt")
-    VALUES ('slack', ${ok}, ${at})
+    VALUES (${provider}, ${ok}, ${at})
     ON CONFLICT ("provider") DO UPDATE SET "outboundOk" = EXCLUDED."outboundOk",
       "lastOutboundAt" = EXCLUDED."lastOutboundAt"
     WHERE "ExternalConnectionLock"."lastOutboundAt" IS NULL
@@ -139,24 +143,25 @@ function isInboundConnected(health: InboundRow, now?: number): boolean {
   return !isInboundStale(health, now) && (health?.inboundConnected ?? false);
 }
 
-export async function isSlackConnected(): Promise<boolean> {
-  return isInboundConnected(await prisma.externalConnectionLock.findUnique({ where: { provider: "slack" } }));
+export async function isProviderConnected(provider: string): Promise<boolean> {
+  return isInboundConnected(await prisma.externalConnectionLock.findUnique({ where: { provider } }));
 }
 
-export async function getSlackHealth(auth: AgentAuthContext) {
-  if (!slackSettings().enabled) {
-    return { error: "Slack external communications is disabled." };
+export async function getProviderHealth(provider: string, auth: AgentAuthContext) {
+  const { displayName } = providerModule(provider);
+  if (!commonSettings(provider).enabled) {
+    return { error: `${displayName} external communications is disabled.` };
   }
-  const { entity } = await resolveHealthRoutes();
+  const { entity } = await resolveHealthRoutes(provider);
   if (!entity || entity.companyUuid !== auth.companyUuid ||
       !await canActorAccessProject(auth.companyUuid, { type: "agent", uuid: auth.actorUuid }, entity.projectUuid, "viewer")) {
-    return { error: "Slack health is unavailable in this workspace or project." };
+    return { error: `${displayName} health is unavailable in this workspace or project.` };
   }
-  const health = await prisma.externalConnectionLock.findUnique({ where: { provider: "slack" } });
+  const health = await prisma.externalConnectionLock.findUnique({ where: { provider } });
   const now = Date.now();
   const stale = isInboundStale(health, now);
   return {
-    provider: "slack",
+    provider,
     inbound: {
       state: stale ? "unhealthy" : health?.inboundState ?? "starting",
       connected: isInboundConnected(health, now),

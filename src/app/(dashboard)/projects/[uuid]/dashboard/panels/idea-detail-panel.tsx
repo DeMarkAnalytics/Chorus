@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, useId } from "react"
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
+import type { TaskLink } from "@/services/task.service";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
 import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, Link as LinkIcon } from "lucide-react";
@@ -29,6 +30,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { ElaborationView } from "./elaboration-view";
 import { ProposalView, type ProposalData } from "./proposal-view";
 import { OverviewTimeline } from "./overview-timeline";
+import { IncludesUiCard } from "./includes-ui-card";
 import { ReportsList } from "./reports-list";
 import { TaskListView } from "./task-list-view";
 import { ActivityCommentsView } from "./activity-comments-view";
@@ -38,6 +40,7 @@ import { MoveIdeaDialog } from "./move-idea-dialog";
 import { SetParentDialog } from "./set-parent-dialog";
 import { NewIdeaDialog } from "../new-idea-dialog";
 import { deleteIdeaAction, updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
+import { ideaEdit, isChangedSinceLoaded } from "@/lib/edit-form";
 import { getIdeaAction, getTaskAction, getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAction } from "./actions";
 import { getElaborationAction, verifyElaborationAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions";
 import { AssignIdeaModal } from "@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal";
@@ -46,7 +49,10 @@ import type { ElaborationResponse } from "@/types/elaboration";
 import { canVerifyElaboration } from "@/lib/elaboration-verify";
 import { IdeaActionsMenu } from "./idea-actions-menu";
 import { ReferencesSection } from "@/components/references-section";
+import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { ActiveSessionIndicator } from "@/components/active-session-indicator";
+import { useReopenByLink } from "@/contexts/unsent-text-context";
+import { resolveIdeaRedirect } from "@/lib/idea-url-redirect";
 import { useAgentPresenceOptional } from "@/contexts/agent-presence-context";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
 import { WakeCwdPickerDialog } from "@/components/agent-presence/wake-cwd-picker-dialog";
@@ -102,8 +108,8 @@ interface TaskForPanel {
     // owning agent uuid (used by the Start Development presence gate).
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
-  dependsOn?: { uuid: string; title: string; status: string }[];
-  dependedBy?: { uuid: string; title: string; status: string }[];
+  dependsOn?: TaskLink[];
+  dependedBy?: TaskLink[];
 }
 
 import {
@@ -172,6 +178,8 @@ function getDefaultTab(badgeHint: string | null): TabId {
 
 interface IdeaDetailPanelProps {
   ideaUuid: string;
+  /** The `?tab=` of the page, where the page address selects the idea. */
+  urlTab?: string | null;
   projectUuid: string;
   currentUserUuid: string;
   onClose: () => void;
@@ -182,9 +190,41 @@ interface IdeaDetailPanelProps {
   onNavigate?: (ideaUuid: string) => void;
 }
 
-export function IdeaDetailPanel(props: IdeaDetailPanelProps) {
+/** The idea and tab a link opens on the page at `pathname`, also for the old `/ideas/` addresses. */
+function ideaLink(target: URL) {
+  const moved = resolveIdeaRedirect(target.pathname, target.searchParams.get("idea"));
+  return moved
+    ? { pathname: moved.pathname, idea: moved.panel, tab: null }
+    : { pathname: target.pathname, idea: target.searchParams.get("panel"), tab: target.searchParams.get("tab") };
+}
+
+export function IdeaDetailPanel({ urlTab, ...props }: IdeaDetailPanelProps) {
+  const { ideaUuid } = props;
+  const [openCount, setOpenCount] = useState(0);
+  // The tab of a link to this idea that was clicked, until the address has changed to it.
+  const awaited = useRef<{ tab: string | null } | null>(null);
+  useReopenByLink({
+    shows: (target) => {
+      const { pathname, idea } = ideaLink(target);
+      return pathname === window.location.pathname && idea === ideaUuid;
+    },
+    reopen: (target) => {
+      const { tab } = ideaLink(target);
+      if (tab === new URLSearchParams(window.location.search).get("tab")) setOpenCount((count) => count + 1);
+      else awaited.current = { tab };
+    },
+  });
+  const shownIdea = useRef(ideaUuid);
+  useEffect(() => {
+    const opened = awaited.current !== null && awaited.current.tab === urlTab && shownIdea.current === ideaUuid;
+    shownIdea.current = ideaUuid;
+    awaited.current = null;
+    if (opened) setOpenCount((count) => count + 1);
+  }, [ideaUuid, urlTab]);
+  // Writing the address cancels a navigation that has not finished.
+  const onAddressWritten = useCallback(() => { awaited.current = null; }, []);
   // A new URL-selected idea must not inherit another idea's gates or dialogs.
-  return <IdeaDetailPanelContent key={props.ideaUuid} {...props} />;
+  return <IdeaDetailPanelContent key={`${ideaUuid}:${openCount}`} {...props} onAddressWritten={onAddressWritten} />;
 }
 
 function IdeaDetailPanelContent({
@@ -193,7 +233,8 @@ function IdeaDetailPanelContent({
   currentUserUuid,
   onClose,
   onNavigate,
-}: IdeaDetailPanelProps) {
+  onAddressWritten,
+}: Omit<IdeaDetailPanelProps, "urlTab"> & { onAddressWritten: () => void }) {
   const t = useTranslations();
   // Project Viewers are read-only: no actions menu (edit / move / delete /
   // develop / verify …) and no reassign.
@@ -210,6 +251,9 @@ function IdeaDetailPanelContent({
   const [idea, setIdea] = useState<IdeaWithDerivedStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The idea's project requires a design for UI ideas; drives the "Includes UI" card.
+  const [requireDesign, setRequireDesign] = useState(false);
+  const [isSavingUiMark, setIsSavingUiMark] = useState(false);
 
   // Top-level data: proposals and tasks
   const [proposals, setProposals] = useState<ProposalData[]>([]);
@@ -219,6 +263,7 @@ function IdeaDetailPanelContent({
   const [loadedTaskSource, setLoadedTaskSource] = useState<ProposalData[] | null>(null);
   const proposalRequestRef = useRef(0);
   const taskRequestRef = useRef(0);
+  const selectedTaskRequestRef = useRef(0);
 
   // Tab state
   const [activeTab, setActiveTab] = useState<TabId>("overview");
@@ -268,6 +313,8 @@ function IdeaDetailPanelContent({
   const [editContent, setEditContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  // The idea as the open form loaded it. The form saves what the user changed since.
+  const loadedIdea = useRef<{ uuid: string; title: string; content: string | null } | null>(null);
 
   // Container toggle state — freely reversible, independent of edit mode.
   const [isTogglingContainer, setIsTogglingContainer] = useState(false);
@@ -280,6 +327,7 @@ function IdeaDetailPanelContent({
   // Child panel state — only one secondary panel at a time
   const [selectedTaskUuid, setSelectedTaskUuid] = useState<string | null>(null);
   const [selectedTask, setSelectedTask] = useState<TaskForPanel | null>(null);
+  const [taskReloadKey, setTaskReloadKey] = useState(0);
   const [selectedDoc, setSelectedDoc] = useState<{ title: string; type: string; content: string } | null>(null);
 
   const openTask = useCallback((taskUuid: string) => {
@@ -319,8 +367,9 @@ function IdeaDetailPanelContent({
   const switchTab = useCallback((tab: string) => {
     const params = new URLSearchParams(window.location.search);
     params.set("tab", tab);
+    onAddressWritten();
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
-  }, []);
+  }, [onAddressWritten]);
 
   // Fetch single idea
   const fetchIdea = useCallback(async () => {
@@ -328,6 +377,7 @@ function IdeaDetailPanelContent({
       const result = await getIdeaAction(ideaUuid);
       if (result.success) {
         setIdea(result.data);
+        setRequireDesign(result.requireDesign);
         setError(null);
       } else {
         setError(tTracker(result.error === "Not found" ? "panel.notFound" : "panel.loadFailed"));
@@ -482,8 +532,8 @@ function IdeaDetailPanelContent({
     }
     setActiveTab(tab);
     setVisitedTabs((prev) => new Set([...prev, tab]));
-    switchTab(tab); // Sync URL with auto-selected tab
-    // Intentionally omitting userHasSwitchedTab and switchTab — checked/used inside but shouldn't trigger re-runs
+    // A history write here can interrupt a page navigation while the panel loads.
+    // The user-switch flag is read here without making a manual switch rerun this effect.
   }, [idea?.uuid, desiredTab, visibleTabs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset user switch flag only when switching to a different idea
@@ -514,32 +564,32 @@ function IdeaDetailPanelContent({
 
   // Fetch task when selected from any tab view
   const fetchSelectedTask = useCallback(() => {
+    const request = ++selectedTaskRequestRef.current;
     if (!selectedTaskUuid) {
       setSelectedTask(null);
       return;
     }
     getTaskAction(selectedTaskUuid).then((result) => {
-      if (result.success) setSelectedTask(result.data);
+      if (result.success && request === selectedTaskRequestRef.current) setSelectedTask(result.data);
     }).catch((e) => clientLogger.error("Failed to load task details:", e));
   }, [selectedTaskUuid]);
 
   useEffect(() => {
     fetchSelectedTask();
-  }, [fetchSelectedTask]);
+  }, [fetchSelectedTask, taskReloadKey]);
 
   // Re-fetch selected task on SSE task events (status changes, AC updates, etc.)
   useRealtimeEntityTypeEvent("task", fetchSelectedTask);
 
-  // Reset edit state when idea changes
+  // Another idea closes the form. A change to this idea leaves an open form and its text alone: the save reports it.
   useEffect(() => {
     setIsEditing(false);
-    setEditTitle(idea?.title || "");
-    setEditContent(idea?.content || "");
     setEditError(null);
-  }, [idea?.uuid, idea?.title, idea?.content]);
+  }, [idea?.uuid]);
 
   const handleStartEdit = () => {
     if (!idea || idea.status === "elaborated") return;
+    loadedIdea.current = idea;
     setEditTitle(idea.title);
     setEditContent(idea.content || "");
     setEditError(null);
@@ -564,7 +614,8 @@ function IdeaDetailPanelContent({
   };
 
   const handleSaveEdit = async () => {
-    if (!idea || !editTitle.trim()) {
+    const loaded = loadedIdea.current;
+    if (!loaded || !editTitle.trim()) {
       setEditError(t("ideas.titleRequired"));
       return;
     }
@@ -572,12 +623,7 @@ function IdeaDetailPanelContent({
     setIsSaving(true);
     setEditError(null);
 
-    const result = await updateIdeaAction({
-      ideaUuid: idea.uuid,
-      projectUuid,
-      title: editTitle.trim(),
-      content: editContent.trim() || null,
-    });
+    const result = await updateIdeaAction({ ideaUuid: loaded.uuid, projectUuid, ...ideaEdit(loaded, editTitle, editContent) });
 
     setIsSaving(false);
 
@@ -586,7 +632,7 @@ function IdeaDetailPanelContent({
       await fetchIdea();
       router.refresh();
     } else {
-      setEditError(result.error || t("ideas.updateFailed"));
+      setEditError(isChangedSinceLoaded(result) ? t("ideas.changedSinceLoaded") : result.error || t("ideas.updateFailed"));
     }
   };
 
@@ -629,9 +675,8 @@ function IdeaDetailPanelContent({
     startVerifyPinThenWake({ ideaUuid: idea.uuid, wake: runVerifyWake });
   };
 
-  // Toggle the container flag. Freely reversible; passes the current
-  // title/content through unchanged (updateIdeaAction requires them) plus the
-  // new isContainer value. Optimistic-then-refetch so the UI flips instantly.
+  // Toggle the container flag. Freely reversible. Only the flag is sent, so the
+  // save logs no title or content edit. Optimistic-then-refetch so the UI flips instantly.
   const handleToggleContainer = async (next: boolean) => {
     if (!idea) return;
     setIsTogglingContainer(true);
@@ -639,8 +684,6 @@ function IdeaDetailPanelContent({
     const result = await updateIdeaAction({
       ideaUuid: idea.uuid,
       projectUuid,
-      title: idea.title,
-      content: idea.content ?? null,
       isContainer: next,
     });
     setIsTogglingContainer(false);
@@ -651,6 +694,23 @@ function IdeaDetailPanelContent({
       // Revert optimistic flip on failure and surface the error.
       setIdea({ ...idea, isContainer: !next });
       toast.error(result.error || t("ideas.updateFailed"));
+    }
+  };
+
+  // Set or clear the UI mark. Optimistic like the theme toggle; "Not set" (null) also clears who set it.
+  // Only the mark is sent, so the save logs no title or content edit and cannot overwrite someone else's.
+  const handleUiMarkChange = async (next: boolean | null) => {
+    if (!idea) return;
+    setIsSavingUiMark(true);
+    setIdea({ ...idea, includesUi: next, includesUiSetByType: next === null ? null : "user" });
+    // A request that never got an answer reverts like a refusal.
+    const result = await updateIdeaAction({ ideaUuid: idea.uuid, projectUuid, includesUi: next }).catch(() => null);
+    setIsSavingUiMark(false);
+    if (result?.success) {
+      await fetchIdea();
+    } else {
+      setIdea(idea);
+      toast.error(result?.error || t("ideas.updateFailed"));
     }
   };
 
@@ -892,6 +952,8 @@ function IdeaDetailPanelContent({
                   {verified && <p role="status" className="mb-4 text-xs text-muted-foreground">{t("elaboration.verifiedQueuedHint")}</p>}
                   {verifyError && <p role="alert" className="mb-4 text-xs text-destructive">{verifyError}</p>}
                   {isContainer && <p className="mb-4 text-xs text-muted-foreground">{tLineage("containerHint")}</p>}
+                  {/* Above the tab content, so an open request shows whichever tab the panel opens on. */}
+                  <ApprovalRequestsSection targetType="idea" targetUuid={idea.uuid} className="mb-5" pastShown={0} />
                   {/* Overview Tab */}
                   {visitedTabs.has("overview") && (
                     <div style={{ display: activeTab === "overview" ? "block" : "none" }}>
@@ -919,6 +981,15 @@ function IdeaDetailPanelContent({
                           aria-label={tLineage("makeContainer")}
                         />
                       </div>
+                      {requireDesign && !isContainer && (
+                        <IncludesUiCard
+                          includesUi={idea.includesUi}
+                          setByType={idea.includesUiSetByType}
+                          canEdit={canEdit}
+                          saving={isSavingUiMark}
+                          onChange={handleUiMarkChange}
+                        />
+                      )}
                       <OverviewTimeline
                         idea={idea}
                         proposals={proposals}
@@ -1183,6 +1254,7 @@ function IdeaDetailPanelContent({
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           mode={isWideScreen ? "sidebyside" : "overlay"}
+          onStatusRefused={() => setTaskReloadKey((key) => key + 1)}
           onClose={() => {
             setSelectedTaskUuid(null);
             setSelectedTask(null);

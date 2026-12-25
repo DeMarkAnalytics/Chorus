@@ -66,6 +66,8 @@ export const TOOL_PERMISSIONS = {
   // Mapped to proposal:write to preserve 0.6.x dev boundaries (AC4): dev has
   // task:write but not proposal:write, so dev keeps exactly its 0.6.x tool set.
   chorus_pm_assign_task: "proposal:write",
+  // Handing an in-progress task to another agent is assigning, so it has the same gate.
+  chorus_pm_handoff_task: "proposal:write",
 
   // ===== developer.ts =====
   chorus_claim_task: "task:write",
@@ -89,6 +91,8 @@ export const TOOL_PERMISSIONS = {
   // Task admin (verify, reopen, close)
   chorus_admin_verify_task: "task:admin",
   chorus_admin_reopen_task: "task:admin",
+  // Takes an in-progress task away from its owner; the owner's own chorus_release_task needs only task:write.
+  chorus_admin_release_task: "task:admin",
   chorus_admin_close_task: "task:admin",
   // Admin-only task tools in 0.6.x (mark_acceptance_criteria, admin_delete_task).
   // Mapped to task:admin so backward-compat AC4 (dev) holds — dev does not have task:admin.
@@ -158,13 +162,16 @@ export const TOOL_READ_PERMISSIONS: Record<string, Permission> = {
   chorus_get_documents: "document:read",
 };
 
-// Question tools take their capability from the target: `<targetType>:<action>`. Answering needs only read.
+// Question and approval request tools take their capability from the target: `<targetType>:<action>`. Answering needs only read.
 export const TOOL_TARGET_ACTIONS: Record<string, "read" | "write"> = {
   chorus_ask_questions: "write",
   chorus_answer_questions: "read",
   chorus_get_questions: "read",
   chorus_resolve_question_round: "write",
   chorus_withdraw_question_round: "write",
+  chorus_request_approval: "write",
+  chorus_get_approval_requests: "read",
+  chorus_withdraw_approval_request: "write",
 };
 
 export type ToolProjectAccessPolicy =
@@ -203,6 +210,9 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_answer_questions: { scope: "resource", required: "editor" },
   chorus_resolve_question_round: { scope: "resource", required: "editor" },
   chorus_withdraw_question_round: { scope: "resource", required: "editor" },
+  chorus_request_approval: { scope: "resource", required: "editor" },
+  chorus_get_approval_requests: { scope: "resource", required: "viewer" },
+  chorus_withdraw_approval_request: { scope: "resource", required: "editor" },
   chorus_create_tasks: { scope: "resource", required: "editor" },
   chorus_update_task: { scope: "resource", required: "editor" },
   chorus_get_session: { scope: "resource", required: "viewer" },
@@ -235,7 +245,7 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_get_project_group: { scope: "filtered" },
   chorus_get_group_dashboard: { scope: "filtered" },
 
-  // Slack enforces bot membership. The outbound service checks project access
+  // The provider enforces bot membership. The outbound service checks project access
   // for any Chorus entity linked to a send or subscription.
   chorus_external_post: { scope: "filtered" },
   chorus_external_dm: { scope: "filtered" },

@@ -10,6 +10,7 @@ import AgentPage from "../[uuid]/page";
 import { SessionLimits } from "../[uuid]/session-limits";
 import { sessionLimits } from "../[uuid]/actions";
 
+vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 const state = vi.hoisted(() => ({ db: null as unknown, auth: {} }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: () => state.auth }));

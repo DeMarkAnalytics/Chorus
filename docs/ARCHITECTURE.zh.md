@@ -1102,12 +1102,12 @@ Header: Authorization: Bearer {api_key}
 | 必需权限 | 代表性工具 |
 |-----|-----|
 | `idea:write` | `chorus_claim_idea`、`chorus_release_idea`、`chorus_move_idea`、`chorus_pm_create_idea`、`chorus_pm_start_elaboration`、`chorus_pm_skip_elaboration` |
-| `proposal:write` | `chorus_pm_create_proposal`、`chorus_pm_submit_proposal`、`chorus_pm_validate_proposal`、`chorus_pm_{add,update,remove}_document_draft`、`chorus_pm_{add,update,remove}_task_draft`、`chorus_pm_assign_task`、`chorus_pm_{reject,revoke}_proposal` |
+| `proposal:write` | `chorus_pm_create_proposal`、`chorus_pm_submit_proposal`、`chorus_pm_validate_proposal`、`chorus_pm_{add,update,remove}_document_draft`、`chorus_pm_{add,update,remove}_task_draft`、`chorus_pm_assign_task`、`chorus_pm_handoff_task`、`chorus_pm_{reject,revoke}_proposal` |
 | `document:write` | `chorus_pm_create_document`、`chorus_pm_update_document` |
 | `task:write` | `chorus_claim_task`、`chorus_release_task`、`chorus_submit_for_verify`、`chorus_report_work`、`chorus_report_criteria_self_check` |
 | `project:write` | `chorus_admin_create_project`、`chorus_admin_{create,update,delete}_project_group`、`chorus_admin_move_project_to_group` |
 | `proposal:admin` | `chorus_admin_approve_proposal`、`chorus_admin_close_proposal` |
-| `task:admin` | `chorus_admin_verify_task`、`chorus_admin_reopen_task`、`chorus_admin_close_task`、`chorus_mark_acceptance_criteria`、`chorus_admin_delete_task` |
+| `task:admin` | `chorus_admin_verify_task`、`chorus_admin_reopen_task`、`chorus_admin_release_task`、`chorus_admin_close_task`、`chorus_mark_acceptance_criteria`、`chorus_admin_delete_task` |
 | `idea:admin` | `chorus_pm_validate_elaboration`、`chorus_admin_delete_idea` |
 | `document:admin` | `chorus_admin_delete_document` |
 
@@ -1260,7 +1260,7 @@ Agent 的授权是一个 **18 位权限矩阵** —— 6 类资源 × 3 种动�
 | `pm_agent` | `*:read` + `idea:write`、`proposal:write`、`document:write`、`task:write`、`project:write` | 11 |
 | `admin_agent` | 全部 18 位（`*:read` + `*:write` + `*:admin`） | 18 |
 
-只有 `design` 权限会包含更低级别：`design:admin` 包含 `design:write`，`design:write` 包含 `design:read`。Developer、PM 和 Admin 的 `design` 权限在分配预设时写入，已有的 Agent 需要重新分配预设或单独授予。
+只有 `design` 权限会包含更低级别：`design:admin` 包含 `design:write`，`design:write` 包含 `design:read`。Developer 始终拥有 `design:read`，已有的 Agent 也不例外。PM 和 Admin 的 `design` 权限在分配预设时写入，已有的 PM 和 Admin Agent 需要重新分配预设或单独授予。
 
 **有效权限计算**：`computeEffectivePermissions(roles, customPermissions)` 返回所有预设展开和 Agent 身上自定义权限位的**并集**（见 `src/lib/authz/permissions.ts`）。REST 门禁（`requireAgentPermission`）和 MCP 工具可见性（`permission-map.ts` + `registerPermissionedTool`）都是基于这个有效集合。
 

@@ -111,4 +111,31 @@ describe("iso/hit", () => {
     const p = gridToScreen(1, 1);
     expect(hitTest(p.sx, p.sy, [ghost])).toEqual([]);
   });
+
+  it("moves the sprite's click bounds with the body's lift, up or down, and leaves the footprint on the floor", () => {
+    const base = gridToScreen(3, 3);
+    const drop = gridToScreen(3, 3, -0.5).sy - base.sy;
+    expect(drop).toBeGreaterThan(50);
+    const sunk = agent("a", 3, 3, { lift: -0.5, w: 0.2, d: 0.2 });
+    // Just under the top of where the sprite would be without the lift: above the sunk sprite now.
+    expect(hitTest(base.sx, base.sy - 89, [agent("a", 3, 3, { w: 0.2, d: 0.2 })])).toHaveLength(1);
+    expect(hitTest(base.sx, base.sy - 89, [sunk])).toEqual([]);
+    expect(hitTest(base.sx, base.sy - 89 + drop, [sunk])).toEqual([sunk]);
+    // Below the unlifted sprite's feet, inside the sunk one.
+    expect(hitTest(base.sx, base.sy + drop - 1, [sunk])).toEqual([sunk]);
+    expect(hitTest(base.sx, base.sy + drop + 1, [sunk])).toEqual([]);
+    // The footprint has not moved.
+    expect(hitTest(base.sx, base.sy, [{ ...sunk, sprite: undefined }])).toHaveLength(1);
+    const raised = agent("a", 3, 3, { lift: 0.5, w: 0.2, d: 0.2 });
+    expect(hitTest(base.sx, base.sy - 89 - drop, [raised])).toEqual([raised]);
+    // A body lowered onto its seat: the top of the bounds comes down, the bottom stays.
+    const sat = agent("a", 3, 3, { sit: 0.5, w: 0.2, d: 0.2 });
+    expect(hitTest(base.sx, base.sy - 89, [sat])).toEqual([]);
+    expect(hitTest(base.sx, base.sy - 89 + drop, [sat])).toEqual([sat]);
+    expect(hitTest(base.sx, base.sy + 1, [sat])).toEqual([sat]);
+    expect(hitTest(base.sx, base.sy + drop - 1, [{ ...sat, w: 0, d: 0 }])).toEqual([]);
+    // On top of a height that also sorts.
+    const both = agent("a", 3, 3, { gz: 0.5, lift: -0.5, w: 0.2, d: 0.2 });
+    expect(hitTest(base.sx, base.sy - 89, [both])).toEqual([both]);
+  });
 });

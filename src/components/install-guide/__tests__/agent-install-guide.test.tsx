@@ -4,6 +4,11 @@ import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { FORK_CLI_INSTALL_COMMAND } from "@/lib/fork-release";
+
+/** Matches a code block that installs the fork's CLI and then runs `next` (newlines collapse to spaces). */
+const installThen = (next: string) =>
+  new RegExp(`${FORK_CLI_INSTALL_COMMAND} ${next}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 
 vi.mock("next-intl", async () => {
   const en = (await import("../../../../messages/en.json")).default as Record<
@@ -85,12 +90,12 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(screen.getByText(/dsh --profile <name>.*"check in to chorus"/i)).toBeTruthy();
     expect(screen.getByText(/dsh 0\.1\.0-rc\.7 and pnpm/i)).toBeTruthy();
     // Credentials + bundle are now provisioned by installing the CLI globally
-    // (unpinned — latest release) then `chorus agents add` — no npx. The retired curl bootstrap
+    // (the fork's release tarball) then `chorus agents add` — no npx. The retired curl bootstrap
     // (dsh-credentials.sh) and the removed server installer stay gone.
     expect(
-      screen.getByText(/npm install -g @chorus-aidlc\/chorus chorus agents add --agents dsh/),
+      screen.getByText(installThen("chorus agents add --agents dsh")),
     ).toBeTruthy();
-    expect(screen.queryByText(/@chorus-aidlc\/chorus@\d/)).toBeNull();
+    expect(screen.queryByText(/@chorus-aidlc\/chorus(?!-)/)).toBeNull();
     expect(
       screen.getByText(/chorus agents add --agents dsh --dsh-profile <name>/),
     ).toBeTruthy();
@@ -106,9 +111,9 @@ describe("AgentInstallGuide dsh onboarding", () => {
     // claude-code is the default tab — no click needed.
     expect(screen.getByText("Step 2: Run chorus agents add")).toBeTruthy();
     expect(
-      screen.getByText(/npm install -g @chorus-aidlc\/chorus chorus agents add --agents claude/),
+      screen.getByText(installThen("chorus agents add --agents claude")),
     ).toBeTruthy();
-    expect(screen.queryByText(/@chorus-aidlc\/chorus@\d/)).toBeNull();
+    expect(screen.queryByText(/@chorus-aidlc\/chorus(?!-)/)).toBeNull();
     expect(screen.getByText(/chorus agents add --agents claude/)).toBeTruthy();
     // The retired `chorus init` command name must not appear anywhere.
     expect(screen.queryByText(/chorus init/)).toBeNull();
@@ -150,16 +155,15 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(
       screen.getAllByText(/chorus agents add --agents pi/).length,
     ).toBeGreaterThan(0);
-    // The code block installs the latest CLI (0.17.2+ ships --agents pi) — NOT pinned
-    // to @0.17.0. The mocked CodeBlock collapses the newline to a space, so the whole
+    // The code block installs the fork's CLI tarball. The mocked CodeBlock collapses the newline to a space, so the whole
     // command reads on one line (unique to the <pre>, since the tip has no "npm install").
     expect(
       screen.getByText(
-        /npm install -g @chorus-aidlc\/chorus chorus agents add --agents pi/,
+        installThen("chorus agents add --agents pi"),
       ),
     ).toBeTruthy();
     expect(
-      screen.queryByText(/npm install -g @chorus-aidlc\/chorus@0\.17\.0/),
+      screen.queryByText(/npm install -g @chorus-aidlc\/chorus/),
     ).toBeNull();
     // Pi is a wakeable/multi-agent backend, so it also shows the optional profile step.
     expect(
@@ -167,7 +171,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     ).toBeTruthy();
   });
 
-  it("uses the unpinned `npm install -g @chorus-aidlc/chorus` + `chorus agents add` (never npx) on every agent init tab", async () => {
+  it("uses the fork's release tarball + `chorus agents add` (never upstream's npm package) on every agent init tab", async () => {
     const user = userEvent.setup();
     render(<AgentInstallGuide apiKey={null} />);
 
@@ -183,9 +187,9 @@ describe("AgentInstallGuide dsh onboarding", () => {
     for (const { tab, init } of initTabs) {
       await user.click(screen.getByRole("tab", { name: tab }));
       expect(
-        screen.getByText(/npm install -g @chorus-aidlc\/chorus chorus agents add/),
+        screen.getByText(installThen("chorus agents add")),
       ).toBeTruthy();
-      expect(screen.queryByText(/@chorus-aidlc\/chorus@\d/)).toBeNull();
+      expect(screen.queryByText(/@chorus-aidlc\/chorus(?!-)/)).toBeNull();
       expect(screen.getByText(init)).toBeTruthy();
       expect(screen.queryByText(/npx @chorus-aidlc\/chorus agents add/)).toBeNull();
     }
@@ -227,7 +231,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
 
     expect(screen.getByText(/export CHORUS_API_KEY="cho_live_test_key"/)).toBeTruthy();
     expect(
-      screen.getByText(/npm install -g @chorus-aidlc\/chorus cd \/path\/to\/your\/repo chorus agents add --agents hermes/),
+      screen.getByText(installThen("cd /path/to/your/repo chorus agents add --agents hermes")),
     ).toBeTruthy();
 
     // Step 3 = the hermesFollowUpChecklist in cli/init/install-methods.mjs.
@@ -264,7 +268,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(screen.getByText("Step 4 (optional): Let the daemon wake TRAE CLI")).toBeTruthy();
     expect(screen.getByText(/export CHORUS_API_KEY="cho_live_test_key"/)).toBeTruthy();
     expect(
-      screen.getByText(/npm install -g @chorus-aidlc\/chorus chorus agents add --agents trae/),
+      screen.getByText(installThen("chorus agents add --agents trae")),
     ).toBeTruthy();
     expect(screen.getByText("chorus daemon --agent trae")).toBeTruthy();
     expect(screen.getByText(/traecli 0\.209\.1 or later/)).toBeTruthy();
@@ -289,12 +293,12 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(screen.getByText(/agy 1\.5\.25/)).toBeTruthy();
 
     const link = screen.getByRole("link", { name: /CONNECT_AGY\.md/ });
-    expect(link.getAttribute("href")).toBe("https://github.com/Chorus-AIDLC/Chorus/blob/main/docs/CONNECT_AGY.md");
+    expect(link.getAttribute("href")).toBe("https://github.com/DeMarkAnalytics/chorus/blob/demark/main/docs/CONNECT_AGY.md");
     expect(link.getAttribute("rel")).toContain("noopener");
 
     expect(screen.getByText(/export CHORUS_API_KEY="cho_live_test_key"/)).toBeTruthy();
     expect(
-      screen.getByText(/npm install -g @chorus-aidlc\/chorus chorus agents add --agents agy/),
+      screen.getByText(installThen("chorus agents add --agents agy")),
     ).toBeTruthy();
     expect(screen.getByText(/mcp_config\.json, which the installer sets to mode 0600/)).toBeTruthy();
     expect(screen.getByText("chorus daemon --agent agy")).toBeTruthy();

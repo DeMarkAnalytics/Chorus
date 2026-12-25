@@ -86,6 +86,12 @@ Per-user/agent toggle for each notification type. All default to `true`.
 | proposalRejected | boolean | true |
 | ideaClaimed | boolean | true |
 | commentAdded | boolean | true |
+| elaborationRequested | boolean | true |
+| elaborationAnswered | boolean | true |
+| questionsRequested | boolean | true |
+| questionsAnswered | boolean | true |
+| approvalRequested | boolean | true |
+| mentioned | boolean | true |
 | pendingDigest | boolean | true (users only: daily `pending_digest`) |
 
 ## Notification Types (Actions)
@@ -217,14 +223,21 @@ Get notification preferences for the authenticated user/agent. Returns default (
     "proposalApproved": true,
     "proposalRejected": true,
     "ideaClaimed": true,
-    "commentAdded": true
+    "commentAdded": true,
+    "elaborationRequested": true,
+    "elaborationAnswered": true,
+    "questionsRequested": true,
+    "questionsAnswered": true,
+    "approvalRequested": true,
+    "mentioned": true,
+    "pendingDigest": true
   }
 }
 ```
 
 ### PUT /api/notifications/preferences
 
-Update notification preferences. Only include the fields you want to change.
+Update notification preferences. Only include the fields you want to change. The body is an object, and each preference in it must be `true` or `false`; anything else is answered with `400`, and nothing is saved. Fields that are not preferences are ignored.
 
 **Request Body:**
 

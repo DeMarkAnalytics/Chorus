@@ -19,7 +19,7 @@ T="$(mktemp -d)"
 out="$(env -u CHORUS_URL -u CHORUS_API_KEY DSH_HOME="$T" bash "$SCRIPT" </dev/null 2>&1)"
 rc=$?
 [ "$rc" -ne 0 ] && ok "exits non-zero when non-interactive" || no "exits non-zero when non-interactive"
-printf '%s\n' "$out" | grep -q 'npm install -g @chorus-aidlc/chorus' && ok "names npm install -g @chorus-aidlc/chorus" || no "names npm install -g @chorus-aidlc/chorus"
+printf '%s\n' "$out" | grep -q 'npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/' && ok "names npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/" || no "names npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/"
 printf '%s\n' "$out" | grep -q 'chorus agents add' && ok "names chorus agents add" || no "names chorus agents add"
 printf '%s\n' "$out" | grep -qi 'deprecat' && ok "prints a deprecation notice" || no "prints a deprecation notice"
 [ ! -f "$T/.env" ] && ok "writes no .env" || no "writes no .env"

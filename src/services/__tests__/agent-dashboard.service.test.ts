@@ -28,6 +28,14 @@ vi.mock("@/services/plan-limit.service", async (importOriginal) => ({
   recentClientTypes: mockClientTypes,
 }));
 
+const mockGetAuthContext = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  getAuthContext: mockGetAuthContext,
+}));
+
+import { NextRequest } from "next/server";
+import { GET } from "@/app/api/agents/dashboard/route";
 import { getAgentDashboard, getSessionIntervalHistoryStart } from "@/services/agent-dashboard.service";
 import { enrichAgentLiveness, searchMentionables, type Mentionable } from "@/services/mention.service";
 import type { AuthContext } from "@/types/auth";
@@ -168,7 +176,7 @@ afterEach(() => {
 const noReadingLimits = {
   effectiveState: "ok",
   windows: ["five_hour", "seven_day"].map((window) => ({
-    window, usedPercent: null, slow: 70, stop: 90, state: "ok", source: "default",
+    window, usedPercent: null, resetsAt: null, slow: 70, stop: 90, state: "ok", source: "default",
     observedAt: null, stale: true, staleReason: "no_reading",
   })),
 };
@@ -275,7 +283,6 @@ describe("getAgentDashboard", () => {
           limits: noReadingLimits,
         },
       ],
-      accounts: [],
     });
   });
 
@@ -360,7 +367,7 @@ describe("getAgentDashboard", () => {
 
   it("returns an empty list without further queries when the company has no agents", async () => {
     mockPrisma.agent.findMany.mockResolvedValue([]);
-    expect(await getAgentDashboard(auth, now)).toEqual({ generatedAt: now.toISOString(), agents: [], accounts: [] });
+    expect(await getAgentDashboard(auth, now)).toEqual({ generatedAt: now.toISOString(), agents: [] });
     expect(totalPrismaCalls()).toBe(1);
   });
 
@@ -484,13 +491,8 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
     coverage: ["daemon" as const],
   };
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("attaches each agent's tokens and plan limits and groups accounts by alias", async () => {
+  it("attaches each agent's tokens and plan limits", async () => {
     seedTwoAgents();
-    vi.stubEnv("CHORUS_PLAN_LIMIT_ACCOUNT_ALIASES", JSON.stringify({ "Alpha:daemon": "team", "Bob:daemon": "team" }));
     mockTokenUsage.mockResolvedValue(new Map([["agent-a", tokens]]));
     mockClientTypes.mockResolvedValue(new Map([["agent-a", new Set(["claude_code"])], ["agent-b", new Set(["claude_code"])]]));
     mockLatestSamples.mockResolvedValue([
@@ -511,21 +513,6 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
       ["seven_day", "no_data"],
     ]);
     expect(result.agents[1].planLimits.map((p) => p.status)).toEqual(["no_data", "no_data"]);
-    expect(result.accounts).toEqual([
-      {
-        account: "team",
-        aliased: true,
-        credentialKeys: ["Alpha:daemon", "Bob:daemon"],
-        agents: [{ uuid: "agent-a", name: "Alpha" }, { uuid: "agent-b", name: "Bob" }],
-        windows: [
-          {
-            window: "five_hour", credentialKey: "Alpha:daemon", usedPercent: 18, resetsAt: "2026-12-03T15:00:00.000Z",
-            status: "allowed", observedAt: at(10 * M).toISOString(), stale: false,
-          },
-          { window: "seven_day", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
-        ],
-      },
-    ]);
   });
 
   describe("limits", () => {
@@ -552,11 +539,12 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
         where: { companyUuid, OR: [{ agentUuid: { in: ["agent-a", "agent-b"] } }, { agentUuid: null }] },
       });
       const observedAt = at(10 * M).toISOString();
+      const resetsAt = "2026-12-03T15:00:00.000Z";
       expect(agents[0].limits).toEqual({
         effectiveState: "slow",
         windows: [
-          { window: "five_hour", usedPercent: 20, slow: 20, stop: 30, state: "slow", source: "agent", observedAt, stale: false, staleReason: null },
-          { window: "seven_day", usedPercent: 39, slow: 40, stop: 50, state: "ok", source: "agent", observedAt, stale: false, staleReason: null },
+          { window: "five_hour", usedPercent: 20, resetsAt, slow: 20, stop: 30, state: "slow", source: "agent", observedAt, stale: false, staleReason: null },
+          { window: "seven_day", usedPercent: 39, resetsAt, slow: 40, stop: 50, state: "ok", source: "agent", observedAt, stale: false, staleReason: null },
         ],
       });
       expect(agents[1].limits.windows.map((w) => [w.window, w.slow, w.stop, w.source, w.state])).toEqual([
@@ -575,7 +563,7 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
       for (const a of agents) {
         expect(a.limits.effectiveState).toBe("ok");
         expect(a.limits.windows).toEqual(["five_hour", "seven_day"].map((window) => ({
-          window, usedPercent: null, slow: 70, stop: 90, state: "ok", source: "default",
+          window, usedPercent: null, resetsAt: null, slow: 70, stop: 90, state: "ok", source: "default",
           observedAt: null, stale: true, staleReason: "no_reading",
         })));
       }
@@ -592,17 +580,76 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
       expect(agents[0].limits.effectiveState).toBe("ok");
     });
   });
+});
 
-  it("keeps each credential its own account when no aliases are set", async () => {
+describe("GET /api/agents/dashboard with the real service", () => {
+  const ADMIN = "2edc1c42-0ec8-4952-9cca-ff5db4010a41";
+  const sample = {
+    agentUuid: "agent-a", credentialKey: "Alpha:daemon", credentialKind: "daemon", source: "claude_code",
+    window: "five_hour", usedPercent: 75, resetsAt: new Date("2026-12-03T15:00:00Z"), status: "allowed", observedAt: at(10 * M),
+  };
+
+  async function getList() {
+    const response = await GET(
+      new NextRequest("http://localhost:3000/api/agents/dashboard"),
+      { params: Promise.resolve({}) },
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()).data;
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", ADMIN);
+    mockGetAuthContext.mockResolvedValue({ ...auth, actorUuid: ADMIN });
     seedTwoAgents();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("returns exactly the fields the list shows", async () => {
+    const list = await getList();
+
+    expect(Object.keys(list).sort()).toEqual(["agents", "generatedAt"]);
+    expect(list.agents).toHaveLength(2);
+    for (const agent of list.agents) {
+      expect(Object.keys(agent).sort()).toEqual([
+        "busyPct", "capabilities", "historyComplete", "lastHeartbeatAt", "limits", "name", "online", "owner", "uuid",
+      ]);
+    }
+  });
+
+  it("gives the shown fields the same values as the full dashboard", async () => {
+    mockLatestSamples.mockResolvedValue([sample]);
     mockClientTypes.mockResolvedValue(new Map([["agent-a", new Set(["claude_code"])], ["agent-b", new Set(["codex"])]]));
 
-    const result = await getAgentDashboard(auth, now);
+    const list = await getList();
+    const full = await getAgentDashboard(auth, now);
 
-    expect(result.accounts.map((a) => [a.account, a.aliased])).toEqual([
-      ["Alpha:daemon", false],
-      ["Bob:codex", false],
-    ]);
+    expect(list.agents[0].limits.windows[0]).toMatchObject({ usedPercent: 75, state: "slow" });
+    expect(list).toEqual({
+      generatedAt: full.generatedAt,
+      agents: full.agents.map(({ activeSessions: _s, tokens: _t, planLimits: _p, ...shown }) => shown),
+    });
+  });
+
+  it("skips the token usage, login type, active session, check-in and idea queries", async () => {
+    await getList();
+
+    expect(mockTokenUsage).not.toHaveBeenCalled();
+    expect(mockClientTypes).not.toHaveBeenCalled();
+    expect(mockPrisma.agentSession.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.proposal.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.idea.findMany).not.toHaveBeenCalled();
+    expect(mockAccessibleProjectUuids).not.toHaveBeenCalled();
+    expect(totalPrismaCalls()).toBe(9);
+  });
+
+  it("returns an empty list after one query when the company has no agents", async () => {
+    mockPrisma.agent.findMany.mockResolvedValue([]);
+
+    expect(await getList()).toEqual({ generatedAt: now.toISOString(), agents: [] });
+    expect(totalPrismaCalls()).toBe(1);
   });
 });
 

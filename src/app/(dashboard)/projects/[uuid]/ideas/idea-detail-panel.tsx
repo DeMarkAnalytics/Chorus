@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useId } from "react";
+import { useState, useEffect, useCallback, useId, useRef } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -36,11 +36,13 @@ import { isAssignedToActor, isAgentAssignee } from "@/lib/assignee-identity";
 import { UnifiedComments } from "@/components/unified-comments";
 import { getIdeaActivitiesAction } from "./[ideaUuid]/activity-actions";
 import { updateIdeaAction, deleteIdeaAction } from "./actions";
+import { ideaEdit, isChangedSinceLoaded } from "@/lib/edit-form";
 import type { ActivityResponse } from "@/services/activity.service";
 import { MarkdownContent } from "@/components/markdown-content";
 import { ContentWithMentions } from "@/components/mention-renderer";
 import { AssignIdeaModal } from "./assign-idea-modal";
 import { MoveIdeaDialog } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/move-idea-dialog";
+import { IncludesUiCard } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/includes-ui-card";
 import { ElaborationPanel } from "@/components/elaboration-panel";
 import { getElaborationAction, skipElaborationAction, verifyElaborationAction } from "./[ideaUuid]/elaboration-actions";
 import { getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAction } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/actions";
@@ -48,6 +50,7 @@ import { clientLogger } from "@/lib/logger-client";
 import { StartDevelopmentButton } from "@/components/start-development-button";
 import { YoloButton } from "@/components/yolo-button";
 import { ReferencesSection } from "@/components/references-section";
+import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
 import { WakeCwdPickerDialog } from "@/components/agent-presence/wake-cwd-picker-dialog";
 import { FixedCwdAnchor } from "@/components/agent-presence/fixed-cwd-anchor";
@@ -78,6 +81,19 @@ interface Idea {
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
   createdAt: string;
+  // For the "Includes UI" card.
+  includesUi?: boolean | null;
+  includesUiSetByType?: string | null;
+  // The viewer has edit rights in the idea's own project, where the mark is saved. Absent: the card is read-only.
+  canSetUiMark?: boolean;
+}
+
+interface UiMarkControl {
+  /** A save is under way, or the page has not yet reloaded after one. */
+  locked: boolean;
+  /** The answer being saved for this idea. It shows in place of the stored one. */
+  beingSaved: { includesUi: boolean | null; setByType: string | null } | null;
+  save: (next: boolean | null) => void;
 }
 
 interface IdeaDetailPanelProps {
@@ -85,6 +101,11 @@ interface IdeaDetailPanelProps {
   projectUuid: string;
   currentUserUuid: string;
   isUsedInProposal: boolean;
+  /**
+   * "Includes UI", for an idea opened from a proposal whose project requires a design for UI ideas. Absent: no card.
+   * The opener saves the answer and holds the lock, so both outlive this panel.
+   */
+  uiMarkControl?: UiMarkControl;
   onClose: () => void;
   onDeleted?: () => void;
 }
@@ -155,6 +176,12 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
     // elaboration_followup is no longer emitted; retained for legacy rows.
     case "elaboration_followup":
       return t("activity.elaborationFollowup", { actor: actorName });
+    case "approval_requested":
+      return t("activity.approvalRequested", { actor: actorName });
+    case "approval_answered":
+      return t("activity.approvalAnswered", { actor: actorName });
+    case "approval_withdrawn":
+      return t("activity.approvalWithdrawn", { actor: actorName });
     default:
       return `${actorName}: ${action}`;
   }
@@ -165,6 +192,7 @@ export function IdeaDetailPanel({
   projectUuid,
   currentUserUuid,
   isUsedInProposal,
+  uiMarkControl,
   onClose,
   onDeleted,
 }: IdeaDetailPanelProps) {
@@ -279,7 +307,13 @@ export function IdeaDetailPanel({
   const [editContent, setEditContent] = useState(idea.content || "");
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  // The idea as the open form loaded it. The form saves what the user changed since.
+  const loadedIdea = useRef(idea);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // "Includes UI": the answer being saved, else the idea's stored one, so the card follows the idea when the page
+  // reloads it.
+  const uiMark = uiMarkControl?.beingSaved ?? { includesUi: idea.includesUi ?? null, setByType: idea.includesUiSetByType ?? null };
 
   // Move-to-project dialog open state. The dialog itself owns project list +
   // preview + execute logic — see MoveIdeaDialog under dashboard/panels/.
@@ -322,15 +356,14 @@ export function IdeaDetailPanel({
     loadActivities();
   }, [idea.uuid]);
 
-  // Reset edit state when idea changes
+  // Another idea closes the form. A change to this idea leaves an open form and its text alone: the save reports it.
   useEffect(() => {
     setIsEditing(false);
-    setEditTitle(idea.title);
-    setEditContent(idea.content || "");
     setEditError(null);
-  }, [idea.uuid, idea.title, idea.content]);
+  }, [idea.uuid]);
 
   const handleStartEdit = () => {
+    loadedIdea.current = idea;
     setEditTitle(idea.title);
     setEditContent(idea.content || "");
     setEditError(null);
@@ -350,15 +383,12 @@ export function IdeaDetailPanel({
       return;
     }
 
+    const loaded = loadedIdea.current;
+
     setIsSaving(true);
     setEditError(null);
 
-    const result = await updateIdeaAction({
-      ideaUuid: idea.uuid,
-      projectUuid,
-      title: editTitle.trim(),
-      content: editContent.trim() || null,
-    });
+    const result = await updateIdeaAction({ ideaUuid: loaded.uuid, projectUuid, ...ideaEdit(loaded, editTitle, editContent) });
 
     setIsSaving(false);
 
@@ -366,7 +396,7 @@ export function IdeaDetailPanel({
       setIsEditing(false);
       router.refresh();
     } else {
-      setEditError(result.error || t("ideas.updateFailed"));
+      setEditError(isChangedSinceLoaded(result) ? t("ideas.changedSinceLoaded") : result.error || t("ideas.updateFailed"));
     }
   };
 
@@ -546,6 +576,18 @@ export function IdeaDetailPanel({
             ) : (
               /* View Mode */
               <motion.div variants={fadeIn} initial="initial" animate="animate">
+                {/* First, because the proposal's checklist sends people here to set it. */}
+                {/* On a theme too: an idea can become one after its proposal was made, and the checklist still asks it for a mark. */}
+                {uiMarkControl && (
+                  <IncludesUiCard
+                    includesUi={uiMark.includesUi}
+                    setByType={uiMark.setByType}
+                    canEdit={idea.canSetUiMark ?? false}
+                    saving={uiMarkControl.locked}
+                    onChange={uiMarkControl.save}
+                  />
+                )}
+
                 {/* Assignee Section */}
                 <div>
                   <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
@@ -584,6 +626,8 @@ export function IdeaDetailPanel({
                     )}
                   </div>
                 </div>
+
+                <ApprovalRequestsSection targetType="idea" targetUuid={idea.uuid} className="mt-5" />
 
                 {/* Elaboration Section */}
                 {!isLoadingElaboration && elaboration && elaboration.rounds.length > 0 && (

@@ -1,5 +1,5 @@
 // src/app/(dashboard)/projects/[uuid]/tasks/page.tsx
-// Server Component — task list view (no panel selected)
+// Server Component — task list view; ?panel={id} opens a task
 // Legacy ?task={id} redirect is handled by middleware (HTTP 307)
 
 import { TasksPageContent } from "./tasks-page-content";

@@ -32,7 +32,7 @@ const AGENT_FOOTPRINT = 0.4;
 // Height of the 2D placeholder character, used when the character atlases are not loaded.
 export const AGENT_HEIGHT_M = 1.2;
 // Screen px per metre of height at DPR 1 and scene scale 1.
-const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
+export const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
 // Where the character stands in its sprite frame, relative to the base centre, at DPR 1 and scene scale 1.
 // Where the drawn character stands in its frame: the 2D placeholder block, or the taller atlas character once loaded.
 // Click bounds follow what is drawn, so a fallback agent does not take clicks meant for what stands behind it.
@@ -88,8 +88,17 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
 
+/**
+ * An agent as it is drawn at `pose`. The pose's height moves the sprite and its click bounds but not the draw order:
+ * a body sunk into a seat would otherwise sort as lower than the seat, and be drawn behind it in every direction.
+ */
 export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: AgentActivity, atlas = false): AgentItem {
-  return { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
+  const item: AgentItem = { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
+  if (pose.gz) item.lift = pose.gz;
+  if (pose.under) item.under = pose.under;
+  // Only the atlas has a seated body: the placeholder block is drawn at its full height, and is clicked there.
+  if (pose.sit && atlas) item.sit = pose.sit;
+  return item;
 }
 
 // Space the scene needs around the floor diamond: walls and tall props rise above its back edges.
@@ -107,10 +116,14 @@ export interface SceneView {
 
 /**
  * Camera that fits the layout's floor and the walls above it into `width` CSS px, and the height that leaves.
- * `floors` only shortens the height: an L-shaped room ends above the front corner of its bounds. The camera is the
- * same with or without it.
+ * `floors` only shortens the height: an L-shaped room ends above the front corner of its bounds. Without `maxHeight`
+ * the camera is the same with or without it.
+ * `maxHeight` also limits the scene to that many CSS px of height: the scale is then the smaller of the width fit and
+ * the height fit, and the scene stays centred across the full `width`. The height fit uses the shortened height, so
+ * pass the same `floors` to every call that shares a camera. The height is never above `maxHeight`, which counts as
+ * at least 1 px. Without `maxHeight` the scale depends on the width alone.
  */
-export function fitScene(bounds: GridBounds, width: number, floors?: readonly TileRect[]): SceneView {
+export function fitScene(bounds: GridBounds, width: number, floors?: readonly TileRect[], maxHeight?: number): SceneView {
   const at = (gx: number, gy: number, gz = 0) => gridToScreen(gx, gy, gz);
   const left = at(bounds.minGx, bounds.maxGy).sx;
   const right = at(bounds.maxGx, bounds.minGy).sx;
@@ -119,7 +132,10 @@ export function fitScene(bounds: GridBounds, width: number, floors?: readonly Ti
   const contentW = right - left;
   const contentH = bottom - top;
   const inner = Math.max(1, width - 2 * MARGIN_PX);
-  const scale = Math.min(MAX_SCALE, inner / contentW);
+  const innerH = maxHeight === undefined ? Infinity : Math.max(1, maxHeight - 2 * MARGIN_PX);
+  const scale = Math.min(MAX_SCALE, inner / contentW, innerH / contentH);
+  // Capped at the room given, so rounding in the height fit cannot add a pixel to it.
+  const height = Math.ceil(Math.min(contentH * scale, innerH) + 2 * MARGIN_PX);
   return {
     camera: {
       pxPerM: PX_PER_M * scale,
@@ -127,6 +143,7 @@ export function fitScene(bounds: GridBounds, width: number, floors?: readonly Ti
       originY: MARGIN_PX - top * scale,
     },
     width,
-    height: Math.ceil(contentH * scale + 2 * MARGIN_PX),
+    // A limit with no room for the margins still holds: the view is that short and shows nothing useful.
+    height: maxHeight === undefined ? height : Math.min(height, Math.max(1, Math.floor(maxHeight))),
   };
 }

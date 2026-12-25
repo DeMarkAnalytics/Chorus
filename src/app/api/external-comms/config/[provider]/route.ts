@@ -6,7 +6,6 @@ import { success } from "@/lib/api-response";
 import { getAuthContext } from "@/lib/auth";
 import { configProblem, problemDetails } from "@/services/external-comms/config/problems";
 import { getProviderConfigView, updateProviderConfig } from "@/services/external-comms/config/service";
-import "@/services/external-comms/config/slack-runtime";
 import { signedOut } from "../signed-out";
 
 type Params = { provider: string };

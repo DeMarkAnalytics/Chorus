@@ -30,6 +30,8 @@ export class InboundWorker {
     private readonly getHandler: () => InboundHandler | undefined,
     private readonly ownsConnection: () => boolean,
     private readonly sendFeedback?: (request: SendRequest) => Promise<SentMessage>,
+    /** See `InboundQueue.flushFeedback`. */
+    private readonly feedbackRejected?: (error: unknown) => boolean,
   ) {}
 
   setConnected(connected: boolean): void {
@@ -92,7 +94,7 @@ export class InboundWorker {
         } catch (error) {
           if (!current()) return;
           if (error instanceof ReplayRateLimited) {
-            // Preserve the page cursor and accumulated checkpoint until Slack allows the same request.
+            // Preserve the page cursor and accumulated checkpoint until the platform allows the same request.
             target.retryAt = error.retryAt;
           } else {
             target.retryAt = Date.now() + REPLAY_RETRY_MS;
@@ -114,7 +116,7 @@ export class InboundWorker {
           onReplay: request => { unresolved.push({ request }); },
         });
       }
-      if (this.sendFeedback && current()) await this.queue.flushFeedback(this.sendFeedback, current);
+      if (this.sendFeedback && current()) await this.queue.flushFeedback(this.sendFeedback, current, this.feedbackRejected);
     } catch {
       log.warn("External inbound worker failed and will retry");
     } finally {

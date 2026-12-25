@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { recordNotFound } from "./record-not-found";
 
 const mockTx = vi.hoisted(() => ({
   agentInstance: { findMany: vi.fn() },
-  task: { findMany: vi.fn(), updateMany: vi.fn() },
-  idea: { findMany: vi.fn(), updateMany: vi.fn() },
+  task: { findMany: vi.fn(), update: vi.fn() },
+  idea: { findMany: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
   proposal: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockTx }));
@@ -55,9 +56,11 @@ type IdeaRow = {
   elaborationStatus?: string | null; parentUuid?: string | null; isContainer?: boolean;
 };
 function setIdeas(assigned: IdeaRow[], projectWide: IdeaRow[] = assigned) {
+  mockTx.idea.findUniqueOrThrow.mockImplementation(async (args: { where: { uuid: string } }) =>
+    ({ status: assigned.find((i) => i.uuid === args.where.uuid)!.status }));
   mockTx.idea.findMany.mockImplementation(async (args: { where: Record<string, unknown> }) =>
     "OR" in args.where
-      ? assigned.map(({ uuid, projectUuid, status }) => ({ uuid, projectUuid, status }))
+      ? assigned.map(({ uuid, projectUuid }) => ({ uuid, projectUuid }))
       : projectWide.map((i) => ({ elaborationStatus: null, parentUuid: null, isContainer: false, ...i })),
   );
 }
@@ -88,8 +91,8 @@ beforeEach(() => {
   mockTx.agentInstance.findMany.mockResolvedValue([]);
   mockTx.task.findMany.mockResolvedValue([]);
   mockTx.idea.findMany.mockResolvedValue([]);
-  mockTx.task.updateMany.mockResolvedValue({ count: 1 });
-  mockTx.idea.updateMany.mockResolvedValue({ count: 1 });
+  mockTx.task.update.mockResolvedValue({ uuid: "row" });
+  mockTx.idea.update.mockResolvedValue({ uuid: "row" });
   mockCreateActivityInTx.mockResolvedValue({ activity: { uuid: "act" }, publish: mockActivityPublish });
 });
 
@@ -113,7 +116,7 @@ describe("releaseAgentAssignments", () => {
     });
     expect(mockTx.idea.findMany).toHaveBeenNthCalledWith(1, {
       where: { companyUuid, OR: assigneeMatch },
-      select: { uuid: true, projectUuid: true, status: true },
+      select: { uuid: true, projectUuid: true },
     });
   });
 
@@ -130,8 +133,8 @@ describe("releaseAgentAssignments", () => {
 
     expect(result.releasedTaskUuids).toEqual([]);
     expect(result.releasedIdeaUuids).toEqual([]);
-    expect(mockTx.task.updateMany).not.toHaveBeenCalled();
-    expect(mockTx.idea.updateMany).not.toHaveBeenCalled();
+    expect(mockTx.task.update).not.toHaveBeenCalled();
+    expect(mockTx.idea.update).not.toHaveBeenCalled();
     expect(mockCreateActivityInTx).not.toHaveBeenCalled();
     expect(mockTx.proposal.findMany).not.toHaveBeenCalled();
     result.publish();
@@ -148,13 +151,15 @@ describe("releaseAgentAssignments", () => {
 
     expect(result.releasedTaskUuids).toEqual(["t1", "t2"]);
     const OR = [{ assigneeType: "agent", assigneeUuid: agentUuid }];
-    expect(mockTx.task.updateMany).toHaveBeenCalledWith({
+    expect(mockTx.task.update).toHaveBeenCalledWith({
       where: { companyUuid, uuid: "t1", status: { in: ["assigned", "in_progress"] }, OR },
       data: TASK_CLEARED,
+      select: { uuid: true },
     });
-    expect(mockTx.task.updateMany).toHaveBeenCalledWith({
+    expect(mockTx.task.update).toHaveBeenCalledWith({
       where: { companyUuid, uuid: "t2", status: { in: ["assigned", "in_progress"] }, OR },
       data: TASK_CLEARED,
+      select: { uuid: true },
     });
   });
 
@@ -187,17 +192,15 @@ describe("releaseAgentAssignments", () => {
     }));
     expect(result.releasedIdeaUuids).toEqual(["i-open", "i-elab", "i-legacy", "i-elaborated"]);
     const OR = [{ assigneeType: "agent", assigneeUuid: agentUuid }];
-    expect(mockTx.idea.updateMany).toHaveBeenCalledWith({
-      where: { companyUuid, uuid: "i-elaborated", status: "elaborated", OR },
+    expect(mockTx.idea.update).toHaveBeenCalledWith({
+      where: { companyUuid, uuid: "i-elaborated", OR },
       data: IDEA_CLEARED,
+      select: { uuid: true },
     });
-    for (const [uuid, status] of [["i-open", "open"], ["i-elab", "elaborating"], ["i-legacy", "in_progress"]]) {
-      expect(mockTx.idea.updateMany).toHaveBeenCalledWith({
-        where: { companyUuid, uuid, status, OR },
-        data: { ...IDEA_CLEARED, status: "open", elaborationDepth: null, elaborationStatus: null },
-      });
-    }
-    const touched = mockTx.idea.updateMany.mock.calls.map((c) => c[0].where.uuid);
+    const reset = { status: "open", elaborationDepth: null, elaborationStatus: null };
+    expect(mockTx.idea.update.mock.calls.map(([arg]) => arg).filter((arg) => "status" in arg.data))
+      .toEqual(["i-open", "i-elab", "i-legacy"].map((uuid) => ({ where: { uuid }, data: reset })));
+    const touched = mockTx.idea.update.mock.calls.map((c) => c[0].where.uuid);
     expect(touched).not.toContain("i-done");
   });
 
@@ -319,19 +322,23 @@ describe("releaseAgentAssignments", () => {
       { uuid: "i-kept", projectUuid: "p1", status: "open" },
       { uuid: "i-stolen", projectUuid: "p1", status: "elaborating" },
     ]);
-    mockTx.task.updateMany.mockImplementation(async (args: { where: { uuid: string } }) =>
-      ({ count: args.where.uuid === "t-stolen" ? 0 : 1 }));
-    mockTx.idea.updateMany.mockImplementation(async (args: { where: { uuid: string } }) =>
-      ({ count: args.where.uuid === "i-stolen" ? 0 : 1 }));
+    mockTx.task.update.mockImplementation(async (args: { where: { uuid: string } }) => {
+      if (args.where.uuid === "t-stolen") throw recordNotFound;
+      return args.where;
+    });
+    mockTx.idea.update.mockImplementation(async (args: { where: { uuid: string } }) => {
+      if (args.where.uuid === "i-stolen") throw recordNotFound;
+      return args.where;
+    });
 
     const result = await releaseAgentAssignments(companyUuid, agentUuid, actorUuid, tx);
 
-    for (const call of [...mockTx.task.updateMany.mock.calls, ...mockTx.idea.updateMany.mock.calls]) {
-      expect(call[0].where).toEqual(expect.objectContaining({
-        OR: [{ assigneeType: "agent", assigneeUuid: agentUuid }],
-        status: expect.anything(),
-      }));
-    }
+    const OR = [{ assigneeType: "agent", assigneeUuid: agentUuid }];
+    for (const [arg] of mockTx.task.update.mock.calls) expect(arg.where).toMatchObject({ OR, status: expect.anything() });
+    // A stolen idea is not reset either.
+    expect(mockTx.idea.update.mock.calls.map(([arg]) => arg.where)).toEqual([
+      { companyUuid, uuid: "i-kept", OR }, { uuid: "i-kept" }, { companyUuid, uuid: "i-stolen", OR },
+    ]);
     expect(result.releasedTaskUuids).toEqual(["t-kept"]);
     expect(result.releasedIdeaUuids).toEqual(["i-kept"]);
     const activityTargets = mockCreateActivityInTx.mock.calls.map((c) => c[1].targetUuid);
@@ -367,7 +374,7 @@ describe("releaseAgentAssignments", () => {
     const result = await releaseAgentAssignments(companyUuid, agentUuid, actorUuid, tx);
 
     expect(result.releasedIdeaUuids).toEqual([]);
-    expect(mockTx.idea.updateMany).not.toHaveBeenCalled();
+    expect(mockTx.idea.update).not.toHaveBeenCalled();
   });
 
   it("keeps a proposal-less idea whose linked Quick Tasks are all done (#650)", async () => {

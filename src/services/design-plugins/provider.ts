@@ -23,9 +23,17 @@ export interface ProviderContext {
 
 export interface SnapshotArtifacts {
   source?: { revision: string; savedAt: Date | null };
-  image?: { mime: "image/png" | "image/svg+xml"; bytes: Buffer };
+  // The current name of the linked frame. Chorus updates the link's title from it.
+  title?: string;
+  // `reduced` is true when the provider stored the image smaller than the design, to fit a size limit.
+  image?: { mime: "image/png" | "image/svg+xml"; bytes: Buffer; reduced?: boolean };
   tokens?: unknown;
   code?: { lang: string; text: string };
+}
+
+export interface SnapshotBatch {
+  read(index: number): Promise<DesignResult<{ artifacts: SnapshotArtifacts }>>;
+  dispose(): Promise<void>;
 }
 
 export interface AgentConnectionHint {
@@ -79,6 +87,10 @@ export interface DesignProvider {
   resolve(ctx: ProviderContext, urlOrId: string): Promise<DesignAssetRef>;
   createFile?(ctx: ProviderContext, title: string): Promise<DesignAssetRef>;
   snapshot(ctx: ProviderContext, ref: DesignAssetRef): Promise<SnapshotArtifacts>;
+  snapshotBatch?: {
+    groupKey(ref: DesignAssetRef): string;
+    capture(ctx: ProviderContext, refs: DesignAssetRef[]): Promise<SnapshotBatch>;
+  };
   editorUrl(ctx: ProviderContext, ref: DesignAssetRef): Promise<string>;
   listAssets?(ctx: ProviderContext, file: DesignAssetRef): Promise<DesignAssetRef[]>;
   // Grants are opaque secrets. A null result means the file has no saved version yet.
@@ -93,7 +105,8 @@ export interface DesignProvider {
   agentConnection?(ctx: Omit<ProviderContext, "credential">): AgentConnectionHint | null;
 }
 
-export type DesignFailure = { ok: false; code: DesignProviderErrorCode; message: string };
+// providerId is set on auth failures of a provider call, for hints about that provider's credential setup. REST replies leave it out.
+export type DesignFailure = { ok: false; code: DesignProviderErrorCode; message: string; providerId?: string };
 export type DesignResult<T extends object = object> = ({ ok: true } & T) | DesignFailure;
 
 const MAX_MESSAGE_LENGTH = 300;

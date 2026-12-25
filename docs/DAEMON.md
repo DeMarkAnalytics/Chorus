@@ -7,9 +7,9 @@ one is at a terminal. The backend is selectable per agent and defaults to
 Claude Code.
 
 ```bash
-npx @chorus-aidlc/chorus daemon          # foreground
-npx @chorus-aidlc/chorus daemon -d       # background (detached)
-npx @chorus-aidlc/chorus daemon install  # install as a boot service (Linux) — recommended
+chorus daemon          # foreground
+chorus daemon -d       # background (detached)
+chorus daemon install  # install as a boot service (Linux) — recommended
 ```
 
 See `chorus daemon --help` and `chorus login --help` for the full flag list.

@@ -22,6 +22,7 @@ import { normalizeNewlines, DOC_TYPE_I18N_KEYS } from "./utils";
 import { getProposalsForIdeaAction, getTasksForProposalAction } from "./actions";
 import type { IdeaResponse } from "@/services/idea.service";
 import { clientLogger } from "@/lib/logger-client";
+import { storedDraftCriteria } from "@/lib/acceptance-criteria";
 
 interface AcceptanceCriteriaItem {
   description: string;
@@ -467,7 +468,7 @@ function TaskDraftRow({
   const tProposals = useTranslations("proposals");
   const tAC = useTranslations("acceptanceCriteria");
   const tStatus = useTranslations("status");
-  const acItems = task.acceptanceCriteriaItems || [];
+  const acItems = storedDraftCriteria(task.acceptanceCriteriaItems);
   const hasDetails = !!(task.description || acItems.length > 0);
 
   const dotClass = taskStatus

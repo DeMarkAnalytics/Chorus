@@ -75,16 +75,16 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/external-comms/config/[provider]/route.ts": "deployment-wide provider settings; workspace admin of the bound workspace only, no project data",
   "src/app/api/external-comms/config/[provider]/users/route.ts": "active workspace users for a provider mapping; workspace admin of the bound workspace only, no project data",
   "src/app/api/design/config/[providerId]/route.ts": "company-wide plugin config; workspace admin only, no project data",
-  "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); revoking another's needs a workspace admin",
+  "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); listing all needs a workspace admin; revoking another's needs one or the agent's owner",
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",
-  "src/app/api/agents/[uuid]/route.ts": "agent management (owner-scoped)",
+  "src/app/api/agents/[uuid]/route.ts": "agent management (owner or workspace admin)",
   "src/app/api/agents/[uuid]/capabilities/route.ts": "company agent inventory (dashboard allow-listed users only)",
-  "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner-scoped)",
-  "src/app/api/agents/dashboard/route.ts": "company agent dashboard (env allow-listed user UUIDs; titles from projects the caller cannot see are redacted, task/project UUIDs are returned)",
-  "src/app/api/agents/route.ts": "agent management",
+  "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner or workspace admin)",
+  "src/app/api/agents/dashboard/route.ts": "company agent list with presence, busy time and limits (env allow-listed user UUIDs; no project data)",
+  "src/app/api/agents/route.ts": "company agent list; create for the caller",
   "src/app/api/session-limits/activity/route.ts": "company-level session limit audit entries (no project); workspace admin or allow-listed user only",
-  "src/app/api/api-keys/[uuid]/route.ts": "API keys",
-  "src/app/api/api-keys/route.ts": "API keys",
+  "src/app/api/api-keys/[uuid]/route.ts": "API key revocation (agent owner or workspace admin)",
+  "src/app/api/api-keys/route.ts": "API keys (list: agent owner or workspace admin; create: agent owner)",
   "src/app/api/auth/callback/route.ts": "auth",
   "src/app/api/auth/check-default/route.ts": "auth",
   "src/app/api/auth/company-oidc/route.ts": "auth",
@@ -136,7 +136,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/projects/route.ts": "project list (listings task) + create (creator auto-admin, access core)",
   "src/app/api/search/route.ts": "multi-project — service-layer filtering (listings task)",
   "src/app/api/session/route.ts": "auth session",
-  "src/app/api/sessions/[uuid]/route.ts": "agent session (owner-scoped)",
+  "src/app/api/sessions/[uuid]/route.ts": "agent session (owner or workspace admin)",
 };
 
 describe("API route access inventory", () => {
@@ -218,12 +218,14 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
     "viewer check in guardProposal/guardTask, then delegates to the detail-page action which enforces editor access",
   "src/app/(dashboard)/pending/actions.ts#reopenTaskFromPending":
     "viewer check in guardProposal/guardTask, then delegates to the detail-page action which enforces editor access",
+  "src/app/(dashboard)/pending/approval-request-actions.ts#answerApprovalRequestAction":
+    "answerRequest checks project access on the stored target, then addressee or workspace admin",
 };
 
 // Whole files of server actions that are not project-scoped.
 const NON_PROJECT_ACTION_FILES: Record<string, string> = {
   "src/app/(dashboard)/agents/[uuid]/actions.ts": "company-scoped agent limits for human sessions, owner/admin writes only, no project data",
-  "src/app/(dashboard)/settings/actions.ts": "user/agent settings — no project data",
+  "src/app/(dashboard)/settings/actions.ts": "user/agent settings (agents, keys and sessions by owner or workspace admin) — no project data",
 };
 
 // Split a module into its exported async functions' source text.

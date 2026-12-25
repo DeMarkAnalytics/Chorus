@@ -9,9 +9,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: mocks.auth }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/logger", () => ({ default: { error: mocks.error } }));
-vi.mock("@/services/agent-activity.service", () => ({ getWorkspaceAgents: mocks.agents }));
-vi.mock("@/services/workspace-scope.service", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/services/workspace-scope.service")>(),
+vi.mock("@/services/agent-activity.service", () => ({
+  getWorkspaceAgents: mocks.agents,
   listWorkspaceScopeOptions: mocks.options,
 }));
 
@@ -66,7 +65,7 @@ describe("getWorkspaceAgentsAction", () => {
 
 describe("getWorkspaceScopeOptionsAction", () => {
   it("returns the options for the signed-in viewer", async () => {
-    const data = { groups: [], ungrouped: [{ uuid: "p1", name: "One" }] };
+    const data = { groups: [], ungrouped: [{ uuid: "p1", name: "One", active: true }, { uuid: "p2", name: "Two", active: false }] };
     mocks.options.mockResolvedValue(data);
     await expect(getWorkspaceScopeOptionsAction()).resolves.toEqual({ success: true, data });
     expect(mocks.options).toHaveBeenCalledWith(auth);

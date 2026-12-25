@@ -5,17 +5,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
+import { isValidTaskStoryPoints, TASK_STORY_POINTS_ERROR } from "@/lib/task-story-points";
 import { getAuthContext, isUser, isAssignee, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
 import {
   getTask,
   getTaskByUuid,
   updateTask,
+  forceUpdateTask,
   deleteTask,
   isValidTaskStatusTransition,
-  checkDependenciesResolved,
 } from "@/services/task.service";
-import { createActivity } from "@/services/activity.service";
+import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { requireEntityAccess } from "@/services/project-access.service";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -31,7 +33,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
 
     const { uuid } = await context.params;
     await requireEntityAccess(auth, "task", uuid, "viewer");
-    const task = await getTask(auth.companyUuid, uuid);
+    const task = await getTask(auth.companyUuid, uuid, auth);
 
     if (!task) {
       return errors.notFound("Task");
@@ -61,11 +63,11 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     const body = await parseBody<{
-      title?: string;
-      description?: string;
+      title?: unknown;
+      description?: unknown;
       status?: string;
       priority?: string;
-      storyPoints?: number | null;
+      storyPoints?: unknown;
       ideaUuid?: string | null;
       isDeploy?: boolean;
       force?: boolean;
@@ -84,6 +86,9 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
 
     // Title validation
     if (body.title !== undefined) {
+      if (typeof body.title !== "string") {
+        return errors.validationError({ title: "Title must be a string" });
+      }
       if (body.title.trim() === "") {
         return errors.validationError({ title: "Title cannot be empty" });
       }
@@ -92,6 +97,9 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
 
     // Description update
     if (body.description !== undefined) {
+      if (typeof body.description !== "string") {
+        return errors.validationError({ description: "Description must be a string" });
+      }
       updateData.description = body.description.trim() || null;
     }
 
@@ -107,13 +115,14 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     // Story Points validation (unit: agent hours)
-    if (body.storyPoints !== undefined) {
-      if (body.storyPoints !== null && (body.storyPoints < 0 || body.storyPoints > 1000)) {
+    const storyPoints = body.storyPoints;
+    if (storyPoints !== undefined) {
+      if (!isValidTaskStoryPoints(storyPoints)) {
         return errors.validationError({
-          storyPoints: "Story points must be between 0 and 1000 agent hours",
+          storyPoints: TASK_STORY_POINTS_ERROR,
         });
       }
-      updateData.storyPoints = body.storyPoints;
+      updateData.storyPoints = storyPoints;
     }
 
     // Direct Idea link (Quick Tasks): string sets/changes, null (or "") clears.
@@ -133,11 +142,16 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     // Status update
-    let forcedPast: unknown[] | undefined;
     if (body.status !== undefined) {
       // Check if state transition is valid
       if (!isValidTaskStatusTransition(task.status, body.status)) {
         return errors.invalidStatusTransition(task.status, body.status);
+      }
+
+      // Same permission as chorus_admin_verify_task and chorus_admin_close_task
+      if (FINISHED_TASK_STATUSES.includes(body.status)) {
+        const adminDenied = checkAgentPermission(auth, "task:admin");
+        if (adminDenied) return adminDenied;
       }
 
       // Non-users can only update the status of Tasks they have claimed
@@ -147,48 +161,21 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         }
       }
 
-      // Dependency check when moving to in_progress
-      if (body.status === "in_progress") {
-        const depResult = await checkDependenciesResolved(task.uuid);
-        if (!depResult.resolved) {
-          // force is only accepted from user or super_admin
-          if (body.force && (auth.type === "user" || auth.type === "super_admin")) {
-            forcedPast = depResult.blockers;
-          } else {
-            return NextResponse.json(
-              {
-                success: false,
-                error: "Dependencies not resolved",
-                blocked: true,
-                blockers: depResult.blockers,
-              },
-              { status: 409 }
-            );
-          }
-        }
-      }
-
       updateData.status = body.status;
     }
 
-    const updated = await updateTask(task.uuid, updateData, {
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-    }, task.status);
-    // Logged only once the change is made, so a refused update leaves no entry.
-    if (forcedPast) {
-      await createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: task.projectUuid,
-        targetType: "task",
-        targetUuid: task.uuid,
-        actorType: auth.type,
-        actorUuid: auth.actorUuid,
-        action: "force_status_change",
-        value: JSON.stringify({ from: task.status, to: body.status, blockers: forcedPast }),
-      });
+    const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
+    // force is only accepted from user or super_admin
+    const force = body.status === "in_progress" && body.force && (auth.type === "user" || auth.type === "super_admin");
+    try {
+      return success(await (force ? forceUpdateTask : updateTask)(task.uuid, updateData, actor, task.status));
+    } catch (error) {
+      if (!(error instanceof UnresolvedDependenciesError)) throw error;
+      return NextResponse.json(
+        { success: false, error: error.message, blocked: true, blockers: error.blockers },
+        { status: error.status }
+      );
     }
-    return success(updated);
   }
 );
 
