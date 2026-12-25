@@ -4,56 +4,51 @@ Task [1172643d](http://aluminum-falcon:8637/projects/e24293cd-260a-42f2-8bd4-5e3
 
 - **Design file:** `docs/design.pen` at `demark/main` `75a09029` (git blob `85d8b8f6`, SHA-256 `9fb60675…9a1b86d36`). The file is unchanged.
 - **Frame list:** Chorus#199 at `a203783a`. **244 items move** and 25 are archived. The task text says 234 of 259; the file has grown to 269 items since.
-- **Code:** `0fa030c4` (OpenPencil 0.19.0, with the repairs from this task). UI Kit version `84a4fbe5…`.
-- **Result:** 186 ok, 58 flagged. The full list is in [frames.md](frames.md).
+- **Code:** `64bb241e` (Chorus#222, OpenPencil 0.19.0, with the repairs from this task). UI Kit version `84a4fbe5…`.
+- **Result:** 235 ok, 9 flagged. The full list is in [frames.md](frames.md).
 
 These pictures come from OpenPencil's own drawing code run without a browser. I did not compare them with Pencil: no Pencil pictures exist on this machine, and the task says not to open Pencil.
 
-## Still flagged (58 frames)
+**Correction.** The first version of this page said 55 frames had a hidden border, about 110 borders. That count was wrong. It also counted sides that have no border and borders drawn outside the frame. The right count is 72 borders in 37 frames. Bob then decided to repair them in the convert script, and 69 of the 72 are now shown.
 
-### 1. A border is hidden where a filled layer reaches the frame's edge (55 frames)
+## Still flagged (9 frames)
 
-OpenPencil draws a frame's own border first and its layers on top. Where a layer with a fill reaches the edge, it covers the border. In `dsgnL000` the whole preview box disappears, because a white layer fills it:
+### 1. A black border from design.pen now shows (1 frame)
 
-![Hidden borders](flagged-border.png)
+`dtZLz`, around the "New Idea" button. In `design.pen` the wrapper `titleActions` (`MWpP4`) has a grey fill and a black 1 px border, which look like leftover default styles. Before the border repair the button covered both. Now the border is drawn, as the data says. The convert script follows the data, so it can't tell this border from a wanted one.
 
-- I checked the drawing order with a small test document, and read it in OpenPencil's code (`canvas/scene.ts` draws the frame, then its children).
-- **I don't know what Pencil drew here.** In the app these are CSS borders, which a layer inside can't cover.
-- The convert script can't change the drawing order. It could add a separate border layer on top in each of these places (about 110 borders), but that puts extra layers into the documents. The clean fix is in OpenPencil: draw a frame's border after its layers.
-- **This needs a decision:** accept it, add the extra layers in the convert script, or change OpenPencil.
+**This needs a decision:** remove the border from the wrapper in `design.pen` before the freeze, or remove it in OpenPencil after the move.
 
-How much border is hidden differs a lot:
+![Black border](flagged-source-border.png)
 
-- A whole side or more (34): `isowsLF00`, `isowsLN00`, `isowsDF00`, `isowsDN00`, `intgL232`, `intgD232`, `intgKL215`, `intgKD215`, `vJtrO`, `iVp8a`, `dsgnL000`, `dsgnD000`, `pdwL000`, `pdwD000`, `g9xEOQ`, `bH79n`, `slhl0001`, `slhl0100`, `qpL0031`, `qpD0031`, `QAR54`, `qrL0067`, `qrD0067`, `GzE00`, `SEU2G`, `dsgdL000`, `dsgdD000`, `tOQ05`, `x6xsNh`, `1wqLo`, `SSZxp`, `i1Pnf`, `dz0pd`, `Dl2RB`
-- Part of a side (10): `dtZLz`, `zMQTC`, `rHUWU`, `jziY2`, `pmc5L`, `rmtL0000`, `rmtD0000`, `2ROTz`, `3UHVK`, `ZzMh5`
-- A short piece, under 100 px (11): `DrPAJ`, `Vz82G`, `KeZHQ`, `kdCz2`, `hAjqM`, `aqOxn`, `a3aZRC`, `BX3LB`, `alo10194`, `alo20194`, `TeeML`
+### 2. Part of a border is still under a layer (3 frames)
 
-42 of these were confirmed on the picture itself. For the other 13 the picture is larger than the frame, so they come from the converted data: `GzE00`, `g9xEOQ`, `bH79n`, `isowsLF00`, `isowsLN00`, `isowsDF00`, `isowsDN00`, `dsgdL000`, `dsgdD000`, `SEU2G`, `QAR54`, `aqOxn`, `DrPAJ`.
+`ZzMh5`, `alo10194`, `alo20194`. A small layer lies over a short piece of a border, in frames that place their layers by hand. Bob's rule for these: where only part of a side is covered, leave it.
 
-One crop per frame, at the longest hidden piece (some crops show it better than others):
+- `ZzMh5`: the zoom buttons cover 32 px of the graph canvas border, at the bottom left.
+- `alo10194` and `alo20194`: the "Stale" badge covers 22 px of the scrolled table's right border.
 
-![Hidden borders, 1](flagged-border-all-1.png)
-![Hidden borders, 2](flagged-border-all-2.png)
-![Hidden borders, 3](flagged-border-all-3.png)
+![Part of a border](flagged-border-part.png)
 
-### 2. Layers that share a row get different widths (2 frames)
+### 3. Layers that share a row get different widths (2 frames)
 
 `0tGWE` and `qfhar`. Layers that all fill a row should get equal widths. OpenPencil gives a layer with padding or content more. The difference is 40 px in `0tGWE` and 28 px in `qfhar`. The convert script can't set this.
 
 ![Unequal widths](flagged-split.png)
 
-### 3. The hourglass is not drawn (3 frames)
+### 4. The hourglass is not drawn (3 frames)
 
 `9jqTL`, `dz0pd`, `i1Pnf`: the text "⏳ pending". My pictures are made without a browser, and there OpenPencil drew no emoji at all in my tests. In the editor the browser draws emoji. So this may be fine in the editor. **Please look at one of these frames after the upload.**
 
 ![Hourglass](flagged-hourglass.png)
 
-## Fixed in the convert script (19 frames, looked at again)
+## Fixed in the convert script (49 frames, looked at again)
 
-After the repairs, only these 19 pictures changed. The other 225 are the same, pixel for pixel.
+After all repairs, 49 pictures changed. The other 195 are the same as before the repairs, pixel for pixel.
 
 | Cause | Frames |
 |---|---|
+| A border was under the frame's own layers (35 frames, 69 borders) | `2ROTz`, `3UHVK`, `BX3LB`, `GzE00`, `SEU2G`, `Vz82G`, `ZzMh5`, `bH79n`, `dsgnD000`, `dsgnL000`, `dtZLz`, `g9xEOQ`, `iVp8a`, `intgD232`, `intgKD215`, `intgKL215`, `intgL232`, `isowsDF00`, `isowsDN00`, `isowsLF00`, `isowsLN00`, `jziY2`, `pdwD000`, `pdwL000`, `pmc5L`, `qpD0031`, `qpL0031`, `qrD0067`, `qrL0067`, `rHUWU`, `slhl0001`, `slhl0100`, `tOQ05`, `vJtrO`, `zMQTC` |
 | A `line` layer was read as an empty frame, so the graph edges were gone | `3UHVK`, `ZzMh5` |
 | Underline was left out. OpenPencil's reader says Pencil did not draw it either; the data asks for it | `pvfsLND0`, `pvfsLFD0`, `pvfsLP00`, `pvfsLPW0`, `pvfsDND0`, `pvfsDFD0`, `pvfsDP00`, `pvfsDPW0` |
 | `▸ ▾ ◉` came out as empty boxes: no loaded font has them | `gKGZ6`, `teamsUi71`, `teamsUi142`, `projectTeamLight`, `projectTeamDark` |
@@ -61,14 +56,38 @@ After the repairs, only these 19 pictures changed. The other 225 are the same, p
 | A row lost its gap | `Vz82G` |
 | A bar stretched along a row kept a stale height and pushed the second turn out of view | `iVp8a`, `OYbTA` |
 
+Five frames are in two rows: `3UHVK`, `Vz82G`, `ZzMh5`, `iVp8a`, `vJtrO`. `ZzMh5` and `dtZLz` are still flagged, for the reasons above.
+
+### The border repair
+
+OpenPencil draws a frame's border first and its layers on top. A filled layer that reaches the frame's edge then hides the border. In `dsgnL000` the whole preview box disappeared.
+
+The repair uses a setting OpenPencil already has: the frame counts its border in its padding, so its layers start inside the border, as with a CSS border. The setting is kept when the document is saved and opened again.
+
+![Borders shown again](fixed-border.png)
+
+What else it changes, checked on every layer of the converted documents:
+
+- 1,092 of 31,228 layers changed place or size, none by more than 5 px. Most are 2 px narrower, because they now sit inside a 1 px border on each side.
+- No text wraps differently: no text changed height.
+- A frame that fits its content grows by the border. Nine top-level frames are 2 to 5 px taller: `vJtrO`, `intgL232`, `intgD232`, `intgKL215`, `intgKD215`, `isowsLF00`, `isowsLN00`, `isowsDF00`, `isowsDN00`.
+- No layer newly sticks out of its parent. Eleven that already did stick out 1 or 2 px more.
+- The script would add a separate border layer where a whole side stays covered after this. Today's file needs none.
+
+One crop per frame, before and after:
+
+![Borders, 1](fixed-border-all-1.png)
+![Borders, 2](fixed-border-all-2.png)
+![Borders, 3](fixed-border-all-3.png)
+
+### The other repairs
+
 ![Lines](fixed-lines.png)
 ![Underline](fixed-underline.png)
 ![Symbols](fixed-symbols.png)
 ![Panel](fixed-panel.png)
 ![Gap](fixed-gap.png)
 ![Transcript](fixed-transcript.png)
-
-Five of these 19 are still flagged for a hidden border: `vJtrO`, `Vz82G`, `iVp8a`, `3UHVK`, `ZzMh5`.
 
 ## Ten others, one per area
 
@@ -120,3 +139,12 @@ Five of these 19 are still flagged for a hidden border: `vJtrO`, `Vz82G`, `iVp8a
 - **Layers larger than their parent: 57**, in 28 frames. The clearest: activity text over the comments in `1wqLo`, `SSZxp`, `x6xsNh`; a modal taller than its overlay in `GzE00`, `g9xEOQ`, `SEU2G`; text past its card in `bH79n`, `tOQ05`, `gKGZ6`; content cut at the bottom in `Dl2RB`, `wQEqV`.
 - **A literal `&quot;`** in the text of `TeeML` and `wQEqV`.
 - **One hidden note**, `hmFUH` (`enabled: false`). It stays hidden.
+- **A black border and a grey fill on a wrapper**, `titleActions` (`MWpP4`) in `dtZLz`. See "Still flagged" above.
+
+## Left without a frame by the archive (not drawn here)
+
+The archive removes the only drawing of three things the app still shows. Bob decided on task `f971814a` that they are listed here as known gaps and drawn later, in the task [Grow the UI Kit](http://aluminum-falcon:8637/projects/e24293cd-260a-42f2-8bd4-5e35ad299bd0/tasks/a4ea67c9-f8e7-45a6-bac4-b03bf1645767).
+
+- The Enabled and Deployment switches of the schedule form. Only the four archived schedule frames draw them.
+- The Create version of the schedule dialog (its title, Project as a select, the Create button). Only `sch00272` and `sch00863` draw it.
+- The note `isowsnote01` moves, and its text still calls the archived `isowsLI00` and `isowsDI00` the reference for the dialog.
