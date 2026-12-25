@@ -210,13 +210,18 @@ describe("approval requests in the idea skill's confirmations", () => {
     const skipRule = rule(skip, "skip");
     expect(skipRule).toBe(rule(oneLine(step(trees[0], "confirm")), "confirm"));
     expect(skipRule).toContain("A session reply counts only when that person is the one typing.");
-    // A pressed answer beats a comment, the author is matched by UUID, and an older comment is no reply to this request.
+    // A pressed answer beats an earlier comment, the author is matched by UUID, and an older comment is no reply to
+    // this request. A comment after the answer changes nothing by itself: the tools reference says the first answer is final.
     expect(skipRule).toContain(
-      "A pressed answer wins over a comment: when your request is `answered`, act on that answer, whatever a comment says. " +
+      "A pressed answer wins over a comment: when your request is `answered`, act on that answer, not on a comment written before it. " +
+      "The first answer is final, so if the person comments after it that they want a different decision, raise a new request and wait for its answer. " +
       "A comment counts only when the person you asked is its author and it is newer than your request. " +
-      "Check both with `chorus_get_comments`: the author's `uuid` is one of the request's `addressees` " +
-      "(match the UUID, a matching name is not enough), and the comment's `createdAt` is later than the request's. " +
+      "Check both against your request: in `chorus_get_comments`, the author's `uuid` is one of the request's `addressees` " +
+      "(match the UUID; a matching name is not enough), and the comment's `createdAt` is later than the request's. " +
       "A comment by anyone else does not count,",
+    );
+    expect(read("docs/MCP_TOOLS.md").replace(/\s+/g, " ")).toContain(
+      "The first answer is final. To change a decision, the person comments on the item and the agent raises a new request.",
     );
     // The rule comes before the fallback for a server without the tool, as in the confirm step.
     expect(skip.indexOf("without pressing an answer")).toBeLessThan(skip.indexOf("- **A server without `chorus_request_approval`"));
@@ -229,7 +234,12 @@ describe("approval requests in the idea skill's confirmations", () => {
 
   it("keeps the @mention comment as the fallback for a server without the tool", () => {
     for (const kind of ["skip", "confirm"] as const) {
-      expect(oneLine(step(trees[0], kind)), kind).toMatch(/- \*\*A server without `chorus_request_approval`(?::\*\*|\*\* —) [Pp]ost .*a comment on the [Ii]dea that @mentions the (?:person|answerer)/);
+      const text = oneLine(step(trees[0], kind));
+      expect(text, kind).toMatch(/- \*\*A server without `chorus_request_approval`(?::\*\*|\*\* —) [Pp]ost .*a comment on the [Ii]dea that @mentions the (?:person|answerer)/);
+      // The same two checks as with a request, against the agent's own comment.
+      expect(text, kind).toMatch(
+        /- \*\*A server without `chorus_request_approval`.* There is no request to compare with: match the author's `uuid` to the person you mentioned, and count only a comment newer than yours\.\s*$/,
+      );
     }
   });
 
@@ -375,8 +385,9 @@ describe("approval requests in the idea skill's confirmations", () => {
   it("says in the Theme decompose section when to resolve, and that no request is needed", () => {
     // The wake sends a theme's answered child round to this section, so the section carries the wake's two rules.
     const added =
-      "; (4) then resolve the theme's elaboration with `chorus_pm_validate_elaboration`, if it is still open and no further child round is needed. " +
-      "The answers to the child round are the confirmation for that resolve, so raise no approval request for it.\n";
+      "; (4) then resolve the theme's elaboration with `chorus_pm_validate_elaboration`, if it is not resolved yet and no further child round is needed. " +
+      "The answers to the child round are the confirmation for that resolve, so raise no approval request for it. " +
+      "This is the one exception to the approval request of Step 5, item 5.\n";
     for (const tree of trees) {
       const text = slice(skill(tree, "idea"), { start: "#### Theme decompose (", end: "\n---\n" }, "Theme decompose section");
       expect(text, tree.name).toContain(added);
