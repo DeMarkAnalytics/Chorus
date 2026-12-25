@@ -297,7 +297,7 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
   const turn = resumeTurnUuid ? await prisma.daemonSessionTurn.findUnique({
     where: { uuid: resumeTurnUuid },
     select: {
-      status: true, interruptedReason: true, session: { select: { sessionId: true, directIdeaUuid: true, originConnectionUuid: true } },
+      status: true, interruptedReason: true, session: { select: { sessionId: true, originConnectionUuid: true } },
     },
   }) : null;
   // The server stopped before it had created the turn, or before it had finished giving the item back.
@@ -315,7 +315,8 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
     prisma.daemonExecution.findMany({
       where: {
         companyUuid, agentUuid, connectionUuid, sessionId: lane,
-        ...(lane ? {} : session.directIdeaUuid ? { directIdeaUuid: session.directIdeaUuid } : { entityUuid: session.sessionId }),
+        // Other runs have no conversation key. Theirs is the Idea, or the item when it has no Idea.
+        ...(lane ? {} : { OR: [{ directIdeaUuid: session.sessionId }, { entityUuid: session.sessionId }] }),
       },
       select: { status: true, startedAt: true, updatedAt: true },
     }),

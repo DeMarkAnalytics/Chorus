@@ -520,6 +520,18 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       expect((await decision(key)).wakeState).toBe("sent");
     });
 
+    it.each([
+      ["whose session has no stored idea", (): [string, string | null, string | null] => [ideaUuid, null, ideaUuid]],
+      ["of a task without an idea", (): [string, string | null, string | null] => [taskUuid, null, null]],
+    ])("waits in the queue of a conversation %s", async (_name, make) => {
+      const [conversation, sessionIdea, runIdea] = make();
+      const { key } = await interrupted({ sessionId: conversation, session: { directIdeaUuid: sessionIdea }, run: { sessionId: "", directIdeaUuid: runIdea } });
+      await wake(key);
+      await snapshot([{ ...taskRun("queued"), sessionId: "", directIdeaUuid: runIdea }]);
+      await poll(now + 6 * MINUTE);
+      expect((await decision(key)).wakeState).toBe("sent");
+    });
+
     it("counts as started when the daemon merged it with other work of the conversation", async () => {
       const { key, sessionUuid } = await interrupted();
       await wake(key);
