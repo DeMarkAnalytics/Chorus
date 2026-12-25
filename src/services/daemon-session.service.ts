@@ -46,7 +46,7 @@ type SessionTransactionClient = Omit<typeof prisma, "$connect" | "$disconnect" |
 // Only the exact, origin-fenced wake reporter may bypass the pending-turn FSM.
 const OPERATION_LAUNCH_ABORT = Symbol("operationLaunchAbort");
 import { eventBus } from "@/lib/event-bus";
-import { parseSessionAnchor } from "@/lib/session-anchor";
+import { executionSessionId, parseSessionAnchor } from "@/lib/session-anchor";
 import { dispatchControl } from "@/services/daemon-control.service";
 import {
   CLI_SESSION_TRIGGER, DAEMON_OWNED_TURN, hasExpiredCliLease, isCliLeased, isDaemonOwnedTurn,
@@ -399,11 +399,6 @@ function sessionTokenIncrement(usage: TokenUsage | null | undefined) {
     totalCacheReadTokens: { increment: usage?.cacheReadTokens ?? 0 },
     totalCacheCreationTokens: { increment: usage?.cacheCreationTokens ?? 0 },
   };
-}
-
-function executionSessionId(sessionId: string): string {
-  const anchor = parseSessionAnchor(sessionId);
-  return anchor.kind === "task" || anchor.kind === "review" ? sessionId : "";
 }
 
 const CURRENT_BACKEND_INCLUDE = {
@@ -3096,7 +3091,9 @@ async function advanceExactWake(params: Parameters<typeof advanceTurnForWake>[0]
       const terminal = params.status !== "running";
       const wakeError = params.status === "interrupted" &&
         (params.interruptedReason === "crash" || params.interruptedReason === "invalid_path") ? normalizeWakeError(params.wakeError) : null;
-      const execution = !terminal && params.entityType && params.entityUuid ? await tx.daemonExecution.findFirst({
+      // The running report can arrive before the run is stored, so the final one fills an empty link.
+      const needsLink = !terminal || !primary.executionUuid;
+      const execution = needsLink && params.entityType && params.entityUuid ? await tx.daemonExecution.findFirst({
         where: {
           companyUuid: params.companyUuid, connectionUuid: params.connectionUuid,
           entityType: params.entityType, entityUuid: params.entityUuid,
@@ -3111,6 +3108,7 @@ async function advanceExactWake(params: Parameters<typeof advanceTurnForWake>[0]
         ...(params.relayError !== undefined ? { relayError: params.relayError } : {}),
         ...(wakeError ? { wakeError: wakeError as unknown as Prisma.InputJsonValue } : {}),
         ...(params.usage ? { usage: params.usage as unknown as Prisma.InputJsonValue } : {}),
+        ...(execution ? { executionUuid: execution.uuid } : {}),
       } : {
         status: "running", startedAt: params.startedAt ?? new Date(), admissionUuid: params.admissionUuid,
         admissionTurnUuids: members, admissionConnectionUuid: params.connectionUuid, backendSessionId: params.backendSessionId ?? null,
