@@ -93,9 +93,14 @@ def _is_str(value: Any) -> bool:
 _LINE_BREAKS = re.compile("[" + "".join(map(chr, (0x0A, 0x0B, 0x0C, 0x0D, 0x85, 0x2028, 0x2029))) + "]+")
 
 
-def _one_line(text: str) -> str:
+def one_line(text: str) -> str:
     """``oneLine``: text another person or agent wrote cannot add lines to the prompt."""
     return _LINE_BREAKS.sub(" ", text)
+
+
+def _quote_lines(text: str) -> str:
+    """``quoteLines``: every line is quoted, for text whose line breaks matter."""
+    return "> " + _LINE_BREAKS.sub("\n> ", text)
 
 
 def _is_approval_answer(n: Mapping[str, Any]) -> bool:
@@ -107,11 +112,10 @@ def _is_approval_answer(n: Mapping[str, Any]) -> bool:
 def _approval_answer_body(n: Mapping[str, Any]) -> str:
     """``approvalAnswerBody``: the message is quoted, so its lines cannot look like another event."""
     etype, uuid = _f(n, "entityType"), _f(n, "entityUuid")
-    quoted = _LINE_BREAKS.sub("\n> ", _f(n, "message"))
     return (
         f"[Chorus] Approval answer to request {_f(n, 'approvalRequestUuid')} "
         f"(entityType: {etype}, entityUuid: {uuid}, projectUuid: {_f(n, 'projectUuid')}):\n"
-        f"> {quoted}\n\n"
+        f"{_quote_lines(_f(n, 'message'))}\n\n"
         f'Before you act on it, confirm it with chorus_get_approval_requests (targetType: "{etype}", '
         f'targetUuid: "{uuid}").\n{_mention_guidance(n, etype)}'
     )
@@ -129,7 +133,7 @@ def _mention_guidance(n: Mapping[str, Any], entity_type: str) -> str:
     return (
         "Only if the sender must act on your result (a question, requested decision, or work handoff), "
         f"post a comment on this {entity_type} using chorus_add_comment with @mention: "
-        f"@[{_one_line(_f(n, 'actorName'))}]({_f(n, 'actorType')}:{_f(n, 'actorUuid')}). "
+        f"@[{one_line(_f(n, 'actorName'))}]({_f(n, 'actorType')}:{_f(n, 'actorUuid')}). "
         'Never @mention only to acknowledge or say "received".'
     )
 
@@ -138,7 +142,7 @@ def _orchestrator_guidance(n: Mapping[str, Any]) -> Optional[str]:
     orch = _g(n, "orchestrator")
     if not isinstance(orch, Mapping) or orch.get("type") != "agent":
         return None
-    name, uuid = _one_line(_f(orch, "name")), _f(orch, "uuid")
+    name, uuid = one_line(_f(orch, "name")), _f(orch, "uuid")
     return (
         f"Your orchestrator for this resource is @{name}.\n"
         "At a human-only gate you cannot cross, or when this child resource is complete, hand control "
@@ -156,7 +160,7 @@ def _waker_session_guidance(n: Mapping[str, Any]) -> Optional[str]:
     agent_name = _f(ws, "agentName") if isinstance(ws, Mapping) else "undefined"
     agent_uuid = _f(ws, "agentUuid") if isinstance(ws, Mapping) else "undefined"
     return (
-        f"@[{_one_line(agent_name)}](agent:{agent_uuid}) woke you and has a live session open on this "
+        f"@[{one_line(agent_name)}](agent:{agent_uuid}) woke you and has a live session open on this "
         "resource. If you reply by commenting on this same resource, your reply reaches that "
         "agent's live session, keeping the exchange on one thread. This is advisory, not an "
         "enforced server route — there is no automatic subscription and nothing is force-delivered; "
@@ -261,7 +265,7 @@ def validate_operation(trigger: Any, payload: Any, ctx: Mapping[str, Any]) -> Ma
 
 def compose_conversational_idea_instruction(params: Mapping[str, Any]) -> str:
     raw_name = params.get("projectName")
-    project_name = _js_trim(raw_name) if isinstance(raw_name, str) else None
+    project_name = _js_trim(one_line(raw_name)) if isinstance(raw_name, str) else None
     if project_name and _js_len(project_name) > PROJECT_INSTRUCTION_LABEL_MAX_CHARS:
         display = f"{_js_slice(project_name, PROJECT_INSTRUCTION_LABEL_MAX_CHARS - 1)}…"
     else:
@@ -345,7 +349,7 @@ def build_operation_prompt(n: Mapping[str, Any]) -> str:
 
 def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
     action = _g(n, "action")
-    title, uuid, project = _f(n, "entityTitle"), _f(n, "entityUuid"), _f(n, "projectUuid")
+    title, uuid, project = one_line(_f(n, "entityTitle")), _f(n, "entityUuid"), _f(n, "projectUuid")
     etype = _f(n, "entityType")
 
     if action == "task_assigned":
@@ -357,9 +361,9 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
     if action == "mentioned":
         if _is_approval_answer(n):
             return _approval_answer_body(n)
-        message = _one_line(_f(n, "message"))
+        message = one_line(_f(n, "message"))
         return (
-            f"[Chorus] You were @mentioned in {etype} '{_one_line(title)}' "
+            f"[Chorus] You were @mentioned in {etype} '{title}' "
             f"(entityType: {etype}, entityUuid: {uuid}, projectUuid: {project}): {message}\n"
             f"{_comment_note(message)}"
             f'Review the {etype} and use chorus_get_comments (targetType: "{etype}", '
@@ -415,30 +419,30 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
     if action == "questions_answered":
         return (
             f"[Chorus] The question round you opened on {etype} '{title}' is answered "
-            f"(targetType: {etype}, targetUuid: {uuid}, projectUuid: {project}): {_f(n, 'message')}. "
+            f"(targetType: {etype}, targetUuid: {uuid}, projectUuid: {project}): {one_line(_f(n, 'message'))}. "
             f'Call chorus_get_questions (targetType: "{etype}", targetUuid: "{uuid}") to read the answers, '
             f"apply them to your work, then close the round with chorus_resolve_question_round.\n{_mention_guidance(n, etype)}"
         )
     if action == "proposal_rejected":
         return (
             f"[Chorus] Proposal '{title}' was REJECTED (proposalUuid: {uuid}, "
-            f'projectUuid: {project}). Review note: "{_f(n, "message")}". Use chorus_get_proposal to review, '
+            f"projectUuid: {project}). Review note:\n{_quote_lines(_f(n, 'message'))}\n\nUse chorus_get_proposal to review, "
             "fix issues with chorus_pm_update_task_draft / chorus_pm_update_document_draft, then "
             f"chorus_pm_validate_proposal and chorus_pm_submit_proposal to resubmit.\n{_mention_guidance(n, 'proposal')}"
         )
     if action == "proposal_approved":
         message = _g(n, "message")
-        review_info = ""
+        review_info = " "
         if isinstance(message, str) and "Note: " in message:
-            review_info = f' Review note: "{message.split("Note: ")[-1]}".'
+            review_info = f' Review note:\n{_quote_lines(message.split("Note: ")[-1])}\n\n'
         return (
             f"[Chorus] Proposal '{title}' was APPROVED (proposalUuid: {uuid}, "
-            f"projectUuid: {project}).{review_info} Its documents and tasks have been created. Use "
+            f"projectUuid: {project}).{review_info}Its documents and tasks have been created. Use "
             f'chorus_get_unblocked_tasks (projectUuid: "{project}") to find tasks ready to start.\n{_mention_guidance(n, "proposal")}'
         )
     if action == "idea_claimed":
         return (
-            f"[Chorus] Idea '{title}' was assigned to you by {_f(n, 'actorName')} ({_f(n, 'actorType')}) "
+            f"[Chorus] Idea '{title}' was assigned to you by {one_line(_f(n, 'actorName'))} ({_f(n, 'actorType')}) "
             f"(ideaUuid: {uuid}, projectUuid: {project}). You are {_NOW} the assignee — no need "
             "to claim it. Use chorus_get_idea to review it, then advance it from its CURRENT stage: if it is "
             "still elaborating, run or continue elaboration; if it is already elaborated, author the proposal. "
@@ -489,7 +493,7 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
         if _truthy(_g(n, "actorName")) and _truthy(_g(n, "actorType")) and _truthy(_g(n, "actorUuid")):
             actor_hint = (
                 "\nWhen you have addressed it, reply with a comment @mentioning the requester: "
-                f"@[{_f(n, 'actorName')}]({_f(n, 'actorType')}:{_f(n, 'actorUuid')})"
+                f"@[{one_line(_f(n, 'actorName'))}]({_f(n, 'actorType')}:{_f(n, 'actorUuid')})"
             )
         return (
             f"[Chorus] New instruction from a human{entity_hint}:\n\n"

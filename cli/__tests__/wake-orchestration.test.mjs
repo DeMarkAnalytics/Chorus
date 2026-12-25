@@ -229,7 +229,7 @@ describe("buildPrompt", () => {
     expect(p).toContain("chorus_get_unblocked_tasks");
   });
 
-  it("proposal_rejected still embeds the reviewer's reason (unchanged by the approve-note fix)", () => {
+  it("proposal_rejected still embeds the reviewer's reason as a quote", () => {
     const p = buildPrompt({
       ...TASK_NOTIF,
       action: "proposal_rejected",
@@ -240,7 +240,7 @@ describe("buildPrompt", () => {
     });
     expect(p).not.toBeNull();
     expect(p).toContain("REJECTED");
-    expect(p).toContain('Review note: "too risky, split it"');
+    expect(p).toContain("Review note:\n> too risky, split it\n");
     expect(p).toContain("chorus_pm_submit_proposal");
   });
 

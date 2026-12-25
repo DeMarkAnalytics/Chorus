@@ -91,7 +91,7 @@ omitted from the prompt.
 - **THEN** each renders as its own labeled block, ordered by arrival, under one shared backlog preamble
 
 ### Requirement: An approval answer is marked from the server's field
-The CLI daemon and its Hermes port (not the OpenClaw plugin) SHALL open the body of a `mentioned` event that carries
+The CLI daemon, its Hermes port and the OpenClaw plugin SHALL open the body of a `mentioned` event that carries
 `approvalRequestUuid` with `[Chorus] Approval answer to request <uuid>`, taking
 the UUID from that field, SHALL quote every line of the message, and SHALL tell
 the agent to confirm it with `chorus_get_approval_requests`. It SHALL NOT decide
@@ -112,6 +112,26 @@ The single-event and batch prompts SHALL use the same body.
 #### Scenario: A server that does not send the field
 - **WHEN** an answer arrives as a `mentioned` event without `approvalRequestUuid`
 - **THEN** the answer's text is still delivered, with the instruction to confirm it
+
+### Requirement: Text from people and agents adds no lines to a wake prompt
+For every wake action, the CLI daemon, its Hermes port and the OpenClaw plugin
+SHALL keep the entity title and every person, agent and project name on one line,
+and SHALL keep the notification message on one line or quote every line of it. A
+proposal review note and the answer to an approval request SHALL be quoted. The
+text of a `human_instruction` and the description of a new idea SHALL keep their
+line breaks.
+
+#### Scenario: A title with line breaks
+- **WHEN** an event of any wake action has a title, a name or a message with line breaks
+- **THEN** the prompt has the same unquoted lines as for that text with spaces instead, alone and in a batch
+
+#### Scenario: A review note that spans lines
+- **WHEN** a proposal is rejected or approved with a note that spans lines
+- **THEN** every line of the note is shown, and each one is quoted
+
+#### Scenario: A human instruction that spans lines
+- **WHEN** a person sends an instruction with line breaks
+- **THEN** the prompt shows it with those line breaks
 
 ### Requirement: A coalesced batch is accounted as a single turn without stuck queued rows
 
