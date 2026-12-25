@@ -111,7 +111,7 @@ async function deliverNotice(
       if (!prepared) return;
       if (!current()) {
         // Nothing was sent, so this does not count as an attempt.
-        await updateLeased(lease, Prisma.sql`"attemptedAt" = ${attemptedAt}`);
+        await updateLeased(lease, Prisma.sql`"channel" = ${notice.channel}, "attemptedAt" = ${attemptedAt}`);
         return;
       }
       sent = await provider.send({

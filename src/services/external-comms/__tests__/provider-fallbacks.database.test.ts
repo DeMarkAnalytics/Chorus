@@ -340,6 +340,27 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       expect(send).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps looking for an earlier unclear send in its own channel when the connection is lost before the next one", async () => {
+      capabilities.sendReceipts = true;
+      const find = vi.fn(async () => undefined);
+      provider.findRelayedMessage = find;
+      await raise();
+      send.mockRejectedValueOnce(new Error("connection reset"));
+      await drainNotices();
+      const [{ attemptedAt }] = await notices();
+      expect(attemptedAt).not.toBeNull();
+      await makeDue();
+      let checksAfterOpen: number | undefined;
+      vi.spyOn(provider, "openDirectMessage").mockImplementationOnce(async () => { checksAfterOpen = 0; return "another-room"; });
+      await drainUserNotices(provider, () => checksAfterOpen === undefined || ++checksAfterOpen === 1);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await notices()).toMatchObject([{ channel, attemptedAt }]);
+      await makeDue();
+      await drainNotices();
+      expect(find).toHaveBeenLastCalledWith(expect.objectContaining({ channel }));
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+
     it("takes a feedback message off the queue before it is sent, so a crash cannot repeat it", async () => {
       await queueFeedback();
       send.mockImplementationOnce(async () => {
