@@ -70,6 +70,10 @@ In each case the text has no width of its own in `design.pen`, so it stays on on
 - `zMQTC`: "· offline 14m" runs under the "Queue" button and reads "· offli".
 - `qfhar` (flagged in group 3 already): in the dark tooltip, "Session: frontend-worker" is cut at the tooltip's edge and reads "Sess".
 
+**Decided by Bob:**
+- During the move, the six texts in `bH79n`, `gKGZ6` and `SEU2G` get the width of their box in OpenPencil, so that they wrap. Nothing else changes. If a frame then no longer fits, it stays as it was and stays flagged.
+- `zMQTC` and `qfhar` get no fix and stay flagged. More room or a shorter text is a design choice for you.
+
 ![Descriptions run out of the panel in bH79n](flagged-text-out-bH79n.png)
 
 ![Two lines run past the card in gKGZ6](flagged-text-out-gKGZ6.png)
@@ -82,13 +86,13 @@ In each case the text has no width of its own in `design.pen`, so it stays on on
 
 ### 7. A modal taller than its screen (2 frames, and `SEU2G` from group 6, already in design.pen)
 
-`GzE00` and `g9xEOQ`. The modal is 1041 px high and its screen is 820 px (`GzE00`) or 900 px (`g9xEOQ`). The modal is centred, so its title and its buttons lie outside the screen, above and below. All text can be read. I flagged these because the modal sticks out at the top as well, which a scrolled page does not do. This one is my reading of the rule; Bob can take them off.
+`GzE00` and `g9xEOQ`. The modal is 1041 px high and its screen is 820 px (`GzE00`) or 900 px (`g9xEOQ`). The modal is centred, so its title and its buttons lie outside the screen, above and below. All text can be read. I flagged these because the modal sticks out at the top as well, which a scrolled page does not do. **Decided by Bob:** the flags stand and nothing is fixed. `SEU2G` keeps this flag after its text is fixed.
 
 ![The Create Agent modal sticks out of its screen in GzE00](flagged-modal-GzE00.png)
 
 ### 8. Background cards collapsed to a line (1 frame, already in design.pen)
 
-`DIpir`, the global search. Behind the search box, the two project cards of the dimmed page are drawn as a thin line with their text beside it. In `design.pen` the layer that holds them, `Background Content`, has the size 0 by 0 (`fill_container(0)`), and its cards take their width from it. The search box itself is right. Also my reading of the rule.
+`DIpir`, the global search. Behind the search box, the two project cards of the dimmed page are drawn as a thin line with their text beside it. In `design.pen` the layer that holds them, `Background Content`, has the size 0 by 0 (`fill_container(0)`), and its cards take their width from it. The search box itself is right. **Decided by Bob:** the flag stands and nothing is fixed.
 
 ![Collapsed cards behind the search box in DIpir](flagged-collapsed-DIpir.png)
 
