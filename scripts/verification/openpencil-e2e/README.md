@@ -30,7 +30,7 @@ node scripts/verification/openpencil-e2e/run.mjs down    # remove containers, da
 |---|---|---|
 | `OPENPENCIL_VERSION` | the renderer's version | Server version to test. Set it for `up`. |
 | `CHORUS_IMAGE` | built from this checkout | Reuse an image instead of building one. |
-| `E2E_HOST` | `172.17.0.1` | Address the containers publish on: Docker's own bridge on Linux. Elsewhere, use another address of the machine. On `127.0.0.1` or `localhost` the preview check always fails, because Chrome lets OpenPencil's service worker answer the frame there. Anyone who can reach the address can sign up and read the test mail. |
+| `E2E_HOST` | Docker's bridge address on Linux | Address the containers publish on. With Docker Desktop or rootless Docker, set it to an address of the machine. On `127.0.0.1` or `localhost` the preview check always fails, because Chrome lets OpenPencil's service worker answer the frame there. Anyone who can reach the address can sign up and read the test mail. |
 | `E2E_PORT` | `18840` | First of four consecutive ports. |
 | `E2E_SUFFIX` | none | Added to `chorus-openpencil-e2e` to name the containers and the directory in `~/.cache` that holds the secrets. |
 | `E2E_OUT` | `openpencil-e2e-results` | Where results go. |
