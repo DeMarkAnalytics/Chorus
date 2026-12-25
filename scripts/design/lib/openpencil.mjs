@@ -36,10 +36,26 @@ const io = new IORegistry(BUILTIN_IO_FORMATS);
 
 const pageIds = (graph) => graph.getPages(true).map((page) => page.id);
 
+/** The `Border` layers of each document: see `drawBorderOnTop`. */
+const borderLayers = new WeakMap();
+
 /** Lays the document out again. Every pass starts the stretched layers from nothing: see `resetStretched`. */
 export function layOut(graph) {
-  resetStretched(graph);
+  const narrowed = resetStretched(graph);
   layoutAuthoredNodes(graph, pageIds(graph));
+  // Text in a layer that started from no width was wrapped at that width, and the layers around it took
+  // that height. The widths are right now, so the heights start over.
+  if (narrowed) {
+    resetStretched(graph, "height");
+    layoutAuthoredNodes(graph, pageIds(graph));
+  }
+  // A frame that started from nothing grew back by its whole size, and its border layer with it.
+  for (const id of borderLayers.get(graph) ?? []) {
+    const layer = graph.getNode(id);
+    const frame = layer && graph.getNode(layer.parentId);
+    if (frame && (layer.width !== frame.width || layer.height !== frame.height))
+      graph.updateNode(id, { x: 0, y: 0, width: frame.width, height: frame.height });
+  }
 }
 
 /**
@@ -123,8 +139,10 @@ function decorateText(graph, doc) {
       if (change.type === undefined && marked(change))
         throw new Error(`text ${id} is in a component or an instance, where its repair would miss the copies`);
   const decorated = (layer) => layer.type === "text" && marked(layer);
-  for (const [layer, node] of readAs(graph, doc, decorated))
+  for (const [layer, node] of readAs(graph, doc, decorated)) {
+    if (layer.underline && layer.strikethrough) throw new Error(`text ${layer.id} has an underline and a strikethrough, and OpenPencil draws one of them`);
     graph.updateNode(node.id, { textDecoration: layer.underline ? "UNDERLINE" : "STRIKETHROUGH" });
+  }
 }
 
 const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
@@ -182,8 +200,10 @@ function giveSymbolFont(graph) {
  * the size an earlier layout gave it: the first, before any text was measured, or one where the text beside
  * it took more lines. The frame then takes that stale size too. Starting the layer from nothing lets the
  * frame take the size of the others, as the design says. A frame in an instance is left to its component.
+ * Returns whether a layer lost its width. `only` keeps the reset to that side.
  */
-function resetStretched(graph) {
+function resetStretched(graph, only) {
+  let narrowed = false;
   for (const frame of graph.nodes.values()) {
     if (!isStackLayout(frame.layoutMode) || frame.counterAxisSizing !== "HUG" || findInstanceAncestor(graph, frame.id)) continue;
     const inFlow = flowChildren(graph, frame);
@@ -191,8 +211,11 @@ function resetStretched(graph) {
     // With nothing else in the frame, the stretched layers' own size is the only one there is.
     if (stretched.length === inFlow.length) continue;
     const across = frame.layoutMode === "HORIZONTAL" ? "height" : "width";
+    if (only && across !== only) continue;
     for (const child of stretched) graph.updateNode(child.id, { [across]: 0 });
+    narrowed ||= across === "width" && stretched.length > 0;
   }
+  return narrowed;
 }
 
 const SIDES = ["top", "right", "bottom", "left"];
@@ -285,8 +308,11 @@ export function coveredBorder(graph, frame) {
   return sides && Object.fromEntries(SIDES.map((side) => [side, sides[side].hidden / (sides[side].length || 1)]));
 }
 
-/** Whether a whole side is covered. Layers placed at fractions of a px leave the sum a hair short of the side. */
-const hidesWholeSide = (sides) => SIDES.some((side) => sides[side].hidden > 0 && sides[side].hidden >= sides[side].length - 0.01);
+/** Whether a side as long as `length` is covered whole. Layers placed at fractions of a px leave the sum a hair short of it. */
+const isWhole = ({ hidden }, length) => hidden > 0 && hidden >= length - 0.01;
+
+/** Whether a whole side is covered. */
+const hidesWholeSide = (sides) => SIDES.some((side) => isWhole(sides[side], sides[side].length));
 
 const hiddenBorders = (graph) =>
   [...graph.nodes.values()].flatMap((frame) => {
@@ -308,7 +334,7 @@ const isShared = (graph, node) => Boolean(graph.closest(node.id, (at) => SHARED.
 function drawBorderOnTop(graph, frame) {
   const ofBorder = ([field]) => field.startsWith("strokes/");
   const bound = Object.entries(frame.boundVariables);
-  graph.createNode("RECTANGLE", frame.id, {
+  const layer = graph.createNode("RECTANGLE", frame.id, {
     ...Object.fromEntries([...STROKE_FIELDS, ...CORNER_FIELDS].map((field) => [field, structuredClone(frame[field])])),
     name: "Border",
     x: 0,
@@ -322,6 +348,8 @@ function drawBorderOnTop(graph, frame) {
     verticalConstraint: "STRETCH",
     ...(isStackLayout(frame.layoutMode) ? { layoutPositioning: "ABSOLUTE" } : {}),
   });
+  if (!borderLayers.has(graph)) borderLayers.set(graph, new Set());
+  borderLayers.get(graph).add(layer.id);
   const kept = Object.fromEntries(bound.filter((entry) => !ofBorder(entry)));
   graph.updateNode(frame.id, { strokes: [], boundVariables: kept, strokesIncludedInLayout: false });
 }
@@ -338,7 +366,9 @@ function refuseShared(graph, frames) {
  * padding, as a CSS border takes room, so its layers start inside the border. Where that uncovers nothing,
  * because the layers are placed by hand, the frame goes back to how it was. Where a whole side is still
  * covered after that, in a frame without auto layout or one whose layers keep their size, the border moves
- * to a layer on top. A side covered in part stays as it is.
+ * to a layer on top. So does one that was covered whole and is covered as far as before: a frame that fits
+ * its content grew by its border, past the layer placed by hand over the side. A side covered in part
+ * stays as it is.
  */
 function showBorders(graph) {
   const before = hiddenBorders(graph);
@@ -353,7 +383,11 @@ function showBorders(graph) {
   });
   for (const { frame } of unhelped) graph.updateNode(frame.id, { strokesIncludedInLayout: false });
   if (unhelped.length > 0) layOut(graph);
-  const still = wholeSidesHidden(graph);
+  const outgrown = flowing.filter(({ frame, sides }) => {
+    const now = hiddenBorder(graph, frame);
+    return now && SIDES.some((side) => isWhole(sides[side], sides[side].length) && isWhole(now[side], sides[side].length));
+  });
+  const still = [...new Set([...wholeSidesHidden(graph), ...outgrown.map(({ frame }) => frame)])];
   refuseShared(graph, still);
   for (const frame of still) drawBorderOnTop(graph, frame);
   if (still.length > 0) layOut(graph);

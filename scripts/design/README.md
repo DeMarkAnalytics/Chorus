@@ -38,8 +38,9 @@ It repairs what OpenPencil would read differently from what the design says:
   layers. A frame with auto layout counts the border in its padding, so its layers start inside it, as with a CSS
   border; a frame that fits its content grows by the border. A frame that this uncovers nothing of, because its layers
   are placed by hand, goes back to how it was. Where a whole side is still covered, in a frame without auto layout or
-  one whose layers keep their size, the border moves to a layer named `Border` on top. A side covered only in part
-  stays as it is.
+  one whose layers keep their size, the border moves to a layer named `Border` on top. So does a side that was
+  covered whole and is covered as far as before, where a frame that fits its content only grew past the layer placed
+  by hand over it. A side covered only in part stays as it is.
 
 It needs the network, for icons and Google fonts. It stops when:
 
@@ -52,6 +53,7 @@ It needs the network, for icons and Google fonts. It stops when:
 - a character is in no font, the symbol font included, and is not listed under `knownGaps.characters`;
 - a `line`, text marked `underline` or `strikethrough`, or a covered border is inside a component or an instance, where
   the repair would miss the copies;
+- a text is marked both `underline` and `strikethrough`, of which OpenPencil draws one;
 - a whole side of a border is still under the frame's own layers in a written file.
 
 ### Frame map

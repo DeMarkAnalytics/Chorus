@@ -245,6 +245,9 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     // An instance that underlines its own copy of the component's text names only the change.
     const underlined = (doc) => (doc.children[1].children.find((layer) => layer.id === "chipL").descendants = { kitLabel: { underline: true } });
     await expect(convertChanged(underlined)).rejects.toThrow(/text kitLabel is in a component or an instance/);
+    // OpenPencil holds one decoration per text, so one of two would be lost.
+    const both = text("both", "Both", { underline: true, strikethrough: true });
+    await expect(convertChanged((doc) => doc.children[1].children.push(both))).rejects.toThrow(/text both has an underline and a strikethrough/);
   });
 
   it("sizes a panel that fills a frame with no height, and a bar stretched along a row, by the content beside them", async () => {
@@ -413,6 +416,69 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
       for (const name of ["column", "bar", "row"]) expect(layers[`${name}${width}`].height, `${name} in ${width}`).toBe(height);
       expect(layers[`card${width}`].height, width).toBe(10 + height);
     }
+  });
+
+  it("wraps the text in a layer stretched across a frame at the layer's own width, and sizes a bar beside the text by it", async () => {
+    const words = (id) => text(id, "Several words that wrap over a few lines here, and then over a few more.", { width: "fill_container", textGrowth: "fixed-width" });
+    const column = (id, rest) => box(`${id}Column`, { layout: "vertical", padding: 4, children: [words(`${id}Words`)], ...rest });
+    // A bar stretched along a row beside the text: it takes the height the row has once the text is wrapped.
+    const row = (id, rest) =>
+      box(`${id}Row`, { gap: 8, children: [box(`${id}Bar`, { width: 3, height: "fill_container", fill: "#C67A52" }), column(`${id}Barred`, { width: "fill_container" })], ...rest });
+    const wide = (id) => box(id, { width: 200, height: 10 });
+    const { layers } = await convertBoxes(
+      [
+        // Each frame takes its width from the 200 px layer, and the column or the row stretches across it.
+        box("fitted", { x: 0, y: 0, layout: "vertical", children: [wide("wide"), column("stretched", { width: "fill_container" })] }),
+        column("fixed", { x: 300, y: 0, width: 200 }),
+        box("fittedRow", { x: 0, y: 150, layout: "vertical", children: [wide("wideRow"), row("stretched", { width: "fill_container" })] }),
+        row("fixed", { x: 300, y: 150, width: 200 }),
+      ],
+      "stretched-wrap",
+    );
+    expect(layers.fixedWords).toMatchObject({ width: 192 });
+    expect(layers.fixedWords.height).toBeGreaterThan(20);
+    expect(layers.fixedColumn.height).toBe(layers.fixedWords.height + 8);
+    for (const part of ["Words", "Column"]) {
+      expect(layers[`stretched${part}`].width, part).toBe(layers[`fixed${part}`].width);
+      expect(layers[`stretched${part}`].height, part).toBe(layers[`fixed${part}`].height);
+    }
+    expect(layers.fitted).toMatchObject({ width: 200, height: 10 + layers.fixedColumn.height });
+    expect(layers.fixedBarredWords).toMatchObject({ width: 200 - 3 - 8 - 8 });
+    expect(layers.fixedRow.height).toBe(layers.fixedBarredWords.height + 8);
+    for (const part of ["BarredWords", "BarredColumn", "Bar", "Row"]) {
+      expect(layers[`stretched${part}`].width, part).toBe(layers[`fixed${part}`].width);
+      expect(layers[`stretched${part}`].height, part).toBe(layers[`fixed${part}`].height);
+    }
+    expect(layers.stretchedBar.height).toBe(layers.fixedRow.height);
+    expect(layers.fittedRow).toMatchObject({ width: 200, height: 10 + layers.fixedRow.height });
+  });
+
+  it("keeps a border layer at the size of a stretched frame, and gives one to a frame that only grew past the layer over its border", async () => {
+    const cover = (name, rest) => box(name, { layoutPosition: "absolute", x: 0, y: 0, fill: "#C67A52", ...rest });
+    const { graph, layers } = await convertBoxes(
+      [
+        // The panel stretches along the row, which takes its height from the 80 px layer.
+        box("stretchRow", { x: 0, y: 0, children: [
+          box("tall", { width: 20, height: 80 }),
+          box("panel", { ...border, width: 100, height: "fill_container", layout: "none", children: [box("lid", { x: 0, y: 0, width: 100, height: 10 })] }),
+        ] }),
+        // Both fit their content, with a layer placed by hand: over all of the first, across the top of the second.
+        box("fit", { ...border, x: 200, y: 0, padding: [8, 12], children: [box("inFit", { width: 40, height: 20 }), cover("over", { width: 64, height: 36 })] }),
+        box("headed", { ...border, x: 300, y: 0, layout: "vertical", padding: [12, 0, 0, 0], children: [box("underHead", { width: 80, height: 30 }), cover("head", { width: 80, height: 10 })] }),
+      ],
+      "border-sizes",
+    );
+    const onTop = (frame) => graph.getChildren(frame.id).at(-1);
+    const sizes = { panel: [100, 80], fit: [64, 36], headed: [80, 42] };
+    for (const [name, [width, height]] of Object.entries(sizes)) {
+      // The frame is as the design has it, and the border is drawn once, around all of it.
+      expect(layers[name], name).toMatchObject({ width, height, strokes: [], strokesIncludedInLayout: false });
+      expect(onTop(layers[name]), name).toMatchObject({ name: "Border", x: 0, y: 0, width, height });
+      const at = await painted(graph, layers[name]);
+      for (const [x, y] of [[width / 2, 0], [width / 2, height - 1], [0, height / 2], [width - 1, height / 2]]) expect(at(x, y), `${name} ${x},${y}`).toEqual(BORDER_RGB);
+    }
+    expect(place(layers.inFit)).toEqual({ x: 12, y: 8, width: 40, height: 20 });
+    expect(place(layers.underHead)).toEqual({ x: 0, y: 12, width: 80, height: 30 });
   });
 
   it("fails when a covered border is in a component, where the repair would miss the copies", async () => {
