@@ -18,10 +18,10 @@ import { flowChildren, isStackLayout } from "@open-pencil/scene-graph/layout";
 
 import { imageUrls, walk } from "./pen.mjs";
 
-// Not among the package's exports. package.json pins the exact version, so the path holds.
-const { fontGlyphCoverageSync, shardCovers } = await import(
-  new URL("../node_modules/@open-pencil/core/dist/text/font/glyphs.js", import.meta.url)
-);
+// Not among the package's exports. package.json pins the exact version, so the paths hold.
+const internal = (path) => import(new URL(`../node_modules/@open-pencil/core/dist/text/font/${path}`, import.meta.url));
+const { fontGlyphCoverageSync, shardCovers } = await internal("glyphs.js");
+const { loadedFace } = await internal("families.js");
 
 /**
  * Draws the symbols the design's fonts lack, such as ▸ ▾ ◉. Chosen because it reaches no further above
@@ -128,9 +128,22 @@ const hasFallback = (character) =>
   EMOJI.test(character) || fallbackDrawsCharacter("cjk", character) || fallbackDrawsCharacter("arabic", character);
 
 /** Whether a loaded face has the character, in its own file or in a part a web font was split into. */
-const draws = (family, style, character) =>
-  fontGlyphCoverageSync(family, style, character) !== "missing" ||
+const has = (family, style, character) =>
+  fontGlyphCoverageSync(family, style, character) === "has" ||
   fontManager.shardData(family, style).some((part) => shardCovers(part, character));
+
+/**
+ * Whether the family draws the character for text that asks for `face`. OpenPencil draws in the face the
+ * family has loaded nearest to that one, so a family without the asked weight still counts. A family with
+ * no face loaded draws nothing.
+ */
+const draws = (family, { weight, italic, style }, character) => {
+  const loaded = loadedFace(family, weight, italic, style);
+  return Boolean(loaded) && has(family, loaded.style, character);
+};
+
+/** Characters with no shape of their own: controls, joiners, and marks that change the character before them. */
+const SHAPELESS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}]/u;
 
 /**
  * Gives the characters no font draws to the symbol font, and returns them. OpenPencil falls back to its
@@ -140,13 +153,13 @@ function giveSymbolFont(graph) {
   const given = new Set();
   for (const node of graph.nodes.values()) {
     if (node.type !== "TEXT" || !node.text) continue;
-    const { family, style } = textFontFace(node);
+    const face = textFontFace(node);
     const runs = [];
     let start = 0;
     for (const character of node.text) {
       const undrawn =
-        character.trim() && !hasFallback(character) &&
-        !draws(family, style, character) && !draws(DEFAULT_FONT_FAMILY, style, character);
+        character.trim() && !SHAPELESS.test(character) && !hasFallback(character) &&
+        !draws(face.family, face, character) && !draws(DEFAULT_FONT_FAMILY, face, character);
       if (undrawn) {
         runs.push({ start, length: character.length, style: SYMBOL_STYLE });
         given.add(character);
@@ -181,9 +194,8 @@ const SIDES = ["top", "right", "bottom", "left"];
 /** The layers that fill their whole box. */
 const BOXES = new Set(["FRAME", "RECTANGLE", "COMPONENT", "INSTANCE"]);
 
-/** The fill on top, when nothing shows through the layer. */
-const opaqueFill = (node) =>
-  node.opacity >= 1 && node.fills.findLast((fill) => fill.visible && fill.opacity >= 1 && (fill.type !== "SOLID" || fill.color.a >= 1));
+/** The fill on top, when nothing shows through it. */
+const opaqueFill = (node) => node.fills.findLast((fill) => fill.visible && fill.opacity >= 1 && (fill.type !== "SOLID" || fill.color.a >= 1));
 
 const sameColor = (a, b) =>
   a.type === "SOLID" && b.type === "SOLID" && ["r", "g", "b"].every((part) => Math.abs(a.color[part] - b.color[part]) < 1 / 510);
@@ -206,10 +218,13 @@ const overlap = (a, b) => {
   return width > 0 && height > 0 ? { x: left, y: top, width, height } : null;
 };
 
-/** The part still seen of every opaque box under `node`, placed from the corner of the frame that asks. */
+/**
+ * The part still seen of every opaque box under `node`, placed from the corner of the frame that asks.
+ * The border shows through a layer that is not fully opaque, and through everything inside it.
+ */
 function* opaqueBoxes(graph, node, origin, clip) {
   for (const child of graph.getChildren(node.id)) {
-    if (!child.visible || child.rotation) continue;
+    if (!child.visible || child.rotation || child.opacity < 1) continue;
     const box = { x: origin.x + child.x, y: origin.y + child.y, width: child.width, height: child.height };
     const seen = clip ? overlap(box, clip) : box;
     if (!seen) continue;
@@ -220,19 +235,19 @@ function* opaqueBoxes(graph, node, origin, clip) {
 }
 
 /**
- * How much of each side of a frame's inner border lies under the frame's own opaque layers, from 0 to 1,
- * or nothing when none of it does. OpenPencil draws a frame's border first and its layers on top of it,
- * while the app draws a border around its content. A side is measured between its corners, which belong
- * to the sides next to it. Two things hide nothing and do not count: a layer in the border's own color,
- * and a piece no longer than the border is wide, where a divider ends on it.
+ * How many px of each side of a frame's inner border lie under the frame's own opaque layers, with the
+ * length of the side, or nothing when no part does. OpenPencil draws a frame's border first and its layers
+ * on top of it, while the app draws a border around its content. A side is measured between its corners,
+ * which belong to the sides next to it. Two things hide nothing and do not count: a layer in the border's
+ * own color, and a piece no longer than the border is wide, where a divider ends on it.
  */
-export function coveredBorder(graph, frame) {
+function hiddenBorder(graph, frame) {
   const widths = borderWidths(frame);
   if (!widths) return null;
   const whole = { x: 0, y: 0, width: frame.width, height: frame.height };
   const stroke = borderOf(frame);
   const boxes = [...opaqueBoxes(graph, frame, whole, frame.clipsContent ? whole : null)].filter((box) => !sameColor(box.fill, stroke));
-  const covered = {};
+  const sides = {};
   for (const side of SIDES) {
     const across = side === "top" || side === "bottom";
     const [along, length, thickness] = across ? ["x", "width", "height"] : ["y", "height", "width"];
@@ -251,17 +266,30 @@ export function coveredBorder(graph, frame) {
       if (last && start <= last[1]) last[1] = Math.max(last[1], end);
       else runs.push([start, end]);
     }
-    const hidden = runs.map(([start, end]) => end - start).filter((run) => run > widths[side]);
-    covered[side] = widths[side] > 0 && to > from ? hidden.reduce((sum, run) => sum + run, 0) / (to - from) : 0;
+    const long = runs.map(([start, end]) => end - start).filter((run) => run > widths[side]);
+    const drawn = widths[side] > 0 && to > from;
+    sides[side] = { hidden: drawn ? long.reduce((sum, run) => sum + run, 0) : 0, length: to - from };
   }
-  return SIDES.some((side) => covered[side] > 0) ? covered : null;
+  return SIDES.some((side) => sides[side].hidden > 0) ? sides : null;
 }
 
-const coveredBorders = (graph) =>
+/** The same as a part of each side, from 0 to 1. */
+export function coveredBorder(graph, frame) {
+  const sides = hiddenBorder(graph, frame);
+  return sides && Object.fromEntries(SIDES.map((side) => [side, sides[side].hidden / (sides[side].length || 1)]));
+}
+
+/** Whether a whole side is covered. Layers placed at fractions of a px leave the sum a hair short of the side. */
+const hidesWholeSide = (sides) => SIDES.some((side) => sides[side].hidden > 0 && sides[side].hidden >= sides[side].length - 0.01);
+
+const hiddenBorders = (graph) =>
   [...graph.nodes.values()].flatMap((frame) => {
-    const sides = coveredBorder(graph, frame);
+    const sides = hiddenBorder(graph, frame);
     return sides ? [{ frame, sides }] : [];
   });
+
+/** The frames with a whole side of their border under their own layers. */
+export const wholeSidesHidden = (graph) => hiddenBorders(graph).filter(({ sides }) => hidesWholeSide(sides)).map(({ frame }) => frame);
 
 const SHARED = new Set(["COMPONENT", "COMPONENT_SET", "INSTANCE"]);
 /** Whether the layer is a component or an instance, or inside one. */
@@ -292,22 +320,36 @@ function drawBorderOnTop(graph, frame) {
   graph.updateNode(frame.id, { strokes: [], boundVariables: kept, strokesIncludedInLayout: false });
 }
 
+/** An instance draws its own copy of a component's layers, which a repair of the border would not reach. */
+function refuseShared(graph, frames) {
+  const shared = frames.filter((frame) => isShared(graph, frame)).map((frame) => `${frame.id} (${frame.name})`);
+  if (shared.length > 0)
+    throw new Error(`The border of ${shared.join(", ")} is covered in a component or an instance, where its repair would miss the copies`);
+}
+
 /**
  * Shows the borders that the frame's own layers cover. A frame with auto layout counts its border in its
- * padding, as a CSS border takes room, so its layers start inside the border. Where a whole side is still
+ * padding, as a CSS border takes room, so its layers start inside the border. Where that uncovers nothing,
+ * because the layers are placed by hand, the frame goes back to how it was. Where a whole side is still
  * covered after that, in a frame without auto layout or one whose layers keep their size, the border moves
  * to a layer on top. A side covered in part stays as it is.
  */
 function showBorders(graph) {
-  const before = coveredBorders(graph);
+  const before = hiddenBorders(graph);
   if (before.length === 0) return;
-  const shared = before.find(({ frame }) => isShared(graph, frame));
-  if (shared)
-    throw new Error(`The border of ${shared.frame.id} (${shared.frame.name}) is covered in a component or an instance, where its repair would miss the copies`);
-  for (const { frame } of before) if (isStackLayout(frame.layoutMode)) graph.updateNode(frame.id, { strokesIncludedInLayout: true });
+  refuseShared(graph, before.map(({ frame }) => frame));
+  const flowing = before.filter(({ frame }) => isStackLayout(frame.layoutMode));
+  for (const { frame } of flowing) graph.updateNode(frame.id, { strokesIncludedInLayout: true });
   layOut(graph);
-  const still = coveredBorders(graph).filter(({ sides }) => SIDES.some((side) => sides[side] >= 1));
-  for (const { frame } of still) drawBorderOnTop(graph, frame);
+  const unhelped = flowing.filter(({ frame, sides }) => {
+    const now = hiddenBorder(graph, frame);
+    return now && SIDES.every((side) => now[side].hidden > sides[side].hidden - 0.01);
+  });
+  for (const { frame } of unhelped) graph.updateNode(frame.id, { strokesIncludedInLayout: false });
+  if (unhelped.length > 0) layOut(graph);
+  const still = wholeSidesHidden(graph);
+  refuseShared(graph, still);
+  for (const frame of still) drawBorderOnTop(graph, frame);
   if (still.length > 0) layOut(graph);
 }
 
@@ -334,11 +376,14 @@ export async function readPen(doc, assetRoot) {
   graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph));
   drawLines(graph, doc);
   decorateText(graph, doc);
+  // The order below matters. Measuring loads the fonts, which tells what they draw. The symbol font changes
+  // what the text measures, the layout needs those sizes, and the borders need every layer in its place.
   let status = await measureDocumentText(graph);
   const symbols = giveSymbolFont(graph);
   // Loads the symbol font. One that does not load is among the missing fonts below.
   if (symbols.size > 0) status = await measureDocumentText(graph);
-  const characters = [...symbols].filter((character) => !draws(SYMBOL_FONT, "Regular", character));
+  const loaded = fontManager.isStyleLoaded(SYMBOL_FONT, "Regular");
+  const characters = [...symbols].filter((character) => loaded && !has(SYMBOL_FONT, "Regular", character));
   layOut(graph);
   showBorders(graph);
   // The .pen reader leaves the index empty, and without it components look unused.

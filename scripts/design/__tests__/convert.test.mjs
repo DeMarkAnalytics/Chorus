@@ -130,7 +130,7 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     expect(second.mapping.documents.find((d) => d.area === "screens")).toMatchObject({ kitInstances: 4, notes: 2 });
   });
 
-  it("writes what each note says, and fails when a written file has lost it", async () => {
+  it("writes what each note says, and fails when a written file has lost it or hides a whole side of a border", async () => {
     const { readFig, writeFig } = await import("../lib/openpencil.mjs");
     const { verify } = await import("../lib/verify.mjs");
     const doc = await json(pen);
@@ -152,6 +152,16 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     await writeFig(graph, output);
     await expect(verify(job)).resolves.toMatchObject({ kitInstances: 2 });
     await expect(verify({ ...job, kitComponentNames: [] })).rejects.toThrow(/0 of 2 component instances use the kit/);
+    // A border the repair did not reach: a layer over the whole top side of it.
+    const screen = graph.getNode(first.mapping.frames.scrLight.frameId);
+    const black = { type: "SOLID", color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true };
+    graph.updateNode(screen.id, { strokes: [{ ...black, weight: 1, align: "INSIDE" }] });
+    const cover = graph.createNode("RECTANGLE", screen.id, { name: "cover", x: 0, y: 0, width: screen.width, height: 5, fills: [{ ...black, color: { r: 1, g: 0, b: 0, a: 1 } }], layoutPositioning: "ABSOLUTE" });
+    await writeFig(graph, output);
+    await expect(verify(job)).rejects.toThrow(/whole side of the border is under the frame's own layers: scrLight \(/);
+    graph.deleteNode(cover.id);
+    await writeFig(graph, output);
+    await expect(verify(job)).resolves.toMatchObject({ kitInstances: 2 });
     graph.updateNode(layer.id, { text: "" });
     await writeFig(graph, output);
     await expect(verify(job)).rejects.toThrow(/Note text was lost or changed[\s\S]*note1/);
@@ -188,7 +198,9 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
   it("draws what the .pen reader leaves out: lines, underlines, and symbols the fonts lack", async () => {
     const { readFig, SYMBOL_FONT } = await import("../lib/openpencil.mjs");
     const edge = { type: "line", id: "edge", name: "edge", x: 20, y: 40, width: 0, height: 30, stroke: "#C67A52", strokeWidth: 2, strokeAlignment: "inner" };
-    const added = [edge, text("link", "Open", { underline: true }), text("more", "▸ More ✓"), text("plain", "More"), text("han", "中文，")];
+    // Nothing else here asks for weight 600, so Inter is not loaded in it.
+    const bold = text("bold", "▸ Bold", { fontFamily: "IBM Plex Sans", fontWeight: "600" });
+    const added = [edge, text("link", "Open", { underline: true }), text("more", "▸ More ✓"), text("plain", "More"), text("han", "中文，"), bold, text("sign", "⚠️ 1️⃣")];
     const { mapping } = await convertChanged((doc) => doc.children[1].children.push(...added), { name: "repaired" });
     expect(mapping.documents.find((d) => d.area === "screens").missing.characters).toEqual([]);
 
@@ -202,6 +214,13 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     expect(layers.more.styleRuns).toMatchObject([{ start: 0, length: 1, style: { fontFamily: SYMBOL_FONT } }]);
     expect(layers.han.styleRuns).toEqual([]);
     expect(layers.more.height).toBe(layers.plain.height);
+    // A family draws in the weight it has loaded nearest to the one asked for, and neither font has ▸ in any.
+    expect(layers.bold.styleRuns).toMatchObject([{ start: 0, length: 1, style: { fontFamily: SYMBOL_FONT } }]);
+    // The selector and the keycap after an emoji or a digit have no shape of their own.
+    expect(layers.sign.styleRuns).toEqual([]);
+    // The scripts OpenPencil finds a font for by itself. A new one must be added to hasFallback.
+    const { fontFallbackManifest } = await import("@open-pencil/core/text");
+    expect([...new Set(Object.keys(fontFallbackManifest()).map((script) => script.split("-")[0]))].sort()).toEqual(["arabic", "cjk"]);
   });
 
   it("fails when no font draws a character, or a line is where its repair can't reach", async () => {
@@ -239,6 +258,19 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     return { graph, layers: layersByName(graph, mapping.frames.board.frameId) };
   };
   const border = { stroke: "#E5E0D8", strokeWidth: 1, strokeAlignment: "inner" };
+  const BORDER_RGB = [229, 224, 216];
+  /** The color drawn at a place in a frame, as OpenPencil paints the frame. */
+  const painted = async (graph, frame) => {
+    const { headlessRenderNodes } = await import("@open-pencil/core/io/formats/raster");
+    const { getCanvasKit } = await import("@open-pencil/core/canvaskit");
+    const kit = await getCanvasKit();
+    const image = kit.MakeImageFromEncoded(await headlessRenderNodes(graph, graph.getPages()[0].id, [frame.id], { scale: 1, format: "PNG" }));
+    const [width, height] = [image.width(), image.height()];
+    const data = image.readPixels(0, 0, { width, height, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB });
+    image.delete();
+    expect([width, height], frame.name).toEqual([frame.width, frame.height]);
+    return (x, y) => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
+  };
   const box = (name, rest) => ({ type: "frame", id: name, name, fill: "#FFFFFF", ...rest });
   const place = ({ x, y, width, height }) => ({ x, y, width, height });
 
@@ -255,6 +287,7 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
         box("topOnly", { ...border, strokeWidth: { top: 1 }, x: 360, y: 0, width: 100, height: 60, layout: "vertical", padding: [12, 0, 0, 0], children: [fills("inTopOnly")] }),
         box("outside", { ...border, strokeAlignment: "outer", x: 480, y: 0, width: 100, height: 60, layout: "vertical", children: [fills("inOutside")] }),
         box("ruled", { ...border, x: 0, y: 100, width: 100, height: 60, layout: "vertical", padding: [20, 0], children: [rule] }),
+        box("veiled", { ...border, x: 120, y: 100, width: 100, height: 60, layout: "none", children: [box("veil", { x: 0, y: 0, width: 100, height: 60, opacity: 0.3, children: [small("inVeil")] })] }),
       ],
       "borders",
     );
@@ -267,12 +300,17 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     expect(place(layers.inHug)).toEqual({ x: 1, y: 1, width: 40, height: 20 });
     // Nothing reached these borders: padding keeps the layer off it, there is none on the covered
     // sides, it lies outside the frame, or only a divider ends on it.
-    for (const name of ["roomy", "topOnly", "outside", "ruled"]) expect(layers[name].strokesIncludedInLayout, name).toBe(false);
+    // The border also shows through a layer that is not fully opaque, and through what is inside it.
+    for (const name of ["roomy", "topOnly", "outside", "ruled", "veiled"]) expect(layers[name].strokesIncludedInLayout, name).toBe(false);
     expect(place(layers.inRoomy)).toEqual({ x: 8, y: 8, width: 40, height: 20 });
     expect(place(layers.inTopOnly)).toEqual({ x: 0, y: 12, width: 100, height: 48 });
     expect(place(layers.rule)).toEqual({ x: 0, y: 20, width: 100, height: 1 });
     for (const frame of Object.values(layers)) expect(coveredBorder(graph, frame), frame.name).toBeNull();
     expect(Object.keys(layers)).not.toContain("Border");
+    // As painted: the border is there on every side of the card, and the layer starts inside it.
+    const inCard = await painted(graph, layers.card);
+    for (const [x, y] of [[50, 0], [99, 30], [50, 59], [0, 30]]) expect(inCard(x, y), `${x},${y}`).toEqual(BORDER_RGB);
+    expect(inCard(50, 30)).toEqual([255, 255, 255]);
   });
 
   it("moves a border to a layer on top where a whole side stays covered, and leaves a side covered in part", async () => {
@@ -284,6 +322,10 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
         box("stack", { ...border, x: 120, y: 0, width: 100, height: 60, layout: "vertical", children: [box("fixed", { width: 100, height: 60 })] }),
         box("partly", { ...border, x: 240, y: 0, width: 100, height: 60, layout: "none", children: [box("badge", { x: 80, y: 0, width: 20, height: 30 })] }),
         box("lined", { ...border, x: 360, y: 0, width: 100, height: 60, layout: "none", children: [sameColorRule] }),
+        // Three layers side by side at parts of a px cover the whole top.
+        box("thirds", { ...border, x: 480, y: 0, width: 100, height: 60, layout: "none", children: [0, 33.3, 66.7].map((x, i) => box(`third${i}`, { x, y: 0, width: i === 1 ? 33.4 : 33.3, height: 10 })) }),
+        // Taking room moves the layer in the flow, but not the pin placed by hand over the top border.
+        box("pinned", { ...border, x: 0, y: 100, padding: 8, children: [box("inPinned", { width: 40, height: 20 }), box("pin", { layoutPosition: "absolute", x: 30, y: 0, width: 10, height: 10, fill: "#C67A52" })] }),
       ],
       "border-layers",
     );
@@ -303,8 +345,21 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     // In a frame with auto layout the layer must not take a place in the flow.
     expect(onTop(layers.stack).layoutPositioning).toBe("ABSOLUTE");
 
+    expect(onTop(layers.thirds).name).toBe("Border");
+    // As painted: the border layer shows the bottom side that the layer under it covers.
+    expect((await painted(graph, layers.stack))(50, 59)).toEqual(BORDER_RGB);
+
     expect(onTop(layers.partly).name).toBe("badge");
     expect(layers.partly.strokes).toHaveLength(1);
+    // OpenPencil paints a frame's border under its layers, which is why any of this is needed: the badge
+    // hides the border where it lies on it. If a later version paints the border on top, this fails.
+    const inPartly = await painted(graph, layers.partly);
+    expect(inPartly(40, 0)).toEqual(BORDER_RGB);
+    expect(inPartly(90, 0)).toEqual([255, 255, 255]);
+    // A frame the setting does not help goes back to how it was: same size, same place for its layer.
+    expect(layers.pinned).toMatchObject({ strokesIncludedInLayout: false, width: 56, height: 36 });
+    expect(place(layers.inPinned)).toEqual({ x: 8, y: 8, width: 40, height: 20 });
+    expect(coveredBorder(graph, layers.pinned)).toMatchObject({ top: 10 / 54, left: 0 });
     // Measured between the corners: 19 of 98 px along the top, 29 of 58 px down the right side.
     expect(coveredBorder(graph, layers.partly)).toEqual({ top: 19 / 98, right: 0.5, bottom: 0, left: 0 });
     // A layer in the border's own color hides nothing.
@@ -326,7 +381,11 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
       box(`card${width}`, { ...border, x: i * 130, y: 0, width, layout: "vertical", padding: [10, 0, 0, 0], children: [header(width), row(width)] });
     // At 103, 104 and 123 px the text takes one line more while the border takes room; at 110 px it does not.
     const widths = [103, 104, 110, 123];
-    const { graph, layers } = await convertBoxes(widths.map(card), "border-wrap");
+    // The same text in the width it has while the border takes room, 2 px less, to show it does take another line.
+    const narrow = (width, i) => box(`narrow${width}`, { x: i * 130, y: 150, width: width - 2, layout: "vertical", children: [row(`Narrow${width}`)] });
+    const { graph, layers } = await convertBoxes([...widths.map(card), ...widths.map(narrow)], "border-wrap");
+    for (const width of widths)
+      expect(layers[`wordsNarrow${width}`].height > layers[`words${width}`].height, `another line at ${width}`).toBe(width !== 110);
     for (const width of widths) {
       const height = layers[`words${width}`].height;
       expect(graph.getChildren(layers[`card${width}`].id).at(-1).name, width).toBe("Border");

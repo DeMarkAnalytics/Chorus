@@ -199,6 +199,7 @@ describe("repairLayout", () => {
     expect(repaired(row({ gap: undefined }, button, hint)).justifyContent).toBe("space_between");
     expect(repaired(row({ justifyContent: "center" }, button, hint)).justifyContent).toBe("center");
     expect(repaired(row({ width: undefined }, button, hint)).justifyContent).toBe("space_between");
+    expect(repaired(row({}, button, { ...hint, enabled: false }, button)).justifyContent).toBe("space_between");
   });
 
   it("reaches every depth and leaves what it was given unchanged", () => {

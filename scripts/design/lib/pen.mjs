@@ -181,7 +181,9 @@ export function repairLayout(nodes) {
     const children = node.children.map((child) =>
       repair(hug && fillsMain(child) && child.type !== "text" ? { ...child, [main]: "fit_content" } : child),
     );
-    const packed = !hug && node.justifyContent === "space_between" && node.gap && node.children.some(fillsMain);
+    // A hidden layer takes no room, so it leaves the row its room to spread.
+    const shown = node.children.filter((child) => child.enabled !== false);
+    const packed = !hug && node.justifyContent === "space_between" && node.gap && shown.some(fillsMain);
     return { ...node, ...(packed ? { justifyContent: "start" } : {}), children };
   };
   return nodes.map(repair);
