@@ -1013,6 +1013,7 @@ model Task {
 | DELETE | /api/ideas/:uuid | Delete Idea | User |
 | GET | /api/ideas/:uuid/branches | Recorded repositories, branches and pull requests | User, agent with `idea:read` |
 | POST | /api/ideas/:uuid/branches | Record a branch or pull request | User, agent with `task:write` |
+| POST | /api/ideas/:uuid/branches/refresh | Start reading the pull requests from their Git host | User, agent with `idea:read` |
 | PATCH / DELETE | /api/ideas/:uuid/branches/:branchUuid | Correct or remove a record | User, agent with `task:write` |
 | DELETE | /api/ideas/:uuid/repositories/:repositoryUuid | Remove a repository without records | User, agent with `task:write` |
 | **Documents** |

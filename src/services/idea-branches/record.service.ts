@@ -1,18 +1,16 @@
 // Records which repositories, branches and pull requests the work of an idea goes to.
 import { z } from "zod";
 import { ApiError } from "@/lib/api-handler";
-import { eventBus } from "@/lib/event-bus";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import { createActivityInTx } from "@/services/activity.service";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { PULL_REQUEST_STATUSES, type GitHostProvider } from "@/services/git-hosts/provider";
 import { getGitHost, listGitHosts } from "@/services/git-hosts/registry";
-import { lockIdeasToFix } from "@/services/idea-feature-branch.service";
 import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-access.service";
-import { lockResearchProject } from "@/services/research-eligibility.service";
 import type { AuthContext } from "@/types/auth";
 import { isValidBranchName } from "./branch-name";
+import { changedMeanwhile, conflict, lockIdea, noteChange, withTasks, type Idea, type LinkedTasks } from "./change";
+import { startRefresh } from "./refresh";
 import { isFinished, shownStatus } from "./shown-status";
 import { branchViews, directIdeasOfTasks, type TaskBranchView } from "./view.service";
 
@@ -35,10 +33,7 @@ const updateRecordSchema = z.object({
 });
 
 const unprocessable = (message: string) => new ApiError("VALIDATION_ERROR", message, 422);
-const conflict = (message: string) => new ApiError("CONFLICT", message, 409);
 const recordNotFound = () => new ApiError("NOT_FOUND", "Branch record not found", 404);
-// Names neither the idea nor its new project: the caller may have no access to it.
-const changedMeanwhile = () => conflict("The idea or task changed at the same moment. Read it again, then try again.");
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
@@ -64,7 +59,6 @@ function parsePullRequest(host: GitHostProvider | undefined, repoKey: string, ur
 
 const STATUS_NEEDED = `Give the status of the pull request too: ${PULL_REQUEST_STATUSES.join(", ")}`;
 
-type Idea = { uuid: string; projectUuid: string };
 export type RecordTarget = { taskUuid?: string; ideaUuid?: string };
 
 /** The idea to record for. Requires Editor; an idea or task the caller can't see reads like a missing one. */
@@ -89,14 +83,6 @@ async function editableIdea(auth: AuthContext, ideaUuid: string): Promise<Idea> 
   return { uuid: ideaUuid, projectUuid };
 }
 
-/** Lock order on every path: project, idea, task. Deleting a project locks only the project, so that lock is always taken. */
-async function lockIdea(tx: ExtendedTransactionClient, companyUuid: string, idea: Idea) {
-  await lockResearchProject(tx, companyUuid, idea.projectUuid);
-  const locked = await lockIdeasToFix(tx, { companyUuid, projectUuid: idea.projectUuid }, [idea.uuid], idea.uuid);
-  if (locked.length) return;
-  throw await tx.idea.findFirst({ where: { uuid: idea.uuid, companyUuid }, select: { uuid: true } }) ? changedMeanwhile() : new ProjectNotFoundError("idea");
-}
-
 async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, taskUuid: string, idea: Idea) {
   const [task] = await tx.$queryRaw<{ uuid: string; projectUuid: string; ideaUuid: string | null; proposalUuid: string | null }[]>`
     SELECT "uuid", "projectUuid", "ideaUuid", "proposalUuid" FROM "Task" WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
@@ -105,37 +91,9 @@ async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, task
   if (task.projectUuid !== idea.projectUuid || ideaUuid !== idea.uuid) throw changedMeanwhile();
 }
 
-const withTasks = { tasks: { select: { taskUuid: true, task: { select: { projectUuid: true } } } } } as const;
-type LinkedTasks = { tasks: { taskUuid: string; task: { projectUuid: string } }[] };
-
 const reportOf = (auth: AuthContext, status: string) => ({
   reportedStatus: status, reportedByType: auth.type, reportedByUuid: auth.actorUuid, reportedAt: new Date(),
 });
-
-type RecordAction = "branch_recorded" | "branch_record_changed" | "branch_record_removed" | "repository_removed";
-
-/** Writes the activity with the change. Call the result after the commit: it updates the open pages of the idea and its tasks. */
-async function noteChange(
-  tx: ExtendedTransactionClient,
-  auth: AuthContext,
-  idea: Idea,
-  action: RecordAction,
-  value: Record<string, unknown>,
-  tasks: LinkedTasks["tasks"] = [],
-  taskUuid?: string,
-): Promise<() => void> {
-  const scope = { companyUuid: auth.companyUuid, projectUuid: idea.projectUuid };
-  const { publish } = await createActivityInTx(tx, {
-    ...scope, targetType: "idea", targetUuid: idea.uuid, actorType: auth.type, actorUuid: auth.actorUuid, action, value,
-  });
-  const taskUuids = new Set(tasks.filter(({ task }) => task.projectUuid === idea.projectUuid).map((link) => link.taskUuid));
-  if (taskUuid) taskUuids.add(taskUuid);
-  return () => {
-    publish();
-    eventBus.emitChange({ ...scope, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
-    for (const entityUuid of taskUuids) eventBus.emitChange({ ...scope, entityType: "task", entityUuid, action: "updated" });
-  };
-}
 
 /** Records a branch, and its pull request once there is one, for a task or an idea. Recording the same one again updates it. */
 export async function recordBranch(auth: AuthContext, target: RecordTarget, input: unknown): Promise<TaskBranchView> {
@@ -193,6 +151,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
   });
 
   publish?.();
+  if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
 
@@ -243,6 +202,7 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
   });
 
   publish();
+  if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
 

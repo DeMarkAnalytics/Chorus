@@ -1576,6 +1576,7 @@ model GitHostConnection {
   tokenExpiresAt DateTime?
   lastOkAt       DateTime?
   lastError      String? // auth | no_access | rate_limited | timeout | upstream
+  pausedUntil    DateTime? // Nothing is read until then: lastError is auth or rate_limited
   updatedByUuid  String
   updatedAt      DateTime  @updatedAt
 

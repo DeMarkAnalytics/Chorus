@@ -1013,6 +1013,7 @@ model Task {
 | DELETE | /api/ideas/:uuid | 删除 Idea | User |
 | GET | /api/ideas/:uuid/branches | 已记录的仓库、分支和拉取请求 | User、拥有 `idea:read` 的 Agent |
 | POST | /api/ideas/:uuid/branches | 记录分支或拉取请求 | User、拥有 `task:write` 的 Agent |
+| POST | /api/ideas/:uuid/branches/refresh | 开始从 Git 托管平台读取拉取请求 | User、拥有 `idea:read` 的 Agent |
 | PATCH / DELETE | /api/ideas/:uuid/branches/:branchUuid | 更正或移除记录 | User、拥有 `task:write` 的 Agent |
 | DELETE | /api/ideas/:uuid/repositories/:repositoryUuid | 移除没有记录的仓库 | User、拥有 `task:write` 的 Agent |
 | **Documents** |

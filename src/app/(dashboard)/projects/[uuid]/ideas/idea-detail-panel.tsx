@@ -190,6 +190,10 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
       return t("activity.branchRecordRemoved", { actor: actorName });
     case "repository_removed":
       return t("activity.repositoryRemoved", { actor: actorName });
+    case "pull_request_merged":
+      return t("activity.pullRequestMerged");
+    case "pull_request_closed":
+      return t("activity.pullRequestClosed");
     default:
       return `${actorName}: ${action}`;
   }

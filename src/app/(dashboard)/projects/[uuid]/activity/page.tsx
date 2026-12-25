@@ -46,6 +46,8 @@ const actionConfig: Record<string, { i18nKey: string; color: string }> = {
   branch_record_changed: { i18nKey: "activity.actionBranchRecordChanged", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
   branch_record_removed: { i18nKey: "activity.actionBranchRecordRemoved", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
   repository_removed: { i18nKey: "activity.actionRepositoryRemoved", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
+  pull_request_merged: { i18nKey: "activity.actionPullRequestMerged", color: "text-green-700 dark:text-green-400" },
+  pull_request_closed: { i18nKey: "activity.actionPullRequestClosed", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
 };
 
 const entityTypeConfig: Record<string, { i18nKey: string; color: string }> = {

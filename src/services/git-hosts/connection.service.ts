@@ -1,5 +1,6 @@
 // One read-only access token per company and Git host. Only workspace admins see or change the connection.
 import { ApiError } from "@/lib/api-handler";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { CHORUS_SECRETS_KEY_ENV, decryptSecret, encryptSecret, getSecretBoxStatus, secretAad } from "@/lib/secret-box";
 import { requireWorkspaceAdmin } from "@/services/design-plugins/permissions";
@@ -84,6 +85,7 @@ export async function setGitHostConnection(auth: AuthContext, hostId: string, in
     tokenExpiresAt: check.tokenExpiresAt,
     lastOkAt: new Date(),
     lastError: null,
+    pausedUntil: null,
     updatedByUuid: auth.actorUuid,
   };
   await prisma.gitHostConnection.upsert({
@@ -104,11 +106,46 @@ export async function connectedGitHosts(companyUuid: string, db: Pick<typeof pri
   return new Set(rows.map(row => row.hostId));
 }
 
-// For server code that reads from the host. null means not connected; a stored token that can't be read is an `auth` failure.
-export async function getConnectionContext(companyUuid: string, hostId: string): Promise<GitHostResult<{ provider: GitHostProvider; token: string }> | null> {
+// How long nothing is read after the host refused the token, and after a rate limit that names no time.
+const REFUSED_PAUSE_MS = 30 * 60_000;
+const DEFAULT_PAUSE_MS = 60_000;
+
+/**
+ * For server code that reads from the host. null means not connected. A failure means that nothing may be read now:
+ * the stored token can't be decrypted, or the host refused it or asked to wait.
+ */
+export async function getConnectionContext(
+  companyUuid: string,
+  hostId: string,
+): Promise<GitHostResult<{ provider: GitHostProvider; token: string; secret: string }> | null> {
   const provider = getGitHost(hostId);
   const row = provider && await findRow(companyUuid, hostId);
   if (!row) return null;
+  if (row.pausedUntil && row.pausedUntil > new Date()) {
+    return { ok: false, code: row.lastError === "auth" ? "auth" : "rate_limited", message: "Reading is paused", retryAt: row.pausedUntil };
+  }
   const token = readToken(row);
-  return token === null ? { ok: false, code: "auth", message: "The stored token can't be read" } : { ok: true, provider, token };
+  return token === null ? { ok: false, code: "auth", message: "The stored token can't be read" } : { ok: true, provider, token, secret: row.secret };
+}
+
+/** Stores what a read says about the connection, and pauses it when the host asks for that. `secret` is the one the read used. */
+export async function noteReadResults(companyUuid: string, hostId: string, secret: string, results: GitHostResult[]): Promise<void> {
+  if (!results.length) return;
+  const now = new Date();
+  // A token that was replaced during the read keeps its clean state.
+  const where = { companyUuid_hostId: { companyUuid, hostId }, secret };
+  const select = { hostId: true };
+  const failures = results.filter((result) => !result.ok);
+  const worked = failures.length < results.length;
+  const stop = failures.find(({ code }) => code === "auth" || code === "rate_limited");
+  if (stop) {
+    const pausedUntil = stop.code === "auth" ? new Date(now.getTime() + REFUSED_PAUSE_MS) : stop.retryAt ?? new Date(now.getTime() + DEFAULT_PAUSE_MS);
+    await didUpdate(prisma.gitHostConnection.update({ where, data: { lastError: stop.code, pausedUntil, ...(worked && { lastOkAt: now }) }, select }));
+    return;
+  }
+  // A read that started before a pause doesn't end it.
+  await didUpdate(prisma.gitHostConnection.update({
+    where: { ...where, OR: [{ pausedUntil: null }, { pausedUntil: { lte: now } }] },
+    data: { pausedUntil: null, ...(worked ? { lastOkAt: now, lastError: null } : { lastError: failures[0].code }) }, select,
+  }));
 }
