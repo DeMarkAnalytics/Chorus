@@ -27,7 +27,7 @@ import { createIdea, deleteIdea, listIdeas, moveIdea, setIdeaParent, updateIdea 
 import { approveProposal, revokeProposal } from "@/services/proposal.service";
 import { updateProjectWithAgentCwds } from "@/services/project-agent-cwd.service";
 import { releaseInProgressTask } from "@/services/task-handoff.service";
-import { deleteTask, updateTask } from "@/services/task.service";
+import { claimTask, deleteTask, updateTask } from "@/services/task.service";
 import {
   adminAgent, callRoute, countLockWaits, createWorld, mcpTools, migrationSql, overlapOnLock, startDatabase, startPostgresDatabase, type World,
 } from "../design-plugins/__tests__/design-database-kit";
@@ -510,6 +510,35 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         expect(deleted).toEqual({ value: expect.anything() });
         expect(refused).toMatchObject({ error: { code: "NOT_FOUND" } });
         expect(await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).toMatchObject({ status: "open", ideaUuid: null });
+      });
+
+      // A claim locks the task alone, so it can overlap a call that already holds the project and the idea.
+      it("a claim of the task by another agent", async () => {
+        const next = await adminAgent(w);
+        const claim = (taskUuid: string) => () => claimTask({
+          taskUuid, companyUuid: w.companyUuid, assigneeType: "agent", assigneeUuid: next.actorUuid,
+          assignedByType: "user", assignedByUuid: w.person.actorUuid,
+        });
+        const taskLock = ({ sql }: Call) => /FROM "Task"[\s\S]*FOR UPDATE/.test(sql);
+        const BOTH = [{ value: expect.anything() }, { value: expect.anything() }];
+
+        const one = await setUp();
+        const [started, refused] = await overlap(one.begin, { before: operation("Task", "update") }, claim(one.taskUuid));
+        expect(started).toEqual({ value: expect.anything() });
+        expect(refused).toMatchObject({ error: { name: "AlreadyClaimedError" } });
+        expect(await one.taskRow()).toMatchObject({ status: "in_progress", assigneeUuid: agent.actorUuid });
+
+        const two = await setUp();
+        expect(await overlap(claim(two.taskUuid), { after: taskLock }, two.begin)).toEqual(BOTH);
+        expect(await two.taskRow()).toMatchObject({ status: "in_progress", assigneeUuid: next.actorUuid });
+        expect([await atStart(one.ideaUuid), await atStart(two.ideaUuid)]).toEqual([true, true]);
+
+        const target = await w.newProject("target");
+        const three = await setUp();
+        const move = () => moveIdea(w.companyUuid, three.ideaUuid, target, w.person.actorUuid);
+        expect(await overlap(claim(three.taskUuid), { after: taskLock }, move)).toEqual(BOTH);
+        expect(await three.taskRow()).toMatchObject({ status: "assigned", projectUuid: target, assigneeUuid: next.actorUuid });
+        expect(await atStart(three.ideaUuid)).toBeNull();
       });
 
       it("a change of the choice", async () => {
