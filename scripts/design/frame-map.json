@@ -1286,6 +1286,41 @@
       "area": "tasks",
       "action": "move"
     },
+    "hndnote01": {
+      "name": "NOTE Hand-off and release of an in-progress task — dialog, activity rows, notification rows (Chorus#205)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hndL000": {
+      "name": "Dialog — Hand off task (states) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hndD000": {
+      "name": "Dialog — Hand off task (states) — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnaL000": {
+      "name": "Task Detail Panel — Activity rows for hand-off and release — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnaD000": {
+      "name": "Task Detail Panel — Activity rows for hand-off and release — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hnnL000": {
+      "name": "Notification rows — Task handed off, Task released — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "hnnD000": {
+      "name": "Notification rows — Task handed off, Task released — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
     "schFoldLight000": {
       "name": "Chorus - Schedules (folded table, 768px) — Light",
       "area": "schedules",
