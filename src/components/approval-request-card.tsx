@@ -182,7 +182,7 @@ function RequestLink({ url, label }: { url: string; label: string }) {
     <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
       <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
       <span className="min-w-0">
-        <WithOutsideHost url={url} label={label}>{label}</WithOutsideHost>
+        <WithOutsideHost url={url}>{label}</WithOutsideHost>
       </span>
     </a>
   );

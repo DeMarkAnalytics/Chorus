@@ -35,20 +35,19 @@ describe("WithOutsideHost", () => {
     ["https://github.com@evil.example/", "https://github.com@evil.example/", "(evil.example) "],
     ["https://g\u0456thub.com/", "https://g\u0456thub.com/", "(xn--gthub-n2e.com) "],
     ["Local", "http://localhost:3000/x", "(localhost:3000) "],
-    ["https://github.com/a", "https://github.com/a", null],
-    ["www.example.com", "http://www.example.com", null],
+    ["https://github.com/a", "https://github.com/a", "(github.com) "],
+    ["www.example.com", "http://www.example.com", "(www.example.com) "],
     ["github.com/a", "//evil.example/x", "(evil.example) "],
     ["github.com/a", "irc://evil.example/x", "(evil.example) "],
-    ["evil.example/\u200f/github.com/a", "https://evil.example/x", "(evil.example) "],
     ["Mail", "mailto:a@example.com", null],
     ["Broken", "http://", null],
   ])("%s -> %s", (label, url, expected) => {
-    render(<WithOutsideHost url={url} label={label}>{label}</WithOutsideHost>);
+    render(<WithOutsideHost url={url}>{label}</WithOutsideHost>);
     expect(screen.queryByTestId("outside-host")?.textContent ?? null).toBe(expected);
   });
 
   it("shows the end of a long host, and keeps the label apart from the text around it", () => {
-    const { container } = render(<WithOutsideHost url={`https://github.com.${"a".repeat(60)}.evil.example/`} label="x">x</WithOutsideHost>);
+    const { container } = render(<WithOutsideHost url={`https://github.com.${"a".repeat(60)}.evil.example/`}>x</WithOutsideHost>);
     expect(container.textContent).toMatch(/^\(…a+\.evil\.example\) x$/);
     expect(container.querySelector(":scope > bdi")?.textContent).toBe("x");
   });
@@ -61,7 +60,7 @@ describe("WithOutsideHost", () => {
 describe("guarded Markdown links", () => {
   it("names the host of each link that leaves Chorus, and of none that stays", () => {
     show("[Pull request](https://github.com/a/b) and [**bold**](https://evil.example/x), [a task](/projects/p/tasks/t), https://example.com/y");
-    expect(hosts()).toEqual(["(github.com) ", "(evil.example) "]);
+    expect(hosts()).toEqual(["(github.com) ", "(evil.example) ", "(example.com) "]);
   });
 
   it("covers a link written as HTML", () => {
@@ -75,7 +74,10 @@ describe("guarded Markdown links", () => {
   });
 
   it("puts the host before the label, so the edge of the collapsed box cannot hide only the host", () => {
-    expect(show("See [github.com/a](https://evil.example/x).").textContent?.trim()).toBe("See (evil.example) github.com/a.");
+    const root = show("See [github.com/a](https://evil.example/x).");
+    expect(root.textContent?.trim()).toBe("See (evil.example) github.com/a.");
+    // The link is a button: without this, a label of several lines has its host beside the last one.
+    expect(root.querySelector("[data-streamdown=link]")?.closest("bdi")?.className).toContain("align-top");
   });
 
   describe("citations", () => {

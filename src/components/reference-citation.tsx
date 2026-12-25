@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
-import { plainText, WithOutsideHost } from "@/components/outside-host";
+import { WithOutsideHost } from "@/components/outside-host";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isKnownReferenceType, referenceTypeConfig } from "@/components/reference-type-config";
 import type { CitationStore } from "@/lib/reference-citation-store";
@@ -110,5 +110,5 @@ export function ReferenceCitation({
     </Tooltip>
   );
   if (!guardOutside) return citation;
-  return <WithOutsideHost url={sameTab ? undefined : href} label={plainText(children)}>{citation}</WithOutsideHost>;
+  return <WithOutsideHost url={sameTab ? undefined : href}>{citation}</WithOutsideHost>;
 }

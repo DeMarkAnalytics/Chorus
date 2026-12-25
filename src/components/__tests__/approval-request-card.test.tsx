@@ -121,8 +121,7 @@ describe("ApprovalRequestCard", () => {
     const links = screen.getAllByRole("link");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["(example.com) First PR", "https://example.com/pr/1"],
-      // The address is the label, so its host is there already.
-      ["http://example.com/pr/2", "http://example.com/pr/2"],
+      ["(example.com) http://example.com/pr/2", "http://example.com/pr/2"],
     ]);
     for (const link of links) {
       expect(link.getAttribute("target")).toBe("_blank");

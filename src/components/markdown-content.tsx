@@ -12,7 +12,7 @@ import { useTranslations } from "next-intl";
 
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
 import { FrontmatterCard } from "@/components/frontmatter-card";
-import { plainText, WithOutsideHost } from "@/components/outside-host";
+import { WithOutsideHost } from "@/components/outside-host";
 import { ReferenceCitation } from "@/components/reference-citation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createCitationStore, type CitationStore } from "@/lib/reference-citation-store";
@@ -113,7 +113,7 @@ function CitationBlock({ components, rehypePlugins, ...props }: BlockProps) {
       ) : props.href === undefined || !NormalLink ? (
         <span className="text-muted-foreground">{props.children}</span>
       ) : guardOutside ? (
-        <WithOutsideHost url={props.href} label={plainText(props.children)}><NormalLink {...props} /></WithOutsideHost>
+        <WithOutsideHost url={props.href}><NormalLink {...props} /></WithOutsideHost>
       ) : <NormalLink {...props} />;
       return <InsideLinkContext.Provider value={true}>{link}</InsideLinkContext.Provider>;
     }
