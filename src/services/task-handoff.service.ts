@@ -20,7 +20,7 @@ import { lockResearchProject, type ResearchDb } from "@/services/research-eligib
 import {
   assertAssigneeProjectAccess,
   formatTaskResponse,
-  ownerOf,
+  liveAssigneeOf,
   recordTaskExecution,
   resolveAssigneeFields,
   type LiveAssignee,
@@ -209,7 +209,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
 
   const { task, comment, publishers } = await prisma.$transaction(async (tx) => {
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "handed off");
-    const previous = await ownerOf(current, tx);
+    const previous = await liveAssigneeOf(current, tx);
     if (previous?.type === "agent" && previous.uuid === agentUuid) {
       throw new ApiError("SAME_ASSIGNEE", `${agent.name} already owns this task`, 409);
     }
@@ -312,7 +312,7 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
 
   const { task, publishers } = await prisma.$transaction(async (tx) => {
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "released with a reason");
-    const previous = await ownerOf(current, tx);
+    const previous = await liveAssigneeOf(current, tx);
     await recordTaskExecution(tx, current, "open", { actorType: actor.type, actorUuid: actor.uuid });
 
     // The same fields as `releaseTask` clears.

@@ -9,7 +9,7 @@ import { moveNoticeRoutes } from "@/services/external-comms/notice-thread";
 import { openStatusesFor } from "@/types/question-round";
 
 /** The person or agent that owns a task: never an instance, which stands for its agent here. */
-export interface TaskOwner {
+interface TaskOwner {
   type: string;
   uuid: string;
 }
@@ -17,7 +17,7 @@ export interface TaskOwner {
 type OwnedTask = { companyUuid: string; uuid: string };
 
 /** How many rounds changed, and which requests. */
-export interface OwnerChangeResult {
+interface OwnerChangeResult {
   rounds: number;
   requestUuids: string[];
 }

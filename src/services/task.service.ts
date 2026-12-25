@@ -338,7 +338,7 @@ export async function resolveLiveAssignee(
 type AssigneeColumns = { companyUuid: string; assigneeType: string | null; assigneeUuid: string | null };
 
 /** The person or agent behind a task's stored assignee; null when the task has none or it no longer exists. */
-export async function ownerOf(task: AssigneeColumns, client: AssigneeLookupClient = prisma): Promise<LiveAssignee | null> {
+export async function liveAssigneeOf(task: AssigneeColumns, client: AssigneeLookupClient = prisma): Promise<LiveAssignee | null> {
   if (!task.assigneeType || !task.assigneeUuid) return null;
   return resolveLiveAssignee(task.companyUuid, { type: task.assigneeType, uuid: task.assigneeUuid }, client);
 }
@@ -1360,8 +1360,7 @@ export async function claimTaskInTx(db: ResearchDb, {
     });
     // An assigned task that goes to someone else, as in a hand-off. An instance stands for its agent on both sides,
     // so the same agent in another place keeps what it has.
-    const previous = await ownerOf(anchor, db);
-    if (previous) await moveOpenQuestions(db, task, previous, resolved.accessActor);
+    await moveOpenQuestions(db, task, await liveAssigneeOf(anchor, db), resolved.accessActor);
 
     return {
       task,
@@ -1409,7 +1408,7 @@ export async function releaseTask(uuid: string): Promise<TaskResponse> {
           project: { select: { uuid: true, name: true } },
         },
       });
-      await withdrawOpenQuestions(tx, released, await ownerOf(held, tx));
+      await withdrawOpenQuestions(tx, released, await liveAssigneeOf(held, tx));
       return released;
     });
 
