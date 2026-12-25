@@ -401,6 +401,8 @@
     "actionDesignWaived": "已标记为不需要设计",
     "actionDesignWaiverRemoved": "已撤销“不需要设计”",
     "designWaiverReason": "理由：{reason}",
+    "actionDesignSnapshotFailed": "设计快照失败",
+    "designSnapshotFailures": "未生成快照：{designs}",
     "title": "动态",
     "subtitle": "项目最近活动",
     "noActivity": "暂无动态",
@@ -806,7 +808,6 @@
     "title": "固定工作目录",
     "ideaTitle": "任务所属想法的工作目录",
     "ideaNote": "任务所属的想法已为该智能体固定到此目录。任务会跟随该想法，而不是项目的固定目录。",
-    "ideaSessionNote": "任务所属的想法已为该智能体固定到此目录。任务会在该想法的会话在线的位置运行。如果没有在线会话，则使用该智能体所有者的固定目录（如已保存）。",
     "host": "主机",
     "cwd": "目录",
     "status": "状态",
@@ -1657,9 +1658,12 @@
       "research_requested": "调研",
       "elaboration_requested": "需求澄清已请求",
       "elaboration_answered": "需求澄清已回答",
+      "questions_requested": "收到提问",
+      "questions_answered": "问题已回答",
       "mentioned": "你被提及了",
       "agent_checkin": "Agent 已成功连接",
       "report_created": "新报告",
+      "approval_requested": "请求你做出决定",
       "pending_digest": "每日待处理摘要"
     },
     "preferences": {
@@ -1686,6 +1690,8 @@
       "questionsAnswered": "问题已回答",
       "mentionEvents": "提及事件",
       "mentioned": "在评论或内容中被提及",
+      "approvalEvents": "审批请求事件",
+      "approvalRequested": "收到决定请求",
       "digestEvents": "每日摘要",
       "pendingDigest": "每日推送等待你处理的事项摘要"
     }
@@ -1725,6 +1731,66 @@
       "technicalContext": "技术背景",
       "userScenario": "用户场景",
       "scope": "范围"
+    }
+  },
+  "approvalRequests": {
+    "title": "审批请求",
+    "openCount": "{count} 个待回复",
+    "status": {
+      "open": "待回复",
+      "answered": "已回复",
+      "withdrawn": "已撤回",
+      "onHold": "已暂停"
+    },
+    "for": "发给 {names}",
+    "nameSeparator": "、",
+    "askedBy": "由 {name} 提出 · {time}",
+    "onItem": "{targetType, select, idea {想法：} proposal {提案：} task {任务：} other {文档：}}",
+    "unknownAgent": "未知 Agent",
+    "unknownPerson": "未知用户",
+    "links": "链接",
+    "answers": "可选回复",
+    "recommended": "推荐",
+    "onlyThesePeople": "只有 {names} 或工作区管理员可以回复。",
+    "onlyAdmin": "只有工作区管理员可以回复。",
+    "onHoldClosed": "此{targetType, select, idea {想法} proposal {提案} other {任务}}已关闭，因此无法回复该请求。重新打开此{targetType, select, idea {想法} proposal {提案} other {任务}}后可再次回复。",
+    "onHoldDeploy": "此任务是部署任务，部署有单独的审批流程，因此无法回复该请求。",
+    "answeredBy": "{name} · {time}",
+    "withdrawnBy": "{name} 撤回了此请求 · {time}",
+    "note": "备注：",
+    "showEarlier": "显示更早的 {count} 个请求",
+    "showFewer": "收起",
+    "dialog": {
+      "title": "确认你的回复",
+      "yourAnswer": "你的回复",
+      "noteLabel": "备注（可选）",
+      "notePlaceholder": "希望 Agent 了解的与此回复有关的信息",
+      "noteCount": "{count, number} / {max, number}",
+      "noteLimit": "备注最多 {max, number} 个字符。",
+      "finalHint": "回复后无法更改。确认后会立即通知提出请求的 Agent。",
+      "cancel": "取消",
+      "confirm": "确认回复",
+      "sending": "发送中…",
+      "close": "关闭"
+    },
+    "toast": {
+      "answered": "回复已发送给 {name}"
+    },
+    "alreadyClosed": {
+      "title": "此请求已关闭",
+      "answered": "已有人在你之前回复了此请求。你的回复未保存。",
+      "withdrawn": "此请求在你回复之前已被撤回。你的回复未保存。",
+      "unknown": "此请求在你回复之前已被回复或撤回。你的回复未保存。"
+    },
+    "errors": {
+      "conflict": "在你回复时，该事项被移到了另一个项目，因此未保存任何内容。请重试。",
+      "notFound": "此请求已不存在，或你已无法打开它所在的事项。",
+      "notAllowed": "只有该请求指定的人员或工作区管理员可以回复。",
+      "targetClosed": "该事项已关闭，因此现在无法回复此请求。重新打开该事项后可再次回复。",
+      "deployNotAllowed": "此任务现在是部署任务，部署有单独的审批流程，因此无法回复此请求。",
+      "unauthorized": "会话已过期。请重新登录后再回复。",
+      "invalid": "回复未能保存。请确认备注不超过 {max, number} 个字符，然后重试。",
+      "failed": "回复未能保存。请重试。"
     }
   },
   "questions": {

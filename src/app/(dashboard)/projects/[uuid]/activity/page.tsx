@@ -40,6 +40,7 @@ const actionConfig: Record<string, { i18nKey: string; color: string }> = {
   completed: { i18nKey: "activity.actionCompleted", color: "text-[#00796B] dark:text-[#4FD1C0]" },
   // "No design needed" on a proposal, and its Undo.
   design_waived: { i18nKey: "activity.actionDesignWaived", color: "text-amber-700 dark:text-amber-400" },
+  design_snapshot_failed: { i18nKey: "activity.actionDesignSnapshotFailed", color: "text-[#D32F2F] dark:text-[#F08078]" },
   design_waiver_removed: { i18nKey: "activity.actionDesignWaiverRemoved", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
 };
 
@@ -65,12 +66,17 @@ function formatRelativeOrNull(date: Date, t: Awaited<ReturnType<typeof getTransl
   return null;
 }
 
-// The line under the sentence: the reason of a design waiver, or the title the activity carries.
+// The line under the sentence: the reason of a design waiver, the designs without a snapshot, or the title.
 function activityDetail(activity: ActivityWithActor, t: Awaited<ReturnType<typeof getTranslations>>): string | null {
   if (!activity.value || typeof activity.value !== "object") return null;
-  const value = activity.value as { title?: unknown; reason?: unknown };
+  const value = activity.value as { title?: unknown; reason?: unknown; failures?: unknown };
   if (activity.action === "design_waived" && typeof value.reason === "string" && value.reason) {
     return t("activity.designWaiverReason", { reason: value.reason });
+  }
+  if (activity.action === "design_snapshot_failed") {
+    const failures: { title?: unknown }[] = Array.isArray(value.failures) ? value.failures : [];
+    const designs = failures.map((failure) => failure?.title).filter((title) => typeof title === "string" && title).join(", ");
+    return designs ? t("activity.designSnapshotFailures", { designs }) : null;
   }
   return "title" in value ? String(value.title) : null;
 }

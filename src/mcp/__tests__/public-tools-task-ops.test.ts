@@ -404,18 +404,47 @@ describe("chorus_update_task", () => {
     );
   });
 
+  it.each(["getSession", "heartbeatSession"] as const)("continues a saved update when %s fails", async (method) => {
+    mockTaskService.getTaskByUuid.mockResolvedValue(TASK);
+    mockTaskService.updateTask.mockResolvedValue(TASK);
+    if (method === "getSession") {
+      mockSessionService.getSession.mockRejectedValueOnce(new Error("session unavailable"));
+    } else {
+      mockSessionService.getSession.mockResolvedValueOnce({ name: "Worker", agentUuid: AUTH.actorUuid });
+      mockSessionService.heartbeatSession.mockRejectedValueOnce(new Error("session unavailable"));
+    }
+
+    const result = await toolHandlers["chorus_update_task"]({
+      taskUuid: "task-1", title: "New title", sessionUuid: "session-1", addDependsOn: ["dep-1"],
+    });
+
+    expect(result).toEqual({ content: [{
+      type: "text",
+      text: JSON.stringify({ uuid: TASK.uuid, status: TASK.status, warnings: ["Could not refresh task update session."] }, null, 2),
+    }] });
+    expect(mockTaskService.addTaskDependency).toHaveBeenCalledWith("company-1", "task-1", "dep-1");
+    expect(mockActivityService.createActivity).toHaveBeenCalledOnce();
+    const [activity] = mockActivityService.createActivity.mock.calls[0];
+    if (method === "heartbeatSession") {
+      expect(activity).toMatchObject({ sessionUuid: "session-1", sessionName: "Worker" });
+    } else {
+      expect(activity).not.toHaveProperty("sessionUuid");
+    }
+  });
+
   it("changes no dependency and logs no activity when the save is refused", async () => {
     mockTaskService.getTaskByUuid.mockResolvedValue(TASK);
     mockTaskService.updateTask.mockRejectedValue(new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409));
 
     const result = await toolHandlers["chorus_update_task"]({
       taskUuid: "task-1", title: "New title", acceptanceCriteriaItems: [{ description: "works" }],
-      addDependsOn: ["dep-1"], removeDependsOn: ["dep-2"],
+      addDependsOn: ["dep-1"], removeDependsOn: ["dep-2"], sessionUuid: "session-1",
     });
 
     expect(result).toEqual({ content: [{ type: "text", text: "Task changed during update. Refresh and try again." }], isError: true });
     expect(mockTaskService.addTaskDependency).not.toHaveBeenCalled();
     expect(mockTaskService.removeTaskDependency).not.toHaveBeenCalled();
+    expect(mockSessionService.getSession).not.toHaveBeenCalled();
     expect(mockActivityService.createActivity).not.toHaveBeenCalled();
   });
 

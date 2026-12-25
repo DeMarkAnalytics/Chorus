@@ -212,6 +212,7 @@ Use a protected editor or password manager to retrieve the generated bootstrap p
 | `CHORUS_PUBLIC_URL` | Tunnel mode only: required actual external `https://` origin, without a trailing slash/path. Sets `NEXTAUTH_URL`. |
 | `CLOUDFLARED_IMAGE` | Tunnel mode only: required pinned version/digest supporting token files, version **2025.4.0 or newer**. |
 | `CLOUDFLARED_TOKEN_FILE` | Tunnel mode only: required absolute private host file path, not the token value. |
+| `DESIGN_CREDENTIALS_KEY`, `DESIGN_PLUGIN_OPENPENCIL_ENABLED`, `DESIGN_PLUGIN_OPENPENCIL_BASE_URL`, `OPENPENCIL_RENDER_CONCURRENCY`, `OPENPENCIL_RENDER_STORAGE_ORIGINS`, `NODE_EXTRA_CA_CERTS` | Optional OpenPencil design plugin; the root `.env.example` explains each. Leave out the ones you don't use: an empty `DESIGN_PLUGIN_OPENPENCIL_BASE_URL` refuses every server and an empty `OPENPENCIL_RENDER_STORAGE_ORIGINS` allows only the OpenPencil origin. Keep `DESIGN_CREDENTIALS_KEY` with your backups, because stored design tokens can't be read without it. `NODE_EXTRA_CA_CERTS` is a path inside the `app` container, so also mount the certificate there with a private override file, and pass that file yourself on every redeployment: the saved wrapper does not find it. |
 
 Services are `app`, `db`, and optionally `cloudflared`; named volumes are `app-data` and `db-data`, namespaced by project. All services use `restart: unless-stopped`. `REDIS_URL` is deliberately empty: in-memory realtime delivery is single-instance only.
 

@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { createActivityInTx } from "@/services/activity.service";
 import { ProjectAccessDeniedError, ProjectNotFoundError, requireProposalInputsAccess } from "@/services/project-access.service";
@@ -108,9 +109,36 @@ async function designCanBeWaived(proposal: GateProposalInputs, db: GateDb): Prom
 }
 
 /**
+ * Whether a design can be waived, as far as this viewer may know. It is "no" for a viewer who cannot open every
+ * input idea that still exists, so the answer never tells whether a hidden idea includes UI. Anything else surfaces.
+ */
+async function designCanBeWaivedFor(auth: AuthContext, proposal: Omit<GateProposalInputs, "companyUuid"> & { uuid: string }): Promise<boolean> {
+  try {
+    await requireProposalInputsAccess(auth, proposal.uuid);
+  } catch (error) {
+    if (error instanceof ProjectNotFoundError || error instanceof ProjectAccessDeniedError) return false;
+    throw error;
+  }
+  return designCanBeWaived({ ...proposal, companyUuid: auth.companyUuid }, prisma);
+}
+
+/**
+ * Whether the proposal still needs a design, as far as this viewer may know: one can be waived and nobody chose
+ * "No design needed". Only a yes or no, for the proposal page's Designs section; the design check's own messages
+ * can name an idea.
+ */
+export async function proposalNeedsDesign(
+  auth: AuthContext,
+  proposal: Omit<GateProposalInputs, "companyUuid"> & { uuid: string; waived: boolean },
+): Promise<boolean> {
+  return !proposal.waived && designCanBeWaivedFor(auth, proposal);
+}
+
+/**
  * The waiver controls the proposal page gives a caller; the waiver routes enforce the same rules. Both need a
  * person who can approve (`canEdit`: project editor) and a draft. "No design needed" also needs access to every
- * input idea that still exists, as the checklist does, and a design that can be waived.
+ * input idea that still exists, as the checklist does, and a design that can be waived. The page itself still
+ * opens for a person who cannot see an input idea: they get no button.
  */
 export async function designWaiverControls(
   auth: AuthContext,
@@ -121,15 +149,7 @@ export async function designWaiverControls(
   const canChange = auth.type === "user" && canEdit && proposal.status === "draft";
   const waived = !!proposal.designWaiver;
   if (!canChange || waived || !project.requireDesign) return { canWaive: false, canUndo: canChange && waived };
-  try {
-    await requireProposalInputsAccess(auth, proposal.uuid);
-  } catch (error) {
-    // No button for a person who cannot see an input idea; the page itself still opens. Anything else surfaces.
-    if (error instanceof ProjectNotFoundError || error instanceof ProjectAccessDeniedError) return { canWaive: false, canUndo: false };
-    throw error;
-  }
-  const canWaive = await designCanBeWaived({ ...proposal, companyUuid: auth.companyUuid, projectUuid: project.uuid }, prisma);
-  return { canWaive, canUndo: false };
+  return { canWaive: await designCanBeWaivedFor(auth, { ...proposal, projectUuid: project.uuid }), canUndo: false };
 }
 
 /** Design issues for submission and approval. Reads the database only, never the design provider. */
@@ -214,17 +234,18 @@ async function updateWaiver(
   const { companyUuid } = auth;
   const { projectUuid, publish } = await prisma.$transaction(async (tx) => {
     const where = { uuid: proposalUuid, companyUuid };
-    const { count } = await tx.proposal.updateMany({
+    const changed = await didUpdate(tx.proposal.update({
       where: { ...where, status: "draft", ...(change ? {} : { designWaivedAt: { not: null } }) },
       data: {
         designWaivedByUuid: change ? auth.actorUuid : null,
         designWaivedAt: change ? new Date() : null,
         designWaiverReason: change?.reason ?? null,
       },
-    });
+      select: { uuid: true },
+    }));
     const proposal = await tx.proposal.findFirst({ where, select: { projectUuid: true, status: true, inputType: true, inputUuids: true } });
     if (!proposal) throw new ApiError("NOT_FOUND", "Proposal not found", 404);
-    if (!count) {
+    if (!changed) {
       throw new ApiError("BAD_REQUEST", proposal.status === "draft"
         ? "This proposal's design is not waived"
         : "The design waiver can only change on draft proposals", 400);

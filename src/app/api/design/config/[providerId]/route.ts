@@ -1,4 +1,4 @@
-// GET/PUT /api/design/config/[providerId] - per-company provider config; design admin only.
+// GET/PUT /api/design/config/[providerId] - Company-wide provider settings for workspace admins.
 import { NextRequest } from "next/server";
 import { parseBody, withErrorHandler } from "@/lib/api-handler";
 import { errors, success } from "@/lib/api-response";

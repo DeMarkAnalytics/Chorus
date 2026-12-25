@@ -21,12 +21,12 @@ The repository SHALL provide an installer-ready `public/dsh-plugin/skills/` tree
 
 ### Requirement: Skill semantics SHALL be adapted to dsh and headless Chorus operation
 
-The dsh skill copies SHALL preserve the corresponding Chorus workflow semantics while using dsh's skill catalog and MCP naming. They MUST NOT require unavailable Claude Code or Codex hook behavior. In a headless daemon session they MUST prohibit interactive human prompts, route human decisions through Chorus elaboration or comments, and end the turn after posting a decision request. Reviewer workflows MUST define a dsh-compatible delegated review path and an inline read-only fallback.
+The dsh skill copies SHALL preserve the corresponding Chorus workflow semantics while using dsh's skill catalog and MCP naming. They MUST NOT require unavailable Claude Code or Codex hook behavior. In a headless daemon session they MUST prohibit interactive human prompts, route human decisions through Chorus (an approval request for one decision with fixed answers, an elaboration or question round for several questions or a free-text answer, a comment with an @mention on a server without the approval request tool or where a skill step names it), and end the turn after posting a decision request. Reviewer workflows MUST define a dsh-compatible delegated review path and an inline read-only fallback.
 
 #### Scenario: headless workflow reaches a human decision
 
 - **WHEN** a loaded skill requires human clarification or approval and `CHORUS_DAEMON_HEADLESS=1`
-- **THEN** the instructions MUST direct the agent to persist the question through Chorus elaboration and/or an @mention comment
+- **THEN** the instructions MUST direct the agent to persist the question through Chorus: an approval request, an elaboration or question round, or an @mention comment, as the headless rule in the `chorus` overview skill says
 - **AND** the instructions MUST direct the agent to end the turn without polling or blocking for a response
 
 #### Scenario: workflow references Chorus MCP tools

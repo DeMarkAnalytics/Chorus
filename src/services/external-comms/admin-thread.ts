@@ -9,6 +9,29 @@ export function isDm(message: Pick<ExternalMessage, "directMessage" | "channel">
   return message.directMessage ?? message.channel.startsWith("D");
 }
 
+/** The notice whose message started this thread. Replies there never approve, and comments never
+ * continue there. Not limited to one company, so this also holds after Slack moves to another workspace. */
+export async function findNotice(
+  db: ExtendedTransactionClient, { provider, channel, thread }: { provider: string; channel: string; thread: string },
+) {
+  return db.externalUserNotice.findFirst({ where: { provider, channel, ts: thread } });
+}
+
+/** Ends an agent's comment thread. Later comments, and relays already queued for it, start a new one. */
+export async function retireThread(
+  tx: ExtendedTransactionClient,
+  { provider, companyUuid, channel, thread }: { provider: string; companyUuid: string; channel: string; thread: string },
+) {
+  // Single statements, unlike `updateMany`, so a relay that starts sending at the same time keeps its thread.
+  await tx.$executeRaw`
+    UPDATE "ExternalAdminThread" SET "thread" = '', "lastSentAt" = ${new Date(0)}
+    WHERE "provider" = ${provider} AND "companyUuid" = ${companyUuid} AND "channel" = ${channel} AND "thread" = ${thread}`;
+  await tx.$executeRaw`
+    UPDATE "ExternalAdminRelay" SET "thread" = NULL, "questionTs" = NULL
+    WHERE "provider" = ${provider} AND "companyUuid" = ${companyUuid} AND "channel" = ${channel} AND "thread" = ${thread}
+      AND "attemptedAt" IS NULL AND "nextAttemptAt" IS NOT NULL`;
+}
+
 // Slack timestamps have microsecond precision. Compare them to each other, never to the
 // local delivery clock. Use the receipt time for the 24-hour activity window, even on replay.
 export async function recordQuestion(db: ExtendedTransactionClient, event: InboundDelivery, route: SubscriptionRoute) {
@@ -39,6 +62,7 @@ export async function activeThread(db: ExtendedTransactionClient, existing: Exte
     });
     if (!conversation?.lastActivityAt || +conversation.lastActivityAt < cutoff) return;
   }
+  if (await findNotice(db, existing)) return;
   return { channel, thread, questionTs };
 }
 
@@ -60,10 +84,11 @@ export async function replyDestination(
       select: { channel: true, thread: true, ts: true, message: true },
     });
     if (event && isDm(event.message as unknown as ExternalMessage)) {
-      return {
-        destination: { channel: event.channel, thread: event.thread || event.ts, questionTs: event.ts },
-        hintUsed: true,
-      };
+      const { channel } = event;
+      const thread = event.thread || event.ts;
+      if (!await findNotice(db, { provider: "slack", channel, thread })) {
+        return { destination: { channel, thread, questionTs: event.ts }, hintUsed: true };
+      }
     }
   }
   const existing = await db.externalAdminThread.findFirst({

@@ -18,6 +18,7 @@
 // No MCP tool and no new permission bit.
 
 import { randomUUID } from "crypto";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { canActorAccessProject } from "@/services/project-access.service";
@@ -313,20 +314,21 @@ export async function heartbeatCliSession(
   // transaction) either commits before it — the renewal then no longer matches the holder and
   // nothing is written — or waits until this commit and then overwrites/clears the identity.
   // A heartbeat can therefore never restore an id that release already cleared.
-  const renewedCount = await prisma.$transaction(async (tx) => {
-    const renewed = await tx.daemonSession.updateMany({
+  const renewed = await prisma.$transaction(async (tx) => {
+    const claimed = await didUpdate(tx.daemonSession.update({
       where: {
         uuid: sessionUuid, companyUuid: auth.companyUuid, agentUuid: auth.actorUuid,
         cliLeaseHolder: input.leaseHolder,
       },
       data: { cliLeaseExpiresAt: expiresAt },
-    });
-    if (renewed.count > 0 && input.backendSessionId) {
+      select: { uuid: true },
+    }));
+    if (claimed && input.backendSessionId) {
       await recordBackendSessionId(tx, sessionUuid, input.leaseHolder, input.backendSessionId);
     }
-    return renewed.count;
+    return claimed;
   });
-  if (renewedCount === 0) {
+  if (!renewed) {
     const session = await findOwnSession(auth, sessionUuid);
     if (!session) throw new CliSessionNotFoundError();
     throw new CliLeaseConflictError();
@@ -383,8 +385,8 @@ export async function releaseCliSession(
   const now = new Date();
   // Session update FIRST (takes the row lock that serializes against a heartbeat's renewal +
   // identity bind), then the running CLI turn follows the final id — one transaction.
-  const releasedCount = await prisma.$transaction(async (tx) => {
-    const released = await tx.daemonSession.updateMany({
+  const released = await prisma.$transaction(async (tx) => {
+    const claimed = await didUpdate(tx.daemonSession.update({
       where: {
         uuid: sessionUuid, companyUuid: auth.companyUuid, agentUuid: auth.actorUuid,
         cliLeaseHolder: input.leaseHolder,
@@ -395,17 +397,18 @@ export async function releaseCliSession(
         ...(input.continuable === false ? { continuable: false } : {}),
         ...(input.backendSessionId !== undefined ? { backendSessionId: input.backendSessionId } : {}),
       },
-    });
-    if (released.count > 0 && input.backendSessionId !== undefined) {
+      select: { uuid: true },
+    }));
+    if (claimed && input.backendSessionId !== undefined) {
       // This run's CLI turn (still running until endCliTurn below) follows the final id.
       await tx.daemonSessionTurn.updateMany({
         where: { sessionUuid, trigger: CLI_SESSION_TRIGGER, status: "running" },
         data: { backendSessionId: input.backendSessionId },
       });
     }
-    return released.count;
+    return claimed;
   });
-  if (releasedCount === 0) {
+  if (!released) {
     const session = await findOwnSession(auth, sessionUuid);
     if (!session) throw new CliSessionNotFoundError();
     throw new CliLeaseConflictError();
@@ -456,11 +459,12 @@ export async function bindUnboundCliSessionsForConnection(
     for (const session of unbound) {
       const target = await findServingConnection(companyUuid, connection.agentUuid, connection.host, session.cliCwd as string);
       if (!target) continue;
-      const updated = await prisma.daemonSession.updateMany({
+      const claimed = await didUpdate(prisma.daemonSession.update({
         where: { uuid: session.uuid, companyUuid, originConnectionUuid: null },
         data: { originConnectionUuid: target.connectionUuid, runtimeCwd: target.runtimeCwd },
-      });
-      if (updated.count === 0) continue;
+        select: { uuid: true },
+      }));
+      if (!claimed) continue;
       bound += 1;
       await drainQueuedTurns(companyUuid, session.uuid);
     }

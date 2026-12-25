@@ -325,8 +325,8 @@ async function emitReportSideEffects(
   }
 
   // Step 4 — Activity event. Routed through activity.service so the existing
-  // notification-listener picks it up; the new "report_created" action mapping
-  // lives in notification-listener.ts (separate task in this proposal).
+  // notification-listener picks it up; the "report_created" action mapping
+  // lives in notification-types.ts.
   try {
     const actor = await formatCreatedBy(params.createdByUuid);
     const actorType = actor?.type ?? "agent";

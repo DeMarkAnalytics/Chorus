@@ -1154,4 +1154,22 @@ describe("pendingDigest preference", () => {
     );
     expect(prefs.pendingDigest).toBe(false);
   });
+
+  it("updatePreferences writes the on/off settings only, for a new row and an existing one", async () => {
+    mockPrisma.notificationPreference.upsert.mockResolvedValue({ ...prefRow, taskAssigned: false });
+    // What an untyped caller could pass: other columns, an unknown field, and settings that are not booleans.
+    const prefs = {
+      id: 7, uuid: "pref-other", companyUuid: "company-other", ownerType: "agent", ownerUuid: "agent-other",
+      createdAt: now, somethingElse: true, taskAssigned: false, commentAdded: "false", mentioned: null, ideaClaimed: 0,
+    } as unknown as Parameters<typeof updatePreferences>[3];
+
+    const saved = await updatePreferences(companyUuid, "user", recipientUuid, prefs);
+
+    expect(mockPrisma.notificationPreference.upsert).toHaveBeenCalledWith({
+      where: { ownerType_ownerUuid: { ownerType: "user", ownerUuid: recipientUuid } },
+      create: { companyUuid, ownerType: "user", ownerUuid: recipientUuid, taskAssigned: false },
+      update: { taskAssigned: false },
+    });
+    expect(saved).toMatchObject({ uuid: "pref-1", ownerType: "user", ownerUuid: recipientUuid, taskAssigned: false });
+  });
 });

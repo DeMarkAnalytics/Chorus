@@ -50,7 +50,8 @@ export interface NotificationCreateParams {
   // copy lives on the created `DaemonSessionTurn.promptText`. Null for every
   // non-instruction notification.
   instructionText?: string | null;
-  // `approval_requested` only: the request whose state drives `stillPending`.
+  // The approval request this notification is about. On `approval_requested` its state drives
+  // `stillPending`; on the `mentioned` wake that carries the answer it marks the wake as an answer.
   approvalRequestUuid?: string;
   // Pinned target daemon instance carried by a `mentioned` wake (cwd-addressable
   // instances). The mention markup encodes the owner-chosen `(host, cwd)` and
@@ -59,7 +60,7 @@ export interface NotificationCreateParams {
   // are transport-only into the wake-turn chokepoint, which resolves them to a live
   // connection at wake time. A `task_assigned` / `idea_claimed` wake instead reads
   // its pin from the assignment itself: an `agent_instance` assignee resolves to its
-  // AgentInstance, with the root idea's instance inherited for same-agent lineage
+  // AgentInstance, with the instance of the root idea or its own idea inherited for the same agent
   // (notification-turn.ts resolvePinnedTarget), so it does not need these fields.
   // Both undefined/null → no pin (online-first, exactly as before).
   // `pinnedHost` "" = unknown-host instance; `pinnedCwd` null = unknown-path instance.
@@ -116,6 +117,10 @@ export interface NotificationResponse {
   // fetch). Surfaced here in the read projection so the daemon's event-router can thread
   // it into the wake prompt.
   instructionText: string | null;
+  // Present only when the notification is about an approval request: the request raised
+  // (`approval_requested`) or the answer that wakes the asking agent (`mentioned`). The daemon
+  // keeps every answer visible when it merges queued mentions, so it must not be dropped here.
+  approvalRequestUuid?: string;
   orchestrator: OrchestratorAttribution | null;
   // Derived, NON-persisted waker-session anchor (wake-carry-waker-session-anchor, T1). Present
   // (non-null) ONLY for an agent-caused wake on an idea/task-anchored resource whose waking
@@ -133,46 +138,36 @@ export interface NotificationResponse {
   stillPending?: boolean;
 }
 
-export interface NotificationPreferenceFields {
-  taskAssigned?: boolean;
-  taskStatusChanged?: boolean;
-  taskVerified?: boolean;
-  taskReopened?: boolean;
-  proposalSubmitted?: boolean;
-  proposalApproved?: boolean;
-  proposalRejected?: boolean;
-  ideaClaimed?: boolean;
-  commentAdded?: boolean;
-  elaborationRequested?: boolean;
-  elaborationAnswered?: boolean;
-  questionsRequested?: boolean;
-  questionsAnswered?: boolean;
-  approvalRequested?: boolean;
-  mentioned?: boolean;
-  pendingDigest?: boolean;
-}
+// The settings an owner can switch on and off. Every other column of a preferences row is
+// set by the server.
+export const NOTIFICATION_PREFERENCE_KEYS = [
+  "taskAssigned",
+  "taskStatusChanged",
+  "taskVerified",
+  "taskReopened",
+  "proposalSubmitted",
+  "proposalApproved",
+  "proposalRejected",
+  "ideaClaimed",
+  "commentAdded",
+  "elaborationRequested",
+  "elaborationAnswered",
+  "questionsRequested",
+  "questionsAnswered",
+  "approvalRequested",
+  "mentioned",
+  "pendingDigest",
+] as const;
 
-export interface NotificationPreferenceResponse {
+export type NotificationPreferenceKey = (typeof NOTIFICATION_PREFERENCE_KEYS)[number];
+
+export type NotificationPreferenceFields = Partial<Record<NotificationPreferenceKey, boolean>>;
+
+export type NotificationPreferenceResponse = {
   uuid: string;
   ownerType: string;
   ownerUuid: string;
-  taskAssigned: boolean;
-  taskStatusChanged: boolean;
-  taskVerified: boolean;
-  taskReopened: boolean;
-  proposalSubmitted: boolean;
-  proposalApproved: boolean;
-  proposalRejected: boolean;
-  ideaClaimed: boolean;
-  commentAdded: boolean;
-  elaborationRequested: boolean;
-  elaborationAnswered: boolean;
-  questionsRequested: boolean;
-  questionsAnswered: boolean;
-  approvalRequested: boolean;
-  mentioned: boolean;
-  pendingDigest: boolean;
-}
+} & Record<NotificationPreferenceKey, boolean>;
 
 // ===== Internal Helper Functions =====
 
@@ -356,6 +351,7 @@ function formatNotification(
     createdAt: n.createdAt.toISOString(),
     // Denormalized human_instruction body (子1) — null for every non-instruction action.
     instructionText: n.instructionText ?? null,
+    ...(n.approvalRequestUuid ? { approvalRequestUuid: n.approvalRequestUuid } : {}),
     orchestrator,
     // Derived waker-session anchor (T1) — sibling of `orchestrator`, null unless the waking
     // agent has a live, online-origin session for this resource's idea.
@@ -1130,7 +1126,8 @@ export async function getPreferences(
 }
 
 /**
- * Update (upsert) notification preferences for an owner
+ * Update (upsert) notification preferences for an owner. Only the known on/off settings
+ * are written; anything else in `prefs` is ignored.
  */
 export async function updatePreferences(
   companyUuid: string,
@@ -1138,15 +1135,21 @@ export async function updatePreferences(
   ownerUuid: string,
   prefs: NotificationPreferenceFields
 ): Promise<NotificationPreferenceResponse> {
+  const settings: NotificationPreferenceFields = {};
+  for (const key of NOTIFICATION_PREFERENCE_KEYS) {
+    const value: unknown = prefs[key];
+    if (typeof value === "boolean") settings[key] = value;
+  }
+
   const pref = await prisma.notificationPreference.upsert({
     where: { ownerType_ownerUuid: { ownerType, ownerUuid } },
     create: {
+      ...settings,
       companyUuid,
       ownerType,
       ownerUuid,
-      ...prefs,
     },
-    update: prefs,
+    update: settings,
   });
 
   return {

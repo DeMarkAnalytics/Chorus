@@ -21,6 +21,7 @@ import {
   Send,
   RefreshCw,
   AtSign,
+  CircleHelp,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
@@ -49,6 +50,8 @@ function getToastIcon(action: string) {
       return <Send className="h-4 w-4 text-blue-500" />;
     case "task_status_changed":
       return <RefreshCw className="h-4 w-4 text-blue-500" />;
+    case "approval_requested":
+      return <CircleHelp className="h-4 w-4 text-primary" />;
     default:
       return <Send className="h-4 w-4 text-muted-foreground" />;
   }

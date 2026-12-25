@@ -7,7 +7,7 @@ TBD - created by archiving change add-hermes-plugin. Update Purpose after archiv
 
 ### Requirement: The plugin SHALL package its own copy of the Chorus stage skills
 
-`packages/chorus-hermes/chorus/skills/` MUST contain an independently maintained copy of the Chorus skills (at minimum: `chorus`, `idea`, `brainstorm`, `research`, `proposal`, `develop`, `review`, `quick-dev`, `yolo`, `orchestrate`, `openspec-aware`, `spec-lite`, `chorus-cli`, `docs`). Each skill MUST be registered with `ctx.register_skill` and therefore resolve as `chorus:<name>`. Skill text MUST NOT reference tools Hermes does not have (`AskUserQuestion`, Claude `Agent` / Codex `spawn_agent`, `${CLAUDE_PLUGIN_ROOT}`); human questions MUST route through Chorus elaboration rounds or comments, and sub-agents MUST use `delegate_task`.
+`packages/chorus-hermes/chorus/skills/` MUST contain an independently maintained copy of the Chorus skills (at minimum: `chorus`, `idea`, `brainstorm`, `research`, `proposal`, `develop`, `review`, `quick-dev`, `yolo`, `orchestrate`, `openspec-aware`, `spec-lite`, `chorus-cli`, `docs`). Each skill MUST be registered with `ctx.register_skill` and therefore resolve as `chorus:<name>`. Skill text MUST NOT reference tools Hermes does not have (`AskUserQuestion`, Claude `Agent` / Codex `spawn_agent`, `${CLAUDE_PLUGIN_ROOT}`); human questions MUST route through Chorus (an approval request for one decision with fixed answers, an elaboration or question round for several questions or a free-text answer, a comment with an @mention on a server without the approval request tool or where a skill step names it), and sub-agents MUST use `delegate_task`.
 
 #### Scenario: Skills resolve under the plugin namespace
 

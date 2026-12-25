@@ -59,11 +59,14 @@ the instance.
 
 ### Requirement: Wake resolution inherits the root idea's instance for the same agent
 
-Daemon wake pin-resolution SHALL resolve the target instance in this order: the wake's own
-task override (a Task whose `assigneeType = "agent_instance"`), then the root Idea's pinned
-instance, then agent-overall online-first. The root Idea's instance SHALL be inherited ONLY
-when it resolves to the same agent as the wake's target; a Task assigned to a different agent
-SHALL NOT inherit the root Idea's instance and SHALL resolve against its own agent. When an
+For a Task, Proposal or Document, daemon wake pin-resolution SHALL resolve the target instance in
+this order: the wake's own task override (a Task whose `assigneeType = "agent_instance"`), then the
+root Idea's pinned instance, then the pinned instance of the Idea it belongs to (its own Idea), then
+the un-pinned order in `project-cwd-anchoring` (online idea-session-origin, the owner's fixed cwd,
+online-first). An Idea's instance SHALL be inherited ONLY when it resolves to the same agent as the
+wake's target; a Task assigned to a different agent SHALL NOT inherit the instance of its root Idea
+or own Idea and SHALL resolve against its own agent. A wake for an Idea itself SHALL use that Idea's
+own pin before the root Idea's. When an
 Idea is pinned to an instance, the elaboration-resolve / Verify-Elaborate handoff wake and the
 idea-claimed wake SHALL target that instance through this resolution, taking priority over the
 existing session-origin heuristic; only when the Idea has no assignee-instance does the
@@ -80,10 +83,24 @@ existing online-first / session-origin behavior apply.
 - **WHEN** a Task is itself pinned to instance B and its root Idea is pinned to instance A
 - **THEN** the wake targets instance B
 
+#### Scenario: Task inherits its own idea's instance
+
+- **WHEN** a Task has no instance override, its own Idea below the root is pinned to instance A of
+  the Task's agent, and the root Idea is not pinned to that agent
+- **THEN** the wake targets instance A, also when the Idea has an online session in another folder or
+  the Agent's owner saved a fixed cwd
+- **AND** a wake for a Proposal or Document of that Idea targets instance A in the same way
+
+#### Scenario: Root idea instance beats the task's own idea
+
+- **WHEN** a Task has no instance override, its root Idea is pinned to instance A and its own Idea is
+  pinned to instance B, both of the Task's agent
+- **THEN** the wake targets instance A
+
 #### Scenario: Cross-agent task does not inherit
 
-- **WHEN** a Task is assigned to agent Y while its root Idea is pinned to an instance of
-  agent X
+- **WHEN** a Task is assigned to agent Y while its root Idea or own Idea is pinned to an instance
+  of agent X
 - **THEN** the Task does not inherit instance X and resolves against agent Y
 
 #### Scenario: Elaboration-resolve wake targets the idea instance over the session-origin heuristic
@@ -96,10 +113,9 @@ existing online-first / session-origin behavior apply.
 ### Requirement: Instance selection at assignment offers only online instances
 
 When assigning an Idea or Task to an instance, the instance picker SHALL offer only instances
-that currently have an online connection. The picker MAY display offline instances in a
-disabled state but SHALL NOT allow pinning to them, because a pin to an offline instance would
-immediately degrade. Idea assignment SHALL support choosing an instance, re-assigning to a
-different agent, choosing a different instance, and reverting to a plain agent.
+that currently have an online connection. A persisted pin remains hard if its folder later
+goes offline. Idea assignment SHALL support choosing an instance, re-assigning to a different
+agent, choosing a different instance, and reverting to a plain agent.
 
 #### Scenario: Offline instance cannot be pinned
 
@@ -131,7 +147,7 @@ tokens SHALL require no migration.
 
 ### Requirement: An unreachable assignment-pinned instance stays notify-only
 
-An assignment pin (a Task `agent_instance` override or an inherited Idea instance) SHALL be a **HARD** pin, with the same offline policy as a mention's typed `?cwd=&host=` markup pin. When a HARD pin resolves to an instance that has no online connection, the system SHALL NOT hang, error opaquely, or silently re-route the wake to a different connection of the same agent; the wake SHALL be notify-only (no wake/turn delivered, recovered by the existing reconnect backfill for recoverable triggers). For a `require_online` stage-advance action, the action SHALL fail with a distinguishable instance-offline error rather than waking a different cwd. A HARD assignment pin SHALL NOT degrade to an un-pinned `agent` for downstream inheritance: it remains the pinned instance, and later resolve wakes continue to target that instance (notify-only while it is offline). This unifies the offline policy of assignment pins with mention pins — there is no SOFT assignment pin.
+An assignment pin (a Task `agent_instance` override or an inherited Idea instance) SHALL be a **HARD** pin, with the same offline policy as a mention's typed `?cwd=&host=` markup pin. When a HARD pin resolves to an instance that has no online connection, the system SHALL NOT hang, error opaquely, or silently re-route the wake to a different connection of the same agent; the wake SHALL be notify-only (no turn created and no wake delivered). For a `require_online` stage-advance action, the action SHALL fail with a distinguishable instance-offline error rather than waking a different cwd. A HARD assignment pin SHALL NOT degrade to an un-pinned `agent` for downstream inheritance: it remains the pinned instance, and later resolve wakes continue to target that instance (notify-only while it is offline). This unifies the offline policy of assignment pins with mention pins — there is no SOFT assignment pin.
 
 #### Scenario: Assignment pin to an offline instance stays notify-only
 
@@ -150,9 +166,13 @@ An assignment pin (a Task `agent_instance` override or an inherited Idea instanc
 - **WHEN** a wake from a mention's `?cwd=&host=` markup resolves to an offline instance
 - **THEN** no wake is delivered (notify-only) and the wake is NOT re-routed to online-first
 
-#### Scenario: An offline pinned instance that reconnects wakes at that instance
+#### Scenario: An offline assignment pin stays notify-only after reconnect
 
-- **GIVEN** an Idea pinned to instance A that was offline when a recoverable wake was queued
+- **GIVEN** an Idea pinned to instance A and an autonomous notification generated while A was offline
+- **AND** target selection returned `offline_pin` without creating a turn
 - **WHEN** instance A reconnects
-- **THEN** the backfilled wake MUST target instance A (the pin is retained, not degraded to online-first)
+- **THEN** the notification MUST remain notify-only and reconnect recovery MUST NOT create a turn for it
+- **AND** a new eligible wake SHALL resolve against the same persisted pin
+
+A hard-pinned turn already created before a disconnect remains eligible for pending-turn recovery at its original target, as described in `cli-daemon`.
 

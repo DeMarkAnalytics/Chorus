@@ -27,6 +27,7 @@
 // a resume against a different working directory would `No conversation found`.
 
 import { Prisma } from "@/generated/prisma/client";
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { projectSessionActivity } from "@/lib/session-activity";
 import { emitTurnProjectChange } from "@/services/turn-project.service";
@@ -904,15 +905,16 @@ export async function advanceTurn(
   // session anchor in the SAME transaction. A stale admission writes neither ID.
   // A later binding/rollup failure rolls back the status claim and both identities.
   async function claimAndBind(tx: SessionTransactionClient, expectedStatus: TurnStatus) {
-    const claimed = await tx.daemonSessionTurn.updateMany({
+    const claimed = await didUpdate(tx.daemonSessionTurn.update({
       where: {
         uuid: turnUuid, status: expectedStatus,
         ...(opts.originFence ? { session: opts.originFence } : {}),
         ...(backendToBind ? { OR: [{ backendSessionId: null }, { backendSessionId: backendToBind }] } : {}),
       },
       data,
-    });
-    if (claimed.count === 0) return null;
+      select: { uuid: true },
+    }));
+    if (!claimed) return null;
     if (backendToBind) {
       await tx.daemonSession.updateMany({
         where: { uuid: turnSessionUuid, backendSessionId: null },
@@ -1861,7 +1863,7 @@ export class SessionNotContinuableError extends Error {
 // triggers: (1) the CLI's explicit release, (2) the origin daemon's connection heartbeat
 // (`sweepExpiredCliLeasesForConnection`), (3) a lazy check on session read / instruction
 // send / pending-turns backfill (`drainExpiredCliLeases`). Each claims the lease with ONE
-// conditional `updateMany` (holder + expiry fenced), so concurrent triggers drain once.
+// conditional `update` (holder + expiry fenced), so concurrent triggers drain once.
 
 type CliLeaseRow = CliLeaseFields & { uuid: string };
 
@@ -1883,19 +1885,20 @@ export async function endCliTurn(
   let pendingUsage = usage;
   for (const { uuid } of running) {
     const where = { uuid, trigger: CLI_SESSION_TRIGGER, status: "running" };
-    const plainClaim = async () =>
-      (await prisma.daemonSessionTurn.updateMany({ where, data: { status: "ended", endedAt: now } })).count > 0;
+    const plainClaim = () =>
+      didUpdate(prisma.daemonSessionTurn.update({ where, data: { status: "ended", endedAt: now }, select: { uuid: true } }));
     let claimed: boolean;
     if (pendingUsage) {
       const turnUsage = pendingUsage;
       try {
         // Claim and roll up together so a lost claim (a repeat release) adds nothing.
         claimed = await prisma.$transaction(async (tx) => {
-          const result = await tx.daemonSessionTurn.updateMany({
+          const didEnd = await didUpdate(tx.daemonSessionTurn.update({
             where,
             data: { status: "ended", endedAt: now, usage: turnUsage as unknown as Prisma.InputJsonValue },
-          });
-          if (result.count === 0) return false;
+            select: { uuid: true },
+          }));
+          if (!didEnd) return false;
           await tx.daemonSession.update({ where: { uuid: sessionUuid }, data: sessionTokenIncrement(turnUsage) });
           return true;
         });
@@ -1959,11 +1962,12 @@ export async function retireNotContinuableQueuedTurns(
   });
   const retired: string[] = [];
   for (const row of pending) {
-    const claimed = await prisma.daemonSessionTurn.updateMany({
+    const claimed = await didUpdate(prisma.daemonSessionTurn.update({
       where: { uuid: row.uuid, status: "pending" },
       data: { status: "interrupted", interruptedReason: NOT_CONTINUABLE_INTERRUPT_REASON, endedAt: now },
-    });
-    if (claimed.count === 0) continue;
+      select: { uuid: true },
+    }));
+    if (!claimed) continue;
     retired.push(row.uuid);
     publishTranscriptEvent({
       companyUuid, sessionUuid, trigger: "turn_status_changed", messages: [],
@@ -2018,11 +2022,12 @@ export async function drainQueuedTurns(
   const delivered: string[] = [];
   for (const turn of pending) {
     // Per-turn claim: a racing drain (e.g. a lazy bind against a release) loses here.
-    const claimed = await prisma.daemonSessionTurn.updateMany({
+    const claimed = await didUpdate(prisma.daemonSessionTurn.update({
       where: { uuid: turn.uuid, status: "pending", drainedAt: null },
       data: { drainedAt: now },
-    });
-    if (claimed.count === 0) continue;
+      select: { uuid: true },
+    }));
+    if (!claimed) continue;
     const target = turn.wakeTargetConnectionUuid ?? session.originConnectionUuid;
     const runtimeCwd = turn.wakeTargetConnectionUuid ? turn.wakeRuntimeCwd : session.runtimeCwd;
     try {
@@ -2050,11 +2055,12 @@ export async function expireCliLeaseAndDrain(
   leaseHolder: string,
   now: Date = new Date(),
 ): Promise<boolean> {
-  const claimed = await prisma.daemonSession.updateMany({
+  const claimed = await didUpdate(prisma.daemonSession.update({
     where: { uuid: sessionUuid, companyUuid, cliLeaseHolder: leaseHolder, cliLeaseExpiresAt: { lte: now } },
     data: { cliLeaseHolder: null, cliLeaseExpiresAt: null },
-  });
-  if (claimed.count === 0) return false;
+    select: { uuid: true },
+  }));
+  if (!claimed) return false;
   await endCliTurn(sessionUuid, now);
   await drainQueuedTurns(companyUuid, sessionUuid, now);
   return true;
@@ -2597,6 +2603,27 @@ export async function resolveControlSessionId(params: {
   return { sessionId: winner?.sessionId ?? null, ambiguous: false };
 }
 
+/** Settles queued turns as `merged` and tells live viewers. A turn that has left `pending` since the read is skipped. */
+async function mergeQueuedTurns(
+  companyUuid: string,
+  sessionUuid: string,
+  turns: DaemonSessionTurnRow[],
+  fence: Prisma.DaemonSessionTurnWhereInput = {},
+): Promise<void> {
+  for (const row of turns) {
+    const merged = await didUpdate(prisma.daemonSessionTurn.update({
+      where: { uuid: row.uuid, status: "pending", AND: fence },
+      data: { status: MERGED_TURN_STATUS },
+      select: { uuid: true },
+    }));
+    if (!merged) continue;
+    publishTranscriptEvent({
+      companyUuid, sessionUuid, trigger: "turn_status_changed", messages: [],
+      turn: toTurnView({ ...row, status: MERGED_TURN_STATUS }),
+    });
+  }
+}
+
 export async function advanceTurnForWake(params: {
   companyUuid: string;
   agentUuid: string;
@@ -2776,7 +2803,7 @@ export async function advanceTurnForWake(params: {
     // identities inside advanceTurn's status-claim transaction below.
     // The turn is the conflict authority. First assignment and an identical repeat
     // succeed atomically; a different ID on this exact turn cannot overwrite it.
-    const bound = await prisma.daemonSessionTurn.updateMany({
+    const bound = await didUpdate(prisma.daemonSessionTurn.update({
       where: {
         uuid: turn.uuid,
         OR: [
@@ -2785,8 +2812,9 @@ export async function advanceTurnForWake(params: {
         ],
       },
       data: { backendSessionId: params.backendSessionId },
-    });
-    if (bound.count === 0) {
+      select: { uuid: true },
+    }));
+    if (!bound) {
       return { ok: false, reason: "backend_session_conflict" };
     }
 
@@ -2902,35 +2930,7 @@ export async function advanceTurnForWake(params: {
       orderBy: { seq: "asc" },
       take: coalescedCount - 1,
     });
-    if (superseded.length > 0) {
-      await prisma.daemonSessionTurn.updateMany({
-        where: { uuid: { in: superseded.map((t) => t.uuid) }, status: "pending", ...fifoFilter },
-        data: { status: MERGED_TURN_STATUS },
-      });
-      // ── Live convergence (daemon-merged-turn-transcript) ───────────────────────────────
-      // The settlement above is a raw `updateMany`, so — unlike EVERY other turn transition,
-      // which routes through `advanceTurn` and publishes a `turn_status_changed` event
-      // (see the emit near the top of this file) — it emits NOTHING. A viewer watching the
-      // session live therefore keeps its in-memory copy of these turns stuck at their last
-      // `pending` (`turn_created`) state until a manual refetch re-reads them as `merged`.
-      // Emit one `turn_status_changed` per settled turn on the existing
-      // `transcript:{sessionUuid}` channel so a live viewer's `applyTranscriptEvent` flips
-      // it pending→merged and the front-end collapse rendering applies without a reload. We
-      // just wrote `MERGED_TURN_STATUS` to these rows, so project the view with that status
-      // (avoids a second read). This reuses the existing `TranscriptEvent` shape and
-      // `publishTranscriptEvent` — NO new field, NO migration. `coalescedCount === 1` never
-      // enters this block, so the single-wake path stays byte-identical (no extra emit).
-      for (const row of superseded) {
-        publishTranscriptEvent({
-          companyUuid: params.companyUuid,
-          sessionUuid: session.uuid,
-          trigger: "turn_status_changed",
-          turn: toTurnView({ ...row, status: MERGED_TURN_STATUS }),
-          // No messages changed on a settlement — empty tail (always-array contract).
-          messages: [],
-        });
-      }
-    }
+    await mergeQueuedTurns(params.companyUuid, session.uuid, superseded, fifoFilter);
   }
 
   return { ok: true, turn: result.turn };
@@ -2978,26 +2978,11 @@ export async function createResumeTurn(params: {
     where: { sessionUuid: params.sessionUuid, trigger: "resume", status: "pending" },
   });
   if (superseded.length > 0) {
-    await prisma.daemonSessionTurn.updateMany({
-      where: { uuid: { in: superseded.map((t) => t.uuid) }, status: "pending" },
-      data: { status: MERGED_TURN_STATUS },
-    });
     const session = await prisma.daemonSession.findUnique({
       where: { uuid: params.sessionUuid },
       select: { companyUuid: true },
     });
-    // Same live convergence as coalesced turns: a raw updateMany emits nothing on its own.
-    if (session) {
-      for (const row of superseded) {
-        publishTranscriptEvent({
-          companyUuid: session.companyUuid,
-          sessionUuid: params.sessionUuid,
-          trigger: "turn_status_changed",
-          turn: toTurnView({ ...row, status: MERGED_TURN_STATUS }),
-          messages: [],
-        });
-      }
-    }
+    if (session) await mergeQueuedTurns(session.companyUuid, params.sessionUuid, superseded);
   }
   return createPendingTurn({
     sessionUuid: params.sessionUuid,

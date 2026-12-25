@@ -72,20 +72,20 @@ wins when both Ideas are anchored to the Agent. Without a saved fixed cwd the di
 
 #### Scenario: Proposal stage advance inherits the root anchor
 - **WHEN** an approval or elaboration transition wakes the same Agent under an anchored Idea
-- **THEN** the wake MUST target the root Idea's host and cwd
+- **THEN** the wake MUST target the root Idea's host and cwd or, when the root Idea is not anchored to the Agent, those of the Idea that the work belongs to
+- **AND** a wake for an Idea that has its own anchor to the Agent MUST target that Idea's host and cwd, also when the root Idea is anchored
 
 #### Scenario: A Task of an anchored Idea is assigned after the preference changed
 - **GIVEN** an Idea anchored to an Agent in one folder, and a fixed cwd for that Agent saved later for another folder
 - **WHEN** a Task of that Idea is assigned to that Agent through the task assign dialog, the REST claim route or `chorus_pm_assign_task` without an instance id
 - **THEN** the Task MUST be stored without a pin of its own
-- **AND** its wake MUST inherit the host and cwd of a root Idea, or follow the online session of an Idea below the root
-- **AND** without such a session, a wake that follows an Idea below the root MUST use the fixed cwd of the Agent's owner, if any
+- **AND** its wake MUST inherit the host and cwd of the root Idea or, when only the Task's own Idea is anchored to the Agent, of that Idea
+- **AND** neither an online session of the Idea elsewhere nor the fixed cwd of the Agent's owner may replace that folder
 
 #### Scenario: The task assign dialog shows the anchored Idea's folder
 - **GIVEN** a Task whose own Idea or root Idea is anchored to the selected Agent, and a saved fixed cwd for that Agent
 - **WHEN** a user who may manage the Agent selects it in the task assign dialog
 - **THEN** the dialog MUST show the Idea's host, cwd and state, and say that they come from the Idea
-- **AND** for an Idea below the root it MUST say that the fixed cwd of the Agent's owner, if any, is used when the Idea has no online session
 - **AND** it MUST name and link the Idea only when the user can open the Idea's project
 - **AND** a user who may not manage the Agent MUST see no folder
 
@@ -101,10 +101,10 @@ A fixed project cwd SHALL remain a hard target when its host is offline or its p
 invalid. Chorus MUST expose a typed state and MUST NOT silently fall back to another
 connection, cwd, or Agent instance.
 
-#### Scenario: Recoverable wake targets an offline fixed host
-- **WHEN** a recoverable wake resolves to a fixed target whose host is offline
-- **THEN** delivery MUST remain notify-only for that target
-- **AND** reconnect backfill MAY deliver it only to the original host and cwd
+#### Scenario: Autonomous wake targets an offline fixed host
+- **WHEN** an autonomous wake resolves to a fixed target whose host is offline
+- **THEN** the notification MUST remain notify-only and no turn is created
+- **AND** reconnect MUST NOT create a turn from that notification
 
 #### Scenario: Require-online action targets an unavailable fixed cwd
 - **WHEN** Start Development, Yolo, or another require-online action resolves an offline or invalid fixed target
@@ -173,7 +173,7 @@ For this fallback, "autonomous server-minted wakes" SHALL include the un-pinned 
 #### Scenario: Pinned cwd offline does not reroute
 - **WHEN** an autonomous wake resolves to the owner's fixed project cwd but that `(host, cwd)` has no online connection, while the same Agent is online in a different cwd
 - **THEN** the wake MUST NOT reroute to the other online cwd
-- **AND** it MUST follow the existing fixed-anchor hard-pin failure behavior (notify-only for a recoverable wake, reconnect backfill only to the original host and cwd)
+- **AND** the notification MUST remain notify-only through reconnect
 
 #### Scenario: An online idea-session-origin outranks the project pin
 - **WHEN** an autonomous idea-anchored wake has no instance pin, the idea already has an online session-origin in cwd A, and the Agent owner's project pin names a different cwd B

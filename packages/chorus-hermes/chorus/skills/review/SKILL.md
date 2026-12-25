@@ -399,6 +399,24 @@ chorus_pm_update_document({ documentUuid: "<doc-uuid>", content: "Updated..." })
 
 ---
 
+## Asking a Person for a Decision
+
+When a review needs a person's decision that is not the proposal approval or the task verification
+itself (a ruling on a disputed finding, for example), ask for it in Chorus.
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+Only an item's owner can open a question round. A reviewer who is not the owner puts several
+questions, or one that needs free text, in one comment that @mentions the person.
+
+Tools, limits and refusals: see Approval requests in the Chorus overview.
+
 ## Daily Admin Routine
 
 1. **Check in** — `chorus_checkin()`

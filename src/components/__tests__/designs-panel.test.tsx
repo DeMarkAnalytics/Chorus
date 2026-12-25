@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../messages/en.json";
 import ja from "../../../messages/ja.json";
@@ -63,7 +64,7 @@ function setup(world: World) {
 }
 
 const messages = { en, zh, ja, ko };
-function mount(props: { canWrite: boolean } = { canWrite: true }, locale: keyof typeof messages = "en") {
+function mount(props: { canWrite: boolean; onLinksLoaded?: (count: number) => void; onLinksChanged?: () => void; reloadSignal?: number } = { canWrite: true }, locale: keyof typeof messages = "en") {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
       <DesignsPanel proposalUuid={PROPOSAL} {...props} />
@@ -80,6 +81,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("DesignsPanel", () => {
+  it("shows long frame titles in full, so frames that share a beginning can be told apart", async () => {
+    const titles = ["Light", "Dark"].map((theme) => `Checkout redesign for returning customers · Payment · ${theme}`);
+    setup({ links: titles.map((title, i) => link({ uuid: `l${i}`, externalId: `f/${i}`, kind: "frame", title })), providers: [provider()] });
+    mount();
+    for (const title of titles) {
+      const shown = await screen.findByText(title);
+      expect(shown.className).toContain("wrap-anywhere");
+      expect(shown.className).not.toMatch(/truncate|line-clamp/);
+    }
+  });
+
   describe("empty state", () => {
     it("invites a writer to link a design", async () => {
       setup({ links: [], providers: [provider()] });
@@ -705,6 +717,203 @@ describe("DesignsPanel", () => {
       await user.click(await screen.findByRole("button", { name: "Link design" }));
       const dialog = within(await screen.findByRole("dialog"));
       expect(dialog.getByRole("note")).toHaveTextContent("You have not linked a token for Fake design provider yet");
+    });
+  });
+
+  describe("telling its caller", () => {
+    it("reports the number of links each time the list arrives, and a change before the list reloads", async () => {
+      const world: World = { links: [link()], providers: [provider()] };
+      world.onWrite = (_url, init) => { if (init.method === "DELETE") world.links = []; return undefined; };
+      const user = setup(world);
+      const onLinksLoaded = vi.fn();
+      const onLinksChanged = vi.fn();
+      mount({ canWrite: true, onLinksLoaded, onLinksChanged });
+      await screen.findByTestId("design-link");
+      expect(onLinksLoaded.mock.calls).toEqual([[1]]);
+      expect(onLinksChanged).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Unlink" }));
+      await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+      await waitFor(() => expect(onLinksLoaded.mock.calls).toEqual([[1], [0]]));
+      expect(onLinksChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads its list again when the caller's reload signal changes, and not for the first value or the same one", async () => {
+      const world: World = { links: [link()], providers: [provider()] };
+      setup(world);
+      const lists = () => authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?")).length;
+      const onLinksLoaded = vi.fn();
+      const panel = (reloadSignal: number, proposalUuid = PROPOSAL) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={proposalUuid} canWrite onLinksLoaded={onLinksLoaded} reloadSignal={reloadSignal} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(3));
+      await screen.findByTestId("design-link");
+      expect(lists()).toBe(1);
+      view.rerender(panel(3));
+      expect(lists()).toBe(1);
+
+      world.links = [];
+      view.rerender(panel(4));
+      await waitFor(() => expect(screen.queryByTestId("design-link")).not.toBeInTheDocument());
+      expect(lists()).toBe(2);
+      expect(onLinksLoaded.mock.calls).toEqual([[1], [0]]);
+
+      // A signal it has answered is not answered again when the panel has another reason to load: one request, not two.
+      view.rerender(panel(4, "p-2"));
+      await waitFor(() => expect(lists()).toBe(3));
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(lists()).toBe(3);
+    });
+
+    it("loads no list and draws no new row once its caller has closed it", async () => {
+      const answers: (() => void)[] = [];
+      const providers: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return new Promise<Response>((resolve) => providers.push(() => resolve(ok({ providers: [provider()] }))));
+        if (path.startsWith("/api/design/links?")) return new Promise<Response>((resolve) => answers.push(() => resolve(ok({ links: [link()] }))));
+        return ok({ embedUrl: null });
+      });
+      const toDesignTool = () => authFetch.mock.calls.filter(([url]) => /\/(session|preview)$/.test(String(url))).length;
+      const onLinksLoaded = vi.fn();
+      const panel = (closed: boolean, reloadSignal: number) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite onLinksLoaded={onLinksLoaded} reloadSignal={reloadSignal} closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false, 0));
+      await waitFor(() => expect(answers).toHaveLength(1));
+      await waitFor(() => expect(providers).toHaveLength(1));
+
+      view.rerender(panel(true, 0));
+      await act(async () => { answers[0](); providers[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("design-link")).not.toBeInTheDocument();
+
+      view.rerender(panel(true, 1));
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(answers).toHaveLength(1);
+      expect(toDesignTool()).toBe(0);
+    });
+
+    it("starts no design session for its rows when the provider list arrives after it was closed", async () => {
+      const providers: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return new Promise<Response>((resolve) => providers.push(() => resolve(ok({ providers: [provider()] }))));
+        if (path.startsWith("/api/design/links?")) return ok({ links: [link()] });
+        return ok({ embedUrl: null });
+      });
+      const toDesignTool = () => authFetch.mock.calls.filter(([url]) => /\/(session|preview)$/.test(String(url))).length;
+      const panel = (closed: boolean) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false));
+      await screen.findByTestId("design-link");
+      view.rerender(panel(true));
+      await act(async () => { providers[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(screen.getByTestId("design-link")).toBeInTheDocument();
+      expect(toDesignTool()).toBe(0);
+    });
+
+    it("draws no live preview when the session answer arrives after it was closed", async () => {
+      const sessions: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) return ok({ links: [link()] });
+        if (init?.method === "POST" && path.endsWith("/session")) return new Promise<Response>((resolve) => sessions.push(() => resolve(ok({ embedUrl: "https://fake-design.example/embed" }))));
+        throw new Error(`unexpected request ${path}`);
+      });
+      const panel = (closed: boolean) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false));
+      await waitFor(() => expect(sessions).toHaveLength(1));
+      view.rerender(panel(true));
+      await act(async () => { sessions[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(screen.getByTestId("design-link")).toBeInTheDocument();
+      expect(screen.queryByTitle("Live preview of Checkout flow")).not.toBeInTheDocument();
+      expect(sessions).toHaveLength(1);
+    });
+
+    it("does not retry a pending preview after it was closed, and keeps what the row shows", async () => {
+      let attempts = 0;
+      setup({ links: [link()], providers: [provider()], session: () => { attempts++; return ok({ embedPending: true, embedReason: "pending", embedUrl: null }); } });
+      const panel = (closed: boolean) => (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <DesignsPanel proposalUuid={PROPOSAL} canWrite closed={closed} />
+        </NextIntlClientProvider>
+      );
+      const view = render(panel(false));
+      expect(await screen.findByText("Preparing live preview…")).toBeInTheDocument();
+      expect(attempts).toBe(1);
+      view.rerender(panel(true));
+      // The first retry would fall due after one second.
+      await act(async () => { await new Promise((done) => setTimeout(done, 1300)); });
+      expect(attempts).toBe(1);
+      expect(screen.getByText("Preparing live preview…")).toBeInTheDocument();
+    });
+
+    it("reports no list that was on its way when it went", async () => {
+      const answers: (() => void)[] = [];
+      authFetch.mockImplementation(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) return new Promise<Response>((resolve) => answers.push(() => resolve(ok({ links: [link()] }))));
+        return ok({ embedUrl: null });
+      });
+      const onLinksLoaded = vi.fn();
+      const view = mount({ canWrite: true, onLinksLoaded });
+      await waitFor(() => expect(answers).toHaveLength(1));
+      view.unmount();
+      await act(async () => { answers[0](); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded).not.toHaveBeenCalled();
+    });
+
+    it("asks for no list after it went, when a change ends only then, and still tells of the change", async () => {
+      const { promise: unlinkDone, resolve: finishUnlink } = Promise.withResolvers<void>();
+      let listRequests = 0;
+      authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "DELETE") { await unlinkDone; return ok({}); }
+        if (path.startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        if (path.startsWith("/api/design/links?")) { listRequests++; return ok({ links: [link()] }); }
+        return ok({ embedUrl: null });
+      });
+      const user = userEvent.setup();
+      const onLinksLoaded = vi.fn();
+      const onLinksChanged = vi.fn();
+      const view = mount({ canWrite: true, onLinksLoaded, onLinksChanged });
+      await screen.findByTestId("design-link");
+      await user.click(screen.getByRole("button", { name: "Unlink" }));
+      await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+      view.unmount();
+      await act(async () => { finishUnlink(); await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksChanged).toHaveBeenCalledTimes(1);
+      expect(listRequests).toBe(1);
+      expect(onLinksLoaded).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads and reports once when React mounts it twice, as StrictMode does in development", async () => {
+      setup({ links: [link()], providers: [provider()] });
+      const onLinksLoaded = vi.fn();
+      render(
+        <StrictMode>
+          <NextIntlClientProvider locale="en" messages={en}>
+            <DesignsPanel proposalUuid={PROPOSAL} canWrite onLinksLoaded={onLinksLoaded} />
+          </NextIntlClientProvider>
+        </StrictMode>,
+      );
+      await screen.findByTestId("design-link");
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(onLinksLoaded.mock.calls).toEqual([[1]]);
     });
   });
 

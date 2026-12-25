@@ -79,6 +79,7 @@ interface KanbanBoardProps {
   selectedTaskUuid?: string | null;
   onTaskSelect: (taskUuid: string) => void;
   onPanelClose: () => void;
+  onTaskUnavailable: (taskUuid: string, scopeKey?: string) => void;
   selectedTab?: string | null;
   onTabChange?: (tab: string) => void;
   scope?: BoardScope;
@@ -108,7 +109,7 @@ function getUnresolvedDeps(task: Task): TaskDependencyInfo[] {
   return visibleUnresolvedLinks(task.dependsOn ?? []);
 }
 
-export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
+export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, onTaskUnavailable, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
   const t = useTranslations();
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
@@ -223,16 +224,13 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     if (!selectedTaskUuid) return;
     const controller = new AbortController();
 
-    function closeSelection() {
-      setTaskDetail(null);
-      onPanelClose();
-    }
-
     async function validateSelection(taskUuid: string) {
       const data = await readProjectTask(taskUuid, projectUuid, controller.signal);
       if (controller.signal.aborted || data === "unknown") return;
       if (data === "refused" || !taskMatchesScope(data, taskScope)) {
-        closeSelection();
+        setTaskDetail(null);
+        // A readable task may be available under a different filter.
+        onTaskUnavailable(taskUuid, data === "refused" ? undefined : scopeKey);
       } else {
         // Revalidating an identical set of criteria should not reset edits.
         setTaskDetail((previous) => {
@@ -249,7 +247,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       if (!controller.signal.aborted) clientLogger.error("Failed to validate selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [boardSelectedTask, selectedTaskUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onPanelClose]);
+  }, [boardSelectedTask, selectedTaskUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onTaskUnavailable]);
 
   const getTasksForColumn = (statuses: string[]) => {
     return tasks.filter((task) => statuses.includes(task.status));

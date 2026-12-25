@@ -12,6 +12,14 @@ services:
       DEFAULT_PASSWORD: ${DEFAULT_PASSWORD:?Set a private bootstrap password}
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
       SUPER_ADMIN_PASSWORD_HASH: ${SUPER_ADMIN_PASSWORD_HASH:-}
+      # OpenPencil design plugin (optional). A name without a value is passed on only when it is set:
+      # an empty address or origin list is a restriction, not "unset". See docs/SELF_HOST.md.
+      DESIGN_CREDENTIALS_KEY:
+      DESIGN_PLUGIN_OPENPENCIL_ENABLED:
+      DESIGN_PLUGIN_OPENPENCIL_BASE_URL:
+      OPENPENCIL_RENDER_CONCURRENCY:
+      OPENPENCIL_RENDER_STORAGE_ORIGINS:
+      NODE_EXTRA_CA_CERTS:
     volumes:
       - app-data:/app/data
     depends_on:

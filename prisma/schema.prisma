@@ -442,7 +442,7 @@ model Task {
   // assigneeType="agent". The legacy targetHost/targetCwd pin columns were removed
   // by add-agent-instance-addressing — the wake's pinned place now comes from the
   // task's own agent_instance assignment (override) or, for the same agent, the
-  // root idea's instance (notification-turn.ts resolvePinnedTarget).
+  // instance of the root idea or the task's own idea (notification-turn.ts resolvePinnedTarget).
   assigneeType            String? // user | agent | agent_instance
   assigneeUuid            String? // User / Agent / AgentInstance UUID (polymorphic)
   cwdSource               String? // project_fixed when this anchor originated from a fixed preference
@@ -1136,7 +1136,8 @@ model Notification {
   // daemon read the instruction body in the chorus_get_notifications call it already
   // makes, with no extra round-trip. Null for every non-instruction notification.
   instructionText String?
-  // approval_requested only: the request whose state drives stillPending.
+  // The approval request this notification is about. On approval_requested its state drives
+  // stillPending; on the mentioned wake that carries the answer it marks the wake as an answer.
   approvalRequestUuid String?
   wakeTurn DaemonSessionTurn?
   actorType       String // user | agent

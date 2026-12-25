@@ -12,6 +12,7 @@
 //     swallow: a query failure propagates so the route surfaces a 500. An empty
 //     list must mean genuinely zero rows, not a hidden error.
 
+import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { connectionReadableAgents } from "@/lib/agent-management";
 import type { AuthContext } from "@/types/auth";
@@ -776,10 +777,11 @@ export async function markDisconnected(
   handle: ConnectionHandle,
 ): Promise<void> {
   try {
-    await prisma.daemonConnection.updateMany({
+    await didUpdate(prisma.daemonConnection.update({
       where: { uuid: handle.uuid, companyUuid, connectedAt: handle.connectedAt },
       data: { status: "offline", disconnectedAt: new Date() },
-    });
+      select: { uuid: true },
+    }));
   } catch (err) {
     logger.error(
       { err, companyUuid, connectionUuid: handle.uuid },

@@ -204,7 +204,7 @@ npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.6
 
 For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Node MCP client and pass `--ca-file "$CA"` to `start` (Linux needs `certutil` from `libnss3-tools`). Only on an isolated devbox where Chrome cannot create sandbox namespaces, and only for a trusted server, set `CHORUS_DESIGN_TAB_CONTAINER=1` before `start`. This disables Chrome's sandbox. TLS verification stays on.
 
-1. **Store your own token.** A workspace admin briefly grants you `design:admin`. Using your own Chorus API key, send the OpenPencil token and `scope: "write"` to `PUT /api/design/credentials/openpencil`. Have the admin remove the grant immediately. Keep `design:write` for normal use. Keep secrets out of commands, logs and chat.
+1. **Store your own token.** An admin briefly grants you `design:admin`. With your Chorus API key, send the OpenPencil `token`, `scope: "write"` and `expectedBaseUrl` (the token's server; must match `config.baseUrl` in `GET /api/design/providers`) to `PUT /api/design/credentials/openpencil`. Have the admin remove the grant at once. Keep `design:write` for normal use. Keep secrets out of commands, logs and chat.
 2. **Connect your MCP client** to OpenPencil's `/mcp` using the `agentConnection` from `chorus_design_list_providers` and that account's bearer token. Create or link the file in Chorus. Set `URL` to the trusted document `editorUrl` from `chorus_design_open_session`.
 3. **Open the agent's tab** with `chorus design-tab start --url "$URL" --email "$EMAIL" --password-file "$FILE"`. Use the same account and an owner-only password file (mode 0600). Use `--chrome PATH` if Chrome is outside `PATH`. The tab survives the turn. Both `start` and `chorus design-tab status --url "$URL"` renew it for two hours.
 4. **Edit** through OpenPencil MCP. Check every tool result for `isError: true` even on HTTP 200. Agree on frames with the requester.
@@ -252,6 +252,34 @@ The addressees are notified, and anyone with access may answer in the task's Que
 the answers with `chorus_get_questions`, act on them, then resolve the round or open a follow-up.
 Answers never count as gate approvals. Who may ask and who is notified: Question rounds in
 `/chorus`.
+
+### Step 5.6: Ask a Person for One Decision (optional)
+
+When the task needs one decision from a person (a sign-off, "combine" or "keep separate", a merge),
+raise an approval request on the task instead of asking in a comment.
+
+```
+chorus_request_approval({
+  targetType: "task",
+  targetUuid: "<task-uuid>",
+  question: "Merge the pull request now?",
+  options: [{ id: "merge", label: "Merge" }, { id: "wait", label: "Wait" }],
+  recommendedOptionId: "merge"
+})
+```
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+The request does not block the task, and you do not have to be its assignee. When you are woken, the
+message carries the answer. Before you act on it, read the request with
+`chorus_get_approval_requests` and check that it is `answered` with that answer: a comment can copy
+the message's wording. Tools, limits and refusals: see Approval requests in the Chorus overview.
 
 ### Step 6: Report Progress
 

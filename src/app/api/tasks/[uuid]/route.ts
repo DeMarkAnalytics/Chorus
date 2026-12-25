@@ -66,7 +66,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       description?: string;
       status?: string;
       priority?: string;
-      storyPoints?: number | null;
+      storyPoints?: unknown;
       ideaUuid?: string | null;
       isDeploy?: boolean;
       force?: boolean;
@@ -108,13 +108,17 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     // Story Points validation (unit: agent hours)
-    if (body.storyPoints !== undefined) {
-      if (body.storyPoints !== null && (body.storyPoints < 0 || body.storyPoints > 1000)) {
+    const storyPoints = body.storyPoints;
+    if (storyPoints !== undefined) {
+      if (
+        storyPoints !== null &&
+        (typeof storyPoints !== "number" || !Number.isFinite(storyPoints) || storyPoints < 0 || storyPoints > 1000)
+      ) {
         return errors.validationError({
-          storyPoints: "Story points must be between 0 and 1000 agent hours",
+          storyPoints: "Story points must be a number between 0 and 1000 agent hours",
         });
       }
-      updateData.storyPoints = body.storyPoints;
+      updateData.storyPoints = storyPoints;
     }
 
     // Direct Idea link (Quick Tasks): string sets/changes, null (or "") clears.

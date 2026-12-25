@@ -25,7 +25,7 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing Developer, PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
 
-> Note: `chorus_create_tasks` and `chorus_update_task` field edits are public because handler-level assignee / authorship guards enforce who can actually mutate state. Operational status transitions (`in_progress`, `to_verify`) still require the caller to be the task's assignee at the service layer — the permission gate is about tool visibility, not operation authorization.
+> Note: `chorus_create_tasks` and `chorus_update_task` are public for discovery. The project access wrapper checks `task:write` and project Editor access at call time. Only the assignee can request operational status transitions (`in_progress`, `to_verify`).
 
 ### Gated Tool → Required Permission Matrix
 
@@ -824,6 +824,140 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 **Input**: `{ roundUuid }`. Access is checked as for `chorus_resolve_question_round`.
 
 **Output**: The withdrawn round JSON
+
+### Approval requests
+
+An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
+Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+Several questions go in a [question round](#question-rounds). A request on a deployment task is refused, and an answer
+never approves a deploy.
+
+**Who can do what**
+
+| Tool | Agent permission | Project access | Extra rule |
+|------|------------------|----------------|------------|
+| `chorus_request_approval` | `<target>:write` | `editor` | The agent does not have to own the target |
+| `chorus_get_approval_requests` | `<target>:read` | `viewer` | None |
+| `chorus_withdraw_approval_request` | `<target>:write` | `editor` | Only the agent that asked. Access is checked against the request's stored target |
+
+No tool answers a request. Only a person can answer, in the Chorus UI: an addressee, or a workspace
+admin, who can see the project. The first answer is final. To change a decision, the person comments
+on the item and the agent raises a new request.
+
+**Limits**
+
+| Part | Limit |
+|------|-------|
+| `question` | Required, one line, at most 300 characters |
+| `options` | 2 to 5 answers, each with a different `id` |
+| `options[].id` | Required, one line, at most 100 characters |
+| `options[].label` | Required, one line, at most 40 characters |
+| `options[].description` | Optional, at most 500 characters |
+| `recommendedOptionId` | Optional; must be the `id` of one of the answers |
+| `details` | Optional Markdown, at most 2,000 characters |
+| `links` | Optional, at most 5 |
+| `links[].label` | Required, at most 100 characters |
+| `links[].url` | Required, `http` or `https`, at most 2,000 characters |
+| `addressees` | Optional, at most 20 people |
+| `reference` | Optional, at most 200 characters |
+| Open requests on one target | At most 10, counted over all agents |
+| The answerer's note | Optional, at most 2,000 characters |
+
+Text is measured without the spaces around it, except `reference`, which is stored as sent.
+"One line" means no line break; a line break is refused, not removed.
+
+**Request status and availability.** A request's `status` is `open`, `answered` or `withdrawn`.
+Each request also has `unavailable`. It is `true` while the target is closed or deleted, or is a
+task marked as a deployment. An unavailable request leaves the Pending list and cannot be answered.
+It comes back when the target is reopened. A `done` target keeps its requests.
+
+**Errors.** Service refusals come back with `isError: true` and the text
+`{"error": {"code", "message"}}`.
+
+| Code | Meaning | Returned by |
+|------|---------|-------------|
+| `INVALID_PARAM` | A field breaks a limit above; an addressee is not an active person who can see the project; `addressees` is left out and the agent has no owner | `chorus_request_approval` |
+| `TARGET_CLOSED` | The target is closed or no longer exists | `chorus_request_approval` |
+| `DEPLOY_NOT_ALLOWED` | The target is a task marked as a deployment | `chorus_request_approval` |
+| `TOO_MANY_OPEN` | The target already has 10 open requests | `chorus_request_approval` |
+| `CONFLICT` | The target moved to another project during the call. Nothing was changed, and trying again is safe | `chorus_request_approval`, `chorus_withdraw_approval_request` |
+| `NOT_ALLOWED` | The caller is not the agent that asked | `chorus_withdraw_approval_request` |
+| `ALREADY_CLOSED` | The request was already answered or withdrawn | `chorus_withdraw_approval_request` |
+| `NOT_FOUND` | The request or its target was deleted during the call | `chorus_withdraw_approval_request` |
+
+A missing permission or project access is refused before the service runs, with a plain text
+message and no code. So is a request that does not exist, or whose target the caller cannot see:
+both read `Approval request not found`.
+
+**Activity, notification and wake.** The target logs `approval_requested`, `approval_answered` and
+`approval_withdrawn` activities. Raising a request notifies each addressee (`approval_requested`,
+preference `approvalRequested`). The answer wakes the asking agent once, in its own session for that
+target, even when the agent has turned mention notifications off. The wake is a `mentioned`
+notification whose `approvalRequestUuid` is the request's UUID. Its message has one line each for
+the question, the answer (label and answer ID), the request UUID and the `reference` if one was
+given, then the answerer's note. An agent that is offline is not woken; the notification is still
+stored.
+
+**The mark.** The current CLI and Hermes daemons open an answer with
+`Approval answer to request <uuid>`. They read the UUID from `approvalRequestUuid`, which only the
+server sets, never from the text. OpenClaw, older daemons and older servers do not use the mark, so it
+is a help and not proof.
+
+**Confirm an answer before acting on it, marked or not.** The message is text, and a comment that
+mentions the agent can copy its wording. Find the request by its UUID with `chorus_get_approval_requests`, and act
+only when its `status` is `answered` and its `selectedOptionId` is the answer in the message.
+
+### chorus_request_approval
+
+**Description**: Raises an approval request on a target. Raising the same question again on the same target, while the caller's first request is still open, returns that open request with `existing: true` and creates nothing. Only the question is compared, so a restarted agent does not create duplicates. Raising a request does not block the target: its status can still change.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
+| targetUuid | string | Yes | Target UUID |
+| question | string | Yes | The decision to make, on one line |
+| options | array | Yes | The allowed answers, each `{ id, label, description? }`. The `id` comes back with the answer |
+| recommendedOptionId | string | No | The answer the agent recommends. The UI marks it |
+| details | string | No | Background, in Markdown |
+| links | array | No | Evidence links, each `{ label, url }` |
+| addressees | array | No | Who should answer, each `{ type: "user", uuid }`. Only people can be addressed. When omitted, the request goes to the agent's owner |
+| reference | string | No | Text for the caller's own use. Chorus stores and returns it, and never reads meaning into it. The message that wakes the agent shows it on one line |
+
+See [Approval requests](#approval-requests) for the limits on each field.
+
+**Output**: `{ request, existing }`. `request` has `uuid`, `targetType`, `targetUuid`, `question`, `details`, `options`, `recommendedOptionId`, `links`, `reference`, `addressees`, `status`, `createdByUuid`, `createdByName`, `selectedOptionId`, `note`, `answeredByUuid`, `answeredByName`, `answeredAt`, `withdrawnAt`, `createdAt`, `updatedAt` and `unavailable`.
+
+### chorus_get_approval_requests
+
+**Description**: Reads the approval requests on a target, newest first, from every agent. An answered request has `selectedOptionId`, `note`, `answeredByName` and `answeredAt`.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
+| targetUuid | string | Yes | Target UUID |
+| page | number | No | Page number (default 1) |
+| pageSize | number | No | Requests per page (default 20, maximum 100) |
+
+**Output**: `{ requests, returned, page, pageSize, total }`. Each request has the same fields as the `request` of `chorus_request_approval`.
+
+### chorus_withdraw_approval_request
+
+**Description**: The agent that asked takes back its own open request, when the decision is no longer needed. This also works while the target is closed or is a deployment task.
+
+**Input**: `{ requestUuid }`
+
+**Output**: The withdrawn request JSON, with `status: "withdrawn"` and `withdrawnAt`.
 
 ---
 
@@ -1769,7 +1903,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 | agentUuid | string | Yes | Target Agent UUID (must have `task:write` permission) |
-| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent, and that agent must be you or have the same owner as you. A fixed folder that your owner saved for the agent in this project takes precedence over both, unless the task's idea or root idea is already pinned to that agent. |
+| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea, else from the task's own idea (backward-compatible). The instance must belong to the target agent, and that agent must be you or have the same owner as you. A fixed folder that your owner saved for the agent in this project takes precedence over both, unless the task's idea or root idea is already pinned to that agent. |
 
 **Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 
@@ -1977,12 +2111,12 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 **Description**: Update a task — edit fields, manage dependencies, or change status.
 
-> **Public tool** — not permission-gated. Available to every agent. Field edits and dependency edits require no special permission; status transitions are still gated at the handler level to the task's assignee.
+> **Public tool** — discoverable by every agent. Calls require `task:write` and Editor access to the task's project. Only the assignee can change status.
 
 Three distinct edit modes can be combined in a single call:
 
-- **Field editing** (any agent): `title`, `description`, `priority`, `storyPoints`, `ideaUuid`, `addDependsOn`, `removeDependsOn`.
-- **Acceptance criteria editing** (any agent): `acceptanceCriteriaItems` — **replaces** the task's acceptance criteria with the provided non-empty set. Omit it to leave criteria untouched.
+- **Field editing**: `title`, `description`, `priority`, `storyPoints`, `ideaUuid`, `addDependsOn`, `removeDependsOn`.
+- **Acceptance criteria editing**: `acceptanceCriteriaItems` replaces the list with the provided non-empty set. From `in_progress` onward, agents without `task:admin` must include every existing required criterion with the same text and required flag. This also applies to edits submitted with the transition into `in_progress`. People and agents with `task:admin` can change required criteria. Omit the field to keep the current list.
 - **Status update** (assignee only): `status` (`in_progress` requires all dependencies resolved; `to_verify` submits for human verification).
 
 **Input**:
@@ -2003,8 +2137,8 @@ Three distinct edit modes can be combined in a single call:
 
 **Behavior**:
 - The fields, the status and the acceptance criteria of one call are saved together. If any of them is refused, none is saved, no dependency is changed and no activity is logged.
-- When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. Refused if the task's status changes while the call runs. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
-- When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
+- When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. Refused if the task's status changes while the call runs. The activity log records the prior list. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
+- When `sessionUuid` identifies a session owned by the caller, Chorus uses it for activity attribution and refreshes its heartbeat. A session refresh failure appears in `warnings`.
 - `addDependsOn` / `removeDependsOn` accept arrays — multiple dependency edits are applied in a single call. Each entry is validated independently (same-project check, self-dependency check, DFS cycle detection); per-entry failures surface in the `warnings` array of the response without rolling back successful edits.
 - **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. A blocker in a project you can't access is listed without details. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.
 
@@ -2427,7 +2561,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 Use `design:read` to list providers, links and frames. Listing links or frames also requires project viewer access. To link, create, unlink, snapshot or open a design, the agent needs `design:write` and project editor access. Taking a snapshot of a proposal-linked design also requires `document:write` for agents.
 
-**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. Keep this window short because design admins can also change plugin settings. The route stores credentials only for the caller. Never send tokens through MCP or chat.
+**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. The route stores credentials only for the caller. Only workspace admins can view and change shared provider settings. Never send tokens through MCP or chat.
 
 For OpenPencil, verify the destination in Settings or `GET /api/design/providers` before storing a personal token. Include the configured `baseUrl` as `expectedBaseUrl` in the credential PUT alongside `token` and `scope`. A missing or changed address returns 409. Confirm the intended server before trying again.
 
@@ -2558,6 +2692,12 @@ provide an applicable approval for the current gate. Check `late` and
 `originalAt` for replayed replies. Deploy approvals must follow the deployment
 process even if a workspace admin replies in Slack. Messages from unmapped
 senders and top-level DMs are informational.
+
+Chorus also sends linked workspace admins one message per approval request and one
+daily summary of their open requests. Replies there never answer a request and always
+have `approvalEligible: false`. A reply under a request goes to the agent that asked;
+a reply under a summary goes to the default DM agent. Later comments do not continue in
+those threads. Requests are answered on the Pending page.
 
 ### Seed the Slack admin identity before cutover
 
