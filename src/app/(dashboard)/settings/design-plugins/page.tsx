@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { DesignPluginConfigDto } from "@/services/design-plugins/config.service";
 import type { CredentialStatus, CredentialStatusWithActor as LinkedActor } from "@/services/design-plugins/credential.service";
 import type { AgentConnectionHint } from "@/services/design-plugins/provider";
 
@@ -76,8 +77,9 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
     setSaving(true);
     setError("");
     try {
-      const saved = await request<{ config: Record<string, unknown> }>(`/api/design/config/${provider.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
+      const saved = await request<DesignPluginConfigDto>(`/api/design/config/${provider.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
       // The server normalises addresses when it stores them. An enable/disable save sends no config, so it leaves unsaved text alone.
+      // The fields are read-only while a save runs, so this replaces nothing typed after the click.
       if (body.config) {
         const stored = configFields(saved.config);
         setMcpUrl(stored.mcpUrl);
@@ -130,12 +132,12 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
         <form className="space-y-3" onSubmit={saveConfig}>
           <div className="space-y-1.5">
             <Label htmlFor={`mcp-url-${provider.id}`}>{t("mcpUrl")}</Label>
-            <Input id={`mcp-url-${provider.id}`} value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://" />
+            <Input id={`mcp-url-${provider.id}`} value={mcpUrl} readOnly={saving} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://" />
             <p className="text-xs text-muted-foreground">{t("mcpUrlHint")}</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`config-${provider.id}`}>{t("otherConfig")}</Label>
-            <Textarea id={`config-${provider.id}`} value={rest} onChange={(e) => setRest(e.target.value)} rows={4} className="font-mono text-xs" />
+            <Textarea id={`config-${provider.id}`} value={rest} readOnly={saving} onChange={(e) => setRest(e.target.value)} rows={4} className="font-mono text-xs" />
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" size="sm" disabled={saving}>{t("saveConfig")}</Button>
