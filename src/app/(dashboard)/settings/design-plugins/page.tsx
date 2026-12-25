@@ -47,12 +47,21 @@ function useErrorText() {
   };
 }
 
+// How a stored provider config appears in the two admin fields.
+function configFields(config: Record<string, unknown> = {}) {
+  const { mcpUrl, ...rest } = config;
+  return {
+    mcpUrl: typeof mcpUrl === "string" ? mcpUrl : "",
+    rest: Object.keys(rest).length ? JSON.stringify(rest, null, 2) : "",
+  };
+}
+
 function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; onChanged: () => unknown }) {
   const t = useTranslations("designPlugins");
   const errorText = useErrorText();
-  const { mcpUrl: storedMcpUrl, ...storedRest } = provider.config ?? {};
-  const [mcpUrl, setMcpUrl] = useState(typeof storedMcpUrl === "string" ? storedMcpUrl : "");
-  const [rest, setRest] = useState(Object.keys(storedRest).length ? JSON.stringify(storedRest, null, 2) : "");
+  const initial = configFields(provider.config);
+  const [mcpUrl, setMcpUrl] = useState(initial.mcpUrl);
+  const [rest, setRest] = useState(initial.rest);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [actors, setActors] = useState<LinkedActor[]>([]);
@@ -67,7 +76,13 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
     setSaving(true);
     setError("");
     try {
-      await request(`/api/design/config/${provider.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
+      const saved = await request<{ config: Record<string, unknown> }>(`/api/design/config/${provider.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
+      // The server normalises addresses when it stores them. An enable/disable save sends no config, so it leaves unsaved text alone.
+      if (body.config) {
+        const stored = configFields(saved.config);
+        setMcpUrl(stored.mcpUrl);
+        setRest(stored.rest);
+      }
       toast.success(t("saved"));
       onChanged();
     } catch (caught) {
