@@ -1358,8 +1358,8 @@ export async function claimTaskInTx(db: ResearchDb, {
         project: { select: { uuid: true, name: true } },
       },
     });
-    // An assigned task that goes to someone else, as in a hand-off. An instance stands for its agent on both sides,
-    // so the same agent in another place keeps what it has.
+    // An assigned task that goes to someone else, as in a hand-off. The previous owner is the agent behind a stored
+    // instance, and `accessActor` is the agent behind a new pin, so the same agent in another place keeps what it has.
     await moveOpenQuestions(db, task, await liveAssigneeOf(anchor, db), resolved.accessActor);
 
     return {

@@ -834,7 +834,9 @@ Task or Document. It waits in that person's Pending list. The answer wakes the a
 When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
 it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply in the
 Slack thread of the request's notice reaches it, and only it can withdraw the request. A release with a
-reason (`chorus_admin_release_task`) withdraws them.
+reason (`chorus_admin_release_task`) withdraws them. The same holds for a task that is assigned and not
+started: an assignment to a different agent (`chorus_pm_assign_task`, or `chorus_claim_task` by another
+agent) moves the previous owner's open requests, and `chorus_release_task` withdraws them.
 
 **Which tool to ask a person with:**
 - One decision with fixed answers: raise an approval request (`chorus_request_approval`).
@@ -2120,7 +2122,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_claim_task
 
-**Description**: Claim a Task (open → assigned)
+**Description**: Claim a Task (open → assigned). A task that is assigned to someone else can be claimed too: the open question rounds that owner opened and the open approval requests it raised on the task then move to you, as in `chorus_pm_assign_task`.
 
 **Required Permission**: `task:write`
 
