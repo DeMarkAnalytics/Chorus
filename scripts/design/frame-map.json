@@ -1421,6 +1421,11 @@
       "name": "Dialog — Leave without sending (Chorus link with unsent text) — Dark",
       "area": "tasks",
       "action": "move"
+    },
+    "pwaitnote01": {
+      "name": "NOTE Pixel View waiting agents sit and wander (task 535f8b70)",
+      "area": "pixel-view",
+      "action": "move"
     }
   }
 }

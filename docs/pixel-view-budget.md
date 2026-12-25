@@ -6,15 +6,17 @@ The JavaScript ceiling applies to the additional gzip cost of the isometric scen
 
 | Metric | Measured | Ceiling |
 | --- | ---: | ---: |
-| JavaScript added by the isometric scene, gzip | 13,279 B | 150,000 B |
-| Sprite PNGs at DPR 1 | 3,727,965 B | 4,200,000 B |
-| Sprite PNGs at DPR 2 | 9,662,715 B | 10,800,000 B |
+| JavaScript added by the isometric scene, gzip | 18,905 B | 150,000 B |
+| Sprite PNGs at DPR 1 | 3,707,477 B | 4,200,000 B |
+| Sprite PNGs at DPR 2 | 9,655,272 B | 10,800,000 B |
 
-The production builds at `18d46d64` emitted 1,073,964 B gzip for the project dashboard with the isometric scene and 1,060,685 B for the flat-only control. The difference is within the 150,000 B ceiling.
+The production builds at `11c5a396` emitted 1,095,601 B gzip for the project dashboard with the isometric scene and 1,076,696 B for the flat-only control. The difference is within the 150,000 B ceiling. The builds at `18d46d64` measured 13,279 B, before the waiting agents and the other changes to the scene since then.
 
-The prop PNGs account for 2,660,536 B at DPR 1 and 8,595,286 B at DPR 2. The character PNGs total 1,067,429 B. The two manifests total 75,380 B uncompressed.
+The prop PNGs account for 2,669,261 B at DPR 1 and 8,617,056 B at DPR 2. The character PNGs total 1,038,216 B. The two manifests total 76,111 B uncompressed.
 
-The current loader preloads both scales. A cold load requests 12,323,251 B of PNGs at either DPR and 12,398,631 B including both manifests before compression. The PNG total exceeds both caps. The table above gives the size of each packaged scale with the shared character PNGs. The loader change that selects one scale based on the rendered scene is pending merge. See [Chorus PR #133](https://github.com/DeMarkAnalytics/Chorus/pull/133).
+The seated waiting clip added no atlas cell: `idle-wait`, `type` and `read` each gave up one frame, so the atlas stays 4032 × 3894 px and is 29,213 B smaller. The pouf `wait-b` is taller and its frames are 30,495 B larger over both scales.
+
+The loader fetches only the prop scale the scene draws at, since [Chorus PR #133](https://github.com/DeMarkAnalytics/Chorus/pull/133). A cold load requests the PNGs of one row of the table, plus both manifests. A scene that grows past the scale it holds fetches the other one as well: both scales and the character PNGs total 12,324,533 B, and 12,400,644 B with both manifests, before compression.
 
 ## Reproduce the byte measurements
 
