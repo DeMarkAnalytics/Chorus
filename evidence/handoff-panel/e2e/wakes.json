@@ -1,0 +1,18 @@
+[
+ {
+  "at": "2026-12-24T23:53:42.710Z",
+  "agent": "Riker",
+  "cwd": "<run>/home-Riker/work/reports-app",
+  "resumed": false,
+  "promptStart": "[Headless daemon session] You are a headless `claude -p` ses",
+  "promptMentionsTask": true
+ },
+ {
+  "at": "2026-12-24T23:54:42.375Z",
+  "agent": "Riker",
+  "cwd": "<run>/home-Riker/work/reports-app",
+  "resumed": false,
+  "promptStart": "[Headless daemon session] You are a headless `claude -p` ses",
+  "promptMentionsTask": true
+ }
+]

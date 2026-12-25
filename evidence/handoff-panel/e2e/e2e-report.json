@@ -1,0 +1,377 @@
+{
+ "server": "http://localhost:8775 (local build of the PR head)",
+ "head": "ccec82c0",
+ "steps": [
+  {
+   "name": "1. Hand-off from the task panel",
+   "before": {
+    "wakes": {
+     "Homer": 0,
+     "Riker": 0
+    },
+    "turns": {
+     "Homer": 0,
+     "Riker": 0
+    },
+    "task": {
+     "status": "in_progress",
+     "owner": "Homer"
+    }
+   },
+   "after": {
+    "wakes": {
+     "Homer": 0,
+     "Riker": 1
+    },
+    "turns": {
+     "Homer": 0,
+     "Riker": 1
+    },
+    "task": {
+     "status": "assigned",
+     "owner": "Riker"
+    }
+   },
+   "result": {
+    "button": "Hand off at …/work/reports-app"
+   },
+   "newWakes": {
+    "Homer": 0,
+    "Riker": 1
+   },
+   "newTurns": {
+    "Homer": 0,
+    "Riker": 1
+   },
+   "lastComment": {
+    "content": "@[Riker](agent:5d8f916a-0cb0-409b-90a0-f473798b9a71?cwd=%3Crun%3E%2Fhome-Riker%2Fwork%2Freports-app&host=local-host) BillW handed this task over to you from Homer.\n\n**Reason:** Homer reached its plan limit. The PDF renderer and the retry test are left.\n\n**Last comment from Homer** (2026-12-24T23:16:55.798Z):\n> The export job runs for CSV. Branch `homer/weekly-export` has three commits and a draft PR.\n>\n> Left to do: the PDF renderer and the retry test. `pnpm test export` has one failing case in `retry.test.ts`.\n\nLook for an existing branch or PR before you start, then set the task to in_progress.",
+    "authorType": "user"
+   },
+   "activities": [
+    {
+     "action": "task_created",
+     "value": null
+    },
+    {
+     "action": "execution_started",
+     "value": {
+      "to": "assigned",
+      "from": "in_progress"
+     }
+    },
+    {
+     "action": "handed_off",
+     "value": {
+      "to": "assigned",
+      "from": "in_progress",
+      "reason": "Homer reached its plan limit. The PDF renderer and the retry test are left.",
+      "agentUuid": "5d8f916a-0cb0-409b-90a0-f473798b9a71",
+      "commentUuid": "06c2f1ad-626a-4119-a8ff-b127f0d4f69e",
+      "assigneeName": "Riker",
+      "assigneeType": "agent_instance",
+      "assigneeUuid": "cac484bc-2b06-427e-a05e-37fa8825e60e",
+      "previousAssigneeName": "Homer",
+      "previousAssigneeType": "agent",
+      "previousAssigneeUuid": "35c38684-4402-4a7e-99d8-b9602e6f40f9"
+     }
+    },
+    {
+     "action": "mentioned",
+     "value": {
+      "sourceType": "comment",
+      "sourceUuid": "06c2f1ad-626a-4119-a8ff-b127f0d4f69e",
+      "mentionedName": "Riker",
+      "mentionedType": "agent",
+      "mentionedUuid": "5d8f916a-0cb0-409b-90a0-f473798b9a71"
+     }
+    }
+   ],
+   "notifications": [
+    {
+     "recipient": "Homer",
+     "action": "task_handed_off"
+    },
+    {
+     "recipient": "Riker",
+     "action": "mentioned"
+    }
+   ],
+   "openCheckins": 0
+  },
+  {
+   "name": "2. Release from the task panel",
+   "before": {
+    "wakes": {
+     "Homer": 0,
+     "Riker": 1
+    },
+    "turns": {
+     "Homer": 0,
+     "Riker": 1
+    },
+    "task": {
+     "status": "in_progress",
+     "owner": "Homer"
+    }
+   },
+   "after": {
+    "wakes": {
+     "Homer": 0,
+     "Riker": 1
+    },
+    "turns": {
+     "Homer": 0,
+     "Riker": 1
+    },
+    "task": {
+     "status": "open",
+     "owner": null
+    }
+   },
+   "result": {},
+   "newWakes": {
+    "Homer": 0,
+    "Riker": 0
+   },
+   "newTurns": {
+    "Homer": 0,
+    "Riker": 0
+   },
+   "lastComment": {
+    "content": "BillW released this task from Homer. It is open again.\n\n**Reason:** Nobody is free for this until Monday.",
+    "authorType": "user"
+   },
+   "activities": [
+    {
+     "action": "task_created",
+     "value": null
+    },
+    {
+     "action": "execution_started",
+     "value": {
+      "to": "open",
+      "from": "in_progress"
+     }
+    },
+    {
+     "action": "released",
+     "value": {
+      "to": "open",
+      "from": "in_progress",
+      "reason": "Nobody is free for this until Monday.",
+      "previousAssigneeName": "Homer",
+      "previousAssigneeType": "agent",
+      "previousAssigneeUuid": "35c38684-4402-4a7e-99d8-b9602e6f40f9"
+     }
+    }
+   ],
+   "notifications": [
+    {
+     "recipient": "Homer",
+     "action": "task_released"
+    }
+   ],
+   "openCheckins": 0
+  },
+  {
+   "name": "3. Hand-off over MCP (chorus_pm_handoff_task, as Bob)",
+   "before": {
+    "wakes": {
+     "Homer": 0,
+     "Riker": 1
+    },
+    "turns": {
+     "Homer": 0,
+     "Riker": 1
+    },
+    "task": {
+     "status": "in_progress",
+     "owner": "Homer"
+    }
+   },
+   "after": {
+    "wakes": {
+     "Homer": 0,
+     "Riker": 2
+    },
+    "turns": {
+     "Homer": 0,
+     "Riker": 2
+    },
+    "task": {
+     "status": "assigned",
+     "owner": "Riker"
+    }
+   },
+   "result": {
+    "isError": false,
+    "text": "{\n  \"uuid\": \"23747a1b-8407-4e45-8db3-d3c194ef274c\",\n  \"status\": \"assigned\",\n  \"assignee\": {\n    \"type\": \"agent\",\n    \"uuid\": \"5d8f916a-0cb0-409b-90a0-f473798b9a71\",\n    \"name\": \"Riker\",\n    \"assignedAt\": \"2026-12-24T23:54:42.222Z\",\n    \"assignedBy\": {\n      \"type\": \"agent\",\n      \"uuid\": \"755e71d3-c"
+   },
+   "newWakes": {
+    "Homer": 0,
+    "Riker": 1
+   },
+   "newTurns": {
+    "Homer": 0,
+    "Riker": 1
+   },
+   "lastComment": {
+    "content": "@[Riker](agent:5d8f916a-0cb0-409b-90a0-f473798b9a71) Bob handed this task over to you from Homer.\n\n**Reason:** Homer is at its limit; Riker has the export context.\n\n**Last comment from Homer** (2026-12-24T23:16:55.798Z):\n> The export job runs for CSV. Branch `homer/weekly-export` has three commits and a draft PR.\n>\n> Left to do: the PDF renderer and the retry test. `pnpm test export` has one failing case in `retry.test.ts`.\n\nLook for an existing branch or PR before you start, then set the task to in_progress.",
+    "authorType": "agent"
+   },
+   "activities": [
+    {
+     "action": "task_created",
+     "value": null
+    },
+    {
+     "action": "execution_started",
+     "value": {
+      "to": "assigned",
+      "from": "in_progress"
+     }
+    },
+    {
+     "action": "handed_off",
+     "value": {
+      "to": "assigned",
+      "from": "in_progress",
+      "reason": "Homer is at its limit; Riker has the export context.",
+      "agentUuid": "5d8f916a-0cb0-409b-90a0-f473798b9a71",
+      "commentUuid": "0f8b30d2-7599-4e17-86b5-f9c8b68f665b",
+      "assigneeName": "Riker",
+      "assigneeType": "agent",
+      "assigneeUuid": "5d8f916a-0cb0-409b-90a0-f473798b9a71",
+      "previousAssigneeName": "Homer",
+      "previousAssigneeType": "agent",
+      "previousAssigneeUuid": "35c38684-4402-4a7e-99d8-b9602e6f40f9"
+     }
+    },
+    {
+     "action": "mentioned",
+     "value": {
+      "sourceType": "comment",
+      "sourceUuid": "0f8b30d2-7599-4e17-86b5-f9c8b68f665b",
+      "mentionedName": "Riker",
+      "mentionedType": "agent",
+      "mentionedUuid": "5d8f916a-0cb0-409b-90a0-f473798b9a71"
+     }
+    }
+   ],
+   "notifications": [
+    {
+     "recipient": "Homer",
+     "action": "task_handed_off"
+    },
+    {
+     "recipient": "Riker",
+     "action": "mentioned"
+    }
+   ],
+   "openCheckins": 0
+  },
+  {
+   "name": "4. Release over MCP (chorus_admin_release_task, as Bob)",
+   "before": {
+    "wakes": {
+     "Homer": 0,
+     "Riker": 2
+    },
+    "turns": {
+     "Homer": 0,
+     "Riker": 2
+    },
+    "task": {
+     "status": "in_progress",
+     "owner": "Homer"
+    }
+   },
+   "after": {
+    "wakes": {
+     "Homer": 0,
+     "Riker": 2
+    },
+    "turns": {
+     "Homer": 0,
+     "Riker": 2
+    },
+    "task": {
+     "status": "open",
+     "owner": null
+    }
+   },
+   "result": {
+    "isError": false,
+    "text": "{\"uuid\":\"1e54121b-b6fb-4b23-a5b0-a54ed15a50f3\",\"status\":\"open\"}"
+   },
+   "newWakes": {
+    "Homer": 0,
+    "Riker": 0
+   },
+   "newTurns": {
+    "Homer": 0,
+    "Riker": 0
+   },
+   "lastComment": {
+    "content": "Bob released this task from Homer. It is open again.\n\n**Reason:** Parked until the dashboard redesign lands.",
+    "authorType": "agent"
+   },
+   "activities": [
+    {
+     "action": "task_created",
+     "value": null
+    },
+    {
+     "action": "execution_started",
+     "value": {
+      "to": "open",
+      "from": "in_progress"
+     }
+    },
+    {
+     "action": "released",
+     "value": {
+      "to": "open",
+      "from": "in_progress",
+      "reason": "Parked until the dashboard redesign lands.",
+      "previousAssigneeName": "Homer",
+      "previousAssigneeType": "agent",
+      "previousAssigneeUuid": "35c38684-4402-4a7e-99d8-b9602e6f40f9"
+     }
+    }
+   ],
+   "notifications": [
+    {
+     "recipient": "Homer",
+     "action": "task_released"
+    }
+   ],
+   "openCheckins": 0
+  }
+ ],
+ "daemonLog": {
+  "Homer": [],
+  "Riker": [
+   "[Chorus] ▶ wake: mentioned → task:b032e714-da6f-48da-b453-f6a9a21e0ec8",
+   "[Chorus] ▶ wake: mentioned → task:23747a1b-8407-4e45-8db3-d3c194ef274c"
+  ]
+ },
+ "wakeLog": [
+  {
+   "at": "2026-12-24T23:53:42.710Z",
+   "agent": "Riker",
+   "cwd": "<run>/home-Riker/work/reports-app",
+   "resumed": false,
+   "chorusUrl": "http://localhost:8775",
+   "prompt": "[Headless daemon session] You are a headless `claude -p` session woken by the Chorus\ndaemon. There is NO human at the terminal, and the environment variable\nCHORUS_DAEMON_HEADLESS=1 is set.\n\nDo NOT call AskUserQuestion or any interactive / blocking terminal prompt — it reaches\nno one and will hang or be silently dropped. Whenever you would ask the human something,\nroute it through Chorus instead: post a comment with chorus_add_comment and @mention the\nrequester, and/or open an elaboration round the human answers in the Chorus UI panel.\n\nA few examples (not exhaustive): when a skill says to present elaboration questions via\nAskUserQuestion, open an elaboration round and @mention the requester in a comment so they\nanswer in the UI; when a skill says to ask permission before skipping a step, do not skip\nsilently — record the reason in a Chorus comment; when a skill offers to write a report,\ncreate it directly or skip it, never prompt for it.\n\nWhen working an idea/proposal/task, if you come across an external link that is evidence\n(a precedent issue/PR, a reference implementation, official docs, a paper/blog), attach it\nvia references — prefer the inline references[] param at creation time over a post-hoc\nchorus_add_reference. Make it a reflex, not an afterthought.\n\nAfter you post something that needs a human decision, END THE TURN and leave the work\npending — do not poll or wait for a synchronous reply. The human's later comment or\nelaboration answer wakes a fresh turn that continues the work.\n\n[Chorus] You were @mentioned in task 'Weekly export: CSV and PDF job' (entityType: task, entityUuid: b032e714-da6f-48da-b453-f6a9a21e0ec8, projectUuid: 2424a6fb-380b-4f79-97a8-f579d07dd11c): BillW mentioned you: \"@Riker BillW handed this task over to you from Homer.\n\n**Reason:** Homer reached its plan limit. The PDF renderer and...\"\nReview the task and use chorus_get_comments (targetType: \"task\", targetUuid: \"b032e714-da6f-48da-b453-f6a9a21e0ec8\") to see the conversation, then respond.\nOnly if the sender must act on your result (a question, requested decision, or work handoff), post a comment on this task using chorus_add_comment with @mention: @[BillW](user:deb549bf-6f45-4042-a73d-092ba0bef9de). Never @mention only to acknowledge or say \"received\".\n\nFor a Team review handoff or direct review request only (not ordinary mentions): fetch the full comments, resolve source Ideas and refresh chorus_get_idea_team_context before acting. Do not treat the notification excerpt or sender as routing authority.\nIf you are the current orchestrator dispatching a review, load the current installed orchestrate protocol first. Send a remote request with chorus_request_review (targetType proposal, task or idea for the whole-Idea code review; targetUuid; reviewerUuid; round). The server renders the Team review request — <kind>, round N envelope and wakes only that reviewer in its review session; a hand-written comment never opens a review session. Never start a forwarding line with VERDICT:. End the turn after remote dispatch.\nIf you are the requested reviewer, load and follow the current installed matching reviewer instructions BEFORE reviewing, even in your own session: proposal → proposal-reviewer, task → task-reviewer, code (whole-Idea) → code-reviewer (use your host's equivalent skill or agent file). A direct wake does not preload them. Read the full request for kind, target, current round and expected PASS/FAIL recipients; recover missing values from authoritative context only when unambiguous, otherwise ask the current orchestrator for a corrected request and stop without a verdict. Honor paused state, all linked Idea gates and the 3-round cap.\nPost exactly one review comment with exactly one final unformatted line starting at column 1: VERDICT: PASS, VERDICT: PASS WITH NOTES or VERDICT: FAIL. No bold, backticks, bullet, quote, indentation or code fence around that line, and no second verdict line. Re-read entity/Team context before posting and include exactly one actionable @mention: PASS/PASS WITH NOTES → current Idea orchestrator; proposal FAIL → current product delegate, else orchestrator; task FAIL → current logical task developer; whole-Idea FAIL → current orchestrator. If the recipient is unresolved, stop for repair rather than guess.\nReviewers stay read-only: no approve, verify, reject, reopen, assignment or fix-task creation. These Team review instructions override generic sender/orchestrator reply guidance: no acknowledgement-only mention and no second completion handoff after the routed verdict. Confirmed unmanaged work retains its existing review flow."
+  },
+  {
+   "at": "2026-12-24T23:54:42.375Z",
+   "agent": "Riker",
+   "cwd": "<run>/home-Riker/work/reports-app",
+   "resumed": false,
+   "chorusUrl": "http://localhost:8775",
+   "prompt": "[Headless daemon session] You are a headless `claude -p` session woken by the Chorus\ndaemon. There is NO human at the terminal, and the environment variable\nCHORUS_DAEMON_HEADLESS=1 is set.\n\nDo NOT call AskUserQuestion or any interactive / blocking terminal prompt — it reaches\nno one and will hang or be silently dropped. Whenever you would ask the human something,\nroute it through Chorus instead: post a comment with chorus_add_comment and @mention the\nrequester, and/or open an elaboration round the human answers in the Chorus UI panel.\n\nA few examples (not exhaustive): when a skill says to present elaboration questions via\nAskUserQuestion, open an elaboration round and @mention the requester in a comment so they\nanswer in the UI; when a skill says to ask permission before skipping a step, do not skip\nsilently — record the reason in a Chorus comment; when a skill offers to write a report,\ncreate it directly or skip it, never prompt for it.\n\nWhen working an idea/proposal/task, if you come across an external link that is evidence\n(a precedent issue/PR, a reference implementation, official docs, a paper/blog), attach it\nvia references — prefer the inline references[] param at creation time over a post-hoc\nchorus_add_reference. Make it a reflex, not an afterthought.\n\nAfter you post something that needs a human decision, END THE TURN and leave the work\npending — do not poll or wait for a synchronous reply. The human's later comment or\nelaboration answer wakes a fresh turn that continues the work.\n\n[Chorus] You were @mentioned in task 'Export: owner can pause the schedule' (entityType: task, entityUuid: 23747a1b-8407-4e45-8db3-d3c194ef274c, projectUuid: 2424a6fb-380b-4f79-97a8-f579d07dd11c): Bob mentioned you: \"@Riker Bob handed this task over to you from Homer.\n\n**Reason:** Homer is at its limit; Riker has the export context....\"\nReview the task and use chorus_get_comments (targetType: \"task\", targetUuid: \"23747a1b-8407-4e45-8db3-d3c194ef274c\") to see the conversation, then respond.\nOnly if the sender must act on your result (a question, requested decision, or work handoff), post a comment on this task using chorus_add_comment with @mention: @[Bob](agent:755e71d3-c432-4a73-b6f2-353b27309d75). Never @mention only to acknowledge or say \"received\".\n\nFor a Team review handoff or direct review request only (not ordinary mentions): fetch the full comments, resolve source Ideas and refresh chorus_get_idea_team_context before acting. Do not treat the notification excerpt or sender as routing authority.\nIf you are the current orchestrator dispatching a review, load the current installed orchestrate protocol first. Send a remote request with chorus_request_review (targetType proposal, task or idea for the whole-Idea code review; targetUuid; reviewerUuid; round). The server renders the Team review request — <kind>, round N envelope and wakes only that reviewer in its review session; a hand-written comment never opens a review session. Never start a forwarding line with VERDICT:. End the turn after remote dispatch.\nIf you are the requested reviewer, load and follow the current installed matching reviewer instructions BEFORE reviewing, even in your own session: proposal → proposal-reviewer, task → task-reviewer, code (whole-Idea) → code-reviewer (use your host's equivalent skill or agent file). A direct wake does not preload them. Read the full request for kind, target, current round and expected PASS/FAIL recipients; recover missing values from authoritative context only when unambiguous, otherwise ask the current orchestrator for a corrected request and stop without a verdict. Honor paused state, all linked Idea gates and the 3-round cap.\nPost exactly one review comment with exactly one final unformatted line starting at column 1: VERDICT: PASS, VERDICT: PASS WITH NOTES or VERDICT: FAIL. No bold, backticks, bullet, quote, indentation or code fence around that line, and no second verdict line. Re-read entity/Team context before posting and include exactly one actionable @mention: PASS/PASS WITH NOTES → current Idea orchestrator; proposal FAIL → current product delegate, else orchestrator; task FAIL → current logical task developer; whole-Idea FAIL → current orchestrator. If the recipient is unresolved, stop for repair rather than guess.\nReviewers stay read-only: no approve, verify, reject, reopen, assignment or fix-task creation. These Team review instructions override generic sender/orchestrator reply guidance: no acknowledgement-only mention and no second completion handoff after the routed verdict. Confirmed unmanaged work retains its existing review flow."
+  }
+ ]
+}
