@@ -100,12 +100,14 @@ describe("elaboration_answered wake", () => {
   });
 
   it("sends a theme's answered child round to the decompose flow, before the two outcomes", () => {
-    // The decompose flow re-wakes through this action: its answers are the confirmation, and a theme gets no proposal.
+    // The decompose flow re-wakes through this action. It creates the accepted children and resolves, with no
+    // confirmation request (the answers are the confirmation) and no proposal (a theme gets none).
     const prompt = body(answered);
     const exception =
-      "If this is a theme whose answered round proposed its child ideas, create each accepted child as " +
-      '"Theme decompose" in the idea skill says, in place of what follows: the answers are the confirmation, ' +
-      "and a theme gets no proposal. Otherwise either:\n- Gaps remain: ";
+      "If this is a theme whose answered round proposed its child ideas, do this in place of what follows: " +
+      'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
+      "and no further child round is needed. Those answers are the confirmation, so raise no request, and a theme gets no proposal. " +
+      "Otherwise either:\n- Gaps remain: ";
     expect(prompt).toContain(exception);
     expect(prompt.indexOf(exception)).toBeLessThan(prompt.indexOf("chorus_request_approval"));
   });

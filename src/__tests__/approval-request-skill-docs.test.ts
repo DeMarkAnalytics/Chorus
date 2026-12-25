@@ -310,16 +310,21 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(wake.indexOf("chorus_pm_validate_elaboration")).toBeGreaterThan(wake.indexOf("chorus_request_approval"));
     expect(wake).toContain("call chorus_pm_validate_elaboration only after that step gives you the confirmation");
     expect(wake).not.toContain("chorus_validate_elaboration");
+    // A theme's answered child round goes to the decompose flow, as in the daemon wake.
+    expect(wake).toContain('create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open');
+    expect(wake).toContain("Those answers are the confirmation, so raise no request, and a theme gets no proposal. Otherwise either:\\n");
   });
 
-  it("has the daemon wake's two outcomes word for word in the Hermes port", () => {
+  it("has the daemon wake's theme case and two outcomes word for word in the Hermes port", () => {
     // The Hermes pytest suite compares the rendered prompts; this also catches drift where pytest is not installed.
     const end = "For this confirmation the request takes the place of an @mention.\n\n";
-    /** The two outcomes of the wake: another round, or the confirmation and then the resolve. */
+    /** What the wake tells the agent to do: the theme case, then another round, or the confirmation and then the resolve. */
     const outcomes = (text: string, label: string) => {
-      const from = text.indexOf("- Gaps remain: ");
+      const from = text.indexOf("If this is a theme whose answered round proposed its child ideas, ");
       const to = text.indexOf(end, from);
-      if (from < 0 || to < 0) throw new Error(`${label}: the elaboration_answered wake does not list the two outcomes`);
+      if (from < 0 || to < 0 || !text.slice(from, to).includes("\n- Gaps remain: ")) {
+        throw new Error(`${label}: the elaboration_answered wake does not give the theme case and the two outcomes`);
+      }
       return text.slice(from, to + end.length);
     };
     const prompt = buildPrompt({
