@@ -25,6 +25,14 @@ version of it.
 | `--previous-revision` | none | The kit version now on the server, when publishing a newer one. |
 | `--jobs` | up to 5 | How many areas to convert at once. |
 
+It repairs what OpenPencil would read differently from what the design says:
+
+- a `line` layer, which its reader takes for an empty frame, becomes a line;
+- text marked `underline` or `strikethrough` is drawn that way;
+- a character no font has, such as ▸ ▾ ◉, is drawn in Cascadia Code, which doesn't make the line taller;
+- a layer that fills a frame along the axis the frame takes from its children gets the size of its content, not 100 px;
+- a row with `space_between` and a gap keeps the gap when one child fills the row.
+
 It needs the network, for icons and Google fonts. It stops when:
 
 - a top-level item is missing from the map, a component is outside the kit, or two kit components share a name;
@@ -32,7 +40,9 @@ It needs the network, for icons and Google fonts. It stops when:
 - the text of a note is lost, or a variable changes color;
 - an instance or variable does not point at the kit, or a screen replaced what is inside a kit component;
 - an image, icon or font can't be loaded and is not listed under `knownGaps`. That includes images outside the design
-  file's folder or on the web, and any named icon that came out empty.
+  file's folder or on the web, and any named icon that came out empty;
+- a character is in no font, the symbol font included, and is not listed under `knownGaps.characters`;
+- a `line`, or text with an underline, is inside a component or an instance, where the repair would miss the copies.
 
 ### Frame map
 

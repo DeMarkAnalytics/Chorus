@@ -7,11 +7,27 @@ import { BUILTIN_IO_FORMATS, IORegistry } from "@open-pencil/core/io";
 import { populateAllFigPages } from "@open-pencil/core/io/formats/fig";
 import { measureDocumentText, measureTextHeadlessly } from "@open-pencil/core/io/formats/raster";
 import { computeAllLayouts, layoutAuthoredNodes } from "@open-pencil/core/layout";
+import { DEFAULT_FONT_FAMILY } from "@open-pencil/core/constants";
+import { fallbackDrawsCharacter, fontManager, textFontFace } from "@open-pencil/core/text";
 import { writeFileAtomic } from "@open-pencil/core/node/fs";
 import { isDataURL, isDocumentAssetPath } from "@open-pencil/pen";
 import { hasLayerOverride, recordInstanceOverride } from "@open-pencil/scene-graph/instances";
 
 import { imageUrls, walk } from "./pen.mjs";
+
+// Not among the package's exports. package.json pins the exact version, so the path holds.
+const { fontGlyphCoverageSync, shardCovers } = await import(
+  new URL("../node_modules/@open-pencil/core/dist/text/font/glyphs.js", import.meta.url)
+);
+
+/**
+ * Draws the symbols the design's fonts lack, such as ▸ ▾ ◉. Chosen because it reaches no further above
+ * or below the line than IBM Plex Sans and Inter do: a taller font makes the line taller, which moves
+ * every layer below the text.
+ */
+export const SYMBOL_FONT = "Cascadia Code";
+
+const SYMBOL_STYLE = { fontFamily: SYMBOL_FONT, fontWeight: 400, italic: false };
 
 const io = new IORegistry(BUILTIN_IO_FORMATS);
 
@@ -66,6 +82,74 @@ function emptyIcons(graph, doc) {
   return new Set(names.map(([library, icon]) => `${library || "no set"}:${icon}`));
 }
 
+/**
+ * The layers of one kind, each with the node it was read as. One in a component or an instance is
+ * refused: an instance draws its own copy under another ID, which the repairs below would not reach.
+ */
+function* readAs(graph, doc, matches) {
+  const inComponent = new Set(walk(doc.children.filter((node) => node.reusable)));
+  for (const layer of walk(doc.children)) {
+    if (!matches(layer)) continue;
+    const node = graph.getNode(layer.id);
+    if (!node || inComponent.has(layer))
+      throw new Error(`${layer.type} ${layer.id} is in a component or an instance, where its repair would miss the copies`);
+    yield [layer, node];
+  }
+}
+
+/**
+ * The .pen reader has no line layer. It reads one as an empty frame, and the stroke inside a frame
+ * with no width or no height draws nothing. A line runs from its box's first corner to the opposite one.
+ */
+function drawLines(graph, doc) {
+  for (const [, node] of readAs(graph, doc, (layer) => layer.type === "line")) {
+    const strokes = node.strokes.map((stroke) => ({ ...stroke, align: "CENTER" }));
+    graph.updateNode(node.id, { type: "LINE", strokeAlign: "CENTER", strokes });
+  }
+}
+
+/** The .pen reader leaves out underline and strikethrough, because pen.dev did not draw them. The designs ask for them. */
+function decorateText(graph, doc) {
+  const decorated = (layer) => layer.type === "text" && (layer.underline || layer.strikethrough);
+  for (const [layer, node] of readAs(graph, doc, decorated))
+    graph.updateNode(node.id, { textDecoration: layer.underline ? "UNDERLINE" : "STRIKETHROUGH" });
+}
+
+const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
+
+/** Whether OpenPencil finds the character a font by itself: emoji, and what its CJK and Arabic fallbacks draw. */
+const hasFallback = (character) =>
+  EMOJI.test(character) || fallbackDrawsCharacter("cjk", character) || fallbackDrawsCharacter("arabic", character);
+
+/** Whether a loaded face has the character, in its own file or in a part a web font was split into. */
+const draws = (family, style, character) =>
+  fontGlyphCoverageSync(family, style, character) !== "missing" ||
+  fontManager.shardData(family, style).some((part) => shardCovers(part, character));
+
+/**
+ * Gives the characters no font draws to the symbol font, and returns them. OpenPencil falls back to its
+ * default font, and past that only for emoji, CJK and Arabic, so a symbol such as ▸ came out as an empty box.
+ */
+function giveSymbolFont(graph) {
+  const given = new Set();
+  for (const node of graph.nodes.values()) {
+    if (node.type !== "TEXT" || !node.text) continue;
+    const { family, style } = textFontFace(node);
+    const runs = [];
+    let start = 0;
+    for (const character of node.text) {
+      const undrawn =
+        character.trim() && !hasFallback(character) &&
+        !draws(family, style, character) && !draws(DEFAULT_FONT_FAMILY, style, character);
+      if (undrawn) runs.push({ start, length: character.length, style: SYMBOL_STYLE });
+      if (undrawn) given.add(character);
+      start += character.length;
+    }
+    if (runs.length > 0) graph.updateNode(node.id, { styleRuns: [...node.styleRuns, ...runs] });
+  }
+  return given;
+}
+
 /** On Windows the way to another drive is an absolute path, not one with "..". */
 const isInside = (folder, file) => {
   const path = relative(folder, file);
@@ -87,13 +171,19 @@ export async function readPen(doc, assetRoot) {
   const data = new TextEncoder().encode(JSON.stringify(doc));
   const { graph } = await io.readDocument({ name: "design.pen", data, readAsset });
   graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph));
-  const status = await measureDocumentText(graph);
+  drawLines(graph, doc);
+  decorateText(graph, doc);
+  let status = await measureDocumentText(graph);
+  const symbols = giveSymbolFont(graph);
+  // Loads the symbol font. One that does not load is among the missing fonts below.
+  if (symbols.size > 0) status = await measureDocumentText(graph);
+  const characters = [...symbols].filter((character) => !draws(SYMBOL_FONT, "Regular", character));
   layOut(graph);
   // The .pen reader leaves the index empty, and without it components look unused.
   graph.reindexInstances();
   recordStrokeWidths(graph);
   const fonts = new Set(status.faces.filter((face) => face.status !== "available").map((face) => face.family));
-  return { graph, missing: { images: [...images], icons: [...emptyIcons(graph, doc)], fonts: [...fonts] } };
+  return { graph, missing: { images: [...images], icons: [...emptyIcons(graph, doc)], fonts: [...fonts], characters } };
 }
 
 export async function readFig(path) {

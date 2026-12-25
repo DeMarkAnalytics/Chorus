@@ -178,6 +178,48 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     return convertDesign({ pen: at(".pen"), map: at(".json"), out: at(""), ...options });
   };
 
+  it("draws what the .pen reader leaves out: lines, underlines, and symbols the fonts lack", async () => {
+    const { readFig, SYMBOL_FONT } = await import("../lib/openpencil.mjs");
+    const text = (id, content, more = {}) => ({ type: "text", id, name: id, content, fontFamily: "Inter", fontSize: 12, fill: "#000000", ...more });
+    const edge = { type: "line", id: "edge", name: "edge", x: 20, y: 40, width: 0, height: 30, stroke: "#C67A52", strokeWidth: 2, strokeAlignment: "inner" };
+    const added = [edge, text("link", "Open", { underline: true }), text("more", "▸ More ✓"), text("plain", "More"), text("han", "中文，")];
+    const { mapping } = await convertChanged((doc) => doc.children[1].children.push(...added), { name: "repaired" });
+    expect(mapping.documents.find((d) => d.area === "screens").missing.characters).toEqual([]);
+
+    const graph = await readFig(join(root, "repaired/screens.fig"));
+    const layers = Object.fromEntries(graph.flattenTree(mapping.frames.scrLight.frameId).map(({ node }) => [node.name, node]));
+    expect(layers.edge).toMatchObject({ type: "LINE", width: 0, height: 30, strokeAlign: "CENTER" });
+    expect(layers.edge.strokes).toMatchObject([{ align: "CENTER", weight: 2 }]);
+    expect(layers.link.textDecoration).toBe("UNDERLINE");
+    expect(layers.plain).toMatchObject({ textDecoration: "NONE", styleRuns: [] });
+    // Only ▸: Inter draws ✓, and OpenPencil finds a font for Chinese by itself.
+    expect(layers.more.styleRuns).toMatchObject([{ start: 0, length: 1, style: { fontFamily: SYMBOL_FONT } }]);
+    expect(layers.han.styleRuns).toEqual([]);
+    expect(layers.more.height).toBe(layers.plain.height);
+  });
+
+  it("fails when no font draws a character, or a line is where its repair can't reach", async () => {
+    const glyph = { type: "text", id: "glyph", content: "𓀀", fontFamily: "Inter", fontSize: 12, fill: "#000000" };
+    await expect(convertChanged((doc) => doc.children[1].children.push(glyph))).rejects.toThrow(/Screens: characters 𓀀/);
+    const edge = { type: "line", id: "edge", width: 10, height: 0, stroke: "#000000", strokeWidth: 1 };
+    await expect(convertChanged((doc) => doc.children[0].children.push(edge))).rejects.toThrow(/line edge is in a component/);
+  });
+
+  it("lays out a panel that fills a frame with no height by its content", async () => {
+    const { readFig } = await import("../lib/openpencil.mjs");
+    const body = { type: "frame", id: "body", name: "body", width: "fill_container", height: "fill_container", layout: "vertical", children: [
+      { type: "rectangle", id: "tall", name: "tall", width: 50, height: 260, fill: "#000000" },
+    ] };
+    const panel = { type: "frame", id: "panel", name: "Panel", x: 900, y: 200, width: 120, layout: "vertical", fill: "#FFFFFF", children: [body] };
+    const change = (doc, { frames }) => {
+      doc.children.push(panel);
+      frames.panel = { name: "Panel", area: "screens", action: "move" };
+    };
+    const { mapping } = await convertChanged(change, { name: "panel" });
+    const graph = await readFig(join(root, "panel/screens.fig"));
+    expect(graph.getNode(mapping.frames.panel.frameId).height).toBe(260);
+  });
+
   it("fails when a frame is missing from the map", async () => {
     await expect(convertChanged((_, m) => delete m.frames.scrDark)).rejects.toThrow(/scrDark .*missing from the frame map/);
   });

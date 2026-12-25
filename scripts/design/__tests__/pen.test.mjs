@@ -8,6 +8,7 @@ import {
   assertOnlyModeThemes,
   convertNotes,
   modeOnlyVariables,
+  repairLayout,
   splitByArea,
 } from "../lib/pen.mjs";
 
@@ -164,4 +165,46 @@ it("installs every OpenPencil package once, at the pinned version", () => {
   expect(installed.length).toBeGreaterThan(3);
   expect(installed.filter(([, version]) => version !== pinned)).toEqual([]);
   expect(new Set(installed.map(([name]) => name)).size).toBe(installed.length);
+});
+
+describe("repairLayout", () => {
+  const column = (changes, ...children) => ({ id: "col", type: "frame", layout: "vertical", width: 200, ...changes, children });
+  const body = (changes = {}) => ({ id: "body", type: "frame", height: "fill_container", ...changes });
+  const repaired = (node) => repairLayout([node])[0];
+
+  it("sizes a layer by its content when it fills the axis its parent takes from its children", () => {
+    expect(repaired(column({}, body())).children[0].height).toBe("fit_content");
+    expect(repaired(column({ height: "fit_content(40)" }, body({ height: "fill_container(80)" }))).children[0].height).toBe("fit_content");
+    // A row is the default, and its axis is the width.
+    const row = { id: "row", type: "frame", children: [{ id: "a", type: "frame", width: "fill_container", height: "fill_container" }] };
+    expect(repaired(row).children[0]).toMatchObject({ width: "fit_content", height: "fill_container" });
+  });
+
+  it.each([
+    ["the parent has a size", column({ height: 300 }, body())],
+    ["the parent fills its own parent", column({ height: "fill_container" }, body())],
+    ["the parent places its children itself", column({ layout: "none" }, body())],
+    ["the layer is out of the flow", column({}, body({ layoutPosition: "absolute" }))],
+    ["the layer is text", column({}, body({ type: "text" }))],
+  ])("leaves a filling layer alone when %s", (_, node) => {
+    expect(repaired(node).children[0].height).toBe("fill_container");
+  });
+
+  it("packs a spread row from the start when a child fills it, so the gap is kept", () => {
+    const row = (changes, ...children) => ({ id: "row", type: "frame", width: 300, gap: 12, justifyContent: "space_between", ...changes, children });
+    const button = { id: "b", type: "frame", width: 34 };
+    const hint = { id: "h", type: "text", width: "fill_container" };
+    expect(repaired(row({}, button, hint, button)).justifyContent).toBe("start");
+    expect(repaired(row({}, button, button)).justifyContent).toBe("space_between");
+    expect(repaired(row({ gap: undefined }, button, hint)).justifyContent).toBe("space_between");
+    expect(repaired(row({ justifyContent: "center" }, button, hint)).justifyContent).toBe("center");
+    expect(repaired(row({ width: undefined }, button, hint)).justifyContent).toBe("space_between");
+  });
+
+  it("reaches every depth and leaves what it was given unchanged", () => {
+    const given = column({ height: 300 }, column({ id: "inner", height: undefined }, body()));
+    const before = JSON.stringify(given);
+    expect(repaired(given).children[0].children[0].height).toBe("fit_content");
+    expect(JSON.stringify(given)).toBe(before);
+  });
 });
