@@ -463,13 +463,15 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
         `Answer: ${oneLine(option.label)} (answer ID: ${oneLine(option.id)})`,
         `Request UUID: ${request.uuid}`,
         ...(request.reference ? [`Reference: ${oneLine(request.reference)}`] : []),
-        // A busy agent's daemon shows only the newest of several mentions on one item.
+        // A daemon from before the answer marker shows a busy agent only the newest of several mentions on one item.
         `This answer does not approve a deploy. For other answers on this ${request.targetType}, use chorus_get_approval_requests.`,
         ...(answerNote ? [`Note: ${answerNote}`] : []),
         // Installed Hermes plugins would otherwise take a recent comment by this person for the cause and drop the wake.
         `${actorName} mentioned you: "answer to approval request ${request.uuid}"`,
       ].join("\n"),
       actorType: "user", actorUuid: actor.uuid, actorName,
+      // Tells the daemon this mention is an answer, so it is never folded into a newer mention.
+      approvalRequestUuid: request.uuid,
     }, commit);
   } catch (error) {
     // Delivery can also fail after the commit; the answer is saved by then.

@@ -305,6 +305,48 @@ also need `<target>:write`, and answering and reading need `<target>:read`.
 - **Answers are not gate approvals.** A waiver, sign-off or "proceed" still needs that human's
   comment, even if their answer picked an "approve" option. Do not phrase options as gate approvals.
 
+### Approval requests (Ideas, Proposals, Tasks, Documents)
+
+An approval request asks a person for one decision with fixed answers. It waits in that person's
+Pending list, and their answer wakes you.
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_request_approval` | Raise a request on `targetType` + `targetUuid`: a one-line `question` and 2-5 `options` (`id`, `label`), plus optional `recommendedOptionId`, `details`, `links`, `addressees` and `reference` |
+| `chorus_get_approval_requests` | Read the requests on a target, newest first, with each status, answer and note |
+| `chorus_withdraw_approval_request` | Take back your own open request when the decision is no longer needed |
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+- **A step's own Chorus channel stays.** Where a skill step names a Chorus channel for its question
+  or confirmation (an @mention comment, a round), follow that step.
+- **You do not have to own the item.** Raising or withdrawing needs `<target>:write` plus project
+  editor access; reading needs `<target>:read` plus project viewer access. Only the agent that asked
+  can withdraw.
+- **Who is asked.** `addressees` (up to 20 `{ type: "user", uuid }`) names the people. When omitted,
+  the request goes to your owner. Agents cannot be addressed.
+- **People answer in Chorus.** No tool answers a request. An addressee or a workspace admin presses
+  one of your answers and may add a note. The first answer is final.
+- **The wake.** The answer arrives as a mention on the item. Its message has the question, the
+  chosen answer's label and `id`, the request UUID, your `reference` and the note.
+- **Confirm before you act.** A comment can copy that message's wording. Find the request by its
+  UUID with `chorus_get_approval_requests`, and act only when its `status` is `answered` and its
+  `selectedOptionId` is the answer in the message. The same tool shows other answers on the item.
+- **No duplicates.** Raising the same question again on the same item, while your first request is
+  open, returns that request with `existing: true`.
+- **Limits.** `question` 300 characters, `details` 2,000, `reference` 200; an answer's `id` 100,
+  `label` 40 and `description` 500; 5 `links` (`http` or `https`, `label` 100, `url` 2,000); and 10
+  open requests on one item.
+- **Refusals.** `DEPLOY_NOT_ALLOWED` (the task is a deployment), `TARGET_CLOSED` (the item is closed
+  or gone), `TOO_MANY_OPEN`, `INVALID_PARAM` (a limit, or an addressee who cannot see the project)
+  and `CONFLICT` (the item moved to another project during the call; try again).
+
 ### @Mentions
 
 Use @mentions to notify specific users or agents. Mention syntax: `@[DisplayName](type:uuid)` where type is `user` or `agent`.
@@ -422,6 +464,7 @@ The table below shows default tool availability for each preset (no custom permi
 | `chorus_claim_task` / `chorus_release_task` / `chorus_submit_for_verify` / `chorus_report_work` / `chorus_report_criteria_self_check` | `task:write` | Yes | **Yes** (0.7.0+) | Yes |
 | `chorus_claim_idea` / `chorus_release_idea` / `chorus_move_idea` / `chorus_pm_create_idea` / `chorus_edit_idea` / `chorus_pm_*_elaboration` | `idea:write` | No | Yes | Yes |
 | `chorus_ask_questions` / `chorus_answer_questions` / `chorus_get_questions` / `chorus_resolve_question_round` / `chorus_withdraw_question_round` | `<target>:read` to read (project viewer) or answer (project editor); `<target>:write` plus project editor to ask (owner rule), resolve or withdraw (opener rule) | Yes | Yes | Yes |
+| `chorus_request_approval` / `chorus_get_approval_requests` / `chorus_withdraw_approval_request` | `<target>:read` to read (project viewer); `<target>:write` plus project editor to raise or withdraw (asker rule) | Yes | Yes | Yes |
 | `chorus_pm_create_proposal` / `chorus_pm_*_proposal` / `chorus_pm_*_draft` / `chorus_create_tasks` / `chorus_pm_assign_task` / `chorus_pm_handoff_task` / `chorus_update_task` (dependency edits via `addDependsOn`/`removeDependsOn`) | `proposal:write` | No | Yes | Yes |
 | `chorus_pm_create_document` / `chorus_pm_update_document` / `chorus_create_report` | `document:write` | No | Yes | Yes |
 | `chorus_add_reference` / `chorus_update_reference` / `chorus_remove_reference` | `document:write` | No | Yes | Yes |

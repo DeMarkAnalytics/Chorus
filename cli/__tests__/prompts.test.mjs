@@ -309,6 +309,88 @@ describe("buildBatchPrompt — same-(action,entityUuid) collapse", () => {
   });
 });
 
+describe("buildBatchPrompt — an approval answer is NEVER collapsed", () => {
+  // The answer to an approval request arrives as `mentioned` on the item the request was raised
+  // on, marked by the server with `approvalRequestUuid`.
+  const item = { action: "mentioned", entityType: "task", entityUuid: "task-A", entityTitle: "Alpha" };
+  const answer = (uuid, requestUuid, text) => mk({
+    ...item, uuid, approvalRequestUuid: requestUuid,
+    message: `Olive answered your approval request on task "Alpha".\nAnswer: ${text}\nRequest UUID: ${requestUuid}`,
+  });
+  const comment = (uuid, text) => mk({ ...item, uuid, message: text });
+
+  it("shows the full answer and the newest comment when a comment mention follows on the same item", () => {
+    const p = buildBatchPrompt([answer("a1", "req-1", "FIRSTANSWERTEXT"), comment("m1", "LATERCOMMENTTEXT")]);
+
+    expect(occurrences(p, "### Event ")).toBe(2);
+    expect(p).toContain("### Event 1 — mentioned on task task-A");
+    expect(p).toContain("### Event 2 — mentioned on task task-A");
+    expect(p).toContain("Answer: FIRSTANSWERTEXT\nRequest UUID: req-1");
+    expect(p).toContain("LATERCOMMENTTEXT");
+    expect(p.indexOf("FIRSTANSWERTEXT")).toBeLessThan(p.indexOf("LATERCOMMENTTEXT"));
+    // Nothing was folded away, so no block claims to show only the newest.
+    expect(p).not.toContain("showing the newest");
+    expect(p).toContain("You have 2 queued Chorus events");
+  });
+
+  it("shows two answers on one item in full, in arrival order", () => {
+    const p = buildBatchPrompt([answer("a1", "req-1", "FIRSTANSWERTEXT"), answer("a2", "req-2", "SECONDANSWERTEXT")]);
+
+    expect(occurrences(p, "### Event ")).toBe(2);
+    expect(p).toContain("Answer: FIRSTANSWERTEXT\nRequest UUID: req-1");
+    expect(p).toContain("Answer: SECONDANSWERTEXT\nRequest UUID: req-2");
+    expect(p.indexOf("FIRSTANSWERTEXT")).toBeLessThan(p.indexOf("SECONDANSWERTEXT"));
+    expect(p).not.toContain("showing the newest");
+  });
+
+  it("shows a comment that came after the answer after it, and groups mentions only on each side", () => {
+    // A later comment may change the decision, so it must not be read before the answer.
+    const p = buildBatchPrompt([
+      comment("m1", "FIRSTCOMMENTTEXT"), comment("m2", "SECONDCOMMENTTEXT"),
+      answer("a1", "req-1", "THEANSWERTEXT"),
+      comment("m3", "THIRDCOMMENTTEXT"), comment("m4", "FOURTHCOMMENTTEXT"),
+    ]);
+
+    expect(occurrences(p, "### Event ")).toBe(3);
+    expect(occurrences(p, "(2 mentioned events on this task arrived — showing the newest")).toBe(2);
+    expect(p).not.toContain("FIRSTCOMMENTTEXT");
+    expect(p).not.toContain("THIRDCOMMENTTEXT");
+    expect(p.indexOf("SECONDCOMMENTTEXT")).toBeLessThan(p.indexOf("Answer: THEANSWERTEXT"));
+    expect(p.indexOf("Answer: THEANSWERTEXT")).toBeLessThan(p.indexOf("FOURTHCOMMENTTEXT"));
+    expect(p).toContain("You have 5 queued Chorus events");
+  });
+
+  it("an answer on one item leaves the mention group of another item alone", () => {
+    const other = (uuid, text) => mk({ ...item, entityUuid: "task-B", uuid, message: text });
+    const p = buildBatchPrompt([other("o1", "OLDEROTHERTEXT"), answer("a1", "req-1", "THEANSWERTEXT"), other("o2", "NEWEROTHERTEXT")]);
+
+    expect(occurrences(p, "### Event ")).toBe(2);
+    expect(p).toContain("### Event 1 — mentioned on task task-B");
+    expect(p).toContain("NEWEROTHERTEXT");
+    expect(p).not.toContain("OLDEROTHERTEXT");
+  });
+
+  it("gives exactly the same prompt as before for batches without an approval answer", () => {
+    // An empty or missing marker, and a marker on another action, change nothing.
+    const plain = [comment("m1", "OLDERCOMMENTTEXT"), comment("m2", "NEWERCOMMENTTEXT")];
+    const reopened = (uuid) => mk({ ...item, uuid, action: "task_reopened" });
+    for (const marker of ["", null, undefined, 7]) {
+      expect(buildBatchPrompt(plain.map((n) => ({ ...n, approvalRequestUuid: marker })))).toBe(buildBatchPrompt(plain));
+    }
+    expect(buildBatchPrompt([reopened("r1"), reopened("r2")].map((n) => ({ ...n, approvalRequestUuid: "req-1" }))))
+      .toBe(buildBatchPrompt([reopened("r1"), reopened("r2")]));
+    expect(occurrences(buildBatchPrompt(plain), "### Event ")).toBe(1);
+  });
+
+  it("renders a lone answer exactly like any other single mention", () => {
+    const lone = answer("a1", "req-1", "ONLYANSWERTEXT");
+    expect(buildBatchPrompt([lone])).toBe(buildPrompt(lone));
+    const unmarked = { ...lone };
+    delete unmarked.approvalRequestUuid;
+    expect(buildPrompt(lone)).toBe(buildPrompt(unmarked));
+  });
+});
+
 describe("buildBatchPrompt — human_instruction is NEVER collapsed", () => {
   it("renders three same-session chat messages as three full blocks in arrival order", () => {
     // AC: human_instruction is EXEMPT from collapse: three queued chat messages render
