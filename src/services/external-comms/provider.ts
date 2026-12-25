@@ -85,7 +85,7 @@ export interface ExternalChannelProvider {
   readonly id: string;
   connect(lifecycle: ProviderLifecycle): Promise<void>;
   disconnect(): Promise<void>;
-  /** Takes new credentials. They are used from the next `connect()`. */
+  /** Takes new credentials. Sends and reads use them at once, the live connection from the next `connect()`. */
   configure(values: ConfigValues): void;
   send(request: SendRequest): Promise<SentMessage>;
   isDefinitiveSendRejection?(error: unknown): boolean;
@@ -122,7 +122,7 @@ export interface ExternalProviderModule {
   commonSettings(values: ConfigValues): CommonSettings;
   /** Changes when the connection must be rebuilt. Core also rebuilds it when the admin user changes. */
   connectionKey(values: ConfigValues): string;
-  /** Why these settings cannot run a connection, for the log. */
+  /** Why the provider cannot run with these settings. A reason keeps it stopped, and is logged. */
   startProblem?(values: ConfigValues): string | undefined;
   create(values: ConfigValues, hooks: ProviderHooks): ExternalChannelProvider;
 }

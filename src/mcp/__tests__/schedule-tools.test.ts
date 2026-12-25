@@ -263,6 +263,7 @@ describe("MCP schedule tools", () => {
     db.scheduleRun.update.mockImplementation(async ({ where, data }) => ({
       ...manualRun, ...where.scheduleUuid_scheduledFor, ...data,
     }));
+    db.comment.create.mockResolvedValue({ uuid: "skip-comment" });
 
     await withClient(admin(), async (client) => {
       expect(await callJson(client, "chorus_admin_run_schedule_now", { scheduleUuid })).toEqual({

@@ -1,13 +1,11 @@
 // Two callers at once on every status or lease write that must not overwrite the other one. On PostgreSQL
 // (RESEARCH_DATABASE_URL) a row lock makes them overlap; PGlite has one connection, so there they take turns.
 import { randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
-import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider } from "@/services/external-comms/provider";
 import type { AuthContext } from "@/types/auth";
-import { PrismaClient, type Prisma } from "../../generated/prisma/client";
-import { countLockWaits, createWorld, migrationSql, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import type { PrismaClient, Prisma } from "../../generated/prisma/client";
+import { countLockWaits, createWorld, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -16,32 +14,8 @@ vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = `conditional-update-race-${process.pid}`;
 
-/** A database of its own: the Slack settings and the relay queue are shared by every workspace in a database. */
-async function startPostgres() {
-  const name = `conditional_update_${randomUUID().replaceAll("-", "")}`;
-  const admin = new pg.Client({ connectionString: databaseUrl });
-  await admin.connect();
-  await admin.query(`CREATE DATABASE ${name}`);
-  const url = new URL(databaseUrl!);
-  url.pathname = `/${name}`;
-  const pool = new pg.Pool({ connectionString: url.href, max: 6, application_name: APP });
-  // DROP ... WITH (FORCE) can still find a connection that is closing.
-  pool.on("error", () => {});
-  const db = new PrismaClient({ adapter: new PrismaPg(pool) });
-  const stop = async () => {
-    await db.$disconnect();
-    await pool.end();
-    await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
-    await admin.end();
-  };
-  try {
-    for (const { sql } of await migrationSql()) await pool.query(sql);
-  } catch (error) {
-    await stop();
-    throw error;
-  }
-  return { db, stop };
-}
+// A database of its own: the Slack settings and the relay queue are shared by every workspace in a database.
+const startPostgres = () => startPostgresDatabase(databaseUrl!, "conditional_update", APP);
 
 const backends = [
   { name: "PGlite", start: startDatabase, overlaps: false },

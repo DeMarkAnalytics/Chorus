@@ -58,6 +58,7 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_pm_reject_proposal` | `proposal:write` |
 | `chorus_pm_revoke_proposal` | `proposal:write` |
 | `chorus_pm_assign_task` | `proposal:write` |
+| `chorus_pm_handoff_task` | `proposal:write` |
 | `chorus_pm_create_document` | `document:write` |
 | `chorus_pm_update_document` | `document:write` |
 | `chorus_create_report` | `document:write` |
@@ -103,6 +104,7 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_admin_close_proposal` | `proposal:admin` |
 | `chorus_admin_verify_task` | `task:admin` |
 | `chorus_admin_reopen_task` | `task:admin` |
+| `chorus_admin_release_task` | `task:admin` |
 | `chorus_admin_close_task` | `task:admin` |
 | `chorus_mark_acceptance_criteria` | `task:admin` |
 | `chorus_admin_delete_task` | `task:admin` |
@@ -829,6 +831,10 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
 Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
+When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
+it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply in the
+Slack thread of the request's notice reaches it, and only it can withdraw the request. A release with a
+reason (`chorus_admin_release_task`) withdraws them.
 
 **Which tool to ask a person with:**
 - One decision with fixed answers: raise an approval request (`chorus_request_approval`).
@@ -1908,10 +1914,41 @@ logical agent without emitting a duplicate `assigned` Activity.
 **Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 
 **Validation rules**:
-- Task must be in open or assigned status
+- Task must be in open or assigned status. For an in-progress task the error names `chorus_pm_handoff_task`.
 - Target Agent must exist, belong to the same company, and hold the effective `task:write` permission (preset or custom)
 - If the work is already pinned to this agent and you can't see that pin, assigning it again without `instanceUuid` keeps the pin; the answer doesn't mention it.
 - When no project-fixed target overrides it, `instanceUuid` must reference one of the target Agent's own instances, and that Agent must be the caller or have the same owner as the caller, otherwise the call is rejected ("Agent instance not found")
+
+### chorus_pm_handoff_task
+
+**Description**: Hand an in-progress task over to another agent. The task stays the same record: its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link do not change. It becomes `assigned` to the new agent, which sets it to `in_progress` when it starts.
+
+Chorus posts one hand-off comment, written by the caller. It holds the reason, the previous owner's last comment on the task (up to 1,500 characters) and, when there are any, the number of open question rounds and of open approval requests that changed hands. The comment mentions the new owner, and that mention is the only wake: the call records no `assigned` activity. Mentions inside the reason or the quoted comment are turned into plain `@Name` text and notify nobody; the activity and the notification show the reason the same way.
+
+The previous owner's sessions are checked out of this task only. The previous owner gets one `task_handed_off` notification that does not start a turn, unless it made the call itself. Open question rounds it opened and open approval requests it raised on the task move to the new owner. An answer to one of those requests wakes the new owner only, and only the new owner can withdraw it.
+
+**Required Permission**: `proposal:write`
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| taskUuid | string | Yes | Task UUID. The task must be `in_progress`. |
+| agentUuid | string | Yes | Agent UUID of the new owner (must have `task:write` and access to the project) |
+| instanceUuid | string | No | AgentInstance UUID to pin the task to, with the same rules as in `chorus_pm_assign_task`. A fixed folder that your owner saved for the agent in this project takes precedence. |
+| reason | string | Yes | Why the task changes hands, 1 to 1,000 characters after trimming |
+
+**Output**: `{ uuid, status: "assigned", assignee }`
+
+**Errors**: returned as `CODE: message`.
+| Code | When |
+|------|------|
+| `VALIDATION_ERROR` | The reason is empty or longer than 1,000 characters |
+| `TASK_NOT_IN_PROGRESS` | The task is in any other status. Use `chorus_pm_assign_task` for an `open` or `assigned` task. Also the answer to the second of two simultaneous calls. |
+| `SAME_ASSIGNEE` | The target agent already owns the task, also through one of its instances |
+| `AGENT_AT_PLAN_LIMIT` | A fresh plan-limit reading of the target agent is at its stop threshold in the 5-hour or the weekly window. A missing reading, one older than 6 hours, or one whose window has reset is accepted. The message gives no usage numbers. |
+| `NOT_FOUND` | The task, the agent or the agent instance does not exist in your company |
+| `FORBIDDEN` | The target agent lacks `task:write`, or cannot access the task's project |
+| `CONFLICT` | The task moved to another project while the call ran. Read the task again and retry. |
 
 ### chorus_pm_start_elaboration
 
@@ -2439,6 +2476,22 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged with the blockers it skipped. |
 
 **Output**: Updated Task JSON
+
+### chorus_admin_release_task
+
+**Description**: Release an in-progress task (in_progress → open). The task has no owner afterwards and keeps its comments, acceptance criteria and self-checks, references, dependencies and proposal or idea link. Chorus posts one comment with the reason, written by the caller, that mentions and wakes nobody. The previous owner's sessions are checked out of this task only, and it gets one `task_released` notification that does not start a turn, unless it made the call itself. Open question rounds it opened and open approval requests it raised on the task are withdrawn. To give the task to another agent in one step, use `chorus_pm_handoff_task`. An `assigned` task is still released with `chorus_release_task`.
+
+**Required Permission**: `task:admin`
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| taskUuid | string | Yes | Task UUID. The task must be `in_progress`. |
+| reason | string | Yes | Why the task is released, 1 to 1,000 characters after trimming |
+
+**Output**: `{ uuid, status: "open" }`
+
+**Errors**: returned as `CODE: message`: `VALIDATION_ERROR` (reason empty or too long), `TASK_NOT_IN_PROGRESS` (any other status), `NOT_FOUND`, `CONFLICT` (the task moved to another project while the call ran).
 
 ### chorus_admin_close_task
 
