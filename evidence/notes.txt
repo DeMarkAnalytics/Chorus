@@ -1,0 +1,12 @@
+Attempts that did not finish, neither caused by the product:
+
+1. part1.txt stops after the control check. The script then looked for the
+   Verify button under a wrong ID and timed out. part2.txt covers the remaining
+   checks with the right ID. The check for exactly one wake on the second and
+   third answers did not run in the script; the wake log shows one for each.
+
+2. The first local run of the related test suites hit its time limit while the
+   machine was overloaded (load above 130 on 32 cores). One component test,
+   "shows the Questions title and answers through the generic action, not the
+   Idea one", timed out after 6 seconds in it. It passed when rerun on its own
+   and in CI on cba5d322.
