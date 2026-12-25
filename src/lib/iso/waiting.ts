@@ -213,7 +213,7 @@ export class Waiting {
         const spot = this.freeSpot(state, room, input);
         if (spot) {
           state.round = true;
-          state.left = Math.floor(this.between([WAITING.spots[0], WAITING.spots[1] + 1])) - 1;
+          state.left = Math.min(WAITING.spots[1], Math.floor(this.between([WAITING.spots[0], WAITING.spots[1] + 1]))) - 1;
           this.move(state, spot);
           this.nextStart = this.clock + this.between(WAITING.startGapMs);
           changed = true;

@@ -76,7 +76,7 @@ See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/33ce22b716
 
 Since 2026-12-25 waiting agents get up, walk to a few spots and sit down again. The scene draws on every frame while anyone walks, so a scene with waiting agents is no longer at the idle rate most of the time. **These are software-rendering figures as well. The hardware check above is still pending.**
 
-How often somebody walks, from the behaviour module run for an hour at 60 frames a second, with 20 agents in the room and five seeds:
+How often somebody walks, from the behaviour module run for an hour at 60 frames a second with five seeds. The room has 20 agents, and the ones that do not wait work at their desks:
 
 | Waiting agents | Frames in which somebody walks | Worst two minutes |
 | --- | --- | --- |
@@ -104,8 +104,8 @@ Frame rates were measured on 2026-12-25 with the method of the tables above, in 
 
 What it shows:
 
-- **At DPR 1, and at DPR 2 in the 862 px scene,** wandering costs little on this renderer.
-- **At DPR 2 and full size,** the two minutes average 42 FPS. The scene is at its walking rate of about 30 FPS for about half the time. Before, it stayed at the rate of a scene with nobody walking (51 to 56 FPS in these runs) until a status changed.
+- **At DPR 1, and at DPR 2 in the 862 px scene,** the two minutes average 55 to 60 FPS, under the host load noted above.
+- **At DPR 2 and full size,** the two minutes average 42 FPS. The scene is at its walking rate of about 30 FPS for about half the time. Before, it stayed at the rate of a scene with nobody walking (55.5 FPS in this run) until a status changed.
 - **Not measured:** the cost of building tinted character strips. Wandering agents use more of them: the walk in up to five views for each colour. By the strip sizes, a full size scene on a DPR 2 display with ten or more waiting agents can fill the 96 MiB strip cache, which then builds strips again as agents set off. This is an estimate from a simulation, not from a browser.
 
-See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/39a338f2a5f4c34d1cca6e35e46a1a2c146edb97/evidence/pixel-wait), which has the script (`scripts/fps-wander.mjs`) and the raw results (`fps-wander.json`).
+See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/fb8e9caa55c34525011f87fb7aa431b0120ecc0e/evidence/pixel-wait), which has the scripts (`scripts/fps-wander.mjs` for the frame rates, `scripts/walking-share.test.ts` for the table of frames) and the raw results (`fps-wander.json`).

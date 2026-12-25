@@ -502,7 +502,7 @@ describe("waiting agents: a room that shrinks", () => {
     const big = buildLayout(0, 22);
     const seatAt = new Set(Object.values(big.zones).flatMap((z) => z.slots.filter((s) => s.seated).map((s) => `spot:${s.tx}:${s.ty}`)));
     const sim = scene(3, everyone(4));
-    // One of the four stands, or is on its way to, a spot that is a seat's tile in the room for 20.
+    // One of the four sets off for a spot that is a seat's tile in the room for 20.
     const onSeatTile = () => sim.waiting.snapshot().find((s) => seatAt.has(s.place));
     expect(sim.until(() => onSeatTile() !== undefined, 60 * 60_000)).toBe(true);
     const { key, place } = onSeatTile()!;
@@ -621,6 +621,7 @@ describe("waiting agents: reduced motion and pauses", () => {
 
   it("counts a frame that comes late as one second at most", () => {
     // A tab that was in the background for an hour without telling anyone: the same as a frame of one second.
+    expect(WAITING.maxStepMs).toBe(1_000);
     expect(framesToFirstRound(62, 60 * 60_000)).toBe(framesToFirstRound(62, WAITING.maxStepMs));
     expect(framesToFirstRound(62, WAITING.maxStepMs)).toBeLessThan(framesToFirstRound(62, FRAME_MS));
   });
@@ -684,5 +685,39 @@ describe("waiting agents: nowhere to go", () => {
     const last = run(waiting, nav, fewer, readers.slice(1), 200);
     const seat = layout.zones.library.slots[0];
     expect(last.targets.get(fewer[stools.length].key)).toMatchObject({ tx: seat.tx, ty: seat.ty, clip: "sit-wait" });
+  });
+
+  it("leaves an agent in a seat a researcher is given while no other seat is free, and reports no change for it", () => {
+    const waiting = new Waiting(seeded(72));
+    const nav = navGridFromLayout(layout);
+    // One more waiting agent than stools: it sits in the one library seat no researcher has.
+    const roster = everyone(stools.length + 1);
+    const readers = layout.zones.library.slots.map((s) => s.index);
+    const extra = roster[stools.length].key;
+    run(waiting, nav, roster, readers.slice(1), 0);
+    expect(waiting.snapshot().find((s) => s.key === extra)).toMatchObject({ place: "library:0" });
+    for (const now of [100, 200, 300]) {
+      const { targets, changed } = run(waiting, nav, roster, readers, now);
+      expect(changed, String(now)).toBe(false);
+      expect(waiting.snapshot().find((s) => s.key === extra)).toMatchObject({ place: "library:0" });
+      expect(targets.get(extra)).toMatchObject({ clip: "sit-wait" });
+    }
+  });
+
+  it("stays within its lists and its three spots with a random source that returns 1", () => {
+    const waiting = new Waiting(() => 1);
+    const nav = navGridFromLayout(layout);
+    const roster = everyone(5);
+    const visited = new Map<string, Set<string>>();
+    let most = 0;
+    for (let now = 0; now <= 5 * 60_000; now += 100) {
+      run(waiting, nav, roster, [], now);
+      for (const s of waiting.snapshot()) {
+        if (!s.round) visited.delete(s.key);
+        else if (isSpot(s.place)) visited.set(s.key, (visited.get(s.key) ?? new Set()).add(s.place));
+        most = Math.max(most, visited.get(s.key)?.size ?? 0);
+      }
+    }
+    expect(most).toBe(WAITING.spots[1]);
   });
 });
