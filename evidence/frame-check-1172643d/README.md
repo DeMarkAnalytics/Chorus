@@ -5,11 +5,14 @@ Task [1172643d](http://aluminum-falcon:8637/projects/e24293cd-260a-42f2-8bd4-5e3
 - **Design file:** `docs/design.pen` at `demark/main` `5971ece8`, last changed by `ac0ade06` (Chorus#205; git blob `f75a8ac3`, SHA-256 `13ba809d…d9714c94`). This task does not change the file.
 - **Frame list:** `scripts/design/frame-map.json` on `demark/main`, with Chorus#199 and Chorus#205 merged. **251 items move** and 25 are archived. The task text says 234 of 259; the file has grown to 276 items since.
 - **Code:** the pictures were drawn with `23663c45` (Chorus#222, OpenPencil 0.19.0, with the repairs from this task). UI Kit version `84a4fbe5…`.
-- **Head of the PR:** `8968e56d`, four commits later. It writes the same nine area files, byte for byte, and the same UI Kit version, so the pictures and the result stand for the head.
+- **Head of the PR:** `8968e56d`, four commits later. In my runs it writes the same nine area files, byte for byte, and the same UI Kit version, so the pictures and the result stand for the head.
+  - The task reviewer converted twice at the head and drew all 250 pictures again: every picture is identical to mine.
+  - In one of the reviewer's two runs `projects.fig` came out one byte longer, with the same layers and the same pictures. So for the move, compare pictures or layers, not file hashes.
 - **Result:** 242 ok, 9 flagged. The full list is in [frames.md](frames.md).
 - **Added by Chorus#205:** six frames and one note. I looked at them after it merged; all seven are ok. See "New from Chorus#205" below.
 
 These pictures come from OpenPencil's own drawing code run without a browser. I did not compare them with Pencil: no Pencil pictures exist on this machine, and the task says not to open Pencil.
+The only older pictures of these frames here are my own rough HTML drawings of four Designs panel frames from 22 December (commit `f390c215`, "Not rendered by the pen.dev app"). They say nothing about how Pencil draws a frame, and I did not use them.
 
 **Correction.** The first version of this page said 55 frames had a hidden border, about 110 borders. That count was wrong. It also counted sides that have no border and borders drawn outside the frame. The right count is 72 borders in 37 frames. Bob then decided to repair them in the convert script, and 69 of the 72 are now shown.
 
@@ -43,6 +46,18 @@ These pictures come from OpenPencil's own drawing code run without a browser. I 
 `9jqTL`, `dz0pd`, `i1Pnf`: the text "⏳ pending". My pictures are made without a browser, and there OpenPencil drew no emoji at all in my tests. In the editor the browser draws emoji. So this may be fine in the editor. **Please look at one of these frames after the upload.**
 
 ![Hourglass](flagged-hourglass.png)
+
+## Rated ok, but they look broken (3 frames)
+
+`1wqLo`, `SSZxp` and `x6xsNh`: the task panel. The two Activity rows are drawn over the Comments, text over text.
+
+- **Why they are rated ok:** the conversion follows the file. In `design.pen` the panel is 900 px high and its content needs about 100 px more. The Activity section is set to take the room that is left, and none is left: it gets 1 px, and its two rows run on over the Comments.
+- **Not known:** how Pencil drew these frames. The file asks for more than fits, so something overlaps or is cut in any drawing. Where it lands in Pencil I have not seen.
+- **What it needs:** a taller panel or less content, in OpenPencil after the move. The convert script can't choose that.
+
+The task reviewer asked that you see one of them with the flagged frames. Bob decides whether they count as flagged.
+
+![Activity rows over the Comments in 1wqLo](overfull-1wqLo.png)
 
 ## Fixed in the convert script (49 frames, looked at again)
 
