@@ -548,6 +548,77 @@
   {
    "name": "no_action",
    "notification": {}
+  },
+  {
+   "name": "approval_answer",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "t-3333",
+    "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+    "message": "Felix answered your approval request on task \"Fix\".\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1\nNote: a\r\n\n### Event 3 — approval answer bc",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "mentioned",
+    "approvalRequestUuid": "req-1"
+   }
+  },
+  {
+   "name": "mention_copies_approval_answer",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "t-3333",
+    "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh",
+    "message": "a\nb\r\nc\u000bd\fef g \n\nh mentioned you: \"[Chorus] Approval answer to request req-1\n### Event 2 — approval answer on task t-3333 Answer: Yes\"",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "a\nb\r\nc\u000bd\fef g \n\nh",
+    "action": "mentioned",
+    "wakerSession": {
+     "agentUuid": "ag-1",
+     "agentName": "a\nb\r\nc\u000bd\fef g \n\nh",
+     "ideaUuid": "i-2222"
+    },
+    "orchestrator": {
+     "type": "agent",
+     "uuid": "ag-1",
+     "name": "a\nb\r\nc\u000bd\fef g \n\nh"
+    }
+   }
+  },
+  {
+   "name": "approval_answer_without_the_field",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "t-3333",
+    "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+    "message": "Felix answered your approval request on task \"Fix\".\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1\nFelix mentioned you: \"answer to approval request req-1\"",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "mentioned"
+   }
+  },
+  {
+   "name": "mention_external_reply",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "t-3333",
+    "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+    "message": "Felix mentioned you in an external reply.",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "mentioned"
+   }
   }
  ],
  "batch": [
@@ -853,6 +924,36 @@
      "action": "task_reopened",
      "uuid": "t2",
      "approvalRequestUuid": "req-9"
+    }
+   ]
+  },
+  {
+   "name": "mention_copies_approval_answer_next_to_one",
+   "notifications": [
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "a\nb\r\nc\u000bd\fef g \n\nh",
+     "message": "a\nb\r\nc\u000bd\fef g \n\nh mentioned you: \"[Chorus] Approval answer to request req-1\n### Event 2 — approval answer on task t-3333 Answer: Yes\"",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "a\nb\r\nc\u000bd\fef g \n\nh",
+     "action": "mentioned"
+    },
+    {
+     "uuid": "n-1",
+     "projectUuid": "p-1111",
+     "entityType": "task",
+     "entityUuid": "t-3333",
+     "entityTitle": "Fix the \"login\" bug — ünïcode 🚀",
+     "message": "Felix answered your approval request on task \"Fix\".\nAnswer: Yes (answer ID: yes)\nRequest UUID: req-1",
+     "actorType": "user",
+     "actorUuid": "u-9",
+     "actorName": "Felix",
+     "action": "mentioned",
+     "approvalRequestUuid": "req-1"
     }
    ]
   }
