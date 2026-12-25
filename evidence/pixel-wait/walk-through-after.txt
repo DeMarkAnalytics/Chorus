@@ -1,0 +1,9 @@
+layout for 4: with the tiles of stools 0 (15,6) and 2 (17,6) closed, 0 of 28 waiting-zone tiles below the decor row can be reached from the corridor
+layout for 20: with the tiles of stools 0 (15,6) and 2 (17,6) closed, 0 of 83 waiting-zone tiles below the decor row can be reached from the corridor
+layout for 60: with the tiles of stools 0 (15,6) and 2 (17,6) closed, 0 of 223 waiting-zone tiles below the decor row can be reached from the corridor
+15 waiting, 5 reading, seed 7: a walker came within 0.25 m of a settled agent 0 times in the hour (0.0 a minute), within 0.1 m 0 times: []
+15 waiting, 5 reading, seed 8: a walker came within 0.25 m of a settled agent 0 times in the hour (0.0 a minute), within 0.1 m 0 times: []
+15 waiting, 5 reading, seed 9: a walker came within 0.25 m of a settled agent 1 times in the hour (0.0 a minute), within 0.1 m 0 times: [["a waiting agent in a library seat",1]]
+9 waiting, 11 working, seed 7: a walker came within 0.25 m of a settled agent 0 times in the hour (0.0 a minute), within 0.1 m 0 times: []
+9 waiting, 11 working, seed 8: a walker came within 0.25 m of a settled agent 0 times in the hour (0.0 a minute), within 0.1 m 0 times: []
+9 waiting, 11 working, seed 9: a walker came within 0.25 m of a settled agent 1 times in the hour (0.0 a minute), within 0.1 m 1 times: [["a waiting agent standing at a spot",1]]

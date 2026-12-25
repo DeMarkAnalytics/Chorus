@@ -1,0 +1,10 @@
+20 agents (534 floor tiles), no toll (before): 13 µs a plan, 14 steps
+20 agents (534 floor tiles), one agent on stool 0: 28 µs a plan, 16 steps
+20 agents (534 floor tiles), agents on stools 0 and 2: no way around: 332 µs a plan, 14 steps
+20 agents (534 floor tiles), every seat of every zone held: 301 µs a plan, 14 steps
+20 agents: first update of a room (finds the open spots and the entrance stools): 0.53 ms
+60 agents (1290 floor tiles), no toll (before): 14 µs a plan, 14 steps
+60 agents (1290 floor tiles), one agent on stool 0: 33 µs a plan, 16 steps
+60 agents (1290 floor tiles), agents on stools 0 and 2: no way around: 863 µs a plan, 14 steps
+60 agents (1290 floor tiles), every seat of every zone held: 759 µs a plan, 14 steps
+60 agents: first update of a room (finds the open spots and the entrance stools): 0.96 ms

@@ -1,6 +1,10 @@
 # Pixel View: waiting agents sit and wander
 
-Evidence for Chorus task `535f8b70`. The pictures and the recording are from a local production build of `11c5a396`; the later commits of the PR change nothing that they show. Not for merge.
+Evidence for Chorus task `535f8b70`. Not for merge.
+
+**The recording and the four scene pictures are new: they are from a local production build of `b57c864e`.** BillW answered "Looks right" on 2026-12-25 to the recording of `11c5a396`. In that version a walker passed through whoever sat or stood on a tile of its path. From `b57c864e` on, a walker goes around other agents, and waiting agents leave free the two stools whose tiles are the only ways into the waiting area. The other files are unchanged; nothing they show has changed.
+
+The earlier recording and pictures: [wander.webp](https://raw.githubusercontent.com/DeMarkAnalytics/Chorus/3a137b7fcd62750faa213341661125f905ca27d2/evidence/pixel-wait/wander.webp), [the page as it was](https://github.com/DeMarkAnalytics/Chorus/blob/fb8e9caa55c34525011f87fb7aa431b0120ecc0e/evidence/pixel-wait/README.md).
 
 ## What to look at
 
@@ -13,20 +17,40 @@ Evidence for Chorus task `535f8b70`. The pictures and the recording are from a l
 | `scene-full-light.png`, `scene-full-dark.png` | The same at full size. |
 | `clip-sit-wait.gif` | The new seated clip, 3 frames, in the five views that are drawn. |
 | `clip-idle-wait-*.gif`, `clip-type-*.gif`, `clip-read-*.gif` | The three clips that gave up one frame each, before (left) and after (right). |
-| `fps-wander.json` | Frame rates with wandering agents, from a build of `746756e3` (software rendering). The table is in `docs/pixel-view-budget.md`. |
+| `fps-wander.json` | Frame rates with wandering agents, from a build of `746756e3` (software rendering), so from before walkers went around other agents. The table is in `docs/pixel-view-budget.md`. |
+| `walk-through-before.txt`, `walk-through-after.txt` | How often a walker passes through a settled agent in an hour, at `adb22bbd` and at `b57c864e`. |
+| `walk-through-left.txt` | The two passes that are left in twelve simulated hours (seeds 7 to 12, both scenes), with where each agent was. |
+| `plan-cost.txt` | The time one path plan takes, before and after. |
+| `where.txt` | Where waiting agents spend their time: on a stool, in a library seat, or out of their seats. |
+
+## Walking through other agents, before and after
+
+Counted with the script of the independent reviewer of the PR (`scripts/walk-through.test.ts`): the behaviour module run for an hour at 20 frames a second, 20 agents in the room. A pass is a walker within 0.25 m of where another agent sits or stands.
+
+| Scene | Before (`adb22bbd`), seeds 7, 8, 9 | After (`b57c864e`) |
+| --- | --- | --- |
+| 15 waiting, 5 researching | 662, 623, 641 | 0, 0, 1 |
+| 9 waiting, 11 working | 272, 234, 214 | 0, 0, 1 |
+
+Seeds 10, 11 and 12 gave no pass in either scene after the change. The two passes that are left:
+
+- **15 waiting, seed 9:** an agent took a library seat while the walker was already stepping onto that tile. A walker finishes the tile step it is on.
+- **9 waiting, seed 9:** two waiting agents stood in the two ways out of the waiting area, so the room had no way around.
 
 ## What the scene pictures show
 
-- Tycho, Vega, Bender, Mario and Kepler sit on stools and poufs.
-- Nova and Rhea wait in library armchairs, in the seated pose. Echo, Lyra, Orion and Pixel are the readers.
-- Juno and Ceres are on a round and stand at a spot.
+- The roster has 20 agents. Nine wait: Nova, Juno, Kepler, Vega, Mario, Bender, Rhea, Ceres and Tycho. Orion, Lyra, Pixel and Echo are the readers.
+- The pictures are taken about a minute after the scene opens, when some waiting agents are on a round. Each picture is its own run, so the agents are not in the same places in all four.
+- In `scene-full-light.png`, Mario, Bender, Nova, Rhea, Ceres and Tycho are in the waiting area, and Juno and Vega are in the library.
 
 ## Things to judge
 
 - **The stool is drawn over a standing agent behind it, and an agent on a stool is drawn over the stool.** This is the order from Chorus#207. Bob ruled on the task to keep it. It is Bob's ruling, not BillW's.
 - **The three shorter clips.** The atlas is full, so `idle-wait` went from 5 to 4 frames, `type` from 6 to 5 and `read` from 4 to 3.
-- **How many waiting agents leave the waiting area.** With 9 waiting, over an hour, an agent is on a stool 38% of the time, in a library seat 38%, and walking or standing 24%. The spec allows any free seat.
+- **How many waiting agents leave the waiting area.** With 9 waiting, over five simulated hours at `b57c864e`, an agent is on a stool 36% of the time, in a library seat 40%, and walking or standing 24% (`where.txt`). The spec allows any free seat.
 
 ## How it was made
 
 `scripts/` has what produced the files. `seed.sql` is the roster of the scene pictures. The scripts expect the app on port 8741 and read the local login from the worktree's `.env`.
+
+The four `*.test.ts` scripts for the walk-through counts, the plan time and `where.txt` run against a checkout of the repo; the first line of `scripts/walk-through.vitest.config.mjs` has the command.

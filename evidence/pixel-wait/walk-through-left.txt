@@ -1,0 +1,2 @@
+15w seed 9 frame 22177: walker a12 (library:6, walking since 9 frames, target since 9) at 10.55,3.55 route 11,4 10,3 9,2 | settled a0 (library:9/walking) tile 10,3 pos 10.50,3.70 settled since 0 frames, target since 7 | a planned path from here now goes around
+9w seed 9 frame 67344: walker a5 (spot:8:3, walking since 48 frames, target since 48) at 15.50,4.71 route 15,5 15,4 14,3 13,3 12,3 11,3 10,3 9,3 8,3 | settled a0 (spot:15:4/paused) tile 15,4 pos 15.50,4.50 settled since 79 frames, target since 115 | a planned path from here now also crosses
