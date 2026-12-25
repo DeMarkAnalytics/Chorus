@@ -1,0 +1,14 @@
+{
+ "log": [
+  "before closing: expanded=true, rows=0, list held",
+  "closed; panel still on screen when the list was let through: true; list answered 111 ms after the click",
+  "rows drawn after closing: 2",
+  "design requests started after closing: GET /api/design/snapshots/:id/image, GET /api/design/snapshots/:id/image",
+  "header after closing: false|Designs2",
+  "reopened: true|Designs2|rows=2; requests: GET /api/design/links, GET /api/design/providers"
+ ],
+ "problems": [
+  "2 rows were drawn after closing",
+  "requests started after closing: GET /api/design/snapshots/:id/image, GET /api/design/snapshots/:id/image"
+ ]
+}
