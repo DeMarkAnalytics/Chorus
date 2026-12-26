@@ -78,23 +78,27 @@ export function AgentErrorText({ text }: { text: string }) {
 type NoticeKind = "limit" | "waiting" | "failed" | "unavailable";
 
 // Status colors: light hue + dark: pair (CLAUDE.md dark-theme rules).
+const AMBER = "text-[#92400E] dark:text-[#F2C46D]";
+const RED = "text-[#DC2626] dark:text-[#F28B8B]";
+const NEUTRAL = { box: "border-border bg-secondary", iconColor: "text-muted-foreground", title: "text-foreground", body: "text-muted-foreground" };
 const NOTICE_STYLE: Record<NoticeKind, { icon: LucideIcon; box: string; iconColor: string; title: string; body: string }> = {
   limit: {
     icon: Hourglass,
     box: "border-[#F3D98B] bg-[#FEF3C7] dark:border-[#5C4A1A] dark:bg-[#33290F]",
-    iconColor: "text-[#92400E] dark:text-[#F2C46D]",
-    title: "text-[#92400E] dark:text-[#F2C46D]",
-    body: "text-[#92400E] dark:text-[#F2C46D]",
+    iconColor: AMBER,
+    // One sentence, with only the time in bold.
+    title: `font-normal ${AMBER}`,
+    body: AMBER,
   },
-  waiting: { icon: WifiOff, box: "border-border bg-secondary", iconColor: "text-muted-foreground", title: "text-foreground", body: "text-muted-foreground" },
+  waiting: { icon: WifiOff, ...NEUTRAL },
   failed: {
     icon: CircleAlert,
     box: "border-[#F6C9C9] bg-[#FEF4F4] dark:border-[#5E2B28] dark:bg-[#33201E]",
-    iconColor: "text-[#DC2626] dark:text-[#F28B8B]",
-    title: "text-[#DC2626] dark:text-[#F28B8B]",
+    iconColor: RED,
+    title: RED,
     body: "text-foreground",
   },
-  unavailable: { icon: Ban, box: "border-border bg-secondary", iconColor: "text-muted-foreground", title: "text-foreground", body: "text-muted-foreground" },
+  unavailable: { icon: Ban, ...NEUTRAL },
 };
 
 function Notice({ kind, title, children }: { kind: NoticeKind; title: ReactNode; children?: ReactNode }) {
@@ -104,7 +108,7 @@ function Notice({ kind, title, children }: { kind: NoticeKind; title: ReactNode;
     <div className={cn("flex items-start gap-2 rounded-md border px-2.5 py-2", style.box)} data-testid="pending-wake-notice" data-kind={kind}>
       <Icon className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", style.iconColor)} aria-hidden />
       <div className={cn("flex min-w-0 flex-1 flex-col gap-0.5", WRAP_ANYWHERE)}>
-        <p className={cn("text-[13px] font-medium leading-snug", kind === "limit" && "font-normal", style.title)}>{title}</p>
+        <p className={cn("text-[13px] font-medium leading-snug", style.title)}>{title}</p>
         {children && <p className={cn("text-xs leading-normal", style.body)}>{children}</p>}
       </div>
     </div>
@@ -194,6 +198,7 @@ export function StopActions({
   const main = MAIN_ACTIONS.find((action) => item.actions.includes(action));
   const atLimit = main === "wake" && !!item.wake?.limitResetsAt;
   const MainIcon = busy === main ? Loader2 : main === "cancel_wake" ? X : atLimit ? AlarmClock : Play;
+  const DismissIcon = busy === "dismiss" ? Loader2 : EyeOff;
   const mainLabel = main === "cancel_wake" ? t("cancelWake") : busy === "wake" ? t("waking") : atLimit ? t("wakeAtReset") : t("wake");
 
   // The button that works keeps the keyboard focus, so it is not `disabled`.
@@ -232,7 +237,7 @@ export function StopActions({
                   data-testid="pending-action-dismiss"
                   {...working("dismiss")}
                 >
-                  {busy === "dismiss" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <EyeOff className="h-4 w-4" aria-hidden />}
+                  <DismissIcon className={cn("h-4 w-4", busy === "dismiss" && "animate-spin")} aria-hidden />
                   {t("dismiss")}
                 </Button>
               </TooltipTrigger>
