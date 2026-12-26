@@ -27,7 +27,7 @@ Keep any custom settings in one file and pass it to every install and upgrade wi
 helm upgrade chorus ./deploy/helm/chorus -n chorus -f chorus-values.yaml --wait --timeout 10m
 ```
 
-Back up the database and the auth Secret, including its Helm labels and annotations. Keep the release name, namespace, and email domain of `auth.defaultUser`. Release names must start with a lowercase letter and use only lowercase letters, digits, and hyphens. The generated Chorus name is limited to 41 characters so the PostgreSQL StatefulSet and its controller revision hash fit within the Kubernetes label limit. If upgrading a long-name installation, compare the rendered StatefulSet and claim names with the existing names before upgrading. A changed name requires a backup and restore. Use a separate namespace for each installation to avoid collisions between names such as `demo` and `demo-chorus`. Chorus uses the email domain to find its company. A different domain opens a new company.
+Back up the database and the auth Secret, including its Helm labels and annotations. Keep the release name, namespace, and email domain of `auth.defaultUser`. Release names must start with a lowercase letter and use only lowercase letters, digits, and hyphens. The generated Chorus name is limited to 41 characters so the PostgreSQL StatefulSet and its controller revision hash fit within the Kubernetes label limit. If the name changed for a long-name installation, the chart refuses to reuse the old release while it finds retained resources under the old name. Back up the database, any app data, and the auth Secret, then restore them into a new release. Use a separate namespace for each installation to avoid collisions between names such as `demo` and `demo-chorus`. Chorus uses the email domain to find its company. A different domain opens a new company.
 
 Keep PostgreSQL on major version 17. The database size and StorageClass in the StatefulSet are fixed at installation. Editing the Secret does not rotate the password in an initialized database. Keep the original database password and session secret when switching to your own Secret. After restoring or editing credentials, replace the pods that read them so their environment reflects the Secret.
 The optional app data volume also keeps its original StorageClass. It can grow only if its StorageClass supports volume expansion.
@@ -134,7 +134,7 @@ also be run from the Actions tab. Other workflows can call it.
   replacement.
 
 From a fresh clone checked out on the branch you want to test, install Bash,
-Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3, Node.js 22, and kubectl.
+Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later, Node.js 22, and kubectl.
 Make both Helm binaries available to the commands below and start a disposable
 kind cluster (GitHub uses kind 0.33.0 with Kubernetes 1.37.0). Point
 `KUBECONFIG` at that cluster. Both live tests create and remove their own

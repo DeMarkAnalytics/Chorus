@@ -24,6 +24,7 @@ AUTH_KEYS = {"postgres-password", "default-password", "nextauth-secret"}
 HELM = shlex.split(os.environ.get("HELM", "helm"))
 KUBECTL = shlex.split(os.environ.get("KUBECTL", "kubectl"))
 WAIT_SECONDS = 480
+NAMESPACE_OWNER_LABEL = "chorus-test-owner"
 
 
 class CheckFailed(Exception):
@@ -55,6 +56,7 @@ class ClusterTest:
         self.options = options
         self.context = context
         self.namespace = f"chorus-test-{secrets.token_hex(6)}"
+        self.namespace_owner = secrets.token_hex(8)
         self.release = "chorus"
         self.kube = [*KUBECTL, "--context", context, "--namespace", self.namespace]
         self.helm_cli = [
@@ -99,16 +101,14 @@ class ClusterTest:
         if replacements:
             matcher = re.compile("|".join(map(re.escape, replacements)))
             output = matcher.sub("[redacted]", output)
-        return output
+        # A tool may quote fresh rendered values that never reached the cluster.
+        return re.sub(r"[A-Za-z0-9+/]{32,}={0,2}", "[redacted]", output)
 
     def require_helm(self, label, reply):
         if result(label, reply.returncode == 0):
             return
-        # A rejected write can mention a freshly rendered value that was never
-        # stored in the cluster. Also scrub credential-shaped tokens in stderr.
         self.read_secret()
-        diagnostic = re.sub(r"[A-Za-z0-9+/]{32,}={0,2}", "[redacted]",
-                            self.redact(reply.stderr.strip()))
+        diagnostic = self.redact(reply.stderr.strip())
         if diagnostic:
             print(diagnostic, flush=True)
         raise CheckFailed()
@@ -270,11 +270,11 @@ class ClusterTest:
                 self.hashes(self.read_secret()) == state[0])
         require("wait for upgrade rollout", self.workloads_ready(time.monotonic() + WAIT_SECONDS))
         self.check_image(image)
-        upgraded = self.verify_state("after upgrade", *state)
+        if not self.verify_state("after upgrade", *state):
+            raise CheckFailed()
 
         self.replace_pods()
-        replaced = self.verify_state("after pod replacement", *state)
-        if not (upgraded and replaced):
+        if not self.verify_state("after pod replacement", *state):
             raise CheckFailed()
         if self.options.mode == "retention":
             self.check_retention(state)
@@ -314,29 +314,34 @@ class ClusterTest:
         # remain in the redaction set when an upgrade changed or removed the Secret.
         current = self.read_secret()
         complete_snapshot = all(current.get(key) for key in AUTH_KEYS)
+        pod_status = "custom-columns=NAME:.metadata.name,PHASE:.status.phase"
+        event_status = "custom-columns=TYPE:.type,REASON:.reason,OBJECT:.involvedObject.name"
         sections = [
-            ("Pods", ("get", "pods", "-o", "wide")),
-            ("Events", ("get", "events", "--sort-by=.metadata.creationTimestamp")),
-            ("Pod descriptions", ("describe", "pods")),
+            ("Pods", ("get", "pods", "-o", "wide" if complete_snapshot else pod_status)),
+            ("Events", ("get", "events", "--sort-by=.metadata.creationTimestamp", "-o",
+                        "wide" if complete_snapshot else event_status)),
         ]
-        for pod in self.pods():
-            name = pod["metadata"]["name"]
-            sections.append((f"Logs for {name}", ("logs", name, "--all-containers", "--tail=80")))
+        if complete_snapshot:
+            sections.append(("Pod descriptions", ("describe", "pods")))
+            for pod in self.pods():
+                name = pod["metadata"]["name"]
+                sections.append((f"Logs for {name}", ("logs", name, "--all-containers", "--tail=80")))
+        else:
+            print("Pod descriptions and logs omitted: credential snapshot unavailable", flush=True)
         for title, args in sections:
             diagnostic = self.k(*args, timeout=15)
-            output = diagnostic.stdout + diagnostic.stderr
-            if not complete_snapshot and args[0] in {"describe", "logs"}:
-                # If the cluster cannot return the values, avoid displaying output that
-                # might contain credentials we cannot redact.
-                output = "[credential snapshot unavailable]"
             print(f"--- {title} ---", flush=True)
-            print(self.redact(output), flush=True)
+            print(self.redact(diagnostic.stdout + diagnostic.stderr), flush=True)
 
     def run(self):
-        created = self.k("create", "namespace", self.namespace)
-        require("create isolated test namespace", created.returncode == 0)
+        manifest = {"apiVersion": "v1", "kind": "Namespace", "metadata": {
+            "name": self.namespace, "labels": {NAMESPACE_OWNER_LABEL: self.namespace_owner},
+        }}
+        created = False
         passed = False
         try:
+            created = self.k("create", "-f", "-", payload=json.dumps(manifest)).returncode == 0
+            require("create isolated test namespace", created)
             self.exercise()
             passed = True
         except CheckFailed:
@@ -345,13 +350,19 @@ class ClusterTest:
             result("cluster test driver", False)
         finally:
             try:
-                if not passed:
+                if created and not passed:
                     self.diagnostics()
             finally:
-                # All release objects, including retained namespace-scoped resources,
-                # belong to the unique namespace created above.
-                cleanup = self.k("delete", "namespace", self.namespace, "--timeout=120s", timeout=125)
-                cleaned = result("remove isolated test namespace", cleanup.returncode == 0)
+                # The API server may have created the namespace even when the
+                # client timed out. Verify ownership before deleting it.
+                owner = self.k("get", "namespace", self.namespace, "--ignore-not-found",
+                               "-o", f"jsonpath={{.metadata.labels.{NAMESPACE_OWNER_LABEL}}}")
+                cleaned = owner.returncode == 0 and not owner.stdout and not created
+                if owner.returncode == 0 and owner.stdout == self.namespace_owner:
+                    cleanup = self.k("delete", "namespace", self.namespace,
+                                     "--timeout=120s", timeout=125)
+                    cleaned = cleanup.returncode == 0
+                result("remove isolated test namespace", cleaned)
         return passed and cleaned
 
 
