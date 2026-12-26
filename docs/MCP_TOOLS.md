@@ -2150,7 +2150,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | parentUuid | string | No | Parent Idea UUID to derive from (must be in the same project). Establishes single-parent lineage. |
 | isContainer | boolean | No | Create the Idea as a **theme** (default `false`). A theme groups derived children and may elaborate, but MUST NOT create a proposal (see `chorus_pm_create_proposal`). Orthogonal to `parentUuid` and freely reversible. |
 | includesUi | boolean | No | Whether the idea adds or changes UI. Omit when it is not clear yet. |
-| useFeatureBranch | boolean | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. Omit to use the default of its theme or project. |
+| useFeatureBranch | boolean | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. Omit to use the default of its theme or project. Turning it on allows pushes without asking: see the note under `chorus_edit_idea`. |
 | references | array | No | Reference artifacts to attach to the new idea inline: `[{ type, url, title, notes? }]`. Fail-soft per item — a bad ref is skipped and reported in `referenceErrors`, not created. |
 
 **Output**: Created Idea JSON (`{ uuid, title, parentUuid }`; adds `referenceErrors` when an inline reference fails)
@@ -2176,6 +2176,8 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | featureBranchName | string \| null | No | Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, at most 200 characters, and valid for git. `main`, `master`, `trunk`, `develop`, everything under `release/` and everything under `chorus-task/` are refused, in upper or lower case, for people and agents: agents push to this branch without asking, so it is never a branch that people share. `null` goes back to the suggested name; omit to leave unchanged. A name given while `featureBranch.enabled` is `false` is stored, and used once it is `true`. Refused when a person set the name, and after work on the idea has started or a branch was recorded while its name was in use. The stored value is always accepted. |
 
 A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
+
+**What turning `useFeatureBranch` on allows.** An agent can turn the option on, as a person can. An agent that turns it on allows itself and the Idea's other agents to push to the Idea's branch and to the tasks' temporary branches, and to open the draft pull request, all without asking. On a theme, this applies to every child Idea that uses the theme's default. It never allows a merge, and an agent still can't change a person's choice. See [Delivery](#delivery-where-a-tasks-work-goes).
 
 **Output**: Updated Idea JSON (`{ uuid, title, parentUuid }`)
 
@@ -2444,7 +2446,7 @@ A repository that is not in the list yet counts as the first row. `status` is th
 
 Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
-**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
 **On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
 

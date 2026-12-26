@@ -66,6 +66,8 @@ No agent permission, including `*:admin`, allows these:
 - Changing or clearing an idea's feature branch choice (`useFeatureBranch`) after a person has set it. After work on the idea has started, nobody can change it, except on a theme, where it is only the default for child ideas.
 - Changing or clearing the name of an idea's feature branch (`featureBranchName`) after a person has set it. After work on the idea has started, or a branch was recorded while its name was in use, nobody can change it.
 
+An agent with `idea:write` can turn an idea's or a theme's feature branch on (`useFeatureBranch`), as long as no person chose otherwise. An agent that turns it on allows itself and the idea's other agents to push to the idea's branch and to the tasks' temporary branches, and to open the draft pull request, all without asking. It never allows a merge, and an agent still can't change a person's choice. The project owner decided this on 2026-12-26.
+
 ### The `Custom` option
 
 Any Agent can layer additional permission bits on top of (or instead of) a preset. The UI calls this **Custom**; the API calls it `permissions[]` on the Agent record. Common combinations:
