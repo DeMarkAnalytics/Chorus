@@ -756,7 +756,7 @@ describe("IsoMotion with places", () => {
             if (!onSeat(p)) continue;
             expect(inFront(p), `${label} at ${p.gx.toFixed(2)},${p.gy.toFixed(2)}`).toBe(true);
             // By the rule a walker has for its own seat, not by where the two happen to be.
-            expect(p.over, label).toEqual([prop.id]);
+            expect(p.over, label).toContain(prop.id);
             count.on++;
             if (!inFront(unnamed(p))) count.under++;
           }
@@ -800,10 +800,13 @@ describe("IsoMotion with places", () => {
     again.update([seat], nav, 0, false);
     expect(pose(again, walkMs - 2 * FRAME)).toMatchObject({ walking: true, over: [prop] });
     again.update([place("whiteboard", 1)], nav, walkMs - 2 * FRAME, false);
-    // Turned away in the seat: still on it for the first frames of the new walk, and no longer once it is off it.
+    // Turned away in the seat: still on it for the first frames of the new walk. It keeps the seat's name for the
+    // rest of that walk, where it is off the seat and the name decides nothing.
     expect(pose(again, walkMs - FRAME)).toMatchObject({ walking: true, over: [prop] });
-    expect(pose(again, walkMs + 2000)).toMatchObject({ walking: true });
-    expect(pose(again, walkMs + 2000).over).toBeUndefined();
+    expect(onProp(pose(again, walkMs - FRAME), prop)).toBe(true);
+    expect(pose(again, walkMs + 2000)).toMatchObject({ walking: true, over: [prop] });
+    expect(onProp(pose(again, walkMs + 2000), prop)).toBe(false);
+    expect(pose(again, 60_000)).toEqual(settledPose(place("whiteboard", 1)));
     // Turned away on any frame of the last tile step in: it finishes the step to the middle of the seat and walks
     // off from there, in front of the seat for as long as it is on it.
     let leaving = 0;
@@ -826,6 +829,12 @@ describe("IsoMotion with places", () => {
     twice.update([place("arcade", 4)], nav, 0, false);
     twice.update([place("whiteboard", 1)], nav, 0, false);
     expect(pose(twice, 16)).toMatchObject({ walking: true, over: [prop] });
+    // Sent back and forth between two seats on one walk: each seat is named once.
+    const other = layout.zones.library.slots[2].prop!;
+    const forth = new IsoMotion();
+    forth.update([seat], nav, 0, false);
+    for (let i = 0; i < 6; i++) forth.update([place("library", i % 2 ? 5 : 2)], nav, i * 48, false);
+    expect(pose(forth, 6 * 48)).toMatchObject({ walking: true, over: [prop, other] });
   });
 
   it("stays in front of both seats on a single step from a seat into the one next to it", () => {
@@ -848,6 +857,37 @@ describe("IsoMotion with places", () => {
         });
         for (const [seat, frames] of on) expect(frames, seat).toBeGreaterThan(5);
       }
+    }
+  });
+
+  it("stays in front of the seat next to the one it was reaching when it is sent there on its last steps", () => {
+    // Into a seat from across the room, and on to the seat next to it from each frame of the last tile step in: the
+    // new walk finishes that step, then takes one more into the neighbour.
+    const pairs: [MotionTarget, MotionTarget][] = [[place("library", 2), place("library", 5)], [place("library", 5), place("library", 2)], [waitingIn("waiting", 0), waitingIn("waiting", 1)]];
+    for (const [seat, neighbour] of pairs) {
+      const walkIn = () => {
+        const m = new IsoMotion();
+        m.update([place("arcade", 4)], nav, 0, false);
+        m.update([seat], nav, 0, false);
+        return m;
+      };
+      const walkMs = run(walkIn(), 0, settledPose(place("arcade", 4))).frames * FRAME;
+      const on = new Map([[seat.walkOver!, 0], [neighbour.walkOver!, 0]]);
+      for (let back = 1; back <= 20; back++) {
+        const m = walkIn();
+        const turn = walkMs - back * FRAME;
+        const here = pose(m, turn);
+        m.update([neighbour], nav, turn, false);
+        const end = run(m, turn, here, (p) => {
+          for (const id of on.keys()) {
+            if (!onProp(p, id)) continue;
+            expect(drawnOver(p, id), `${seat.walkOver} to ${neighbour.walkOver}, ${back} frames from the end, on ${id}`).toBe(true);
+            on.set(id, on.get(id)! + 1);
+          }
+        });
+        expect(end.pose).toEqual(settledPose(neighbour));
+      }
+      for (const [id, frames] of on) expect(frames, id).toBeGreaterThan(100);
     }
   });
 
