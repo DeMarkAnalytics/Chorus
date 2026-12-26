@@ -161,6 +161,29 @@ describe("provider registry", () => {
   });
 });
 
+describe("enabled providers", () => {
+  const broken = () => stub("alpha", { commonSettings: () => { throw new TypeError("secret-token is not valid"); } });
+
+  it("skips one whose settings code throws, and logs which one without its message", async () => {
+    const { registerProviderModule, enabledProviders } = await import("../registry");
+    const { default: logger } = await import("@/lib/logger");
+    const beta = stub("beta");
+    for (const { extension } of [broken(), beta]) registerProviderModule(extension);
+    expect(enabledProviders()).toEqual([beta.extension]);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith({ provider: "alpha", error: "TypeError" }, expect.stringContaining("settings"));
+  });
+
+  it("does not log one that is switched off", async () => {
+    const { registerProviderModule, enabledProviders } = await import("../registry");
+    const { default: logger } = await import("@/lib/logger");
+    const off = stub("off");
+    off.extension.declaration.fields[0].default = false;
+    registerProviderModule(off.extension);
+    expect(enabledProviders()).toEqual([]);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+});
+
 describe("provider isolation", () => {
   it("gives every enabled provider its own lock, queue, connection and loops", async () => {
     const [alpha, beta, off] = [stub("alpha"), stub("beta"), stub("off")];

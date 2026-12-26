@@ -426,7 +426,9 @@ describe("integrations settings page", () => {
     let attempts = 0;
     const user = setup(slackView(), { [URL]: () => ++attempts === 1 ? fail(500, "INTERNAL_ERROR") : ok(slackView()) });
     mount();
-    await user.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the integration settings");
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("form", { name: "Slack settings" })).toBeInTheDocument();
   });
 
@@ -464,6 +466,64 @@ describe("integrations settings page", () => {
     expect(screen.getByRole("form", { name: "Other Chat settings" })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Slack settings" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Errors before rebuild")).toHaveValue("7");
+  });
+
+  describe("with a second provider", () => {
+    const OTHER = "/api/external-comms/config/other";
+    const other = { ...slackView(), provider: "other" };
+    const down = () => fail(500, "INTERNAL_ERROR");
+    const cards = () => screen.getAllByRole("listitem").map(card => within(card));
+    function mountBoth() {
+      const withOther = { ...en, integrations: { ...en.integrations, other: en.integrations.slack } };
+      const providers = [{ id: "slack", displayName: "Slack" }, { id: "other", displayName: "Other Chat" }];
+      render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withOther}><IntegrationsSettings providers={providers} /></NextIntlClientProvider>);
+    }
+
+    it("shows a failed load on that provider's card only, and the other one still saves", async () => {
+      const user = setup(slackView(), { [URL]: down, [OTHER]: () => ok(other) });
+      put = () => ok(other);
+      mountBoth();
+      await screen.findByRole("form", { name: "Other Chat settings" });
+      const [slackCard, otherCard] = cards();
+      expect(screen.getAllByRole("alert")).toEqual([slackCard.getByRole("alert")]);
+      expect(slackCard.getByRole("alert")).toHaveTextContent("Could not load");
+      expect(slackCard.queryByText("Disabled")).not.toBeInTheDocument();
+      expect(otherCard.getByRole("link", { name: "Configure →" })).toBeInTheDocument();
+      await user.type(screen.getByLabelText("Ops entity"), "task:x");
+      await user.click(save());
+      await waitFor(() => expect(writes()).toEqual([{ opsEntity: "task:x" }]));
+      expect(authFetch.mock.calls.find(([, init]) => init?.method === "PUT")![0]).toBe(OTHER);
+    });
+
+    it("retries only the provider that failed, and keeps edits of the other one", async () => {
+      let attempts = 0;
+      const user = setup(slackView(), { [OTHER]: () => ++attempts < 3 ? down() : ok(other) });
+      mountBoth();
+      await user.type(await screen.findByLabelText("Ops entity"), "task:x");
+      await user.click(cards()[1].getByRole("button", { name: "Retry" }));
+      await user.click(await cards()[1].findByRole("button", { name: "Retry" }));
+      expect(await cards()[1].findByRole("link", { name: "Configure →" })).toBeInTheDocument();
+      expect(attempts).toBe(3);
+      expect(authFetch.mock.calls.filter(([url]) => url === URL)).toHaveLength(1);
+      expect(screen.getByLabelText("Ops entity")).toHaveValue("task:x");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("applies being signed out to the whole page, on load and on retry", async () => {
+      const signedOut = () => fail(401, "UNAUTHORIZED", "unauthenticated");
+      setup(slackView(), { [OTHER]: signedOut });
+      mountBoth();
+      expect(await screen.findByRole("link", { name: "Back to Settings" })).toBeInTheDocument();
+      expect(screen.queryByRole("form")).not.toBeInTheDocument();
+      cleanup();
+
+      let attempts = 0;
+      const user = setup(slackView(), { [OTHER]: () => ++attempts === 1 ? down() : signedOut() });
+      mountBoth();
+      await user.click(await screen.findByRole("button", { name: "Retry" }));
+      expect(await screen.findByRole("link", { name: "Back to Settings" })).toBeInTheDocument();
+      expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    });
   });
 
   it("keeps edits, and loads nothing again, when the server page is refreshed", async () => {

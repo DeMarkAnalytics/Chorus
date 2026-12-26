@@ -19,9 +19,10 @@ export interface ProviderEntry { id: string; displayName: string }
 const CONNECTION_REFRESH_MS = 10_000;
 const configUrl = (provider: string) => `/api/external-comms/config/${provider}`;
 
-/** By provider ID. A provider without a view belongs to no or another workspace. */
-type Views = Record<string, ProviderConfigView | undefined>;
-type Load = { state: "loading" | "failed" | "denied" } | { state: "ready"; views: Views };
+/** A provider without a view belongs to no or another workspace. */
+type ProviderLoad = { state: "loading" | "failed" } | { state: "ready"; view?: ProviderConfigView };
+type Providers = Record<string, ProviderLoad>;
+type Load = { state: "loading" | "failed" | "denied" } | { state: "ready"; providers: Providers };
 
 class SignedOut extends Error {}
 
@@ -34,6 +35,18 @@ async function loadView(provider: string): Promise<ProviderConfigView | undefine
   if (!response.ok || !result.success) throw new Error("Could not load the provider");
   return result.data;
 }
+
+/** A failure belongs to this provider alone. Being signed out is thrown, because it applies to the whole page. */
+async function loadProvider(provider: string): Promise<ProviderLoad> {
+  try {
+    return { state: "ready", view: await loadView(provider) };
+  } catch (error) {
+    if (error instanceof SignedOut) throw error;
+    return { state: "failed" };
+  }
+}
+
+const viewOf = (own?: ProviderLoad) => own?.state === "ready" ? own.view : undefined;
 
 function ConnectionBadge({ view }: { view: ProviderConfigView }) {
   const t = useTranslations("integrations");
@@ -92,24 +105,41 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
   const fetchViews = useCallback(async () => {
     setLoad({ state: "loading" });
     try {
-      const views = await Promise.all(ids.split(",").map(async id => [id, await loadView(id)] as const));
-      setLoad({ state: "ready", views: Object.fromEntries(views) });
-    } catch (error) {
-      setLoad({ state: error instanceof SignedOut ? "denied" : "failed" });
+      const loaded = await Promise.all(ids.split(",").map(async id => [id, await loadProvider(id)] as const));
+      const usable = loaded.filter(([, own]) => own.state !== "failed").map(([id]) => id);
+      if (!usable.length) return setLoad({ state: "failed" });
+      setLoad({ state: "ready", providers: Object.fromEntries(loaded) });
+      setSelectedId(current => usable.includes(current) ? current : usable[0]);
+    } catch {
+      setLoad({ state: "denied" });
     }
   }, [ids]);
   useEffect(() => { if (access === "allowed") void fetchViews(); }, [access, fetchViews]);
 
-  const updateView = useCallback((id: string, change: (view: ProviderConfigView) => ProviderConfigView) => {
-    setLoad(current => {
-      const view = current.state === "ready" && current.views[id];
-      return view ? { ...current, views: { ...current.views, [id]: change(view) } } : current;
-    });
+  const setProvider = useCallback((id: string, change: (own: ProviderLoad) => ProviderLoad) => {
+    setLoad(current => current.state === "ready"
+      ? { ...current, providers: { ...current.providers, [id]: change(current.providers[id]) } } : current);
   }, []);
+  const updateView = useCallback((id: string, change: (view: ProviderConfigView) => ProviderConfigView) => {
+    setProvider(id, own => {
+      const view = viewOf(own);
+      return view ? { state: "ready", view: change(view) } : own;
+    });
+  }, [setProvider]);
+
+  async function retryProvider(id: string) {
+    setProvider(id, () => ({ state: "loading" }));
+    try {
+      const own = await loadProvider(id);
+      setProvider(id, () => own);
+    } catch {
+      setLoad({ state: "denied" });
+    }
+  }
 
   // A provider connects after a save returns, so its badge follows the live state. Only `connection` is replaced: edits stay.
   // A provider without a view has no badge to update.
-  const liveIds = load.state === "ready" ? ids.split(",").filter(id => load.views[id]).join() : "";
+  const liveIds = load.state === "ready" ? ids.split(",").filter(id => viewOf(load.providers[id])).join() : "";
   useEffect(() => {
     if (!liveIds) return;
     const timer = setInterval(async () => {
@@ -130,9 +160,9 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
     </div>
   );
 
-  const views = load.state === "ready" ? load.views : {};
+  const loaded: Providers = load.state === "ready" ? load.providers : {};
   const selected = providers.find(({ id }) => id === selectedId);
-  const view = selected && views[selected.id];
+  const view = selected && viewOf(loaded[selected.id]);
   const failed = access === "error" || load.state === "failed";
   return (
     <div className="max-w-5xl space-y-6 p-4 md:px-8 md:py-6">
@@ -154,10 +184,16 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
         <>
           <ul className="grid gap-4 md:grid-cols-3">
             {providers.map(({ id, displayName }) => {
-              const own = views[id];
+              const own = loaded[id];
+              const ownView = viewOf(own);
               return (
                 <ProviderCard key={id} icon={providerIcon(id)} name={displayName} description={t(`${id}.description`)} selected={id === selectedId}>
-                  {own && <><ConnectionBadge view={own} /><a href="#integration-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a></>}
+                  {own?.state === "loading" && <span role="status" className="text-muted-foreground">{t("loading")}</span>}
+                  {own?.state === "failed" && <>
+                    <span role="alert" className="text-destructive">{t("loadFailed")}</span>
+                    <Button variant="outline" size="sm" onClick={() => void retryProvider(id)}>{t("retry")}</Button>
+                  </>}
+                  {ownView && <><ConnectionBadge view={ownView} /><a href="#integration-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a></>}
                 </ProviderCard>
               );
             })}
