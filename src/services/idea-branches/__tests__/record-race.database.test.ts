@@ -121,6 +121,18 @@ describe.skipIf(!databaseUrl)("branch records at the same moment as other writes
     expect(await db.ideaRepository.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
   });
 
+  it.each([true, false])("moving the idea takes its records along and doesn't deadlock with a record (record first: %s)", async (recordFirst) => {
+    const other = await w.newProject("other");
+    const move = () => service.ideas.moveIdea(w.companyUuid, ideaUuid, other, w.person.actorUuid);
+    const results = await together("Idea", ideaUuid, recordFirst ? [record, move] : [move, record]);
+    const [recorded, moved] = recordFirst ? results : [...results].reverse();
+    expect(moved).toMatchObject({ status: "fulfilled" });
+    if (recordFirst) expect(recorded).toMatchObject({ status: "fulfilled" });
+    else expect(recorded).toMatchObject({ status: "rejected", reason: { status: 409, message: "The idea or task changed at the same moment. Read it again, then try again." } });
+    expect(await db.idea.findUnique({ where: { uuid: ideaUuid } })).toMatchObject({ projectUuid: other });
+    expect(await db.ideaBranch.count({ where: { repository: { ideaUuid }, tasks: { some: { taskUuid } } } })).toBe(recordFirst ? 1 : 0);
+  });
+
   it("deleting a task waits for a write that holds the task, also when it has moved to another project", async () => {
     const other = await w.newProject("other");
     let removal: Promise<unknown> | undefined;
@@ -210,6 +222,21 @@ describe.skipIf(!databaseUrl)("branch records at the same moment as other writes
       expect(found).toHaveLength(2);
       expect(found.find(({ repo }) => repo === "acme/web")).toMatchObject({ proposalUuid: recordFirst ? null : proposalUuid, branches: [{ branch: "feat/a" }] });
     });
+
+    it.each(["approve", "revoke"].flatMap((action) => [true, false].map((actionFirst) => ({ action, actionFirst }))))(
+      "moving the idea and $action both succeed (it starts first: $actionFirst)",
+      async ({ action, actionFirst }) => {
+        if (action === "revoke") await approve();
+        const act = action === "approve" ? approve : revoke;
+        const other = await w.newProject("other");
+        const move = () => service.ideas.moveIdea(w.companyUuid, ideaUuid, other, w.person.actorUuid);
+        const results = await together("Idea", ideaUuid, actionFirst ? [act, move] : [move, act]);
+        expect(results).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
+        expect(await db.proposal.findUnique({ where: { uuid: proposalUuid } })).toMatchObject({ projectUuid: other, status: action === "approve" ? "approved" : "draft" });
+        expect(await repositories()).toHaveLength(action === "approve" ? 2 : 0);
+        expect(await db.task.count({ where: { proposalUuid, projectUuid: { not: other } } })).toBe(0);
+      },
+    );
 
     it.each(["approve", "revoke"].flatMap((action) => [true, false].map((actionFirst) => ({ action, actionFirst }))))(
       "deleting the project doesn't deadlock with $action (it starts first: $actionFirst)",

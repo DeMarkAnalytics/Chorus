@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api-handler";
 import type { TransactionClient } from "@/lib/prisma";
 
-// The proposal is the first lock shared by child creation, moves, and revocation.
+// Child creation takes no project lock, so this is its first lock. Moves, approval and revocation lock the project before it.
 export async function lockProposalForLinkedWrite(
   tx: Pick<TransactionClient, "$queryRaw">,
   scope: { proposalUuid: string; companyUuid: string; projectUuid: string; expectedProposalStatus?: string },

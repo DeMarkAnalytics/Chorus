@@ -6,7 +6,6 @@ export function isValidBranchName(name: string): boolean {
     && name.length <= MAX_BRANCH_LENGTH
     && name !== "@"
     && name !== "HEAD"
-     
     && !/[\x00-\x20\x7f~^:?*[\\]|\.\.|@\{/.test(name)
     && !/^-|\.$/.test(name)
     && name.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock"));
