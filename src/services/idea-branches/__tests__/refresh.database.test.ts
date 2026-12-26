@@ -213,6 +213,22 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(await shown()).toMatchObject({ 1: ["open", "host", null], 2: ["open", "host", null], 5: ["open", "host", null] });
     });
 
+    it("a tick reads a closed pull request that someone reported after the last read, until one read succeeds", async () => {
+      await connect();
+      const closed = { hostStatus: "closed", hostReadAt: minutes(-60) };
+      await seed(1, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
+      await seed(2, { ...closed, reportedStatus: "open", reportedAt: minutes(-90) });
+      await seed(3, { ...closed, hostStatus: "merged", reportedStatus: "open", reportedAt: minutes(-5) });
+      await seed(4, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
+      expect(await shown()).toMatchObject({ 1: ["closed", "host", null], 4: ["closed", "host", null] });
+      host.answers.set(1, { status: "closed" });
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toEqual([[1, 4]]);
+      expect(await shown()).toMatchObject({ 1: ["closed", "host", null], 4: ["open", "host", null] });
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toEqual([[1, 4], [4]]);
+    });
+
     it("recording a pull request returns before the host answers, and the status and branch name follow", async () => {
       await connect();
       const release = hold();
@@ -372,11 +388,12 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       await connect();
       const reopened = { hostStatus: "closed", hostReadAt: minutes(-60), reportedStatus: "open", reportedAt: minutes(-5) };
       await seed(1, { ...reopened, hostError: "rate_limited" });
-      await seed(2, { ...reopened, hostError: undefined });
+      await seed(2, { ...reopened, hostError: "rate_limited", reportedAt: minutes(-90) });
+      await seed(3, { ...reopened, reportedAt: minutes(-90) });
       expect(await shown()).toMatchObject({ 1: ["open", "report", "rate_limited"] });
       host.answers.set(1, { status: "merged" });
       await refresh.runPullRequestRefresh();
-      expect(host.asked).toEqual([[1]]);
+      expect(host.asked).toEqual([[1, 2]]);
       expect(await shown()).toMatchObject({ 1: ["merged", "host", null] });
     });
 

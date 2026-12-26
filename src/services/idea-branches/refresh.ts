@@ -21,8 +21,11 @@ const SYSTEM = { type: "system", actorUuid: "" };
 const hostStatusIsNot = (...statuses: string[]): Prisma.IdeaBranchWhereInput => ({ OR: [{ hostStatus: null }, { hostStatus: { notIn: statuses } }] });
 
 // By what the host said, not by what was reported: a reported merge is still checked. A closed pull request can be
-// opened again, so it counts as finished only if the last check succeeded.
-const UNFINISHED: Prisma.IdeaBranchWhereInput = { OR: [hostStatusIsNot("merged", "closed"), { hostStatus: "closed", hostError: { not: null } }] };
+// opened again, so it counts as finished only if the last check succeeded and nobody reported a status after it.
+const unfinished = (): Prisma.IdeaBranchWhereInput => ({ OR: [
+  hostStatusIsNot("merged", "closed"),
+  { hostStatus: "closed", OR: [{ hostError: { not: null } }, { reportedAt: { gt: prisma.ideaBranch.fields.hostReadAt } }] },
+] });
 
 const inRepository = { repository: { select: { repo: true, hostId: true, idea: { select: { uuid: true, projectUuid: true } } } } } as const;
 type Row = Prisma.IdeaBranchGetPayload<{ include: typeof inRepository }>;
@@ -170,7 +173,7 @@ export async function runPullRequestRefresh(): Promise<boolean> {
       const connections = await prisma.gitHostConnection.findMany({ select: { companyUuid: true, hostId: true } });
       for (const { companyUuid, hostId } of connections) {
         if (signal.aborted) return;
-        await readFromHost(companyUuid, hostId, UNFINISHED, { signal })
+        await readFromHost(companyUuid, hostId, unfinished(), { signal })
           .then((hadWork) => hadWork ? undefined : recheckConnection(companyUuid, hostId, signal))
           .catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the pull requests of a company"));
       }
