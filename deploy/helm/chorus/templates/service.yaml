@@ -1,0 +1,15 @@
+{{- $labels := dict "root" . "component" "chorus" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "chorus.fullname" . }}
+  labels:
+    {{- include "chorus.labels" $labels | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+  selector:
+    {{- include "chorus.selectorLabels" $labels | nindent 4 }}

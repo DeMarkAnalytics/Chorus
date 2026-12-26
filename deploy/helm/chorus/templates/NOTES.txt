@@ -1,0 +1,12 @@
+{{- if not .Values.ingress.enabled }}
+Start a port forward in another terminal:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "chorus.fullname" . }} 8637:{{ .Values.service.port }}
+
+{{ end -}}
+Open {{ include "chorus.publicUrl" . }} and sign in as {{ .Values.auth.defaultUser }}.
+Read the sign-in password privately:
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "chorus.authSecret" . }} -o jsonpath='{.data.default-password}' | base64 -d
+
+Uninstalling keeps the database volume, the auth Secret, and the optional /app/data volume.

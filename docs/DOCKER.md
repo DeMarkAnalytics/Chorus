@@ -4,6 +4,8 @@
 
 For a portable Linux or macOS + Docker Desktop deployment with PostgreSQL, private credentials, trusted-LAN HTTP, optional self-signed LAN HTTPS or a Cloudflare Named Tunnel, and backup/restore instructions, use the **[Self-host guide](SELF_HOST.md)** / **[中文自托管指南](SELF_HOST.zh.md)**. Those guides use the isolated `deploy/self-host/` Compose files; the examples below remain general image examples, not hardened public-deployment defaults.
 
+For Kubernetes, see the [Chorus Helm chart](../deploy/helm/chorus/README.md).
+
 ## Quick Start
 
 **Existing PG16 volumes, including development `pnpm docker:db`:** migrate before

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: chorus
+description: A single Chorus instance with PostgreSQL
+type: application
+version: 0.1.0
+appVersion: v0.25.0
