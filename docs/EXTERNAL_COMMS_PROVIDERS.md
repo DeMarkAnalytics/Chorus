@@ -70,11 +70,12 @@ to several enabled providers gets messages from the first one only. An answer to
   is then the parent channel, and the adapter finds the service's thread channel from `channel` and `thread`. Core ignores a live
   message that is neither a direct message nor in a thread, so a reply reported under the thread's own channel is lost.
   - Return the parent channel everywhere else too: from `send`, `findRelayedMessage`, `read` and `readInbound`, and in
-    `ExternalThreadUnavailable`. Core matches all of them with the `channel` and `thread` it passed. `permalink` gets only the
+    `ExternalThreadUnavailable`. Core compares or stores them under the `channel` it passed. `permalink` gets only the
     parent channel and the message ID.
   - **Check that the thread belongs to `channel`** before each read and send, and throw `ExternalThreadUnavailable` when it does
     not. An agent chooses both IDs, and core checks access only for `channel`. Without this check, an agent could pass the ID of
-    someone else's direct message channel as `thread` and read it.
+    someone else's direct message channel as `thread` and read it. When the check itself fails, pass that error on instead:
+    `ExternalThreadUnavailable` is final for core.
 - `idProblem(kind, id)` returns the expected format, in words that follow "use", when an ID has another one. The agent tools
   call it before anything is sent, and `text.body` applies the same check to mentions.
 
@@ -182,7 +183,7 @@ lose the line breaks. For such a service:
 | `directMessageThreads` | Direct messages have threads. | Every message starts its own conversation: it is sent without a `thread`. A relayed comment names its item and ends with a line that says to reply to this message. The provider reports a quoted reply with `thread` set to the quoted message, and `readInbound` for that `thread` returns the replies that quote it. A plain message goes to the default DM entity and approves nothing. |
 | `agentIdentity` | A message can show the agent's name and icon as its author. | The text starts with the agent's name in bold. |
 | `sendReceipts` | `findRelayedMessage` can tell whether an earlier send arrived, and `ownThreadRoute` what one of our messages was about. Both find the message by the `sendId` and `route` it was sent with. | Chorus does not repeat a send that may have arrived. It ends the job and logs it, so a message can be missing on the service but is never doubled, and the person still has the notification in Chorus. A certain rejection is still retried. Replies are routed only from the database record. |
-| `maxTextLength` | The longest text the service accepts, counted in its own markup. State the hard limit, not a style choice. | Messages from Chorus are shortened and link to the item. An agent's own text over the limit is refused before it is sent. The agent tools allow 4,000 characters or this limit, whichever is lower. |
+| `maxTextLength` | The longest text the service accepts, counted in its own markup. State the hard limit, not a style choice, apart from the margin in step 4 under [Text](#text). | Messages from Chorus are shortened and link to the item. An agent's own text over the limit is refused before it is sent. The agent tools allow 4,000 characters or this limit, whichever is lower. |
 
 ## Known limits
 
