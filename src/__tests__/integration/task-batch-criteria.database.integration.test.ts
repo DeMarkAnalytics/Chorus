@@ -193,7 +193,7 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
       const value = await result;
       return { ok: value.success, message: value.error };
     };
-    const toolResult = async (name: string, params: object) => {
+    const toolResult = async (name: string, params: Record<string, unknown>) => {
       const res = await tools.call(name, params);
       return { ok: !res.isError, message: res.isError ? res.text : undefined };
     };
