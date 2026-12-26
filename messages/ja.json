@@ -1280,7 +1280,16 @@
     "deleteDocumentDescription": "「{title}」を完全に削除します。この操作は取り消せません。",
     "deleteSuccess": "文書を削除しました。",
     "deleteFailed": "文書の削除に失敗しました。",
-    "deleteFailedNotFound": "この文書はすでに存在しません。"
+    "deleteFailedNotFound": "この文書はすでに存在しません。",
+    "designs": {
+      "loadFailed": "デザインを読み込めませんでした。",
+      "showingNewest": "{total} 件のデザインのうち、新しい {shown} 件を表示しています。",
+      "proposal": "提案",
+      "document": "文書",
+      "designCount": "{count} 件のデザイン",
+      "alsoOnDocument": "この文書にもリンク: <link>{title}</link>",
+      "added": "追加日 {date}"
+    }
   },
   "unsentText": {
     "title": "送信せずに移動しますか？",

@@ -184,6 +184,11 @@ export async function listLinks(auth: AuthContext, scope: DesignLinkScope): Prom
     where = targetWhere(auth, target);
   }
   const rows = await prisma.designLink.findMany({ where, orderBy: { createdAt: "asc" }, take: 500, select: LINK_SELECT });
+  return toLinkDtos(rows);
+}
+
+/** Rows as DTOs with their snapshot summaries, in the order given. Shared with the project-wide list of the Documents page. */
+export async function toLinkDtos(rows: LinkRow[]): Promise<DesignLinkDto[]> {
   const { latest, pinned } = await snapshotSummariesFor(rows.map((r) => r.uuid));
   return rows.map((row) => toDto(row, latest.get(row.uuid), pinned.get(row.uuid)));
 }
