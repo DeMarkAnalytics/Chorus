@@ -45,7 +45,7 @@ export interface AgentPose {
   clip?: ClipId;
   sit?: number;
   // The prop drawn over the agent: its place's `under` while settled, and the `walkUnder` of the place it leaves or
-  // enters on that leg of a walk. On a move between two places in one seat that hides both, that seat.
+  // enters on that leg of a walk. On a move from settled between two places in one seat that hides both, that seat.
   under?: string;
   // Walking only: the `walkOver` of the place the walk goes to, and of the places whose tile it was on when the walk
   // was planned: the place it leaves, and a seat it was reaching when it was sent on.

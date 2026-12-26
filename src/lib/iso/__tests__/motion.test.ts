@@ -853,6 +853,19 @@ describe("IsoMotion with places", () => {
         const moved = run(m, 0, pose(m, 0), (p) => expect(drawnOver(p, prop), `library ${home}`).toBe(false));
         expect(moved.frames).toBeGreaterThan(0);
         expect(moved.pose).toEqual(settledPose(to));
+        // Planned again during that move, for the place it came from or because the room is laid out again: it has
+        // not left the seat, so the seat is still over it.
+        for (const [again, grid] of [[from, nav], [to, navGridFromLayout(layout)]] as const) {
+          const back = new IsoMotion();
+          back.update([from], nav, 0, false);
+          back.update([to], nav, 0, false);
+          const here = pose(back, FRAME);
+          expect(here).toMatchObject({ walking: true, under: prop });
+          back.update([again], grid, FRAME, false);
+          const rest = run(back, FRAME, here, (p) => expect(p.under, `library ${home}`).toBe(prop));
+          expect(rest.frames).toBeGreaterThan(0);
+          expect(rest.pose).toEqual(settledPose(again));
+        }
         // Sent out of the seat on a frame of that move: it steps out in front, as it does from settled.
         for (let frame = 0; frame <= moved.frames; frame++) {
           const out = new IsoMotion();
@@ -890,7 +903,7 @@ describe("IsoMotion with places", () => {
       out.update([to], nav, 0, false);
       expect(pose(out, 48)).toMatchObject({ walking: true, under: desk });
       out.update([to], navGridFromLayout(layout), 48, false);
-      expect(pose(out, 64)).toMatchObject({ walking: true, under: desk });
+      for (const t of [64, 80, 96]) expect(pose(out, t)).toMatchObject({ walking: true, under: desk });
     }
   });
 
