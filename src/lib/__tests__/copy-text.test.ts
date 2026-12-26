@@ -46,8 +46,8 @@ describe("copyText", () => {
     }));
     withClipboard({ write });
     const fallback = withExecCommand(true);
-    const plain = "Item,Count\nAlpha,42";
-    const html = "<table><tr><td>Alpha</td><td>42</td></tr></table>";
+    const plain = "Item,Count\nÉlan,42";
+    const html = "<table><tr><td>Élan</td><td>42</td></tr></table>";
     const completed = vi.fn();
     const result = copyText(plain, { html, fallbackOnError: false }).then(completed);
 
@@ -60,13 +60,7 @@ describe("copyText", () => {
     for (const [type, text] of [["text/plain", plain], ["text/html", html]]) {
       const blob = formats[type];
       expect(blob.type).toBe(type);
-      const contents = await new Promise<string | ArrayBuffer | null>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsText(blob);
-      });
-      expect(contents).toBe(text);
+      expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual(Array.from(new TextEncoder().encode(text)));
     }
 
     expect(completed).not.toHaveBeenCalled();
