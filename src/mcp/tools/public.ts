@@ -1725,10 +1725,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             actorType: auth.type,
             actorUuid: auth.actorUuid,
             auth,
-          }, task.status, {
-            criteria: acceptanceCriteriaItems,
-            ...(task.status === "assigned" && status === "open" && { releaseAssignee: task }),
-          });
+          }, task.status, { criteria: acceptanceCriteriaItems });
           updatedStatus = updated.status;
           needsAssignee = updated.needsAssignee === true;
         } catch (error) {

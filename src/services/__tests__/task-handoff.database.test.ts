@@ -864,7 +864,7 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
       expect(await turnsOf(homer)).toEqual([]);
     });
 
-    // A status change to open leaves the assignee on the task, so an open task can still name one. A claim takes nothing over from it.
+    // Older open tasks can still name a previous assignee.
     describe("of an open task that still names an assignee", () => {
       const openAndNamed = (pin: Owner) => startedTask(pin, { status: "open" });
 
@@ -888,18 +888,19 @@ describe.each(backends)("hand-off and release of an in-progress task on $name", 
         expect(await read()).toEqual(before);
       });
 
-      it("an assigned task whose status is set back to open and that is then claimed: nothing moves, and the opener can still withdraw", async () => {
+      it("releasing through a status update withdraws the previous owner's open questions before a new claim", async () => {
         const taskUuid = await assignedTask();
-        const { read, before } = await rounds(taskUuid, actorOf(homer));
+        const questions = await rounds(taskUuid, actorOf(homer));
         const asked = await requests(taskUuid);
         await updateTask(taskUuid, { status: "open" }, { actorType: "user", actorUuid: owner.actorUuid, auth: owner }, "assigned");
-        expect(await taskRow(taskUuid)).toMatchObject({ status: "open", ...ownedBy(homer) });
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
 
         await assign(taskUuid);
 
-        expect(await read()).toEqual(before);
-        expect(await asked.read()).toEqual(asked.before);
-        expect(await withdraw(asked.uuids.first, homer)).toMatchObject({ status: "withdrawn", createdByUuid: homer.actorUuid });
+        const round = { status: "withdrawn", by: `agent:${homer.actorUuid}`, withdrawn: true };
+        expect(await questions.read()).toEqual({ pending: round, answered: round, resolved: questions.before.resolved, foreign: questions.before.foreign });
+        const request = { status: "withdrawn", by: homer.actorUuid, withdrawn: true };
+        expect(await asked.read()).toEqual({ first: request, second: request, answered: asked.before.answered, foreign: asked.before.foreign });
       });
     });
 

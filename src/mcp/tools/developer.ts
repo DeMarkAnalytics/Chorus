@@ -272,8 +272,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
             task.uuid,
             { status },
             { actorType: auth.type, actorUuid: auth.actorUuid, auth },
-            task.status,
-            task.status === "assigned" && status === "open" ? { releaseAssignee: task } : undefined
+            task.status
           );
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
