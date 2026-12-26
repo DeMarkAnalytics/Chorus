@@ -27,9 +27,13 @@ interface OwnerChangeResult {
  * Take it before any idea or task lock, as the deletion does; only a schedule run locks its project first.
  */
 export async function lockLiveAgent(tx: Pick<ExtendedTransactionClient, "$queryRaw">, companyUuid: string, agentUuid: string): Promise<void> {
+  if (!(await tryLockLiveAgent(tx, companyUuid, agentUuid))) throw new ApiError("NOT_FOUND", "Agent not found", 404);
+}
+
+export async function tryLockLiveAgent(tx: Pick<ExtendedTransactionClient, "$queryRaw">, companyUuid: string, agentUuid: string): Promise<boolean> {
   const agents = await tx.$queryRaw<unknown[]>`
     SELECT "uuid" FROM "Agent" WHERE "uuid" = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR KEY SHARE`;
-  if (agents.length === 0) throw new ApiError("NOT_FOUND", "Agent not found", 404);
+  return agents.length > 0;
 }
 
 /** The open question rounds on the task that the owner asked. Rounds asked by anyone else stay as they are. */
@@ -123,4 +127,24 @@ export async function withdrawOpenQuestions(
     await tx.approvalRequest.updateMany({ where: { companyUuid: task.companyUuid, uuid: { in: requestUuids } }, data: withdrawal });
   }
   return { rounds, requestUuids };
+}
+
+/** An instance can be gone along with its agent. Their open work still names the agent. */
+export async function withdrawOrphanedAgentQuestions(tx: ExtendedTransactionClient, task: OwnedTask): Promise<void> {
+  const target = { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid };
+  const [rounds, requests] = await Promise.all([
+    tx.questionRound.findMany({
+      where: { ...target, status: { in: openStatusesFor("task") }, createdByType: "agent" },
+      select: { createdByUuid: true },
+    }),
+    tx.approvalRequest.findMany({ where: { ...target, status: "open" }, select: { createdByUuid: true } }),
+  ]);
+  const authors = new Set([...rounds, ...requests].map(({ createdByUuid }) => createdByUuid));
+  if (authors.size === 0) return;
+  const live = await tx.agent.findMany({
+    where: { companyUuid: task.companyUuid, uuid: { in: [...authors] } },
+    select: { uuid: true },
+  });
+  for (const agent of live) authors.delete(agent.uuid);
+  for (const uuid of [...authors].sort()) await withdrawOpenQuestions(tx, task, { type: "agent", uuid });
 }

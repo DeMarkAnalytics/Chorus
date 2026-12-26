@@ -3,6 +3,7 @@
 // Admin Agent acts on behalf of humans for approvals, verification, and project management
 // UUID-Based Architecture: All operations use UUIDs
 
+import { TASK_NEEDS_ASSIGNEE_MESSAGE } from "@/services/task-completion";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
@@ -246,6 +247,14 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
             }),
           }],
           isError: true,
+        };
+      }
+
+      if (updated.needsAssignee) {
+        return {
+          content: [{ type: "text", text: JSON.stringify({
+            uuid: updated.uuid, status: updated.status, needsAssignee: true, message: TASK_NEEDS_ASSIGNEE_MESSAGE,
+          }) }],
         };
       }
 

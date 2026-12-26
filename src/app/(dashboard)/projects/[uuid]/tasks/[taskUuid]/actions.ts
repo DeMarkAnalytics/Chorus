@@ -198,8 +198,7 @@ export async function releaseTaskAction(taskUuid: string) {
       return { success: false, error: "Task not found" };
     }
 
-    // Only assigned or in_progress tasks can be released
-    if (task.status !== "assigned" && task.status !== "in_progress") {
+    if (task.status !== "assigned") {
       return { success: false, error: "Task is not in assigned status" };
     }
 
@@ -367,7 +366,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
       return { success: false, error: "Task not found" };
     }
 
-    await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
+    const updated = await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
     // Record activity
     await createActivity({
@@ -378,13 +377,13 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
       actorType: auth.type,
       actorUuid: auth.actorUuid,
       action: "status_changed",
-      value: { status: newStatus },
+      value: { status: updated?.status ?? newStatus },
     });
 
     revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
     revalidatePath(`/projects/${task.projectUuid}/tasks`);
 
-    return { success: true };
+    return updated?.needsAssignee ? { success: true, needsAssignee: true } : { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };

@@ -2,6 +2,7 @@
 // Developer Agent MCP Tools (ARCHITECTURE.md §5.2)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { TASK_NEEDS_ASSIGNEE_MESSAGE } from "@/services/task-completion";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
@@ -264,13 +265,15 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
 
       // An open question round, an unresolved dependency, or a task that moved meanwhile, refuses the status change, but the report is still recorded.
       let refused: ApiError | null = null;
+      let updated: taskService.TaskResponse | undefined;
       if (status && taskService.isValidTaskStatusTransition(task.status, status)) {
         try {
-          await taskService.updateTask(
+          updated = await taskService.updateTask(
             task.uuid,
             { status },
             { actorType: auth.type, actorUuid: auth.actorUuid, auth },
-            task.status
+            task.status,
+            task.status === "assigned" && status === "open" ? { releaseAssignee: task } : undefined
           );
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
@@ -298,7 +301,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         actorType: "agent",
         actorUuid: auth.actorUuid,
         action: "comment_added",
-        value: { report, statusUpdated: refused ? null : status || null },
+        value: { report, statusUpdated: refused ? null : updated?.status ?? (status || null) },
         sessionUuid,
         sessionName,
       });
@@ -316,7 +319,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       }
 
       return {
-        content: [{ type: "text", text: `Work report recorded: ${report}` }],
+        content: [{ type: "text", text: `Work report recorded: ${report}${updated?.needsAssignee ? `\n${TASK_NEEDS_ASSIGNEE_MESSAGE}` : ""}` }],
       };
     }
   );

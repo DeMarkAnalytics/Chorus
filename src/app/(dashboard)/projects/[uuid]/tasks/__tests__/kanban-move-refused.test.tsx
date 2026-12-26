@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   fetchWorkerCounts: vi.fn<() => Promise<{ success: boolean; data?: Record<string, number> }>>(async () => ({ success: false })),
   refetch: null as null | (() => Promise<void>),
   toastError: vi.fn(),
+  toastInfo: vi.fn(),
   detail: vi.fn(),
   refuseReopen: undefined as undefined | (() => void),
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
@@ -31,7 +32,7 @@ vi.mock("@hello-pangea/dnd", () => ({
   Draggable: ({ children }: { children: (p: unknown, s: unknown) => React.ReactNode }) =>
     <>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</>,
 }));
-vi.mock("sonner", () => ({ toast: { error: mocks.toastError, success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: mocks.toastError, info: mocks.toastInfo, success: vi.fn() } }));
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: { count: number }) =>
     key === "tasks.doneHidden" ? `${values?.count} older hidden` : key,
@@ -66,15 +67,15 @@ const task = {
   storyPoints: null, proposalUuid: null, assignee: null,
 };
 
-async function drag(to: string) {
+async function drag(to: string, from = "in_progress", status = task.status) {
   render(
-    <KanbanBoard projectUuid="p" initialBoard={{ tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />,
+    <KanbanBoard projectUuid="p" initialBoard={{ tasks: [{ ...task, status }], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />,
   );
   await act(async () => {
     await mocks.onDragEnd!({
       draggableId: "t1",
-      source: { droppableId: "in_progress", index: 0 },
-      destination: { droppableId: to, index: 0 },
+      source: { droppableId: from, index: 0 },
+      destination: { droppableId: to, index: from === to ? 1 : 0 },
     } as DropResult);
   });
 }
@@ -82,6 +83,19 @@ async function drag(to: string) {
 describe("KanbanBoard — refused move", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
+
+  it("keeps a reorder of an assigned card inside To Do local", async () => {
+    await drag("todo", "todo", "assigned");
+    expect(mocks.move).not.toHaveBeenCalled();
+  });
+
+  it("tells the user when a moved task needs a new owner", async () => {
+    mocks.move.mockResolvedValue({ success: true, needsAssignee: true });
+    mocks.fetchBoard.mockResolvedValue({ success: false });
+    await drag("in_progress", "to_verify", "to_verify");
+    expect(mocks.toastInfo).toHaveBeenCalledWith("tasks.needsAssignee");
+    expect(mocks.fetchBoard).toHaveBeenCalled();
+  });
 
   it("toasts the OPEN_QUESTION_ROUND message and does not refetch", async () => {
     const message = "Task t1 has an open question round (round-1); answer or close it first.";

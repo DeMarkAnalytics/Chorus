@@ -16,7 +16,7 @@ import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
-import { lockLiveAgent, moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
+import { lockLiveAgent, moveOpenQuestions, tryLockLiveAgent, withdrawOpenQuestions, withdrawOrphanedAgentQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
@@ -132,6 +132,8 @@ export interface TaskEdit {
   /** Replaces the task's acceptance criteria, which discards their marks. */
   criteria?: AcceptanceCriteriaItemInput[];
   loaded?: LoadedTask;
+  moveToTodo?: boolean;
+  releaseAssignee?: Omit<AssigneeColumns, "companyUuid">;
 }
 
 // Dependency summary info
@@ -176,6 +178,7 @@ export interface AcceptanceSummary {
 }
 
 export interface TaskResponse {
+  needsAssignee?: true;
   uuid: string;
   title: string;
   description: string | null;
@@ -340,6 +343,48 @@ export async function resolveLiveAssignee(
 }
 
 type AssigneeColumns = { companyUuid: string; assigneeType: string | null; assigneeUuid: string | null };
+
+const CLEAR_TASK_ASSIGNEE = {
+  assigneeType: null,
+  assigneeUuid: null,
+  cwdSource: null,
+  cwdHost: null,
+  runtimeCwd: null,
+  assignmentActivityUuid: null,
+  assignedAt: null,
+  assignedByType: null,
+  assignedByUuid: null,
+};
+
+function sameAssignee(a: Omit<AssigneeColumns, "companyUuid">, b: Omit<AssigneeColumns, "companyUuid">): boolean {
+  return a.assigneeType === b.assigneeType && a.assigneeUuid === b.assigneeUuid;
+}
+
+async function assertReleaseAssignee(
+  tx: ResearchDb, held: AssigneeColumns, checked: Omit<AssigneeColumns, "companyUuid">,
+): Promise<void> {
+  if (sameAssignee(held, checked)) return;
+  const owner = await liveAssigneeOf(held, tx);
+  const expected = await liveAssigneeOf({ ...checked, companyUuid: held.companyUuid }, tx);
+  if (!owner || owner.type !== expected?.type || owner.uuid !== expected.uuid) {
+    throw new ApiError("CONFLICT", "The task has a new owner, so it was not released. Refresh and try again.", 409);
+  }
+}
+
+async function withdrawTaskOwnerQuestions(tx: ResearchDb, task: AssigneeColumns & { uuid: string }): Promise<void> {
+  const { assigneeType, assigneeUuid } = task;
+  if (!assigneeUuid) return;
+  if (assigneeType === "user" || assigneeType === "agent") {
+    await withdrawOpenQuestions(tx, task, { type: assigneeType, uuid: assigneeUuid });
+  } else if (assigneeType === "agent_instance") {
+    const instance = await tx.agentInstance.findFirst({
+      where: { companyUuid: task.companyUuid, uuid: assigneeUuid },
+      select: { agentUuid: true },
+    });
+    if (instance) await withdrawOpenQuestions(tx, task, { type: "agent", uuid: instance.agentUuid });
+    else await withdrawOrphanedAgentQuestions(tx, task);
+  }
+}
 
 /** The person or agent behind a task's stored assignee; null when the task has none or it no longer exists. */
 export async function liveAssigneeOf(task: AssigneeColumns, client: AssigneeLookupClient = prisma): Promise<LiveAssignee | null> {
@@ -1119,7 +1164,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-  { criteria, loaded }: TaskEdit = {},
+  { criteria, loaded, moveToTodo, releaseAssignee }: TaskEdit = {},
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
@@ -1143,18 +1188,31 @@ async function applyTaskUpdate(
     oldDescription = existing?.description ?? null;
   }
 
+  const returnsToWork = (from: string) => moveToTodo ||
+    (data.status === "in_progress" && (from === "to_verify" || from === "done"));
+  let needsAssignee = false;
   let publishForcedStart: (() => void) | undefined;
   const publishFixedIdeas: (() => void)[] = [];
   const task = await prisma.$transaction(async (tx) => {
     const anchor = locks
       ? await tx.task.findUnique({
           where: { uuid },
-          select: { companyUuid: true, projectUuid: true, proposalUuid: true, isDesign: true },
+          select: { companyUuid: true, projectUuid: true, proposalUuid: true, isDesign: true, status: true, assigneeType: true, assigneeUuid: true },
         })
       : null;
     let previous: { projectUuid: string; status: string } | undefined;
     let current: Awaited<ReturnType<typeof tx.task.findUnique>> = null;
+    let agentLocked = false;
     if (locks && anchor) {
+      // Agent deletion locks the agent before it reads tasks to release.
+      if (returnsToWork(anchor.status) && anchor.assigneeUuid) {
+        const agentUuid = anchor.assigneeType === "agent" ? anchor.assigneeUuid
+          : anchor.assigneeType === "agent_instance" ? (await tx.agentInstance.findFirst({
+            where: { companyUuid: anchor.companyUuid, uuid: anchor.assigneeUuid },
+            select: { agentUuid: true },
+          }))?.agentUuid : null;
+        if (agentUuid) agentLocked = await tryLockLiveAgent(tx, anchor.companyUuid, agentUuid);
+      }
       // Project, ideas, task: one order on every path. A check of the loaded text changes neither status, criteria nor link, so it locks the task only.
       if (data.status || criteria || links) await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
       // Read under the project lock, which every call that links the task also takes.
@@ -1197,9 +1255,33 @@ async function applyTaskUpdate(
     if (newCriteria && loaded?.criteria !== undefined && !(await areLoadedCriteria(tx, uuid, loaded.criteria))) {
       throw new EditConflictError("Task");
     }
-    if (data.status && anchor) {
-      const reopens = current && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(data.status);
-      const finishes = data.status === "done" && current?.status !== "done";
+    let status = data.status;
+    let clearAssignee = false;
+    if (status && current && anchor) {
+      if (returnsToWork(current.status)) {
+        if (!returnsToWork(anchor.status) || !sameAssignee(anchor, current)) {
+          throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+        }
+        const live = current.assigneeType === "user"
+          ? Boolean(await tx.user.findFirst({
+            where: { companyUuid: current.companyUuid, uuid: current.assigneeUuid ?? "", deletedAt: null, status: "active" },
+            select: { uuid: true },
+          }))
+          : agentLocked && Boolean(await liveAssigneeOf(current, tx));
+        if (moveToTodo) status = live ? "assigned" : "open";
+        if (!live && current.assigneeUuid) {
+          status = "open";
+          needsAssignee = true;
+        }
+      }
+      if (status === "open" && (moveToTodo || needsAssignee || current.status === "assigned")) {
+        if (releaseAssignee) await assertReleaseAssignee(tx, current, releaseAssignee);
+        clearAssignee = true;
+      }
+    }
+    if (status && anchor) {
+      const reopens = current && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(status);
+      const finishes = status === "done" && current?.status !== "done";
       if (current?.isDesign && (reopens || finishes)) {
         const proposal = current.proposalUuid && await tx.proposal.findFirst({
           where: { uuid: current.proposalUuid, companyUuid: anchor.companyUuid },
@@ -1214,11 +1296,11 @@ async function applyTaskUpdate(
         }
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
-      if (data.status === "to_verify" && current && current.status !== "to_verify") {
+      if (status === "to_verify" && current && current.status !== "to_verify") {
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
       }
-      if (data.status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
-      if (data.status === "in_progress" && current) {
+      if (status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
+      if (status === "in_progress" && current) {
         const { companyUuid, projectUuid } = anchor;
         const dependencies = await findUnresolvedDependencies(uuid, tx);
         const blocked = dependencies.length > 0 ? { companyUuid, projectUuid, dependencies } : null;
@@ -1229,7 +1311,7 @@ async function applyTaskUpdate(
             actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
             value: JSON.stringify({
               from: current.status,
-              to: data.status,
+              to: status,
               ...(blocked && { blockers: await describeBlockers(blocked, "record", tx) }),
             }),
           }));
@@ -1241,7 +1323,7 @@ async function applyTaskUpdate(
         publishFixedIdeas.push(await recordTaskExecution(
           tx,
           data.ideaUuid !== undefined ? { ...current, ideaUuid: data.ideaUuid } : current,
-          data.status,
+          status,
           actorContext,
         ));
       }
@@ -1250,7 +1332,7 @@ async function applyTaskUpdate(
       publishFixedIdeas.push(await fixIdeaFeatureBranches(tx, current, [data.ideaUuid]));
     }
     // Moving back from to_verify resets the criteria marks.
-    if (previous?.status === "to_verify" && data.status !== "done") {
+    if (previous?.status === "to_verify" && status !== "done") {
       await tx.acceptanceCriterion.updateMany({
         where: { taskUuid: uuid },
         data: {
@@ -1278,7 +1360,7 @@ async function applyTaskUpdate(
       const agent = actorContext?.actorType === "agent" || auth?.type === "agent";
       const canChangeRequired = auth && isAgent(auth) && hasPermission(auth, "task:admin");
       if (agent && !canChangeRequired &&
-          (criteriaAreProtected(current.status) || criteriaAreProtected(data.status ?? current.status))) {
+          (criteriaAreProtected(current.status) || criteriaAreProtected(status ?? current.status))) {
         preserveRequiredCriteria(previousCriteria, newCriteria);
       }
       await replaceCriteria(tx, uuid, newCriteria);
@@ -1299,12 +1381,14 @@ async function applyTaskUpdate(
       return tx.task.findUniqueOrThrow({ where: { uuid }, include });
     }
 
+    if (clearAssignee && current) await withdrawTaskOwnerQuestions(tx, current);
+
     // A project move can put concurrent status changes under a different project lock.
     try {
       return await tx.task.update({
         where: { uuid, ...previous },
-        data: previous && data.status !== undefined
-          ? { ...data, ...completionPatch(previous.status, data.status) }
+        data: previous && status !== undefined
+          ? { ...data, status, ...completionPatch(previous.status, status), ...(clearAssignee && CLEAR_TASK_ASSIGNEE) }
           : data,
         include,
       });
@@ -1336,7 +1420,8 @@ async function applyTaskUpdate(
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
 
-  return formatTaskResponse(task, 0, actorContext?.auth ?? null);
+  const response = await formatTaskResponse(task, 0, actorContext?.auth ?? null);
+  return needsAssignee ? { ...response, needsAssignee: true } : response;
 }
 
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")
@@ -1443,41 +1528,26 @@ export async function claimTaskInTx(db: ResearchDb, {
 // Releases an assigned task and withdraws what its owner has open on it.
 // `checked` is the task as the caller loaded it; if someone else owns it by now, the release is refused.
 export async function releaseTask(checked: { uuid: string } & Omit<AssigneeColumns, "companyUuid">): Promise<TaskResponse> {
-  const { uuid, assigneeType, assigneeUuid } = checked;
+  const { uuid } = checked;
   try {
     const task = await prisma.$transaction(async (tx) => {
       // The task row is locked before its owner is read, for the reasons given in `claimTaskInTx`.
       const [held] = await tx.$queryRaw<Array<AssigneeColumns & { status: string }>>`
         SELECT "companyUuid", "status", "assigneeType", "assigneeUuid" FROM "Task" WHERE "uuid" = ${uuid} FOR UPDATE`;
       if (held?.status !== "assigned") throw new NotClaimedError("Task");
-      const owner = await liveAssigneeOf(held, tx);
-      if (held.assigneeType !== assigneeType || held.assigneeUuid !== assigneeUuid) {
-        // The same agent in another instance still owns the task.
-        const expected = await liveAssigneeOf({ companyUuid: held.companyUuid, assigneeType, assigneeUuid }, tx);
-        if (!owner || owner.type !== expected?.type || owner.uuid !== expected.uuid) {
-          throw new ApiError("CONFLICT", "The task has a new owner, so it was not released. Refresh and try again.", 409);
-        }
-      }
+      await assertReleaseAssignee(tx, held, checked);
       const released = await tx.task.update({
         where: { uuid, status: "assigned" },
         data: {
           status: "open",
           ...completionPatch("assigned", "open"),
-          assigneeType: null,
-          assigneeUuid: null,
-          cwdSource: null,
-          cwdHost: null,
-          runtimeCwd: null,
-          assignmentActivityUuid: null,
-          assignedAt: null,
-          assignedByType: null,
-          assignedByUuid: null,
+          ...CLEAR_TASK_ASSIGNEE,
         },
         include: {
           project: { select: { uuid: true, name: true } },
         },
       });
-      await withdrawOpenQuestions(tx, released, owner);
+      await withdrawTaskOwnerQuestions(tx, { ...held, uuid });
       return released;
     });
 

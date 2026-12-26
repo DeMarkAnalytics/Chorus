@@ -15,7 +15,7 @@ import {
   deleteTask,
   isValidTaskStatusTransition,
 } from "@/services/task.service";
-import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
+import { FINISHED_TASK_STATUSES, TASK_NEEDS_ASSIGNEE_MESSAGE } from "@/services/task-completion";
 import { requireEntityAccess } from "@/services/project-access.service";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
@@ -168,7 +168,11 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     // force is only accepted from user or super_admin
     const force = body.status === "in_progress" && body.force && (auth.type === "user" || auth.type === "super_admin");
     try {
-      return success(await (force ? forceUpdateTask : updateTask)(task.uuid, updateData, actor, task.status));
+      const updated = force ? await forceUpdateTask(task.uuid, updateData, actor, task.status)
+        : task.status === "assigned" && updateData.status === "open"
+          ? await updateTask(task.uuid, updateData, actor, task.status, { releaseAssignee: task })
+          : await updateTask(task.uuid, updateData, actor, task.status);
+      return success(updated?.needsAssignee ? { ...updated, message: TASK_NEEDS_ASSIGNEE_MESSAGE } : updated);
     } catch (error) {
       if (!(error instanceof UnresolvedDependenciesError)) throw error;
       return NextResponse.json(

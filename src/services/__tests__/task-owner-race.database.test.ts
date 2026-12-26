@@ -11,6 +11,9 @@ vi.mock("@/lib/auth", async (original) => ({ ...await original<object>(), getAut
 vi.mock("@/lib/auth-server", async (original) => ({ ...await original<object>(), getServerAuthContext: async () => state.auth }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
+import { PATCH as patchTask } from "@/app/api/tasks/[uuid]/route";
+import { registerAdminTools } from "@/mcp/tools/admin";
 import { releaseTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { POST as releaseRoute } from "@/app/api/tasks/[uuid]/release/route";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
@@ -193,6 +196,113 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       expect(assigned).toMatchObject(NO_AGENT);
       expect(await taskRow(taskUuid)).toEqual(before);
     });
+  });
+
+  describe("moving back to To Do", () => {
+    it.each([
+      ["assigned", "agent"],
+      ["in_progress", "user"],
+      ["to_verify", "agent"],
+      ["done", "agent_instance"],
+    ])("keeps the %s task's live %s and their open questions", async (status, type) => {
+      state.auth = w.person;
+      const assigneeUuid = type === "user" ? w.person.actorUuid
+        : type === "agent_instance" ? await instanceOf(homer) : homer.actorUuid;
+      const owner = { assigneeType: type, assigneeUuid };
+      const task = await newTask(status, owner);
+      const round = type === "user" ? await db.questionRound.create({ data: {
+        companyUuid: w.companyUuid, targetType: "task", targetUuid: task,
+        roundNumber: 1, createdByType: "user", createdByUuid: w.person.actorUuid,
+      } }) : null;
+      const questions = round ? null : await askBoth(task, homer);
+      const before = await taskRow(task);
+
+      expect(await moveTaskToColumnAction(task, "todo", w.projectUuid, status)).toMatchObject({ success: true });
+      if (status === "assigned") expect(await taskRow(task)).toEqual(before);
+      expect(await taskRow(task)).toMatchObject({ status: "assigned", ...owner });
+      if (questions) expect(await asked(questions)).toMatchObject(openFor(homer));
+      if (round) expect(await db.questionRound.findUnique({ where: { uuid: round.uuid } })).toEqual(round);
+      expect(await db.activity.count({ where: { targetUuid: task, action: { in: ["assigned", "reopened"] } } })).toBe(0);
+    });
+  });
+
+  it("releases through PATCH and allows the next owner to submit", async () => {
+    state.auth = homer;
+    const task = await newTask("assigned", ownedBy(homer));
+    const questions = await askBoth(task, homer);
+
+    expect(await callRoute(patchTask, { uuid: task }, { status: "open" }, "PATCH")).toMatchObject({ status: 200 });
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+    expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
+
+    await claim(task, riker)();
+    await updateTask(task, { status: "in_progress" });
+    await updateTask(task, { status: "to_verify" });
+    expect(await taskRow(task)).toMatchObject({ status: "to_verify", ...ownedBy(riker) });
+  });
+
+  it.each(["board", "panel", "REST", "MCP"])("reopens without a deleted owner via %s", async (channel) => {
+    state.auth = w.person;
+    const status = channel === "panel" ? "done" : "to_verify";
+    const owner = channel === "panel" || channel === "MCP"
+      ? { assigneeType: "agent_instance", assigneeUuid: await instanceOf(homer) } : ownedBy(homer);
+    const task = await newTask(status, owner);
+    const questions = await askBoth(task, homer);
+    const criterion = await db.acceptanceCriterion.create({ data: {
+      taskUuid: task, description: "Reviewed", status: "passed", devStatus: "passed", evidence: "verified", devEvidence: "checked",
+    } });
+    await remove(homer)();
+
+    let result: unknown;
+    if (channel === "REST") {
+      result = await callRoute(patchTask, { uuid: task }, { status: "in_progress" }, "PATCH");
+      expect(result).toMatchObject({ status: 200, body: { data: { needsAssignee: true } } });
+    } else if (channel === "MCP") {
+      const admin = await w.newAgent("Admin", ["admin_agent"]);
+      result = await mcpTools((server) => registerAdminTools(server, admin)).call("chorus_admin_reopen_task", { taskUuid: task });
+      expect(result).toMatchObject({ isError: false, text: expect.stringContaining("new owner") });
+    } else {
+      result = await moveTaskToColumnAction(task, channel === "panel" ? "todo" : "in_progress", w.projectUuid, status);
+      expect(result).toMatchObject({ success: true, needsAssignee: true });
+    }
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+    expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
+    if (status === "to_verify") {
+      expect(await db.acceptanceCriterion.findUniqueOrThrow({ where: { uuid: criterion.uuid } })).toMatchObject({
+        status: "pending", devStatus: "pending", evidence: null, devEvidence: null,
+      });
+    }
+  });
+
+  it("refuses a PATCH release when its assignee changed after authorization", async () => {
+    state.auth = homer;
+    const task = await newTask("assigned", ownedBy(homer));
+    const { client, reached, resume } = pauseAtQuery(db, { before: taskLock });
+    state.db = client;
+    const release = callRoute(patchTask, { uuid: task }, { status: "open" }, "PATCH");
+    await reached;
+    state.db = db;
+    try { await claim(task, riker)(); } finally { resume(); }
+
+    expect(await release).toMatchObject({ status: 409 });
+    expect(await taskRow(task)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+  });
+
+  it.each(["reopen", "deletion"])("serializes reopening against agent deletion, %s first", async (first) => {
+    state.auth = w.person;
+    const owner = { assigneeType: "agent_instance", assigneeUuid: await instanceOf(homer) };
+    const task = await newTask("to_verify", owner);
+    const questions = await askBoth(task, homer);
+    const reopen = () => callRoute(patchTask, { uuid: task }, { status: "in_progress" }, "PATCH");
+    const attempts = first === "reopen"
+      ? await overlap(reopen, { after: isOperation("Task", "update") }, remove(homer))
+      : await overlap(remove(homer), { after: isOperation("Task", "findMany") }, reopen);
+    const result = attempts[first === "reopen" ? 0 : 1];
+    expect(attempts).toEqual([OK, OK]);
+    expect(result).toMatchObject({ value: { status: 200, body: { data: first === "reopen"
+      ? { status: "in_progress" } : { status: "open", needsAssignee: true } } } });
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+    expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
   });
 
   const NEW_OWNER = expect.stringContaining("new owner");

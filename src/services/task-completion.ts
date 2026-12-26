@@ -1,4 +1,6 @@
 // Client components import this file, so keep it free of server-only modules.
+export const TASK_NEEDS_ASSIGNEE_MESSAGE = "Task moved to To Do and needs a new owner.";
+
 export const FINISHED_TASK_STATUSES = ["done", "closed"];
 
 // Task status transition rules (ARCHITECTURE.md §7.2)

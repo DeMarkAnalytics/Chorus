@@ -48,7 +48,9 @@ function mount(props: { link?: DesignLinkDto; canWrite?: boolean; detail?: React
 }
 const card = () => within(screen.getByTestId("design-link"));
 /** The line with the save time of the pinned snapshot. */
-const pinnedLine = () => card().getByText("Design saved Dec 22, 2026, 4:40 PM").parentElement!;
+const savedTime = (savedAt: string) =>
+  `Design saved ${new Date(savedAt).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}`;
+const pinnedLine = () => card().getByText(savedTime(pin().sourceSavedAt!)).parentElement!;
 /** Long enough for an effect that asks for a preview or a session to have run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -154,7 +156,7 @@ describe("DesignLinkCard, view only", () => {
       mount();
       expect(card().getByText("Filter bar")).toBeInTheDocument();
       expect(card().getByText("OpenPencil · file")).toBeInTheDocument();
-      expect(card().getByText("Design saved Dec 25, 2026, 10:05 AM")).toBeInTheDocument();
+      expect(card().getByText(savedTime(snap().sourceSavedAt!))).toBeInTheDocument();
       expect(card().queryByTestId("pin-badge")).not.toBeInTheDocument();
     });
 
@@ -183,8 +185,8 @@ describe("DesignLinkCard, view only", () => {
       mount({ link: link({ pinnedSnapshot: pin() }) });
       expect(card().getByTestId("pin-badge")).toHaveTextContent("Pinned · on approval");
       expect(card().getByRole("img")).toHaveAttribute("src", "/api/design/snapshots/s1/image");
-      expect(card().getByText("Design saved Dec 25, 2026, 10:05 AM")).toBeInTheDocument();
-      expect(pinnedLine()).toHaveTextContent(/^Pinned · Design saved Dec 22, 2026, 4:40 PM$/);
+      expect(card().getByText(savedTime(snap().sourceSavedAt!))).toBeInTheDocument();
+      expect(pinnedLine()).toHaveTextContent(`Pinned · ${savedTime(pin().sourceSavedAt!)}`);
     });
 
     it("shows only the \"Pinned\" line when the pinned snapshot is the newest", () => {
@@ -192,7 +194,7 @@ describe("DesignLinkCard, view only", () => {
       mount({ link: link({ latestSnapshot: pinned, pinnedSnapshot: pinned }) });
       expect(card().getByRole("img")).toHaveAttribute("src", "/api/design/snapshots/s0/image");
       expect(card().getAllByText(/Design saved/)).toHaveLength(1);
-      expect(pinnedLine()).toHaveTextContent(/^Pinned · Design saved Dec 22, 2026, 4:40 PM$/);
+      expect(pinnedLine()).toHaveTextContent(`Pinned · ${savedTime(pin().sourceSavedAt!)}`);
     });
 
     it("shows the pinned picture and says why when the last snapshot failed", () => {
