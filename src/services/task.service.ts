@@ -13,6 +13,7 @@ import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/er
 import { ApiError } from "@/lib/api-handler";
 import { fixIdeaFeatureBranches, inputUuidsOf, lockIdeasToFix } from "@/services/idea-feature-branch.service";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
+import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
@@ -1090,6 +1091,18 @@ class StartBlocked extends Error {
   }
 }
 
+/** The dashboard passes a caller's values on unparsed, and Prisma would save an object such as `{ set: "x" }`. */
+function assertTaskFieldTypes(data: TaskUpdateParams): void {
+  assertText("Title", data.title);
+  assertText("Description", data.description, { nullable: true });
+  assertText("Priority", data.priority);
+  assertText("Acceptance criteria", data.acceptanceCriteria, { nullable: true });
+  if (data.isDeploy !== undefined && typeof data.isDeploy !== "boolean") {
+    throw new ApiError("VALIDATION_ERROR", "isDeploy must be a boolean", 422);
+  }
+  assertTaskStoryPoints(data.storyPoints);
+}
+
 async function applyTaskUpdate(
   uuid: string,
   data: TaskUpdateParams,
@@ -1101,7 +1114,9 @@ async function applyTaskUpdate(
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
   }
-  assertTaskStoryPoints(data.storyPoints);
+  assertTaskFieldTypes(data);
+  // Also refuses 0, "" and false, which the checks below would read as criteria that are left out.
+  assertAcceptanceCriteriaItems(criteria);
   // New criteria have no marks, and a task is done only with its required criteria passed.
   if (criteria && data.status === "done") {
     throw new ApiError("BAD_REQUEST", "Acceptance criteria can't be replaced in the call that marks a task done.", 400);
@@ -1159,7 +1174,7 @@ async function applyTaskUpdate(
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
     }
-    if (criteria && !current) throw new Error("Task not found");
+    if (criteria && !current) throw new ApiError("NOT_FOUND", "Task not found", 404);
     if (current && loaded) {
       assertLoaded("Task", data.title, loaded.title, current.title);
       assertLoaded("Task", data.description, loaded.description, current.description);
