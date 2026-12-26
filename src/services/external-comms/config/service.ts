@@ -15,7 +15,7 @@ import { boundCompany } from "../targets";
 import { mappableUsers } from "./identity";
 import { ConfigReloadError, configProblem, problemDetails, type FieldProblems, type Problem } from "./problems";
 import {
-  UNREADABLE, effectiveValues, resolveFields, toFieldView, validateResolved,
+  UNREADABLE, effectiveValues, resolveFields, safeCheckError, toFieldView, validateResolved,
   type FieldView, type ProviderConfigDeclaration, type ResolvedField, type StoredConfig,
 } from "./schema";
 
@@ -146,8 +146,33 @@ async function userName(companyUuid: string, uuid: string): Promise<string | nul
 }
 
 async function connectionState(extension: ExternalProviderModule, resolved: ResolvedField[]): Promise<ProviderConfigView["connection"]> {
-  if (!readCommonSettings(extension, effectiveValues(resolved)).enabled) return "disabled";
+  try {
+    if (!readCommonSettings(extension, effectiveValues(resolved)).enabled) return "disabled";
+  } catch {
+    // Saved values the provider's settings code throws on must still load, so that an admin can correct them.
+    // Whether the provider is switched on is unknown then, and the live state is shown.
+  }
   return await isProviderConnected(extension.id) ? "connected" : "disconnected";
+}
+
+// A provider's own checks on a save are handed the plain secrets, and the message of an error they did not plan for could
+// quote one. Such an error would reach the API log in full, so it is replaced. A ConfigReloadError is a declared refusal.
+async function checked<T>({ displayName }: ExternalProviderModule, check: () => T | Promise<T>): Promise<T> {
+  try {
+    return await check();
+  } catch (error) {
+    if (error instanceof ConfigReloadError) throw error;
+    throw safeCheckError(`The settings of ${displayName}`, error);
+  }
+}
+
+// Saved values that the provider's own check throws on count as having no known problems, so that they can be corrected.
+function problemsBefore(decl: ProviderConfigDeclaration, before: ResolvedField[]): FieldProblems {
+  try {
+    return validateResolved(decl, before);
+  } catch {
+    return {};
+  }
 }
 
 function serialize<T>(provider: string, task: () => Promise<T>): Promise<T> {
@@ -210,8 +235,8 @@ async function applyUpdate(auth: AuthContext, extension: ExternalProviderModule,
   }
   const after = resolveWithTables(decl, { values: nextValues, secrets: nextSecrets as Record<string, string> }, nextTables);
   // Only problems this edit introduces block it; one already present (e.g. an undecryptable token) must not lock other fields.
-  const existing = validateResolved(decl, before);
-  const errors = Object.fromEntries(Object.entries(validateResolved(decl, after))
+  const existing = problemsBefore(decl, before);
+  const errors = Object.fromEntries(Object.entries(await checked(extension, () => validateResolved(decl, after)))
     .filter(([key, { message }]) => key in patch || existing[key]?.message !== message));
   for (const [key, table] of Object.entries(decl.tables ?? {})) {
     if (key in patch && patch[key] !== null && !errors[key]) {
@@ -221,14 +246,14 @@ async function applyUpdate(auth: AuthContext, extension: ExternalProviderModule,
   }
   if (!Object.keys(errors).length && decl.checkWrites) {
     const written = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== null));
-    Object.assign(errors, await decl.checkWrites(companyUuid, written, prisma));
+    Object.assign(errors, await checked(extension, () => decl.checkWrites!(companyUuid, written, prisma)));
   }
   if (Object.keys(errors).length) throw failure(422, "VALIDATION_ERROR", configProblem("invalidConfig"), errors);
 
   const previousEffective = effectiveValues(before);
   const nextEffective = effectiveValues(after);
   try {
-    await decl.prepare?.(nextEffective, previousEffective);
+    await checked(extension, async () => decl.prepare?.(nextEffective, previousEffective));
   } catch (error) {
     if (error instanceof ConfigReloadError) throw failure(422, "RELOAD_REJECTED", error.problem, error.fields);
     throw error;
