@@ -276,9 +276,10 @@ export class IsoMotion {
           const facing = headingFromGrid(b.gx - a.gx, b.gy - a.gy) ?? b.facing;
           state.heading = facing;
           state.leg = leg;
-          // Only the leg out of a place and the leg into one: a desk in front of the chair stays in front until the
-          // walker is on the floor, or the two would swap for the length of that leg.
+          // The leg out of a place and the leg into one: a desk in front of the chair stays in front until the walker
+          // is on the floor, or the two would swap for the length of that leg.
           state.cover = a.under ?? b.under;
+          // The same two legs, and the leg off a seat the agent was turned away in.
           state.seats = a.over ?? b.over;
           const pose: AgentPose = {
             key: state.target.key,
@@ -310,10 +311,12 @@ export class IsoMotion {
     state.leg = 0;
   }
 
-  // Walk to the target from the agent's current position, finishing the tile step it is on first. The walk runs
-  // between tile centres on the floor; its first leg leaves the old place and its last leg ends in the new one.
-  // With `better`, a walk under way goes on as it is unless the new way costs less than the rest of the old one.
-  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, beside: Beside = {}, better = false): void {
+  // Walk to the target from the agent's current position. Mid-step it finishes the tile step it is on first, or turns
+  // off it where the tile ahead can no longer be stood on. The walk runs between tile centres on the floor; its first
+  // leg leaves the old place and its last leg ends in the new one. `beside` is what the agent is drawn under and over
+  // where it is now. With `better`, a walk under way goes on as it is unless the new way costs less than the rest of
+  // the old one.
+  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, beside: Beside, better = false): void {
     const { target } = state;
     // Mid-walk it is between the last point it passed and the next: it has not left the tile behind it yet.
     const on = state.walk ? state.walk.points[state.leg - 1].tile : state.tile;
