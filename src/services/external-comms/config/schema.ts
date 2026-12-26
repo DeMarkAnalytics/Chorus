@@ -37,12 +37,23 @@ export const MAX_MAP_ENTRIES = 500;
 
 export type FieldSource = "env" | "stored" | "default";
 
+/** Stands in for an error of a provider's own code. That one's message could quote a secret, and this one reaches agents and logs. */
+export function safeReadError(what: string, error: unknown): Error {
+  return new Error(`${what} could not be read (${error instanceof Error ? error.name : "unknown error"})`);
+}
+
 function isMissingEnv(raw: string | undefined): raw is undefined | "" {
   return raw === undefined || raw.trim() === "";
 }
 
 function envValue(field: ConfigField, raw: string): unknown {
-  if (field.fromEnv) return field.fromEnv(raw);
+  if (field.fromEnv) {
+    try {
+      return field.fromEnv(raw);
+    } catch (error) {
+      throw safeReadError(field.envVar!, error);
+    }
+  }
   switch (field.type) {
     case "bool": return raw.trim() === "true";
     case "number": case "duration": return raw.trim() === "" ? NaN : Number(raw);

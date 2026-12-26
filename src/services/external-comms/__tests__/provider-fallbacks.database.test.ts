@@ -29,10 +29,11 @@ const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const PLAIN = "plain";
 const DAY_MS = 86_400_000;
 const plainSettings: Partial<CommonSettings> = {};
+const { commonSettings: readSettings } = slackModule;
 // Registered after Slack, so Chorus prefers Slack.
 registerProviderModule({
   ...slackModule, id: PLAIN, displayName: "Plain Chat",
-  commonSettings: values => ({ ...slackModule.commonSettings(values), enabled: false, companyUuid: undefined, ...plainSettings }),
+  commonSettings: values => ({ ...readSettings(values), enabled: false, companyUuid: undefined, ...plainSettings }),
 });
 
 // A platform with none of the optional features, whose IDs are not numbers and whose direct messages have no telling prefix.
@@ -229,6 +230,46 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       plainSettings.enabled = false;
       expect(await mention("Fine", question.uuid)).toMatchObject({ replyToCommentUuidUsed: false });
       expect((await relays())[1]).toMatchObject({ provider: "slack", externalUser: slackUser, channel: null });
+    });
+  });
+
+  describe("when the settings code of another provider throws", () => {
+    beforeEach(() => { vi.spyOn(slackModule, "commonSettings").mockImplementation(() => { throw new Error("broken"); }); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("still stores comments and requests, and sends them through the working provider", async () => {
+      await link("slack", slackUser);
+      const { uuid } = await createComment({
+        companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: agentUuid, content: "No mention",
+      });
+      expect(await db.comment.findUnique({ where: { uuid } })).toMatchObject({ content: "No mention" });
+      await mention("Hi");
+      await raise("Go on?");
+      expect(await relays()).toMatchObject([{ provider: PLAIN, externalUser: plainUser }]);
+      expect(await notices()).toMatchObject([{ provider: PLAIN, kind: "approval_request" }]);
+      await drainRelays();
+      await drainNotices();
+      expect(texts()).toEqual([expect.stringContaining("Hi"), expect.stringContaining("Go on?")]);
+    });
+
+    it("still stores comments and requests when no other provider is on", async () => {
+      plainSettings.enabled = false;
+      const { uuid } = await mention("Hi");
+      expect(await db.comment.count({ where: { uuid } })).toBe(1);
+      await expect(raise()).resolves.toMatchObject({ question: "Go?" });
+      expect([await relays(), await notices()]).toEqual([[], []]);
+    });
+
+    it("still queues the daily summary", async () => {
+      await raiseEarlier();
+      await enqueuePendingSummaries(new Date());
+      expect(await notices()).toMatchObject([{ provider: PLAIN, kind: "pending_summary" }]);
+    });
+
+    it("does not tell a tool call that everything is switched off", async () => {
+      expect((await chooseProvider(companyUuid)).id).toBe(PLAIN);
+      plainSettings.enabled = false;
+      await expect(chooseProvider(companyUuid)).rejects.toThrow("The settings of Slack could not be read");
     });
   });
 

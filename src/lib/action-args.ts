@@ -21,6 +21,11 @@ export function areOptionalIds(...values: unknown[]): boolean {
   return values.every((v) => v === undefined || v === null || typeof v === "string");
 }
 
+/** An object with named fields, or nothing. */
+export function isOptionalRecord(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === "object" && !Array.isArray(value));
+}
+
 /** The two IDs of a validated project directory choice. */
 export function isDirectoryDraft(draft: unknown): draft is ProjectAgentCwdDraftInput {
   const { agentUuid, validationRequestUuid } = (draft ?? {}) as Record<string, unknown>;

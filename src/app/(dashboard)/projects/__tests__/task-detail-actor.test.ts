@@ -34,6 +34,7 @@ vi.mock("@/services/activity.service", () => ({ createActivity: mocks.createActi
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { ApiError } from "@/lib/api-handler";
+import logger from "@/lib/logger";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { EditConflictError } from "@/services/edit-conflict-error";
 import { createTaskAction, updateTaskFieldsAction, updateTaskStatusAction, verifyTaskAction, getTaskIdeaOptionsAction } from "../[uuid]/tasks/[taskUuid]/actions";
@@ -91,6 +92,15 @@ describe("task detail actor propagation", () => {
     expect(await updateTaskFieldsAction(fields)).toEqual({
       success: false, reason: "changedSinceLoaded", error: "Task changed after it was loaded. Reload it and make the change again.",
     });
+  });
+
+  it("logs an unexpected error and answers a general text, not the error's own", async () => {
+    const unexpected = new Error("Invalid `client.task.update()` invocation in /srv/chorus/task.service.ts:1262");
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    mocks.updateTask.mockRejectedValue(unexpected);
+    expect(await updateTaskFieldsAction(fields)).toEqual({ success: false, error: "Failed to update task" });
+    expect(logged).toHaveBeenCalledWith({ err: unexpected }, "Failed to update task");
+    logged.mockRestore();
   });
 
   it("saves no field when the criteria sent with the edit are refused", async () => {

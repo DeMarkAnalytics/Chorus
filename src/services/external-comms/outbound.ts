@@ -9,7 +9,7 @@ import { storeOutboundPost } from "./outbound-receipts";
 import {
   wasRejected, type ExternalChannelProvider, type ExternalIdKind, type ExternalProviderModule, type ReadRequest, type SendRequest,
 } from "./provider";
-import { commonSettings, enabledProviders, findProviderModule, listProviderModules, providerModule } from "./registry";
+import { commonSettings, findProviderModule, listProviderModules, providerModule, providersByState } from "./registry";
 import { withAuthor } from "./relay-message";
 
 const log = logger.child({ module: "external-comms.outbound" });
@@ -37,10 +37,14 @@ export async function chooseProvider(companyUuid: string, requested?: string): P
     if (!found) throw new Error(`Unknown provider. Set provider to one of: ${ids(listProviderModules())}`);
     return found;
   }
-  const enabled = enabledProviders();
+  const { enabled, broken } = providersByState();
   const candidates = enabled.length ? enabled : listProviderModules();
   if (candidates.length === 1) return candidates[0];
-  if (!enabled.length) throw new Error("External communications is disabled");
+  if (!enabled.length) {
+    throw new Error(broken.length
+      ? `The settings of ${broken.map(({ displayName }) => displayName).join(", ")} could not be read`
+      : "External communications is disabled");
+  }
   const serving = (await workspaceProviders(prisma, companyUuid)).map(providerModule);
   if (!serving.length) throw new Error("External communications is unavailable in this workspace");
   if (serving.length > 1) throw new Error(`More than one provider is enabled. Set provider to one of: ${ids(serving)}`);
