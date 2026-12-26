@@ -3193,6 +3193,16 @@
       "connectionRemoved": "この会話は続行できません：使用していた接続が削除されました。",
       "fromSession": "セッションから続行してください。"
     },
+    "wakeNotice": {
+      "limit": "{agentName} はプラン上限に達しました。上限は <b>{time}</b> にリセットされます。",
+      "waitingTitle": "エージェントがオンラインになるのを待っています",
+      "waitingBody": "{agentName} がオンラインに戻ると、Chorus が起動の指示を送信します。",
+      "failedTitle": "起動できませんでした",
+      "unavailableTitle": "{agentName} はここからは起動できません"
+    },
+    "errorText": {
+      "label": "エージェントからのエラー"
+    },
     "evidence": {
       "drafts": "下書き",
       "sourceIdea": "元のアイデア",
@@ -3206,6 +3216,11 @@
     },
     "actor": "{name} から",
     "unknownActor": "不明",
+    "theAgent": "エージェント",
+    "announce": {
+      "wakeCancelled": "待機中の起動を取り消しました。",
+      "restored": "項目を一覧に戻しました。"
+    },
     "untitled": "無題",
     "evidenceLabel": "根拠：",
     "impact": {
@@ -3222,7 +3237,13 @@
       "reopen": "再オープン",
       "answerElaboration": "質問に回答",
       "openSession": "セッションを開く",
-      "open": "開く"
+      "open": "開く",
+      "wake": "起動",
+      "wakeAtReset": "リセット時に起動",
+      "waking": "起動中…",
+      "cancelWake": "起動を取り消す",
+      "dismiss": "非表示",
+      "dismissHint": "この項目を非表示にします。作業とエージェントはそのままです。"
     },
     "dialog": {
       "approveTitle": "提案を承認",
@@ -3246,7 +3267,15 @@
       "reject_proposal": "提案を却下しました",
       "verify_task": "タスクを検収しました",
       "reopen_task": "タスクを再オープンしました",
-      "noteFailed": "タスクは再オープンされましたが、メモを投稿できませんでした。"
+      "noteFailed": "タスクは再オープンされましたが、メモを投稿できませんでした。",
+      "dismissed": "保留中から非表示にしました",
+      "dismissedBody": "作業とエージェントはそのままです。",
+      "dismissedWakeStopped": "待機中の起動は停止しました。",
+      "wakeAtReset": "{agentName} はリセット時に起動されます",
+      "wakeAtResetBody": "{time}。それまでこの項目は非表示です。",
+      "wakeSent": "{agentName} に起動の指示を送信しました",
+      "wakeSentBody": "同じ会話で続行します。",
+      "undo": "元に戻す"
     },
     "stale": "この項目は開いた後に変更されました。一覧を更新しましたので、もう一度確認してください。",
     "actionFailed": "操作に失敗しました。もう一度お試しください。",

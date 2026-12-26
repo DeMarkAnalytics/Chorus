@@ -3193,6 +3193,16 @@
       "connectionRemoved": "此对话无法继续：它所使用的连接已被移除。",
       "fromSession": "请从会话中继续。"
     },
+    "wakeNotice": {
+      "limit": "{agentName} 已达到套餐限额。限额将于 <b>{time}</b> 重置。",
+      "waitingTitle": "正在等待 Agent 上线",
+      "waitingBody": "{agentName} 重新上线后，Chorus 会发送唤醒。",
+      "failedTitle": "唤醒未成功",
+      "unavailableTitle": "无法在此处唤醒 {agentName}"
+    },
+    "errorText": {
+      "label": "Agent 返回的错误"
+    },
     "evidence": {
       "drafts": "草稿",
       "sourceIdea": "来源想法",
@@ -3206,6 +3216,11 @@
     },
     "actor": "来自 {name}",
     "unknownActor": "未知",
+    "theAgent": "该 Agent",
+    "announce": {
+      "wakeCancelled": "等待中的唤醒已取消。",
+      "restored": "该事项已回到列表中。"
+    },
     "untitled": "未命名",
     "evidenceLabel": "依据：",
     "impact": {
@@ -3222,7 +3237,13 @@
       "reopen": "重新打开",
       "answerElaboration": "回答问题",
       "openSession": "打开会话",
-      "open": "打开"
+      "open": "打开",
+      "wake": "唤醒",
+      "wakeAtReset": "重置后唤醒",
+      "waking": "正在唤醒…",
+      "cancelWake": "取消唤醒",
+      "dismiss": "忽略",
+      "dismissHint": "隐藏此事项。工作和 Agent 保持原样。"
     },
     "dialog": {
       "approveTitle": "批准提案",
@@ -3246,7 +3267,15 @@
       "reject_proposal": "提案已驳回",
       "verify_task": "任务已验收",
       "reopen_task": "任务已重新打开",
-      "noteFailed": "任务已重新打开，但备注发布失败。"
+      "noteFailed": "任务已重新打开，但备注发布失败。",
+      "dismissed": "已从待处理中隐藏",
+      "dismissedBody": "工作和 Agent 保持原样。",
+      "dismissedWakeStopped": "等待中的唤醒已停止。",
+      "wakeAtReset": "将在重置后唤醒 {agentName}",
+      "wakeAtResetBody": "{time}。在此之前该事项保持隐藏。",
+      "wakeSent": "已向 {agentName} 发送唤醒",
+      "wakeSentBody": "它会在同一对话中继续。",
+      "undo": "撤销"
     },
     "stale": "该事项在你打开后已发生变化，列表已刷新，请重新确认。",
     "actionFailed": "操作失败，请重试。",
