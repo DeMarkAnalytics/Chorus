@@ -863,8 +863,12 @@ export async function assertValidTaskIdeaLink(
 // Call publish after the enclosing transaction commits.
 export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
   assertValidDesignTaskLink(params);
-  // A move or delete of the idea, or of its project, waits for this lock, so the check holds until the task is saved.
-  if (params.ideaUuid) await lockIdeasToFix(db, params, [params.ideaUuid], params.ideaUuid);
+  // A move or delete of the idea, or a delete of its project, waits for this lock, so the check holds until the task
+  // is saved. Not limited to `projectUuid`: the idea may be moving there right now.
+  if (params.ideaUuid) {
+    await db.$queryRaw`SELECT "uuid" FROM "Idea"
+      WHERE "uuid" = ${params.ideaUuid} AND "companyUuid" = ${params.companyUuid} FOR UPDATE`;
+  }
   await assertValidTaskIdeaLink(params.companyUuid, {
     projectUuid: params.projectUuid,
     proposalUuid: params.proposalUuid,

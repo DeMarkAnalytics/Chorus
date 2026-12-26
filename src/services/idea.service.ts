@@ -1331,12 +1331,12 @@ export async function moveIdea(
   // those rows. Counts are returned so REST/MCP/UI can render a summary.
   let publishFixedIdeas = () => {};
   const moved = await prisma.$transaction(async (tx) => {
-    // Before every other lock: a start, a new link and a project delete take theirs first too.
+    // Before every other lock: a start, linking an existing task and a project delete take theirs first too.
     await lockProjects(tx, companyUuid, [fromProjectUuid, targetProjectUuid]);
     if (!await tx.project.findFirst({ where: { uuid: targetProjectUuid, companyUuid }, select: { uuid: true } })) {
       throw new ApiError("NOT_FOUND", "Target project not found", 404);
     }
-    // `array_contains` takes one value, so there is one clause per moved idea. Only proposals in the source project
+    // `array_contains` needs every value to match, so each moved idea has a clause. Only proposals in the source project
     // follow: the mover may not be able to see another project that cites the idea.
     const proposals = await tx.proposal.findMany({
       where: {

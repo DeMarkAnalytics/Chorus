@@ -181,6 +181,15 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     expect(await db.task.findMany({ where: { companyUuid: w.companyUuid } })).toMatchObject([{ ideaUuid: null }]);
   });
 
+  it("refuses a task for the project that its idea is just moving into", async () => {
+    const create = () => createTask({ ...input(), projectUuid: target });
+    // The idea is still in the old project here. Unlocked, it could arrive for the check and leave again before the save.
+    const [created, moved] = await overlap(create, { after: lockOf("Idea") }, move());
+    expect(created).toMatchObject({ error: { status: 400 } });
+    expect(moved).toEqual(OK);
+    expect(await db.task.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
+  });
+
   it.each(["the task", "the delete"])("creates a linked task while its project is deleted, %s first", async (first) => {
     const create = () => createTask(input());
     const remove = () => deleteProject(w.companyUuid, source, w.person);
