@@ -288,7 +288,7 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       const uuid = await seed(2, {}, { world: other, idea: await other.newIdea() });
       await refresh.runPullRequestRefresh();
       expect(host.asked).toEqual([[2]]);
-      expect(await shown()).toEqual({ 1: ["open", "report", "auth"] });
+      expect(await shown()).toEqual({ 1: ["open", "report", "token_unreadable"] });
       expect(await row(uuid)).toMatchObject({ hostStatus: "open" });
     });
 

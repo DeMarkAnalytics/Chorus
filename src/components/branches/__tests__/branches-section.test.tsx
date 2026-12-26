@@ -142,7 +142,11 @@ describe("what it shows", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
-  it.each([["not_connected", "GitHub is not connected. The status below may be out of date."], ["rate_limited", /^GitHub can't be read right now\. Chorus tries again later\./]] as const)(
+  it.each([
+    ["not_connected", "GitHub is not connected. The status below may be out of date."],
+    ["token_unreadable", "GitHub can't be read, because the stored token can't be used. An admin can see why in Settings → Integrations. The status below may be out of date."],
+    ["rate_limited", /^GitHub can't be read right now\. Chorus tries again later\./],
+  ] as const)(
     "has a sentence for %s", async (problem, text) => {
       await show([repository("acme/web", [record("a", 1, reported("open", { problem }))])]);
       expect(within(screen.getByRole("note")).getByText(text)).toBeInTheDocument();

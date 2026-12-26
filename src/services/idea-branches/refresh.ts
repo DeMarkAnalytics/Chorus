@@ -3,8 +3,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { didUpdate } from "@/lib/conditional-update";
 import logger from "@/lib/logger";
 import { createDedicatedDatabaseClient, prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import { connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection } from "@/services/git-hosts/connection.service";
-import { readGitHostPullRequests, type GitHostErrorCode, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
+import { connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection, type GitHostReadError } from "@/services/git-hosts/connection.service";
+import { readGitHostPullRequests, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
 import { lockIdea, noteChange, pageUpdate, withTasks } from "./change";
 import { isFinished } from "./shown-status";
 
@@ -69,7 +69,7 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
 }
 
 /** Nothing can be read now: shows that on every record that would have been read. */
-async function markUnread(uuids: string[], code: GitHostErrorCode): Promise<void> {
+async function markUnread(uuids: string[], code: GitHostReadError): Promise<void> {
   const changed = await prisma.ideaBranch.updateManyAndReturn({
     where: { uuid: { in: uuids }, prNumber: { not: null }, OR: [{ hostError: null }, { hostError: { not: code } }] },
     data: { hostError: code }, include: inRepository,

@@ -1582,7 +1582,7 @@ model IdeaBranch {
   hostStatus     String? // Same values as reportedStatus
   hostReadAt     DateTime? // Last successful read
   hostCheckedAt  DateTime? // Last attempt
-  hostError      String? // auth | no_access | rate_limited | timeout | upstream; null = the last check succeeded
+  hostError      String? // token_unreadable | auth | no_access | rate_limited | timeout | upstream; null = the last check succeeded
   headSha        String?
   additions      Int?
   deletions      Int?

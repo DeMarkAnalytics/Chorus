@@ -8,9 +8,10 @@ import type { AuthContext } from "@/types/auth";
 import { checkGitHostConnection, GIT_HOST_ERROR_CODES, type GitHostErrorCode, type GitHostProvider, type GitHostResult } from "./provider";
 import { getGitHost } from "./registry";
 
-// token_unreadable: the stored token can't be decrypted, because CHORUS_SECRETS_KEY is missing or was changed.
+// token_unreadable: the stored token can't be decrypted, because CHORUS_SECRETS_KEY is missing or was changed. The host was not asked.
+export type GitHostReadError = GitHostErrorCode | "token_unreadable";
 // no_access is a problem of one repository or pull request, so its record shows it.
-export type GitHostConnectionProblem = Exclude<GitHostErrorCode, "no_access"> | "token_unreadable";
+export type GitHostConnectionProblem = Exclude<GitHostReadError, "no_access">;
 
 export interface GitHostConnectionView {
   hostId: string;
@@ -118,15 +119,15 @@ const DEFAULT_PAUSE_MS = 60_000;
 export async function getConnectionContext(
   companyUuid: string,
   hostId: string,
-): Promise<GitHostResult<{ provider: GitHostProvider; token: string; secret: string }> | null> {
+): Promise<{ ok: true; provider: GitHostProvider; token: string; secret: string } | { ok: false; code: GitHostReadError } | null> {
   const provider = getGitHost(hostId);
   const row = provider && await findRow(companyUuid, hostId);
   if (!row) return null;
-  if (row.pausedUntil && row.pausedUntil > new Date()) {
-    return { ok: false, code: row.lastError === "auth" ? "auth" : "rate_limited", message: "Reading is paused", retryAt: row.pausedUntil };
-  }
+  // Before the pause, so that idea pages and Settings name the same problem.
   const token = readToken(row);
-  return token === null ? { ok: false, code: "auth", message: "The stored token can't be read" } : { ok: true, provider, token, secret: row.secret };
+  if (token === null) return { ok: false, code: "token_unreadable" };
+  if (row.pausedUntil && row.pausedUntil > new Date()) return { ok: false, code: row.lastError === "auth" ? "auth" : "rate_limited" };
+  return { ok: true, provider, token, secret: row.secret };
 }
 
 /** Stores what a read says about the connection, and pauses it when the host asks for that. `secret` is the one the read used. */
