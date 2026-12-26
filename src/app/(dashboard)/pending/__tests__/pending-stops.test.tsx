@@ -937,6 +937,26 @@ describe("keyboard focus after a row leaves", () => {
     expect(broughtIntoView(link(turn))).toBe(true);
   });
 
+  it("brings the next row into view when a kept row leaves while another action on it runs", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
+    const cancelled = held<{ success: true }>();
+    actions.cancelWakeFromPending.mockReturnValue(cancelled.promise);
+    const kept = { ...waiting, key: run.key, entity: run.entity };
+    mockAuthFetch.mockResolvedValueOnce(listReply([kept, turn])).mockResolvedValueOnce(listReply([turn])).mockReturnValue(held<unknown>().promise);
+    const utils = renderList([run, turn]);
+    const wake = row(run).getByTestId("pending-action-wake");
+    act(() => wake.focus());
+    fireEvent.click(wake);
+    await waitFor(() => expect(document.activeElement).toBe(row(run).getByTestId("pending-action-cancel_wake")));
+    await waitFor(() => expect(row(run).getByTestId("pending-action-cancel_wake").getAttribute("aria-disabled")).toBeNull());
+    // The reader cancels the wake, and the agent takes it before the server has answered.
+    fireEvent.click(row(run).getByTestId("pending-action-cancel_wake"));
+    notify(utils, [run, turn]);
+    await waitFor(() => expect(keys()).toEqual([turn.key]));
+    expect(document.activeElement).toBe(link(turn));
+    expect(broughtIntoView(link(turn))).toBe(true);
+  });
+
   it("brings the next row into view after an action on a list that an event had loaded", async () => {
     mockAuthFetch.mockResolvedValueOnce(listReply([run, turn, offline])).mockReturnValue(held<unknown>().promise);
     const utils = renderList([run, turn, offline]);

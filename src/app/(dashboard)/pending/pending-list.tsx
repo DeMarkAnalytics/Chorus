@@ -140,9 +140,9 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const order = useReplyOrder("pending");
   // The newest list a reload has shown, and how many were shown.
   const shownList = useRef({ count: 0, items: initialItems });
-  // The lists that came by themselves: an event asked for them, and no action was waiting for a list.
+  // The lists that came by themselves: an event asked for them while no action on a stopped agent was running.
   const eventLists = useRef(new WeakSet<PendingItem[]>());
-  const waitingActions = useRef(0);
+  const runningStopActions = useRef(0);
   /**
    * Resolves to the list it has shown. "outdated": a newer list is shown already, or is on its
    * way after another action. "failed": no list came.
@@ -155,7 +155,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
       const data = await res.json();
       if (data?.success && Array.isArray(data.data?.items)) {
         if (!order.accept(mine)) return "outdated";
-        if (byEvent && waitingActions.current === 0) eventLists.current.add(data.data.items);
+        if (byEvent && runningStopActions.current === 0) eventLists.current.add(data.data.items);
         shownList.current = { count: shownList.current.count + 1, items: data.data.items };
         setItems(data.data.items);
         setNow(Date.now());
@@ -265,18 +265,13 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const reloadFor = async (item: PendingItem): Promise<boolean | "failed"> => {
     passFocusOn(item);
     const before = shownList.current.count;
-    waitingActions.current += 1;
-    try {
-      let asked = reload();
-      refreshCount();
-      let list = await asked;
-      // Another action can outdate this reload. Its own reload is newer, so that one is waited for too.
-      while (list === "outdated" && lastReload.current && lastReload.current !== asked) {
-        asked = lastReload.current;
-        list = await asked;
-      }
-    } finally {
-      waitingActions.current -= 1;
+    let asked = reload();
+    refreshCount();
+    let list = await asked;
+    // Another action can outdate this reload. Its own reload is newer, so that one is waited for too.
+    while (list === "outdated" && lastReload.current && lastReload.current !== asked) {
+      asked = lastReload.current;
+      list = await asked;
     }
     // A list that came since the action knows it, also when the newest reload failed after it.
     return shownList.current.count > before ? shownList.current.items.some((i) => i.key === item.key) : "failed";
@@ -304,7 +299,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     }
   };
 
-  const runStopAction = async (item: PendingItem, kind: StopActionKind): Promise<void> => {
+  const actOnStop = async (item: PendingItem, kind: StopActionKind): Promise<void> => {
     const agentName = item.actor?.name || t("pending.theAgent");
     const index = items.findIndex((i) => i.key === item.key);
     const without = (action: PendingActionKind) => item.actions.filter((a) => a !== action);
@@ -374,6 +369,15 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
       toast.success(t("pending.toast.wakeSent", { agentName }), { description: t("pending.toast.wakeSentBody") });
     } catch {
       toast.error(t("pending.actionFailed"));
+    }
+  };
+  /** A list that comes while the action runs, its reloads included, is not one that came by itself. */
+  const runStopAction = async (item: PendingItem, kind: StopActionKind): Promise<void> => {
+    runningStopActions.current += 1;
+    try {
+      await actOnStop(item, kind);
+    } finally {
+      runningStopActions.current -= 1;
     }
   };
 
