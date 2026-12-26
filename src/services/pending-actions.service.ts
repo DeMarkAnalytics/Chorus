@@ -18,12 +18,11 @@
 //                       session idea not terminal
 //                       (terminal: task done/closed; proposal past draft/pending;
 //                       idea closed or derivedStatus done; documents never)
-//                       When both leave before that: pending-stops.ts
-//                       A failed turn about a task or proposal follows that item's status too.
+//                       or the conversation's own task/proposal is; when both
+//                       leave before that: pending-stops.ts
 //   agent_offline       agent has connection history, none effectively online,
 //                       and unfinished assigned work (agent OR agent_instance)
-// The one stored part is what a person decided about a stop (PendingStopDecision): a
-// dismissed or woken one is left out while the decision's version is the item's.
+// A stop that a person dismissed or woke is left out: pending-stop-decisions.ts
 //
 // Handlers (D2): human-wait items go to the source Idea's requesters (creator
 // when the uuid is a User — Idea has no createdByType — and the assigner when

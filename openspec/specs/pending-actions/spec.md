@@ -84,7 +84,7 @@ The system SHALL let the handler of an `exec_interrupted` or `exec_failed_turn` 
 
 A wake SHALL be sent at once when the agent is online and not at its plan limit. Otherwise it SHALL wait: until 2 minutes after the limit resets, using the latest reading of the account that the run uses, or until the agent is online. Before sending, the system SHALL check the item, the limit, the connection, the account of the person who asked and their access again. It SHALL cancel the wake when the item no longer applies or the person has lost access, and SHALL wait again when the reset moved or the agent is offline.
 
-A wake SHALL be sent at most once, however many clicks and scheduler polls happen together. While another message of the conversation is pending or the conversation is open in a terminal, the wake SHALL wait for up to 1 hour. A waiting wake SHALL end after 7 days without the agent.
+A wake SHALL be sent at most once, however many clicks and scheduler polls happen together. While another message of the conversation is pending or the conversation is open in a terminal, the wake SHALL wait for up to 1 hour, not counting time in which the agent is offline or the item is dismissed. A waiting wake SHALL end after 7 days without the agent.
 
 #### Scenario: Click and scheduler at the same time
 - **WHEN** a person clicks Wake while a scheduler poll sends the same waiting wake
@@ -99,13 +99,17 @@ A wake SHALL be sent at most once, however many clicks and scheduler polls happe
 - **THEN** the wake is cancelled and nothing is sent
 
 ### Requirement: A wake that did not work returns
-The system SHALL bring an item back, with the reason and a wake action, when the agent did not take up the wake: not within 5 minutes, or not within 1 hour when the connection dropped while the wake was queued in the same daemon process. While the daemon reports the wake as queued behind other work, the item SHALL stay out of the list. A run that the wake had set to `running` SHALL go back to `interrupted`. The system SHALL NOT send the wake again by itself.
+The system SHALL bring an item back, with the reason and a wake action, when the agent did not take up the wake: not within 5 minutes, or not within 1 hour when the connection dropped while the wake was queued, whether or not it is back. A daemon that restarted has lost its queue, so the 5 minutes SHALL apply then. While the daemon reports the wake as queued behind other work, the item SHALL stay out of the list. A run that the wake had set to `running` SHALL go back to `interrupted`. The system SHALL NOT send the wake again by itself.
 
 When a woken run fails, its turn has the error and SHALL be a new item. When a wake that was given back starts after all, in the same daemon process, connection, conversation and item, its report SHALL use the turn of that wake, and the item SHALL leave the list.
 
 #### Scenario: Agent never started
 - **WHEN** a wake was sent, and after 5 minutes the agent has neither started nor queued it
 - **THEN** the item is listed again with "The agent did not start within 5 minutes." and can be woken again
+
+#### Scenario: Stream drops while the wake is queued
+- **WHEN** the agent is busy, the wake is queued, and the event stream drops for a few minutes, as in a deployment
+- **THEN** the item stays out of the list, and the agent runs the wake when it is free
 
 #### Scenario: Limit hit again
 - **WHEN** a woken run stops at the plan limit again

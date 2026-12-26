@@ -3005,10 +3005,8 @@ const RESUME_TURN_REASON_BY_TEXT: ReadonlyMap<string, "user" | "crash"> = new Ma
 ]);
 
 /**
- * Create the pending `resume` continuation turn, linked to the execution it resumes. The wake of
- * a failed turn has no execution. Older still-pending resume turns of the session are settled as
- * `merged` first (superseded), so at most one resume turn is ever pending per session and
- * none is left behind for a later FIFO admission to pick up.
+ * Creates the pending `resume` turn, linked to the run it resumes if there is one. Older pending resume turns
+ * of the session become `merged`, so a later admission can't pick one up.
  */
 export async function createResumeTurn(params: {
   sessionUuid: string;
@@ -3056,9 +3054,8 @@ export async function settleWakeTurn(companyUuid: string, turnUuid: string, outc
 }
 
 /**
- * The daemon can't drop a wake from its queue, so one that was closed as never started can still run.
- * Puts its turn back to `pending` for the "running" report that found no other turn. A restarted daemon
- * has an empty queue, so its report belongs to other work.
+ * A wake closed as never started can still be in the daemon's queue. Puts its turn back to `pending` for the
+ * "running" report that found no other turn. After a restart the queue is empty, so such a report is refused.
  */
 async function reopenLateWakeTurn(params: WakeReport): Promise<string | null> {
   const { companyUuid, agentUuid, connectionUuid, sessionId, entityType, entityUuid } = params;

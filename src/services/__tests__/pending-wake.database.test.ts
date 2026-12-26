@@ -260,6 +260,18 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       expect(await wake(key)).toMatchObject({ wake: { state: "sent" } });
     });
 
+    it.each(["offline", "dismissed"])("doesn't count the time it was %s into that hour", async (kind) => {
+      const { key, sessionUuid } = await interrupted();
+      await newTurn(sessionUuid, { status: "pending", interruptedReason: null, wakeError: undefined, startedAt: null, endedAt: null });
+      const seen = await version(key);
+      await wake(key);
+      expect((await decision(key)).blockedSince).not.toBeNull();
+      if (kind === "offline") { await goOffline(); await poll(now + MINUTE); await goOnline(); }
+      else { await wakes.dismissStop(w.person, key, seen); await wakes.undoDismissStop(w.person, key, seen); }
+      await poll(now + 3 * HOUR);
+      expect(await decision(key)).toMatchObject({ wakeState: "waiting", blockedSince: new Date(now + 3 * HOUR) });
+    });
+
     it("sends a second wake in the same conversation only after the first has its turn", async () => {
       const second = await newTask();
       const a = await interrupted({ sessionId: ideaUuid, run: { sessionId: "" } });
@@ -429,11 +441,6 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
         await snapshot([taskRun("queued")]);
         await setConnection({ startedAt: new Date(now + 2 * MINUTE), connectedAt: new Date(now + 2 * MINUTE) });
       }],
-      ["was queued on a connection that went offline", async () => {
-        await snapshot([taskRun("queued")]);
-        await executions.reconcileOffline(w.companyUuid, connectionUuid);
-        await goOffline();
-      }],
       ["ran on Hermes", async () => { await setConnection({ clientType: "hermes" }); }],
     ])("comes back once when its run %s", async (_name, happen) => {
       const { key, runUuid, sessionUuid } = await interrupted();
@@ -558,6 +565,58 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       expect((await decision(key)).wakeState).toBe("sent");
       await poll(now + HOUR + MINUTE);
       expect(text((await item(key))?.wake?.error)).toBe("The agent did not start within 1 hour.");
+    });
+
+    it("stays out of the list while the stream is down, for up to 1 hour", async () => {
+      for (const clean of [true, false]) {
+        const entityUuid = await newTask();
+        const conversation = { entityUuid, sessionId: `task:${entityUuid}` };
+        await goOnline();
+        const { key } = await interrupted({ sessionId: conversation.sessionId, run: conversation });
+        await wake(key);
+        await snapshot([{ ...taskRun("queued"), ...conversation }]);
+        // A stream that is cut without an abort ends no rows. Its connection only gets old.
+        if (clean) { await executions.reconcileOffline(w.companyUuid, connectionUuid); await goOffline(); }
+        else await setConnection({ lastSeenAt: ago(0) });
+        await poll(now + 50 * MINUTE);
+        expect((await decision(key)).wakeState).toBe("sent");
+        await poll(now + HOUR + MINUTE);
+        expect(text((await item(key))?.wake?.error)).toBe("The agent did not start within 1 hour.");
+      }
+    });
+
+    it("stays out of the list when the old stream ends after the new one began", async () => {
+      const { key, runUuid } = await interrupted();
+      const other = await newRun({ entityUuid: await newTask(), sessionId: "", status: "running", interruptedReason: null });
+      await wake(key);
+      await snapshot([taskRun("queued")]);
+      await setConnection({ connectedAt: new Date() });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await executions.reconcileOffline(w.companyUuid, connectionUuid);
+      // The rows end one after the other, in any order.
+      const { updatedAt } = await db.daemonExecution.findUniqueOrThrow({ where: { uuid: runUuid } });
+      await db.daemonExecution.update({ where: { uuid: other }, data: { status: "ended", updatedAt: new Date(updatedAt.getTime() + 50) } });
+      await poll(now + 6 * MINUTE);
+      expect((await decision(key)).wakeState).toBe("sent");
+    });
+
+    it("comes back after 5 minutes when the daemon dropped it without a disconnect", async () => {
+      const { key } = await interrupted();
+      await wake(key);
+      await snapshot([taskRun("queued")]);
+      await snapshot([]);
+      await poll(now + 5 * MINUTE);
+      expect(text((await item(key))?.wake?.error)).toBe(NOT_STARTED);
+    });
+
+    it("waits behind a run of its conversation that started just after it was sent", async () => {
+      const { key, sessionUuid } = await interrupted({ sessionId: ideaUuid, run: { sessionId: "" } });
+      await wake(key);
+      const queued = { ...taskRun("queued"), sessionId: "" };
+      await snapshot([{ ...queued, entityUuid: await newTask(), status: "running", startedAt: new Date(now + 1_000) }, queued]);
+      await poll(now + 10 * MINUTE);
+      expect((await decision(key)).wakeState).toBe("sent");
+      expect(await resumeTurns(sessionUuid)).toMatchObject([{ status: "pending" }]);
     });
 
     it("comes back earlier when the daemon reports its runs without it", async () => {

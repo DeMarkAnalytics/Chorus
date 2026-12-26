@@ -1,7 +1,7 @@
 // Wakes a stopped agent from the Pending list, now or when it can run again, and hides a stop from the list.
 
 import { randomUUID } from "node:crypto";
-import type { PendingStopDecision, Prisma } from "@/generated/prisma/client";
+import type { DaemonConnection, DaemonExecution, PendingStopDecision, Prisma } from "@/generated/prisma/client";
 import { didUpdate } from "@/lib/conditional-update";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -14,7 +14,7 @@ import { resumeFailedConversation, resumeInterruptedRun } from "@/services/daemo
 import { settleWakeTurn } from "@/services/daemon-session.service";
 import { findPendingStop, type PendingStop } from "@/services/pending-actions.service";
 import { WAKE_ERROR, type WakeState } from "@/services/pending-stop-decisions";
-import { WAKE_NOT_STARTED } from "@/services/pending-stops";
+import { WAKE_NOT_STARTED, conversationTarget } from "@/services/pending-stops";
 import type { UserAuthContext } from "@/types/auth";
 
 const log = logger.child({ module: "pending-wake" });
@@ -24,6 +24,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 const AFTER_RESET_MS = 2 * MINUTE_MS;
 const START_LIMIT_MS = 5 * MINUTE_MS;
 const JOINED_AFTER_MS = MINUTE_MS;
+const SAME_DISCONNECT_MS = 5_000;
 const WAIT_LIMIT_MS = 7 * 24 * HOUR_MS;
 const SENDS_PER_POLL = 20;
 
@@ -61,7 +62,8 @@ const change = (where: Prisma.PendingStopDecisionWhereUniqueInput, data: Prisma.
   didUpdate(db.pendingStopDecision.update({ where, data, select: { uuid: true } }));
 
 /** Wakes the agent now, or keeps the wake until its limit resets or it is online. */
-export async function requestStopWake(auth: UserAuthContext, itemKey: string, version: string, now = new Date()): Promise<WakeResult> {
+export async function requestStopWake(auth: UserAuthContext, itemKey: string, version: string, at?: Date): Promise<WakeResult> {
+  const now = at ?? new Date();
   const stop = await currentStop(auth, itemKey, version, now);
   if (typeof stop === "string") return { ok: false, reason: stop };
   if (!stop.facts) return { ok: false, reason: "unsupported" };
@@ -73,7 +75,7 @@ export async function requestStopWake(auth: UserAuthContext, itemKey: string, ve
     { wakeState: "waiting", wakeAt: null, blockedSince: null, lastError: null, requestedAt: now, decidedByUuid: auth.actorUuid },
   );
   if (!requested) return { ok: false, reason: "stale" };
-  await sendStopWake(uuid, now);
+  await sendStopWake(uuid, at);
   const { wakeState, wakeAt, lastError } = await prisma.pendingStopDecision.findUniqueOrThrow({ where: { uuid } });
   return { ok: true, wake: { state: wakeState as WakeState, wakeAt: wakeAt?.toISOString() ?? null, error: lastError } };
 }
@@ -96,7 +98,7 @@ export async function dismissStop(auth: UserAuthContext, itemKey: string, versio
   const dismissed = await change({
     uuid: await decisionFor(auth, stop), dismissedAt: null,
     OR: [{ wakeState: null }, { wakeState: { in: ["waiting", "failed", "cancelled"] } }],
-  }, { dismissedAt: now });
+  }, { dismissedAt: now, blockedSince: null });
   return dismissed ? { ok: true } : { ok: false, reason: "stale" };
 }
 
@@ -112,13 +114,15 @@ export async function undoDismissStop(auth: UserAuthContext, itemKey: string, ve
 const NOT_SENT = { sentAt: null, resumeTurnUuid: null, resumeStartedAt: null, previousStartedAt: null, resumedFrom: null };
 
 /** Sends a waiting wake, at most once however many callers try. Or keeps it waiting, or ends it with the reason. */
-export async function sendStopWake(uuid: string, now = new Date()): Promise<void> {
+export async function sendStopWake(uuid: string, at?: Date): Promise<void> {
   const waiting = await prisma.pendingStopDecision.findUnique({ where: { uuid } });
   if (!waiting) return;
   const { companyUuid, itemKey } = waiting;
   const run = itemKey.startsWith(RUN_KEY) ? await prisma.daemonExecution.findFirst({
     where: { companyUuid, uuid: itemKey.slice(RUN_KEY.length) }, select: { startedAt: true, interruptedReason: true },
   }) : null;
+  // Not the start of the poll: runs that start after this can have joined the wake.
+  const now = at ?? new Date();
   // The turn's uuid is fixed here, so a server that stops halfway leaves no turn that nobody knows of.
   const claim = {
     wakeState: "sending", sentAt: now, resumeTurnUuid: randomUUID(),
@@ -219,9 +223,10 @@ async function giveBack(decision: PendingStopDecision, lastError: string): Promi
 let polling = false;
 
 /** Ends wakes that waited too long, checks whether sent ones started, and sends those that are due. */
-export async function pollStopWakes(now = new Date()): Promise<void> {
+export async function pollStopWakes(at?: Date): Promise<void> {
   if (polling) return;
   polling = true;
+  const now = at ?? new Date();
   try {
     await endOldWakes(now);
     const sent = await prisma.pendingStopDecision.findMany({
@@ -230,7 +235,7 @@ export async function pollStopWakes(now = new Date()): Promise<void> {
       ] },
     });
     for (const decision of sent) await isolated(decision.uuid, () => checkStarted(decision, now));
-    for (const uuid of await dueWakes(now)) await isolated(uuid, () => sendStopWake(uuid, now));
+    for (const uuid of await dueWakes(now)) await isolated(uuid, () => sendStopWake(uuid, at));
   } catch (err) {
     log.error({ err }, "Wake poll failed");
   } finally {
@@ -279,8 +284,14 @@ async function dueWakes(now: Date): Promise<string[]> {
     select: { uuid: true, status: true, lastSeenAt: true },
   });
   const offline = new Set(connections.filter((c) => !isEffectivelyOnline(c.status, c.lastSeenAt, now.getTime())).map((c) => c.uuid));
+  const isOffline = ({ itemKey }: { itemKey: string }) => offline.has(connectionOf.get(itemKey) ?? "");
+  // The hour that a blocked wake waits counts only while the agent can end it.
+  const paused = due.filter((wake) => wake.blockedSince && isOffline(wake)).map(({ uuid }) => uuid);
+  if (paused.length > 0) {
+    await prisma.pendingStopDecision.updateMany({ where: { uuid: { in: paused }, wakeState: "waiting" }, data: { blockedSince: null } });
+  }
   return due
-    .filter(({ itemKey }) => !offline.has(connectionOf.get(itemKey) ?? ""))
+    .filter((wake) => !isOffline(wake))
     .sort((a, b) => Number(a.blockedSince !== null) - Number(b.blockedSince !== null))
     .slice(0, SENDS_PER_POLL)
     .map(({ uuid }) => uuid);
@@ -297,7 +308,7 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
   const turn = resumeTurnUuid ? await prisma.daemonSessionTurn.findUnique({
     where: { uuid: resumeTurnUuid },
     select: {
-      status: true, interruptedReason: true, session: { select: { sessionId: true, originConnectionUuid: true } },
+      status: true, interruptedReason: true, session: { select: { sessionId: true, directIdeaUuid: true, originConnectionUuid: true } },
     },
   }) : null;
   // The server stopped before it had created the turn, or before it had finished giving the item back.
@@ -307,8 +318,9 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
 
   const { session } = turn;
   const run = itemKey.startsWith(RUN_KEY) ? await prisma.daemonExecution.findFirst({
-    where: { companyUuid, uuid: itemKey.slice(RUN_KEY.length) }, select: { connectionUuid: true },
+    where: { companyUuid, uuid: itemKey.slice(RUN_KEY.length) }, select: { connectionUuid: true, entityType: true, entityUuid: true },
   }) : null;
+  const item = run ?? conversationTarget(session);
   const connectionUuid = run?.connectionUuid ?? session.originConnectionUuid ?? "";
   const lane = executionSessionId(session.sessionId);
   const [runs, connection] = await Promise.all([
@@ -318,12 +330,16 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
         // Other runs have no conversation key. Theirs is the Idea, or the item when it has no Idea.
         ...(lane ? {} : { OR: [{ directIdeaUuid: session.sessionId }, { entityUuid: session.sessionId }] }),
       },
-      select: { status: true, startedAt: true, updatedAt: true },
+      select: { entityType: true, entityUuid: true, status: true, startedAt: true, updatedAt: true },
     }),
     prisma.daemonConnection.findFirst({
       where: { companyUuid, uuid: connectionUuid }, select: { status: true, lastSeenAt: true, startedAt: true, connectedAt: true },
     }),
   ]);
+
+  // Its own row comes first: another run of the conversation can start while the wake waits behind it.
+  const own = runs.find((row) => row.entityType === item?.entityType && row.entityUuid === item.entityUuid);
+  if (own && connection && await isStillQueued(own, { ...connection, uuid: connectionUuid }, sentAt, now)) return;
 
   // The daemon merged the wake with other work of the conversation, and reported only the other turn.
   const joined = runs.flatMap(({ startedAt }) =>
@@ -333,19 +349,34 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
     if (await settleWakeTurn(companyUuid, resumeTurnUuid, "merged")) await markStarted(uuid);
     return;
   }
-
-  if (connection && isEffectivelyOnline(connection.status, connection.lastSeenAt, now.getTime())) {
-    const processStart = connection.startedAt;
-    // The agent is busy. A row from before a restart proves nothing, because the queue is then empty.
-    if (runs.some((row) => row.status === "queued" && (!processStart || row.updatedAt >= processStart))) return;
-    // A disconnect ends the row of a queued run. The same daemon still has the wake, but reports its runs only
-    // when something changes.
-    const endedByDisconnect = !!processStart && processStart < sentAt && runs.some((row) =>
-      row.status === "ended" && row.startedAt === null && row.updatedAt > sentAt && row.updatedAt <= connection.connectedAt
-      && now.getTime() - row.updatedAt.getTime() < HOUR_MS);
-    if (endedByDisconnect && !await prisma.daemonExecution.findFirst({
-      where: { connectionUuid, status: { not: "interrupted" }, updatedAt: { gt: connection.connectedAt } }, select: { uuid: true },
-    })) return;
-  }
   if (waited >= START_LIMIT_MS) await notStarted();
+}
+
+/** Whether the daemon still has the wake in its queue, as far as its last reports tell. */
+async function isStillQueued(
+  row: Pick<DaemonExecution, "status" | "startedAt" | "updatedAt">,
+  connection: Pick<DaemonConnection, "uuid" | "status" | "lastSeenAt" | "startedAt" | "connectedAt">,
+  sentAt: Date, now: Date,
+): Promise<boolean> {
+  const { startedAt: processStart, lastSeenAt, connectedAt } = connection;
+  const online = isEffectivelyOnline(connection.status, lastSeenAt, now.getTime());
+  const withinHour = (since: Date) => now.getTime() - since.getTime() < HOUR_MS;
+  // A daemon that restarted has an empty queue.
+  if (row.status === "queued") return (!processStart || row.updatedAt >= processStart) && (online || withinHour(lastSeenAt));
+
+  // A disconnect ends the row, also when the stream is already back. The same daemon keeps the wake, but reports
+  // its runs only when something changes.
+  const { updatedAt: endedAt } = row;
+  const disconnected = !online || connectedAt > sentAt;
+  if (row.status !== "ended" || row.startedAt || endedAt <= sentAt || !withinHour(endedAt)) return false;
+  if (!disconnected || !processStart || processStart >= sentAt) return false;
+  // A report without the wake ends its row first and then writes the runs it has. A disconnect ends all rows at once.
+  const reported = await prisma.daemonExecution.findFirst({
+    where: { connectionUuid: connection.uuid, OR: [
+      { status: { in: ["running", "queued"] }, updatedAt: { gte: endedAt } },
+      { status: "ended", updatedAt: { gt: new Date(endedAt.getTime() + SAME_DISCONNECT_MS) } },
+    ] },
+    select: { uuid: true },
+  });
+  return reported === null;
 }
