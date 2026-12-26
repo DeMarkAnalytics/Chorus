@@ -8,6 +8,7 @@ import { PrismaClient } from "../../generated/prisma/client";
 import { POST } from "@/app/api/mcp/route";
 import { generateApiKey, hashApiKey, validateApiKey } from "@/lib/api-key";
 import { validateStreamCredential } from "@/lib/stream-credentials";
+import { listApiKeys } from "../agent.service";
 import { rotateAgentKey } from "../api-key-rotation.service";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -118,10 +119,14 @@ describe.skipIf(!url)("agent key rotation on PostgreSQL", () => {
     const auth = { type: "agent" as const, companyUuid, actorUuid: agentUuid, permissions: [] };
     expect(await validateStreamCredential(auth, credential)).toBe(true);
     expect(credential.expiresAt).toBe(Date.parse(rotation!.expiresOldKeyAt));
+    expect((await listApiKeys(companyUuid, 0, 1, { uuid: agentUuid })).total).toBe(2);
     await db.apiKey.update({ where: { uuid: oldKeyUuid }, data: { graceUntil: new Date() } });
     expect((await authenticate(oldKey)).valid).toBe(false);
     expect(await validateStreamCredential(auth, credential)).toBe(false);
     expect((await mcp(oldKey, "tools/list")).status).toBe(401);
+    const listed = await listApiKeys(companyUuid, 0, 1, { uuid: agentUuid });
+    expect(listed.total).toBe(1);
+    expect(listed.apiKeys[0].uuid).not.toBe(oldKeyUuid);
   });
 
   it("revokes the oldest grace key on a second rotation", async () => {

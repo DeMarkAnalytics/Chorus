@@ -69,6 +69,10 @@ export async function listAgents({ companyUuid, skip, take }: AgentListParams) {
   return { agents, total };
 }
 
+function visibleApiKeys(): Prisma.ApiKeyWhereInput {
+  return { revokedAt: null, OR: [{ graceUntil: null }, { graceUntil: { gt: new Date() } }] };
+}
+
 // Get full details of an agent the user may manage
 export async function getAgent(auth: UserAuthContext, uuid: string) {
   return prisma.agent.findFirst({
@@ -76,13 +80,14 @@ export async function getAgent(auth: UserAuthContext, uuid: string) {
     include: {
       owner: AGENT_OWNER_ACCESS,
       apiKeys: {
-        where: { revokedAt: null },
+        where: visibleApiKeys(),
         select: {
           uuid: true,
           keyPrefix: true,
           name: true,
           lastUsed: true,
           expiresAt: true,
+          graceUntil: true,
           createdAt: true,
         },
       },
@@ -218,7 +223,7 @@ export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
 
 // List API keys of the matching agents
 export async function listApiKeys(companyUuid: string, skip: number, take: number, agent: Prisma.AgentWhereInput) {
-  const where = { companyUuid, revokedAt: null, agent };
+  const where = { companyUuid, ...visibleApiKeys(), agent };
 
   const [apiKeys, total] = await Promise.all([
     prisma.apiKey.findMany({

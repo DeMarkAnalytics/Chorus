@@ -183,7 +183,7 @@ describe("getAgent", () => {
         where: { uuid: agentUuid, ...managed },
         include: expect.objectContaining({
           apiKeys: expect.objectContaining({
-            where: { revokedAt: null },
+            where: expect.objectContaining({ revokedAt: null, OR: [{ graceUntil: null }, { graceUntil: { gt: expect.any(Date) } }] }),
           }),
         }),
       })

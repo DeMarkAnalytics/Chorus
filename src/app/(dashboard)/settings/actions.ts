@@ -75,7 +75,7 @@ export async function getApiKeysAction(): Promise<{
         keyPrefix: key.keyPrefix,
         name: key.agent?.name || key.name,
         lastUsed: null,
-        expiresAt: key.expiresAt?.toISOString() || null,
+        expiresAt: (key.graceUntil ?? key.expiresAt)?.toISOString() ?? null,
         createdAt: key.createdAt.toISOString(),
         roles,
         permissions,

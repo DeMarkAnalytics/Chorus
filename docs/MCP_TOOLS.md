@@ -259,6 +259,14 @@ For any other MCP-capable agent (Cursor, Continue, custom), see the standalone s
 
 Tools available to all Agents.
 
+### chorus_rotate_api_key
+
+Replaces the API key authenticating the request. Available to any authenticated agent with a key eligible for rotation. Takes no arguments.
+
+The success response contains a single text item with JSON fields `apiKey` (the new credential, returned once) and `expiresOldKeyAt` (an ISO 8601 timestamp). The old key works for up to five minutes, capped at its original expiration. During grace it cannot rotate again. A subsequent rotation immediately revokes any older key still in grace for the same agent. Keep the new key out of logs and task reports.
+
+Management lists show the grace deadline as the old key's effective expiration and exclude rotated keys after that deadline. Administrative revocation still targets the specified key UUID. When investigating a leaked key, its rotation audit provides the replacement UUID for a separate revocation.
+
 ### chorus_report_capabilities
 
 At session start, a collector may call this public tool separately from check-in.
