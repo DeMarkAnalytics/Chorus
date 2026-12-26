@@ -30,7 +30,7 @@ SDK only in the provider's own folder.
    | `id`, `displayName` | The ID in the database, the API and the tools' `provider` input. The name in errors, notices and the settings page. |
    | `connectionName` | What health notices call the live connection. |
    | `declaration` | The settings fields. `checkWrites` checks a save against the workspace. `prepare` checks new credentials with the service, and throws `ConfigReloadError` when it refuses them. |
-   | `commonSettings(values)` | The settings every provider has: enabled, workspace, admin user, default DM entity, ops entity, quiet window, replay start, watchdog. Core reads nothing else. When it throws, Chorus logs the error and skips this provider; the others keep working. |
+   | `commonSettings(values)` | The settings every provider has: enabled, workspace, admin user, default DM entity, ops entity, quiet window, replay start, watchdog. Core reads nothing else. When it throws, Chorus logs the error and skips this provider: until it is fixed, messages go out as if it were switched off. The other providers keep working. |
    | `connectionKey(values)` | Changes when the connection must be rebuilt, so normally the credentials. |
    | `startProblem(values)` | Optional. Why the provider cannot run with these settings. |
    | `create(values, hooks)` | Returns the running provider. Call `hooks.onOutbound` after each send or read, for the health status, and pass subscriptions to `hooks.subscribe`. |

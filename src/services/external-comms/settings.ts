@@ -61,8 +61,17 @@ export function currentValues({ id, declaration }: ExternalProviderModule): Conf
   return applied.get(id)?.values ?? envValues(declaration);
 }
 
+/** The common settings in `values`. A failure names only the error's type: its message could quote a secret, and this one reaches agents and logs. */
+export function readCommonSettings(extension: ExternalProviderModule, values: ConfigValues): CommonSettings {
+  try {
+    return extension.commonSettings(values);
+  } catch (error) {
+    throw new Error(`The settings of ${extension.displayName} could not be read (${error instanceof Error ? error.name : "unknown error"})`);
+  }
+}
+
 export function currentSettings(extension: ExternalProviderModule): CommonSettings {
-  return extension.commonSettings(currentValues(extension));
+  return readCommonSettings(extension, currentValues(extension));
 }
 
 /** The workspace whose saved settings are applied, if any. */

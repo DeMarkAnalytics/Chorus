@@ -28,8 +28,7 @@ export function providersByState() {
       if (currentSettings(extension).enabled) enabled.push(extension);
     } catch (error) {
       broken.push(extension);
-      // Only the error's name: its message could quote a secret setting.
-      log.error({ provider: extension.id, error: error instanceof Error ? error.name : "unknown" }, "Could not read the provider's settings, so it is skipped");
+      log.error({ provider: extension.id, err: error }, "Skipped a provider whose settings could not be read");
     }
   }
   return { enabled, broken };

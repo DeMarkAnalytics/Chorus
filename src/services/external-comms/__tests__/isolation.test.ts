@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider, ExternalProviderModule, ProviderHooks, ProviderLifecycle } from "../provider";
 import { slackPlatform } from "../providers/slack/platform";
+import type { AuthContext } from "@/types/auth";
 
 const mocks = vi.hoisted(() => ({
   acquire: vi.fn(),
@@ -170,7 +171,20 @@ describe("enabled providers", () => {
     const beta = stub("beta");
     for (const { extension } of [broken(), beta]) registerProviderModule(extension);
     expect(enabledProviders()).toEqual([beta.extension]);
-    expect(logger.error).toHaveBeenCalledExactlyOnceWith({ provider: "alpha", error: "TypeError" }, expect.stringContaining("settings"));
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      { provider: "alpha", err: new Error("The settings of alpha could not be read (TypeError)") }, expect.any(String));
+  });
+
+  it("keeps the message of its settings code out of the errors that agents and the settings page's log get", async () => {
+    const { registerProviderModule } = await import("../registry");
+    const { runningProvider } = await import("../outbound");
+    const { getProviderConfigView } = await import("../config/service");
+    const { extension } = broken();
+    registerProviderModule(extension);
+    const safe = new Error("The settings of alpha could not be read (TypeError)");
+    expect(() => runningProvider(extension)).toThrow(safe);
+    const admin = { type: "user", companyUuid: "c", actorUuid: "u", workspaceAdmin: true } as unknown as AuthContext;
+    await expect(getProviderConfigView(admin, "alpha")).rejects.toThrow(safe);
   });
 
   it("does not log one that is switched off", async () => {

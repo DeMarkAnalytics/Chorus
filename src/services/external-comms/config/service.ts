@@ -10,7 +10,7 @@ import { startExternalComms } from "../index";
 import { isProviderConnected } from "../health";
 import type { ExternalProviderModule } from "../provider";
 import { findProviderModule } from "../registry";
-import { applySettings, currentValues, savedCompanyUuid, type ConfigValues } from "../settings";
+import { applySettings, currentValues, readCommonSettings, savedCompanyUuid, type ConfigValues } from "../settings";
 import { boundCompany } from "../targets";
 import { mappableUsers } from "./identity";
 import { ConfigReloadError, configProblem, problemDetails, type FieldProblems, type Problem } from "./problems";
@@ -146,7 +146,7 @@ async function userName(companyUuid: string, uuid: string): Promise<string | nul
 }
 
 async function connectionState(extension: ExternalProviderModule, resolved: ResolvedField[]): Promise<ProviderConfigView["connection"]> {
-  if (!extension.commonSettings(effectiveValues(resolved)).enabled) return "disabled";
+  if (!readCommonSettings(extension, effectiveValues(resolved)).enabled) return "disabled";
   return await isProviderConnected(extension.id) ? "connected" : "disconnected";
 }
 
