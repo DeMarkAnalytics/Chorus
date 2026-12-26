@@ -5,7 +5,7 @@
 {{- $legacy = .Release.Name | trunc 50 | trimAll "-" }}
 {{- end }}
 {{- if ne $legacy $fullname }}
-{{- if and .Values.auth.existingSecret (not .Values.allowShortenedName) }}
+{{- if and .Values.auth.existingSecret (ne (toString .Values.allowShortenedName) "true") }}
 {{- fail "This release name changes the names of retained resources. Use a shorter release name, or set allowShortenedName=true after confirming no existing data uses the old names." }}
 {{- end }}
 {{- if or (lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "data-%s-postgresql-0" $legacy))

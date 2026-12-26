@@ -119,6 +119,8 @@ render longest-release-with-suffix "otherx${long_release:6}"
 render longest-release-existing-secret "$long_release" \
   --set auth.existingSecret=chorus-credentials,allowShortenedName=true
 reject 'set allowShortenedName=true' "$long_release" --set auth.existingSecret=chorus-credentials
+reject 'set allowShortenedName=true' "$long_release" \
+  --set auth.existingSecret=chorus-credentials --set-string allowShortenedName=false
 reject 'ingress.host is required when ingress.enabled is true' chorus --set ingress.enabled=true
 reject 'superAdmin.existingSecret is required when superAdmin.email is set' chorus \
   --set superAdmin.email=super-admin@example.com
