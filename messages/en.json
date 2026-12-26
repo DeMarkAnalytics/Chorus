@@ -3202,6 +3202,16 @@
       "connectionRemoved": "This conversation can't be continued: the connection it ran on was removed.",
       "fromSession": "Continue it from the session."
     },
+    "wakeNotice": {
+      "limit": "{agentName} has reached its plan limit. The limit resets <b>{time}</b>.",
+      "waitingTitle": "Waiting for the agent to come online",
+      "waitingBody": "Chorus sends the wake when {agentName} is back online.",
+      "failedTitle": "The wake didn't work",
+      "unavailableTitle": "{agentName} can't be woken from here"
+    },
+    "errorText": {
+      "label": "Error from the agent"
+    },
     "evidence": {
       "drafts": "Drafts",
       "sourceIdea": "Source idea",
@@ -3215,6 +3225,11 @@
     },
     "actor": "From {name}",
     "unknownActor": "Unknown",
+    "theAgent": "The agent",
+    "announce": {
+      "wakeCancelled": "The waiting wake was cancelled.",
+      "restored": "The item is back in the list."
+    },
     "untitled": "Untitled",
     "evidenceLabel": "Evidence:",
     "impact": {
@@ -3231,7 +3246,13 @@
       "reopen": "Reopen",
       "answerElaboration": "Answer questions",
       "openSession": "Open session",
-      "open": "Open"
+      "open": "Open",
+      "wake": "Wake",
+      "wakeAtReset": "Wake at reset",
+      "waking": "Waking…",
+      "cancelWake": "Cancel wake",
+      "dismiss": "Dismiss",
+      "dismissHint": "Hides this item. The work and the agent stay as they are."
     },
     "dialog": {
       "approveTitle": "Approve proposal",
@@ -3255,7 +3276,15 @@
       "reject_proposal": "Proposal rejected",
       "verify_task": "Task verified",
       "reopen_task": "Task reopened",
-      "noteFailed": "The task was reopened, but the note could not be posted."
+      "noteFailed": "The task was reopened, but the note could not be posted.",
+      "dismissed": "Hidden from Pending",
+      "dismissedBody": "The work and the agent stay as they are.",
+      "dismissedWakeStopped": "The waiting wake was stopped.",
+      "wakeAtReset": "{agentName} will be woken at the reset",
+      "wakeAtResetBody": "{time}. The item is hidden until then.",
+      "wakeSent": "Wake sent to {agentName}",
+      "wakeSentBody": "It continues in the same conversation.",
+      "undo": "Undo"
     },
     "stale": "This item changed since you opened it. The list has been refreshed — please review it again.",
     "actionFailed": "The action failed. Please try again.",

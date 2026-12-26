@@ -99,6 +99,9 @@ export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: Agen
   // the walker would then be drawn over a chair it passes behind.
   if (pose.walking) item.point = true;
   if (pose.under) item.under = pose.under;
+  // As a point it would be behind the centre of its own seat for the first and last steps of a walk, and the seat
+  // would be drawn over it for those frames.
+  if (pose.over) item.over = pose.over;
   // Only the atlas has a seated body: the placeholder block is drawn at its full height, and is clicked there.
   if (pose.sit && atlas) item.sit = pose.sit;
   return item;

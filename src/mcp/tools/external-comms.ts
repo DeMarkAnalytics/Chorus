@@ -17,7 +17,7 @@ import { writeExternalAudit } from "@/services/external-comms/audit";
 import { getProviderHealth } from "@/services/external-comms/health";
 import { providerModule } from "@/services/external-comms/registry";
 import { requireWorkspace } from "@/services/external-comms/routing";
-import type { ExternalChannelProvider } from "@/services/external-comms/provider";
+import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider } from "@/services/external-comms/provider";
 import type { AgentAuthContext } from "@/types/auth";
 import {
   COLLECTION_TOOL_INVENTORY,
@@ -40,7 +40,13 @@ const readPage = {
   limit: z.number().int().min(1).max(COLLECTION_TOOL_INVENTORY.chorus_external_read_channel.maximumRows).default(15),
 };
 
-const errorText = (error: unknown) => error instanceof Error ? error.message : "External communications tool failed";
+function errorText(error: unknown, providerId?: string | null) {
+  const name = providerId && providerModule(providerId).displayName;
+  // These two do not know which provider threw them.
+  if (name && error instanceof ReplayRateLimited) return `${name} rate-limited this call`;
+  if (name && error instanceof ExternalThreadUnavailable) return `This ${name} thread is unavailable`;
+  return error instanceof Error ? error.message : "External communications tool failed";
+}
 
 async function boundedRead(...args: Parameters<typeof readExternal>) {
   const page = await readExternal(...args);
@@ -101,7 +107,7 @@ export function registerExternalCommsTools(server: McpServer, auth: AgentAuthCon
         ok = true;
         return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
       } catch (error) {
-        return { isError: true, content: [{ type: "text" as const, text: errorText(error) }] };
+        return { isError: true, content: [{ type: "text" as const, text: errorText(error, audit.provider) }] };
       } finally {
         writeExternalAudit(action, auth.actorUuid, audit, ok);
       }

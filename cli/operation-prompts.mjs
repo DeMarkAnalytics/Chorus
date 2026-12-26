@@ -17,9 +17,12 @@ const PROJECT_INSTRUCTION_LABEL_MAX_CHARS = 200;
  *    elaboration → propose candidate CHILDREN as a structured elaboration round (one
  *    single-select question per child, ≤15/round, never a multi-select) → end turn → on the
  *    confirm re-wake create each accepted child via chorus_pm_create_idea with
- *    parentUuid=<container>, children starting `open`, no auto-elaboration; the container's
- *    own status stays `elaborated`. The confirm re-wake rides the EXISTING
- *    `elaboration_answered` wake — no new wake/notification action is introduced.
+ *    parentUuid=<container>, children starting `open`, no auto-elaboration → resolve the
+ *    container's elaboration if it is not resolved yet (a person's answers to the child round
+ *    are the confirmation, so no approval request). A scope round the user answers comes back
+ *    through the same wake, which asks for the confirmation and the resolve before the child
+ *    round. The confirm re-wake rides the EXISTING `elaboration_answered` wake — no new
+ *    wake/notification action is introduced.
  *
  * English (agent-facing, matching cli/prompts.mjs precedent); the user's description
  * passes through VERBATIM under the delimiter. Exported for unit tests: the template's
@@ -58,10 +61,11 @@ export function composeConversationalIdeaInstruction(params) {
       `1. Edit the container via chorus_edit_idea: derive a concise title from the description and polish the content (keep the user's meaning). The current title is a placeholder.`,
       `2. Ensure it stays a container: it was pre-created with isContainer=true — do NOT clear that flag (a container groups its child ideas and MUST NOT get a proposal of its own).`,
       `Before step 3: ${researchInstruction}`,
-      `3. Run ONE lightweight elaboration round (chorus_pm_start_elaboration) to clarify the decomposition scope/dimension — how to slice the work into children. Keep it short; you may self-answer in headless or ask the user, then continue.`,
+      `3. Run ONE lightweight elaboration round (chorus_pm_start_elaboration) to clarify the decomposition scope/dimension — how to slice the work into children. Keep it short. You may self-answer in headless and continue with step 4. If you ask the user instead, end the turn: their answers wake this conversation (the existing elaboration-answered wake), and that wake has you confirm your understanding with an approval request and resolve the elaboration before step 4.`,
       `4. Propose the candidate child ideas AS A STRUCTURED ELABORATION ROUND (chorus_pm_start_elaboration) for the user to review/edit/confirm — use ONE elaboration question PER proposed child (the child's title as the question text, a short rationale as its description), single-select. Elaboration questions are single-select and a round is capped at 15 questions, so propose at most 15 candidates per round and NEVER a single multi-select question; if you need more children, propose them across additional rounds. Do NOT create any child ideas yet — this round is the preview the user accepts/edits/declines per child.`,
       `5. End the turn. The user's answers in the idea's elaboration panel will wake this same conversation (the existing elaboration-answered wake).`,
-      `6. On that re-wake, create each ACCEPTED child via chorus_pm_create_idea with parentUuid=${params.ideaUuid}. Each child starts in the "open" state — do NOT auto-elaborate them. The container's OWN status stays "elaborated"; creating children does not advance or alter it.`,
+      `6. On that re-wake, create each ACCEPTED child via chorus_pm_create_idea with parentUuid=${params.ideaUuid}. Each child starts in the "open" state — do NOT auto-elaborate them. Creating children does not advance or alter the container's OWN status.`,
+      `7. Then resolve the container's elaboration with chorus_pm_validate_elaboration, if it is not resolved yet and no further child round is needed; the resolve moves the container to "elaborated". The user's answers to the child round are the confirmation for that resolve, so raise no approval request for it. Only answers that a person gave count: "Theme decompose" in the idea skill says how to tell who answered, and what to do when an agent did.`,
       ``,
       `Reference reflex: whenever an external link is evidence for this work (a precedent issue/PR, a reference implementation, official docs, a paper/blog), attach it via references — prefer the inline references[] param at creation time over a post-hoc chorus_add_reference.`,
       ``,

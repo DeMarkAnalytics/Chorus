@@ -18,6 +18,7 @@ import {
   type ReferenceArtifactResponse,
 } from "@/services/reference-artifact.service";
 import logger from "@/lib/logger";
+import { actionErrorText } from "@/lib/action-error";
 import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 import type { AccessEntityType } from "@/services/project-access.service";
@@ -109,9 +110,7 @@ export async function createReferenceAction(input: {
     });
     return { success: true, reference };
   } catch (error) {
-    logger.error({ err: error }, "Failed to create reference");
-    const message = error instanceof Error ? error.message : "Failed to add reference";
-    return { success: false, error: message };
+    return { success: false, error: actionErrorText(error, "Failed to add reference") };
   }
 }
 
@@ -147,9 +146,7 @@ export async function updateReferenceAction(input: {
     });
     return { success: true, reference };
   } catch (error) {
-    logger.error({ err: error, uuid: input.uuid }, "Failed to update reference");
-    const message = error instanceof Error ? error.message : "Failed to update reference";
-    return { success: false, error: message };
+    return { success: false, error: actionErrorText(error, "Failed to update reference", { context: { uuid: input.uuid } }) };
   }
 }
 
@@ -174,8 +171,6 @@ export async function deleteReferenceAction(uuid: string): Promise<DeleteResult>
     await deleteReference(auth.companyUuid, uuid);
     return { success: true };
   } catch (error) {
-    logger.error({ err: error, uuid }, "Failed to delete reference");
-    const message = error instanceof Error ? error.message : "Failed to delete reference";
-    return { success: false, error: message };
+    return { success: false, error: actionErrorText(error, "Failed to delete reference", { context: { uuid } }) };
   }
 }

@@ -51,6 +51,7 @@ export async function chooseProvider(companyUuid: string, requested?: string): P
   return serving[0];
 }
 
+// `chorus_slack.py` in symbolik-devai matches exact error texts from this file, to tell whether a message was sent.
 export function runningProvider({ id, displayName }: ExternalProviderModule): ExternalChannelProvider {
   if (!commonSettings(id).enabled) throw new Error(`${displayName} external communications is disabled`);
   const provider = externalProviders.get(id);

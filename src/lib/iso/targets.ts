@@ -19,7 +19,9 @@ interface Spot extends IsoSpot {
 // `prop` is the furniture the place belongs to. The agent settles where that is drawn, which for a desk chair is not
 // the middle of its tile. `under` names what is drawn over the settled agent: the seat itself when it has its back
 // to the viewer, else whatever is drawn over the seat (the desk in front of a chair that faces the viewer).
-// `walkUnder` keeps that desk in front on the walk leg into and out of the chair as well.
+// `walkUnder` keeps that desk in front on the walk leg into and out of the chair as well. `walkOver` names the
+// furniture itself when the agent settles on it and it does not hide the agent: a seat that faces the viewer, or a
+// stool. The agent stays in front of it on those legs too. A cabinet blocks its tile, and nobody is ever on it.
 function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: IsoProp): MotionTarget {
   const t: MotionTarget = { key, tx: spot.tx, ty: spot.ty, facing: spot.facing };
   if (!place) return t;
@@ -34,6 +36,7 @@ function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: IsoProp): 
   const under = offset.hidden ? prop?.id : prop?.under;
   if (under) t.under = under;
   if (!offset.hidden && prop?.under) t.walkUnder = prop.under;
+  if (!offset.hidden && prop && !prop.blocks) t.walkOver = prop.id;
   return t;
 }
 

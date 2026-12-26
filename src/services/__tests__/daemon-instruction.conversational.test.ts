@@ -374,8 +374,12 @@ describe("composeConversationalIdeaInstruction", () => {
       // Children start open, no auto-elaboration.
       expect(text).toContain('"open"');
       expect(text.toLowerCase()).toContain("auto-elaborate");
-      // The container's own status stays elaborated.
-      expect(text).toContain('"elaborated"');
+      // The container reaches "elaborated" through the resolve that follows the children.
+      expect(text).toContain('the resolve moves the container to "elaborated"');
+      expect(text).toContain("7. Then resolve the container's elaboration with chorus_pm_validate_elaboration, if it is not resolved yet");
+      expect(text).toContain("Only answers that a person gave count");
+      // A scope round the user answers goes through the confirmation and the resolve before the child round.
+      expect(text).toContain("that wake has you confirm your understanding with an approval request and resolve the elaboration before step 4");
       // Do NOT create children before confirmation.
       expect(text).toContain("Do NOT create any child ideas yet");
     });

@@ -11,6 +11,7 @@ import {
 } from "@/services/proposal.service";
 import logger from "@/lib/logger";
 import { INVALID_ARGS, isIdList } from "@/lib/action-args";
+import { actionErrorText } from "@/lib/action-error";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 
 // Create Proposal
@@ -32,6 +33,7 @@ export async function createProposalAction(
   if (!data || !isIdList(data.inputUuids ?? [])) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "editor");
   if (denied) return denied;
+  if (!["idea", "document"].includes(data.inputType)) return { success: false, error: "Invalid input type" };
   // Inputs are client-supplied: each must be readable by the caller.
   for (const inputUuid of data.inputUuids ?? []) {
     const inputDenied = await denyUnlessEntityAccess(auth, data.inputType, inputUuid, "viewer");
@@ -87,8 +89,7 @@ export async function createProposalAction(
 
     return { success: true, proposal };
   } catch (error) {
-    logger.error({ err: error }, "Failed to create proposal");
-    return { success: false, error: error instanceof Error ? error.message : "Failed to create proposal" };
+    return { success: false, error: actionErrorText(error, "Failed to create proposal") };
   }
 }
 

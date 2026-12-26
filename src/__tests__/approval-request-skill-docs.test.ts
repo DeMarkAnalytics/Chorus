@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { APPROVAL_LIMITS } from "@/types/approval-request";
+import { composeConversationalIdeaInstruction } from "../../cli/operation-prompts.mjs";
 import { buildPrompt, HEADLESS_PREAMBLE } from "../../cli/prompts.mjs";
 import { joinAgySkill } from "./helpers/agy-skill";
 
@@ -203,7 +204,7 @@ describe("approval requests in the idea skill's confirmations", () => {
     );
     // Who counts, a relayed message and withdrawing the request: the same sentences in both steps.
     const rule = (text: string, kind: keyof typeof steps) => {
-      const match = text.match(/Anything less clear is no answer yet: .*? that says who replied and what they decided\./);
+      const match = text.match(/Anything less clear is no answer yet: .*? that says who replied and what they decided\. Also withdraw .*? not a new one\./);
       if (!match) throw new Error(`${kind} step: missing the rule for a reply without a pressed answer`);
       return match[0].replace("a comment on the Idea,", "a comment on the idea,");
     };
@@ -222,6 +223,14 @@ describe("approval requests in the idea skill's confirmations", () => {
     );
     expect(read("docs/MCP_TOOLS.md").replace(/\s+/g, " ")).toContain(
       "The first answer is final. To change a decision, the person comments on the item and the agent raises a new request.",
+    );
+    // Asking again while a request is open raises nothing new, so the open one is withdrawn first.
+    expect(skipRule.endsWith(
+      "that says who replied and what they decided. Also withdraw an open request before you ask the same question again: " +
+      "while it is open, the same question returns that request with its earlier `createdAt`, not a new one.",
+    )).toBe(true);
+    expect(read("docs/MCP_TOOLS.md").replace(/\s+/g, " ")).toContain(
+      "Raising the same question again on the same target, while the caller's first request is still open, returns that open request",
     );
     // The rule comes before the fallback for a server without the tool, as in the confirm step.
     expect(skip.indexOf("without pressing an answer")).toBeLessThan(skip.indexOf("- **A server without `chorus_request_approval`"));
@@ -337,7 +346,8 @@ describe("approval requests in the idea skill's confirmations", () => {
       "If this is a theme and the answered round proposed its child ideas (each question of that round is one candidate child " +
       "to accept or decline), do this in place of the two outcomes below: " +
       'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
-      "and no further child round is needed. Those answers are the confirmation, so raise no request. " +
+      "and no further child round is needed. Answers that a person gave are the confirmation, so raise no request for them; " +
+      '"Theme decompose" says how to tell who answered. ' +
       "Otherwise either:\\n",
     );
     // A theme round that proposed no children takes the two outcomes, and the second one must not end in a proposal for it.
@@ -382,16 +392,121 @@ describe("approval requests in the idea skill's confirmations", () => {
     expect(outcomes(text, "Hermes port")).toBe(outcomes(prompt, "cli/prompts.mjs"));
   });
 
-  it("says in the Theme decompose section when to resolve, and that no request is needed", () => {
-    // The wake sends a theme's answered child round to this section, so the section carries the wake's two rules.
+  it("says in the Theme decompose section when to resolve, and whose answers make a request unnecessary", () => {
+    // The wake sends a theme's answered child round to this section, so the section carries the wake's rules:
+    // when to resolve, that a person's answers are the confirmation, and the field that shows who answered.
     const added =
       "; (4) then resolve the theme's elaboration with `chorus_pm_validate_elaboration`, if it is not resolved yet and no further child round is needed. " +
       "The answers to the child round are the confirmation for that resolve, so raise no approval request for it. " +
-      "This is an exception to the approval request of Step 5, item 5.\n";
+      "This is an exception to the approval request of Step 5, item 5. " +
+      "Only answers that a person gave confirm the child round: in `chorus_get_elaboration`, the answer's `answeredBy.type` is `user`. " +
+      "Where it is `agent`, the answer confirms nothing, even when the agent submitted what a person said in the session: " +
+      "ask the person with the approval request of Step 5, item 5, " +
+      "and create that child, or resolve, only after they confirm.\n";
     for (const tree of trees) {
       const text = slice(skill(tree, "idea"), { start: "#### Theme decompose (", end: "\n---\n" }, "Theme decompose section");
       expect(text, tree.name).toContain(added);
     }
+  });
+
+  it("names the theme exception in the Tips line that asks for the request before every resolve", () => {
+    // Eight trees say "Always"; the standalone tree only suggests the request, so it needs no exception.
+    const line =
+      "- Always confirm your understanding with an approval request before resolving. " +
+      'An exception: a theme\'s child round that a person answered (see "Theme decompose")';
+    const tips = (tree: (typeof trees)[number]) =>
+      read(skill(tree, "idea")).split("\n").filter((candidate) => candidate.startsWith("- Always confirm your understanding"));
+    const absolute = trees.filter((tree) => tips(tree).length > 0);
+    expect(absolute.map((tree) => tree.name).sort()).toEqual(trees.map((tree) => tree.name).filter((name) => name !== "standalone").sort());
+    for (const tree of absolute) expect(tips(tree), tree.name).toEqual([line]);
+  });
+
+  it("never sends a theme to a proposal from the resolve step or the Next list", () => {
+    // A theme gets no proposal, so each line that names the proposal as the step after the resolve names the theme case too.
+    const gateway: string[] = [];
+    for (const tree of trees) {
+      const lines = read(skill(tree, "idea")).split("\n");
+      const gate = lines.filter((line) => line.includes("the gating signal that lets a downstream Proposal be submitted"));
+      expect(gate, tree.name).toHaveLength(1);
+      expect(gate[0], tree.name).toContain(
+        'lets a downstream Proposal be submitted. A theme gets no proposal: after its resolve, propose the child ideas it still needs (see "Theme decompose").',
+      );
+      const next = lines.filter((line) => line.startsWith("- Once elaboration is resolved, "));
+      expect(next, tree.name).toHaveLength(1);
+      expect(next[0], tree.name).toMatch(
+        / to create a Proposal with document and task drafts\. A theme gets no proposal: propose the child ideas it still needs instead \(see "Theme decompose"\)$/,
+      );
+      // The gateway note of Step 6: an `idea:admin` agent can resolve a theme it is not assigned to, which sends the
+      // verified wake. The "Verify Elaborate" line of the Next list is about a button the idea panel disables for a theme.
+      for (const line of lines.filter((candidate) => candidate.includes("**Assignee OR idea:admin gateway (N2):**"))) {
+        gateway.push(tree.name);
+        expect(line, tree.name).toContain(
+          'agent to write the proposal (for a theme, to carry on with its child ideas: see "Theme decompose").',
+        );
+      }
+    }
+    expect(gateway.sort()).toEqual(["agy", "claude", "codex", "hermes", "kiro", "standalone"]);
+    // The tools reference says the same of the gateway resolve and the gateway skip.
+    const reference = read("docs/MCP_TOOLS.md");
+    expect(reference).toContain(
+      'agent to write the proposal (for a theme, to carry on with its child ideas: see "Theme decompose" in the idea skill)',
+    );
+    expect(reference).toContain("agent to write the proposal, or for a theme to carry on with its child ideas (parity");
+    expect(reference).not.toMatch(/agent to write the proposal (—|\(parity)/);
+    // Hermes sends every answered wake to item 5; a theme's answered child round takes the decompose flow.
+    expect(read(skill(hermes, "idea"))).toContain(
+      "continue with item 5. The human answering in the UI submits the answers, so skip item 4 in that case. " +
+        'For a theme\'s answered child round, follow "Theme decompose" in place of item 5.',
+    );
+  });
+
+  it("has the verified and assigned wakes send a theme to its child ideas in the CLI, Hermes and OpenClaw", () => {
+    const theme = "A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. ";
+    const step =
+      'follow "Theme decompose" in the idea skill instead: create the accepted child ideas that do not exist yet, ' +
+      "and propose the child ideas it still needs. ";
+    const wakes = {
+      elaboration_verified: `do NOT answer elaboration questions. ${theme}If this is a theme, ${step}For any other idea, proceed to WRITE THE PROPOSAL: `,
+      idea_claimed:
+        `if it is already elaborated, author the proposal. ${theme}If this is a theme that is already elaborated, ${step}` +
+        "Stop at the human proposal/verify gates",
+    };
+    // CI does not run the plugin's own tests, and pytest is not installed everywhere: read both sources as well.
+    const source = (file: string) => readFileSync(path.join(root, file), "utf8");
+    const hermesPort = source("packages/chorus-hermes/chorus/chorus_hermes/prompts.py").replace(/["']\n\s*f?["']/g, "");
+    const openclaw = source("packages/openclaw-plugin/src/event-router.ts").replace(/` \+\n\s*`/g, "");
+    for (const [action, sentence] of Object.entries(wakes)) {
+      const prompt = buildPrompt({
+        uuid: "n-1", projectUuid: "p-1", entityType: "idea", entityUuid: "i-1", entityTitle: "Alpha", action,
+        message: "", actorType: "user", actorUuid: "u-1", actorName: "Olive",
+      });
+      expect(prompt, action).toContain(sentence);
+      expect(hermesPort, `Hermes ${action}`).toContain(sentence);
+      expect(openclaw, `OpenClaw ${action}`).toContain(sentence);
+    }
+  });
+
+  it("gives the decompose entry the confirmation and the resolve of the wake, in the CLI and in the Hermes port", () => {
+    const text = composeConversationalIdeaInstruction({ ideaUuid: "i-1", projectUuid: "p-1", descriptionText: "d", mode: "decompose" });
+    const steps = text.split("\n").filter((line: string) => /^[3-7]\. /.test(line));
+    expect(steps).toHaveLength(5);
+    // A scope round the user answers comes back through the answered wake, which asks for the request and the resolve.
+    expect(steps[0]).toContain(
+      "You may self-answer in headless and continue with step 4. If you ask the user instead, end the turn: " +
+      "their answers wake this conversation (the existing elaboration-answered wake), and that wake has you confirm your " +
+      "understanding with an approval request and resolve the elaboration before step 4.",
+    );
+    // The last step is the resolve of "Theme decompose", with the same rule for who has to have answered.
+    expect(steps[4]).toBe(
+      "7. Then resolve the container's elaboration with chorus_pm_validate_elaboration, if it is not resolved yet and no further " +
+      'child round is needed; the resolve moves the container to "elaborated". The user\'s answers to the child round are the ' +
+      "confirmation for that resolve, so raise no approval request for it. Only answers that a person gave count: " +
+      '"Theme decompose" in the idea skill says how to tell who answered, and what to do when an agent did.',
+    );
+    expect(text).not.toContain('status stays "elaborated"');
+    const port = readFileSync(path.join(root, "packages/chorus-hermes/chorus/chorus_hermes/prompts.py"), "utf8")
+      .replaceAll("\\'", "'").replaceAll("{idea_uuid}", "i-1");
+    for (const line of steps) expect(port, line.slice(0, 40)).toContain(line);
   });
 });
 

@@ -75,9 +75,9 @@ describe("moveIdeaAction — AssigneeAccessError details", () => {
     expect(result).not.toHaveProperty("blockedAssignees");
   });
 
-  it("other errors return only the message", async () => {
+  it("other errors return a general text", async () => {
     mockMoveIdea.mockRejectedValue(new Error("boom"));
-    expect(await moveIdeaAction("i", "dst")).toEqual({ success: false, error: "boom" });
+    expect(await moveIdeaAction("i", "dst")).toEqual({ success: false, error: "Failed to move idea" });
   });
 
   it("success returns the moved counts", async () => {

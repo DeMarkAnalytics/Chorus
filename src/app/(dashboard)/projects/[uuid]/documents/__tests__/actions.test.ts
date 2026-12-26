@@ -148,14 +148,14 @@ describe("deleteDocumentAction", () => {
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 
-  it("returns the underlying error message when deleteDocument throws", async () => {
+  it("answers a general text when deleteDocument throws", async () => {
     mockGetServerAuthContext.mockResolvedValue(humanAuth());
     mockGetDocumentByUuidUnscoped.mockResolvedValue(makeDocRow());
     mockDeleteDocument.mockRejectedValue(new Error("DB connection lost"));
 
     const result = await deleteDocumentAction(DOCUMENT_UUID);
 
-    expect(result).toEqual({ success: false, error: "DB connection lost" });
+    expect(result).toEqual({ success: false, error: "Failed to delete document" });
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 });
