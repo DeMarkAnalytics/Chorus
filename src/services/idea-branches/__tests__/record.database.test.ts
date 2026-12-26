@@ -135,6 +135,16 @@ describe.each(backends)("branch records on $name", { timeout: 30_000 }, ({ start
       expect(bus.emitChange).not.toHaveBeenCalled();
     });
 
+    it("only the branch: a finished record of this task comes before a current one of another task", async () => {
+      const { uuid } = await record({ pullRequestUrl: PR(1), status: "merged" });
+      const other = await newTask({ ideaUuid });
+      const current = await record({}, { taskUuid: other });
+      expect(current.uuid).not.toBe(uuid);
+      const before = await snapshot();
+      expect(await record()).toMatchObject({ uuid, finished: true });
+      expect(await snapshot()).toEqual(before);
+    });
+
     it("only the branch: a current record is reused and linked", async () => {
       const { uuid } = await record({ pullRequestUrl: PR(1), status: "open" });
       const other = await newTask({ ideaUuid });

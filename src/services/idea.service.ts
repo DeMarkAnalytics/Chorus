@@ -1358,8 +1358,8 @@ export async function moveIdea(
       },
       select: { uuid: true },
     });
-    // Approval and revocation also lock the proposal first. Wait for either to
-    // finish before taking the snapshot of the rows that follow the proposal.
+    // Locked after the projects, as approval and revocation do. Wait for any other
+    // writer to finish before taking the snapshot of the rows that follow the proposal.
     const lockedProposals = proposals.length > 0
       ? await tx.$queryRaw<{ uuid: string; inputUuids: unknown }[]>`SELECT "uuid", "inputUuids" FROM "Proposal"
           WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ${fromProjectUuid}

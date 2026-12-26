@@ -2358,7 +2358,7 @@ Three distinct edit modes can be combined in a single call:
 | pullRequestUrl | string | No | Link to the pull request, in the same repository. Needs `status` |
 | status | enum | No | `draft` \| `open` \| `approved` \| `merged` \| `closed` |
 
-**Behavior**: Recording the same thing again updates one record.
+**Behavior**: Recording the same thing again updates one record. The first row that matches applies:
 
 | Given | Existing record | Result |
 |---|---|---|
@@ -2367,7 +2367,8 @@ Three distinct edit modes can be combined in a single call:
 | `pullRequestUrl` | Otherwise | New record |
 | `status` only | Newest record of the branch has a pull request | Its status is updated |
 | `status` only | Newest record of the branch has no pull request, or there is none | Refused: give the link too |
-| Neither | Finished (merged or closed) record linked to this Task, and no current one | Returned unchanged |
+| Neither | Current record of the branch, linked to this Task | Returned unchanged |
+| Neither | Finished (merged or closed) record of the branch, linked to this Task | Returned unchanged, also when another Task has a current one |
 | Neither | Current record of the branch | Linked to the Task |
 | Neither | None, or only finished ones | New record |
 
