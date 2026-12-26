@@ -509,6 +509,24 @@ describe("integrations settings page", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
+    it("keeps the focus on Retry while it loads, and starts only one load", async () => {
+      let answer = (_: Response) => {};
+      const user = setup(slackView(), { [OTHER]: down });
+      mountBoth();
+      const button = await screen.findByRole("button", { name: "Retry" });
+      const load = authFetch.getMockImplementation()!;
+      authFetch.mockImplementation((url: string, init?: RequestInit) => url === OTHER ? new Promise<Response>(resolve => { answer = resolve; }) : load(url, init));
+      authFetch.mockClear();
+      await user.click(button);
+      await user.click(button);
+      expect(authFetch.mock.calls.filter(([url]) => url === OTHER)).toHaveLength(1);
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toBeEnabled();
+      await act(async () => answer(down()));
+      expect(button).toHaveFocus();
+      expect(cards()[1].getByRole("alert")).toBeInTheDocument();
+    });
+
     it("applies being signed out to the whole page, on load and on retry", async () => {
       const signedOut = () => fail(401, "UNAUTHORIZED", "unauthenticated");
       setup(slackView(), { [OTHER]: signedOut });

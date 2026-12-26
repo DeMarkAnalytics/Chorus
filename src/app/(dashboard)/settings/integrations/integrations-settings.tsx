@@ -188,7 +188,9 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
                     {own === "loading"
                       ? <span role="status" className="text-muted-foreground">{t("loading")}</span>
                       : <span role="alert" className="text-destructive">{t("loadFailed")}</span>}
-                    <Button variant="outline" size="sm" disabled={own === "loading"} onClick={() => void retryProvider(id)}>{t("retry")}</Button>
+                    {/* Not `disabled`, which would drop the keyboard focus. */}
+                    <Button variant="outline" size="sm" className="aria-disabled:opacity-50" aria-disabled={own === "loading"}
+                      onClick={() => { if (own === "failed") void retryProvider(id); }}>{t("retry")}</Button>
                   </>}
                   {typeof own === "object" && <><ConnectionBadge view={own} /><a href="#integration-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a></>}
                 </ProviderCard>
