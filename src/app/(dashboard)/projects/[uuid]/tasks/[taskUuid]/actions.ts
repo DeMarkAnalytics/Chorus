@@ -388,7 +388,11 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
     revalidatePath(`/projects/${task.projectUuid}/tasks`);
 
-    return updated?.needsAssignee ? { success: true, needsAssignee: true } : { success: true };
+    return {
+      success: true,
+      ...(updated?.needsAssignee && { needsAssignee: true }),
+      ...(updated?.openItemsPreserved && { openItemsPreserved: true }),
+    };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
     if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) return { success: false, error: error.message };

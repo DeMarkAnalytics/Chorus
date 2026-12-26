@@ -1023,6 +1023,7 @@
     "reopen": "Reopen",
     "statusChanged": "This task's status has changed. Check it and try again.",
     "needsAssignee": "Task moved to To Do and needs a new owner.",
+    "needsAssigneeWithOpenItems": "Task moved to To Do and needs a new owner. Open questions or approval requests were preserved and may need manual review.",
     "designTaskStaysFinished": "This design task stays finished because its proposal is closed or deleted.",
     "noActionsAvailable": "No actions available",
     "onlySelectedAgentCanWork": "Only the selected agent can work on this task",

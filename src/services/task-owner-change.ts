@@ -154,22 +154,15 @@ export async function retiredInstanceOwner(
   return value.assigneeType === "agent" && typeof value.assigneeUuid === "string" ? value.assigneeUuid : null;
 }
 
-/** An instance can be gone along with its agent. Their open work still names the agent. */
-export async function withdrawOrphanedAgentQuestions(tx: ExtendedTransactionClient, task: OwnedTask): Promise<void> {
+/** Check for open items when the historical instance lacks an owner record. */
+export async function hasUnattributedOpenItems(tx: ExtendedTransactionClient, task: OwnedTask): Promise<boolean> {
   const target = { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid };
-  const [rounds, requests] = await Promise.all([
-    tx.questionRound.findMany({
+  const [round, request] = await Promise.all([
+    tx.questionRound.findFirst({
       where: { ...target, status: { in: openStatusesFor("task") }, createdByType: "agent" },
-      select: { createdByUuid: true },
+      select: { uuid: true },
     }),
-    tx.approvalRequest.findMany({ where: { ...target, status: "open" }, select: { createdByUuid: true } }),
+    tx.approvalRequest.findFirst({ where: { ...target, status: "open" }, select: { uuid: true } }),
   ]);
-  const authors = new Set([...rounds, ...requests].map(({ createdByUuid }) => createdByUuid));
-  if (authors.size === 0) return;
-  const live = await tx.agent.findMany({
-    where: { companyUuid: task.companyUuid, uuid: { in: [...authors] } },
-    select: { uuid: true },
-  });
-  for (const agent of live) authors.delete(agent.uuid);
-  for (const uuid of [...authors].sort()) await withdrawOpenQuestions(tx, task, { type: "agent", uuid });
+  return Boolean(round || request);
 }

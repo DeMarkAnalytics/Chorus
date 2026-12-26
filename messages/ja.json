@@ -1023,6 +1023,7 @@
     "reopen": "再オープン",
     "statusChanged": "このタスクのステータスが変更されました。確認してからもう一度お試しください。",
     "needsAssignee": "タスクを「未着手」に戻しました。新しい担当者を割り当ててください。",
+    "needsAssigneeWithOpenItems": "タスクを「未着手」に戻しました。新しい担当者を割り当ててください。未解決の質問や承認依頼は保持されており、手動での確認が必要な場合があります。",
     "designTaskStaysFinished": "提案が終了または削除されているため、このデザインタスクは再オープンできません。",
     "noActionsAvailable": "利用可能な操作はありません",
     "onlySelectedAgentCanWork": "選択したエージェントのみがこの課題を作業できます",

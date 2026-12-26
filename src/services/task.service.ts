@@ -16,7 +16,7 @@ import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
-import { lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions, withdrawOrphanedAgentQuestions } from "@/services/task-owner-change";
+import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
@@ -179,6 +179,7 @@ export interface AcceptanceSummary {
 
 export interface TaskResponse {
   needsAssignee?: true;
+  openItemsPreserved?: true;
   uuid: string;
   title: string;
   description: string | null;
@@ -371,9 +372,10 @@ async function assertReleaseAssignee(
   }
 }
 
-async function withdrawTaskOwnerQuestions(tx: ResearchDb, task: AssigneeColumns & { uuid: string }): Promise<void> {
+/** Returns whether open items may need manual review because the owner could not be identified. */
+async function withdrawTaskOwnerQuestions(tx: ResearchDb, task: AssigneeColumns & { uuid: string }): Promise<boolean> {
   const { assigneeType, assigneeUuid } = task;
-  if (!assigneeUuid) return;
+  if (!assigneeUuid) return false;
   if (assigneeType === "user" || assigneeType === "agent") {
     await withdrawOpenQuestions(tx, task, { type: assigneeType, uuid: assigneeUuid });
   } else if (assigneeType === "agent_instance") {
@@ -382,9 +384,10 @@ async function withdrawTaskOwnerQuestions(tx: ResearchDb, task: AssigneeColumns 
       select: { agentUuid: true },
     });
     const agentUuid = instance?.agentUuid ?? await retiredInstanceOwner(tx, task, assigneeUuid);
-    if (agentUuid) await withdrawOpenQuestions(tx, task, { type: "agent", uuid: agentUuid });
-    else await withdrawOrphanedAgentQuestions(tx, task);
+    if (!agentUuid) return hasUnattributedOpenItems(tx, task);
+    await withdrawOpenQuestions(tx, task, { type: "agent", uuid: agentUuid });
   }
+  return false;
 }
 
 /** The person or agent behind a task's stored assignee; null when the task has none or it no longer exists. */
@@ -1192,6 +1195,7 @@ async function applyTaskUpdate(
   const returnsToWork = (from: string) => moveToTodo ||
     (data.status === "in_progress" && (from === "to_verify" || from === "done"));
   let needsAssignee = false;
+  let openItemsPreserved = false;
   let publishForcedStart: (() => void) | undefined;
   const publishFixedIdeas: (() => void)[] = [];
   const task = await prisma.$transaction(async (tx) => {
@@ -1386,7 +1390,7 @@ async function applyTaskUpdate(
       return tx.task.findUniqueOrThrow({ where: { uuid }, include });
     }
 
-    if (clearAssignee && current) await withdrawTaskOwnerQuestions(tx, current);
+    if (clearAssignee && current) openItemsPreserved = await withdrawTaskOwnerQuestions(tx, current);
 
     // Returning to Assigned must not make a pending delivery from an earlier assignment wake again.
     const endAssignmentDelivery = moveToTodo && status === "assigned";
@@ -1432,7 +1436,7 @@ async function applyTaskUpdate(
   }
 
   const response = await formatTaskResponse(task, 0, actorContext?.auth ?? null);
-  return needsAssignee ? { ...response, needsAssignee: true } : response;
+  return { ...response, ...(needsAssignee && { needsAssignee: true }), ...(openItemsPreserved && { openItemsPreserved: true }) };
 }
 
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")

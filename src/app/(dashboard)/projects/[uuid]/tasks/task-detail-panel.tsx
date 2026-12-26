@@ -525,13 +525,13 @@ export function TaskDetailPanel({
   const [blockedStart, setBlockedStart] = useState<BlockedStart | null>(null);
 
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; needsAssignee?: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; reason?: "statusChanged" | "designTaskStaysFinished" }>
+    action: () => Promise<{ success: boolean; needsAssignee?: boolean; openItemsPreserved?: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; reason?: "statusChanged" | "designTaskStaysFinished" }>
   ) => {
     setIsLoading(true);
     const result = await action();
     setIsLoading(false);
     if (result.success) {
-      if (result.needsAssignee) toast.info(t("tasks.needsAssignee"));
+      if (result.needsAssignee) toast.info(t(result.openItemsPreserved ? "tasks.needsAssigneeWithOpenItems" : "tasks.needsAssignee"));
       onClose();
       router.refresh();
     } else if (task && result.blockers) {

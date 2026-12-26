@@ -34,7 +34,7 @@ import {
 } from "@/lib/approval-scope";
 
 export type PendingActionResult =
-  | { success: true; warning?: "noteFailed"; needsAssignee?: true }
+  | { success: true; warning?: "noteFailed"; needsAssignee?: true; openItemsPreserved?: true }
   | { success: false; code?: "stale"; error?: string; blockers?: TaskBlocker[] };
 
 const STALE: PendingActionResult = { success: false, code: "stale" };
@@ -113,7 +113,11 @@ export async function reopenTaskFromPending(
   const result = await updateTaskStatusAction(taskUuid, "in_progress");
   if (!result.success) return normalize(result);
   const needsAssignee = "needsAssignee" in result && result.needsAssignee;
-  const reopened = { success: true as const, ...(needsAssignee && { needsAssignee: true as const }) };
+  const reopened = {
+    success: true as const,
+    ...(needsAssignee && { needsAssignee: true as const }),
+    ...("openItemsPreserved" in result && result.openItemsPreserved && { openItemsPreserved: true as const }),
+  };
   const trimmed = note?.trim();
   if (trimmed) {
     // Posted after the status change succeeds, through the regular comment path.

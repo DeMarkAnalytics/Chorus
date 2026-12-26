@@ -76,7 +76,11 @@ export async function moveTaskToColumnAction(
       : await updateTask(taskUuid, { status }, actor, task.status);
 
     revalidatePath(`/projects/${projectUuid}/tasks`);
-    return updated?.needsAssignee ? { success: true, needsAssignee: true } : { success: true };
+    return {
+      success: true,
+      ...(updated?.needsAssignee && { needsAssignee: true }),
+      ...(updated?.openItemsPreserved && { openItemsPreserved: true }),
+    };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
     if (error instanceof UnresolvedDependenciesError) {
@@ -119,7 +123,11 @@ export async function forceMoveTaskToColumnAction(
 
     const updated = await forceUpdateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
-    return updated?.needsAssignee ? { success: true, needsAssignee: true } : { success: true };
+    return {
+      success: true,
+      ...(updated?.needsAssignee && { needsAssignee: true }),
+      ...(updated?.openItemsPreserved && { openItemsPreserved: true }),
+    };
   } catch (error) {
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to force move task");

@@ -319,6 +319,27 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       .toMatchObject({ status: "open", createdByUuid: riker.actorUuid });
   });
 
+  it("preserves ambiguous legacy items and warns when reopening a task with an unknown owner", async () => {
+    state.auth = w.person;
+    const instanceUuid = await instanceOf(homer);
+    const task = await newTask("to_verify", { assigneeType: "agent_instance", assigneeUuid: instanceUuid });
+    const own = await askBoth(task, homer);
+    const other = await askFor(task, riker);
+    await remove(homer)();
+    await remove(riker)();
+    await db.activity.deleteMany({ where: { companyUuid: w.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid } });
+
+    const before = await asked(own);
+    const response = await callRoute(patchTask, { uuid: task }, { status: "in_progress" }, "PATCH");
+
+    expect(await asked(own)).toEqual(before);
+    expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid: other.request.uuid } })).toMatchObject({ status: "open" });
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeUuid: null });
+    expect(response).toMatchObject({ status: 200, body: { data: {
+      needsAssignee: true, openItemsPreserved: true, message: expect.stringContaining("manual review"),
+    } } });
+  });
+
   it.each(["PATCH", "panel"])("refuses a stale %s release after reassignment", async (channel) => {
     state.auth = channel === "PATCH" ? homer : w.person;
     const task = await newTask("assigned", ownedBy(homer));

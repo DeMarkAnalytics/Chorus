@@ -2,7 +2,7 @@
 // Developer Agent MCP Tools (ARCHITECTURE.md §5.2)
 // UUID-Based Architecture: All operations use UUIDs
 
-import { TASK_NEEDS_ASSIGNEE_MESSAGE } from "@/services/task-completion";
+import { taskReopenMessage } from "@/services/task-completion";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
@@ -318,7 +318,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       }
 
       return {
-        content: [{ type: "text", text: `Work report recorded: ${report}${updated?.needsAssignee ? `\n${TASK_NEEDS_ASSIGNEE_MESSAGE}` : ""}` }],
+        content: [{ type: "text", text: `Work report recorded: ${report}${updated?.needsAssignee ? `\n${taskReopenMessage(updated.openItemsPreserved)}` : ""}` }],
       };
     }
   );

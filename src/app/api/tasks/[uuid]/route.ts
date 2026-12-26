@@ -15,7 +15,7 @@ import {
   deleteTask,
   isValidTaskStatusTransition,
 } from "@/services/task.service";
-import { FINISHED_TASK_STATUSES, TASK_NEEDS_ASSIGNEE_MESSAGE } from "@/services/task-completion";
+import { FINISHED_TASK_STATUSES, taskReopenMessage } from "@/services/task-completion";
 import { requireEntityAccess } from "@/services/project-access.service";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
@@ -173,7 +173,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         : release ? await updateTask(task.uuid, updateData, actor, task.status, {
           releaseAssignee: { assigneeType: task.assigneeType, assigneeUuid: task.assigneeUuid },
         }) : await updateTask(task.uuid, updateData, actor, task.status);
-      return success(updated?.needsAssignee ? { ...updated, message: TASK_NEEDS_ASSIGNEE_MESSAGE } : updated);
+      return success(updated?.needsAssignee ? { ...updated, message: taskReopenMessage(updated.openItemsPreserved) } : updated);
     } catch (error) {
       if (!(error instanceof UnresolvedDependenciesError)) throw error;
       return NextResponse.json(

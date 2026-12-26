@@ -339,7 +339,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
           ...previous,
           tasks: previous.tasks.map((row) => row === optimisticTask ? { ...row, status: "open", assignee: null } : row),
         }));
-        if (mounted.current && currentRefetch.current === refetchTasks) toast.info(t("tasks.needsAssignee"));
+        if (mounted.current && currentRefetch.current === refetchTasks) toast.info(t(result2.openItemsPreserved ? "tasks.needsAssigneeWithOpenItems" : "tasks.needsAssignee"));
       }
       // Refetch tasks to get the latest data (local update, no full-page refresh)
       currentRefetch.current?.();

@@ -1,5 +1,9 @@
 // Client components import this file, so keep it free of server-only modules.
-export const TASK_NEEDS_ASSIGNEE_MESSAGE = "Task moved to To Do and needs a new owner.";
+export function taskReopenMessage(openItemsPreserved?: boolean): string {
+  const message = "Task moved to To Do and needs a new owner.";
+  return openItemsPreserved ? `${message} Open questions or approval requests were preserved and may need manual review.` : message;
+}
+
 
 export const FINISHED_TASK_STATUSES = ["done", "closed"];
 

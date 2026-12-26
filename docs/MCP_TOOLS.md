@@ -2533,7 +2533,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | taskUuid | string | Yes | Task UUID |
 | force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged with the blockers it skipped. |
 
-**Output**: `{ uuid, status: "in_progress" }`, or `{ uuid, status: "open", needsAssignee: true, message }` when the task needs a new owner.
+**Output**: `{ uuid, status: "in_progress" }`, or `{ uuid, status: "open", needsAssignee: true, message }` when the task needs a new owner. The response also includes `openItemsPreserved: true` if the former owner could not be identified and open items may need manual review.
 
 ### chorus_admin_release_task
 
