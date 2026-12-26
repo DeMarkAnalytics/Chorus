@@ -486,7 +486,6 @@ export async function changeProposalRepositoryAction(proposalUuid: string, chang
   } catch (error) {
     const { reason } = (error instanceof ApiError ? error.details ?? {} : {}) as { reason?: RepositoryRefusal };
     if (reason) return { success: false, error: t(`errors.${reason}`, { hosts: gitHostNames().join(", "), max: MAX_PROPOSAL_REPOSITORIES }) };
-    logger.error({ err: error }, "Failed to change the repositories of a proposal");
-    return { success: false, error: t("saveFailed") };
+    return { success: false, error: actionErrorText(error, t("saveFailed"), { context: { proposalUuid } }) };
   }
 }

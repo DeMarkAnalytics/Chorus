@@ -7,6 +7,7 @@ import { checkIdeasAvailability } from "@/services/proposal.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import { FEATURE_BRANCH_NAME_FIXED } from "@/services/idea-branches/feature-branch-name";
 import { FEATURE_BRANCH_FIXED } from "@/services/idea-feature-branch.service";
+import { actionErrorText } from "@/lib/action-error";
 import { ApiError } from "@/lib/api-handler";
 import { EditConflictError } from "@/services/edit-conflict-error";
 import logger from "@/lib/logger";
@@ -116,8 +117,7 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
           : reason === FEATURE_BRANCH_NAME_FIXED ? "featureBranchNameFixed" as const : "changedDuringSave" as const,
       };
     }
-    logger.error({ err: error }, "Failed to update idea");
-    return { success: false, error: "Failed to update idea" };
+    return { success: false, error: actionErrorText(error, "Failed to update idea") };
   }
 }
 

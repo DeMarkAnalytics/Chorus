@@ -225,6 +225,8 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
     expect(await patch("feat/rest")).toMatchObject({ status: 200 });
     expect(await shown()).toMatchObject({ name: "feat/rest", source: "person" });
     expect(await save(1)).toEqual({ success: false, error: "Invalid arguments" });
+    expect(await save("a b")).toEqual({ success: false, error: "featureBranchName: A branch name may contain only letters, digits, . _ - and /" });
+    expect(await save("a..b")).toEqual({ success: false, error: expect.stringContaining("not a valid git branch name") });
     expect(await save(null)).toMatchObject({ success: true });
     expect(await tool({ featureBranchName: "feat/tool" })).toMatchObject({ isError: false });
     expect(await shown()).toMatchObject({ name: "feat/tool", source: "agent" });
@@ -237,7 +239,7 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
     expect(await tool({ parentUuid, featureBranchName: "feat/x" })).toMatchObject({ isError: true, text: expect.stringContaining("has started") });
     expect(await parent()).toBeNull();
     expect(await patch("feat/x")).toMatchObject({ status: 409, body: { error: FIXED.details && { details: FIXED.details } } });
-    expect(await save("feat/x")).toMatchObject({ success: false, reason: "featureBranchNameFixed" });
+    expect(await save("feat/x")).toEqual({ success: false, error: "Work on this idea has started, so its branch name can't be changed", reason: "featureBranchNameFixed" });
   });
 
   describe("the branch that a task's work goes to", () => {

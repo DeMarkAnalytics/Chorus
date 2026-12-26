@@ -168,6 +168,21 @@ describe.each(backends)("proposal repositories on $name", { timeout: 30_000 }, (
       expect(await stored()).toEqual(["acme/web"]);
     });
 
+    it("explain a refusal when the proposal is submitted at the same moment", async () => {
+      state.db = new Proxy(db, {
+        get: (target, key) => key !== "$transaction" ? Reflect.get(target, key) : async (run: Parameters<typeof db.$transaction>[0]) => {
+          await db.proposal.update({ where: { uuid: draft }, data: { status: "pending" } });
+          return db.$transaction(run);
+        },
+      });
+      try {
+        expect(await actions.changeProposalRepositoryAction(draft, "add", "acme/web")).toEqual({ success: false, error: "Proposal not found or not in draft status" });
+      } finally {
+        state.db = db;
+      }
+      expect(await stored()).toEqual([]);
+    });
+
     it("are for people who can open the project, and changes for its editors", async () => {
       await set(["acme/web"]);
       state.auth = w.outsider;
