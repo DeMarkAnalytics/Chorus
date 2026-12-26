@@ -60,6 +60,7 @@ export const STEP_MS = 140;
  * legs into and out of every seat are long enough as they are.
  */
 export const RISE_PER_TILE = 0.24;
+
 interface Point {
   gx: number;
   gy: number;
