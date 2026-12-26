@@ -96,7 +96,7 @@ describe("connecting", () => {
     expect(() => open("git-host", OTHER, "github")).toThrow();
     expect(() => open("git-host", COMPANY, "other")).toThrow();
     mocks.rows.set(`${OTHER}/github`, { ...row()!, companyUuid: OTHER });
-    expect(await getConnectionContext(OTHER, "github")).toMatchObject({ ok: false, code: "auth" });
+    expect(await getConnectionContext(OTHER, "github")).toEqual({ ok: false, code: "token_unreadable" });
   });
 
   it("replaces a token and clears the old error", async () => {
@@ -170,7 +170,11 @@ describe("the encryption key", () => {
     await put({ token: TOKEN });
     vi.stubEnv("CHORUS_SECRETS_KEY", undefined);
     expect(await get()).toMatchObject({ data: { connected: true, secretsWritable: false, problem: "token_unreadable" } });
-    expect(await getConnectionContext(COMPANY, "github")).toMatchObject({ ok: false, code: "auth" });
+    expect(await getConnectionContext(COMPANY, "github")).toEqual({ ok: false, code: "token_unreadable" });
+    // Also during a pause that the host asked for before.
+    Object.assign(row()!, { lastError: "auth", pausedUntil: new Date(Date.now() + 60_000) });
+    expect(await get()).toMatchObject({ data: { problem: "token_unreadable" } });
+    expect(await getConnectionContext(COMPANY, "github")).toEqual({ ok: false, code: "token_unreadable" });
     expect(await del()).toMatchObject({ data: { connected: false, problem: null } });
   });
 });

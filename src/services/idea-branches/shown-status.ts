@@ -1,4 +1,5 @@
-import type { GitHostErrorCode, PullRequestStatus } from "@/services/git-hosts/provider";
+import type { GitHostReadError } from "@/services/git-hosts/connection.service";
+import type { PullRequestStatus } from "@/services/git-hosts/provider";
 
 export interface StatusRow {
   prNumber: number | null;
@@ -20,7 +21,7 @@ export interface ShownStatus {
   /** Who reported it; null for a status read from the host. */
   by: { type: string; uuid: string } | null;
   /** Why the host's own status can't be read now. */
-  problem: GitHostErrorCode | "not_connected" | null;
+  problem: GitHostReadError | "not_connected" | null;
 }
 
 const NOTHING = { status: null, source: null, at: null, by: null };
@@ -40,7 +41,7 @@ export function shownStatus(row: StatusRow, { connected }: { connected: boolean 
   if (!connected) return { ...(report ?? host ?? NOTHING), problem: "not_connected" };
   if (row.hostError === null) return { ...(host ?? report ?? NOTHING), problem: null };
   const reportIsNewer = (row.reportedAt?.getTime() ?? 0) > (row.hostReadAt?.getTime() ?? 0);
-  return { ...((reportIsNewer ? report : host) ?? host ?? report ?? NOTHING), problem: row.hostError as GitHostErrorCode };
+  return { ...((reportIsNewer ? report : host) ?? host ?? report ?? NOTHING), problem: row.hostError as GitHostReadError };
 }
 
 /** Finished work: the pull request is merged or closed. For display and for choosing a record, not for deciding what to read from the host. */

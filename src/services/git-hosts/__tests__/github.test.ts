@@ -56,13 +56,16 @@ describe("links", () => {
     "https://api.github.com/Acme/app", "git@github.com:Acme/app.git", "https://github.com/Acme/app/pull/1", "https://github.com/Acme/a%2Fb", "https://",
   ])("refuses the repository %j", input => expect(github.parseRepository(input)).toBeNull());
 
-  it.each(["https://github.com/Acme/app.js/pull/12", "https://github.com/Acme/app.js/pull/12/files", "https://github.com/Acme/app.js/pull/12?w=1#x"])(
+  it.each(["https://github.com/Acme/app.js/pull/12", "https://github.com/Acme/app.js/pull/12/files", "https://github.com/Acme/app.js/pull/12?w=1#x",
+    "github.com/Acme/app.js/pull/12", " GitHub.com/Acme/app.js/pull/12/files "])(
     "reads the PR link %j", input => expect(github.parsePullRequestUrl(input)).toEqual({ repo: "Acme/app.js", number: 12, url: "https://github.com/Acme/app.js/pull/12" }));
 
   it.each([
     "Acme/app/pull/12", "https://github.com/Acme/app", "https://github.com/Acme/app/pull/0", "https://github.com/Acme/app/pull/x", "https://github.com/Acme/app/issues/12",
     "https://github.com/Acme/app/pull/2147483648", "https://gitlab.com/Acme/app/pull/12", "http://github.com/Acme/app/pull/12", "https://github.com.evil.test/Acme/app/pull/12",
-    "https://user@github.com/Acme/app/pull/12",
+    "https://user@github.com/Acme/app/pull/12", "gitlab.com/Acme/app/pull/12", "github.com.evil.test/Acme/app/pull/12", "evil.test/github.com/Acme/app/pull/12",
+    "user@github.com/Acme/app/pull/12", "github.com:8443/Acme/app/pull/12", "www.github.com/Acme/app/pull/12", "//github.com/Acme/app/pull/12",
+    "github.com/Acme/app", "github.com/Acme/app/pull/x", "github.com/Acme/app/issues/12", "github.com/https://github.com/Acme/app/pull/12",
   ])("refuses the PR link %j", input => expect(github.parsePullRequestUrl(input)).toBeNull());
 
   it("escapes a branch name but keeps its slashes", () => {

@@ -3,9 +3,10 @@ import type { Prisma } from "@/generated/prisma/client";
 import { didUpdate } from "@/lib/conditional-update";
 import logger from "@/lib/logger";
 import { createDedicatedDatabaseClient, prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import { connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection } from "@/services/git-hosts/connection.service";
-import { readGitHostPullRequests, type GitHostErrorCode, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
+import { connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection, type GitHostReadError } from "@/services/git-hosts/connection.service";
+import { readGitHostPullRequests, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
 import { lockIdea, noteChange, pageUpdate, withTasks } from "./change";
+import { fixFeatureBranchName } from "./feature-branch-name";
 import { isFinished } from "./shown-status";
 
 const log = logger.child({ module: "pull-request-refresh" });
@@ -51,7 +52,9 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
   const { status, headBranch: branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge } = result;
   const shown = { hostStatus: status, branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hostError: null };
   const data = { ...shown, hostReadAt: readAt };
-  if (status === row.hostStatus || !isFinished({ status })) {
+  const isNewlyFinished = status !== row.hostStatus && isFinished({ status });
+  const isRenamed = branch !== row.branch;
+  if (!isNewlyFinished && !isRenamed) {
     const isChanged = Object.entries(shown).some(([key, value]) => !isSame(value, row[key as keyof typeof shown]));
     if (await write(prisma, data) && isChanged) await updatePages(row);
     return;
@@ -61,6 +64,8 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
   const publish = await prisma.$transaction(async (tx) => {
     await lockIdea(tx, companyUuid, idea);
     if (!await write(tx, data)) return null;
+    if (isRenamed) await fixFeatureBranchName(tx, idea.uuid, branch);
+    if (!isNewlyFinished) return pageUpdate(companyUuid, idea, tasks);
     return noteChange(tx, { ...SYSTEM, companyUuid }, idea, status === "merged" ? "pull_request_merged" : "pull_request_closed", {
       repo, branch, pullRequest: prNumber,
     }, tasks);
@@ -69,7 +74,7 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
 }
 
 /** Nothing can be read now: shows that on every record that would have been read. */
-async function markUnread(uuids: string[], code: GitHostErrorCode): Promise<void> {
+async function markUnread(uuids: string[], code: GitHostReadError): Promise<void> {
   const changed = await prisma.ideaBranch.updateManyAndReturn({
     where: { uuid: { in: uuids }, prNumber: { not: null }, OR: [{ hostError: null }, { hostError: { not: code } }] },
     data: { hostError: code }, include: inRepository,

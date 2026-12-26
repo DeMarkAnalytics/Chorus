@@ -15,6 +15,7 @@ vi.mock("@/lib/event-bus", () => ({
   eventBus: { emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), on: vi.fn(), off: vi.fn() }, controlEventName: (id: string) => `control:${id}`,
 }));
 
+import { eventBus } from "@/lib/event-bus";
 import { updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
 import { GET as getIdeaRoute, PATCH as patchIdeaRoute } from "@/app/api/ideas/[uuid]/route";
 import { GET as getTaskBranchesRoute } from "@/app/api/tasks/[uuid]/branches/route";
@@ -25,7 +26,7 @@ import { updateTask } from "@/services/task.service";
 import {
   adminAgent, callRoute, countLockWaits, createWorld, mcpTools, migrationSql, startDatabase, startPostgresDatabase, type World,
 } from "../../design-plugins/__tests__/design-database-kit";
-import { recordBranch, removeBranchRecord } from "../record.service";
+import { recordBranch, removeBranchRecord, updateBranchRecord } from "../record.service";
 import { listTaskRepositories } from "../view.service";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
@@ -141,7 +142,7 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
     const STARTED = "Work on this idea has started";
     const starts = [
       ["a quick task starts", quick, STARTED], ["a task of the proposal starts", ofProposal, STARTED],
-      ["the first branch is recorded", async () => { await record(); }, "A branch was recorded for this idea"],
+      ["a branch with its name is recorded", async () => { await record((await shown()).name); }, "A branch was recorded for this idea"],
     ] as const;
 
     it.each(starts)("the suggestion no longer follows the title once %s", async (_name, startWork) => {
@@ -169,11 +170,49 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
     });
 
     it("stays when the record is removed, and leaves the choice open", async () => {
-      const { uuid: branchUuid } = await record();
+      const { uuid: branchUuid } = await record(suggested);
       await removeBranchRecord(w.person, uuid, branchUuid);
       await expect(rename("feat/other")).rejects.toMatchObject(FIXED);
       await edit({ useFeatureBranch: false });
       expect(await shown()).toBeNull();
+    });
+
+    it("doesn't happen for a record of another branch, also from before the option was on", async () => {
+      await edit({ useFeatureBranch: false });
+      await record("feat/mine");
+      await edit({ useFeatureBranch: true, title: "Another title" });
+      const { uuid: branchUuid } = await record("feat/mine", { pullRequestUrl: PR(1), status: "open" });
+      await updateBranchRecord(w.person, uuid, branchUuid, { branch: `${suggested}-2` });
+      expect(await shown()).toEqual({ name: `idea/${uuid.slice(0, 8)}-another-title`, source: "suggested", fixed: false });
+      await rename("feat/other", agent);
+      expect(await shown()).toEqual({ name: "feat/other", source: "agent", fixed: false });
+    });
+
+    it("happens when a record of another branch is corrected to the name", async () => {
+      const { uuid: branchUuid } = await record("feat/typo");
+      await updateBranchRecord(w.person, uuid, branchUuid, { branch: suggested });
+      expect(await shown()).toEqual({ name: suggested, source: "suggested", fixed: true });
+    });
+
+    it("happens when a pull request is recorded again with the name", async () => {
+      await record("feat/typo", { pullRequestUrl: PR(1), status: "open" });
+      await rename("feat/named");
+      await record("feat/named", { pullRequestUrl: PR(1), status: "open" });
+      expect(await shown()).toEqual({ name: "feat/named", source: "person", fixed: true });
+    });
+
+    it("a branch that was recorded before the name was changed to it fixes the name when it is recorded again, and updates open pages", async () => {
+      await record();
+      await rename("feat/a");
+      expect(await shown()).toMatchObject({ name: "feat/a", fixed: false });
+      const pagesOf = async (call: () => Promise<unknown>) => {
+        vi.mocked(eventBus.emitChange).mockClear();
+        await call();
+        return vi.mocked(eventBus.emitChange).mock.calls.map(([event]) => `${event.entityType}:${event.entityUuid}`);
+      };
+      expect(await pagesOf(() => record())).toEqual([`idea:${uuid}`]);
+      expect(await shown()).toEqual({ name: "feat/a", source: "person", fixed: true });
+      expect(await pagesOf(() => record())).toEqual([]);
     });
 
     describe.runIf(overlaps)("at the same moment as a change", () => {
@@ -191,17 +230,20 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
         }, { timeout: 15_000 });
         return settled!;
       };
-      const works = [["a start", async () => { const taskUuid = await task(); return () => begin(taskUuid); }], ["the first record", async () => () => record()]] as const;
+      const works = [
+        ["a start", async () => { const taskUuid = await task(); return () => begin(taskUuid); }],
+        ["a record of the name in use", async (name: string) => () => record(name)],
+      ] as const;
 
       it.each(works)("%s that comes first refuses the change", async (_name, prepare) => {
-        const [first, change] = await together([await prepare(), () => rename("feat/other")]);
+        const [first, change] = await together([await prepare(suggested), () => rename("feat/other")]);
         expect(first.status).toBe("fulfilled");
         expect(change).toMatchObject({ status: "rejected", reason: FIXED });
         expect(await shown()).toEqual({ name: suggested, source: "suggested", fixed: true });
       });
 
       it.each(works)("%s that comes second keeps the changed name", async (_name, prepare) => {
-        const results = await together([() => rename("feat/other"), await prepare()]);
+        const results = await together([() => rename("feat/other"), await prepare("feat/other")]);
         expect(results.map(({ status }) => status)).toEqual(["fulfilled", "fulfilled"]);
         expect(await shown()).toEqual({ name: "feat/other", source: "person", fixed: true });
       });

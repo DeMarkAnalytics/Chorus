@@ -32,7 +32,7 @@ const STATUS: Record<PullRequestStatus, { icon: LucideIcon; className: string }>
   closed: { icon: GitPullRequestClosed, className: "bg-red-100 text-red-700 dark:bg-[#3A1A1A] dark:text-[#F28B8B]" },
 };
 // Problems of the whole connection, most important first. They are said once, above the repositories.
-const CONNECTION_PROBLEMS: Problem[] = ["not_connected", "auth", "rate_limited"];
+const CONNECTION_PROBLEMS: Problem[] = ["not_connected", "token_unreadable", "auth", "rate_limited"];
 const ROW_PROBLEMS: Problem[] = ["no_access", "timeout", "upstream"];
 
 const RELOAD_MS = 60_000;

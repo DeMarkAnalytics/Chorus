@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AuthContext } from "@/types/auth";
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client";
 import type { GitHostFailure, GitHostProvider, PullRequestFacts, PullRequestRef } from "../../git-hosts/provider";
-import { callRoute, countLockWaits, createWorld, startDatabase, startPostgresDatabase, type World } from "../../design-plugins/__tests__/design-database-kit";
+import { callRoute, countLockWaits, createWorld, isOperation, overlapCalls, startDatabase, startPostgresDatabase, type World } from "../../design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown, lockUrl: "" }));
@@ -243,6 +243,29 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       await records.recordBranch(w.person, { taskUuid }, { repository: "https://forge.test/acme/web", branch: "feat/other" });
       expect(host.asked).toHaveLength(1);
     });
+
+    it.each([["open", "idea/name"], ["merged", "idea/name"], ["open", "feat/real"]] as const)(
+      "the host's branch name fixes the idea's name only when they are the same (%s, %s)", async (status, headBranch) => {
+        await connect();
+        await db.idea.update({ where: { uuid: ideaUuid }, data: { featureBranchName: "idea/name", featureBranchNameSetByType: "agent" } });
+        const uuid = await seed(1);
+        host.answers.set(1, { status, headBranch });
+        await refresh.runPullRequestRefresh();
+        expect(await row(uuid)).toMatchObject({ branch: headBranch, hostStatus: status });
+        expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).toMatchObject({ featureBranchName: "idea/name", featureBranchNameFixed: headBranch === "idea/name" });
+      });
+
+    it.runIf(!embedded)("a change of the idea's name waits while the host's branch name fixes it, and is refused", async () => {
+      const { updateIdea } = await import("../../idea.service");
+      await connect();
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { featureBranchName: "idea/name" } });
+      await seed(1);
+      host.answers.set(1, { headBranch: "idea/name" });
+      const rename = () => updateIdea(ideaUuid, w.companyUuid, { featureBranchName: "feat/other" }, { actorType: "user", actorUuid: w.person.actorUuid, auth: w.person });
+      const [, renamed] = await overlapCalls(db, APP, (client) => { state.db = client; }, refresh.runPullRequestRefresh, { after: isOperation("Idea", "findFirst") }, rename);
+      expect(renamed).toMatchObject({ error: { status: 409, details: { reason: "feature_branch_name_fixed" } } });
+      expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).toMatchObject({ featureBranchName: "idea/name", featureBranchNameFixed: true });
+    });
   });
 
   it("without a connection nothing is requested and the report is shown", async () => {
@@ -288,7 +311,7 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       const uuid = await seed(2, {}, { world: other, idea: await other.newIdea() });
       await refresh.runPullRequestRefresh();
       expect(host.asked).toEqual([[2]]);
-      expect(await shown()).toEqual({ 1: ["open", "report", "auth"] });
+      expect(await shown()).toEqual({ 1: ["open", "report", "token_unreadable"] });
       expect(await row(uuid)).toMatchObject({ hostStatus: "open" });
     });
 

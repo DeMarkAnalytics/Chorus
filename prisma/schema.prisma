@@ -394,7 +394,7 @@ model Idea {
   // Read these three through featureBranchNameOf.
   featureBranchName          String? // null = follows the title
   featureBranchNameSetByType String? // user | agent; null = suggested
-  featureBranchNameFixed     Boolean @default(false) // Work started, or a branch was recorded
+  featureBranchNameFixed     Boolean @default(false) // Work started, or a branch was recorded while its name was in use
   isContainer       Boolean   @default(false) // Container idea: groups derived children; may elaborate but MUST NOT create a proposal. Orthogonal to parentUuid.
   createdByUuid     String // User UUID
   createdAt         DateTime  @default(now())
@@ -1582,7 +1582,7 @@ model IdeaBranch {
   hostStatus     String? // Same values as reportedStatus
   hostReadAt     DateTime? // Last successful read
   hostCheckedAt  DateTime? // Last attempt
-  hostError      String? // auth | no_access | rate_limited | timeout | upstream; null = the last check succeeded
+  hostError      String? // token_unreadable | auth | no_access | rate_limited | timeout | upstream; null = the last check succeeded
   headSha        String?
   additions      Int?
   deletions      Int?
