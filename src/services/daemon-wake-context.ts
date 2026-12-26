@@ -1,4 +1,18 @@
 import { z } from "zod";
+import type { IdeaBranchDelivery } from "@/services/task-delivery.service";
+
+// Where the work of the wake's task or idea goes. See task-delivery.service.
+const deliverySchema: z.ZodType<IdeaBranchDelivery> = z.object({
+  mode: z.literal("idea_branch"),
+  branch: z.string().min(1),
+  taskBranch: z.string().min(1).nullable(),
+  repositories: z.array(z.object({
+    repository: z.string().min(1),
+    target: z.enum(["idea_branch", "own_pr"]),
+    pullRequestUrl: z.string().nullable(),
+    status: z.string().nullable(),
+  })),
+});
 
 const notificationSchema = z.object({
   uuid: z.string().min(1),
@@ -17,6 +31,9 @@ const notificationSchema = z.object({
   instructionText: z.string().nullable().optional(),
   // Set on the `mentioned` wake that carries an approval answer. Daemons that do not know it ignore it.
   approvalRequestUuid: z.string().nullable().optional(),
+  // Set only when the work goes to the idea's branch and the recipient has the task or the idea. Daemons that do not know it ignore it.
+  // A value this server can't read is dropped: the wake still goes out, and the agent reads `delivery` from the task.
+  delivery: deliverySchema.optional().catch(undefined),
 });
 
 const wakeContextSchema = z.object({
@@ -32,8 +49,11 @@ export function parseWakeContext(value: unknown): WakeContext | null {
   return parsed.success ? parsed.data : null;
 }
 
+// A notification row has no `delivery`: `withDelivery` adds it when the wake is stored.
+const notificationRowSchema = notificationSchema.omit({ delivery: true });
+
 export function createWakeContext(notification: unknown): WakeContext | null {
-  const parsed = notificationSchema.safeParse(notification);
+  const parsed = notificationRowSchema.safeParse(notification);
   if (!parsed.success) return null;
   // Left out when empty, so every other wake keeps the context it had before the field existed.
   const { approvalRequestUuid, ...rest } = parsed.data;
@@ -42,4 +62,9 @@ export function createWakeContext(notification: unknown): WakeContext | null {
     notificationUuid: rest.uuid,
     notification: approvalRequestUuid ? { ...rest, approvalRequestUuid } : rest,
   };
+}
+
+/** The same context with where the work goes. Without a delivery the context is returned as it is. */
+export function withDelivery(context: WakeContext, delivery: IdeaBranchDelivery | null): WakeContext {
+  return delivery ? { ...context, notification: { ...context.notification, delivery } } : context;
 }

@@ -30,6 +30,7 @@ import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 import * as proposalService from "@/services/proposal.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import { listIdeaBranches, listTaskBranches } from "@/services/idea-branches/view.service";
+import { getTaskDelivery } from "@/services/task-delivery.service";
 import { REFERENCE_TYPES } from "@/services/reference-artifact.service";
 import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
@@ -422,7 +423,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   server.registerTool(
     "chorus_get_task",
     {
-      description: "Get detailed information and context for a single Task. Includes `branches[]` — the branches and pull requests recorded for it, each with its status, and who or what reported that and when.",
+      description: "Get detailed information and context for a single Task. Includes `branches[]` — the branches and pull requests recorded for it, each with its status, and who or what reported that and when. Includes `delivery` — where this task's work goes: `mode` is `own_pr` (a pull request of its own) or `idea_branch`, which adds the idea's `branch`, the task's temporary `taskBranch`, and for each repository of the idea its `target` and pull request. Read it before you push.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -435,7 +436,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // Inline reference read path (q6=a): surface the task's linked reference
       // artifacts so an authoring/review agent sees the evidence on the same
       // call. Additive + backward-compatible; no separate reference-read tool.
-      const [references, questionRounds, branches] = await Promise.all([
+      const [references, questionRounds, branches, delivery] = await Promise.all([
         referenceArtifactService.listReferences({
           companyUuid: auth.companyUuid,
           targetType: "task",
@@ -443,9 +444,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         }),
         questionRoundSummary("task", task.uuid),
         listTaskBranches(auth.companyUuid, task.uuid),
+        getTaskDelivery(auth.companyUuid, task.uuid),
       ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...task, references, questionRounds, branches }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...task, references, questionRounds, branches, delivery }, null, 2) }],
       };
     }
   );

@@ -592,6 +592,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 - `dependsOn` / `dependedBy`: Linked tasks, each with `uuid`, `title` and `status`. A linked task in a project you can't access is `{ "hidden": true }`
 - `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
 - `branches`: The [branch records](#chorus_record_branch) linked to this task, oldest first, each with its `repository`. Only records of the task's current Idea, in the task's own project
+- `delivery`: Where this task's work goes (see [Delivery](#delivery-where-a-tasks-work-goes)). Read it before you push
 
 ### chorus_get_activity
 
@@ -2391,6 +2392,49 @@ Three distinct edit modes can be combined in a single call:
 | branchUuid | string | Yes | Record UUID |
 
 **Output**: `{ "removed": "<branchUuid>" }`
+
+### Delivery: where a task's work goes
+
+`chorus_get_task` returns `delivery`. It says whether the task's commits go onto the branch of its Idea, or into a pull request of the task's own. Chorus works this out in one place; a client never works out a branch itself.
+
+```jsonc
+{ "mode": "own_pr" }
+
+{
+  "mode": "idea_branch",
+  "branch": "idea/3f9c2a1b-csv-export",          // the Idea's branch, the same in every repository
+  "taskBranch": "chorus-task/<task uuid>",       // the task's temporary branch for unfinished work
+  "repositories": [
+    { "repository": "acme/web", "target": "idea_branch", "pullRequestUrl": "https://github.com/acme/web/pull/12", "status": "draft" },
+    { "repository": "acme/api", "target": "own_pr", "pullRequestUrl": "https://github.com/acme/api/pull/7", "status": "merged" }
+  ]
+}
+```
+
+**Mode.** The first rule that matches applies:
+
+1. The task has no Idea, neither its own link nor through its proposal, or that Idea is in another project than the task: `own_pr`. For a proposal with several Ideas, the first one counts.
+2. The Idea does not use one feature branch (`featureBranch.enabled` of `chorus_get_idea` is `false`): `own_pr`.
+3. Otherwise: `idea_branch`.
+
+**Repositories.** `repositories` lists every repository of the Idea, also when another task recorded it. Each one is decided alone, from the pull requests recorded on the Idea's branch there:
+
+| Pull requests on the Idea's branch in that repository | `target` | `pullRequestUrl` |
+|---|---|---|
+| None, with or without a recorded branch | `idea_branch` | `null` |
+| One that is draft, open or approved, or whose status is not known yet | `idea_branch` | That pull request |
+| One merged, and none of the row above | `own_pr` | The merged pull request |
+| Only closed ones | `idea_branch` | `null`: the next delivery opens a new pull request |
+
+A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again.
+
+**In wakes.** The same object is added, as `delivery`, to a wake's notification in `chorus_get_notifications` and in the stored wake context that a Chorus daemon receives. It is present only when all of these hold:
+
+- the mode is `idea_branch`;
+- the recipient is an agent that has the task, itself or through one of its instances. For `start_development` and `yolo_requested` on an Idea, the recipient has the Idea, and `taskBranch` is `null`;
+- the wake is not a review request, and the task is not done or closed.
+
+Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
 ---
 
