@@ -36,7 +36,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
       roles: k.agent.roles,
     },
     lastUsed: k.lastUsed?.toISOString() || null,
-    expiresAt: k.expiresAt?.toISOString() || null,
+    expiresAt: (k.graceUntil ?? k.expiresAt)?.toISOString() ?? null,
     createdAt: k.createdAt.toISOString(),
   }));
 

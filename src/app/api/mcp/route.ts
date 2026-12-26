@@ -74,10 +74,11 @@ export async function POST(request: NextRequest) {
 
     // Stateless: fresh server+transport per request, no session state
     const transport = new WebStandardStreamableHTTPServerTransport({});
-    const server = createMcpServer(auth);
+    const server = createMcpServer(auth, validation.apiKey?.uuid);
     await server.connect(transport);
 
     const response = await transport.handleRequest(request);
+    response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {
     mcpLogger.error({ err: error }, "MCP endpoint error");

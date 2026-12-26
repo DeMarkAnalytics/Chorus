@@ -48,7 +48,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
         prefix: k.keyPrefix,
         name: k.name,
         lastUsed: k.lastUsed?.toISOString() || null,
-        expiresAt: k.expiresAt?.toISOString() || null,
+        expiresAt: (k.graceUntil ?? k.expiresAt)?.toISOString() ?? null,
         createdAt: k.createdAt.toISOString(),
       })),
       createdAt: agent.createdAt.toISOString(),

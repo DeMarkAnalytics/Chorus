@@ -19,6 +19,7 @@ vi.mock("@/lib/api-key", () => ({
   extractApiKey: vi.fn().mockReturnValue("test-key"),
   validateApiKey: vi.fn().mockResolvedValue({
     valid: true,
+    apiKey: { uuid: "validated-key-uuid" },
     agent: {
       uuid: "agent-uuid",
       companyUuid: "company-uuid",
@@ -74,7 +75,7 @@ describe("Stateless MCP Endpoint", () => {
       }));
       expect(response.status).toBe(200);
       expect(mockGroupAccess).toHaveBeenCalledWith(expect.objectContaining({ type: "agent", actorUuid: "agent-uuid" }), "group");
-      expect(createMcpServer).toHaveBeenCalledWith(expect.objectContaining({ projectUuids: ["visible"] }));
+      expect(createMcpServer).toHaveBeenCalledWith(expect.objectContaining({ projectUuids: ["visible"] }), "validated-key-uuid");
     });
 
     it("returns nondisclosing 404 for a hidden group header without opening a server", async () => {
@@ -96,7 +97,7 @@ describe("Stateless MCP Endpoint", () => {
       await POST(new NextRequest("http://localhost/api/mcp", {
         method: "POST", headers: { authorization: "Bearer test-key", "x-chorus-project-group": "group" },
       }));
-      expect(createMcpServer).toHaveBeenCalledWith(expect.objectContaining({ projectUuids: [] }));
+      expect(createMcpServer).toHaveBeenCalledWith(expect.objectContaining({ projectUuids: [] }), "validated-key-uuid");
     });
     it("should create fresh server+transport and handle request", async () => {
       const { POST } = await import("@/app/api/mcp/route");

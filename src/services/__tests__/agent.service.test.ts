@@ -183,7 +183,7 @@ describe("getAgent", () => {
         where: { uuid: agentUuid, ...managed },
         include: expect.objectContaining({
           apiKeys: expect.objectContaining({
-            where: { revokedAt: null },
+            where: expect.objectContaining({ revokedAt: null, OR: [{ graceUntil: null }, { graceUntil: { gt: expect.any(Date) } }] }),
           }),
         }),
       })
@@ -385,6 +385,7 @@ describe("deleteAgent", () => {
 // ===== syncApiKeyNames =====
 describe("syncApiKeyNames", () => {
   it("should update all non-revoked API keys for agent", async () => {
+    mockPrisma.$transaction.mockImplementation(fn => fn(mockPrisma));
     mockPrisma.apiKey.updateMany.mockResolvedValue({ count: 3 });
 
     const result = await syncApiKeyNames(auth, agentUuid, "New Agent Name");

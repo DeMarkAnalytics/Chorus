@@ -16,7 +16,7 @@ import { enablePresence } from "./tools/presence";
 import type { AgentAuthContext } from "@/types/auth";
 
 // MCP Server factory function
-export function createMcpServer(auth: AgentAuthContext): McpServer {
+export function createMcpServer(auth: AgentAuthContext, presentedKeyUuid?: string): McpServer {
   const server = new McpServer({
     name: "chorus",
     version: "1.0.0",
@@ -29,7 +29,7 @@ export function createMcpServer(auth: AgentAuthContext): McpServer {
   enablePresence(server, auth);
 
   // Public tools — available to every authenticated agent (no permission gating)
-  registerPublicTools(server, auth);
+  registerPublicTools(server, auth, presentedKeyUuid);
   registerSessionTools(server, auth);
   registerExternalCommsTools(server, auth);
 

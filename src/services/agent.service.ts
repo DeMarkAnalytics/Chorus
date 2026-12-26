@@ -69,6 +69,14 @@ export async function listAgents({ companyUuid, skip, take }: AgentListParams) {
   return { agents, total };
 }
 
+function visibleApiKeys(preferCurrentKeys = false): Prisma.ApiKeyWhereInput {
+  const inGrace: Prisma.ApiKeyWhereInput = { graceUntil: { gt: new Date() } };
+  if (preferCurrentKeys) {
+    inGrace.agent = { apiKeys: { none: { revokedAt: null, graceUntil: null } } };
+  }
+  return { revokedAt: null, OR: [{ graceUntil: null }, inGrace] };
+}
+
 // Get full details of an agent the user may manage
 export async function getAgent(auth: UserAuthContext, uuid: string) {
   return prisma.agent.findFirst({
@@ -76,13 +84,14 @@ export async function getAgent(auth: UserAuthContext, uuid: string) {
     include: {
       owner: AGENT_OWNER_ACCESS,
       apiKeys: {
-        where: { revokedAt: null },
+        where: visibleApiKeys(),
         select: {
           uuid: true,
           keyPrefix: true,
           name: true,
           lastUsed: true,
           expiresAt: true,
+          graceUntil: true,
           createdAt: true,
         },
       },
@@ -179,9 +188,17 @@ export async function updateAgent(auth: UserAuthContext, uuid: string, data: Age
 
 // Sync API key names when agent name changes
 export async function syncApiKeyNames(auth: UserAuthContext, agentUuid: string, name: string) {
-  return prisma.apiKey.updateMany({
-    where: { agentUuid, revokedAt: null, agent: manageableAgents(auth) },
-    data: { name },
+  return prisma.$transaction(async tx => {
+    // Wait for any rotation before taking the update statement's snapshot of the key rows.
+    await tx.$queryRaw`
+      SELECT "uuid" FROM "Agent"
+      WHERE "uuid" = ${agentUuid} AND "companyUuid" = ${auth.companyUuid} AND "builtInKind" IS NULL
+      FOR NO KEY UPDATE
+    `;
+    return tx.apiKey.updateMany({
+      where: { agentUuid, revokedAt: null, agent: manageableAgents(auth) },
+      data: { name },
+    });
   });
 }
 
@@ -217,8 +234,14 @@ export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
 }
 
 // List API keys of the matching agents
-export async function listApiKeys(companyUuid: string, skip: number, take: number, agent: Prisma.AgentWhereInput) {
-  const where = { companyUuid, revokedAt: null, agent };
+export async function listApiKeys(
+  companyUuid: string,
+  skip: number,
+  take: number,
+  agent: Prisma.AgentWhereInput,
+  { preferCurrentKeys = false }: { preferCurrentKeys?: boolean } = {},
+) {
+  const where = { companyUuid, ...visibleApiKeys(preferCurrentKeys), agent };
 
   const [apiKeys, total] = await Promise.all([
     prisma.apiKey.findMany({

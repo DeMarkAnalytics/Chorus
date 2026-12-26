@@ -8,7 +8,7 @@ import type { AgentOwnerAccess } from "@/lib/authz/permissions";
 import type { ApiKeyValidationResult } from "@/types/auth";
 import logger from "@/lib/logger";
 import { getUserAccountState } from "@/services/local-user.service";
-import { rememberStreamCredential } from "@/lib/stream-credentials";
+import { apiKeyExpiry, rememberStreamCredential } from "@/lib/stream-credentials";
 
 // API Key prefix
 const KEY_PREFIX = "cho_";
@@ -83,7 +83,8 @@ export async function validateApiKey(
     }
 
     // Check if expired
-    if (apiKey.expiresAt && apiKey.expiresAt < new Date()) {
+    const expiresAt = apiKeyExpiry(apiKey);
+    if (expiresAt !== undefined && expiresAt <= Date.now()) {
       return { valid: false, error: "API key has expired" };
     }
 
@@ -125,7 +126,7 @@ export async function validateApiKey(
         uuid: apiKey.uuid,
       },
     };
-    rememberStreamCredential(result, { kind: "key", keyUuid: apiKey.uuid, expiresAt: apiKey.expiresAt?.getTime() });
+    rememberStreamCredential(result, { kind: "key", keyUuid: apiKey.uuid, expiresAt });
     return result;
   } catch (error) {
     logger.error({ err: error }, "API key validation error");
