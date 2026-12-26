@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildLayout, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
-import { IsoMotion, RISE_PER_TILE, STEP_MS, TILES_PER_SECOND, settledPosition, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
+import { FOOTING_REACH, IsoMotion, RISE_PER_TILE, STEP_MS, TILES_PER_SECOND, settledPosition, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
 import { PLACES } from "@/lib/iso/places";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics } from "@/lib/iso/scene";
@@ -248,6 +248,25 @@ describe("IsoMotion", () => {
     stuck.update([{ key: "a", tx: 4, ty: 3, facing: "se" }], before, 0, false);
     stuck.update([{ key: "a", tx: 9, ty: 3, facing: "se" }], createNavGrid(far, []), 0, false);
     expect(pose(stuck, 0)).toMatchObject({ gx: 9.5, gy: 3.5, walking: false });
+  });
+
+  it("has floor in reach of every tile furniture stands on, in every size of room", () => {
+    let tiles = 0;
+    for (const capacity of [...Array.from({ length: 60 }, (_, i) => i + 1), 100, 250, 1000]) {
+      const room = buildLayout(0, capacity);
+      for (const prop of room.props) {
+        if (!prop.blocks) continue;
+        for (let tx = prop.tx; tx < prop.tx + prop.w; tx++) {
+          for (let ty = prop.ty; ty < prop.ty + prop.d; ty++) {
+            let floor = false;
+            for (let dx = -FOOTING_REACH; dx <= FOOTING_REACH; dx++) for (let dy = -FOOTING_REACH; dy <= FOOTING_REACH; dy++) floor ||= room.walkable.has(tileKey(tx + dx, ty + dy));
+            expect(floor, `${prop.id} in a room for ${capacity}`).toBe(true);
+            tiles++;
+          }
+        }
+      }
+    }
+    expect(tiles).toBeGreaterThan(1000);
   });
 
   it("tells the tile a settled agent is on, and the tiles a walker has yet to leave", () => {

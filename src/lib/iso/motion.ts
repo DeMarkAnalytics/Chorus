@@ -62,7 +62,7 @@ export const STEP_MS = 140;
 export const RISE_PER_TILE = 0.24;
 // How far from an agent a tile to stand on is looked for when furniture has landed where it is. No furniture is more
 // than two tiles deep.
-const FOOTING_REACH = 2;
+export const FOOTING_REACH = 2;
 
 interface Point {
   gx: number;
