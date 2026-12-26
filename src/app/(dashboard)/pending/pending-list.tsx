@@ -8,6 +8,8 @@
 // approval / acceptance scope (D7) and submit the version the user saw (D6).
 // An approval request shows its question, background and links with one button
 // per answer (ApprovalRequestCard); pressing one opens ApprovalAnswerDialog.
+// A stopped-agent row has Wake, "Wake at reset" or "Cancel wake", and Dismiss. They need no
+// confirmation: the row leaves at once, and a message offers "Undo" where there is one.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -32,6 +34,7 @@ import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
 import { ApprovalAnswerDialog, ApprovalRequestCard, WRAP_ANYWHERE } from "@/components/approval-request-card";
+import { AgentErrorText, StopActions, WakeNotices, useResetTime, type StopActionKind } from "./pending-stop-parts";
 import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-list";
 import type { TaskBlocker } from "@/services/task.service";
 import type { ApprovalScopeData, AcceptanceScopeData } from "@/lib/approval-scope";
@@ -50,6 +53,10 @@ import {
   reopenTaskFromPending,
   getProposalScopeAction,
   getTaskAcceptanceScopeAction,
+  wakeFromPending,
+  cancelWakeFromPending,
+  dismissFromPending,
+  undoDismissFromPending,
   type PendingActionResult,
 } from "./actions";
 
@@ -64,6 +71,8 @@ const TAB_TYPES: Record<Exclude<PendingTab, "all">, PendingItemType[]> = {
 };
 const TABS: PendingTab[] = ["all", "approvals", "elaboration", "execution"];
 const ALL_PROJECTS = "__all__";
+/** A message with "Undo" stays long enough to reach its button with the keyboard. */
+const UNDO_TOAST_MS = 8000;
 
 // Status pills: light hue + dark: pair (CLAUDE.md dark-theme rules).
 const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
@@ -129,19 +138,22 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
 
   // An older reply can still hold a row acted on since. There is one list, so one key.
   const order = useReplyOrder("pending");
-  const reload = useCallback(async () => {
+  /** Resolves to the list it has shown, or null when it showed none. */
+  const reload = useCallback(async (): Promise<PendingItem[] | null> => {
     const mine = order.start();
     try {
       const res = await authFetch("/api/pending");
-      if (!res.ok) return;
+      if (!res.ok) return null;
       const data = await res.json();
       if (data?.success && Array.isArray(data.data?.items) && order.accept(mine)) {
         setItems(data.data.items);
         setNow(Date.now());
+        return data.data.items;
       }
     } catch {
       // Keep the current list; the next notification event retries.
     }
+    return null;
   }, [order]);
 
   // Re-fetch whenever the shell sees a notification SSE event (skip first render:
@@ -176,11 +188,149 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     refreshCount();
   }, [reload, refreshCount]);
 
+  // ===== Stopped agents: wake, cancel wake, dismiss =====
+
+  const resetTime = useResetTime();
+  const listRef = useRef<HTMLDivElement>(null);
+  // What a screen reader hears when a row changes in place, as no message is shown then.
+  const [announcement, setAnnouncement] = useState("");
+  // The row that takes the keyboard focus of a row that left: its key, or "" for the tabs.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    const key = focusNext.current;
+    if (key === null) return;
+    focusNext.current = null;
+    const row = key ? [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].find((el) => el.dataset.key === key) : null;
+    const target = row?.querySelector<HTMLElement>("a[href], button:not([disabled])")
+      ?? listRef.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    target?.focus();
+  });
+
+  /** Takes a row out at once. A reload that started earlier still holds it, so it no longer counts. */
+  const leave = (item: PendingItem) => {
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])];
+    const at = rows.findIndex((el) => el.dataset.key === item.key);
+    if (at >= 0 && rows[at].contains(document.activeElement)) focusNext.current = (rows[at + 1] ?? rows[at - 1])?.dataset.key ?? "";
+    order.outdateRunning();
+    setItems((prev) => prev.filter((i) => i.key !== item.key));
+  };
+  /** Shows a row as the server will list it next, until the reload brings that list. */
+  const showAs = (next: PendingItem, index?: number) => {
+    order.outdateRunning();
+    setItems((prev) => {
+      if (prev.some((i) => i.key === next.key)) return prev.map((i) => (i.key === next.key ? next : i));
+      const at = Math.min(index ?? prev.length, prev.length);
+      return [...prev.slice(0, at), next, ...prev.slice(at)];
+    });
+  };
+  const settle = () => {
+    void reload();
+    refreshCount();
+  };
+  const refuse = (result: { code?: "stale"; error?: string }) => {
+    if (result.code === "stale") {
+      toast.warning(t("pending.stale"));
+      settle();
+    } else {
+      toast.error(result.error || t("pending.actionFailed"));
+    }
+  };
+  /** "Undo" brings the row back where it was, without a message. */
+  const undo = async (item: PendingItem, index: number, action: typeof undoDismissFromPending) => {
+    try {
+      const result = await action(item.key, item.version);
+      if (!result.success) return refuse(result);
+      showAs(item, index);
+      settle();
+    } catch {
+      toast.error(t("pending.actionFailed"));
+    }
+  };
+
+  const runStopAction = async (item: PendingItem, kind: StopActionKind): Promise<void> => {
+    const agentName = item.actor?.name || t("pending.theAgent");
+    const index = items.findIndex((i) => i.key === item.key);
+    const without = (action: PendingActionKind) => item.actions.filter((a) => a !== action);
+    setAnnouncement("");
+    try {
+      if (kind === "dismiss") {
+        const result = await dismissFromPending(item.key, item.version);
+        if (!result.success) return refuse(result);
+        leave(item);
+        toast.success(t("pending.toast.dismissed"), {
+          description: t(item.wake?.state === "waiting" ? "pending.toast.dismissedWakeStopped" : "pending.toast.dismissedBody"),
+          duration: UNDO_TOAST_MS,
+          action: { label: t("pending.toast.undo"), onClick: () => void undo(item, index, undoDismissFromPending) },
+        });
+        return settle();
+      }
+
+      if (kind === "cancel_wake") {
+        const result = await cancelWakeFromPending(item.key, item.version);
+        if (!result.success) return refuse(result);
+        showAs({ ...item, wake: item.wake && { ...item.wake, state: null, wakeAt: null }, actions: ["wake", ...without("cancel_wake")] });
+        return settle();
+      }
+
+      const result = await wakeFromPending(item.key, item.version);
+      if (!result.success) return refuse(result);
+      const { state, wakeAt, error } = result.wake;
+      if (state === "failed") {
+        // The row stays, with the reason.
+        showAs({ ...item, wake: item.wake && { ...item.wake, state: "failed", error } });
+        setAnnouncement([t("pending.wakeNotice.failedTitle"), error ? t(error) : ""].filter(Boolean).join(" "));
+        return settle();
+      }
+      if (state === "cancelled") {
+        // The stop was over when the wake was to be sent, so nothing was sent.
+        leave(item);
+        toast.warning(t("pending.stale"));
+        return settle();
+      }
+      if (state === "waiting" && wakeAt) {
+        // Kept until the reset. The row is hidden until then.
+        leave(item);
+        toast.success(t("pending.toast.wakeAtReset", { agentName }), {
+          description: t("pending.toast.wakeAtResetBody", { time: resetTime(item.wake?.limitResetsAt ?? wakeAt) }),
+          duration: UNDO_TOAST_MS,
+          action: { label: t("pending.toast.undo"), onClick: () => void undo(item, index, cancelWakeFromPending) },
+        });
+        return settle();
+      }
+      if (state === "waiting") {
+        // Kept until the agent can take it. The list says whether the row stays: it does for an offline agent.
+        const waitingRow: PendingItem = { ...item, wake: item.wake && { ...item.wake, state: "waiting", error: null }, actions: ["cancel_wake", ...without("wake")] };
+        order.outdateRunning();
+        const list = await reload();
+        refreshCount();
+        if (list === null) {
+          // No list came back, or a newer one is shown already: show the row as kept, and ask again.
+          showAs(waitingRow);
+          void reload();
+        }
+        if (list === null || list.some((i) => i.key === item.key)) {
+          setAnnouncement(`${t("pending.wakeNotice.waitingTitle")} ${t("pending.wakeNotice.waitingBody", { agentName })}`);
+          return;
+        }
+      } else {
+        leave(item);
+        settle();
+      }
+      toast.success(t("pending.toast.wakeSent", { agentName }), { description: t("pending.toast.wakeSentBody") });
+    } catch {
+      toast.error(t("pending.actionFailed"));
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" ref={listRef}>
+      <p className="sr-only" role="status" data-testid="pending-announcement">
+        {announcement}
+      </p>
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as PendingTab)}>
-          <TabsList>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as PendingTab)} className="min-w-0">
+          {/* On a narrow screen the four tabs don't fit in one row, so they wrap. */}
+          <TabsList className="h-auto min-h-9 max-w-full flex-wrap justify-start">
             {TABS.map((value) => (
               <TabsTrigger key={value} value={value} data-testid={`pending-tab-${value}`}>
                 {t(`pending.tabs.${value}`)}
@@ -193,7 +343,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
           value={projectUuid ?? ALL_PROJECTS}
           onValueChange={(v) => setProjectUuid(v === ALL_PROJECTS ? null : v)}
         >
-          <SelectTrigger className="w-full md:w-[240px]" aria-label={t("pending.filter.project")}>
+          <SelectTrigger className="w-full md:w-[240px] md:shrink-0" aria-label={t("pending.filter.project")}>
             <SelectValue placeholder={t("pending.filter.allProjects")} />
           </SelectTrigger>
           <SelectContent>
@@ -234,6 +384,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
                 item={item}
                 now={now}
                 onAction={(kind) => setDialog({ item, kind })}
+                onStop={(kind) => runStopAction(item, kind)}
               />
             ),
           )}
@@ -288,15 +439,65 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
 
 // ===== Row =====
 
-function PendingRow({ item, now, onAction }: { item: PendingItem; now: number; onAction: (kind: DialogKind) => void }) {
+function PendingRow({
+  item,
+  now,
+  onAction,
+  onStop,
+}: {
+  item: PendingItem;
+  now: number;
+  onAction: (kind: DialogKind) => void;
+  /** Resolves when the action is over, whatever its result. */
+  onStop: (kind: StopActionKind) => Promise<void>;
+}) {
   const t = useTranslations();
   const presence = useAgentPresenceOptional();
   const reasonParams = { ...(REASON_DEFAULTS[item.reason] ?? {}), ...(item.reasonParams ?? {}) };
   const ActorIcon = item.actor?.type === "agent" ? Bot : User;
   const chips = impactChips(item, t);
+  const isStop = TAB_TYPES.execution.includes(item.type);
+  // While one button of a stop works, the others are off.
+  const [busy, setBusy] = useState<StopActionKind | null>(null);
+  const runStop = (kind: StopActionKind) => {
+    setBusy(kind);
+    void onStop(kind).finally(() => setBusy(null));
+  };
+
+  const links = item.actions.map((action) => {
+    if (action === "open_session") {
+      const agentUuid = item.actor?.type === "agent" ? item.actor.uuid : null;
+      if (!presence || !agentUuid) return null;
+      return (
+        <Button
+          key={action}
+          size="sm"
+          variant="outline"
+          className="gap-1.5"
+          disabled={!!busy}
+          onClick={() => presence.openChatForAgent(agentUuid)}
+        >
+          <MonitorPlay className="h-4 w-4" />
+          {t("pending.actions.openSession")}
+        </Button>
+      );
+    }
+    if (action === "open") {
+      return busy ? (
+        <Button key={action} size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" disabled>
+          {t("pending.actions.open")}
+        </Button>
+      ) : (
+        <Button key={action} asChild size="sm" variant="ghost" className="gap-1.5 text-muted-foreground">
+          <Link href={entityHref(item)}>{t("pending.actions.open")}</Link>
+        </Button>
+      );
+    }
+    return null;
+  });
 
   return (
-    <Card data-testid="pending-item" data-type={item.type} className="gap-0 py-0">
+    <Card data-testid="pending-item" data-type={item.type} data-key={item.key} className="@container gap-0 py-0">
       <CardContent className="flex flex-col gap-2.5 p-4">
         <PendingRowHeader item={item} now={now} />
 
@@ -305,11 +506,7 @@ function PendingRow({ item, now, onAction }: { item: PendingItem; now: number; o
         </Link>
 
         <p className="text-sm text-muted-foreground">{t(item.reason, reasonParams)}</p>
-        {item.reasonParams?.errorText && (
-          <p className={`whitespace-pre-wrap text-xs text-muted-foreground ${WRAP_ANYWHERE}`} data-testid="pending-error-text">
-            {item.reasonParams.errorText}
-          </p>
-        )}
+        {item.reasonParams?.errorText && <AgentErrorText text={String(item.reasonParams.errorText)} />}
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {item.actor && (
@@ -341,47 +538,33 @@ function PendingRow({ item, now, onAction }: { item: PendingItem; now: number; o
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {item.actions.map((action) => {
-            if (DIALOG_KINDS.has(action)) {
-              return <ActionButton key={action} action={action as DialogKind} onClick={() => onAction(action as DialogKind)} />;
-            }
-            if (action === "answer_elaboration") {
-              return (
-                <Button key={action} asChild size="sm" className="gap-1.5">
-                  <Link href={`${item.entity.href}?tab=elaboration`}>
-                    <MessageSquareMore className="h-4 w-4" />
-                    {t("pending.actions.answerElaboration")}
-                  </Link>
-                </Button>
-              );
-            }
-            if (action === "open_session") {
-              const agentUuid = item.actor?.type === "agent" ? item.actor.uuid : null;
-              if (!presence || !agentUuid) return null;
-              return (
-                <Button
-                  key={action}
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5"
-                  onClick={() => presence.openChatForAgent(agentUuid)}
-                >
-                  <MonitorPlay className="h-4 w-4" />
-                  {t("pending.actions.openSession")}
-                </Button>
-              );
-            }
-            if (action === "open") {
-              return (
-                <Button key={action} asChild size="sm" variant="ghost" className="gap-1.5 text-muted-foreground">
-                  <Link href={entityHref(item)}>{t("pending.actions.open")}</Link>
-                </Button>
-              );
-            }
-            return null;
-          })}
-        </div>
+        {isStop && <WakeNotices item={item} agentName={item.actor?.name || t("pending.theAgent")} />}
+
+        {isStop ? (
+          <StopActions item={item} busy={busy} onStop={runStop}>
+            {links}
+          </StopActions>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {item.actions.map((action) => {
+              if (DIALOG_KINDS.has(action)) {
+                return <ActionButton key={action} action={action as DialogKind} onClick={() => onAction(action as DialogKind)} />;
+              }
+              if (action === "answer_elaboration") {
+                return (
+                  <Button key={action} asChild size="sm" className="gap-1.5">
+                    <Link href={`${item.entity.href}?tab=elaboration`}>
+                      <MessageSquareMore className="h-4 w-4" />
+                      {t("pending.actions.answerElaboration")}
+                    </Link>
+                  </Button>
+                );
+              }
+              return null;
+            })}
+            {links}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -418,7 +601,7 @@ function ApprovalRequestRow({
   const t = useTranslations();
 
   return (
-    <Card data-testid="pending-item" data-type={item.type} className="gap-0 py-0">
+    <Card data-testid="pending-item" data-type={item.type} data-key={item.key} className="gap-0 py-0">
       <CardContent className="flex min-w-0 flex-col gap-2.5 p-4">
         <PendingRowHeader item={item} now={now} />
 
