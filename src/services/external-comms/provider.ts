@@ -24,9 +24,8 @@ export interface ExternalMessage extends Conversation {
 }
 
 export interface ReadRequest extends Conversation {
-  /** Only messages whose ID sorts after this one: a message ID, or a position from `positionAt`. Without it, the
-   * whole conversation. A replay sets it, except for the admin's direct messages while they have no checkpoint and the
-   * settings give no replay start. `findRelayedMessage` gets one with the same meaning. `read` gets none. */
+  /** Only messages whose ID sorts after this one: a message ID, or a position from `positionAt`. Without it, the whole conversation:
+   * `read` gets none, and a replay of the admin's direct messages can have none. `findRelayedMessage` gets one with the same meaning. */
   after?: string;
   /** The `cursor` of the page before. An agent can pass any text here, so never use it as an address or to choose the conversation. */
   cursor?: string;
