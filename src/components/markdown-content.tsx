@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState,
+  createContext, useContext, useEffect, useId, useMemo, useState,
   type ComponentProps, type ElementType,
 } from "react";
 import {
@@ -24,6 +24,10 @@ import {
   streamdownPluginsFor,
   streamdownControls,
 } from "@/lib/streamdown-plugins";
+
+// Use the selection fallback when the Clipboard API is missing. Keep a
+// rejection from an available Clipboard API visible to the caller.
+const copyMarkdown = (text: string, html?: string) => copyText(text, { html, fallbackOnError: false });
 
 const CitationContext = createContext<CitationStore | null>(null);
 // True when the caller draws links itself (`components.a`).
@@ -201,18 +205,6 @@ export function MarkdownContent({
 }: MarkdownContentProps) {
   const isDark = useDarkClass();
   const common = useTranslations("common");
-  const [copyFailed, setCopyFailed] = useState(false);
-  const copyAttempt = useRef(0);
-  const copyToClipboard = useCallback(async (text: string, html?: string) => {
-    const attempt = ++copyAttempt.current;
-    setCopyFailed(false);
-    try {
-      await copyText(text, html);
-    } catch (error) {
-      if (attempt === copyAttempt.current) setCopyFailed(true);
-      throw error;
-    }
-  }, []);
   const [citations] = useState(createCitationStore);
   useEffect(() => {
     window.addEventListener("focus", citations.refreshAll);
@@ -257,7 +249,8 @@ export function MarkdownContent({
           key={isDark ? "dark" : "light"}
           plugins={plugins}
           controls={streamdownControls}
-          copyToClipboard={copyToClipboard}
+          copyToClipboard={copyMarkdown}
+          copyErrorMessage={common("copyFailed")}
           mermaid={mermaidOptions}
           components={components}
           allowedTags={allowedTags}
@@ -267,7 +260,6 @@ export function MarkdownContent({
         >
           {body}
         </Streamdown>
-        {copyFailed && <p role="alert" className="mt-2 text-sm text-destructive">{common("copyFailed")}</p>}
       </TooltipProvider>
       </GuardOutsideContext.Provider>
       </CustomLinkContext.Provider>

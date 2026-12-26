@@ -1,17 +1,32 @@
-/** Copies a text, also on a plain http address, where browsers have no `navigator.clipboard`. Call it from a click. Throws when nothing was copied. */
-export async function copyText(text: string, html?: string): Promise<void> {
-  try {
-    if (html === undefined) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      await navigator.clipboard.write([new ClipboardItem({
-        "text/plain": new Blob([text], { type: "text/plain" }),
-        "text/html": new Blob([html], { type: "text/html" }),
-      })]);
+interface CopyTextOptions {
+  html?: string;
+  fallbackOnError?: boolean;
+}
+
+/** Copies text and optional HTML from a user gesture, including on plain HTTP. */
+export async function copyText(text: string, { html, fallbackOnError = true }: CopyTextOptions = {}): Promise<void> {
+  const clipboard = navigator.clipboard;
+  const canWrite = html === undefined
+    ? typeof clipboard?.writeText === "function"
+    : typeof clipboard?.write === "function" && typeof ClipboardItem !== "undefined";
+
+  if (canWrite) {
+    try {
+      if (html === undefined) {
+        await clipboard.writeText(text);
+      } else {
+        await clipboard.write([new ClipboardItem({
+          "text/plain": new Blob([text], { type: "text/plain" }),
+          "text/html": new Blob([html], { type: "text/html" }),
+        })]);
+      }
+      return;
+    } catch (error) {
+      if (!fallbackOnError) throw error;
     }
-  } catch {
-    if (!copySelection(text, html)) throw new Error("The text could not be copied");
   }
+
+  if (!copySelection(text, html)) throw new Error("The text could not be copied");
 }
 
 // Selects without moving the focus: a dialog that keeps the focus inside would take it back before the copy.

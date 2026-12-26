@@ -94,7 +94,7 @@ describe("Markdown copy", () => {
   });
 
   it("keeps the code copy icon and shows a localized error when copying is blocked", async () => {
-    setClipboard({ writeText: vi.fn().mockRejectedValue(new Error("Clipboard access denied")) });
+    setClipboard();
     document.execCommand = vi.fn(() => false);
     renderMarkdown(code);
 
@@ -105,6 +105,44 @@ describe("Markdown copy", () => {
     expect(document.execCommand).toHaveBeenCalledExactlyOnceWith("copy");
     expect(button.firstElementChild?.outerHTML).toBe(originalIcon);
     expect(screen.getByRole("alert")).toHaveTextContent(en.common.copyFailed);
+  });
+
+  it("respects rejection from an available Clipboard API", async () => {
+    setClipboard({ writeText: vi.fn().mockRejectedValue(new Error("Clipboard access denied")) });
+    const fallback = mockSelectionCopy();
+    renderMarkdown(code);
+
+    await act(async () => { fireEvent.click(screen.getByTitle("Copy Code")); });
+
+    expect(document.execCommand).not.toHaveBeenCalled();
+    expect(fallback.size).toBe(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(en.common.copyFailed);
+  });
+
+  it("shows a failed table copy inside the fullscreen portal", async () => {
+    setClipboard();
+    document.execCommand = vi.fn(() => false);
+    renderMarkdown(table);
+
+    fireEvent.click(screen.getByTitle("View fullscreen"));
+    const dialog = within(screen.getByRole("dialog", { name: "View fullscreen" }));
+    fireEvent.click(dialog.getByTitle("Copy table"));
+    await act(async () => { fireEvent.click(dialog.getByTitle("Copy table as CSV")); });
+
+    expect(dialog.getByRole("alert")).toHaveTextContent(en.common.copyFailed);
+  });
+
+  it("shows a failed link copy inside the external-link confirmation", async () => {
+    setClipboard();
+    document.execCommand = vi.fn(() => false);
+    renderMarkdown(`[External site](${link})`);
+
+    fireEvent.click(screen.getByRole("button", { name: "External site" }));
+    const confirmation = within(screen.getByRole("button", { name: /Open external link/ }));
+    await act(async () => { fireEvent.click(confirmation.getByRole("button", { name: "Copy link" })); });
+
+    expect(confirmation.getByRole("alert")).toHaveTextContent(en.common.copyFailed);
+    expect(confirmation.queryByRole("button", { name: "Copied" })).toBeNull();
   });
 
   it("copies external links from the Streamdown confirmation on plain HTTP", async () => {
