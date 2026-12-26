@@ -74,6 +74,32 @@ describe("direct Team reviewer wake protocol", () => {
   });
 });
 
+describe("a theme in the verified and assigned wakes", () => {
+  // A theme gets no proposal, so neither wake may send one to the proposal flow. The notification has no field
+  // for a theme, so each wake names what to read, in the words of the answered wake.
+  const theme = "A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. ";
+  const step =
+    'follow "Theme decompose" in the idea skill instead: create the accepted child ideas that do not exist yet, ' +
+    "and propose the child ideas it still needs. ";
+  const idea = { entityType: "idea", entityUuid: "idea-7", entityTitle: "Elab" };
+
+  it("sends a verified theme to its child ideas, and names the proposal only for any other idea", () => {
+    const prompt = body(mk({ ...idea, action: "elaboration_verified" }));
+    expect(prompt).toContain(
+      `do NOT answer elaboration questions. ${theme}If this is a theme, ${step}For any other idea, proceed to WRITE THE PROPOSAL: `,
+    );
+    expect(prompt).not.toContain("questions. Proceed to WRITE THE PROPOSAL");
+  });
+
+  it("sends an assigned theme that is already elaborated to its child ideas", () => {
+    const prompt = body(mk({ ...idea, action: "idea_claimed" }));
+    expect(prompt).toContain(
+      `if it is already elaborated, author the proposal. ${theme}If this is a theme that is already elaborated, ${step}` +
+      "Stop at the human proposal/verify gates",
+    );
+  });
+});
+
 describe("conditional sender mention guidance", () => {
   it.each(["user", "agent"])("mentions a %s sender only when they must act, never to acknowledge", (actorType) => {
     const prompt = buildPrompt(mk({ action: "mentioned", actorType }));
@@ -101,7 +127,7 @@ describe("elaboration_answered wake", () => {
 
   it("sends a theme's answered child round to the decompose flow, before the two outcomes", () => {
     // The decompose flow re-wakes through this action. It creates the accepted children and resolves, with no
-    // confirmation request (the answers are the confirmation) and no proposal (a theme gets none).
+    // confirmation request (a person's answers are the confirmation) and no proposal (a theme gets none).
     const prompt = body(answered);
     // The notification has no field for a theme or for a child round, so the sentence names what to read:
     // the idea's flag, and the questions of the answered round.
@@ -110,7 +136,8 @@ describe("elaboration_answered wake", () => {
       "If this is a theme and the answered round proposed its child ideas (each question of that round is one candidate child " +
       "to accept or decline), do this in place of the two outcomes below: " +
       'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
-      "and no further child round is needed. Those answers are the confirmation, so raise no request. " +
+      "and no further child round is needed. Answers that a person gave are the confirmation, so raise no request for them; " +
+      '"Theme decompose" says how to tell who answered. ' +
       "Otherwise either:\n- Gaps remain: ";
     expect(prompt).toContain(exception);
     expect(prompt.indexOf(exception)).toBeLessThan(prompt.indexOf("chorus_request_approval"));

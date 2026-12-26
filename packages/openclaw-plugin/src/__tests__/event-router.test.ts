@@ -157,7 +157,8 @@ describe("ChorusEventRouter.dispatch", () => {
       "If this is a theme and the answered round proposed its child ideas (each question of that round is one candidate child " +
       "to accept or decline), do this in place of the two outcomes below: " +
       'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
-      "and no further child round is needed. Those answers are the confirmation, so raise no request. " +
+      "and no further child round is needed. Answers that a person gave are the confirmation, so raise no request for them; " +
+      '"Theme decompose" says how to tell who answered. ' +
       "Otherwise either:\n- Gaps remain: ",
     );
     // A theme round that proposed no children takes the two outcomes, and the second one must not end in a proposal for it.
@@ -210,6 +211,24 @@ describe("ChorusEventRouter.dispatch", () => {
     expect(prompt).toContain(`Use this exact mention format: @[Alice](${actorType}:user-1)`);
     expect(prompt).toContain('Never @mention only to acknowledge or say "received".');
     expect(prompt).not.toContain("After completing your work, post a comment");
+  });
+
+  it("elaboration_verified and idea_claimed: a theme is sent to its child ideas, never to a proposal", async () => {
+    // A theme gets no proposal. Same sentences as the daemon's cli/prompts.mjs.
+    const theme = "A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. ";
+    const step =
+      'follow "Theme decompose" in the idea skill instead: create the accepted child ideas that do not exist yet, ' +
+      "and propose the child ideas it still needs. ";
+    const verified = await promptFor({ action: "elaboration_verified", entityType: "idea" });
+    expect(verified).toContain(
+      `do NOT answer elaboration questions. ${theme}If this is a theme, ${step}For any other idea, proceed to WRITE THE PROPOSAL: `,
+    );
+    wake = vi.fn();
+    const assigned = await promptFor({ action: "idea_claimed", entityType: "idea" });
+    expect(assigned).toContain(
+      `if it is already elaborated, author the proposal. ${theme}If this is a theme that is already elaborated, ${step}` +
+      "Stop at the human proposal/verify gates",
+    );
   });
 
   it("idea_claimed: names the assigner (agent + user actor) and does NOT instruct chorus_claim_idea", async () => {

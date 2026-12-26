@@ -2040,7 +2040,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 
 **Required Permission**: `idea:admin`
 
-> **Permission handoff:** the `pm_agent` preset grants only `idea:write`, so a PM-preset agent cannot resolve — resolving requires an `admin_agent`-preset agent (or an admin-preset key). **Assignee OR idea:admin gateway:** the caller may be the Idea's assignee (logs `elaboration_resolved`, no wake) OR a non-assignee holding `idea:admin` acting as a gateway. A gateway resolve logs `elaboration_verified`, which wakes the Idea's **assignee** agent to write the proposal — the MCP parity of the human UI "Verify-Elaborate" handoff. A separate human/admin no longer needs to claim the Idea first. Resolution always succeeds even if the assignee is offline (the wake is queued).
+> **Permission handoff:** the `pm_agent` preset grants only `idea:write`, so a PM-preset agent cannot resolve — resolving requires an `admin_agent`-preset agent (or an admin-preset key). **Assignee OR idea:admin gateway:** the caller may be the Idea's assignee (logs `elaboration_resolved`, no wake) OR a non-assignee holding `idea:admin` acting as a gateway. A gateway resolve logs `elaboration_verified`, which wakes the Idea's **assignee** agent to write the proposal (for a theme, to carry on with its child ideas: see "Theme decompose" in the idea skill) — the MCP parity of the human UI "Verify-Elaborate" handoff. A separate human/admin no longer needs to claim the Idea first. Resolution always succeeds even if the assignee is offline (the wake is queued).
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -2055,7 +2055,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 
 **Required Permission**: `idea:write`
 
-> **Assignee OR idea:admin gateway:** the caller may be the Idea's assignee (logs `elaboration_skipped`, no wake) OR a non-assignee holding `idea:admin` acting as a gateway. A gateway skip logs an `elaboration_verified` activity carrying the skip reason, which wakes the Idea's **assignee** agent to write the proposal (parity with the gateway resolve path). The tool stays `idea:write`-gated so an assignee skips its own Idea with write; a non-assignee is rejected unless it holds `idea:admin`.
+> **Assignee OR idea:admin gateway:** the caller may be the Idea's assignee (logs `elaboration_skipped`, no wake) OR a non-assignee holding `idea:admin` acting as a gateway. A gateway skip logs an `elaboration_verified` activity carrying the skip reason, which wakes the Idea's **assignee** agent to write the proposal, or for a theme to carry on with its child ideas (parity with the gateway resolve path). The tool stays `idea:write`-gated so an assignee skips its own Idea with write; a non-assignee is rejected unless it holds `idea:admin`.
 
 **Input**:
 | Parameter | Type | Required | Description |
