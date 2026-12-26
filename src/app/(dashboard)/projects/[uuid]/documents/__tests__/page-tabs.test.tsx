@@ -333,7 +333,7 @@ describe("Documents page: the Documents and Designs tabs", () => {
       expect(screen.queryByTestId("designs-newest-only")).not.toBeInTheDocument();
     });
 
-    it("has no such line for 500 designs or fewer", async () => {
+    it("has no such line when the list was not cut, and shows 500 on the tab", async () => {
       mocks.listDesigns.mockResolvedValue({ ...DESIGNS, total: 500 });
       await visit({ search: { tab: "designs" } });
       expect(screen.queryByTestId("designs-newest-only")).not.toBeInTheDocument();

@@ -200,6 +200,19 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     expect([designs.total, designs.newestOnly]).toEqual([PROJECT_DESIGNS_LIMIT, false]);
   }, 60_000);
 
+  it("never gives a number below the links it lists, when a link is deleted between the two reads", async () => {
+    const proposal = await newProposal("Order export");
+    await w.newFrameLinks(PROJECT_DESIGNS_LIMIT, () => ({ proposalUuid: proposal }));
+    const counted = vi.spyOn(db.designLink, "count").mockResolvedValueOnce(PROJECT_DESIGNS_LIMIT - 1 as never);
+    try {
+      const designs = await list();
+      expect(counted).toHaveBeenCalledTimes(1);
+      expect([designs.total, designs.newestOnly]).toEqual([PROJECT_DESIGNS_LIMIT, false]);
+    } finally {
+      counted.mockRestore();
+    }
+  }, 60_000);
+
   it("leaves out a link whose proposal or document no longer exists, and logs it", async () => {
     const proposal = await newProposal("Order export");
     const kept = await newLink("Export dialog", { proposalUuid: proposal });
