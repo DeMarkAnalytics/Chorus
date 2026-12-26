@@ -1,0 +1,12 @@
+{"at":"2026-12-26T06:28:45.823Z","pid":2475922,"event":"start","how":"--session-id","sessionId":"9eb8db6f-fe2a-5eb4-bce0-35feb9ab1e2d","mode":"crash","turnsBefore":0,"cwd":"/tmp/pwake-e2e/home/work"}
+{"at":"2026-12-26T06:28:45.824Z","pid":2475922,"event":"prompt","sessionId":"9eb8db6f-fe2a-5eb4-bce0-35feb9ab1e2d","turn":1,"promptStart":"[Headless daemon session] You are a headless `claude -p` session woken by the Chorus\ndaemon. There is NO human at the terminal, and the environment variable\nCHO"}
+{"at":"2026-12-26T06:28:45.825Z","pid":2475922,"event":"crash","sessionId":"9eb8db6f-fe2a-5eb4-bce0-35feb9ab1e2d","turn":1}
+{"at":"2026-12-26T06:28:54.004Z","pid":2476307,"event":"start","how":"--resume","sessionId":"9eb8db6f-fe2a-5eb4-bce0-35feb9ab1e2d","mode":"ok","turnsBefore":1,"cwd":"/tmp/pwake-e2e/home/work"}
+{"at":"2026-12-26T06:28:54.007Z","pid":2476307,"event":"prompt","sessionId":"9eb8db6f-fe2a-5eb4-bce0-35feb9ab1e2d","turn":2,"promptStart":"[Headless daemon session] You are a headless `claude -p` session woken by the Chorus\ndaemon. There is NO human at the terminal, and the environment variable\nCHO"}
+{"at":"2026-12-26T06:28:54.008Z","pid":2476307,"event":"finished","sessionId":"9eb8db6f-fe2a-5eb4-bce0-35feb9ab1e2d","turn":2}
+{"at":"2026-12-26T06:29:06.401Z","pid":2477038,"event":"start","how":"--session-id","sessionId":"b7bd0e6c-266e-57e0-b73d-958c92a857b1","mode":"crash","turnsBefore":0,"cwd":"/tmp/pwake-e2e/home/work"}
+{"at":"2026-12-26T06:29:06.403Z","pid":2477038,"event":"prompt","sessionId":"b7bd0e6c-266e-57e0-b73d-958c92a857b1","turn":1,"promptStart":"[Headless daemon session] You are a headless `claude -p` session woken by the Chorus\ndaemon. There is NO human at the terminal, and the environment variable\nCHO"}
+{"at":"2026-12-26T06:29:06.403Z","pid":2477038,"event":"crash","sessionId":"b7bd0e6c-266e-57e0-b73d-958c92a857b1","turn":1}
+{"at":"2026-12-26T06:29:38.100Z","pid":2478377,"event":"start","how":"--resume","sessionId":"b7bd0e6c-266e-57e0-b73d-958c92a857b1","mode":"ok","turnsBefore":1,"cwd":"/tmp/pwake-e2e/home/work"}
+{"at":"2026-12-26T06:29:38.101Z","pid":2478377,"event":"prompt","sessionId":"b7bd0e6c-266e-57e0-b73d-958c92a857b1","turn":2,"promptStart":"[Headless daemon session] You are a headless `claude -p` session woken by the Chorus\ndaemon. There is NO human at the terminal, and the environment variable\nCHO"}
+{"at":"2026-12-26T06:29:38.102Z","pid":2478377,"event":"finished","sessionId":"b7bd0e6c-266e-57e0-b73d-958c92a857b1","turn":2}
