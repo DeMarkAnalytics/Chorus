@@ -785,7 +785,7 @@ export function PendingActionDialog({
           break;
       }
       if (result.success) {
-        toast.success(t(`pending.toast.${kind}`));
+        toast.success(t(result.needsAssignee ? "tasks.needsAssignee" : `pending.toast.${kind}`));
         if (result.warning === "noteFailed") toast.warning(t("pending.toast.noteFailed"));
         onDone();
         return;

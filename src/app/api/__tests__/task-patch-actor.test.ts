@@ -253,6 +253,6 @@ describe("REST task PATCH finishing a task", () => {
     expect((await patch({ status: to })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: to }, {
       actorType: "agent", actorUuid: "actor", auth: agent("task:write"),
-    }, from);
+    }, from, ...(to === "open" ? [{ releaseAssignee: { assigneeType: "agent", assigneeUuid: "actor" } }] : []));
   });
 });

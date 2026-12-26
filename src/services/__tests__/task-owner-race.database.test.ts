@@ -11,6 +11,7 @@ vi.mock("@/lib/auth", async (original) => ({ ...await original<object>(), getAut
 vi.mock("@/lib/auth-server", async (original) => ({ ...await original<object>(), getServerAuthContext: async () => state.auth }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+import { reopenTaskFromPending } from "@/app/(dashboard)/pending/actions";
 import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { PATCH as patchTask } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
@@ -241,7 +242,7 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     expect(await taskRow(task)).toMatchObject({ status: "to_verify", ...ownedBy(riker) });
   });
 
-  it.each(["board", "panel", "REST", "MCP"])("reopens without a deleted owner via %s", async (channel) => {
+  it.each(["board", "panel", "Pending", "REST", "MCP"])("reopens without a deleted owner via %s", async (channel) => {
     state.auth = w.person;
     const status = channel === "panel" ? "done" : "to_verify";
     const owner = channel === "panel" || channel === "MCP"
@@ -261,6 +262,9 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       const admin = await w.newAgent("Admin", ["admin_agent"]);
       result = await mcpTools((server) => registerAdminTools(server, admin)).call("chorus_admin_reopen_task", { taskUuid: task });
       expect(result).toMatchObject({ isError: false, text: expect.stringContaining("new owner") });
+    } else if (channel === "Pending") {
+      result = await reopenTaskFromPending(task, (await taskRow(task)).updatedAt.toISOString());
+      expect(result).toMatchObject({ success: true, needsAssignee: true });
     } else {
       result = await moveTaskToColumnAction(task, channel === "panel" ? "todo" : "in_progress", w.projectUuid, status);
       expect(result).toMatchObject({ success: true, needsAssignee: true });

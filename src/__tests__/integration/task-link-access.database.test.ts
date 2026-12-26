@@ -133,7 +133,7 @@ async function storedMove(viewer: AuthContext) {
   return JSON.parse(activities.find((a) => a.action === "force_status_change")!.value as string);
 }
 const assignTo = (auth: AuthContext, status = "assigned") => db.task.update({
-  where: { uuid: world.task }, data: { status, assigneeType: "agent", assigneeUuid: auth.actorUuid },
+  where: { uuid: world.task }, data: { status, assigneeType: auth.type === "user" ? "user" : "agent", assigneeUuid: auth.actorUuid },
 });
 
 type Surface = { agent?: boolean; before?: (auth: AuthContext) => Promise<unknown>; run: (auth: AuthContext) => Promise<unknown>; links: number };
