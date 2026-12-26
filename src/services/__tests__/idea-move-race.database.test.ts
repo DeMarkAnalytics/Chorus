@@ -181,6 +181,17 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     expect(await db.task.findMany({ where: { companyUuid: w.companyUuid } })).toMatchObject([{ ideaUuid: null }]);
   });
 
+  it.each(["the task", "the delete"])("creates a linked task while its project is deleted, %s first", async (first) => {
+    const create = () => createTask(input());
+    const remove = () => deleteProject(w.companyUuid, source, w.person);
+    const [one, two] = first === "the task"
+      ? await overlap(create, { before: isOperation("Task", "create") }, remove)
+      : await overlap(remove, { after: lockOf("Idea") }, create);
+    expect(one).toEqual(OK);
+    expect(two).toMatchObject(first === "the task" ? OK : { error: { code: "NOT_FOUND", status: 404 } });
+    expect(await db.task.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
+  });
+
   describe("a project is deleted", () => {
     let taskUuid: string;
     let proposalUuid: string;

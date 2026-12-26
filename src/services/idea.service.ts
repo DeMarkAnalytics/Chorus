@@ -1336,16 +1336,8 @@ export async function moveIdea(
     if (!await tx.project.findFirst({ where: { uuid: targetProjectUuid, companyUuid }, select: { uuid: true } })) {
       throw new ApiError("NOT_FOUND", "Target project not found", 404);
     }
-    // Resolve the proposal set for EVERY moved idea via JSON inputUuids match.
-    // inputUuids is a Json column, so the only indexable operator is
-    // `array_contains` (single-value containment); we OR one clause per moved
-    // idea to cover the whole subtree. No status filter (D1) — every status
-    // follows the idea. This is the only call that touches the JSON column;
-    // subsequent steps reuse the resulting uuid list to walk the PK index.
-    // Scoped to the source project: only proposals that live alongside the idea
-    // follow it. A proposal in another project that cites the idea stays put —
-    // the mover may not even be able to see that project (private), and must
-    // not be able to drag its proposal/documents/tasks out of it.
+    // `array_contains` takes one value, so there is one clause per moved idea. Only proposals in the source project
+    // follow: the mover may not be able to see another project that cites the idea.
     const proposals = await tx.proposal.findMany({
       where: {
         companyUuid,
@@ -1378,9 +1370,7 @@ export async function moveIdea(
         OR ("projectUuid" = ${fromProjectUuid} AND "ideaUuid" = ANY(${movedIdeaUuids}::text[])))
       ORDER BY "uuid" FOR UPDATE`;
 
-    // Resolve Document UUIDs via proposalUuid (D2) — skipped when no proposals
-    // are linked. Tasks = proposal tasks ∪ Quick Tasks linked to a moved Idea,
-    // so the task lookup always runs (a proposal-less Idea can own tasks).
+    // Tasks are read even without a proposal: an idea can have quick tasks of its own.
     const [documentRows, taskRows] = await Promise.all([
       proposalUuids.length > 0
         ? tx.document.findMany({
@@ -1406,10 +1396,7 @@ export async function moveIdea(
       throw new AssigneeAccessError(formatBlockedAssigneesMessage(blockedAssignees), { blockedAssignees });
     }
 
-    // Idea rows — move the whole subtree. Then detach the moved ROOT from a
-    // parent that is NOT moving (a parent is always an ancestor, never in the
-    // moved set), so no cross-project lineage edge survives. Descendants keep
-    // their parentUuid because their parents ARE in the moved set.
+    // The whole subtree moves; only the root can have a parent that stays, so only it is detached below.
     const ideaUpdate = await tx.idea.updateMany({
       where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: movedIdeaUuids } },
       data: { projectUuid: targetProjectUuid },
