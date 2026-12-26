@@ -165,7 +165,7 @@ describe("provider registry", () => {
 describe("enabled providers", () => {
   const broken = () => stub("alpha", { commonSettings: () => { throw new TypeError("secret-token is not valid"); } });
 
-  it("skips one whose settings code throws, and logs which one without its message", async () => {
+  it("skips one whose settings code throws, and logs which one", async () => {
     const { registerProviderModule, enabledProviders } = await import("../registry");
     const { default: logger } = await import("@/lib/logger");
     const beta = stub("beta");
@@ -175,13 +175,26 @@ describe("enabled providers", () => {
       { provider: "alpha", err: new Error("The settings of alpha could not be read (TypeError)") }, expect.any(String));
   });
 
-  it("keeps the message of its settings code out of the errors that agents and the settings page's log get", async () => {
-    const { registerProviderModule } = await import("../registry");
+  const badVariable = () => {
+    vi.stubEnv("ALPHA_TOKEN", "secret-token");
+    const alpha = stub("alpha");
+    Object.assign(alpha.extension.declaration.fields[2], { envVar: "ALPHA_TOKEN", fromEnv: (raw: string) => JSON.parse(raw) });
+    return alpha;
+  };
+
+  it.each([
+    ["settings", broken, "The settings of alpha could not be read (TypeError)"],
+    ["environment", badVariable, "ALPHA_TOKEN could not be read (SyntaxError)"],
+  ])("keeps the message of its %s code out of the log, and of the errors for agents and the settings page", async (_code, make, message) => {
+    const { registerProviderModule, enabledProviders } = await import("../registry");
+    const { default: logger } = await import("@/lib/logger");
     const { runningProvider } = await import("../outbound");
     const { getProviderConfigView } = await import("../config/service");
-    const { extension } = broken();
+    const { extension } = make();
     registerProviderModule(extension);
-    const safe = new Error("The settings of alpha could not be read (TypeError)");
+    const safe = new Error(message);
+    expect(enabledProviders()).toEqual([]);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith({ provider: "alpha", err: safe }, expect.any(String));
     expect(() => runningProvider(extension)).toThrow(safe);
     const admin = { type: "user", companyUuid: "c", actorUuid: "u", workspaceAdmin: true } as unknown as AuthContext;
     await expect(getProviderConfigView(admin, "alpha")).rejects.toThrow(safe);

@@ -184,10 +184,11 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
               const own = loaded[id];
               return (
                 <ProviderCard key={id} icon={providerIcon(id)} name={displayName} description={t(`${id}.description`)} selected={id === selectedId}>
-                  {own === "loading" && <span role="status" className="text-muted-foreground">{t("loading")}</span>}
-                  {own === "failed" && <>
-                    <span role="alert" className="text-destructive">{t("loadFailed")}</span>
-                    <Button variant="outline" size="sm" onClick={() => void retryProvider(id)}>{t("retry")}</Button>
+                  {(own === "loading" || own === "failed") && <>
+                    {own === "loading"
+                      ? <span role="status" className="text-muted-foreground">{t("loading")}</span>
+                      : <span role="alert" className="text-destructive">{t("loadFailed")}</span>}
+                    <Button variant="outline" size="sm" disabled={own === "loading"} onClick={() => void retryProvider(id)}>{t("retry")}</Button>
                   </>}
                   {typeof own === "object" && <><ConnectionBadge view={own} /><a href="#integration-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a></>}
                 </ProviderCard>

@@ -1,4 +1,4 @@
-import { effectiveValues, resolveFields, type ProviderConfigDeclaration } from "./config/schema";
+import { effectiveValues, resolveFields, safeReadError, type ProviderConfigDeclaration } from "./config/schema";
 import type { ExternalProviderModule } from "./provider";
 
 /** A provider's effective settings by field key, secrets included. Only the provider's own code reads individual fields. */
@@ -61,12 +61,11 @@ export function currentValues({ id, declaration }: ExternalProviderModule): Conf
   return applied.get(id)?.values ?? envValues(declaration);
 }
 
-/** The common settings in `values`. A failure names only the error's type: its message could quote a secret, and this one reaches agents and logs. */
 export function readCommonSettings(extension: ExternalProviderModule, values: ConfigValues): CommonSettings {
   try {
     return extension.commonSettings(values);
   } catch (error) {
-    throw new Error(`The settings of ${extension.displayName} could not be read (${error instanceof Error ? error.name : "unknown error"})`);
+    throw safeReadError(`The settings of ${extension.displayName}`, error);
   }
 }
 

@@ -500,7 +500,8 @@ describe("integrations settings page", () => {
       mountBoth();
       await user.type(await screen.findByLabelText("Ops entity"), "task:x");
       await user.click(cards()[1].getByRole("button", { name: "Retry" }));
-      await user.click(await cards()[1].findByRole("button", { name: "Retry" }));
+      await cards()[1].findByRole("alert");
+      await user.click(cards()[1].getByRole("button", { name: "Retry" }));
       expect(await cards()[1].findByRole("link", { name: "Configure →" })).toBeInTheDocument();
       expect(attempts).toBe(3);
       expect(authFetch.mock.calls.filter(([url]) => url === URL)).toHaveLength(1);
