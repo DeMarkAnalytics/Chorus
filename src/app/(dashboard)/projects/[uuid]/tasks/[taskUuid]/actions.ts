@@ -366,7 +366,12 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
       return { success: false, error: "Task not found" };
     }
 
-    const updated = await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
+    const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
+    const updated = task.status === "assigned" && newStatus === "open"
+      ? await updateTask(taskUuid, { status: newStatus }, actor, task.status, {
+        releaseAssignee: { assigneeType: task.assigneeType, assigneeUuid: task.assigneeUuid },
+      })
+      : await updateTask(taskUuid, { status: newStatus }, actor, task.status);
 
     // Record activity
     await createActivity({
@@ -386,7 +391,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     return updated?.needsAssignee ? { success: true, needsAssignee: true } : { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
-    if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
+    if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) return { success: false, error: error.message };
     if (error instanceof UnresolvedDependenciesError) {
       return { success: false, error: error.message, blocked: true, blockers: error.blockers };
     }

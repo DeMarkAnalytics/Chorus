@@ -1202,19 +1202,28 @@ async function applyTaskUpdate(
       : null;
     let previous: { projectUuid: string; status: string } | undefined;
     let current: Awaited<ReturnType<typeof tx.task.findUnique>> = null;
-    let agentLocked = false;
+    let assigneeLocked = false;
     if (locks && anchor) {
-      // Agent deletion locks the agent before it reads tasks to release.
-      if (returnsToWork(anchor.status) && anchor.assigneeUuid) {
-        const agentUuid = anchor.assigneeType === "agent" ? anchor.assigneeUuid
+      // Agent deletion locks the agent before it reads the tasks it can release.
+      const checkAssignee = returnsToWork(anchor.status) && anchor.assigneeUuid;
+      if (checkAssignee && anchor.assigneeType !== "user") {
+        const agentUuid = anchor.assigneeType === "agent" ? checkAssignee
           : anchor.assigneeType === "agent_instance" ? (await tx.agentInstance.findFirst({
-            where: { companyUuid: anchor.companyUuid, uuid: anchor.assigneeUuid },
+            where: { companyUuid: anchor.companyUuid, uuid: checkAssignee },
             select: { agentUuid: true },
           }))?.agentUuid : null;
-        if (agentUuid) agentLocked = await tryLockLiveAgent(tx, anchor.companyUuid, agentUuid);
+        if (agentUuid) assigneeLocked = await tryLockLiveAgent(tx, anchor.companyUuid, agentUuid);
       }
-      // Project, ideas, task: one order on every path. A check of the loaded text changes neither status, criteria nor link, so it locks the task only.
+      // A text-only edit with a loaded snapshot locks only the task row.
       if (data.status || criteria || links) await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
+      if (checkAssignee && anchor.assigneeType === "user") {
+        // Company deletion locks projects before user rows.
+        const users = await tx.$queryRaw<unknown[]>`
+          SELECT "uuid" FROM "User"
+          WHERE "uuid" = ${checkAssignee} AND "companyUuid" = ${anchor.companyUuid}
+            AND "status" = 'active' AND "deletedAt" IS NULL FOR SHARE`;
+        assigneeLocked = users.length > 0;
+      }
       // Read under the project lock, which every call that links the task also takes.
       const storedLink = data.status || links
         ? await tx.task.findUnique({ where: { uuid }, select: { ideaUuid: true } })
@@ -1262,12 +1271,7 @@ async function applyTaskUpdate(
         if (!returnsToWork(anchor.status) || !sameAssignee(anchor, current)) {
           throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
         }
-        const live = current.assigneeType === "user"
-          ? Boolean(await tx.user.findFirst({
-            where: { companyUuid: current.companyUuid, uuid: current.assigneeUuid ?? "", deletedAt: null, status: "active" },
-            select: { uuid: true },
-          }))
-          : agentLocked && Boolean(await liveAssigneeOf(current, tx));
+        const live = assigneeLocked && (current.assigneeType === "user" || Boolean(await liveAssigneeOf(current, tx)));
         if (moveToTodo) status = live ? "assigned" : "open";
         if (!live && current.assigneeUuid) {
           status = "open";

@@ -250,14 +250,6 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         };
       }
 
-      if (updated.needsAssignee) {
-        return {
-          content: [{ type: "text", text: JSON.stringify({
-            uuid: updated.uuid, status: updated.status, needsAssignee: true, message: TASK_NEEDS_ASSIGNEE_MESSAGE,
-          }) }],
-        };
-      }
-
       await activityService.createActivity({
         companyUuid: auth.companyUuid,
         projectUuid: task.projectUuid,
@@ -266,7 +258,16 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         actorType: "agent",
         actorUuid: auth.actorUuid,
         action: "reopened",
+        ...(updated.needsAssignee && { value: { needsAssignee: true } }),
       });
+
+      if (updated.needsAssignee) {
+        return {
+          content: [{ type: "text", text: JSON.stringify({
+            uuid: updated.uuid, status: updated.status, needsAssignee: true, message: TASK_NEEDS_ASSIGNEE_MESSAGE,
+          }) }],
+        };
+      }
 
       return {
         content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status }) }],

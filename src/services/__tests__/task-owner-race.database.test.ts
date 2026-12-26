@@ -15,7 +15,7 @@ import { reopenTaskFromPending } from "@/app/(dashboard)/pending/actions";
 import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { PATCH as patchTask } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
-import { releaseTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import { releaseTaskAction, updateTaskStatusAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { POST as releaseRoute } from "@/app/api/tasks/[uuid]/release/route";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { deleteAgent } from "@/services/agent.service";
@@ -262,6 +262,8 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       const admin = await w.newAgent("Admin", ["admin_agent"]);
       result = await mcpTools((server) => registerAdminTools(server, admin)).call("chorus_admin_reopen_task", { taskUuid: task });
       expect(result).toMatchObject({ isError: false, text: expect.stringContaining("new owner") });
+      expect(await db.activity.findFirst({ where: { targetUuid: task, action: "reopened" } }))
+        .toMatchObject({ value: { needsAssignee: true } });
     } else if (channel === "Pending") {
       result = await reopenTaskFromPending(task, (await taskRow(task)).updatedAt.toISOString());
       expect(result).toMatchObject({ success: true, needsAssignee: true });
@@ -278,18 +280,33 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     }
   });
 
-  it("refuses a PATCH release when its assignee changed after authorization", async () => {
-    state.auth = homer;
+  it.each(["PATCH", "panel"])("refuses a stale %s release after reassignment", async (channel) => {
+    state.auth = channel === "PATCH" ? homer : w.person;
     const task = await newTask("assigned", ownedBy(homer));
     const { client, reached, resume } = pauseAtQuery(db, { before: taskLock });
     state.db = client;
-    const release = callRoute(patchTask, { uuid: task }, { status: "open" }, "PATCH");
+    const release = channel === "PATCH" ? callRoute(patchTask, { uuid: task }, { status: "open" }, "PATCH")
+      : updateTaskStatusAction(task, "open");
     await reached;
     state.db = db;
     try { await claim(task, riker)(); } finally { resume(); }
 
-    expect(await release).toMatchObject({ status: 409 });
+    expect(await release).toMatchObject(channel === "PATCH" ? { status: 409 }
+      : { success: false, error: expect.stringContaining("new owner") });
     expect(await taskRow(task)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+  });
+
+  it("waits for an account removal in flight before reopening a person's task", async () => {
+    state.auth = w.person;
+    const task = await newTask("to_verify", { assigneeType: "user", assigneeUuid: w.outsider.actorUuid });
+    const removeUser = () => (state.db as PrismaClient).$transaction((tx) => tx.user.update({
+      where: { uuid: w.outsider.actorUuid }, data: { status: "deleted", deletedAt: new Date() },
+    }));
+    const reopen = () => callRoute(patchTask, { uuid: task }, { status: "in_progress" }, "PATCH");
+    const results = await overlap(removeUser, { after: isOperation("User", "update") }, reopen);
+    expect(results).toEqual([OK, OK]);
+    expect(results[1]).toMatchObject({ value: { status: 200, body: { data: { status: "open", needsAssignee: true } } } });
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
   });
 
   it.each(["reopen", "deletion"])("serializes reopening against agent deletion, %s first", async (first) => {

@@ -295,6 +295,7 @@ async function resolveRecipients(
     }
 
     case "task_reopened": {
+      if (value && typeof value === "object" && "needsAssignee" in value && value.needsAssignee === true) return [];
       const task = await prisma.task.findUnique({
         where: { uuid: targetUuid },
         select: { assigneeType: true, assigneeUuid: true },
