@@ -6,7 +6,7 @@ This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent 
 
 <!-- Update this diagram when the chart installs something else. -->
 ```mermaid
-flowchart TB
+flowchart BT
   subgraph outside["Outside the cluster, not installed by the chart"]
     browser["People<br/>in a browser"]
     agents["Agent machines"]
@@ -22,8 +22,8 @@ flowchart TB
       data[("Database<br/>volume")]
     end
   end
-  outside -->|"port forward"| service
   outside -.->|"HTTP or HTTPS"| ingress
+  outside -->|"port forward"| service
   ingress -.-> service
   service --> chorus
   chorus -->|"port 5432"| postgres
@@ -35,7 +35,7 @@ flowchart TB
   class ingress,files optional
 ```
 
-The chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
+Read the diagram from the bottom up. The chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
 
 Solid lines show the default installation. Dashed parts exist only when you turn them on: the web address (`ingress.enabled`) and the volume for `/app/data` (`persistence.enabled`). Without a web address, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
 
