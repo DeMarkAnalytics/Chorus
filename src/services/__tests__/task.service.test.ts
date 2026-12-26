@@ -535,12 +535,14 @@ describe("claimTask", () => {
       assignedByUuid: "user-123",
     });
 
-    // One transaction: the task row is locked in the company, and every read after it uses the same client.
+    // One transaction: the agent, then the task row are locked in the company, and every read after it uses the same client.
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    const [sql, ...values] = mockPrisma.$queryRaw.mock.calls[0];
+    const [[agentSql, ...agentValues], [sql, ...values]] = mockPrisma.$queryRaw.mock.calls;
+    expect(agentSql.join("?")).toMatch(/FROM "Agent" WHERE "uuid" = \? AND "companyUuid" = \? FOR KEY SHARE/);
+    expect(agentValues).toEqual(["a1", COMPANY_UUID]);
     expect(sql.join("?")).toMatch(/FROM "Task"\s+WHERE "uuid" = \? AND "companyUuid" = \? FOR UPDATE/);
     expect(values).toEqual([TASK_UUID, COMPANY_UUID]);
-    expect(mockPrisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.task.update.mock.invocationCallOrder[0]);
+    expect(mockPrisma.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(mockPrisma.task.update.mock.invocationCallOrder[0]);
     expect(mockProjectAccess.canActorAccessProject).toHaveBeenCalledWith(
       COMPANY_UUID,
       { type: "agent", uuid: "a1" },
@@ -569,8 +571,17 @@ describe("claimTask", () => {
     expect(mockPrisma.task.update).not.toHaveBeenCalled();
   });
 
-  it("throws AlreadyClaimedError when the task is not in the company", async () => {
+  it("refuses an agent that no longer exists before it looks at the task", async () => {
     mockPrisma.$queryRaw.mockResolvedValue([]);
+
+    await expect(claimTask({ taskUuid: TASK_UUID, companyUuid: COMPANY_UUID, assigneeType: "agent", assigneeUuid: "gone" }))
+      .rejects.toMatchObject({ code: "NOT_FOUND", status: 404, message: "Agent not found" });
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it("throws AlreadyClaimedError when the task is not in the company", async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([{ uuid: "a1" }]).mockResolvedValue([]);
 
     await expect(
       claimTask({
@@ -868,6 +879,11 @@ describe("claimTask", () => {
 // ---------- releaseTask ----------
 
 describe("releaseTask", () => {
+  const HELD = { uuid: TASK_UUID, assigneeType: "agent", assigneeUuid: "a1" };
+  beforeEach(() => {
+    mockPrisma.$queryRaw.mockResolvedValue([{ companyUuid: COMPANY_UUID, status: "assigned", assigneeType: "agent", assigneeUuid: "a1" }]);
+  });
+
   it("releases an assigned task (reverts to open, clears assignee)", async () => {
     const released = {
       ...rawTask({ status: "open", assigneeType: null, assigneeUuid: null }),
@@ -875,7 +891,7 @@ describe("releaseTask", () => {
     };
     mockPrisma.task.update.mockResolvedValue(released);
 
-    const result = await releaseTask(TASK_UUID);
+    const result = await releaseTask(HELD);
 
     expect(result.status).toBe("open");
     expect(mockPrisma.task.update).toHaveBeenCalledWith(
@@ -899,17 +915,24 @@ describe("releaseTask", () => {
     expect(releaseData).not.toHaveProperty("targetCwd");
   });
 
-  it("throws NotClaimedError when task is not assigned (Prisma P2025)", async () => {
+  it.each([[[]], [[{ companyUuid: COMPANY_UUID, status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" }]]])("throws NotClaimedError when the task is gone or not assigned: %j", async (rows) => {
+    mockPrisma.$queryRaw.mockResolvedValue(rows);
+
+    await expect(releaseTask(HELD)).rejects.toThrow(NotClaimedError);
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it("throws NotClaimedError when the update finds no assigned task (Prisma P2025)", async () => {
     mockPrisma.task.update.mockRejectedValue({ code: "P2025" });
 
-    await expect(releaseTask(TASK_UUID)).rejects.toThrow(NotClaimedError);
+    await expect(releaseTask(HELD)).rejects.toThrow(NotClaimedError);
   });
 
   it("re-throws non-P2025 errors", async () => {
     const dbError = new Error("Timeout");
     mockPrisma.task.update.mockRejectedValue(dbError);
 
-    await expect(releaseTask(TASK_UUID)).rejects.toThrow("Timeout");
+    await expect(releaseTask(HELD)).rejects.toThrow("Timeout");
   });
 
   it("emits change event on successful release", async () => {
@@ -919,7 +942,7 @@ describe("releaseTask", () => {
     };
     mockPrisma.task.update.mockResolvedValue(released);
 
-    await releaseTask(TASK_UUID);
+    await releaseTask(HELD);
 
     expect(mockEventBus.emitChange).toHaveBeenCalledWith(
       expect.objectContaining({

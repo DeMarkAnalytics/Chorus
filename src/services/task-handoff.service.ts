@@ -21,6 +21,7 @@ import {
   assertAssigneeProjectAccess,
   formatTaskResponse,
   liveAssigneeOf,
+  lockAssigneeAgent,
   lockIdeasOfTask,
   recordTaskExecution,
   resolveAssigneeFields,
@@ -211,6 +212,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
       : buildMentionMarker(agent.name, "agent", agentUuid, instance?.host, instance?.cwd);
 
   const { task, comment, publishers } = await prisma.$transaction(async (tx) => {
+    await lockAssigneeAgent(tx, companyUuid, agentUuid);
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "handed off");
     const previous = await liveAssigneeOf(current, tx);
     if (previous?.type === "agent" && previous.uuid === agentUuid) {

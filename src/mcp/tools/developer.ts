@@ -104,7 +104,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       }
 
       try {
-        const updated = await taskService.releaseTask(task.uuid);
+        const updated = await taskService.releaseTask(task);
 
         await activityService.createActivity({
           companyUuid: auth.companyUuid,
@@ -122,6 +122,9 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       } catch (e) {
         if (e instanceof NotClaimedError) {
           return { content: [{ type: "text", text: "Can only release tasks with assigned status" }], isError: true };
+        }
+        if (e instanceof ApiError) {
+          return { content: [{ type: "text", text: e.message }], isError: true };
         }
         throw e;
       }

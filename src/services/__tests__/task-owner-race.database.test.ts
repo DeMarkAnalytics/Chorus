@@ -1,0 +1,225 @@
+// What happens to a task, and to what its owner left open on it, when the owner is deleted or changes during a call.
+// Needs several real connections, which the in-memory database cannot give.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "../../generated/prisma/client";
+import type { AgentAuthContext, AuthContext } from "@/types/auth";
+
+vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
+vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/lib/auth", async (original) => ({ ...await original<object>(), getAuthContext: async () => state.auth }));
+vi.mock("@/lib/auth-server", async (original) => ({ ...await original<object>(), getServerAuthContext: async () => state.auth }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { releaseTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import { POST as releaseRoute } from "@/app/api/tasks/[uuid]/release/route";
+import { registerDeveloperTools } from "@/mcp/tools/developer";
+import { deleteAgent } from "@/services/agent.service";
+import { createRequest } from "@/services/approval-request.service";
+import { claimTask, claimTaskWithAssignmentActivity, updateTask } from "@/services/task.service";
+import { handoffTask } from "@/services/task-handoff.service";
+import {
+  callRoute, countLockWaits, createWorld, isOperation, mcpTools, pauseAtQuery, startPostgresDatabase, type PausePoint, type QueryCall, type World,
+} from "../design-plugins/__tests__/design-database-kit";
+
+const databaseUrl = process.env.RESEARCH_DATABASE_URL;
+const APP = `task-owner-race-${process.pid}`;
+
+type Result = { value?: unknown; error?: unknown };
+const OK = { value: expect.anything() };
+const NO_AGENT = { error: { code: "NOT_FOUND", status: 404, message: "Agent not found" } };
+
+describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { timeout: 30_000 }, () => {
+  let backend: Awaited<ReturnType<typeof startPostgresDatabase>>;
+  let db: PrismaClient;
+  let w: World;
+  let homer: AgentAuthContext;
+  let riker: AgentAuthContext;
+
+  beforeAll(async () => {
+    backend = await startPostgresDatabase(databaseUrl!, "task_owner_race", APP);
+    db = backend.db;
+  }, 60_000);
+  afterAll(async () => { await backend?.stop(); }, 60_000);
+  beforeEach(async () => {
+    state.db = db;
+    w = await createWorld(db);
+    homer = await w.newAgent("Homer", ["developer_agent"]);
+    riker = await w.newAgent("Riker", ["developer_agent"]);
+  });
+
+  const settle = (call: Promise<unknown>): Promise<Result> => call.then((value) => ({ value }), (error: unknown) => ({ error }));
+
+  /** Pauses `first` at a query, starts `second`, and lets `first` go on once `second` has ended or waits for a lock. */
+  const overlap = async (first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>) => {
+    const { client, reached, resume } = pauseAtQuery(db, at);
+    state.db = client;
+    const firstResult = settle(first());
+    try {
+      await Promise.race([reached, firstResult.then((result) => { throw new Error("The first call did not reach its pause", { cause: result.error }); })]);
+      state.db = db;
+      let ended = false;
+      const secondResult = settle(second()).finally(() => { ended = true; });
+      await vi.waitFor(async () => expect(ended || await countLockWaits(db, APP) > 0).toBe(true), { timeout: 5_000 });
+      resume();
+      return await Promise.all([firstResult, secondResult]);
+    } finally {
+      resume();
+    }
+  };
+
+  const instanceOf = async (agent: AgentAuthContext, cwd = "/work") =>
+    (await db.agentInstance.create({ data: { companyUuid: w.companyUuid, agentUuid: agent.actorUuid, host: "host", cwd } })).uuid;
+  const ownedBy = (agent: AgentAuthContext) => ({ assigneeType: "agent", assigneeUuid: agent.actorUuid });
+  const newTask = async (status: string, owner: object = {}, over: { ideaUuid?: string } = {}) => (await db.task.create({ data: {
+    companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Build", status, createdByUuid: w.person.actorUuid, ...owner, ...over,
+  } })).uuid;
+  /** An open question round and an open approval request that the agent has on the task. */
+  const askBoth = async (taskUuid: string, agent: AgentAuthContext, roundNumber = 1) => {
+    const round = await db.questionRound.create({ data: {
+      companyUuid: w.companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber, createdByType: "agent", createdByUuid: agent.actorUuid,
+    } });
+    const { request } = await createRequest({
+      companyUuid: w.companyUuid, actor: { type: "agent", uuid: agent.actorUuid }, targetType: "task", targetUuid: taskUuid,
+      question: "Merge it?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }],
+    });
+    return { round: round.uuid, request: request.uuid };
+  };
+  const asked = async ({ round, request }: { round: string; request: string }) => Promise.all([
+    db.questionRound.findUniqueOrThrow({ where: { uuid: round } }), db.approvalRequest.findUniqueOrThrow({ where: { uuid: request } }),
+  ]);
+  const withdrawnFrom = (agent: AgentAuthContext) =>
+    Array.from({ length: 2 }, () => ({ status: "withdrawn", withdrawnAt: expect.any(Date), createdByUuid: agent.actorUuid }));
+  const openFor = (agent: AgentAuthContext) => [
+    { status: "pending_answers", withdrawnAt: null, createdByUuid: agent.actorUuid }, { status: "open", withdrawnAt: null, createdByUuid: agent.actorUuid },
+  ];
+  const taskRow = (uuid: string) => db.task.findUniqueOrThrow({ where: { uuid } });
+  const remove = (agent: AgentAuthContext) => () => deleteAgent(w.person, agent.actorUuid);
+  const claim = (taskUuid: string, agent: AgentAuthContext, instanceUuid?: string) => () =>
+    claimTask({ companyUuid: w.companyUuid, taskUuid, ...ownedBy(agent), instanceUuid });
+  const handOff = (taskUuid: string, agent: AgentAuthContext, instanceUuid?: string) => () => handoffTask({
+    companyUuid: w.companyUuid, taskUuid, agentUuid: agent.actorUuid, instanceUuid, reason: "Take over", actor: { type: "user", uuid: w.person.actorUuid }, auth: w.person,
+  });
+  const taskLock = ({ sql }: QueryCall) => /FROM "Task"[\s\S]*FOR UPDATE/.test(sql);
+
+  describe("the deletion of its owner", () => {
+    it.each([
+      { status: "assigned", pinned: false }, { status: "in_progress", pinned: false },
+      { status: "assigned", pinned: true }, { status: "in_progress", pinned: true },
+    ])("withdraws what the owner has open on a task that is $status (pinned to an instance: $pinned), and the next owner submits", async ({ status, pinned }) => {
+      const owner = pinned ? { assigneeType: "agent_instance", assigneeUuid: await instanceOf(homer) } : ownedBy(homer);
+      const tasks = [await newTask(status, owner), await newTask(status, owner)];
+      const questions = [await askBoth(tasks[0], homer), await askBoth(tasks[1], homer)];
+
+      await remove(homer)();
+
+      for (const each of questions) expect(await asked(each)).toMatchObject(withdrawnFrom(homer));
+      await claim(tasks[0], riker)();
+      for (const next of ["in_progress", "to_verify"]) {
+        await updateTask(tasks[0], { status: next }, { actorType: "agent", actorUuid: riker.actorUuid, auth: riker });
+      }
+      expect(await taskRow(tasks[0])).toMatchObject({ status: "to_verify", ...ownedBy(riker) });
+    });
+
+    it("leaves what anyone else has open, and what the agent has open on a task that it does not release", async () => {
+      const released = await newTask("assigned", ownedBy(homer));
+      const submitted = await newTask("to_verify", ownedBy(homer));
+      const others = await newTask("in_progress", ownedBy(riker));
+      const ofRiker = await askBoth(released, riker);
+      const ofHomer = [await askBoth(submitted, homer), await askBoth(others, homer)];
+
+      await remove(homer)();
+
+      expect(await taskRow(released)).toMatchObject({ status: "open", assigneeUuid: null });
+      expect(await asked(ofRiker)).toMatchObject(openFor(riker));
+      for (const each of ofHomer) expect(await asked(each)).toMatchObject(openFor(homer));
+    });
+
+    it.each(["the hand-off", "the deletion"])("while its task is handed to another agent, %s first", async (first) => {
+      const ideaUuid = await w.newIdea();
+      await db.idea.update({ where: { uuid: ideaUuid }, data: ownedBy(homer) });
+      const taskUuid = await newTask("in_progress", ownedBy(homer), { ideaUuid });
+      const questions = await askBoth(taskUuid, homer);
+
+      if (first === "the hand-off") {
+        expect(await overlap(handOff(taskUuid, riker), { after: taskLock }, remove(homer))).toEqual([OK, OK]);
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+        expect(await asked(questions)).toMatchObject(openFor(riker));
+      } else {
+        const [deleted, handedOff] = await overlap(remove(homer), { after: isOperation("Task", "update") }, handOff(taskUuid, riker));
+        expect(deleted).toEqual(OK);
+        expect(handedOff).toMatchObject({ error: { code: "TASK_NOT_IN_PROGRESS" } });
+        expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeUuid: null });
+        expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
+      }
+    });
+  });
+
+  describe.each([
+    { how: "claimed by", from: "open", run: claim },
+    { how: "assigned to", from: "assigned", run: (taskUuid: string, agent: AgentAuthContext) => () => claimTaskWithAssignmentActivity(
+      { companyUuid: w.companyUuid, taskUuid, ...ownedBy(agent) }, { actorType: "user", actorUuid: w.person.actorUuid }).then(() => true) },
+    { how: "handed to", from: "in_progress", run: handOff },
+  ])("a task that is $how an agent while the agent is deleted", ({ from, run }) => {
+    it.each([false, true])("the assignment first: the deletion releases the task (instance: %s)", async (pinned) => {
+      const taskUuid = await newTask(from, from === "open" ? {} : ownedBy(riker));
+      const assign = run(taskUuid, homer, pinned ? await instanceOf(homer) : undefined);
+      expect(await overlap(assign, { after: isOperation("Task", "update") }, remove(homer))).toEqual([OK, OK]);
+      expect(await db.agent.count({ where: { uuid: homer.actorUuid } })).toBe(0);
+      expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+    });
+
+    it.each([false, true])("the deletion first: the assignment is refused, and the task stays as it was (instance: %s)", async (pinned) => {
+      const taskUuid = await newTask(from, from === "open" ? {} : ownedBy(riker));
+      const before = await taskRow(taskUuid);
+      const assign = run(taskUuid, homer, pinned ? await instanceOf(homer) : undefined);
+      const [deleted, assigned] = await overlap(remove(homer), { after: isOperation("Task", "findMany") }, assign);
+      expect(deleted).toEqual(OK);
+      expect(assigned).toMatchObject(NO_AGENT);
+      expect(await taskRow(taskUuid)).toEqual(before);
+    });
+  });
+
+  describe.each([
+    { caller: "the MCP tool", as: () => homer, release: (taskUuid: string) => mcpTools((server) => registerDeveloperTools(server, homer)).call("chorus_release_task", { taskUuid }),
+      refused: { isError: true, text: expect.stringContaining("new owner") }, done: { isError: false } },
+    { caller: "the REST route, by its owner", as: () => homer, release: (taskUuid: string) => callRoute(releaseRoute, { uuid: taskUuid }),
+      refused: { status: 409, body: { error: { code: "CONFLICT", message: expect.stringContaining("new owner") } } }, done: { status: 200 } },
+    { caller: "the REST route, by a person", as: () => w.person, release: (taskUuid: string) => callRoute(releaseRoute, { uuid: taskUuid }),
+      refused: { status: 409, body: { error: { code: "CONFLICT", message: expect.stringContaining("new owner") } } }, done: { status: 200 } },
+    { caller: "the task panel", as: () => w.person, release: (taskUuid: string) => releaseTaskAction(taskUuid),
+      refused: { success: false, error: expect.stringContaining("new owner") }, done: { success: true } },
+  ])("a release through $caller", ({ as, release, refused, done }) => {
+    /** Releases the task, with `meanwhile` done between the check of the owner and the release itself. */
+    const releaseAfter = async (taskUuid: string, meanwhile: () => Promise<unknown>) => {
+      state.auth = as() satisfies AuthContext;
+      const { client, reached, resume } = pauseAtQuery(db, { before: taskLock });
+      state.db = client;
+      const result = release(taskUuid);
+      await reached;
+      state.db = db;
+      try { await meanwhile(); } finally { resume(); }
+      return result;
+    };
+
+    it("is refused when the task got a new owner after the check, and changes nothing", async () => {
+      const taskUuid = await newTask("assigned", ownedBy(homer));
+      let questions!: Awaited<ReturnType<typeof askBoth>>;
+      const answer = await releaseAfter(taskUuid, async () => {
+        await claim(taskUuid, riker)();
+        questions = await askBoth(taskUuid, riker);
+      });
+      expect(answer).toMatchObject(refused);
+      expect(await taskRow(taskUuid)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+      expect(await asked(questions)).toMatchObject(openFor(riker));
+      expect(await db.activity.count({ where: { targetUuid: taskUuid, action: "released" } })).toBe(0);
+    });
+
+    it("goes through when the same agent was only pinned to another instance", async () => {
+      const taskUuid = await newTask("assigned", ownedBy(homer));
+      const instanceUuid = await instanceOf(homer);
+      expect(await releaseAfter(taskUuid, claim(taskUuid, homer, instanceUuid))).toMatchObject(done);
+      expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeUuid: null });
+    });
+  });
+});

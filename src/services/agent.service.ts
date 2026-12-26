@@ -190,8 +190,8 @@ export async function syncApiKeyNames(auth: UserAuthContext, agentUuid: string, 
 export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
   const { companyUuid, actorUuid } = auth;
   const result = await prisma.$transaction(async (tx) => {
-    // Take the agent lock before reading assignments. Schedule runs hold a
-    // shared lock until their new assignment commits.
+    // Take the agent lock before reading assignments: whoever gives the agent a task holds a shared lock on it
+    // until that commits. Lock order: agent, its ideas by uuid, its tasks by uuid, what it has open on them.
     await tx.$queryRaw`
       SELECT uuid FROM "Agent"
       WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} AND "builtInKind" IS NULL
