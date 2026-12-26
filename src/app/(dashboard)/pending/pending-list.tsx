@@ -140,7 +140,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const order = useReplyOrder("pending");
   // The newest list a reload has shown, and how many were shown.
   const shownList = useRef({ count: 0, items: initialItems });
-  // The lists that came by themselves: an event asked for them while no action on a stopped agent was running.
+  // The lists that came by themselves: an event asked for them, and no action on a stopped agent was running when they came.
   const eventLists = useRef(new WeakSet<PendingItem[]>());
   const runningStopActions = useRef(0);
   /**

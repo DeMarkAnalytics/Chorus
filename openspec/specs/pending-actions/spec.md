@@ -52,7 +52,7 @@ Each item SHALL carry a `category` of `human_wait` (proposal_pending, task_to_ve
 
 ### Requirement: A stop leaves the list once the agent has moved past it
 The system SHALL list an `exec_interrupted` or `exec_failed_turn` item only while the stop still needs a person. The item SHALL leave when any of these is true:
-- the same agent has newer work on the same item, on any of its connections: a run started after the stop, a run queued after it, or a resume of the stopped run. For a failed wake of an Idea conversation, this SHALL include newer runs and turns on anything in that Idea. A merged turn SHALL NOT count as newer work, and neither SHALL the `resume` turn of a wake that the agent has not started.
+- the same agent has newer work on the same item, on any of its connections: a run started after the stop, a run queued after it, or a resume of the stopped run. For a failed wake of an Idea conversation, this SHALL include newer runs and turns on anything in that Idea. A merged turn SHALL NOT count as newer work. Neither SHALL a wake that the agent has not started: its `resume` turn does not count, and for a failed wake of an Idea conversation the run that such a wake resumed does not count while that turn is `pending`. The run of the failed wake itself always counts.
 - the Task or Idea was given to someone else after the stop. An item that was already someone else's at the time of the stop, as for a reviewer, SHALL stay.
 - the Task, Proposal or Idea that the run or the conversation is about is finished: a Task `done` or `closed`, a Proposal past `draft` and `pending`, an Idea `closed` or derived as done.
 

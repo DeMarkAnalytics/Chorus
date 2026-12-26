@@ -284,9 +284,12 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       expect((await decision(a.key)).wakeState).toBe("started");
     });
 
-    describe("two kept wakes of one agent in one idea, a task conversation and the idea conversation", () => {
+    describe.each([
+      ["a failed wake", () => failed()],
+      ["an interrupted run", () => interrupted()],
+    ] as const)("two kept wakes of one agent in one idea: %s in a task conversation, and a failed wake in the idea conversation", (kind, taskStop) => {
       const both = async (first: "task" | "idea") => {
-        const stops = { task: await failed(), idea: await failed(ideaUuid) };
+        const stops = { task: await taskStop(), idea: await failed(ideaUuid) };
         const { resetsAt } = await newLimit("five_hour");
         await wake(stops[first].key);
         await wake(stops[first === "task" ? "idea" : "task"].key, now + 1);
@@ -304,19 +307,40 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
         expect(await list(due)).toEqual([]);
       });
 
-      it("cancels the idea's wake once the turn of the task's wake has started", async () => {
+      it("cancels the idea's wake once the turn of the task's wake has started, not before", async () => {
         const { stops, due } = await both("task");
         await db.pendingStopDecision.update({ where: { uuid: (await decision(stops.idea.key)).uuid }, data: { wakeAt: new Date(due + MINUTE) } });
         await poll(due);
         expect(commands.map((command) => command.entityType)).toEqual(["task"]);
+        const idea = () => pending.findPendingStop(w.person, stops.idea.key, new Date(due));
         // Not started yet: the idea's item is still there for its own wake.
-        expect(await pending.findPendingStop(w.person, stops.idea.key, new Date(due))).not.toBeNull();
+        expect(await idea()).not.toBeNull();
+        if (kind === "an interrupted run") {
+          // The daemon has the woken run in its queue: still not started.
+          await snapshot([taskRun("queued")]);
+          expect(await db.daemonExecution.findFirstOrThrow({ where: { entityUuid: taskUuid } })).toMatchObject({ status: "queued" });
+          expect(await idea()).not.toBeNull();
+        }
         await report("running");
-        expect(await pending.findPendingStop(w.person, stops.idea.key, new Date(due))).toBeNull();
+        expect(await idea()).toBeNull();
         await poll(due + MINUTE);
         expect(commands).toHaveLength(1);
         expect((await decision(stops.idea.key)).wakeState).toBe("cancelled");
       });
+    });
+
+    it.each([["with", true], ["without", false]] as const)("never brings back the failed turn of a woken run of the idea conversation, %s a stored link to the run", async (_, linked) => {
+      const idea = { entityType: "idea", entityUuid: ideaUuid, sessionId: "" };
+      const { key, runUuid, sessionUuid } = await interrupted({ sessionId: ideaUuid, run: idea });
+      const turn = `exec_failed_turn:${await newTurn(sessionUuid, linked ? { executionUuid: runUuid } : {})}`;
+      const shown = async () => ({ keys: (await list()).map((entry) => entry.key), turn: await pending.findPendingStop(w.person, turn, new Date(now)) });
+      // The run stands for the stop.
+      expect(await shown()).toEqual({ keys: [key], turn: null });
+      expect(await wake(key)).toMatchObject({ wake: { state: "sent" } });
+      expect(await resumeTurns(sessionUuid)).toMatchObject([{ status: "pending", startedAt: null, executionUuid: runUuid }]);
+      expect(await shown()).toEqual({ keys: [], turn: null });
+      await snapshot([{ ...idea, entityType: "idea" as const, directIdeaUuid: ideaUuid, status: "queued", startedAt: null }]);
+      expect(await shown()).toEqual({ keys: [], turn: null });
     });
 
     it("sends at most 20 per poll, and never lets blocked wakes fill it", async () => {
