@@ -45,10 +45,10 @@ export interface AgentPose {
   clip?: ClipId;
   sit?: number;
   // The prop drawn over the agent: its place's `under` while settled, and the `walkUnder` of the place it leaves or
-  // enters on that leg of a walk.
+  // enters on that leg of a walk. On a move between two places in one seat that hides both, that seat.
   under?: string;
-  // Walking only: the `walkOver` of the place the walk leaves and of the place it goes to, and of the places it was
-  // sent to on the way.
+  // Walking only: the `walkOver` of the place the walk goes to, and of the places whose tile it was on when the walk
+  // was planned: the place it leaves, and a seat it was reaching when it was sent on.
   over?: readonly string[];
 }
 
@@ -136,7 +136,8 @@ function toWalk(points: Point[], start: number): Walk {
 // The way to the tile a walk is planned from: the first of `tiles` that can be stood on. A room that grows can put
 // furniture on all of them (a new desk or arcade cabinet where the floor was bare). Then it is one step a walk may
 // take, so never through a wall, from the tile the agent is in to the nearest tile that can be stood on; or else such
-// a step from another of `tiles`, by way of that tile's centre.
+// a step from another of `tiles`, by way of that tile's centre. `tiles` are the two ends of the step the agent is on,
+// so the way to that centre is open.
 function footing(nav: NavGrid, at: { gx: number; gy: number }, tiles: readonly Tile[]): Tile[] | undefined {
   for (const tile of tiles) if (nav.isWalkable(tile.tx, tile.ty)) return [tile];
   const within = (tile: Tile) => tile.tx === Math.floor(at.gx) && tile.ty === Math.floor(at.gy);
@@ -317,11 +318,13 @@ export class IsoMotion {
     const on = state.walk ? state.walk.points[state.leg - 1].tile : state.tile;
     const ahead = state.walk?.points[state.leg];
     // What the agent is drawn under where it is now: decided by the leg it is on, or by the place it is settled in.
-    // The agent has not moved: a second change of place before the next frame starts from the same cover. A seat with
-    // its back to the viewer covers only the agent that sits in it, so it goes on covering one that moves to another
-    // place in that same seat.
+    // The agent has not moved: a second change of place before the next frame starts from the same cover.
+    if (!state.walk) state.cover = left.walkUnder;
+    // A seat with its back to the viewer covers only the agent that sits in it: it goes on covering one that moves to
+    // another place in that same seat, and no longer when that agent is sent out of the seat on the way.
     const sameSeat = left.under !== undefined && left.under === target.under && left.tx === target.tx && left.ty === target.ty;
-    if (!state.walk) state.cover = left.walkUnder ?? (sameSeat ? left.under : undefined);
+    if (sameSeat) state.cover = left.under;
+    else if (state.cover === left.under && left.walkUnder === undefined) state.cover = undefined;
     // The seats it is drawn in front of while it is on them. Of those it had, the ones on the tile step it is on: it
     // can still be on the place it is leaving, or on a seat it was reaching when it was sent on. And the seat it is
     // sent to, from here on: it may be crossing that one already.

@@ -221,7 +221,7 @@ describe("IsoMotion", () => {
     }
   });
 
-  it("walks out to the nearest floor without a jump when a new desk lands on both tiles of the step it is on", () => {
+  it("walks off new furniture without a jump when a new desk lands on both tiles of the step it is on", () => {
     const desk = lands("desk");
     expect([desk.id, desk.w, desk.d]).toEqual(["workstation:4:desk", 2, 1]);
     expect(small.walkable.has(tileKey(desk.tx + 1, desk.ty))).toBe(true);
@@ -286,14 +286,16 @@ describe("IsoMotion", () => {
     expect(pose(stuck, 0)).toMatchObject({ gx: 9.5, gy: 3.5, walking: false });
   });
 
-  it("has a step to floor from every tile furniture lands on, however the room grows", () => {
-    const sizes = [4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 60, 100, 250];
+  it("has a step to floor from every tile that furniture lands on when a room grows", () => {
+    // Every size from 4 to 20 slots a zone and eight larger ones, each grown to each larger size.
+    const sizes = [...Array.from({ length: 17 }, (_, i) => i + 4), 24, 28, 32, 40, 48, 60, 100, 250];
+    const rooms = new Map(sizes.map((size) => [size, buildLayout(0, size)]));
     let tiles = 0;
     for (const from of sizes) {
-      const before = buildLayout(0, from);
+      const before = rooms.get(from)!;
       for (const to of sizes) {
         if (to <= from) continue;
-        const after = buildLayout(0, to);
+        const after = rooms.get(to)!;
         const afterNav = navGridFromLayout(after);
         for (const key of before.walkable) {
           if (after.walkable.has(key)) continue;
@@ -851,6 +853,16 @@ describe("IsoMotion with places", () => {
         const moved = run(m, 0, pose(m, 0), (p) => expect(drawnOver(p, prop), `library ${home}`).toBe(false));
         expect(moved.frames).toBeGreaterThan(0);
         expect(moved.pose).toEqual(settledPose(to));
+        // Sent out of the seat on a frame of that move: it steps out in front, as it does from settled.
+        for (let frame = 0; frame <= moved.frames; frame++) {
+          const out = new IsoMotion();
+          out.update([from], nav, 0, false);
+          out.update([to], nav, 0, false);
+          const here = pose(out, frame * FRAME);
+          out.update([place("arcade", 4)], nav, frame * FRAME, false);
+          const walked = run(out, frame * FRAME, here, (p) => expect(p.under, `library ${home}, sent at frame ${frame}`).toBeUndefined());
+          expect(walked.frames).toBeGreaterThan(100);
+        }
       }
     }
   });
