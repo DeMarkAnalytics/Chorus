@@ -136,7 +136,7 @@ describe.skipIf(!url)("agent key rotation on PostgreSQL", () => {
     expect(listed.apiKeys[0].uuid).not.toBe(oldKeyUuid);
   });
 
-  it("keeps grace keys out of the Settings page limit while retaining them in the REST inventory", async () => {
+  it("keeps the Settings agent card when only a grace key remains and avoids duplicates when a replacement exists", async () => {
     const otherAgent = await db.agent.create({ data: { companyUuid, name: "Other agent", roles: [] } });
     const { hash, prefix } = generateApiKey();
     await db.apiKey.create({
@@ -144,10 +144,17 @@ describe.skipIf(!url)("agent key rotation on PostgreSQL", () => {
     });
     expect(await rotateAgentKey(companyUuid, agentUuid, oldKeyUuid)).not.toBeNull();
 
-    const settings = await listApiKeys(companyUuid, 0, 2, {}, { includeGrace: false });
+    const settings = await listApiKeys(companyUuid, 0, 2, {}, { preferCurrentKeys: true });
     expect(settings.total).toBe(2);
     expect(settings.apiKeys.map(row => row.agentUuid)).toEqual([agentUuid, otherAgent.uuid]);
     expect((await listApiKeys(companyUuid, 0, 3, {})).apiKeys.map(row => row.uuid)).toContain(oldKeyUuid);
+
+    const replacement = settings.apiKeys.find(row => row.agentUuid === agentUuid)!;
+    await db.apiKey.update({ where: { uuid: replacement.uuid }, data: { revokedAt: new Date() } });
+    const afterRevocation = await listApiKeys(companyUuid, 0, 2, {}, { preferCurrentKeys: true });
+    expect(afterRevocation.total).toBe(2);
+    expect(afterRevocation.apiKeys.map(row => row.uuid)).toContain(oldKeyUuid);
+    expect((await authenticate(oldKey)).valid).toBe(true);
   });
 
   it("renames the replacement when name sync overlaps rotation", async () => {

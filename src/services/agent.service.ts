@@ -69,9 +69,12 @@ export async function listAgents({ companyUuid, skip, take }: AgentListParams) {
   return { agents, total };
 }
 
-function visibleApiKeys(includeGrace = true): Prisma.ApiKeyWhereInput {
-  if (!includeGrace) return { revokedAt: null, graceUntil: null };
-  return { revokedAt: null, OR: [{ graceUntil: null }, { graceUntil: { gt: new Date() } }] };
+function visibleApiKeys(preferCurrentKeys = false): Prisma.ApiKeyWhereInput {
+  const inGrace: Prisma.ApiKeyWhereInput = { graceUntil: { gt: new Date() } };
+  if (preferCurrentKeys) {
+    inGrace.agent = { apiKeys: { none: { revokedAt: null, graceUntil: null } } };
+  }
+  return { revokedAt: null, OR: [{ graceUntil: null }, inGrace] };
 }
 
 // Get full details of an agent the user may manage
@@ -236,9 +239,9 @@ export async function listApiKeys(
   skip: number,
   take: number,
   agent: Prisma.AgentWhereInput,
-  { includeGrace = true }: { includeGrace?: boolean } = {},
+  { preferCurrentKeys = false }: { preferCurrentKeys?: boolean } = {},
 ) {
-  const where = { companyUuid, ...visibleApiKeys(includeGrace), agent };
+  const where = { companyUuid, ...visibleApiKeys(preferCurrentKeys), agent };
 
   const [apiKeys, total] = await Promise.all([
     prisma.apiKey.findMany({
