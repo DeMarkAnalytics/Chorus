@@ -246,7 +246,7 @@ async function applyUpdate(auth: AuthContext, extension: ExternalProviderModule,
   }
   if (!Object.keys(errors).length && decl.checkWrites) {
     const written = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== null));
-    Object.assign(errors, await checked(extension, () => decl.checkWrites!(companyUuid, written, prisma)));
+    Object.assign(errors, await checked(extension, async () => decl.checkWrites?.(companyUuid, written, prisma)));
   }
   if (Object.keys(errors).length) throw failure(422, "VALIDATION_ERROR", configProblem("invalidConfig"), errors);
 
