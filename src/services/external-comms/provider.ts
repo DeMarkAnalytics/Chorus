@@ -8,7 +8,7 @@ export interface Conversation {
 
 /** In a direct message without threads, `thread` is the message that this one quotes. */
 export interface ExternalMessage extends Conversation {
-  /** The message ID. In one conversation, IDs must sort as text in the order they were sent, in any database
+  /** The message ID. In one channel, its threads included, IDs must sort as text in the order they were sent, in any database
    * collation: give numeric IDs a fixed length. */
   ts: string;
   originalAt: Date;
@@ -24,8 +24,12 @@ export interface ExternalMessage extends Conversation {
 }
 
 export interface ReadRequest extends Conversation {
+  /** Only messages whose ID sorts after this one: a message ID, or a position from `positionAt`. Without it, the
+   * whole conversation. A replay sets it, and `findRelayedMessage` gets one with the same meaning. `read` gets none. */
   after?: string;
+  /** The `cursor` of the page before. An agent can pass any text here, so never use it as an address or to choose the conversation. */
   cursor?: string;
+  /** How many messages the caller wants on a page. A replay leaves it to the provider. */
   limit?: number;
 }
 
@@ -42,7 +46,7 @@ export class ReplayRateLimited extends Error {
   }
 
   constructor(readonly retryAt: number) {
-    super("External provider rate-limited replay");
+    super("The provider rate-limited this call");
   }
 }
 
@@ -53,18 +57,19 @@ export class ExternalThreadUnavailable extends Error {
   }
 
   constructor(readonly channel: string, readonly thread: string) {
-    super("External message thread is unavailable");
+    super("This thread is unavailable");
   }
 }
 
 export interface ReadPage {
   messages: ExternalMessage[];
+  /** Set when there is another page. In one replay, each page needs a different one. */
   cursor?: string;
 }
 
 export interface SendRequest {
   destination: Conversation | { user: string };
-  /** In the platform's own markup, built with `text`. */
+  /** Built with `text`. Chorus's own words and line breaks between the parts are plain and not escaped. */
   text: string;
   /** The agent to show as the author. Not used without `agentIdentity`. */
   displayName?: string;
@@ -142,7 +147,7 @@ export type InboundReceiver = (message: ExternalMessage) => Promise<void>;
 export interface ProviderLifecycle {
   /** Inbound messages are processed only after this call. */
   connected(): void;
-  /** The connection was lost. Not for a `disconnect()` that core asked for. */
+  /** The connection was lost. Core tells the admins, reconnects and replays. Not for a `disconnect()` that core asked for. */
   disconnected(): void;
   /** A connection error. Many in a short time make core reconnect. */
   error(error: unknown): void;
@@ -168,6 +173,7 @@ export interface ExternalChannelProvider {
   send(request: SendRequest): Promise<SentMessage>;
   /** The platform certainly did not accept the message. Core already knows this of `ReplayRateLimited` and `ExternalThreadUnavailable`. */
   isDefinitiveSendRejection?(error: unknown): boolean;
+  /** With a `thread`, the first page has the message that starts it, also when `limit` is 1. */
   read(request: ReadRequest): Promise<ReadPage>;
   /** Like `read`, for replay: only what people wrote, and only messages of the requested conversation. */
   readInbound(request: ReadRequest): Promise<ReadPage>;
