@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -453,48 +453,55 @@ describe("every dialog", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Edit feat/b" })).toHaveFocus());
   });
 
-  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as [string, typeof en][])("has every text in %s", async (locale, messages) => {
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  describe.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as [string, typeof en][])("has every text in %s", (locale, messages) => {
     const { branches: t, common } = messages;
     const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
-    const button = (text: string, name: string) => screen.getByRole("button", { name: fill(text, { name }) });
+    const open = (text: string, name = "") => userEvent.click(screen.getByRole("button", { name: fill(text, { name }) }));
     const expectTexts = (role: string, texts: string[]) => {
       const { textContent } = screen.getByRole(role);
       for (const text of texts) expect(textContent).toContain(fill(text, { host: "GitHub", number: "1", repo: "acme/web", found: "acme/api", expected: "acme/web" }));
       expect(textContent).not.toMatch(/branches\.|\{\w+\}/);
     };
-    await show(view(), { locale: [locale, messages] });
+    let errors: ReturnType<typeof vi.spyOn>;
+    beforeEach(async () => {
+      errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      await show(view(), { locale: [locale, messages] });
+    });
+    afterEach(() => {
+      expect(errors).not.toHaveBeenCalled();
+      errors.mockRestore();
+    });
 
-    await userEvent.click(screen.getByRole("button", { name: t.add }));
-    expectTexts("dialog", [t.add, t.repository, t.repositoryHelp, t.branch, t.pullRequestLink, t.pullRequestHelp, t.statusLabel, t.statusHelp, t.addAction, common.cancel]);
-    await userEvent.type(screen.getByRole("textbox", { name: `${t.repository} *` }), "acme/web");
-    await userEvent.type(screen.getByRole("textbox", { name: `${t.branch} *` }), "feat/a");
-    const { not_saved, gone, ...fields } = t.errors;
-    for (const [reason, { summary, field }] of Object.entries(fields)) {
-      change = refusal(422, { reason, found: "acme/api", expected: "acme/web" });
-      await userEvent.click(screen.getByRole("button", { name: t.addAction }));
-      expectTexts("dialog", [summary, field]);
-    }
-    for (const [status, text] of [[500, not_saved], [404, gone]] as const) {
-      change = refusal(status);
-      await userEvent.click(screen.getByRole("button", { name: t.addAction }));
-      expectTexts("dialog", [text]);
-    }
-    await userEvent.click(screen.getByRole("button", { name: common.cancel }));
+    it("add, with every error", async () => {
+      await open(t.add);
+      expectTexts("dialog", [t.add, t.repository, t.repositoryHelp, t.branch, t.pullRequestLink, t.pullRequestHelp, t.statusLabel, t.statusHelp, t.addAction, common.cancel]);
+      fireEvent.change(screen.getByRole("textbox", { name: `${t.repository} *` }), { target: { value: "acme/web" } });
+      fireEvent.change(screen.getByRole("textbox", { name: `${t.branch} *` }), { target: { value: "feat/a" } });
+      const add = screen.getByRole("button", { name: t.addAction });
+      const { not_saved, gone, ...fields } = t.errors;
+      for (const [reason, { summary, field }] of Object.entries(fields)) {
+        change = refusal(422, { reason, found: "acme/api", expected: "acme/web" });
+        await userEvent.click(add);
+        expectTexts("dialog", [summary, field]);
+      }
+      for (const [status, text] of [[500, not_saved], [404, gone]] as const) {
+        change = refusal(status);
+        await userEvent.click(add);
+        expectTexts("dialog", [text]);
+      }
+    });
 
-    await userEvent.click(button(t.edit, "PR #1"));
-    expectTexts("dialog", [t.editTitle, t.repositoryFixed, t.otherPullRequestHelp, common.save]);
-    await userEvent.click(screen.getByRole("button", { name: common.cancel }));
+    it("edit", async () => {
+      await open(t.edit, "PR #1");
+      expectTexts("dialog", [t.editTitle, t.repositoryFixed, t.otherPullRequestHelp, common.save, common.cancel]);
+    });
 
-    for (const [name, title, text] of [
+    it.each([
       ["PR #1", t.removeTitle, t.removePullRequestText], ["feat/b", t.removeTitle, t.removeBranchText],
       ["acme/empty", t.removeRepositoryTitle, t.removeRepositoryText.replace("{repo}", "acme/empty")],
-    ]) {
-      await userEvent.click(button(t.remove, name));
+    ])("remove %s", async (name, title, text) => {
+      await open(t.remove, name);
       expectTexts("alertdialog", [title, text, t.removeAction, common.cancel]);
-      await userEvent.click(screen.getByRole("button", { name: common.cancel }));
-    }
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
+    });
   });
 });
