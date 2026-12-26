@@ -20,7 +20,7 @@
 // stub mcp/waker/queue, matching the existing event-router test style.
 import { describe, it, expect, vi } from "vitest";
 import { EventRouter } from "../event-router.mjs";
-import { WAKE_ACTIONS } from "../prompts.mjs";
+import { WAKE_ACTIONS, buildBatchPrompt } from "../prompts.mjs";
 
 const silent = { info() {}, warn() {}, error() {} };
 
@@ -338,6 +338,52 @@ describe("event-router — the approval answer marker reaches the queue", () => 
     const { router, enqueued } = wire([]);
     expect(await router.dispatchPendingTurn(precise(answer()))).toEqual({ status: "accepted" });
     expect(enqueued[0].task.notification.approvalRequestUuid).toBe("req-1");
+  });
+});
+
+describe("event-router — where the work goes reaches the queue", () => {
+  // buildBatchPrompt names the idea's branch only when it sees this field.
+  const delivery = {
+    mode: "idea_branch", branch: "idea/3f9c2a1b-csv-export", taskBranch: "chorus-task/task-A",
+    repositories: [{ repository: "acme/web", target: "idea_branch", pullRequestUrl: null, status: null }],
+  };
+  const assigned = () => mentionNotif({ action: "task_assigned", entityType: "task", entityUuid: "task-A", delivery });
+  const BLOCK = "This idea uses one shared branch: `idea/3f9c2a1b-csv-export`.";
+
+  it("keeps it on the legacy notification lookup path", async () => {
+    const { router, enqueued } = wire([assigned()]);
+    await router.dispatch({ type: "new_notification", notificationUuid: "ni-mention" });
+    expect(enqueued[0].task.notification.delivery).toEqual(delivery);
+    expect(buildBatchPrompt([enqueued[0].task.notification])).toContain(BLOCK);
+  });
+
+  it("keeps it on the live wake-context path", async () => {
+    const { router, enqueued } = wire([]);
+    expect(await router.dispatch(broadcast(precise(assigned())))).toEqual({ status: "accepted" });
+    expect(enqueued[0].task.notification.delivery).toEqual(delivery);
+    expect(buildBatchPrompt([enqueued[0].task.notification])).toContain(BLOCK);
+  });
+
+  it("keeps it on the pending-turn backfill path", async () => {
+    const { router, enqueued } = wire([]);
+    expect(await router.dispatchPendingTurn(precise(assigned(), { sessionId: "task:task-A" }))).toEqual({ status: "accepted" });
+    expect(enqueued[0].task.notification.delivery).toEqual(delivery);
+    expect(buildBatchPrompt([enqueued[0].task.notification])).toContain(BLOCK);
+  });
+
+  it.each(["live", "pending"])("a review session gets no block on the %s path, also when the wake carries the field", async (path) => {
+    const { router, enqueued } = wire([]);
+    const review = precise(mentionNotif({ entityType: "task", entityUuid: "task-A", delivery }), { sessionId: "review:task:task-A" });
+    const result = path === "live"
+      ? await router.dispatch({ ...broadcast(review), sessionId: "review:task:task-A" })
+      : await router.dispatchPendingTurn(review);
+    expect(result).toEqual({ status: "accepted" });
+    const queued = enqueued[0].task.notification;
+    expect(queued.sessionId).toBe("review:task:task-A");
+    const prompt = buildBatchPrompt([queued]);
+    expect(prompt).toContain("review-scoped session for task task-A");
+    expect(prompt).not.toContain("one shared branch");
+    expect(prompt).toBe(buildBatchPrompt([{ ...queued, delivery: undefined }]));
   });
 });
 

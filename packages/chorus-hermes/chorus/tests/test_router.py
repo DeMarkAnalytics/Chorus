@@ -527,3 +527,50 @@ def test_live_copy_already_read_leaves_its_pending_turn_replayable(setup):
     fake.pending = [{k: v for k, v in TURN_A.items() if k != "createdAt"}]
     run(router.sweep_pending_turns())
     assert [w.notification["uuid"] for w in dispatched] == ["n-A"]
+
+
+# -- where the work goes ---------------------------------------------------------------
+
+DELIVERY = {"mode": "idea_branch", "branch": "idea/3f9c2a1b-csv-export", "taskBranch": "chorus-task/t-9",
+            "repositories": [{"repository": "acme/web", "target": "idea_branch", "pullRequestUrl": None, "status": None}]}
+DELIVERY_BLOCK = "This idea uses one shared branch: `idea/3f9c2a1b-csv-export`."
+
+
+def test_live_wake_with_delivery_names_the_ideas_branch(setup):
+    fake, router, dispatched, _ = setup
+    fake.notifications = [notif(delivery=DELIVERY)]
+    wake = run(router.handle_notification(event()))
+    assert dispatched == [wake]
+    assert DELIVERY_BLOCK in wake.prompt
+    assert wake.prompt == build_prompt(notif(delivery=DELIVERY))
+    assert wake.prompt.startswith(build_prompt(notif()))
+
+
+def test_pending_turn_with_delivery_names_the_ideas_branch(setup):
+    fake, router, dispatched, _ = setup
+    fake.notifications = [notif("n-t", entityUuid="t-9", delivery=DELIVERY)]
+    fake.lineage["task:t-9"] = ("idea-A", "idea-A")
+    fake.pending = [{"turnUuid": "tu-1", "sessionId": "idea-A", "directIdeaUuid": "idea-A",
+                     "trigger": "task_assigned", "promptText": None}]
+    run(router.sweep_pending_turns())
+    (wake,) = dispatched
+    assert DELIVERY_BLOCK in wake.prompt
+
+
+@pytest.mark.parametrize("session_id", ["review:task:t-9", "review:idea:idea-A", "review:proposal:pr-1"])
+def test_review_turn_is_told_nothing_about_delivery_also_when_the_reviewer_has_the_task(setup, session_id):
+    """A turn of a review session can be matched to a mention that carries ``delivery``, because the
+    reviewer also has the task. A reviewer never pushes, so the prompt stays as it is without the field."""
+    fake, router, dispatched, _ = setup
+    mention = notif("n-r", action="mentioned", entityUuid="t-9", delivery=DELIVERY)
+    fake.notifications = [mention]
+    fake.lineage["task:t-9"] = ("idea-A", "idea-A")
+    fake.pending = [{"turnUuid": "tu-r", "sessionId": session_id, "directIdeaUuid": "idea-A",
+                     "trigger": "mentioned", "promptText": None}]
+    run(router.sweep_pending_turns())
+    (wake,) = dispatched
+    assert wake.session_id == session_id
+    assert "one shared branch" not in wake.prompt
+    assert wake.prompt == build_prompt(notif("n-r", action="mentioned", entityUuid="t-9"))
+    # The notification itself is handed on as it came.
+    assert wake.notification["delivery"] == DELIVERY

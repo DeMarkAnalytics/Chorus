@@ -2004,7 +2004,7 @@
     "button": "Yolo",
     "cancel": "取消",
     "confirmTitle": "对这个 idea 执行 Yolo？",
-    "confirmDescription": "Yolo 会唤醒被分配的 agent，按 yolo skill 全自动把这个 idea 推进到完成 —— 需求澄清、方案、执行、验收。未经你确认不会合并或推送 PR。是否继续？",
+    "confirmDescription": "Yolo 会唤醒被分配的 agent，按 yolo skill 全自动把这个 idea 推进到完成 —— 需求澄清、方案、执行、验收。未经你确认不会合并。只有当这个 idea 使用一个功能分支时，它才会不经询问直接推送：推送到该分支，并创建草稿 PR。是否继续？",
     "confirmCta": "执行 Yolo",
     "starting": "启动中...",
     "startedHint": "Yolo 已启动 —— agent 正在推进这个 idea 到完成",

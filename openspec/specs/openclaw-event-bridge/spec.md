@@ -146,7 +146,7 @@ The OpenClaw plugin's event router SHALL handle the three human-initiated stage-
 
 - `elaboration_verified` SHALL instruct the agent that the idea is now elaborated, that it MUST NOT answer elaboration questions, and that it SHALL write the proposal via the existing proposal flow.
 - `start_development` SHALL instruct the agent to claim and execute ALL remaining tasks of the idea's approved proposal in dependency order, looping until no claimable task remains, and SHALL NOT instruct it to stop after a single task.
-- `yolo_requested` SHALL instruct the agent to drive the whole idea to done via the yolo skill, resuming from the idea's current phase, and SHALL instruct it NOT to merge or push a pull request without explicit human approval.
+- `yolo_requested` SHALL instruct the agent to drive the whole idea to done via the yolo skill, resuming from the idea's current phase, and SHALL instruct it NOT to merge or push a pull request without explicit human approval. It SHALL give the one exception in the daemon's words: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft pull request, and it never covers a merge.
 
 #### Scenario: elaboration_verified wakes the agent to write the proposal
 
@@ -168,6 +168,7 @@ The OpenClaw plugin's event router SHALL handle the three human-initiated stage-
 - **WHEN** the router dispatches it
 - **THEN** it MUST wake the embedded agent with a message instructing it to drive the idea to done via the yolo skill, resuming from the idea's current phase
 - **AND** the message MUST instruct the agent not to merge or push a pull request without explicit human approval
+- **AND** the message MUST name the one exception, a push to the idea's branch when a task's `delivery` sends its work there, and MUST say that it never covers a merge
 - **AND** the wake's `contextKey` MUST be derived from the `yolo_requested` action and the idea UUID
 
 #### Scenario: A stage-advance action is no longer treated as unhandled
@@ -178,12 +179,17 @@ The OpenClaw plugin's event router SHALL handle the three human-initiated stage-
 
 ### Requirement: The plugin's prompts SHALL follow the daemon's rules for text and approval answers
 
-The plugin's wake prompts SHALL follow the requirements "Text from people and agents adds no lines to a wake prompt" and "An approval answer is marked from the server's field" in the `daemon-wake-coalescing` spec. A test in the repository's main suite SHALL check the first one for every notification action the plugin handles.
+The plugin's wake prompts SHALL follow the requirements "Text from people and agents adds no lines to a wake prompt", "An approval answer is marked from the server's field" and "A wake names the idea's branch when the work goes there" in the `daemon-wake-coalescing` spec. A test in the repository's main suite SHALL check the first one for every notification action the plugin handles, and SHALL compare the plugin's text about the idea's branch with the daemon's.
 
 #### Scenario: A real approval answer reaches the plugin
 
 - **WHEN** a `mentioned` notification carries `approvalRequestUuid`
 - **THEN** the wake prompt opens with `[Chorus] Approval answer to request <uuid>` and quotes the message
+
+#### Scenario: A wake with `delivery` reaches the plugin
+
+- **WHEN** a notification of any action the plugin handles carries `delivery` with the mode `idea_branch`
+- **THEN** the wake prompt has the daemon's text about the idea's branch after the event text, and the rest of the prompt is as it is without `delivery`
 
 ### Requirement: The plugin's handled wake actions SHALL stay in lockstep with the daemon's wake actions
 
