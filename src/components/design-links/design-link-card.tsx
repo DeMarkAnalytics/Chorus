@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ExternalLink, Frame, ImageOff, Loader2, Pin, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { designApi, type DesignLinkDto, type DesignPreviewData } from "./api";
 import { useDesignErrorText } from "./use-design-error";
 
-interface DesignLinkCardProps {
+interface PanelCardProps {
   link: DesignLinkDto;
   providerName: string;
   canWrite: boolean;
@@ -21,7 +21,25 @@ interface DesignLinkCardProps {
   onAddFrames?: () => void;
   // The panel is closed and shows the card only until its closing animation ends: the card asks for no preview or session and draws no new live preview.
   closed?: boolean;
+  viewOnly?: false;
 }
+
+// The Designs tab of the Documents page: the stored picture and, with `canWrite`, "Open in editor". Nothing else.
+interface ViewOnlyCardProps {
+  link: DesignLinkDto;
+  providerName: string;
+  canWrite: boolean;
+  viewOnly: true;
+  // A line under the tool and kind, such as the document a proposal's design is also on.
+  detail?: ReactNode;
+}
+
+type DesignLinkCardProps = PanelCardProps | ViewOnlyCardProps;
+
+// A view-only card has none of the panel's options. With `embeddable` off it asks for no session or preview when it appears.
+const VIEW_ONLY: Pick<PanelCardProps, "canSnapshot" | "embeddable" | "onChanged" | "onAddFrames" | "closed"> = {
+  canSnapshot: false, embeddable: false, onChanged: () => {},
+};
 
 const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal_submit: "triggerSubmit", proposal_approve: "triggerApprove" };
 
@@ -43,7 +61,10 @@ function SavedTime({ savedAt }: { savedAt: string | null }) {
   return <time dateTime={savedAt}>{t("designSaved", { time })}</time>;
 }
 
-export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embeddable, onChanged, onAddFrames, closed = false }: DesignLinkCardProps) {
+export function DesignLinkCard(props: DesignLinkCardProps) {
+  const { link, providerName, canWrite } = props;
+  const viewOnly = props.viewOnly === true;
+  const { canSnapshot, embeddable, onChanged, onAddFrames, closed = false } = props.viewOnly ? VIEW_ONLY : props;
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [session, setSession] = useState<DesignPreviewData | null>(null);
@@ -169,6 +190,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
         <div className="min-w-0">
           <p className="text-sm font-medium wrap-anywhere text-foreground">{title}</p>
           <p className="text-xs text-muted-foreground">{providerName} · {link.kind}</p>
+          {props.viewOnly && props.detail}
         </div>
         {pinned && (
           <Badge variant="outline" className="shrink-0 gap-1" data-testid="pin-badge">
@@ -190,7 +212,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
           />
         ) : imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageUrl} alt={t("snapshotAlt", { title })} className="h-full w-full object-contain" />
+          <img src={imageUrl} alt={t("snapshotAlt", { title })} loading={viewOnly ? "lazy" : undefined} className="h-full w-full object-contain" />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-1 text-xs text-muted-foreground" data-testid="design-placeholder">
             <ImageOff className="h-5 w-5" aria-hidden />
@@ -209,7 +231,8 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
       {pinned && (
         <p className="text-xs text-muted-foreground">{t("pinned")} · <SavedTime savedAt={pinned.sourceSavedAt} /></p>
       )}
-      {link.kind === "frame" && <p className="text-xs text-muted-foreground">{t("embedReasons.frame")}</p>}
+      {/* Every design of a view-only card is a picture, so the note says nothing there. */}
+      {link.kind === "frame" && !viewOnly && <p className="text-xs text-muted-foreground">{t("embedReasons.frame")}</p>}
       {!embedUrl && !offerShare && session?.embedReason && (
         <p role="status" className="text-xs text-muted-foreground">{t(`embedReasons.${session.embedReason}`)}</p>
       )}
@@ -241,7 +264,8 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
               {t("addFrames")}
             </Button>
           )}
-          {confirmUnlink ? (
+          {/* View only: share, refresh and add frames are already off (no session, and VIEW_ONLY). Unlink is the one left to hide. */}
+          {viewOnly ? null : confirmUnlink ? (
             <>
               <Button type="button" size="xs" variant="destructive" disabled={busy !== null} onClick={unlink}>
                 {busy === "unlink" ? <Loader2 className="animate-spin" /> : <Unlink />}

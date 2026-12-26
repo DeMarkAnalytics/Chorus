@@ -7,33 +7,58 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { FilePlus } from "lucide-react";
+import logger from "@/lib/logger";
 import { listDocuments } from "@/services/document.service";
+import { canWriteDesign, hasDesignPermission } from "@/services/design-plugins/permissions";
+import { countProjectDesigns, listProjectDesigns } from "@/services/design-plugins/project-designs.service";
 import { requireProjectPageAccess } from "../access-guard";
 import { CreateDocumentDialog } from "./create-document-dialog";
 import { AnimatedEmptyState } from "@/components/animated-empty-state";
 import { DocumentGrid } from "./document-grid";
 import { docTypeConfig } from "./doc-type-config";
+import { DocumentsPageTabs, type DocumentsPageTab } from "./documents-page-tabs";
+import { ProjectDesignsList } from "./project-designs-list";
+
+const log = logger.child({ module: "documents-page" });
+
+/** A failed read of the designs never breaks the page: it is logged, and the tab shows no number or offers "Retry". */
+async function designsOrNull<T>(read: Promise<T>, projectUuid: string): Promise<T | null> {
+  try {
+    return await read;
+  } catch (error) {
+    log.warn({ err: error, projectUuid }, "Could not read the project's designs for the Documents page");
+    return null;
+  }
+}
 
 interface PageProps {
   params: Promise<{ uuid: string }>;
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; tab?: string }>;
 }
 
 export default async function DocumentsPage({ params, searchParams }: PageProps) {
   const { uuid: projectUuid } = await params;
-  const { type: filter = "all" } = await searchParams;
+  const { type: filter = "all", tab: tabParam } = await searchParams;
   const t = await getTranslations();
 
   // Access gate: unauthenticated → /login, no project access → 404
-  const { auth } = await requireProjectPageAccess(projectUuid);
+  const { auth, accessLevel } = await requireProjectPageAccess(projectUuid);
 
-  // Get all Documents
-  const { documents: allDocuments } = await listDocuments({
-    companyUuid: auth.companyUuid,
-    projectUuid,
-    skip: 0,
-    take: 1000,
-  });
+  // Without design read permission the page has no tabs and `?tab=` means nothing. An unknown tab opens Documents.
+  const canReadDesigns = hasDesignPermission(auth, "read");
+  const tab: DocumentsPageTab = canReadDesigns && tabParam === "designs" ? "designs" : "documents";
+
+  // Each tab reads only what it draws, and the number for the other tab's label.
+  const [{ documents: allDocuments, total: documentCount }, designs, designCount] = await Promise.all([
+    listDocuments({
+      companyUuid: auth.companyUuid,
+      projectUuid,
+      skip: 0,
+      take: tab === "documents" ? 1000 : 0,
+    }),
+    tab === "designs" ? designsOrNull(listProjectDesigns(auth, projectUuid), projectUuid) : null,
+    canReadDesigns && tab === "documents" ? designsOrNull(countProjectDesigns(auth, projectUuid), projectUuid) : null,
+  ]);
 
   // Calculate count per type
   const typeCounts = allDocuments.reduce((acc, doc) => {
@@ -54,9 +79,26 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
           <h1 className="text-2xl font-semibold text-foreground">{t("documents.title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("documents.subtitle")}</p>
         </div>
-        <CreateDocumentDialog projectUuid={projectUuid} />
+        {/* Nothing is created on the Designs tab. */}
+        {tab === "documents" && <CreateDocumentDialog projectUuid={projectUuid} />}
       </div>
 
+      {canReadDesigns && (
+        <div className="mb-4">
+          <DocumentsPageTabs
+            projectUuid={projectUuid}
+            open={tab}
+            label={t("documents.tabsLabel")}
+            documents={{ name: t("documents.title"), count: documentCount }}
+            designs={{ name: t("designLinks.title"), count: tab === "designs" ? designs?.total ?? null : designCount }}
+          />
+        </div>
+      )}
+
+      {tab === "designs" ? (
+        <ProjectDesignsList projectUuid={projectUuid} designs={designs} canWrite={canWriteDesign(auth, accessLevel !== "viewer")} />
+      ) : (
+        <>
       {/* Filter Tabs */}
       <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border pb-4">
         <Link href={`/projects/${projectUuid}/documents`}>
@@ -91,6 +133,8 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
         </AnimatedEmptyState>
       ) : (
         <DocumentGrid documents={filteredDocuments} projectUuid={projectUuid} />
+      )}
+        </>
       )}
     </div>
   );

@@ -1280,7 +1280,18 @@
     "deleteDocumentDescription": "This will permanently delete \"{title}\". This action cannot be undone.",
     "deleteSuccess": "Document deleted.",
     "deleteFailed": "Failed to delete document.",
-    "deleteFailedNotFound": "This document no longer exists."
+    "deleteFailedNotFound": "This document no longer exists.",
+    "tabsLabel": "Documents and designs",
+    "designsTab": {
+      "empty": "No designs are linked yet.",
+      "emptyDesc": "Designs are linked on a proposal or a document. They show up here once they are linked.",
+      "loadFailed": "The designs could not be loaded.",
+      "showingNewest": "Showing the {shown} newest of {total} designs.",
+      "proposal": "Proposal",
+      "document": "Document",
+      "designCount": "{count, plural, one {# design} other {# designs}}",
+      "alsoOnDocument": "Also on document: <link>{title}</link>"
+    }
   },
   "unsentText": {
     "title": "Leave without sending?",

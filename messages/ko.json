@@ -1280,7 +1280,18 @@
     "deleteDocumentDescription": "\"{title}\"이(가) 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     "deleteSuccess": "문서가 삭제되었습니다.",
     "deleteFailed": "문서를 삭제하지 못했습니다.",
-    "deleteFailedNotFound": "이 문서는 더 이상 존재하지 않습니다."
+    "deleteFailedNotFound": "이 문서는 더 이상 존재하지 않습니다.",
+    "tabsLabel": "문서 및 디자인",
+    "designsTab": {
+      "empty": "연결된 디자인이 아직 없습니다.",
+      "emptyDesc": "디자인은 제안이나 문서에서 연결합니다. 연결하면 여기에 표시됩니다.",
+      "loadFailed": "디자인을 불러오지 못했습니다.",
+      "showingNewest": "디자인 {total}개 중 최신 {shown}개를 표시합니다.",
+      "proposal": "제안",
+      "document": "문서",
+      "designCount": "디자인 {count}개",
+      "alsoOnDocument": "이 문서에도 연결됨: <link>{title}</link>"
+    }
   },
   "unsentText": {
     "title": "보내지 않고 나가시겠습니까?",
