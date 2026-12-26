@@ -6,7 +6,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/hooks/use-progress-router";
 
-/** "Retry" of the Designs tab: the server reads the page's data again, and with it the designs. */
+/** "Retry" for designs that could not be read: the server reads the page's data again, and with it the designs. */
 export function ReloadDesignsButton() {
   const t = useTranslations("designLinks");
   const router = useRouter();

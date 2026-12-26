@@ -114,7 +114,7 @@ async function groupNewestLinks<Row extends OwnedRow>(where: Scope, rows: Row[])
 }
 
 /**
- * Every design link of the project for the "Design" filter of the Documents page, grouped by its proposal, otherwise by its document.
+ * The newest design links of the project (at most `PROJECT_DESIGNS_LIMIT`) for the "Design" filter of the Documents page, grouped by its proposal, otherwise by its document.
  * The result holds proposal and document titles. Only the Documents page reads it, for a signed-in person who can open the project;
  * an API or an agent tool on top of it would have to check proposal and document read permission too.
  */

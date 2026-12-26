@@ -45,13 +45,24 @@ describe("ScrollToDesignGroup", () => {
     expect(scrolled).not.toHaveBeenCalled();
   });
 
+  it("ignores an address it can't read, such as a mistyped \"%\"", async () => {
+    for (const hash of ["#%", "#designs-proposal-%E0%A4%A", "#50%"]) {
+      vi.resetModules();
+      window.history.replaceState(null, "", `/projects/p/documents?type=design${hash}`);
+      const Scroll = await load();
+      expect(() => render(groups(Scroll))).not.toThrow();
+      cleanup();
+    }
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
   it("leaves another kind of anchor to the browser", async () => {
     window.history.replaceState(null, "", "/projects/p/documents?type=design#notes");
     render(groups(await load()));
     expect(scrolled).not.toHaveBeenCalled();
   });
 
-  it("scrolls once: a later list, as after Back or \"Retry\", keeps the reader's place", async () => {
+  it("scrolls once: a later list, as after \"Retry\", keeps the reader's place", async () => {
     const Scroll = await load();
     window.history.replaceState(null, "", "/projects/p/documents?type=design#designs-proposal-p1");
     render(groups(Scroll));

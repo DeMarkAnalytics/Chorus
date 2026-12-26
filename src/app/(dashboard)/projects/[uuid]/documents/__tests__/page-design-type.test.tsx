@@ -336,6 +336,29 @@ describe("Documents page: designs as a document type", () => {
       expect(mocks.listSources).not.toHaveBeenCalled();
     });
 
+    it("scrolls to the group of the address when the page has just loaded, as after a reload", async () => {
+      // A browser page that has just loaded: the page and what it draws are read anew.
+      vi.resetModules();
+      const { default: LoadedPage } = await import("../page");
+      const scrolled: string[] = [];
+      // jsdom has no layout, so it has no scrollIntoView.
+      Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this.id); };
+      window.history.replaceState(null, "", `${BASE}?type=design#designs-document-doc-2`);
+      try {
+        mocks.pageAccess.mockResolvedValue({ auth: designer, project: { uuid: PROJECT }, accessLevel: "editor" });
+        mocks.translator.t = createTranslator({ locale: "en", messages: en });
+        render(
+          <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+            {await LoadedPage({ params: Promise.resolve({ uuid: PROJECT }), searchParams: Promise.resolve({ type: "design" }) })}
+          </NextIntlClientProvider>,
+        );
+        expect(scrolled).toEqual(["designs-document-doc-2"]);
+        expect(document.getElementById(scrolled[0])).toBe(groups()[1]);
+      } finally {
+        window.history.replaceState(null, "", "/");
+      }
+    });
+
     it("shows the groups alone when no document has that type, and the documents alone when nothing is linked", async () => {
       mocks.listDocuments.mockResolvedValue({ documents: DOCUMENTS.filter((doc) => doc.type !== "design"), total: 3 });
       await visit(DESIGN);

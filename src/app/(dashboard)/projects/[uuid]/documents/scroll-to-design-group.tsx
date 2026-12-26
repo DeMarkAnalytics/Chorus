@@ -2,19 +2,21 @@
 
 import { useEffect } from "react";
 
-// True until the first list of this browser page has been drawn.
-let pageJustLoaded = true;
+// True until the first list has been drawn since the app loaded in this browser page.
+let firstList = true;
 
 /**
- * Scrolls to the group named in the address (`#designs-…`) after a reload or when the address is opened directly.
+ * After a reload, or when the address is opened directly, scrolls to the group named in the address (`#designs-…`).
  * The dashboard draws its content only once it has loaded the user, which is after the browser has looked for the group.
- * A move inside the app already scrolls by itself, and Back keeps the place the reader left, so both are left alone.
+ * Only the first list drawn since the app loaded does this. A later one is left alone: a move inside the app scrolls by
+ * itself, and after "Retry" the reader stays where they are.
  */
 export function ScrollToDesignGroup() {
   useEffect(() => {
-    if (!pageJustLoaded) return;
-    pageJustLoaded = false;
-    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (!firstList) return;
+    firstList = false;
+    // A group's id is plain text, so the address is compared as it is written. Decoding it would throw on a mistyped "%".
+    const id = window.location.hash.slice(1);
     if (id.startsWith("designs-")) document.getElementById(id)?.scrollIntoView();
   }, []);
   return null;

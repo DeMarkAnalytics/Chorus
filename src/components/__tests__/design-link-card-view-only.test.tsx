@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The view-only design card of the Designs tab on the Documents page: the stored picture and, for someone who may change
+// The view-only design card under the "Design" filter of the Documents page: the stored picture and, for someone who may change
 // designs, "Open in editor". The card of the proposal and document pages is covered by designs-panel.test.tsx.
 
 import "@testing-library/jest-dom/vitest";

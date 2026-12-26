@@ -26,7 +26,7 @@ interface PanelOptions {
   closed?: boolean;
 }
 
-// The Designs tab of the Documents page: the stored picture and, with `canWrite`, "Open in editor". Nothing else.
+// The "Design" filter of the Documents page: the stored picture and, with `canWrite`, "Open in editor". Nothing else.
 interface ViewOnlyOptions {
   viewOnly: true;
   // A line under the tool and kind, such as the document a proposal's design is also on.
@@ -256,7 +256,7 @@ export function DesignLinkCard(props: DesignLinkCardProps) {
             {busy === "editor" ? <Loader2 className="animate-spin" /> : <ExternalLink />}
             {t("openEditor")}
           </Button>
-          {/* View only: "Open in editor" is the one button. A button added below stays off the Designs tab. */}
+          {/* View only: "Open in editor" is the one button. A button added below stays off the Documents page. */}
           {!viewOnly && (
             <>
               {offerShare && (
