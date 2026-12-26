@@ -117,8 +117,8 @@ const oneLine = (value: string): string => `${value}`.replace(LINE_BREAKS, " ");
 const quoteLines = (value: string): string => `> ${`${value}`.replace(LINE_BREAKS, "\n> ")}`;
 
 // Twin of codeText in cli/prompt-text.mjs: a branch name, a repository or an address ends at the first
-// character that none of them has (white space, control and invisible format characters, the backtick).
-const NOT_CODE_TEXT = /[\u0000-\u0020`\u007f-\u00a0\u1680\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]/;
+// character that none of them has: anything but a visible ASCII character, and the backtick.
+const NOT_CODE_TEXT = /[^\x21-\x5f\x61-\x7e]/;
 const codeText = (value: unknown): string => (typeof value === "string" ? value : "").split(NOT_CODE_TEXT, 1)[0];
 
 // Twin of PUSH_RULE_EXCEPTION in cli/prompts.mjs. KEEP THE WORDINGS IN SYNC.
@@ -396,8 +396,8 @@ export class ChorusEventRouter {
         ? `Before you push, read \`delivery\` with chorus_get_task `
         : `Before you push for a task, read its \`delivery\` with chorus_get_task `) +
       `and follow "Deliver to the idea's branch" in the develop skill. ` +
-      `Turning that option on is the approval to push to that branch and to ${oneTask ? "this" : "each"} task's ` +
-      `temporary branch, and to open the draft PR. It never covers a merge.`
+      `Turning this option on is the permission to push to that branch and to ${oneTask ? "this" : "each"} task's ` +
+      `temporary branch, and to open the draft PR. Never merge.`
     );
   }
 

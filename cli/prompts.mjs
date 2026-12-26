@@ -204,8 +204,8 @@ function deliveryGuidance(n) {
       ? `Before you push, read \`delivery\` with chorus_get_task `
       : `Before you push for a task, read its \`delivery\` with chorus_get_task `) +
     `and follow "Deliver to the idea's branch" in the develop skill. ` +
-    `Turning that option on is the approval to push to that branch and to ${oneTask ? "this" : "each"} task's ` +
-    `temporary branch, and to open the draft PR. It never covers a merge.`
+    `Turning this option on is the permission to push to that branch and to ${oneTask ? "this" : "each"} task's ` +
+    `temporary branch, and to open the draft PR. Never merge.`
   );
 }
 

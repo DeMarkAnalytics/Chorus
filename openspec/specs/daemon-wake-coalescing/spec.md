@@ -142,8 +142,8 @@ that the repository is already merged and gets a pull request of its own. With n
 repository it SHALL say that there is no pull request yet. The block SHALL tell the
 agent to read `delivery` with `chorus_get_task` before it pushes and to follow
 "Deliver to the idea's branch" in the develop skill, and SHALL say that turning the
-option on is the approval to push to that branch and to the task's temporary branch
-and to open the draft pull request, and that it never covers a merge. A wake for an
+option on is the permission to push to that branch and to the task's temporary branch
+and to open the draft pull request. It SHALL end with "Never merge." A wake for an
 idea (`start_development`, `yolo_requested`) SHALL speak of each task.
 
 A wake without such a `delivery` SHALL have the text it has without the field. A
@@ -154,8 +154,10 @@ request. In a batch, each event SHALL get the block of its own `delivery`, and a
 collapsed group SHALL show the one of its newest event.
 
 A branch name, a repository and an address SHALL be shown in a code span, and SHALL
-end at the first white space, control character, invisible format character or
-backtick. A value with nothing left SHALL NOT be shown: without a branch name there
+end at the first character that is not a visible ASCII character, and at the first
+backtick. So a value ends at white space, at a control character and at every
+character outside ASCII, which includes the ones that show nothing. A value with
+nothing left SHALL NOT be shown: without a branch name there
 is no block, and a repository without a name is left out.
 
 #### Scenario: A task whose idea has three repositories
@@ -177,6 +179,10 @@ is no block, and a repository without a name is left out.
 #### Scenario: A value with a line break or a backtick
 - **WHEN** a branch name, a repository or an address has a line break, a space or a backtick followed by more text
 - **THEN** the prompt shows the value up to that character, and has the same lines as for the clean value
+
+#### Scenario: A value with text that shows nothing
+- **WHEN** a branch name is followed by a sentence written in characters that show nothing, such as Unicode tag characters
+- **THEN** the prompt shows the branch name alone, in all three runtimes
 
 ### Requirement: A coalesced batch is accounted as a single turn without stuck queued rows
 

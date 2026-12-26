@@ -585,8 +585,8 @@ The daemon then adds one block after the event text:
 > `https://github.com/acme/web/pull/12`; `acme/docs`: none yet; `acme/api`: already
 > merged, use a PR of your own there. Before you push, read `delivery` with
 > chorus_get_task and follow "Deliver to the idea's branch" in the develop skill.
-> Turning that option on is the approval to push to that branch and to this task's
-> temporary branch, and to open the draft PR. It never covers a merge.
+> Turning this option on is the permission to push to that branch and to this task's
+> temporary branch, and to open the draft PR. Never merge.
 
 - **Each repository** of the Idea is listed with its pull request, with "none yet",
   or as already merged. Without a repository the block says "PRs so far: none yet".
@@ -604,8 +604,10 @@ The daemon then adds one block after the event text:
   request may have been opened since. The block therefore sends the agent to
   `chorus_get_task`, whose `delivery` wins.
 - **Names are cleaned.** A branch name, a repository and an address are shown in a
-  code span and end at the first white space, control character or backtick, so a
-  recorded value can't add a line or an instruction to the prompt.
+  code span and end at the first character that is not visible ASCII, and at the
+  first backtick. White space, control characters and characters outside ASCII
+  (also the ones that show nothing) end a value, so a recorded value can't add a
+  line or an instruction to the prompt.
 
 The Hermes plugin and the OpenClaw plugin add the same block. OpenClaw has no review
 sessions of its own and relies on the server for that rule.

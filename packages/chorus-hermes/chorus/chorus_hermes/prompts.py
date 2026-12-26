@@ -103,12 +103,8 @@ def _quote_lines(text: str) -> str:
     return "> " + _LINE_BREAKS.sub("\n> ", text)
 
 
-# ``NOT_CODE_TEXT``: white space, control and invisible format characters, and the backtick.
-# Built from code points so no invisible characters appear in the source file.
-_NOT_CODE_TEXT = re.compile("[" + "".join(
-    f"{chr(low)}-{chr(high)}" for low, high in (
-        (0x00, 0x20), (0x60, 0x60), (0x7F, 0xA0), (0x1680, 0x1680), (0x2000, 0x200F),
-        (0x2028, 0x202F), (0x205F, 0x206F), (0x3000, 0x3000), (0xFEFF, 0xFEFF))) + "]")
+# ``NOT_CODE_TEXT``: everything but the visible ASCII characters without the backtick.
+_NOT_CODE_TEXT = re.compile(r"[^\x21-\x5f\x61-\x7e]")
 
 
 def code_text(value: Any) -> str:
@@ -237,8 +233,8 @@ def _delivery_guidance(n: Mapping[str, Any]) -> Optional[str]:
         + ("Before you push, read `delivery` with chorus_get_task " if one_task
            else "Before you push for a task, read its `delivery` with chorus_get_task ")
         + 'and follow "Deliver to the idea\'s branch" in the develop skill. '
-        f"Turning that option on is the approval to push to that branch and to {'this' if one_task else 'each'} task's "
-        "temporary branch, and to open the draft PR. It never covers a merge."
+        f"Turning this option on is the permission to push to that branch and to {'this' if one_task else 'each'} task's "
+        "temporary branch, and to open the draft PR. Never merge."
     )
 
 

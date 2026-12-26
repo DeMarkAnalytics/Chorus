@@ -5,8 +5,9 @@ const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g;
 /** Keep the text on one line, so it cannot add lines to the prompt. */
 export const oneLine = (value) => `${value}`.replace(LINE_BREAKS, " ");
 
-// White space, control and invisible format characters, and the backtick. A branch name, a repository and an address have none of them.
-const NOT_CODE_TEXT = /[\u0000-\u0020`\u007f-\u00a0\u1680\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]/;
+// Everything but the visible ASCII characters without the backtick. A branch name, a repository and an address are made of those:
+// no white space, no control character, and no character outside ASCII, which can be invisible.
+const NOT_CODE_TEXT = /[^\x21-\x5f\x61-\x7e]/;
 
 /**
  * A branch name, a repository or an address, for a code span in a prompt. The text ends at the first character that none of
