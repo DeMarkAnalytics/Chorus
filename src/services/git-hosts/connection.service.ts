@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { CHORUS_SECRETS_KEY_ENV, decryptSecret, encryptSecret, getSecretBoxStatus, secretAad } from "@/lib/secret-box";
 import { requireWorkspaceAdmin } from "@/services/design-plugins/permissions";
 import type { AuthContext } from "@/types/auth";
-import { companyExists, environmentConnections, environmentHostIds, environmentToken } from "./environment";
+import { environmentConnections, environmentHostIds, environmentToken } from "./environment";
 import { checkGitHostConnection, GIT_HOST_ERROR_CODES, type GitHostErrorCode, type GitHostProvider, type GitHostResult } from "./provider";
 import { getGitHost } from "./registry";
 
@@ -196,10 +196,14 @@ async function changeState(companyUuid: string, hostId: string, secret: string, 
   if (hashToken(companyUuid, hostId, token) !== secret) return false;
   const change = () => didUpdate(prisma.gitHostEnvironmentState.update({ where: { ...where, tokenHash: secret }, data, select }));
   if (await change()) return true;
-  // The workspace can be deleted during a read. Its row must not come back.
-  if (!await companyExists(companyUuid)) return false;
-  // Not an upsert: two servers that create the row at the same moment would conflict.
-  await prisma.gitHostEnvironmentState.createMany({ data: { ...key, tokenHash: secret }, skipDuplicates: true });
+  const exists = await prisma.$transaction(async (tx) => {
+    // The workspace can be deleted during a read. This waits for a deletion that is running, so the row doesn't come back.
+    const found = await tx.$queryRaw<{ uuid: string }[]>`SELECT uuid FROM "Company" WHERE uuid = ${companyUuid} FOR KEY SHARE`;
+    // Not an upsert: two servers that create the row at the same moment would conflict.
+    if (found.length) await tx.gitHostEnvironmentState.createMany({ data: { ...key, tokenHash: secret }, skipDuplicates: true });
+    return found.length > 0;
+  });
+  if (!exists) return false;
   await didUpdate(prisma.gitHostEnvironmentState.update({
     where: { companyUuid_hostId: key, tokenHash: { not: secret } }, data: { tokenHash: secret, ...UNKNOWN_STATE }, select,
   }));

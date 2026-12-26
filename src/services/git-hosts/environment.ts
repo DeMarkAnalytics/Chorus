@@ -26,7 +26,7 @@ export function environmentToken(companyUuid: string, provider: GitHostProvider)
 export const environmentHostIds = (companyUuid: string): string[] =>
   listGitHosts().filter((provider) => environmentToken(companyUuid, provider) !== null).map(({ id }) => id);
 
-export const companyExists = async (uuid: string) => !!await prisma.company.findUnique({ where: { uuid }, select: { uuid: true } });
+const companyExists = async (uuid: string) => !!await prisma.company.findUnique({ where: { uuid }, select: { uuid: true } });
 
 /** The connections from the environment, for a workspace that exists. */
 export async function environmentConnections(): Promise<{ companyUuid: string; hostId: string }[]> {
@@ -39,7 +39,7 @@ export async function environmentConnections(): Promise<{ companyUuid: string; h
 export async function reportEnvironmentTokens(): Promise<void> {
   const given = listGitHosts().filter(({ tokenEnvVar }) => variable(tokenEnvVar));
   if (!given.length) {
-    if (variable(GIT_HOST_COMPANY_ENV)) log.warn({ variables: listGitHosts().map(({ tokenEnvVar }) => tokenEnvVar) }, `${GIT_HOST_COMPANY_ENV} is set, but no Git host token is`);
+    if (variable(GIT_HOST_COMPANY_ENV)) log.warn({ variables: listGitHosts().map(({ tokenEnvVar }) => tokenEnvVar) }, `${GIT_HOST_COMPANY_ENV} is set, but no Git host token is set`);
     return;
   }
   const variables = given.map(({ tokenEnvVar }) => tokenEnvVar);

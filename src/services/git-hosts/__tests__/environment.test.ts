@@ -61,7 +61,7 @@ describe("the report at startup", () => {
   it.each([["a workspace", COMPANY], ["the token by mistake", TOKEN]])("says that the token is missing when only the workspace variable is set, to %s", async (_name, company) => {
     set(company, undefined);
     await reportEnvironmentTokens();
-    expect(warn).toHaveBeenCalledExactlyOnceWith({ variables: ["GIT_HOST_GITHUB_TOKEN"] }, "GIT_HOST_COMPANY_UUID is set, but no Git host token is");
+    expect(warn).toHaveBeenCalledExactlyOnceWith({ variables: ["GIT_HOST_GITHUB_TOKEN"] }, "GIT_HOST_COMPANY_UUID is set, but no Git host token is set");
   });
 
   it("says nothing when neither is set, and doesn't stop the server when the database fails", async () => {

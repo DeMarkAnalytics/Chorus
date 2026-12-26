@@ -650,6 +650,23 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(await db.gitHostEnvironmentState.count()).toBe(0);
     });
 
+    // The embedded database has one connection, so nothing runs during a deletion there.
+    it.skipIf(embedded === "1")("stores nothing for a workspace whose deletion is running", async () => {
+      const { uuid: gone } = await db.company.create({ data: { name: "Gone" } });
+      give(gone);
+      const context = await connections.getConnectionContext(gone, "forge");
+      if (!context?.ok) throw new Error("not connected");
+      let noted: Promise<void> | undefined;
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT uuid FROM "Company" WHERE uuid = ${gone} FOR UPDATE`;
+        noted = connections.noteReadResults(gone, "forge", context.secret, [{ ok: true }]);
+        await vi.waitFor(async () => expect(await db.$queryRaw`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).toHaveLength(1), { timeout: 4_000 });
+        await tx.$executeRaw`DELETE FROM "Company" WHERE uuid = ${gone}`;
+      }, { timeout: 10_000 });
+      await noted;
+      expect(await db.gitHostEnvironmentState.count()).toBe(0);
+    });
+
     it("two servers that store the first state at once both succeed", async () => {
       give(w.companyUuid);
       const context = await connections.getConnectionContext(w.companyUuid, "forge");
