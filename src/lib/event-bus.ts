@@ -132,29 +132,29 @@ class ChorusEventBus extends EventEmitter {
     const pub = getRedisPublisher();
     if (!sub) return;
 
-    await sub.connect();
-    // Connect publisher eagerly so pub.status === "ready" when emit() checks it
-    if (pub) await pub.connect();
-    // Use SUBSCRIBE (not PSUBSCRIBE) — compatible with ElastiCache Serverless
-    await sub.subscribe(REDIS_CHANNEL);
-
-    sub.on("message", (_channel: string, message: string) => {
-      try {
-        const envelope: RedisEnvelope = JSON.parse(message);
-        // Skip messages we published ourselves — already delivered locally
-        if (envelope._origin === this._instanceId) return;
-        // Tag cross-instance payloads so listeners can distinguish them
-        // from local emits (e.g., skip duplicate DB writes on relayed events)
-        const data =
-          envelope.data !== null && typeof envelope.data === "object"
-            ? { ...(envelope.data as Record<string, unknown>), _remote: true }
-            : envelope.data;
-        super.emit(envelope.channel, data);
-      } catch {
-        // Ignore malformed messages
-      }
-    });
+    sub.on("message", this._onRedisMessage);
+    // ioredis logs publisher errors and retries even if the first connect rejects.
+    const publisherReady = pub?.connect().catch(() => {});
+    // SUBSCRIBE works with ElastiCache and stays queued through failed lazy connects.
+    await Promise.all([sub.subscribe(REDIS_CHANNEL), publisherReady]);
   }
+
+  private readonly _onRedisMessage = (_channel: string, message: string) => {
+    try {
+      const envelope: RedisEnvelope = JSON.parse(message);
+      // Skip messages we published ourselves — already delivered locally
+      if (envelope._origin === this._instanceId) return;
+      // Tag cross-instance payloads so listeners can distinguish them
+      // from local emits (e.g., skip duplicate DB writes on relayed events)
+      const data =
+        envelope.data !== null && typeof envelope.data === "object"
+          ? { ...(envelope.data as Record<string, unknown>), _remote: true }
+          : envelope.data;
+      super.emit(envelope.channel, data);
+    } catch {
+      // Ignore malformed messages
+    }
+  };
 
   // Override emit to publish to Redis when available
   emit(event: string | symbol, ...args: unknown[]): boolean {
@@ -232,7 +232,10 @@ class ChorusEventBus extends EventEmitter {
   async disconnect(): Promise<void> {
     const pub = getRedisPublisher();
     const sub = getRedisSubscriber();
-    if (sub) await sub.quit().catch(() => {});
+    if (sub) {
+      sub.off("message", this._onRedisMessage);
+      await sub.quit().catch(() => {});
+    }
     if (pub) await pub.quit().catch(() => {});
     this._connected = false;
   }
@@ -249,6 +252,6 @@ export const eventBus = (globalForEventBus.chorusEventBus ??= new ChorusEventBus
 // Auto-connect on import (non-blocking)
 if (isRedisEnabled()) {
   eventBus.connect().catch((err) => {
-    ebLogger.error({ err }, "Redis connect failed, falling back to memory");
+    ebLogger.error({ err }, "Redis subscription failed, falling back to memory");
   });
 }

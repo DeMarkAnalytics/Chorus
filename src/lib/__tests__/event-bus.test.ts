@@ -11,9 +11,9 @@ const mockRedis = vi.hoisted(() => {
   };
 
   const mockSubscriber = {
-    connect: vi.fn().mockResolvedValue(undefined),
     subscribe: vi.fn().mockResolvedValue(undefined),
     on: vi.fn(),
+    off: vi.fn(),
     quit: vi.fn().mockResolvedValue(undefined),
   };
 
@@ -27,12 +27,14 @@ const mockRedis = vi.hoisted(() => {
 });
 
 vi.mock('@/lib/redis', () => mockRedis);
+vi.mock('@/lib/logger', () => ({ default: { child: () => ({ error: vi.fn() }) } }));
 
 // Import after mocking
 import type { RealtimeEvent, PresenceEvent } from '../event-bus';
 
 describe('eventBus', () => {
   beforeEach(() => {
+    vi.stubGlobal('chorusEventBus', undefined);
     vi.clearAllMocks();
     // Reset Redis enabled state
     mockRedis.isRedisEnabled.mockReturnValue(false);
@@ -41,7 +43,7 @@ describe('eventBus', () => {
   });
 
   afterEach(() => {
-    // Clean up event listeners
+    vi.unstubAllGlobals();
     vi.resetModules();
   });
 
@@ -203,9 +205,49 @@ describe('eventBus', () => {
     const { eventBus } = await import('../event-bus');
     await eventBus.connect();
 
-    expect(mockRedis.mockSubscriber.connect).toHaveBeenCalled();
     expect(mockRedis.mockPublisher.connect).toHaveBeenCalled();
     expect(mockRedis.mockSubscriber.subscribe).toHaveBeenCalledWith('chorus:events');
+  });
+
+  it('delivers events locally during a startup outage and relays them after Redis recovers', async () => {
+    const subscription = Promise.withResolvers<void>();
+    const subscriber = Object.assign(new EventEmitter(), {
+      connect: vi.fn().mockRejectedValue(new Error('Connection is closed.')),
+      subscribe: vi.fn(() => subscription.promise),
+    });
+    const publisher = {
+      status: 'wait',
+      connect: vi.fn().mockRejectedValue(new Error('Connection is closed.')),
+      publish: vi.fn().mockResolvedValue(1),
+    };
+    mockRedis.isRedisEnabled.mockReturnValue(true);
+    mockRedis.getRedisSubscriber.mockReturnValue(subscriber);
+    mockRedis.getRedisPublisher.mockReturnValue(publisher);
+
+    const { eventBus } = await import('../event-bus');
+    const listener = vi.fn();
+    eventBus.on('change', listener);
+    try {
+      eventBus.emit('change', { task: 'local-during-outage' });
+      expect(listener).toHaveBeenCalledWith({ task: 'local-during-outage' });
+      expect(publisher.publish).not.toHaveBeenCalled();
+      expect(subscriber.subscribe).toHaveBeenCalledWith('chorus:events');
+      expect(publisher.connect).toHaveBeenCalledOnce();
+
+      publisher.status = 'ready';
+      subscription.resolve();
+      subscriber.emit('message', 'chorus:events', JSON.stringify({
+        _origin: 'another-instance',
+        channel: 'change',
+        data: { task: 'remote-after-recovery' },
+      }));
+      expect(listener).toHaveBeenLastCalledWith({ task: 'remote-after-recovery', _remote: true });
+
+      eventBus.emit('change', { task: 'local-after-recovery' });
+      expect(publisher.publish).toHaveBeenCalledWith('chorus:events', expect.stringContaining('local-after-recovery'));
+    } finally {
+      eventBus.off('change', listener);
+    }
   });
 
   it('publishes to Redis when enabled and ready', async () => {
@@ -689,7 +731,7 @@ describe('eventBus', () => {
     await eventBus.connect();
 
     // Should only connect once
-    expect(mockRedis.mockSubscriber.connect).toHaveBeenCalledTimes(1);
+    expect(mockRedis.mockSubscriber.subscribe).toHaveBeenCalledTimes(1);
     expect(mockRedis.mockPublisher.connect).toHaveBeenCalledTimes(1);
   });
 });
