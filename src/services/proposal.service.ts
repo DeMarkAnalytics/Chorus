@@ -19,6 +19,7 @@ import { createDocumentFromProposal } from "./document.service";
 import { ApiError } from "@/lib/api-handler";
 import { isPrismaNotFound } from "@/lib/errors";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
+import { assertText } from "./text-field-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
 import {
@@ -56,11 +57,19 @@ function assertDraftList(field: string, value: unknown, isItem: (item: unknown) 
   throw new ApiError("VALIDATION_ERROR", `${field} must be an array of ${items}`, 422);
 }
 
-// The known fields of a task draft. A repeated dependency is kept once, because approval stores each pair only once.
+// The known fields of a document draft.
+function pickDocumentDraftFields<T extends Partial<DocumentDraft>>(input: T) {
+  for (const field of ["type", "title", "content"] as const) assertText(`Document draft ${field}`, input[field]);
+  return pickFields(input, DOCUMENT_DRAFT_FIELDS);
+}
+
+// The known fields of a task draft. A null description means none. A repeated dependency is kept once, because approval stores each pair only once.
 function pickTaskDraftFields<T extends TaskDraftUpdates & { uuid?: string }>(input: T) {
   assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, isCriterion, "objects with a description and an optional boolean required");
   assertDraftList("dependsOnDraftUuids", input.dependsOnDraftUuids, (item) => typeof item === "string", "strings");
   assertTaskStoryPoints(input.storyPoints);
+  for (const field of ["title", "priority", "acceptanceCriteria", "kind"] as const) assertText(`Task draft ${field}`, input[field]);
+  assertText("Task draft description", input.description, { nullable: true });
   const fields = pickFields(input, TASK_DRAFT_FIELDS);
   if (input.dependsOnDraftUuids) return { ...fields, dependsOnDraftUuids: [...new Set(input.dependsOnDraftUuids)] };
   return fields;
@@ -81,16 +90,18 @@ function draftUuid(uuid: unknown): string {
 // The known fields of a DocumentDraft, with a UUID
 export function ensureDocumentDraftUuid(draft: DocumentDraftInput): DocumentDraft {
   return {
-    ...pickFields(draft, DOCUMENT_DRAFT_FIELDS),
+    ...pickDocumentDraftFields(draft),
     uuid: draftUuid(draft.uuid),
   };
 }
 
-// The known fields of a TaskDraft, with a UUID
+// The known fields of a TaskDraft, with a UUID and only the criteria whose description is text
 export function ensureTaskDraftUuid(draft: TaskDraftInput): TaskDraft {
   return {
     ...pickTaskDraftFields(draft),
-    acceptanceCriteriaItems: draft.acceptanceCriteriaItems?.map(({ description, required }) => ({ description, required })),
+    acceptanceCriteriaItems: draft.acceptanceCriteriaItems
+      ? criteriaWithText(draft).map(({ description, required }) => ({ description, required }))
+      : undefined,
     uuid: draftUuid(draft.uuid),
   };
 }
@@ -1583,7 +1594,7 @@ export async function updateDocumentDraft(
         throw new Error("Document draft not found");
       }
 
-      existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...pickFields(updates, DOCUMENT_DRAFT_FIELDS) };
+      existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...pickDocumentDraftFields(updates) };
       const updated = await tx.proposal.update({
         where: { uuid: proposalUuid },
         data: {
