@@ -200,17 +200,12 @@ describe("IsoMotion", () => {
     const to = { tx: cabinet.tx, ty: cabinet.ty + 1 };
     // Straight across the cabinet's tile, 667 ms in the small room. The room grows at each frame of that walk: before
     // the agent is on the cabinet's tile, while it is, and once it is walking off it.
-    let turned = 0;
     for (let growAt = 16; growAt < 660; growAt += 16) {
       const { furthest, stepsOn } = growDuring(from, to, growAt);
       expect(furthest, `grown at ${growAt} ms`).toBeLessThanOrEqual(FRAME_STEP);
-      // Not yet on the cabinet's tile when it lands: it never steps onto it.
-      if (growAt < 160) {
-        expect(stepsOn, `grown at ${growAt} ms`).toBe(false);
-        turned++;
-      }
+      // Not yet on the cabinet's tile when it lands, it never steps onto it. On it, it walks off and stays off.
+      expect(stepsOn, `grown at ${growAt} ms`).toBe(false);
     }
-    expect(turned).toBeGreaterThan(5);
   });
 
   it("walks out to the nearest floor without a jump when a new desk lands on both tiles of the step it is on", () => {
@@ -223,8 +218,8 @@ describe("IsoMotion", () => {
     for (let growAt = 16; growAt < 1000; growAt += 16) {
       const { furthest, stepsOn } = growDuring(from, to, growAt);
       expect(furthest, `grown at ${growAt} ms`).toBeLessThanOrEqual(FRAME_STEP);
-      // Once it is off the desk's tiles it stays off them.
-      expect(stepsOn && growAt > 176, `grown at ${growAt} ms`).toBe(false);
+      // Not yet on the desk's tiles when it lands, it never steps onto them. On them, it walks off and stays off.
+      expect(stepsOn, `grown at ${growAt} ms`).toBe(false);
     }
   });
 
@@ -786,7 +781,7 @@ describe("IsoMotion with places", () => {
     }
   });
 
-  it("keeps the seat it was reaching behind it when it is sent elsewhere on its last steps, and in front of the seat it settles back into", () => {
+  it("stays in front of the seat it was reaching when it is sent elsewhere on its last steps, until it has walked off it", () => {
     const seat = place("library", 5);
     const prop = layout.zones.library.slots[5].prop!;
     const m = new IsoMotion();
