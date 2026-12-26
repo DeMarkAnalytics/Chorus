@@ -187,15 +187,17 @@ describe("updateTaskFieldsAction", () => {
   // `{ set: … }` is how Prisma itself writes a field, so an unchecked object of that shape would be saved.
   it.each<[string, unknown[], string]>([
     ["title", [5, null, true, ["New"], { set: "New" }], "Title must be a string"],
+    ["title", ["", " \n"], "Title cannot be empty"],
     ["description", [5, false, ["New"], { set: "New" }], "Description must be a string"],
     ["priority", [5, null, ["high"], { set: "high" }], "Priority must be a string"],
+    ["priority", ["", "urgent", "High"], "Priority must be low, medium, or high"],
     ["storyPoints", ["3", true, { set: 3 }], TASK_STORY_POINTS_ERROR],
     ["isDeploy", ["yes", 1, null, { set: true }], "isDeploy must be a boolean"],
     ["acceptanceCriteria", [5, false, { set: "New" }], "Acceptance criteria must be a string"],
     ["ideaUuid", [5, { set: "idea" }], "Invalid arguments"],
     ["loaded", [5, "Existing", true, []], "Invalid arguments"],
     ["projectUuid", [5, null, "", {}], "Invalid arguments"],
-  ])("refuses a wrong type of %s with a readable text and saves nothing", async (field, values, error) => {
+  ])("refuses a wrong %s with a readable text (%j) and saves nothing", async (field, values, error) => {
     const before = await saved();
     for (const value of values) {
       const other = field === "description" ? { priority: "high" } : { description: "Changed" };
@@ -232,6 +234,7 @@ describe("createProposalAction", () => {
     ["title", [5, 0, true, false, {}, ["New"]], "Title must be a string"],
     ["title", [undefined, null, "", " \n"], "Title is required"],
     ["description", [5, 0, true, false, {}, ["New"]], "Description must be a string"],
+    ["inputType", [undefined, null, "", "proposal", 5, {}, ["idea"]], "Invalid input type"],
   ])("refuses a wrong %s and creates nothing (%j)", async (field, values, error) => {
     for (const value of values) expect(await create({ [field]: value }), JSON.stringify(value)).toEqual({ success: false, error });
     expect((await saved()).proposals).toEqual([]);
@@ -243,6 +246,48 @@ describe("createProposalAction", () => {
       expect((await saved()).proposals).toMatchObject([{ title: "New", description: stored }]);
     },
   );
+});
+
+it("createProposalAction refuses a task as input, also one the caller can read", async () => {
+  expect(await createProposalAction(world.projectUuid, proposal({ inputType: "task", inputUuids: [taskUuid] }) as never))
+    .toEqual({ success: false, error: "Invalid input type" });
+  expect((await saved()).proposals).toEqual([]);
+});
+
+describe("the shape of a draft", () => {
+  const task = { title: "One", acceptanceCriteriaItems: [{ description: "works" }] };
+
+  it("an isDeploy that is not true or false is refused on every path, and nothing is saved", async () => {
+    const proposalUuid = await world.newProposal([ideaUuid]);
+    const before = await saved();
+    for (const isDeploy of ["yes", 1, 0, null, {}]) {
+      const draft = { ...task, isDeploy } as never;
+      for (const answer of [
+        await addTaskDraftAction(proposalUuid, draft), await updateTaskDraftAction(proposalUuid, "t1", { isDeploy } as never),
+        await createProposalAction(world.projectUuid, proposal({ taskDrafts: [draft] }) as never),
+      ]) expect(answer, JSON.stringify(isDeploy)).toEqual({ success: false, error: "Task draft isDeploy must be a boolean" });
+    }
+    expect(await saved()).toEqual(before);
+  });
+
+  it.each([true, false])("an isDeploy of %s is stored", async (isDeploy) => {
+    const proposalUuid = await world.newProposal([ideaUuid]);
+    expect(await addTaskDraftAction(proposalUuid, { ...task, isDeploy } as never)).toMatchObject({ success: true });
+    expect(await updateTaskDraftAction(proposalUuid, "t1", { isDeploy } as never)).toMatchObject({ success: true });
+    expect((await saved()).proposals[0].taskDrafts).toMatchObject([{ uuid: "t1", isDeploy }, { title: "One", isDeploy }]);
+  });
+
+  it("a draft or an update that is not an object is refused, and nothing is saved", async () => {
+    const proposalUuid = await world.newProposal([ideaUuid]);
+    const before = await saved();
+    for (const value of ["text", "", 5, true, null, undefined, [], [task]] as never[]) {
+      for (const answer of [
+        await addDocumentDraftAction(proposalUuid, value), await addTaskDraftAction(proposalUuid, value),
+        await updateDocumentDraftAction(proposalUuid, "d1", value), await updateTaskDraftAction(proposalUuid, "t1", value),
+      ]) expect(answer, JSON.stringify(value)).toEqual({ success: false, error: "Invalid arguments" });
+    }
+    expect(await saved()).toEqual(before);
+  });
 });
 
 describe("text fields of a draft", () => {

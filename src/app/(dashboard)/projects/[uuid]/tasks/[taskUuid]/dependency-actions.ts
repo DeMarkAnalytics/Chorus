@@ -1,6 +1,7 @@
 "use server";
 
 import { getServerAuthContext } from "@/lib/auth-server";
+import { actionErrorText } from "@/lib/action-error";
 import * as taskService from "@/services/task.service";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 
@@ -28,7 +29,7 @@ export async function addTaskDependencyAction(taskUuid: string, dependsOnUuid: s
     await taskService.addTaskDependency(auth.companyUuid, taskUuid, dependsOnUuid);
     return { success: true };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : "Unknown error" };
+    return { success: false, error: actionErrorText(error, "Failed to add dependency") };
   }
 }
 
@@ -43,7 +44,7 @@ export async function removeTaskDependencyAction(taskUuid: string, dependsOnUuid
     await taskService.removeTaskDependency(auth.companyUuid, taskUuid, dependsOnUuid);
     return { success: true };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : "Unknown error" };
+    return { success: false, error: actionErrorText(error, "Failed to remove dependency") };
   }
 }
 

@@ -880,27 +880,27 @@ export async function setIdeaParent(
     where: { uuid, companyUuid },
     select: { uuid: true, projectUuid: true, parentUuid: true },
   });
-  if (!idea) throw new Error("Idea not found");
+  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
   const previousParentUuid = idea.parentUuid ?? null;
 
   if (parentUuid) {
     if (parentUuid === uuid) {
-      throw new Error("An idea cannot be its own parent");
+      throw new ApiError("BAD_REQUEST", "An idea cannot be its own parent", 400);
     }
     const parent = await prisma.idea.findFirst({
       where: { uuid: parentUuid, companyUuid },
       select: { uuid: true, projectUuid: true, parentUuid: true },
     });
-    if (!parent) throw new Error("Parent idea not found");
+    if (!parent) throw new ApiError("NOT_FOUND", "Parent idea not found", 404);
     if (parent.projectUuid !== idea.projectUuid) {
-      throw new Error("Parent idea must be in the same project");
+      throw new ApiError("BAD_REQUEST", "Parent idea must be in the same project", 400);
     }
     // Walk the prospective parent's ancestor chain; reject if it reaches `uuid`.
     const seen = new Set<string>();
     let cursor: string | null = parent.parentUuid;
     while (cursor) {
       if (cursor === uuid) {
-        throw new Error("Cannot set parent: would create a cycle");
+        throw new ApiError("CONFLICT", "Cannot set parent: would create a cycle", 409);
       }
       if (seen.has(cursor)) break; // defensive against pre-existing cycles
       seen.add(cursor);
