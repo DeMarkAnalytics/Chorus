@@ -26,7 +26,7 @@ export function environmentToken(companyUuid: string, provider: GitHostProvider)
 export const environmentHostIds = (companyUuid: string): string[] =>
   listGitHosts().filter((provider) => environmentToken(companyUuid, provider) !== null).map(({ id }) => id);
 
-const companyExists = async (uuid: string) => !!await prisma.company.findUnique({ where: { uuid }, select: { uuid: true } });
+export const companyExists = async (uuid: string) => !!await prisma.company.findUnique({ where: { uuid }, select: { uuid: true } });
 
 /** The connections from the environment, for a workspace that exists. */
 export async function environmentConnections(): Promise<{ companyUuid: string; hostId: string }[]> {
@@ -38,7 +38,10 @@ export async function environmentConnections(): Promise<{ companyUuid: string; h
 /** Says at startup which tokens are used and why others are not. Never logs a value: a token can be in the wrong variable. */
 export async function reportEnvironmentTokens(): Promise<void> {
   const given = listGitHosts().filter(({ tokenEnvVar }) => variable(tokenEnvVar));
-  if (!given.length) return;
+  if (!given.length) {
+    if (variable(GIT_HOST_COMPANY_ENV)) log.warn({ variables: listGitHosts().map(({ tokenEnvVar }) => tokenEnvVar) }, `${GIT_HOST_COMPANY_ENV} is set, but no Git host token is`);
+    return;
+  }
   const variables = given.map(({ tokenEnvVar }) => tokenEnvVar);
   const ignored = (reason: string) => log.warn({ variables }, `Git host tokens from the environment are ignored: ${reason}`);
   if (!variable(GIT_HOST_COMPANY_ENV)) return ignored(`${GIT_HOST_COMPANY_ENV} is not set`);
@@ -51,7 +54,8 @@ export async function reportEnvironmentTokens(): Promise<void> {
     return;
   }
   for (const provider of given) {
-    if (environmentToken(companyUuid, provider)) log.info({ variable: provider.tokenEnvVar, companyUuid }, "A Git host token from the environment is used");
-    else log.warn({ variable: provider.tokenEnvVar }, "A Git host token from the environment is ignored: it has the wrong format, see docs/CONNECT_GITHUB.md");
+    const shape = provider.validateToken(variable(provider.tokenEnvVar) ?? "");
+    if (shape.ok) log.info({ variable: provider.tokenEnvVar, companyUuid }, "A Git host token from the environment is used");
+    else log.warn({ variable: provider.tokenEnvVar, reason: shape.error }, "A Git host token from the environment is ignored: it has the wrong format");
   }
 }

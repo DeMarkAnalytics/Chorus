@@ -1,5 +1,5 @@
 // Reading the status of recorded pull requests, on a real Prisma engine: PGlite, and PostgreSQL when RESEARCH_DATABASE_URL is set.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthContext } from "@/types/auth";
@@ -631,6 +631,23 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       await connections.noteReadResults(w.companyUuid, "forge", old.secret, [failed("auth")]);
       expect(await settings()).toMatchObject({ problem: null });
       expect(await envState()).toMatchObject({ lastError: "rate_limited" });
+    });
+
+    it("shows a failed read although the first check of the account succeeds", async () => {
+      give(w.companyUuid);
+      await seed(1);
+      host.answers.set(1, failed("upstream"));
+      await refresh.runPullRequestRefresh();
+      expect(await settings()).toMatchObject({ account: "reader", problem: "upstream", lastOkAt: null });
+    });
+
+    it("stores nothing for a workspace that was deleted during the read", async () => {
+      const gone = randomUUID();
+      give(gone);
+      const context = await connections.getConnectionContext(gone, "forge");
+      if (!context?.ok) throw new Error("not connected");
+      await connections.noteReadResults(gone, "forge", context.secret, [{ ok: true }]);
+      expect(await db.gitHostEnvironmentState.count()).toBe(0);
     });
 
     it("two servers that store the first state at once both succeed", async () => {

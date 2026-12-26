@@ -13,7 +13,7 @@ One read-only token serves the whole workspace. There are two ways to give it to
 | **Stored** | Encrypted in the database. Needs `CHORUS_SECRETS_KEY` | Only in the environment. Chorus stores a hash, to notice a new token |
 | **Replace it** | In Settings, at once | Change the variable and restart |
 
-If both exist, the one from the environment is used. Only workspace admins can see the connection. Agents can't.
+If both exist, the one from the environment is used, unless it has the wrong format. Only workspace admins can see the connection. Agents can't.
 
 > Checked against GitHub's documentation on 2026-12-26.
 
@@ -72,7 +72,7 @@ You can already connect a pending token. Until it is approved, ideas say that Gi
    With several server instances, give all of them the same values. With the Helm chart, use `extraEnv` and read the token from a
    Kubernetes Secret.
 3. Look at the server's log. It says that the token is used, or why it is ignored: the workspace is missing, malformed or
-   unknown, or the token has the wrong format. The log never contains the token.
+   unknown, or the token is missing or has the wrong format. The log never contains the token.
 4. Open an idea with a recorded pull request. Its status now names GitHub as the source.
 
 Only this workspace uses the token, so other workspaces on the server never see the status of your private repositories. **Settings →

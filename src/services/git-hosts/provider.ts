@@ -50,7 +50,7 @@ export interface GitHostProvider {
   parseRepository(input: string): { repo: string; url: string } | null;
   parsePullRequestUrl(url: string): { repo: string; number: number; url: string } | null;
   branchUrl(repo: string, branch: string): string;
-  // Checks the token's shape only, without contacting the host.
+  // Checks the token's shape only, without contacting the host. `error` is shown and logged, so it never contains the token.
   validateToken(token: string): { ok: true } | { ok: false; error: string };
   checkConnection(ctx: GitHostContext): Promise<GitHostResult<GitHostAccount>>;
   // One result per ref, in the same order.
