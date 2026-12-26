@@ -27,6 +27,28 @@ export function provesTaskExecution(action: string, value: unknown): boolean {
   );
 }
 
+/** The tasks of one project whose work has started, now or earlier. */
+export async function findStartedTasks(
+  tx: ResearchDb,
+  { companyUuid, projectUuid }: { companyUuid: string; projectUuid: string },
+  tasks: { uuid: string; status: string }[],
+): Promise<Set<string>> {
+  const started = new Set(tasks.filter((task) => EXECUTED_TASK_STATUSES.includes(task.status)).map((task) => task.uuid));
+  const others = tasks.map((task) => task.uuid).filter((uuid) => !started.has(uuid));
+  if (!others.length) return started;
+  const history = await tx.activity.findMany({
+    where: { companyUuid, projectUuid, targetType: "task", targetUuid: { in: others } },
+    select: { targetUuid: true, action: true, value: true },
+  });
+  for (const entry of history) if (provesTaskExecution(entry.action, entry.value)) started.add(entry.targetUuid);
+  return started;
+}
+
+/** Whether work on the task has started, now or earlier. */
+export async function hasTaskStarted(tx: ResearchDb, task: { uuid: string; companyUuid: string; projectUuid: string; status: string }) {
+  return (await findStartedTasks(tx, task, [task])).has(task.uuid);
+}
+
 export async function getResearchEligibility(
   companyUuid: string,
   ideaUuid: string,

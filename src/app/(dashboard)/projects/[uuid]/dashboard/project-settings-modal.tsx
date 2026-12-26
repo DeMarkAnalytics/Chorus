@@ -36,6 +36,7 @@ import {
   ProjectAgentCwdSettings,
   type ProjectAgentCwdSettingsHandle,
 } from "@/components/project-agent-cwd-settings";
+import { ProjectBranchSettings } from "./project-branch-settings";
 import { ProjectDesignSettings, type ProjectDesignSaveError } from "./project-design-settings";
 import type { ProjectDesignOptions } from "@/services/design-plugins/project-design.service";
 import {
@@ -49,6 +50,7 @@ interface ProjectAccessInfo {
   accessLevel: ProjectAccessLevel;
   publicAllowed?: boolean;
   doneVisibleDays: number;
+  featureBranchPerIdea: boolean;
 }
 
 interface ProjectSettingsModalProps {
@@ -93,6 +95,7 @@ export function ProjectSettingsModal({
   // Unsaved edits of the two design fields; null means "as stored".
   const [requireDesignDraft, setRequireDesignDraft] = useState<boolean | null>(null);
   const [designerDraft, setDesignerDraft] = useState<string | null>(null);
+  const [featureBranchDraft, setFeatureBranchDraft] = useState<boolean | null>(null);
   const [designSaveError, setDesignSaveError] = useState<ProjectDesignSaveError | null>(null);
   const [accessFailed, setAccessFailed] = useState(false);
 
@@ -123,6 +126,7 @@ export function ProjectSettingsModal({
             visibility: body.data.visibility,
             accessLevel: body.data.accessLevel,
             doneVisibleDays: body.data.doneVisibleDays,
+            featureBranchPerIdea: body.data.featureBranchPerIdea === true,
             publicAllowed,
           });
           setDesign(designBody.data);
@@ -155,6 +159,7 @@ export function ProjectSettingsModal({
   const doneDays = doneDaysDraft ?? String(access?.doneVisibleDays ?? "");
   const invalidDoneDays = doneDays === "" || !isDoneVisibleDays(Number(doneDays));
   const requireDesign = requireDesignDraft ?? design?.requireDesign ?? false;
+  const featureBranchPerIdea = featureBranchDraft ?? access?.featureBranchPerIdea ?? false;
   const designerAgentUuid = designerDraft ?? design?.designerAgent?.uuid ?? "";
 
   const handleVisibilityChange = (visibility: ProjectVisibility) => {
@@ -178,6 +183,7 @@ export function ProjectSettingsModal({
       // Only changed fields are sent, so a setting that is already on still saves after its plugin was disabled.
       ...(requireDesign !== design.requireDesign ? { requireDesign } : {}),
       ...(designerAgentUuid !== (design.designerAgent?.uuid ?? "") ? { designerAgentUuid: designerAgentUuid || null } : {}),
+      ...(featureBranchPerIdea !== access.featureBranchPerIdea ? { featureBranchPerIdea } : {}),
       agentCwds: {
         upserts: cwdMutations.upserts.map(({ agentUuid, validationRequestUuid }) => ({
           agentUuid,
@@ -216,6 +222,7 @@ export function ProjectSettingsModal({
         setDoneDaysDraft(null);
         setRequireDesignDraft(null);
         setDesignerDraft(null);
+        setFeatureBranchDraft(null);
         setDesignSaveError(null);
         setOpen(true);
       } else {
@@ -343,6 +350,14 @@ export function ProjectSettingsModal({
             onDesignerChange={setDesignerDraft}
             disabled={settingsLocked || saving}
             saveError={designSaveError}
+          />
+
+          <Separator className="bg-[#E5E2DC] dark:bg-[#26241f]" />
+
+          <ProjectBranchSettings
+            featureBranchPerIdea={featureBranchPerIdea}
+            onChange={setFeatureBranchDraft}
+            disabled={settingsLocked || saving}
           />
 
           <Button

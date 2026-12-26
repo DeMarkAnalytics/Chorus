@@ -124,7 +124,7 @@ The server SHALL expose `GET /api/daemon-sessions` returning the sessions visibl
 
 ### Requirement: The instruction send UI SHALL let an owner type and send an instruction, gated on origin availability
 
-The frontend SHALL provide, within the existing Agent Connections view, a control for an owner to type a free-text instruction and send it to a selected daemon session, and a path to start an ad-hoc session on a chosen online connection. The send control SHALL be disabled with a visible reason when no online origin exists for the target (the session's origin is offline, or the agent has no online connection). All user-facing strings SHALL be internationalized in both `en` and `zh`. The change SHALL be reflected in `docs/design.pen`.
+The frontend SHALL provide, within the existing Agent Connections view, a control for an owner to type a free-text instruction and send it to a selected daemon session, and a path to start an ad-hoc session on a chosen online connection. The send control SHALL be disabled with a visible reason when no online origin exists for the target (the session's origin is offline, or the agent has no online connection). All user-facing strings SHALL be internationalized in both `en` and `zh`. The change SHALL be reflected in the Chorus design, as `docs/design/README.md` describes.
 
 #### Scenario: Sending is disabled when no online origin is available
 

@@ -4,7 +4,7 @@ description: Chorus AI Agent collaboration platform for Hermes Agent — overvie
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.4"
+  version: "0.25.0-demark.5"
   category: project-management
   mcp_server: chorus
 ---
@@ -66,7 +66,7 @@ Each agent's tool visibility is driven by a **permission set**, not by the role 
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing. An agent never has more design access than its owner.
 
 Use `chorus_design_list_assets` with a file link UUID to list frames. It requires `design:read` and project viewer access. Linking a frame requires `design:write` and project editor access. Only callers with `design:admin` can store their own provider token.
 
@@ -423,7 +423,7 @@ Chorus on Hermes is two independently installable directories:
 Hermes `--ref` accepts only a full 40-character commit SHA, so resolve the release tag first. Chorus release tags are **lightweight**, so the peeled `^{}` query returns nothing for them and the unpeeled ref is the one that answers; keep both lines:
 
 ```bash
-VERSION=0.25.0-demark.4   # the Chorus release you want
+VERSION=0.25.0-demark.5   # the Chorus release you want
 REPO=https://github.com/DeMarkAnalytics/chorus.git
 SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION^{}" | cut -f1)
 [ -n "$SHA" ] || SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION" | cut -f1)
@@ -434,7 +434,7 @@ hermes plugins install DeMarkAnalytics/chorus/packages/chorus-hermes/chorus-mcp 
 hermes plugins list --plain --no-bundled   # both: enabled  git pinned@<sha8>
 ```
 
-`<sha>` is the 40-character value resolved into `$SHA` above (pass `"$SHA"`). **Never install unpinned**; if the tag does not resolve, stop. Easier path: install the Chorus CLI (`npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz`) and run `chorus agents add --agents hermes` — it resolves the SHA, installs both directories pinned, and writes the MCP entry below when needed (see `skill_view("chorus:chorus-cli")`).
+`<sha>` is the 40-character value resolved into `$SHA` above (pass `"$SHA"`). **Never install unpinned**; if the tag does not resolve, stop. Easier path: install the Chorus CLI (`npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz`) and run `chorus agents add --agents hermes` — it resolves the SHA, installs both directories pinned, and writes the MCP entry below when needed (see `skill_view("chorus:chorus-cli")`).
 
 ### 3. Environment and MCP URL
 

@@ -4,7 +4,7 @@ description: Chorus documentation router — consult the live Chorus docs site t
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.2"
+  version: "0.25.0-demark.3"
   category: project-management
   mcp_server: chorus
 ---

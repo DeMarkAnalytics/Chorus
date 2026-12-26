@@ -88,7 +88,7 @@ function present<T extends object>(result: DesignResult<T>) {
   const failure = (text: string): DesignFailure => ({ ok: false, code, message: text });
   if (code !== "auth") return jsonResult(failure(message), true);
   const address = providerId && credentialNeedsServerAddress(providerId) ? SERVER_ADDRESS_HINT : "";
-  return jsonResult(failure(`${message.replace(/[.\s]*$/, "")}. Ask your workspace administrator to arrange credential setup for this same agent. PUT /api/design/credentials/[providerId] requires design:admin and only stores credentials for the caller.${address} Never pass tokens through MCP.`), true);
+  return jsonResult(failure(`${message.replace(/[.\s]*$/, "")}. Ask your workspace administrator to arrange credential setup for this same agent. PUT /api/design/credentials/[providerId] requires design:admin, which your owner must have too, and only stores credentials for the caller.${address} Never pass tokens through MCP.`), true);
 }
 
 export function registerDesignTools(server: McpServer, auth: AgentAuthContext): void {

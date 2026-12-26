@@ -29,7 +29,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
     "task:write",
     "chorus_claim_task",
     {
-      description: "Claim a Task (open -> assigned)",
+      description: "Claim a Task (open -> assigned). If the task was assigned to someone else, that owner's open question rounds and approval requests on it become yours.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -69,7 +69,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         };
       } catch (e) {
         if (e instanceof AlreadyClaimedError) {
-          return { content: [{ type: "text", text: "Can only claim tasks with open status" }], isError: true };
+          return { content: [{ type: "text", text: "Can only claim tasks with open or assigned status" }], isError: true };
         }
         throw e;
       }
@@ -83,7 +83,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
     "task:write",
     "chorus_release_task",
     {
-      description: "Release a claimed Task (assigned -> open)",
+      description: "Release a claimed Task (assigned -> open). The assignee's open question rounds and approval requests on it are withdrawn.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),

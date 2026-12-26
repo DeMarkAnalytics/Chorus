@@ -97,6 +97,7 @@ async function deliverNotice(
 
   const entityType = externalEntityTypes.find(type => type === request?.targetType);
   const audit: ExternalAudit = {
+    provider: provider.id,
     entity: request && entityType ? { type: entityType, uuid: request.targetUuid } : null,
     channel: notice.channel, ts: null, permalink: null,
   };

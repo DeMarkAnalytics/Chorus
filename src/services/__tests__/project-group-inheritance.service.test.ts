@@ -79,7 +79,7 @@ function projectRow(overrides: Partial<Project> = {}): Project {
     description: "Only explicit grants may expose this project", groupUuid: GROUP,
     doneVisibleDays: 7,
     visibility: "private", createdByUuid: DIRECT_USER, sortOrder: null, createdAt: NOW, updatedAt: NOW,
-    requireDesign: false, designerAgentUuid: null,
+    requireDesign: false, designerAgentUuid: null, featureBranchPerIdea: false,
     ...overrides,
   };
 }

@@ -820,6 +820,11 @@
       "pluginDisabledOnSave": "저장되지 않았습니다. 이 워크스페이스에서 디자인 플러그인이 더 이상 사용 설정되어 있지 않습니다.",
       "designerNotEligible": "저장되지 않았습니다. 선택한 Agent는 더 이상 디자이너가 될 수 없습니다. 다른 Agent를 선택하세요."
     },
+    "branches": {
+      "title": "브랜치",
+      "label": "아이디어마다 기능 브랜치 하나",
+      "description": "각 아이디어의 작업을 전용 기능 브랜치에서 진행하고, 저장소마다 PR을 하나만 만듭니다. 이 프로젝트 아이디어의 기본값이며, 작업이 시작되기 전까지 테마나 아이디어에서 다르게 선택할 수 있습니다."
+    },
     "agentCwds": {
       "title": "Agent 작업 디렉터리",
       "description": "이 프로젝트의 Agent마다 호스트와 디렉터리를 고정합니다.",
@@ -1680,9 +1685,9 @@
       "proposal_rejected": "제안이 거부됨",
       "proposal_submitted": "제안이 제출됨",
       "at_job_missed": "일회성 작업이 예정된 실행 시간을 놓쳤습니다",
-      "external_inbound_unhealthy": "Slack 수신 연결에 문제가 있습니다",
-      "external_inbound_recovered": "Slack 수신 연결이 복구되었습니다",
-      "external_inbound_rebuild_failed": "Slack Socket Mode 재구축이 세 번 연속 실패했습니다",
+      "external_inbound_unhealthy": "수신 연결에 문제가 있습니다",
+      "external_inbound_recovered": "수신 연결이 복구되었습니다",
+      "external_inbound_rebuild_failed": "연결 재구축이 세 번 연속 실패했습니다",
       "task_assigned": "작업이 배정됨",
       "task_status_changed": "작업 상태가 변경됨",
       "task_submitted_for_verify": "작업이 검증 요청됨",
@@ -1817,6 +1822,7 @@
     "alreadyClosed": {
       "title": "이미 닫힌 요청입니다",
       "answered": "다른 사용자가 먼저 이 요청에 답변했습니다. 내 답변은 저장되지 않았습니다.",
+      "answeredByYou": "이미 이 요청에 답변했습니다. 첫 번째 답변만 유효하며, 이번 답변은 저장되지 않았습니다.",
       "withdrawn": "답변하기 전에 이 요청이 철회되었습니다. 내 답변은 저장되지 않았습니다.",
       "unknown": "답변하기 전에 이 요청이 답변되었거나 철회되었습니다. 내 답변은 저장되지 않았습니다."
     },
@@ -2266,6 +2272,27 @@
         "person": "사람이 설정했습니다."
       }
     },
+    "featureBranch": {
+      "label": "기능 브랜치",
+      "default": "기본값",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "description": "켜면 이 아이디어의 작업을 기능 브랜치 하나에서 진행하고, 저장소마다 PR을 하나만 만듭니다.",
+      "themeDescription": "이 테마의 하위 아이디어에 적용되는 기본값입니다. 테마 자체에는 브랜치가 없습니다.",
+      "fromProject": "{state}, 프로젝트 설정",
+      "fromTheme": "{state}, 테마 \"{title}\" 설정",
+      "setBy": {
+        "agent": "Agent가 설정했습니다. 변경할 수 있습니다.",
+        "person": "사람이 설정했습니다. Agent는 변경할 수 없습니다."
+      },
+      "setByReadOnly": {
+        "agent": "Agent가 설정했습니다.",
+        "person": "사람이 설정했습니다."
+      },
+      "fixed": "이 아이디어의 작업이 시작될 때 확정되었습니다.",
+      "startedMeanwhile": "이 아이디어의 작업이 시작되어 기능 브랜치 선택을 더 이상 변경할 수 없습니다.",
+      "saving": "저장 중..."
+    },
     "lineage": {
       "derivedCount": "파생 {count}개",
       "title": "계보",
@@ -2431,6 +2458,9 @@
         "comments": "댓글"
       }
     }
+  },
+  "featureBranch": {
+    "notFollowedYet": "Agent는 아직 이 옵션을 따르지 않습니다. 지금은 선택만 기록합니다."
   },
   "search": {
     "placeholder": "작업, 아이디어, 제안, 문서 검색...",
@@ -2871,7 +2901,9 @@
     "docsAria": "Chorus 문서 사이트 열기(새 탭에서 열림)"
   },
   "markdown": {
-    "frontmatterLabel": "문서 메타데이터"
+    "frontmatterLabel": "문서 메타데이터",
+    "imageNotLoaded": "이미지를 불러오지 않음: {name}",
+    "unnamedImageNotLoaded": "이미지를 불러오지 않음"
   },
   "research": {
     "button": "리서치",
@@ -3145,7 +3177,7 @@
       "questionsPending": "이 {targetType, select, task {작업} proposal {제안} other {문서}}의 {roundNumber}라운드 질문이 답변을 기다리고 있습니다{targetType, select, document {} other { · 해결될 때까지 제출할 수 없습니다}}",
       "approvalRequested": "결정이 필요합니다: {question}",
       "execInterrupted": "{agentName}의 실행이 중단되었습니다 ({interruptedReason, select, user {사용자가 중지} crash {에이전트 충돌} other {원인 불명}})",
-      "execFailedTurn": "{agentName} 깨우기에 실패했습니다{errorCode, select, none {} other { ({errorCode})}}",
+      "execFailedTurn": "{agentName} 깨우기에 실패했습니다",
       "agentOffline": "{agentName}이(가) 오프라인 상태이며 할당된 미완료 작업이 {stalledItems}개 있습니다"
     },
     "evidence": {
@@ -3386,7 +3418,7 @@
     "navLabel": "통합",
     "subtitle": "외부 커뮤니케이션 제공자를 설정합니다. 환경 변수로 설정된 필드는 여기에서 읽기 전용입니다.",
     "manage": "통합 관리",
-    "manageDesc": "Chorus를 Slack에 연결합니다. 워크스페이스 관리자에게만 표시됩니다.",
+    "manageDesc": "Chorus를 메시징 서비스에 연결합니다. 워크스페이스 관리자에게만 표시됩니다.",
     "breadcrumbSettings": "Chorus / 설정",
     "backToSettings": "설정으로 돌아가기",
     "denied": "워크스페이스 관리자만 통합을 보고 변경할 수 있습니다. 접근이 필요하면 워크스페이스 관리자에게 문의하세요.",
@@ -3398,7 +3430,6 @@
     "notAvailable": "사용할 수 없음",
     "notInstalled": "설치되지 않음",
     "connection": {
-      "connected": "연결됨 · Socket Mode",
       "connectedEnv": "연결됨 · 환경 변수 토큰",
       "disconnected": "연결되지 않음",
       "disabled": "비활성화됨"
@@ -3521,8 +3552,8 @@
       "name": "이메일 (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "DM, 운영 알림, 스레드 구독",
+      "connected": "연결됨 · Socket Mode",
       "unavailable": "이 워크스페이스에서는 Slack을 사용할 수 없습니다. 이 서버에 워크스페이스가 둘 이상이면 운영자가 EXTERNAL_COMMS_SLACK_COMPANY_UUID를 Slack을 소유한 워크스페이스의 UUID로 설정하고 재시작해야 합니다.",
       "sections": {
         "general": {

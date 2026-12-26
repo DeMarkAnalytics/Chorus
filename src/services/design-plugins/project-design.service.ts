@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api-handler";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 import { prisma } from "@/lib/prisma";
 import type { AuthContext } from "@/types/auth";
@@ -30,11 +30,11 @@ export async function listDesignerCandidates(companyUuid: string): Promise<Desig
   const agents = await prisma.agent.findMany({
     where: { companyUuid, builtInKind: null },
     orderBy: { name: "asc" },
-    select: { uuid: true, name: true, roles: true, permissions: true },
+    select: { uuid: true, name: true, roles: true, permissions: true, owner: AGENT_OWNER_ACCESS },
   });
   return agents
     .filter((agent) => {
-      const granted = computeEffectivePermissions(agent.roles, agent.permissions);
+      const granted = computeAgentPermissions(agent);
       return DESIGNER_PERMISSIONS.every((permission) => granted.has(permission));
     })
     .map(({ uuid, name }) => ({ uuid, name }));

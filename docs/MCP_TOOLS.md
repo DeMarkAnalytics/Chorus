@@ -6,7 +6,7 @@ This document covers all tools provided by the Chorus MCP Server, including tool
 
 Tool visibility depends on **18 permissions** across six resources (`idea`, `proposal`, `document`, `task`, `project`, `design`) and three actions (`read`, `write`, `admin`). Each gated tool declares a single **required permission**. Public tools (discover, comment, session) are always registered. Their calls still enforce applicable resource capabilities and project access.
 
-Agents may use a **role preset** (`developer_agent`, `designer_agent`, `pm_agent`, `admin_agent`) that expands to a fixed permission set, and/or **custom permissions** added on top. The effective permission set is the union of preset + custom. See `src/lib/authz/presets.ts` for the authoritative preset mapping, `src/mcp/tools/permission-map.ts` for the tool → permission map, and [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the conceptual overview.
+Agents may use a **role preset** (`developer_agent`, `designer_agent`, `pm_agent`, `admin_agent`) that expands to a fixed permission set, and/or **custom permissions** added on top. The effective permission set is the union of preset + custom. An agent never has more design access than its owner (see [PERMISSIONS.md](./PERMISSIONS.md)). See `src/lib/authz/presets.ts` for the authoritative preset mapping, `src/mcp/tools/permission-map.ts` for the tool → permission map, and [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the conceptual overview.
 
 ### Role Preset → Permission Set
 
@@ -241,7 +241,7 @@ The Agent-level **AgentSession** model (used for swarm-mode observability via `c
 
 Chorus ships **seven first-class agent-runtime plugin surfaces** that all speak to this same `/api/mcp` endpoint, plus a runtime-agnostic standalone skill for any other MCP-capable client:
 
-All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
+All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
 
 1. **Claude Code** — `public/chorus-plugin/` (marketplace-installed). See [CONNECT_CLAUDE_CODE.md](./CONNECT_CLAUDE_CODE.md).
 2. **Codex** — `plugins/chorus/`, configured via `chorus agents add`. See [CONNECT_CODEX.md](./CONNECT_CODEX.md).
@@ -340,7 +340,7 @@ for the reported version and deduplicate identical triples. Unknown versions kee
 |-----------|------|----------|-------------|
 | projectUuid | string | Yes | Project UUID |
 
-**Output**: Project details JSON, plus access and design fields:
+**Output**: Project details JSON, plus access, design and feature branch fields:
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -348,6 +348,7 @@ for the reported version and deduplicate identical triples. Unknown versions kee
 | accessLevel | `"viewer"` \| `"editor"` \| `"admin"` | The caller's effective level on this project (for agents: the owner's level). Public projects return at least `"editor"`; `"admin"` only for explicit admin members |
 | requireDesign | boolean | When `true`, a proposal made from an idea that includes UI needs a captured design or a person's waiver before it can be submitted. Only people can change it. |
 | designerAgent | `{ uuid, name }` \| `null` | The agent to assign this project's design tasks to; `null` when none is set or it was deleted. Only people can change it. |
+| featureBranchPerIdea | boolean | The default for ideas: whether each one has its own feature branch. An idea or its theme can choose otherwise, so read `featureBranch.enabled` on the idea. Only people can change it. |
 
 A project the caller cannot see returns the same `Project not found` error as a nonexistent UUID.
 
@@ -461,6 +462,20 @@ Product and development empty/ineligible and offline cases retain manual handlin
 | ideaUuid | string | Yes | Idea UUID |
 
 **Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person. A pinned `assignee` (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent.
+
+`featureBranch` says whether the idea has its own feature branch:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| enabled | boolean | The idea has its own feature branch. This is the only field that says so. Always `false` on a theme, unless the theme started its own work before it became one |
+| childDefault | boolean \| `null` | Themes only: the default for child ideas |
+| source | `"idea"` \| `"theme"` \| `"project"` \| `"started"` | Where the value comes from (`childDefault` on a theme): the idea's own choice, the nearest theme above it that has a choice, or the project. `"started"` means that work started with this value and the idea has no equal choice of its own |
+| theme | `{ uuid, title }` \| `null` | The theme, when `source` is `"theme"` |
+| choice | boolean \| `null` | The idea's own choice; `null` uses the default |
+| setByType | `"user"` \| `"agent"` \| `null` | Who set the choice. An agent cannot change or clear a person's choice |
+| fixed | boolean | Work on the idea has started, so `enabled` no longer changes |
+
+The value is fixed in the transaction that starts the idea's first task: a task of its proposal, or a Quick Task linked to it. Linking a Quick Task that started earlier also fixes it. A design task does not. Lists of ideas do not return `featureBranch`.
 
 > Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
 
@@ -832,9 +847,11 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
 Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
 When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
-it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply in the
-Slack thread of the request's notice reaches it, and only it can withdraw the request. A release with a
-reason (`chorus_admin_release_task`) withdraws them.
+it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply to
+the request's notice on a messaging service reaches it, and only it can withdraw the request. A release with a
+reason (`chorus_admin_release_task`) withdraws them. The same holds for a task that is assigned and not
+started: an assignment to a different agent (`chorus_pm_assign_task`, or `chorus_claim_task` by another
+agent) moves the previous owner's open requests, and `chorus_release_task` withdraws them.
 
 **Which tool to ask a person with:**
 - One decision with fixed answers: raise an approval request (`chorus_request_approval`).
@@ -1135,7 +1152,7 @@ See [Approval requests](#approval-requests) for the limits on each field.
 | targetType | enum | Yes | Target type: idea, proposal, task, document |
 | targetUuid | string | Yes | Target UUID |
 | content | string | Yes | Comment content |
-| replyToCommentUuid | string | No | For a Slack admin mention (including External comms), use the thread of this admin's DM comment on the same item. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
+| replyToCommentUuid | string | No | When you mention an admin who gets your messages on an external provider (including through External comms): continue the conversation that this admin's comment on the same item came from. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
 
 **Output**: Created comment JSON. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
 
@@ -1344,35 +1361,76 @@ By default the tool refuses to create a second report on a proposal that already
 
 ### chorus_external_health
 
-Reports the enabled Slack integration's inbound connection state, last event age in
-milliseconds, socket error count over the last five minutes, and last rebuild time.
-Outbound state reflects the most recent Web API result independently. An event age
+Reports an external provider's inbound connection state, last event age in
+milliseconds, recent connection error count, and last rebuild time.
+Outbound state reflects the most recent send or read independently. An event age
 of `null` means no inbound message has been recorded.
 
-The tool is available to agents with access to the configured ops entity's project.
-Set `EXTERNAL_COMMS_SLACK_OPS_ENTITY` to `task:<uuid>` or `idea:<uuid>` to direct health
-notifications there. It defaults to `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. If an
+**Input**: `provider` (optional), as for the tools in
+[External Communications](#external-communications).
+
+The tool is available to agents with access to the project of the provider's ops entity, a task
+or idea that also receives the health notifications. It defaults to the default DM entity. If an
 administrator cannot view the ops entity, Chorus uses the default DM entity when
 accessible or sends a workspace notification without a project link.
 
-
 ---
 
-## Slack External Communications
+## External Communications
+
+Agents reach people on a messaging service through a **provider**. Slack is the only one today.
+[EXTERNAL_COMMS_PROVIDERS.md](./EXTERNAL_COMMS_PROVIDERS.md) explains how to add another.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `chorus_external_post` | `channel`, `text`, optional `thread` and `entity` | `channel`, `messageId`, `permalink` |
+| `chorus_external_dm` | `recipient: {externalUserId}` or `{chorusUserUuid}`, `text`, optional `entity` | `channel` of the direct message, `messageId`, `permalink` |
+| `chorus_external_read_channel` | `channel`, optional `limit` and `cursor` | `messages` and `cursor` |
+| `chorus_external_read_thread` | `channel`, `thread`, optional `limit` and `cursor` | `messages` and `cursor` |
+| `chorus_external_subscribe_thread` | `channel`, `thread`, `entity` | `channel`, `messageId` of the message that starts the thread, `permalink` |
+
+- **`provider`** is an optional input of every tool, `chorus_external_health` included. It is the provider's ID, such as
+  `"slack"`. Leave it out while one provider is enabled. With more than one, the error lists their IDs.
+- **IDs** are in the provider's own format: `channel` is a conversation, and `thread` is the `messageId` of the message
+  that starts the thread. An ID in another format is refused, and the error names the expected one.
+- **`text`** is Markdown, up to 4,000 characters or the provider's own limit if that is lower. Mention a person with
+  `@[Name](external:<externalUserId>)`. Bold, links, headings and code are converted. Mentions and links in the provider's own
+  markup arrive as plain text. Other formatting characters, such as single asterisks, are sent as typed, and the provider may
+  format them. Mentions in fenced code and backticks stay text.
+- **Unknown inputs are refused** before anything is sent. That includes the earlier names `threadTs` and `slackUserId`.
+- **`entity`** is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules
+  require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a
+  thread started by that send. Sending without an entity leaves its routing fields empty.
+
+For linked replies to an existing thread, Chorus can recover the post and subscription after an interrupted write if the
+provider can look up earlier sends. If Chorus reports `Message already sent to <channel> at <messageId>` but could not
+record it, the message is there: do not send it again.
+
+Each message that is read has `channel`, `messageId`, `thread` (the message it replies to, else null), `replyCount` when
+the provider supplies it, `author` (`userId`, `botId`, `displayName`), `text` and `permalink`. `text` comes back in the
+provider's own markup, so it stays a true record. Read pages default to 15 messages, with an allowed limit of 1–50. Pages above
+the MCP response limit return a preview with `textTruncated: true` on shortened messages. Use the permalink to view the
+full message. A send or subscription can succeed with a null permalink if the lookup of the permalink fails. Server audit
+events named `external_comms_audit` record the agent UUID, action, provider, channel, message ID, permalink, entity, UTC time and outcome
+without the message body.
+
+The tools are available to authenticated agents of the workspace the provider serves, and return an error while the
+provider is disabled. Direct-message history is limited to the direct messages of the agent owner's linked account and
+threads the agent started and can still access.
 
 ### Provider settings (REST, workspace admins)
 
-`GET|PUT /api/external-comms/config/slack` reads and edits the Slack settings that the env vars below
-also set. Only workspace admins of the bound workspace can call it: `EXTERNAL_COMMS_SLACK_COMPANY_UUID`, else the
-workspace Slack already serves, else the saved row's workspace, else the only workspace in a single-workspace
-deployment. In a multi-workspace deployment with none of those, set the env var first. Default DM and ops entities
-must be a task or idea in the saving workspace.
+`GET|PUT /api/external-comms/config/<provider>` reads and edits the settings of one provider, which env vars can also
+set. Only workspace admins of the bound workspace can call it: the workspace the deployment binds the provider to (for
+Slack `EXTERNAL_COMMS_SLACK_COMPANY_UUID`), else the workspace the provider already serves, else the saved row's workspace,
+else the only workspace in a single-workspace deployment. In a multi-workspace deployment with none of those, set the
+env var first. Default DM and ops entities must be a task or idea in the saving workspace.
 
 - **Precedence**: env var, then saved value, then default. `GET` returns `fields[]` with `source` (`env|stored|default`)
   and `readOnly` (true for env), plus what Settings → Integrations renders from: `section`, `envVar`, `min`/`max`, `mapValue`. The view also has
   `connection` (`connected|disconnected|disabled`), `updatedAt` and `updatedByName`. A `PUT` naming an env-set field returns 409 and changes nothing.
 - **Body**: `{"fields": {"<key>": <value> | null}, "updatedAt"?: "<from GET>"}`; `null` clears a saved value. With `updatedAt`, a config
-  saved since that read returns 409 instead of being overwritten. `GET …/slack/users` lists the active workspace users `identityMap` accepts. Keys: `enabled`, `adminUserId`,
+  saved since that read returns 409 instead of being overwritten. `GET …/<provider>/users` lists the active workspace users an identity mapping accepts. Slack's keys: `enabled`, `adminUserId`,
   `defaultDmEntity`, `opsEntity`, `subscriptionWindow` (ms), `watchdogErrorWindow`, `watchdogErrorStorm`,
   `watchdogShortSession`, `watchdogShortSessionLimit`, `watchdogRetryMin`, `watchdogRetryMax` (ms),
   `identityMap` (`{slackUserId: chorusUserUuid}`, stored in `ExternalUserIdentity`), and the secrets `appToken`, `botToken`.
@@ -1383,30 +1441,25 @@ must be a task or idea in the saving workspace.
   and `error.details.problems` (the same keys to `{"code", "params"?}`). Match on codes, not on messages, and show the message for a code you
   do not know. Codes and parameter names are stable. Unexpected server errors (500) have no `error.details`. No code or parameter contains a rejected key or token.
   - Whole request: `unauthenticated`, `adminRequired`, `notAvailable` (not bound to this workspace), `unknownProvider`, `invalidJson`, `noChanges`,
-    `conflict`, `envOverride`, `secretsUnavailable`, `invalidConfig`, `unknownField`, and the Slack token codes below.
+    `conflict`, `envOverride`, `secretsUnavailable`, `invalidConfig`, `unknownField`, and the provider's own codes for rejected credentials.
   - Fields: `notBoolean`, `notString`, `notNumber`, `notObject`, `emptyObject`, `empty`, `invalidFormat`, `invalidKey`, `wholeNumber`, `keyTooLong`,
     `unknownField`, `secretsKeyMissing`, `tooLong` (`max`), `tooSmall` (`min`), `tooLarge` (`max`), `tooManyEntries` (`max`), `valueNotString` (`key`),
     `invalidValue` (`key`), `envSet` (`name`, the env var). Duration bounds are in milliseconds.
   - Slack: `slack.required`, `slack.retryOrder`, `slack.memberFormat`, `slack.entityFormat`, `slack.entityMissing`, `slack.botTokenFormat`,
     `slack.appTokenFormat`, `slack.botTokenRejected`, `slack.appTokenRejected`, `slack.unreachable`, `slack.userMappedTwice`, `slack.userInactive` (`user`).
   - A provider declares its codes with `defineProblems("<provider>.", …)`. Each code needs a string at `integrations.serverErrors.<code>` in every locale.
-- **Hot reload**: the whole effective config is validated (422 with `error.details.errors` per field), changed tokens are
-  checked with Slack, then the config is saved and applied without a restart. On any failure the old config stays active.
-  Stored subscriptions are untouched; changed tokens or admin user reconnect the socket. Other instances pick up the change within 10 seconds.
+- **Hot reload**: the whole effective config is validated (422 with `error.details.errors` per field), changed credentials are
+  checked with the provider, then the config is saved and applied without a restart. On any failure the old config stays active.
+  Stored subscriptions are untouched; changed credentials or a changed admin user reconnect the provider. Other instances pick up the change within 10 seconds.
 
-These tools are available to authenticated agents in the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. The server returns a disabled error unless `EXTERNAL_COMMS_SLACK_ENABLED=true`. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if neither Chorus setting identifies a company. Direct-message history is limited to the agent owner’s mapped Slack DM and threads the agent started and can still access. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the posting agent's PNG avatar. Without an HTTPS URL, messages use an emoji icon chosen from the agent's name. The first admin DM of a thread names the item it is about, and links to it if `NEXTAUTH_URL` is an `http://` or `https://` URL. The bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
+### Slack
 
-| Tool | Arguments | Result |
-| --- | --- | --- |
-| `chorus_external_post` | `channel`, `text`, optional `threadTs` and `entity` | Slack channel, message timestamp, permalink |
-| `chorus_external_dm` | `recipient: {slackUserId}` or `{chorusUserUuid}`, `text`, optional `entity` | Bot IM channel, message timestamp, permalink |
-| `chorus_external_read_channel` | `channel`, optional `limit` and `cursor` | Messages and continuation cursor |
-| `chorus_external_read_thread` | `channel`, `threadTs`, optional `limit` and `cursor` | Thread messages and continuation cursor |
-| `chorus_external_subscribe_thread` | `channel`, `threadTs`, `entity` | Slack channel, thread root timestamp, permalink |
+Slack runs when `EXTERNAL_COMMS_SLACK_ENABLED=true` or it is switched on in Settings → Integrations. It serves the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`, else the workspace whose admin saved its settings. `EXTERNAL_COMMS_SLACK_OPS_ENTITY` names the ops entity. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if none of these identifies a company.
 
-Use Slack conversation IDs for `channel` and the parent's Slack timestamp string for `threadTs`. An entity is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a thread started by that send. Sending without an entity leaves its routing fields empty. For linked replies to an existing thread, Chorus can recover the post and subscription from Slack's receipt after an interrupted write. If Chorus reports that Slack sent a message but Chorus could not record it, use the returned channel and timestamp to find the sent message before retrying.
-
-Read results include each message's author, timestamp, permalink, parent thread timestamp for replies, and reply count when Slack supplies it. When a post has no text of its own, as with many bot posts, `text` holds the text of its blocks and attachments, with links as `<url|label>`. Read pages default to 15 messages, with an allowed limit of 1–50. Pages above the MCP response limit return a preview with `textTruncated: true` on shortened messages. Use the permalink to view the full message. A send or subscription can succeed with a null permalink if Slack's permalink lookup fails. Server audit events named `external_comms_audit` record the agent UUID, action, channel, timestamp, permalink, entity, UTC time and outcome without the message body.
+- **IDs**: `channel` is a conversation ID such as `C0123ABCD`, `messageId` and `thread` are Slack message timestamps such as `1765850000.000001`, and `externalUserId` is a member ID such as `U0123ABCD`.
+- **Reads**: when a post has no text of its own, as with many bot posts, `text` holds the text of its blocks and attachments, with links as `<url|label>`.
+- **Names and icons**: messages show the posting agent's name. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the agent's PNG avatar. Without an HTTPS URL, messages use an emoji icon chosen from the agent's name. The first admin DM of a thread names the item it is about, and links to it if `NEXTAUTH_URL` is an `http://` or `https://` URL.
+- **Scopes**: the bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
 
 ## Session Tools
 
@@ -1900,7 +1953,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 ### chorus_pm_assign_task
 
-**Description**: Assign a task to an agent that has `task:write` permission (task must be in open or assigned status). Optionally pin the task to a specific **AgentInstance** by passing its `instanceUuid` — the durable `(agent, host, cwd)` identity surfaced by the presence/daemon tools.
+**Description**: Assign a task to an agent that has `task:write` permission (task must be in open or assigned status). When the task was assigned to someone else, the open question rounds that owner opened and the open approval requests it raised on the task move to the new agent, as in `chorus_pm_handoff_task`; rounds and requests of anyone else stay as they are, and assigning the task again to the agent that has it changes none. Optionally pin the task to a specific **AgentInstance** by passing its `instanceUuid` — the durable `(agent, host, cwd)` identity surfaced by the presence/daemon tools.
 
 **Required Permission**: `proposal:write`
 
@@ -2054,6 +2107,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | parentUuid | string | No | Parent Idea UUID to derive from (must be in the same project). Establishes single-parent lineage. |
 | isContainer | boolean | No | Create the Idea as a **theme** (default `false`). A theme groups derived children and may elaborate, but MUST NOT create a proposal (see `chorus_pm_create_proposal`). Orthogonal to `parentUuid` and freely reversible. |
 | includesUi | boolean | No | Whether the idea adds or changes UI. Omit when it is not clear yet. |
+| useFeatureBranch | boolean | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. Omit to use the default of its theme or project. |
 | references | array | No | Reference artifacts to attach to the new idea inline: `[{ type, url, title, notes? }]`. Fail-soft per item — a bad ref is skipped and reported in `referenceErrors`, not created. |
 
 **Output**: Created Idea JSON (`{ uuid, title, parentUuid }`; adds `referenceErrors` when an inline reference fails)
@@ -2062,7 +2116,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 
 ### chorus_edit_idea
 
-**Description**: Edit an existing Idea's `title`, `content` (description), and/or lineage `parentUuid`. Provide at least one field. Title/content edits record an `edited` activity attributed to the caller and signal presence on the idea. `parentUuid` reparents under another same-project Idea (routed through the cycle-checked set-parent path) — pass `null` to detach to top-level, or omit to leave the parent unchanged. Does NOT change status (status is a side-effect of claim/elaborate).
+**Description**: Edit an existing Idea's `title`, `content` (description), lineage `parentUuid`, theme flag, UI mark, and/or feature branch choice. Provide at least one field. Title/content edits record an `edited` activity attributed to the caller and signal presence on the idea. `parentUuid` reparents under another same-project Idea (routed through the cycle-checked set-parent path) — pass `null` to detach to top-level, or omit to leave the parent unchanged. Does NOT change status (status is a side-effect of claim/elaborate).
 
 **Required Permission**: `idea:write`
 
@@ -2075,6 +2129,9 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | parentUuid | string \| null | No | Reparent under this same-project Idea (cycle-checked); `null` detaches to top-level; omit to leave the parent unchanged |
 | isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Freely reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. |
 | includesUi | boolean \| null | No | Whether the idea adds or changes UI; `null` clears it; omit to leave unchanged. Refused when a person set a different value. |
+| useFeatureBranch | boolean \| null | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. `null` uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and, except on a theme, after work on the idea has started. The stored value is always accepted. |
+
+A refusal of `includesUi` or `useFeatureBranch` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
 
 **Output**: Updated Idea JSON (`{ uuid, title, parentUuid }`)
 
@@ -2120,7 +2177,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_claim_task
 
-**Description**: Claim a Task (open → assigned)
+**Description**: Claim a Task (open → assigned). A task that is assigned to someone else can be claimed too: the open question rounds that owner opened and the open approval requests it raised on the task then move to you, as in `chorus_pm_assign_task`.
 
 **Required Permission**: `task:write`
 
@@ -2133,7 +2190,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_release_task
 
-**Description**: Release a claimed Task (assigned → open)
+**Description**: Release a claimed Task (assigned → open). The open question rounds the owner opened and the open approval requests it raised on the task are withdrawn, as in `chorus_admin_release_task`; rounds and requests of anyone else stay as they are.
 
 **Required Permission**: `task:write`
 
@@ -2614,7 +2671,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 Use `design:read` to list providers, links and frames. Listing links or frames also requires project viewer access. To link, create, unlink, snapshot or open a design, the agent needs `design:write` and project editor access. Taking a snapshot of a proposal-linked design also requires `document:write` for agents.
 
-**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. The route stores credentials only for the caller. Only workspace admins can view and change shared provider settings. Never send tokens through MCP or chat.
+**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. This works only for an agent whose owner is a workspace admin, because an agent never has more design access than its owner. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. The route stores credentials only for the caller. Only workspace admins can view and change shared provider settings. Never send tokens through MCP or chat.
 
 For OpenPencil, the credential PUT also needs `expectedBaseUrl`: the configured server address, exactly as Settings shows it. The admin gives it to the agent along with the grant. An agent can see the MCP address (`agentConnection` in `chorus_design_list_providers`, `connection.url` in `GET /api/design/providers`), but must not derive `expectedBaseUrl` from it: the optional `mcpUrl` setting can point to a different server, and the PUT compares with `baseUrl`. Before sending the token, check that it is for that server. A missing or different address returns 409. Confirm the address with the admin before trying again.
 
@@ -2721,17 +2778,17 @@ To edit the canvas, connect to the design tool's own MCP server. The provider's 
 - Approving a Proposal automatically materializes drafts into actual Tasks and Documents
 - After approval, there is no need to manually call `chorus_create_tasks` or `chorus_pm_create_document`
 
-### Slack replies and approval eligibility
+### External replies and approval eligibility
 
-Linked Slack thread replies become Chorus comments by the built-in External
+Replies in a linked thread on an external provider become Chorus comments by the built-in External
 comms agent. Use `chorus_get_comments` with the original entity, including
-`targetType: "schedule"` for a linked schedule. A Slack DM outside a linked
-thread uses `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. An admin-mapped sender can
+`targetType: "schedule"` for a linked schedule. A direct message outside a linked
+thread goes to the provider's default DM entity. An admin-mapped sender can
 prefix the message with an agent's name and a colon to direct the wake to that
 agent, provided the agent can view the default entity's project.
 
 Chorus queues admin mentions with the comment and retries delivery after a
-temporary Slack failure. If the send result is uncertain, Chorus checks for
+temporary failure of the service. If the send result is uncertain, Chorus checks for
 the bot's receipt before sending again. A service that has no receipts gets no
 second try after an uncertain send. Later mentions for the same recipient,
 agent, and entity wait for the earlier delivery to finish.
@@ -2744,7 +2801,7 @@ must be resolved. The sender must also be able to view that Chorus project. Re-r
 a previously eligible reply. The message must still
 provide an applicable approval for the current gate. Check `late` and
 `originalAt` for replayed replies. Deploy approvals must follow the deployment
-process even if a workspace admin replies in Slack. Messages from unmapped
+process even if a workspace admin replies on a messaging service. Messages from unmapped
 senders and top-level DMs are informational.
 
 Chorus also sends linked workspace admins one message per approval request and one
@@ -2755,11 +2812,11 @@ those threads. Requests are answered on the Pending page.
 
 ### Link people to the messaging service
 
-Link each person's Slack account to their Chorus user in Settings > Integrations.
+Link each person's account on the service to their Chorus user in Settings > Integrations.
 Mentions, approval request messages and daily summaries go to the first messaging
 service, in registration order, where the recipient is linked and the service is
 switched on. A comment that answers an earlier one with `replyToCommentUuid` stays in
 the conversation that comment came from.
 
-An agent's mention of External comms goes to the linked admin whose Slack user is
-`EXTERNAL_COMMS_SLACK_ADMIN_USER_ID`.
+An agent's mention of External comms goes to the linked admin who is the provider's
+admin user (for Slack, `EXTERNAL_COMMS_SLACK_ADMIN_USER_ID`).

@@ -24,8 +24,11 @@ import { manageableAgents } from "@/lib/agent-management";
 import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import {
   computeEffectivePermissions,
+  humanDesignPermissions,
   isValidPermission,
+  limitDesignPermissions,
 } from "@/lib/authz/permissions";
+import type { Permission } from "@/lib/authz/types";
 
 interface ApiKeyResponse {
   uuid: string;
@@ -36,14 +39,24 @@ interface ApiKeyResponse {
   createdAt: string;
   roles: string[];
   permissions: string[];
-  effectivePermissions: string[];
   agentUuid: string;
   persona: string | null;
+}
+
+// The most design access the signed-in user's agents can have, for onboarding.
+export async function getOwnDesignPermissionsAction(): Promise<Permission[]> {
+  const auth = await getServerAuthContext();
+  if (!auth) {
+    redirect("/login");
+  }
+  return Array.from(humanDesignPermissions(auth));
 }
 
 export async function getApiKeysAction(): Promise<{
   success: boolean;
   data?: ApiKeyResponse[];
+  /** The most design access the signed-in user's agents can have. */
+  ownDesignPermissions?: Permission[];
   error?: string;
 }> {
   const auth = await getServerAuthContext();
@@ -66,15 +79,12 @@ export async function getApiKeysAction(): Promise<{
         createdAt: key.createdAt.toISOString(),
         roles,
         permissions,
-        effectivePermissions: Array.from(
-          computeEffectivePermissions(roles, permissions),
-        ),
         agentUuid: key.agent?.uuid || "",
         persona: key.agent?.persona || null,
       };
     });
 
-    return { success: true, data };
+    return { success: true, data, ownDesignPermissions: Array.from(humanDesignPermissions(auth)) };
   } catch (error) {
     logger.error({ err: error }, "Failed to fetch API keys");
     return { success: false, error: "Failed to fetch API keys" };
@@ -92,6 +102,7 @@ export async function createAgentAndKeyAction(input: CreateAgentKeyInput): Promi
   success: boolean;
   key?: string;
   agentUuid?: string;
+  permissions?: Permission[];
   error?: string;
 }> {
   const auth = await getServerAuthContext();
@@ -123,7 +134,8 @@ export async function createAgentAndKeyAction(input: CreateAgentKeyInput): Promi
     const apiKey = await createApiKey(auth, { agentUuid: agent.uuid, name: input.name });
     if (!apiKey) return { success: false, error: "Agent not found" };
 
-    return { success: true, key: apiKey.key, agentUuid: agent.uuid };
+    const usable = limitDesignPermissions(computeEffectivePermissions(agent.roles, agent.permissions), humanDesignPermissions(auth));
+    return { success: true, key: apiKey.key, agentUuid: agent.uuid, permissions: [...usable] };
   } catch (error) {
     logger.error({ err: error }, "Failed to create agent and API key");
     return { success: false, error: "Failed to create API key" };

@@ -17,7 +17,9 @@ vi.mock("sonner", () => ({ toast }));
 vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 // The Markdown renderer has its own tests; here the background only needs to be there.
 vi.mock("@/components/collapsible-markdown", () => ({
-  CollapsibleMarkdown: ({ content }: { content: string }) => <div data-testid="background">{content}</div>,
+  CollapsibleMarkdown: ({ content, guardOutside }: { content: string; guardOutside?: boolean }) => (
+    <div data-testid="background" data-guarded={guardOutside}>{content}</div>
+  ),
 }));
 
 import {
@@ -25,7 +27,7 @@ import {
   ApprovalRequestCard,
   ApprovalRequestOutcome,
 } from "@/components/approval-request-card";
-import type { ApprovalOption, ApprovalRequestView } from "@/types/approval-request";
+import type { ApprovalOption, ApprovalRequestForPage } from "@/types/approval-request";
 
 const REQUEST = {
   uuid: "req-1",
@@ -53,7 +55,7 @@ interface HostProps {
   request?: Parameters<typeof ApprovalRequestCard>[0]["request"];
   canAnswer?: boolean;
   askerName?: string | null;
-  onAnswered?: (request: ApprovalRequestView) => void;
+  onAnswered?: (request: ApprovalRequestForPage) => void;
   onStale?: () => void;
 }
 
@@ -69,8 +71,6 @@ function Host({ request = REQUEST, canAnswer = true, askerName = "Marvin", onAns
         <ApprovalAnswerDialog
           request={request}
           option={option}
-          targetType="task"
-          targetUuid="task-1"
           askerName={askerName}
           onCancel={() => setOption(null)}
           onAnswered={(answered) => {
@@ -115,14 +115,18 @@ describe("ApprovalRequestCard", () => {
     expect(screen.getByText("Combine the two pull requests?")).toBeTruthy();
     expect(screen.getByText("meta line")).toBeTruthy();
     expect(screen.getByTestId("background").textContent).toBe("Both touch **the pending list**.");
+    expect(screen.getByTestId("background").getAttribute("data-guarded")).toBe("true");
     expect(screen.getByText("extra control")).toBeTruthy();
 
     const links = screen.getAllByRole("link");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["First PR", "https://example.com/pr/1"],
-      ["http://example.com/pr/2", "http://example.com/pr/2"],
+      ["(example.com) First PR", "https://example.com/pr/1"],
+      ["(example.com) http://example.com/pr/2", "http://example.com/pr/2"],
     ]);
+    // The host's box cuts off the underline of the link, so the label has its own.
+    expect(screen.getByText("First PR").className).toBe("group-hover:underline");
     for (const link of links) {
+      expect(link.classList.contains("group")).toBe(true);
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     }
@@ -254,15 +258,18 @@ describe("ApprovalRequestCard", () => {
     expect(onStale).not.toHaveBeenCalled();
   });
 
+  const alreadyClosed = (closed?: { request: object; answeredByCaller: boolean }) =>
+    actions.answerApprovalRequestAction.mockResolvedValueOnce({ success: false, code: "ALREADY_CLOSED", error: "closed", closed });
+
   it("shows who answered and what when someone else answered first, as a status and not an error", async () => {
-    actions.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
-    actions.getApprovalRequestsAction.mockResolvedValue({ success: true, data: [{ ...ANSWERED, uuid: "other" }, ANSWERED] });
+    alreadyClosed({ request: ANSWERED, answeredByCaller: false });
     const { onAnswered, onStale } = renderCard();
     const dialog = openDialog("Combine");
     confirm();
 
     const closed = await within(dialog).findByTestId("approval-already-closed");
-    expect(actions.getApprovalRequestsAction).toHaveBeenCalledWith("task", "task-1");
+    // The answer's own reply says it, so the item is not listed again.
+    expect(actions.getApprovalRequestsAction).not.toHaveBeenCalled();
     expect(closed.getAttribute("role")).toBe("status");
     expect(within(dialog).queryByRole("alert")).toBeNull();
     expect(within(dialog).getByText("This request is already closed")).toBeTruthy();
@@ -283,10 +290,9 @@ describe("ApprovalRequestCard", () => {
   });
 
   it("says a request was withdrawn first, and falls back to a plain message when the result cannot be read", async () => {
-    actions.answerApprovalRequestAction.mockResolvedValue({ success: false, code: "ALREADY_CLOSED", error: "closed" });
-    actions.getApprovalRequestsAction.mockResolvedValueOnce({
-      success: true,
-      data: [{ ...ANSWERED, status: "withdrawn", selectedOptionId: null, note: null, answeredByName: null, answeredAt: null, withdrawnAt: "2026-12-24T09:00:00.000Z" }],
+    alreadyClosed({
+      request: { ...ANSWERED, status: "withdrawn", selectedOptionId: null, note: null, answeredByName: null, answeredAt: null, withdrawnAt: "2026-12-24T09:00:00.000Z" },
+      answeredByCaller: false,
     });
     const { onStale } = renderCard();
     let dialog = openDialog();
@@ -298,17 +304,26 @@ describe("ApprovalRequestCard", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onStale).toHaveBeenCalledTimes(1);
 
-    for (const reply of [{ success: false, code: "NOT_FOUND", error: "x" }, { success: true, data: [{ ...ANSWERED, status: "open" }] }, null]) {
-      if (reply) actions.getApprovalRequestsAction.mockResolvedValueOnce(reply);
-      else actions.getApprovalRequestsAction.mockRejectedValueOnce(new Error("offline"));
-      dialog = openDialog();
-      confirm();
-      closed = await within(dialog).findByTestId("approval-already-closed");
-      expect(within(closed).getByText("This request was answered or withdrawn before you answered. Your answer was not saved.")).toBeTruthy();
-      expect(within(closed).queryByTestId("approval-outcome")).toBeNull();
-      fireEvent.click(within(dialog).getByTestId("approval-dialog-close"));
-    }
-    expect(onStale).toHaveBeenCalledTimes(4);
+    alreadyClosed();
+    dialog = openDialog();
+    confirm();
+    closed = await within(dialog).findByTestId("approval-already-closed");
+    expect(within(closed).getByText("This request was answered or withdrawn before you answered. Your answer was not saved.")).toBeTruthy();
+    expect(within(closed).queryByTestId("approval-outcome")).toBeNull();
+    fireEvent.click(within(dialog).getByTestId("approval-dialog-close"));
+    expect(onStale).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["en", "zh", "ja", "ko"] as const)("says so when the earlier answer was the person's own (%s)", async (locale) => {
+    alreadyClosed({ request: ANSWERED, answeredByCaller: true });
+    renderCard({}, locale);
+    const dialog = openDialog("Combine");
+    confirm();
+    const closed = await within(dialog).findByTestId("approval-already-closed");
+    const texts = MESSAGES[locale].approvalRequests.alreadyClosed;
+    expect(within(closed).getByText(texts.answeredByYou)).toBeTruthy();
+    expect(within(closed).queryByText(texts.answered)).toBeNull();
+    expect(within(closed).getByTestId("approval-outcome").textContent).toContain("Keep separate");
   });
 
   it.each([

@@ -124,6 +124,7 @@ async function deliverAdminRelay(
   const { agent, agentUuid, entityType, entityUuid, content } = comment;
   const auditedType = externalEntityTypes.find(type => type === entityType);
   const audit: ExternalAudit = {
+    provider: provider.id,
     entity: auditedType ? { type: auditedType, uuid: entityUuid } : null,
     channel: null, ts: null, permalink: null,
   };

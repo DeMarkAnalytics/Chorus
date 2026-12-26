@@ -98,6 +98,13 @@ export async function releaseAgentAssignments(
   );
   const ideaCandidates = ideas.filter((i) => derivedByIdea.get(i.uuid) !== "done");
 
+  // Ideas by uuid before tasks, as a starting task locks them.
+  if (ideaCandidates.length > 0) {
+    await tx.$queryRaw`SELECT "uuid" FROM "Idea"
+      WHERE "companyUuid" = ${companyUuid} AND "uuid" = ANY(${ideaCandidates.map((i) => i.uuid)}::text[])
+      ORDER BY "uuid" FOR UPDATE`;
+  }
+
   // Every write checks the assignee again, so a row that someone else has claimed since the read
   // is left alone. Only rows actually updated count as released (activity + SSE).
   const tasks: { uuid: string; projectUuid: string }[] = [];

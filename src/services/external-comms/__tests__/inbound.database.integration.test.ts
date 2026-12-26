@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../../generated/prisma/client";
 import { acquireExternalConnectionLock } from "../connection-lock";
 import { flushHealthNotice, recordOutbound } from "../health";
-import { registerPublicTools } from "@/mcp/tools/public";
+import { registerExternalCommsTools } from "@/mcp/tools/external-comms";
 import { InboundQueue, type InboundDelivery } from "../inbound";
 import { ReplayRateLimited } from "../provider";
 import { SlackProvider } from "../providers/slack/adapter";
@@ -166,15 +166,15 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       await recordOutbound("slack", { at: now, ok: true });
       await recordOutbound("slack", { at: new Date(+now - 1), ok: false });
 
-      type Handler = () => Promise<{ isError: boolean; content: [{ text: string }] }>;
+      type Handler = (input: object) => Promise<{ isError: boolean; content: [{ text: string }] }>;
       const callHealth = (companyUuid = company.uuid) => {
         const handlers: Record<string, Handler> = {};
-        registerPublicTools({ registerTool: (name: string, _config: unknown, handler: Handler) => {
+        registerExternalCommsTools({ registerTool: (name: string, _config: unknown, handler: Handler) => {
           handlers[name] = handler;
         } } as never, {
           type: "agent", companyUuid, actorUuid: agent.uuid, agentName: agent.name, roles: [], permissions: [],
         });
-        return handlers.chorus_external_health();
+        return handlers.chorus_external_health({});
       };
       const { isError, content } = await callHealth();
       expect(isError).toBe(false);
@@ -288,11 +288,11 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     await db.user.create({ data: { companyUuid, oidcSub: "wording", workspaceAdmin: true } });
     const health = async () => {
       const auth = { type: "agent", companyUuid, actorUuid: agent.uuid, agentName: agent.name, roles: [], permissions: [] };
-      let run!: () => Promise<{ content: [{ text: string }] }>;
-      registerPublicTools({ registerTool: (name: string, _config: unknown, handler: typeof run) => {
+      let run!: (input: object) => Promise<{ content: [{ text: string }] }>;
+      registerExternalCommsTools({ registerTool: (name: string, _config: unknown, handler: typeof run) => {
         if (name === "chorus_external_health") run = handler;
       } } as never, auth as never);
-      return JSON.parse((await run()).content[0].text);
+      return JSON.parse((await run({})).content[0].text);
     };
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false");
     const lock = (await acquireExternalConnectionLock("slack", dedicatedClient()))!;

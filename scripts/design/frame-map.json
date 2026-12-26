@@ -776,12 +776,14 @@
     "aguL0304": {
       "name": "Chorus - Agents Dashboard (Usage) — Light",
       "area": "agents",
-      "action": "move"
+      "action": "archive",
+      "reason": "Chorus#190 removed the Usage tab."
     },
     "aguD0304": {
       "name": "Chorus - Agents Dashboard (Usage) — Dark",
       "area": "agents",
-      "action": "move"
+      "action": "archive",
+      "reason": "Chorus#190 removed the Usage tab."
     },
     "qpL0031": {
       "name": "Chorus - Questions Task Detail Questions — Light",

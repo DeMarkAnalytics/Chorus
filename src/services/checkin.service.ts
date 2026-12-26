@@ -14,7 +14,8 @@ import {
 } from "@/services/idea-tracker.service";
 import * as notificationService from "@/services/notification.service";
 import {
-  computeEffectivePermissions,
+  AGENT_OWNER_ACCESS,
+  computeAgentPermissions,
   groupPermissionsByResource,
 } from "@/lib/authz/permissions";
 import type { Action, Resource } from "@/lib/authz/types";
@@ -90,14 +91,11 @@ export async function buildCheckinResponse(auth: AuthContext): Promise<CheckinRe
       persona: true,
       systemPrompt: true,
       ownerUuid: true,
-      owner: { select: { uuid: true, name: true, email: true } },
+      owner: { select: { uuid: true, name: true, email: true, ...AGENT_OWNER_ACCESS.select } },
     },
   });
 
-  const effective = computeEffectivePermissions(
-    agent.roles,
-    agent.permissions,
-  );
+  const effective = computeAgentPermissions(agent);
   const groupedPermissions = groupPermissionsByResource(effective);
 
   // Build the active-project distribution and fetch the notification summary in

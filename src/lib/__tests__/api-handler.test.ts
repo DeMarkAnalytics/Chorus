@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { parsePagination, withErrorHandler, parseBody, parseQuery, ApiError } from '../api-handler';
+import { parsePagination, withErrorHandler, parseBody, parseObjectBody, parseQuery, ApiError } from '../api-handler';
 import { NextRequest, NextResponse } from 'next/server';
 
 function makeRequest(url: string): NextRequest {
@@ -251,6 +251,26 @@ describe('parseBody', () => {
     });
 
     await expect(parseBody(req)).rejects.toThrow(ApiError);
+  });
+});
+
+describe('parseObjectBody', () => {
+  const request = (body: string) => new NextRequest('http://localhost:3000/api/test', { method: 'POST', body });
+
+  it.each([['an object', '{"name":"test"}', { name: 'test' }], ['an empty object', '{}', {}]])('returns %s', async (_kind, body, parsed) => {
+    expect(await parseObjectBody(request(body))).toEqual(parsed);
+  });
+
+  it.each([['null', 'null'], ['a list', '[{"name":"test"}]'], ['an empty list', '[]'], ['text', '"test"'], ['a number', '5'], ['a boolean', 'false']])(
+    'refuses %s with a 400', async (_kind, body) => {
+      await expect(parseObjectBody(request(body))).rejects.toMatchObject({
+        name: 'ApiError', code: 'BAD_REQUEST', message: 'Request body must be a JSON object', status: 400,
+      });
+    },
+  );
+
+  it('refuses a body that is not JSON as parseBody does', async () => {
+    await expect(parseObjectBody(request('invalid json{'))).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'Invalid JSON body', status: 400 });
   });
 });
 

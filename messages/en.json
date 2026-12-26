@@ -820,6 +820,11 @@
       "pluginDisabledOnSave": "This wasn't saved: a design plugin is no longer enabled for this workspace.",
       "designerNotEligible": "This wasn't saved: the chosen agent can no longer be the designer. Choose another one."
     },
+    "branches": {
+      "title": "Branches",
+      "label": "One feature branch per idea",
+      "description": "The work of each idea goes on its own feature branch, with one PR per repository. This is the default for the project's ideas; a theme or an idea can choose differently until its work starts."
+    },
     "agentCwds": {
       "title": "Agent working directories",
       "description": "Fix a host and directory for each Agent in this project.",
@@ -1680,9 +1685,9 @@
       "proposal_rejected": "Proposal rejected",
       "proposal_submitted": "Proposal submitted",
       "at_job_missed": "At job missed its scheduled run",
-      "external_inbound_unhealthy": "Slack inbound is unhealthy",
-      "external_inbound_recovered": "Slack inbound recovered",
-      "external_inbound_rebuild_failed": "Slack Socket Mode failed to rebuild three times",
+      "external_inbound_unhealthy": "Inbound connection is unhealthy",
+      "external_inbound_recovered": "Inbound connection recovered",
+      "external_inbound_rebuild_failed": "Connection failed to rebuild three times",
       "task_assigned": "Task assigned to you",
       "task_status_changed": "Task status changed",
       "task_submitted_for_verify": "Task submitted for verification",
@@ -1817,6 +1822,7 @@
     "alreadyClosed": {
       "title": "This request is already closed",
       "answered": "Someone answered this request before you. Your answer was not saved.",
+      "answeredByYou": "You already answered this request. Only that first answer counts; this one was not saved.",
       "withdrawn": "This request was withdrawn before you answered. Your answer was not saved.",
       "unknown": "This request was answered or withdrawn before you answered. Your answer was not saved."
     },
@@ -2266,6 +2272,27 @@
         "person": "Set by a person."
       }
     },
+    "featureBranch": {
+      "label": "Feature branch",
+      "default": "Default",
+      "on": "On",
+      "off": "Off",
+      "description": "On: the work of this idea goes on one feature branch, with one PR per repository.",
+      "themeDescription": "The default for this theme's child ideas. A theme has no branch of its own.",
+      "fromProject": "{state}, from the project",
+      "fromTheme": "{state}, from the theme {title}",
+      "setBy": {
+        "agent": "Set by an agent. You can change it.",
+        "person": "Set by a person. Agents can't change it."
+      },
+      "setByReadOnly": {
+        "agent": "Set by an agent.",
+        "person": "Set by a person."
+      },
+      "fixed": "Fixed when work on this idea started.",
+      "startedMeanwhile": "Work on this idea has started, so its feature branch choice can't be changed any more.",
+      "saving": "Saving..."
+    },
     "lineage": {
       "derivedCount": "{count} derived",
       "title": "Lineage",
@@ -2431,6 +2458,9 @@
         "comments": "Comments"
       }
     }
+  },
+  "featureBranch": {
+    "notFollowedYet": "Agents don't follow this option yet. For now it only records the choice."
   },
   "search": {
     "placeholder": "Search tasks, ideas, proposals, documents...",
@@ -2871,7 +2901,9 @@
     "docsAria": "Open the Chorus documentation site (opens in a new tab)"
   },
   "markdown": {
-    "frontmatterLabel": "Document metadata"
+    "frontmatterLabel": "Document metadata",
+    "imageNotLoaded": "Image not loaded: {name}",
+    "unnamedImageNotLoaded": "Image not loaded"
   },
   "research": {
     "button": "Research",
@@ -3145,7 +3177,7 @@
       "questionsPending": "Round {roundNumber} questions on this {targetType, select, task {task} proposal {proposal} other {document}} are waiting for your answers{targetType, select, document {} other { · submission is blocked until they are resolved}}",
       "approvalRequested": "Decision needed: {question}",
       "execInterrupted": "{agentName}'s run was interrupted ({interruptedReason, select, user {stopped by a user} crash {the agent crashed} other {unknown cause}})",
-      "execFailedTurn": "Waking {agentName} failed{errorCode, select, none {} other { ({errorCode})}}",
+      "execFailedTurn": "Waking {agentName} failed",
       "agentOffline": "{agentName} is offline with {stalledItems, plural, one {# assigned item} other {# assigned items}} unfinished"
     },
     "evidence": {
@@ -3386,7 +3418,7 @@
     "navLabel": "Integrations",
     "subtitle": "Configure external-communication providers. Fields set by environment variables are read-only here.",
     "manage": "Manage integrations",
-    "manageDesc": "Connect Chorus to Slack. Visible to workspace admins only.",
+    "manageDesc": "Connect Chorus to messaging services. Visible to workspace admins only.",
     "breadcrumbSettings": "Chorus / Settings",
     "backToSettings": "Back to Settings",
     "denied": "Only workspace admins can see and change integrations. Ask a workspace admin if you need access.",
@@ -3398,7 +3430,6 @@
     "notAvailable": "Not available",
     "notInstalled": "Not installed",
     "connection": {
-      "connected": "Connected · Socket Mode",
       "connectedEnv": "Connected · env tokens",
       "disconnected": "Not connected",
       "disabled": "Disabled"
@@ -3521,8 +3552,8 @@
       "name": "Email (SMTP)"
     },
     "slack": {
-      "name": "Slack",
       "description": "DMs, ops alerts, thread subscriptions",
+      "connected": "Connected · Socket Mode",
       "unavailable": "Slack is not available to this workspace. If this server hosts more than one workspace, its operator must set EXTERNAL_COMMS_SLACK_COMPANY_UUID to the UUID of the workspace that owns Slack and restart.",
       "sections": {
         "general": {

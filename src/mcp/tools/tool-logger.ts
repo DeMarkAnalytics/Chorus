@@ -58,7 +58,7 @@ export function enableToolCallLogging(server: McpServer, auth: AgentAuthContext)
     const originalHandler = handler as (params: Record<string, unknown>, extra: unknown) => Promise<unknown>;
 
     const wrappedHandler = async (params: Record<string, unknown>, extra: unknown) => {
-      // External communication gets a separate audit. Keep Slack message bodies
+      // External communication gets a separate audit. Keep message bodies
       // out of the generic debug and rejection logs.
       // Pasted design share links can carry access tokens: log neither the params nor a result that may echo them.
       const redactLink = name === "chorus_design_link";

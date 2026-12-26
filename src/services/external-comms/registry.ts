@@ -2,7 +2,7 @@ import type { ExternalProviderModule } from "./provider";
 import { providerModules } from "./providers";
 import { currentSettings, servedCompanyUuid, type CommonSettings } from "./settings";
 
-// Not on globalThis: a module from another bundle throws that bundle's error classes, which `instanceof` here would miss.
+// Not on globalThis: a module from another bundle throws that bundle's `ConfigReloadError`, which `instanceof` in config/service.ts would miss.
 const modules = new Map<string, ExternalProviderModule>();
 for (const extension of providerModules) registerProviderModule(extension);
 

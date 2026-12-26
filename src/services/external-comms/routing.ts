@@ -84,7 +84,7 @@ async function defaultRoute(db: Db, event: InboundDelivery) {
 }
 
 // A named question can receive replies before any outbound post has subscribed the agent.
-// Recover the original routing from persisted mentions, never from the Slack message text.
+// Recover the original routing from persisted mentions, never from the message text.
 async function questionRoutes(db: Db, companyUuid: string, commentUuids: string[]): Promise<SubscriptionRoute[]> {
   const [comments, mentions] = await Promise.all([
     db.comment.findMany({

@@ -4,7 +4,7 @@ description: Chorus AI Agent collaboration platform — overview, common tools, 
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.2"
+  version: "0.25.0-demark.3"
   category: project-management
   mcp_server: chorus
 ---
@@ -64,7 +64,7 @@ Each agent's tool visibility is driven by a **permission set**, not by the role 
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing. An agent never has more design access than its owner.
 
 Use `chorus_design_list_assets` with a file link UUID to list frames. It requires `design:read` and project viewer access. Linking a frame requires `design:write` and project editor access. Only callers with `design:admin` can store their own provider token.
 
@@ -233,7 +233,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 - `targetType`: `"idea"` / `"proposal"` / `"task"` / `"document"`
 - `targetUuid`: Target UUID
 - `content`: Comment content (Markdown)
-- `replyToCommentUuid` (optional) selects the Slack thread of an admin DM comment on this item. Use the comment UUID from `chorus_get_comments` when several questions are open. Mention the admin or the External comms agent to send the answer. If the hint is missing or doesn't match that admin and item, Chorus uses the active thread when you post. With no active thread, delivery reuses a thread opened in the meantime or starts one. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
+- `replyToCommentUuid` (optional) continues the conversation that an admin's comment on this item came from, when it came from an external messaging service. Use the comment UUID from `chorus_get_comments` when several questions are open. Mention the admin or the External comms agent to send the answer. If the hint is missing or doesn't match that admin and item, Chorus uses the active thread when you post. With no active thread, delivery reuses a thread opened in the meantime or starts one. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that conversation and `false` if none did.
 
 ### Elaboration
 
@@ -408,7 +408,7 @@ CHORUS_API_KEY=cho_your_key_here
 ```
 
 > The transport is inferred from the `url` key — there is no `type = "http"` field in Codex's MCP schema. Auth uses `bearer_token_env_var` (Codex resolves the named env var into `Authorization: Bearer <key>` at connect time); Codex does **not** expand `${VAR}` inside `http_headers`, so don't put a literal key there. Use the `http_headers` table only for non-secret headers like `X-Chorus-Project`.
-> Easier path: install the Chorus CLI globally with `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz`, then run `chorus agents add --agents codex` and it will write this block (and `~/.codex/.env`) for you, plus enable the lifecycle hooks.
+> Easier path: install the Chorus CLI globally with `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz`, then run `chorus agents add --agents codex` and it will write this block (and `~/.codex/.env`) for you, plus enable the lifecycle hooks.
 
 Restart Codex CLI after configuration.
 

@@ -40,8 +40,9 @@ import { withTaskTab } from "@/lib/task-panel-tab";
 import { authFetch } from "@/lib/auth-client";
 import { usePendingCount } from "@/contexts/pending-count-context";
 import { useAgentPresenceOptional } from "@/contexts/agent-presence-context";
+import { useReplyOrder } from "@/hooks/use-reply-order";
 import type { PendingItem, PendingItemType, PendingActionKind } from "@/services/pending-actions.service";
-import type { ApprovalOption, ApprovalTargetType } from "@/types/approval-request";
+import type { ApprovalOption } from "@/types/approval-request";
 import {
   approveProposalFromPending,
   rejectProposalFromPending,
@@ -76,9 +77,9 @@ const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
   agent_offline: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",
 };
 
-// Optional ICU params get a sentinel so the select clause always resolves.
+// Defaults for params that an item can lack, so the message always resolves.
 const REASON_DEFAULTS: Record<string, Record<string, string | number>> = {
-  "pending.reason.execFailedTurn": { errorCode: "none", agentName: "" },
+  "pending.reason.execFailedTurn": { agentName: "" },
   "pending.reason.execInterrupted": { interruptedReason: "unknown", agentName: "" },
 };
 
@@ -126,26 +127,22 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const [answering, setAnswering] = useState<{ item: PendingItem; option: ApprovalOption } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  // A reply replaces the list unless a newer one has done so already: an older reply can still
-  // hold a row acted on since. A newer reload that fails or is still running blocks nothing.
-  const started = useRef(0);
-  const used = useRef(0);
+  // An older reply can still hold a row acted on since. There is one list, so one key.
+  const order = useReplyOrder("pending");
   const reload = useCallback(async () => {
-    const mine = ++started.current;
+    const mine = order.start();
     try {
       const res = await authFetch("/api/pending");
       if (!res.ok) return;
       const data = await res.json();
-      if (mine < used.current) return;
-      if (data?.success && Array.isArray(data.data?.items)) {
-        used.current = mine;
+      if (data?.success && Array.isArray(data.data?.items) && order.accept(mine)) {
         setItems(data.data.items);
         setNow(Date.now());
       }
     } catch {
       // Keep the current list; the next notification event retries.
     }
-  }, []);
+  }, [order]);
 
   // Re-fetch whenever the shell sees a notification SSE event (skip first render:
   // the server already provided the initial list).
@@ -273,14 +270,12 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
         <ApprovalAnswerDialog
           request={answering.item.request}
           option={answering.option}
-          targetType={answering.item.entity.type as ApprovalTargetType}
-          targetUuid={answering.item.entity.uuid}
           askerName={answering.item.actor?.name || null}
           onCancel={() => setAnswering(null)}
           onAnswered={() => {
             // The answered request leaves the list at once; the reload and the badge follow.
             // A reload that started before the answer still holds the row, so it no longer counts.
-            used.current = ++started.current;
+            order.outdateRunning();
             setItems((prev) => prev.filter((i) => i.key !== answering.item.key));
             onDone();
           }}
@@ -310,6 +305,11 @@ function PendingRow({ item, now, onAction }: { item: PendingItem; now: number; o
         </Link>
 
         <p className="text-sm text-muted-foreground">{t(item.reason, reasonParams)}</p>
+        {item.reasonParams?.errorText && (
+          <p className={`whitespace-pre-wrap text-xs text-muted-foreground ${WRAP_ANYWHERE}`} data-testid="pending-error-text">
+            {item.reasonParams.errorText}
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {item.actor && (

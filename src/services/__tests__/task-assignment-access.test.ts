@@ -44,8 +44,11 @@ const mockPrisma = vi.hoisted(() => ({
   projectGroupMember: { findFirst: vi.fn() },
   agent: { findFirst: vi.fn(), findMany: vi.fn() },
   agentInstance: { findFirst: vi.fn(), findMany: vi.fn() },
-  task: { findFirst: vi.fn(), update: vi.fn() },
+  task: { update: vi.fn() },
   idea: { findFirst: vi.fn(), update: vi.fn() },
+  // claimTask reads the task from the row it locks, inside a transaction.
+  $queryRaw: vi.fn(),
+  $transaction: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: { emitChange: vi.fn() } }));
@@ -134,7 +137,10 @@ beforeEach(() => {
   mockPrisma.agentInstance.findFirst.mockImplementation(async ({ where }: { where: { uuid: string } }) =>
     instances[where.uuid] ? { uuid: where.uuid, agentUuid: instances[where.uuid].agentUuid } : null,
   );
-  mockPrisma.task.findFirst.mockImplementation(async () => ({ projectUuid: currentProject }));
+  mockPrisma.$transaction.mockImplementation(async (run: (tx: typeof mockPrisma) => Promise<unknown>) => run(mockPrisma));
+  mockPrisma.$queryRaw.mockImplementation(async () => [
+    { companyUuid: COMPANY, projectUuid: currentProject, status: "open", assigneeType: null, assigneeUuid: null },
+  ]);
   mockPrisma.task.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) =>
     row(currentProject, { ...data }),
   );

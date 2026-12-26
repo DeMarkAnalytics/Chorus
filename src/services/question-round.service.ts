@@ -509,13 +509,27 @@ export function markAnswered(roundUuid: string): Promise<boolean> {
   return transitionRound(roundUuid, ["pending_answers"], { status: "answered" });
 }
 
-/** Moves the round from one of `from` to the new state; false when it was no longer in `from`. */
+/**
+ * Moves the round from one of `from` to the new state; false when it was no longer in `from`. With `openerUuid`
+ * it is also false when the round has another opener by now: a hand-off or an assignment of its task gave it to
+ * the new owner after the caller's opener check, and the previous owner must not close it any more.
+ */
 async function transitionRound(
   roundUuid: string,
   from: string[],
-  data: { status: QuestionRoundStatus; resolvedAt?: Date; resolvedByUuid?: string; withdrawnAt?: Date }
+  data: { status: QuestionRoundStatus; resolvedAt?: Date; resolvedByUuid?: string; withdrawnAt?: Date },
+  openerUuid?: string
 ): Promise<boolean> {
-  return didUpdate(prisma.questionRound.update({ where: { uuid: roundUuid, status: { in: from } }, data, select: { uuid: true } }));
+  const where = { uuid: roundUuid, status: { in: from }, ...(openerUuid ? { createdByUuid: openerUuid } : {}) };
+  return didUpdate(prisma.questionRound.update({ where, data, select: { uuid: true } }));
+}
+
+/** Why a close changed nothing: the round has another opener by now (`notOpener`), or it left the state the caller read. */
+async function closeRefused(companyUuid: string, roundUuid: string, actor: QuestionActor, notOpener: string): Promise<QuestionRoundError> {
+  const { targetType, createdByUuid } = await loadRoundOrThrow(companyUuid, roundUuid);
+  return targetType !== "idea" && createdByUuid !== actor.uuid
+    ? new QuestionRoundError("NOT_OWNER", notOpener)
+    : new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
 }
 
 /** Idea resolve/verify/skip: every round that is not already closed becomes `resolved`. */
@@ -800,14 +814,16 @@ export async function resolveRound({
   if (CLOSED_STATUSES.includes(round.status)) {
     throw new QuestionRoundError("ROUND_CLOSED", `Round is already '${round.status}'`);
   }
+  const notOpener = "Only the opener can resolve this question round";
   if (round.createdByUuid !== actor.uuid) {
-    throw new QuestionRoundError("NOT_OWNER", "Only the opener can resolve this question round");
+    throw new QuestionRoundError("NOT_OWNER", notOpener);
   }
   if (round.status !== "answered") {
     throw new QuestionRoundError("INVALID_PARAM", "Round still has unanswered required questions; withdraw it instead");
   }
-  if (!(await transitionRound(roundUuid, ["answered"], { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actor.uuid }))) {
-    throw new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
+  const resolved = { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actor.uuid } as const;
+  if (!(await transitionRound(roundUuid, ["answered"], resolved, actor.uuid))) {
+    throw await closeRefused(companyUuid, roundUuid, actor, notOpener);
   }
   const targetType = round.targetType as QuestionTargetType;
   const projectUuid = await projectUuidOf(companyUuid, targetType, round.targetUuid);
@@ -836,11 +852,14 @@ export async function withdrawRound({
   const permitted = isIdea
     ? await canOpenRound({ companyUuid, targetType, targetUuid: round.targetUuid }, actor, { action: "close", actorIsIdeaAdmin })
     : round.createdByUuid === actor.uuid;
+  const notOpener = "Only the opener can withdraw this question round";
   if (!permitted) {
-    throw new QuestionRoundError("NOT_OWNER", "Only the opener can withdraw this question round");
+    throw new QuestionRoundError("NOT_OWNER", notOpener);
   }
-  if (!(await transitionRound(roundUuid, openStatusesFor(targetType), { status: "withdrawn", withdrawnAt: new Date() }))) {
-    throw new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
+  // An Idea round is closed by whoever may close rounds on the Idea, so its opener is not part of the condition.
+  const withdrawn = { status: "withdrawn", withdrawnAt: new Date() } as const;
+  if (!(await transitionRound(roundUuid, openStatusesFor(targetType), withdrawn, isIdea ? undefined : actor.uuid))) {
+    throw await closeRefused(companyUuid, roundUuid, actor, notOpener);
   }
   const projectUuid = await projectUuidOf(companyUuid, targetType, round.targetUuid);
   if (isIdea) await elaborationService.syncIdeaAfterWithdraw(companyUuid, round.targetUuid);

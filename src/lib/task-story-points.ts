@@ -10,3 +10,10 @@ export function isValidTaskStoryPoints(value: unknown): value is number | null {
   return value === null ||
     (typeof value === "number" && Number.isFinite(value) && value >= TASK_STORY_POINTS_MIN && value <= TASK_STORY_POINTS_MAX);
 }
+
+/** The hours of a set of tasks as one total, without the digits that binary floating point adds to a sum: 0.1 + 0.2 is 0.3. */
+export function totalTaskStoryPoints(tasks: Iterable<{ storyPoints?: number | null }>): number {
+  let total = 0;
+  for (const { storyPoints } of tasks) total += storyPoints || 0;
+  return Number(total.toPrecision(12));
+}

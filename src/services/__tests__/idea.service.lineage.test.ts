@@ -28,7 +28,7 @@ const {
     activity: { updateMany: vi.fn(), count: vi.fn() },
     designLink: { updateMany: vi.fn() },
     referenceArtifact: { groupBy: vi.fn() },
-    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[]) => Promise.resolve(uuids.map((uuid) => ({ uuid })))),
+    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[] | string) => Promise.resolve([uuids].flat().map((uuid) => ({ uuid })))),
     $transaction: vi.fn(),
   },
   mockEventBus: { emitChange: vi.fn() },
@@ -661,7 +661,8 @@ describe("moveIdea lineage cascade", () => {
     // getDescendantUuids BFS: R -> [C1, C2]; then [] 
     mockPrisma.idea.findMany
       .mockResolvedValueOnce([{ uuid: "C1" }, { uuid: "C2" }])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]); // no feature branch choice to fix
     mockPrisma.idea.updateMany.mockResolvedValueOnce({ count: 3 }); // R + C1 + C2
     mockPrisma.idea.update.mockResolvedValueOnce(ideaRow({ uuid: "R", parentUuid: null }));
     mockPrisma.proposal.findMany.mockResolvedValueOnce([]); // no proposals
@@ -696,7 +697,8 @@ describe("moveIdea lineage cascade", () => {
     // getDescendantUuids BFS: R -> [C1]; then []
     mockPrisma.idea.findMany
       .mockResolvedValueOnce([{ uuid: "C1" }])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]); // no feature branch choice to fix
     mockPrisma.idea.updateMany.mockResolvedValueOnce({ count: 2 }); // R + C1
     // The child's proposal is matched by the OR-of-array_contains over [R, C1].
     mockPrisma.proposal.findMany.mockResolvedValueOnce([{ uuid: "PC1" }]);
@@ -740,7 +742,9 @@ describe("moveIdea lineage cascade", () => {
     const root = ideaRow({ uuid: "R", parentUuid: null, project: { uuid: TARGET, name: "T" } });
     mockPrisma.idea.findFirst.mockResolvedValueOnce(root).mockResolvedValueOnce(root);
     mockPrisma.project.findFirst.mockResolvedValueOnce({ uuid: TARGET, name: "T" });
-    mockPrisma.idea.findMany.mockResolvedValueOnce([]); // no descendants
+    mockPrisma.idea.findMany
+      .mockResolvedValueOnce([]) // no descendants
+      .mockResolvedValueOnce([]); // no feature branch choice to fix
     mockPrisma.idea.updateMany.mockResolvedValueOnce({ count: 1 });
     mockPrisma.proposal.findMany.mockResolvedValueOnce([]);
     mockPrisma.task.findMany.mockResolvedValueOnce([]); // no linked Quick Tasks

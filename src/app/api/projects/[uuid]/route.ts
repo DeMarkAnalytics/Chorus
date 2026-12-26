@@ -21,6 +21,7 @@ import {
 } from "@/services/project-access.service";
 import { setVisibility } from "@/services/project-member.service";
 import { getProjectDesignSettings, resolveProjectDesignUpdate } from "@/services/design-plugins/project-design.service";
+import { resolveProjectFeatureBranchUpdate } from "@/services/idea-feature-branch.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -49,6 +50,7 @@ export const GET = withErrorHandler(async (request: NextRequest, context: RouteC
     groupUuid: project.groupUuid,
     visibility: access.visibility,
     accessLevel: access.accessLevel,
+    featureBranchPerIdea: project.featureBranchPerIdea,
     ...(await getProjectDesignSettings(auth.companyUuid, uuid)),
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
@@ -88,6 +90,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
     confirmationToken?: string;
     requireDesign?: unknown;
     designerAgentUuid?: unknown;
+    featureBranchPerIdea?: unknown;
   }>(request);
 
   const updateData: ProjectUpdateParams = {};
@@ -129,7 +132,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
   if (visibilityChange !== undefined) {
     await requireProjectOperation(auth, uuid, "change_visibility");
   }
-  Object.assign(updateData, await resolveProjectDesignUpdate(auth, uuid, body));
+  Object.assign(updateData, resolveProjectFeatureBranchUpdate(auth, body), await resolveProjectDesignUpdate(auth, uuid, body));
 
   let project: Awaited<ReturnType<typeof updateProject>> = null;
   if (visibilityChange === undefined) {
@@ -152,6 +155,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
     name: source.name,
     description: source.description,
     doneVisibleDays: source.doneVisibleDays,
+    featureBranchPerIdea: source.featureBranchPerIdea,
     visibility,
     ...(await getProjectDesignSettings(auth.companyUuid, uuid)),
     createdAt: source.createdAt.toISOString(),

@@ -66,7 +66,7 @@ Each agent's tool visibility is driven by a **permission set**, not by the role 
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Developer agents always have `design:read`, including existing ones. Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing. An agent never has more design access than its owner.
 
 Use `chorus_design_list_assets` with a file link UUID to list frames. It requires `design:read` and project viewer access. Linking a frame requires `design:write` and project editor access. Only callers with `design:admin` can store their own provider token.
 
@@ -530,7 +530,7 @@ After an SSE gap, the plugin re-pulls (1) unread **notifications** missed during
 | `task_assigned` | A task is assigned to this agent | Fetch task details with `chorus_get_task`, begin work |
 | `mentioned` | Someone @mentions this agent in a comment | Review the entity and respond via `chorus_add_comment` |
 | `elaboration_requested` | PM starts an elaboration round on a claimed Idea | Review questions with `chorus_get_elaboration` |
-| `elaboration_answered` | Stakeholder answers elaboration questions | Review answers, validate or request follow-up |
+| `elaboration_answered` | Stakeholder answers elaboration questions | Review answers, then open another round, or confirm with an approval request and resolve only after the confirmation. A theme's answered child round: create the accepted children |
 | `proposal_rejected` | Admin rejects a Proposal | Review feedback, fix drafts, resubmit |
 | `proposal_approved` | Admin approves a Proposal | Check new tasks with `chorus_get_available_tasks` |
 | `idea_claimed` | An Idea is assigned to this agent | Review idea with `chorus_get_idea`, begin elaboration |

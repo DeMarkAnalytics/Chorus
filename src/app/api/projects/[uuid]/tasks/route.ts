@@ -3,7 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { NextRequest } from "next/server";
-import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
+import { withErrorHandler, parseObjectBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
 import { isValidTaskStoryPoints, TASK_STORY_POINTS_ERROR } from "@/lib/task-story-points";
 import { getAuthContext, isUser, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
@@ -73,7 +73,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
     // Project access (404 when not visible, 403 below required level)
     await requireProjectAccess(auth, projectUuid, "editor");
 
-    const body = await parseBody<{
+    const body = await parseObjectBody<{
       title?: unknown;
       description?: unknown;
       priority?: string;

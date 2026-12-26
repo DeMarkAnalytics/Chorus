@@ -5,6 +5,8 @@ import { getServerAuthContext } from "@/lib/auth-server";
 import { listIdeas, createIdea, updateIdea, deleteIdea, type LoadedIdea } from "@/services/idea.service";
 import { checkIdeasAvailability } from "@/services/proposal.service";
 import { batchCommentCounts } from "@/services/comment.service";
+import { FEATURE_BRANCH_FIXED } from "@/services/idea-feature-branch.service";
+import { ApiError } from "@/lib/api-handler";
 import { EditConflictError } from "@/services/edit-conflict-error";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
@@ -62,6 +64,8 @@ interface UpdateIdeaInput {
   isContainer?: boolean;
   /** null clears the mark and who set it. */
   includesUi?: boolean | null;
+  /** null follows the theme or the project again. */
+  useFeatureBranch?: boolean | null;
   /** What the form loaded. A changed title or text is refused when the idea no longer stores it. */
   loaded?: LoadedIdea;
 }
@@ -73,8 +77,8 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
   }
   const denied = await denyUnlessEntityAccess(auth, "idea", input?.ideaUuid, "editor");
   if (denied) return denied;
-  if (input.includesUi !== undefined && input.includesUi !== null && typeof input.includesUi !== "boolean") {
-    return INVALID_ARGS;
+  for (const flag of [input.includesUi, input.useFeatureBranch]) {
+    if (flag !== undefined && flag !== null && typeof flag !== "boolean") return INVALID_ARGS;
   }
 
   try {
@@ -86,6 +90,7 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
         content: input.content,
         ...(input.isContainer !== undefined ? { isContainer: input.isContainer } : {}),
         ...(input.includesUi !== undefined ? { includesUi: input.includesUi } : {}),
+        ...(input.useFeatureBranch !== undefined ? { useFeatureBranch: input.useFeatureBranch } : {}),
       },
       { actorType: auth.type, actorUuid: auth.actorUuid, auth },
       input.loaded,
@@ -96,6 +101,14 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
   } catch (error) {
     if (error instanceof EditConflictError) {
       return { success: false, error: error.message, reason: "changedSinceLoaded" as const };
+    }
+    if (input.useFeatureBranch !== undefined && error instanceof ApiError && error.status === 409) {
+      const { reason } = (error.details ?? {}) as { reason?: unknown };
+      return {
+        success: false,
+        error: error.message,
+        reason: reason === FEATURE_BRANCH_FIXED ? "featureBranchFixed" as const : "changedDuringSave" as const,
+      };
     }
     logger.error({ err: error }, "Failed to update idea");
     return { success: false, error: "Failed to update idea" };
