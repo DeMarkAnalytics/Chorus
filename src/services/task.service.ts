@@ -1377,15 +1377,12 @@ export async function claimTaskInTx(db: ResearchDb, {
 }: TaskClaimParams) {
   try {
     if (assigneeType === "agent") await lockLiveAgent(db, companyUuid, assigneeUuid);
-    // Apply an optional durable instance override pin (validates company
-    // ownership; may promote the row to assigneeType="agent_instance"). With no
-    // override the assignee fields are written as-is — re-assigning without an
-    // override therefore reverts a prior instance pin back to a plain agent.
+    // An instance override pins the task to that instance (assigneeType "agent_instance").
+    // Assigning again without one puts a pinned task back on the plain agent.
     const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, db);
     const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
 
-    // The task row is locked before its owner is read, as `openRound` does before it saves a round: a round that
-    // the owner is saving now is found below, and of two assignments at once the second reads the first one's owner.
+    // Locked before its owner is read, so a round being saved now is found below, and a second assignment sees the first.
     // Lock order: agent, then task row, as in a hand-off (agent, project, ideas, task row) and an agent's deletion.
     const [anchor] = await db.$queryRaw<Array<AssigneeColumns & { projectUuid: string; status: string }>>`
       SELECT "companyUuid", "projectUuid", "status", "assigneeType", "assigneeUuid" FROM "Task"
@@ -1443,9 +1440,8 @@ export async function claimTaskInTx(db: ResearchDb, {
   }
 }
 
-// Release Task (atomic: only succeeds if status is "assigned")
+// Releases an assigned task and withdraws what its owner has open on it.
 // `checked` is the task as the caller loaded it; if someone else owns it by now, the release is refused.
-// The owner's open question rounds and approval requests on the task are withdrawn in the same commit.
 export async function releaseTask(checked: { uuid: string } & Omit<AssigneeColumns, "companyUuid">): Promise<TaskResponse> {
   const { uuid, assigneeType, assigneeUuid } = checked;
   try {

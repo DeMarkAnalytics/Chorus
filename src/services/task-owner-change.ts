@@ -1,8 +1,6 @@
 // src/services/task-owner-change.ts
-// What an owner has open on a task when the task leaves it: its question rounds and its approval requests.
-// The answer to either wakes its asker, and an open round blocks to_verify, so both follow the task. A hand-off,
-// an assignment of an assigned task to someone else, and a release all call this, in the transaction that changes
-// the owner and after it has locked the task row.
+// The new owner's agent lock, taken before any idea or task lock, and what the old owner still has open on the task.
+// Move or withdraw that in the transaction that changes the owner, after it has locked the task row.
 
 import { ApiError } from "@/lib/api-handler";
 import { didUpdate } from "@/lib/conditional-update";
