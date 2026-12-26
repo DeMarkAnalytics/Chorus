@@ -334,8 +334,12 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         toast.error("openRoundNumber" in result2 && result2.openRoundNumber != null ? t("questions.submitBlocked", { number: result2.openRoundNumber }) : result2.error);
       }
     } else {
-      if (result2.needsAssignee && mounted.current && currentRefetch.current === refetchTasks) {
-        toast.info(t("tasks.needsAssignee"));
+      if (result2.needsAssignee) {
+        setBoard((previous) => ({
+          ...previous,
+          tasks: previous.tasks.map((row) => row === optimisticTask ? { ...row, status: "open", assignee: null } : row),
+        }));
+        if (mounted.current && currentRefetch.current === refetchTasks) toast.info(t("tasks.needsAssignee"));
       }
       // Refetch tasks to get the latest data (local update, no full-page refresh)
       currentRefetch.current?.();

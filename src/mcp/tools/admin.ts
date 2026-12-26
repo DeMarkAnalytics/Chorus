@@ -208,14 +208,14 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     }
   );
 
-  // chorus_admin_reopen_task - Reopen a Task (to_verify -> in_progress)
+  // chorus_admin_reopen_task - Reopen a task from to_verify
   registerPermissionedTool(
     server,
     auth,
     "task:admin",
     "chorus_admin_reopen_task",
     {
-      description: "Reopen a Task (to_verify -> in_progress, used when verification fails). If the task has unresolved dependencies, use force=true to bypass the dependency check.",
+      description: "Reopen a task from to_verify after verification fails. An assigned task with a deleted owner returns to open with needsAssignee=true. Otherwise it returns to in_progress, with force=true available to bypass unresolved dependencies.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
         force: z.boolean().optional().describe("Force status change, bypassing dependency check"),

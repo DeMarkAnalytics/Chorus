@@ -129,6 +129,31 @@ export async function withdrawOpenQuestions(
   return { rounds, requestUuids };
 }
 
+/** Recover the owner of a deleted instance from its deletion or the task's recorded assignment. */
+export async function retiredInstanceOwner(
+  tx: ExtendedTransactionClient, task: OwnedTask, instanceUuid: string,
+): Promise<string | null> {
+  const deleted = await tx.activity.findFirst({
+    where: { companyUuid: task.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid, action: "deleted" },
+    select: { value: true },
+  });
+  if (deleted?.value && typeof deleted.value === "object" && "agentUuid" in deleted.value &&
+      typeof deleted.value.agentUuid === "string") return deleted.value.agentUuid;
+
+  const assignment = await tx.activity.findFirst({
+    where: {
+      companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, action: "assigned",
+      value: { path: ["instanceUuid"], equals: instanceUuid },
+    },
+    select: { value: true },
+    orderBy: { id: "desc" },
+  });
+  const value = assignment?.value;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (typeof value.agentUuid === "string") return value.agentUuid;
+  return value.assigneeType === "agent" && typeof value.assigneeUuid === "string" ? value.assigneeUuid : null;
+}
+
 /** An instance can be gone along with its agent. Their open work still names the agent. */
 export async function withdrawOrphanedAgentQuestions(tx: ExtendedTransactionClient, task: OwnedTask): Promise<void> {
   const target = { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid };

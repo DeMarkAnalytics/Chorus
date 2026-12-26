@@ -16,7 +16,7 @@ import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
-import { lockLiveAgent, moveOpenQuestions, tryLockLiveAgent, withdrawOpenQuestions, withdrawOrphanedAgentQuestions } from "@/services/task-owner-change";
+import { lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions, withdrawOrphanedAgentQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
@@ -381,7 +381,8 @@ async function withdrawTaskOwnerQuestions(tx: ResearchDb, task: AssigneeColumns 
       where: { companyUuid: task.companyUuid, uuid: assigneeUuid },
       select: { agentUuid: true },
     });
-    if (instance) await withdrawOpenQuestions(tx, task, { type: "agent", uuid: instance.agentUuid });
+    const agentUuid = instance?.agentUuid ?? await retiredInstanceOwner(tx, task, assigneeUuid);
+    if (agentUuid) await withdrawOpenQuestions(tx, task, { type: "agent", uuid: agentUuid });
     else await withdrawOrphanedAgentQuestions(tx, task);
   }
 }
@@ -1387,12 +1388,18 @@ async function applyTaskUpdate(
 
     if (clearAssignee && current) await withdrawTaskOwnerQuestions(tx, current);
 
+    // Returning to Assigned must not make a pending delivery from an earlier assignment wake again.
+    const endAssignmentDelivery = moveToTodo && status === "assigned";
     // A project move can put concurrent status changes under a different project lock.
     try {
       return await tx.task.update({
         where: { uuid, ...previous },
         data: previous && status !== undefined
-          ? { ...data, status, ...completionPatch(previous.status, status), ...(clearAssignee && CLEAR_TASK_ASSIGNEE) }
+          ? {
+              ...data, status, ...completionPatch(previous.status, status),
+              ...(clearAssignee && CLEAR_TASK_ASSIGNEE),
+              ...(endAssignmentDelivery && { assignmentActivityUuid: null }),
+            }
           : data,
         include,
       });

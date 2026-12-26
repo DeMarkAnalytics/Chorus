@@ -89,10 +89,12 @@ describe("KanbanBoard — refused move", () => {
     expect(mocks.move).not.toHaveBeenCalled();
   });
 
-  it("tells the user when a moved task needs a new owner", async () => {
+  it("shows the task in To Do when the server clears its owner and the refresh fails", async () => {
     mocks.move.mockResolvedValue({ success: true, needsAssignee: true });
     mocks.fetchBoard.mockResolvedValue({ success: false });
     await drag("in_progress", "to_verify", "to_verify");
+    const todo = screen.getByRole("heading", { name: "status.todo" }).parentElement!.parentElement!.parentElement!;
+    expect(within(todo).getByText("T")).toBeTruthy();
     expect(mocks.toastInfo).toHaveBeenCalledWith("tasks.needsAssignee");
     expect(mocks.fetchBoard).toHaveBeenCalled();
   });

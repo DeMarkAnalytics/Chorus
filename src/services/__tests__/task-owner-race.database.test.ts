@@ -227,6 +227,21 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     });
   });
 
+  it("does not reactivate the previous assignment delivery when a started task returns to To Do", async () => {
+    state.auth = w.person;
+    const task = await newTask("open");
+    await claimTaskWithAssignmentActivity({ companyUuid: w.companyUuid, taskUuid: task, ...ownedBy(homer) }, {
+      actorType: "user", actorUuid: w.person.actorUuid,
+    });
+    const assigned = await taskRow(task);
+    expect(assigned.assignmentActivityUuid).toEqual(expect.any(String));
+    await updateTask(task, { status: "in_progress" });
+
+    expect(await moveTaskToColumnAction(task, "todo", w.projectUuid, "in_progress")).toMatchObject({ success: true });
+    expect(await taskRow(task)).toMatchObject({ status: "assigned", ...ownedBy(homer), assignmentActivityUuid: null });
+    expect(await db.taskAssignmentDelivery.findUnique({ where: { activityUuid: assigned.assignmentActivityUuid! } })).not.toBeNull();
+  });
+
   it("releases through PATCH and allows the next owner to submit", async () => {
     state.auth = homer;
     const task = await newTask("assigned", ownedBy(homer));
@@ -278,6 +293,30 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
         status: "pending", devStatus: "pending", evidence: null, devEvidence: null,
       });
     }
+  });
+
+  it.each(["deletion", "assignment"])("withdraws only the deleted pinned owner's items when %s recorded the owner", async (record) => {
+    state.auth = w.person;
+    const instanceUuid = await instanceOf(homer);
+    const task = await newTask("to_verify", { assigneeType: "agent_instance", assigneeUuid: instanceUuid });
+    const own = await askBoth(task, homer);
+    const other = await askFor(task, riker);
+    if (record === "assignment") {
+      await db.activity.create({ data: {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, targetType: "task", targetUuid: task, action: "assigned",
+        actorType: "user", actorUuid: w.person.actorUuid, value: { assigneeType: "agent", assigneeUuid: homer.actorUuid, instanceUuid },
+      } });
+    }
+    await remove(homer)();
+    await remove(riker)();
+    if (record === "assignment") {
+      await db.activity.deleteMany({ where: { companyUuid: w.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid } });
+    }
+
+    expect(await moveTaskToColumnAction(task, "todo", w.projectUuid, "to_verify")).toMatchObject({ success: true, needsAssignee: true });
+    expect(await asked(own)).toMatchObject(withdrawnFrom(homer));
+    expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid: other.request.uuid } }))
+      .toMatchObject({ status: "open", createdByUuid: riker.actorUuid });
   });
 
   it.each(["PATCH", "panel"])("refuses a stale %s release after reassignment", async (channel) => {

@@ -3,6 +3,7 @@ import { recordNotFound } from "./record-not-found";
 
 const mockTx = vi.hoisted(() => ({
   agentInstance: { findMany: vi.fn() },
+  activity: { createMany: vi.fn() },
   task: { findMany: vi.fn(), update: vi.fn() },
   idea: { findMany: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
   proposal: { findMany: vi.fn() },
@@ -108,6 +109,12 @@ describe("releaseAgentAssignments", () => {
     expect(mockTx.agentInstance.findMany).toHaveBeenCalledWith({
       where: { companyUuid, agentUuid },
       select: { uuid: true },
+    });
+    expect(mockTx.activity.createMany).toHaveBeenCalledWith({
+      data: ["inst-1", "inst-2"].map((targetUuid) => ({
+        companyUuid, targetType: "agent_instance", targetUuid, action: "deleted",
+        actorType: "user", actorUuid, value: { agentUuid },
+      })),
     });
     const assigneeMatch = [
       { assigneeType: "agent", assigneeUuid: agentUuid },
