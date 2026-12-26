@@ -1,0 +1,120 @@
+# Chorus on Kubernetes
+
+This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent database volume. It supports Helm 3 and 4 and Kubernetes 1.36–1.37. You need a working volume provisioner and a default StorageClass, or you can choose a StorageClass in your settings file.
+
+## Install and sign in
+
+From the repository root:
+
+```sh
+helm install chorus ./deploy/helm/chorus -n chorus --create-namespace --wait --timeout 10m
+kubectl -n chorus port-forward svc/chorus 8637:8637
+```
+
+Open http://localhost:8637 and sign in as `admin@example.com`. The Helm notes show this command for reading the generated password in a private terminal:
+
+```sh
+kubectl -n chorus get secret chorus-auth -o jsonpath='{.data.default-password}' | base64 -d
+```
+
+For a web address, enable Ingress and specify its host. The cluster needs an Ingress controller. For HTTPS, supply an existing TLS Secret in the release namespace. The chart uses the Ingress address for sign-in and sets the cookie's `Secure` flag for HTTPS. Set `publicUrl` if TLS terminates elsewhere or users reach Chorus at a different address. Keep plain HTTP limited to local or otherwise trusted access.
+
+## Upgrade
+
+Keep any custom settings in one file and pass it to every install and upgrade with `-f chorus-values.yaml`. For a default install, you can omit the file.
+
+```sh
+helm upgrade chorus ./deploy/helm/chorus -n chorus -f chorus-values.yaml --wait --timeout 10m
+```
+
+Back up the database and the auth Secret, including its Helm labels and annotations. Keep the release name, namespace, and email domain of `auth.defaultUser`. Release names must start with a lowercase letter and use only lowercase letters, digits, and hyphens. Use a separate namespace for each installation to avoid collisions between names such as `demo` and `demo-chorus`. Chorus uses the email domain to find its company. A different domain opens a new company.
+
+Keep PostgreSQL on major version 17. The database size and StorageClass in the StatefulSet are fixed at installation. Editing the Secret does not rotate the password in an initialized database. Keep the original database password and session secret when switching to your own Secret. After restoring or editing credentials, replace the pods that read them so their environment reflects the Secret.
+The optional app data volume also keeps its original StorageClass. It can grow only if its StorageClass supports volume expansion.
+
+## Bring your own Secret
+
+Create an Opaque Secret in the release namespace containing these keys:
+
+| Key | Value |
+| --- | --- |
+| `postgres-password` | A URL-safe password for PostgreSQL. Use only letters and digits so it can be used literally in the database URI. Use the original password for an existing database. |
+| `default-password` | The sign-in password for `auth.defaultUser`. |
+| `nextauth-secret` | A long random value used to sign sessions. Keep it stable across upgrades and reinstalls. |
+
+One way to create it is to put each value in a private file without a trailing newline, then run:
+
+```sh
+kubectl -n chorus create secret generic chorus-credentials \
+  --from-file=postgres-password=/path/to/private/postgres-password \
+  --from-file=default-password=/path/to/private/default-password \
+  --from-file=nextauth-secret=/path/to/private/nextauth-secret
+```
+
+Create the namespace before creating the Secret. Set the Secret name in your settings file:
+
+```yaml
+auth:
+  existingSecret: chorus-credentials
+```
+
+The pods read the Secret by name and its lifecycle remains yours. When Helm generates credentials, it also stores them in the release records. Restrict access to those records. Use `--hide-secret` for Helm dry runs, and keep rendered manifests and debug output private.
+
+Argo CD and other tools that use `helm template` must set `auth.existingSecret`. Offline rendering cannot look up the live Secret and would otherwise generate new credentials on each render. For an existing database, supply its original password.
+
+To enable the super admin, set `superAdmin.email` and `superAdmin.existingSecret`. Create that Secret in the same namespace with the key `super-admin-password-hash` containing the bcrypt hash of the administrator's password. Sign in at `/login/admin`.
+
+## Uninstall or delete the data
+
+```sh
+helm uninstall chorus -n chorus --wait --timeout 10m
+```
+
+Uninstalling leaves the PostgreSQL volume, the generated auth Secret, and the optional `/app/data` volume. To reuse them, install again with the same release name and namespace, using the same settings file if you used one. If the database volume exists and the generated database password is missing, restore the backed-up Secret with its Helm labels and annotations, or supply the original password in your own Secret through `auth.existingSecret`.
+
+To start with an empty database after that error, delete only the database PVC and any remaining auth Secret named in the error. This is the database-only reset.
+
+To permanently delete the retained database, app data, and generated credentials, run the following **after uninstalling**. Check your volume reclaim policy if you also need the storage provider to delete the underlying disks.
+
+```sh
+kubectl -n chorus delete pvc data-chorus-postgresql-0 chorus-app-data --ignore-not-found
+kubectl -n chorus delete secret chorus-auth --ignore-not-found
+```
+
+With another release name, replace `chorus` in those object names with the name used by the Chorus Service. If you supplied your own auth, super admin, or TLS Secret, delete it separately if it belongs exclusively to this release and you want to remove it.
+
+## Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `image.repository` | `chorusaidlc/chorus-app` | Chorus image repository. |
+| `image.tag` | Chart app version | Override the Chorus version. |
+| `image.pullPolicy` | `IfNotPresent` | Chorus image pull policy. |
+| `imagePullSecrets` | `[]` | Registry Secret references for Chorus, for example `[{name: registry-credentials}]`. |
+| `publicUrl` | Ingress address or `http://localhost:8637` | Public URL used by Chorus. |
+| `cookieSecure` | Follow the URL | Explicit `true` or `false` overrides the URL. |
+| `auth.defaultUser` | `admin@example.com` | Email for the first sign-in. |
+| `auth.existingSecret` | Generated Secret | Existing auth Secret name. |
+| `superAdmin.email` | Empty | Super admin email. Empty disables super admin. |
+| `superAdmin.existingSecret` | Empty | Required when a super admin email is set. |
+| `persistence.enabled` | `false` | Keep `/app/data` on a persistent volume. |
+| `persistence.size` | `1Gi` | Size of the app data volume. |
+| `persistence.storageClass` | Cluster default | StorageClass of the app data volume. |
+| `postgresql.image` | `postgres:17-alpine` | PostgreSQL 17 image. |
+| `postgresql.persistence.size` | `8Gi` | Initial size of the database volume. |
+| `postgresql.persistence.storageClass` | Cluster default | StorageClass of the database volume. |
+| `postgresql.resources` | `{}` | PostgreSQL requests and limits. |
+| `service.type` | `ClusterIP` | Kubernetes Service type. |
+| `service.port` | `8637` | Service port. |
+| `ingress.enabled` | `false` | Create an Ingress. |
+| `ingress.className` | Cluster default | IngressClass name. |
+| `ingress.annotations` | `{}` | Ingress annotations. |
+| `ingress.host` | Empty | Required when Ingress is enabled. |
+| `ingress.tlsSecretName` | Empty | Existing TLS Secret name. Its presence sets HTTPS for the inferred URL. |
+| `resources` | `{}` | Chorus requests and limits. |
+| `nodeSelector` | `{}` | Chorus pod node selector. |
+| `tolerations` | `[]` | Chorus pod tolerations. |
+| `affinity` | `{}` | Chorus pod affinity rules. |
+| `extraEnv` | `[]` | Additional Chorus environment entries. Use distinct names outside the chart's reserved variables. |
+
+This chart is for a single instance and bundled PostgreSQL. Chorus restarts during upgrades. The containers require a cluster policy that permits running as root. The default `/app/data` volume is cleared when the Chorus pod is replaced.

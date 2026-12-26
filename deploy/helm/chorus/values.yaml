@@ -1,0 +1,45 @@
+image:
+  repository: chorusaidlc/chorus-app
+  tag: "" # Defaults to the appVersion in Chart.yaml.
+  pullPolicy: IfNotPresent
+imagePullSecrets: [] # Registry Secret references, for example [{name: registry-credentials}].
+
+publicUrl: "" # Inferred from Ingress, or http://localhost:8637.
+cookieSecure: "" # Follow publicUrl, or explicitly set true or false.
+
+auth:
+  defaultUser: admin@example.com # Email for the first sign-in.
+  existingSecret: "" # Supply the three auth keys in this existing Secret.
+
+superAdmin:
+  email: "" # Empty disables super admin.
+  existingSecret: "" # Required with email. Contains super-admin-password-hash.
+
+persistence:
+  enabled: false # Keep /app/data across pod replacement and uninstall.
+  size: 1Gi
+  storageClass: "" # Empty uses the default StorageClass.
+
+postgresql:
+  image: postgres:17-alpine # Stay on PostgreSQL 17. Version 18 uses a different data path.
+  persistence:
+    size: 8Gi
+    storageClass: "" # Empty uses the default StorageClass.
+  resources: {} # PostgreSQL container requests and limits.
+
+service:
+  type: ClusterIP
+  port: 8637 # Service port. The container always listens on 8637.
+
+ingress:
+  enabled: false
+  className: "" # Empty uses the cluster default, if configured.
+  annotations: {}
+  host: "" # Required when enabled.
+  tlsSecretName: "" # Existing TLS Secret. Enables HTTPS for the inferred address.
+
+resources: {} # Chorus container requests and limits.
+nodeSelector: {} # Chorus pod placement.
+tolerations: [] # Chorus pod tolerations.
+affinity: {} # Chorus pod affinity.
+extraEnv: [] # Additional Kubernetes env entries for Chorus. Use distinct names.

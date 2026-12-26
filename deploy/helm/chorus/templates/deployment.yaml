@@ -1,0 +1,122 @@
+{{- $name := include "chorus.fullname" . }}
+{{- $auth := include "chorus.authSecret" . }}
+{{- $labels := dict "root" . "component" "chorus" }}
+{{- $reserved := list "POSTGRES_PASSWORD" "DATABASE_URL" "DB_HOST" "REDIS_URL" "NEXTAUTH_SECRET" "DEFAULT_PASSWORD" "DEFAULT_USER" "NEXTAUTH_URL" "COOKIE_SECURE" "HOSTNAME" "PORT" "SUPER_ADMIN_EMAIL" "SUPER_ADMIN_PASSWORD_HASH" }}
+{{- range .Values.extraEnv }}
+  {{- if has .name $reserved }}
+    {{- fail (printf "extraEnv cannot redefine %s" .name) }}
+  {{- end }}
+  {{- $reserved = append $reserved .name }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chorus.labels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "chorus.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chorus.selectorLabels" $labels | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: chorus
+          image: {{ printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8637
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $auth | quote }}
+                  key: postgres-password
+            - name: DATABASE_URL
+              value: {{ printf "postgresql://chorus:$(POSTGRES_PASSWORD)@%s-postgresql:5432/chorus?sslmode=disable" $name | quote }}
+            - name: REDIS_URL
+              value: ""
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $auth | quote }}
+                  key: nextauth-secret
+            - name: DEFAULT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $auth | quote }}
+                  key: default-password
+            - name: DEFAULT_USER
+              value: {{ .Values.auth.defaultUser | quote }}
+            - name: NEXTAUTH_URL
+              value: {{ include "chorus.publicUrl" . | quote }}
+            - name: COOKIE_SECURE
+              value: {{ include "chorus.cookieSecure" . | quote }}
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: PORT
+              value: "8637"
+            {{- if .Values.superAdmin.email }}
+            - name: SUPER_ADMIN_EMAIL
+              value: {{ .Values.superAdmin.email | quote }}
+            - name: SUPER_ADMIN_PASSWORD_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "superAdmin.existingSecret is required when superAdmin.email is set" .Values.superAdmin.existingSecret | quote }}
+                  key: super-admin-password-hash
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+          livenessProbe:
+            tcpSocket:
+              port: http
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: app-data
+              mountPath: /app/data
+      volumes:
+        - name: app-data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ $name }}-app-data
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
