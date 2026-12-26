@@ -10,9 +10,9 @@ const settings = [
 ];
 
 const gitHostSettings = ["GIT_HOST_COMPANY_UUID", "GIT_HOST_GITHUB_TOKEN"];
-const passedOn = [...settings, ...gitHostSettings];
+const passedOn = [...settings, "CHORUS_SECRETS_KEY", ...gitHostSettings];
 
-describe("OpenPencil and Git host settings in the Compose files", () => {
+describe("OpenPencil, integration and Git host settings in the Compose files", () => {
   // The image sets the renderer path, and the fake provider is for development only.
   it("covers every design setting that .env.example documents, except two", () => {
     const section = read(".env.example").split("# Design plugins:")[1].split("\n\n")[0];
