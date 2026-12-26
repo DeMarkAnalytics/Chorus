@@ -142,8 +142,17 @@ export async function retiredInstanceOwner(
 
   const assignment = await tx.activity.findFirst({
     where: {
-      companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid, action: "assigned",
-      value: { path: ["instanceUuid"], equals: instanceUuid },
+      companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid,
+      OR: [
+        { action: "assigned", value: { path: ["instanceUuid"], equals: instanceUuid } },
+        {
+          action: "handed_off",
+          AND: [
+            { value: { path: ["assigneeType"], equals: "agent_instance" } },
+            { value: { path: ["assigneeUuid"], equals: instanceUuid } },
+          ],
+        },
+      ],
     },
     select: { value: true },
     orderBy: { id: "desc" },

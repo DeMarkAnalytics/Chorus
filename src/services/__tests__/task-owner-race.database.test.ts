@@ -295,21 +295,26 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     }
   });
 
-  it.each(["deletion", "assignment"])("withdraws only the deleted pinned owner's items when %s recorded the owner", async (record) => {
+  it.each(["deletion", "assignment", "handoff"])("withdraws only the deleted pinned owner's items when %s recorded the owner", async (record) => {
     state.auth = w.person;
     const instanceUuid = await instanceOf(homer);
     const task = await newTask("to_verify", { assigneeType: "agent_instance", assigneeUuid: instanceUuid });
     const own = await askBoth(task, homer);
     const other = await askFor(task, riker);
-    if (record === "assignment") {
+    if (record !== "deletion") {
+      const assigned = record === "assignment";
       await db.activity.create({ data: {
-        companyUuid: w.companyUuid, projectUuid: w.projectUuid, targetType: "task", targetUuid: task, action: "assigned",
-        actorType: "user", actorUuid: w.person.actorUuid, value: { assigneeType: "agent", assigneeUuid: homer.actorUuid, instanceUuid },
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, targetType: "task", targetUuid: task,
+        action: assigned ? "assigned" : "handed_off",
+        actorType: "user", actorUuid: w.person.actorUuid,
+        value: assigned
+          ? { assigneeType: "agent", assigneeUuid: homer.actorUuid, instanceUuid }
+          : { assigneeType: "agent_instance", assigneeUuid: instanceUuid, agentUuid: homer.actorUuid },
       } });
     }
     await remove(homer)();
     await remove(riker)();
-    if (record === "assignment") {
+    if (record !== "deletion") {
       await db.activity.deleteMany({ where: { companyUuid: w.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid } });
     }
 
