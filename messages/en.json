@@ -3296,6 +3296,19 @@
       "execFailedTurn": "Waking {agentName} failed",
       "agentOffline": "{agentName} is offline with {stalledItems, plural, one {# assigned item} other {# assigned items}} unfinished"
     },
+    "wakeError": {
+      "notStarted": "The agent did not start within 5 minutes.",
+      "notStartedHour": "The agent did not start within 1 hour.",
+      "notBackOnline": "The agent did not come back online.",
+      "messageWaiting": "Another message is still waiting in this conversation.",
+      "terminalOpen": "The conversation is open in a terminal.",
+      "notSent": "Chorus could not send the wake."
+    },
+    "wakeUnavailable": {
+      "notContinuable": "This conversation can't be continued.",
+      "connectionRemoved": "This conversation can't be continued: the connection it ran on was removed.",
+      "fromSession": "Continue it from the session."
+    },
     "evidence": {
       "drafts": "Drafts",
       "sourceIdea": "Source idea",

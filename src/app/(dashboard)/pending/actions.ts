@@ -10,9 +10,13 @@
 // gate, activity logging, notifications and wakes stay identical.
 
 import { getServerAuthContext } from "@/lib/auth-server";
+import type { UserAuthContext } from "@/types/auth";
 import { getProposalByUuid, type DocumentDraft, type TaskDraft } from "@/services/proposal.service";
 import { getTaskByUuid, listAcceptanceCriteriaStatus, type TaskBlocker } from "@/services/task.service";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
+import {
+  cancelStopWake, dismissStop, requestStopWake, undoDismissStop, type StopRefusal, type StopResult, type WakeResult,
+} from "@/services/pending-wake.service";
 import {
   approveProposalAction,
   rejectProposalAction,
@@ -115,6 +119,57 @@ export async function reopenTaskFromPending(
     if (!comment.success) return { success: true, warning: "noteFailed" };
   }
   return { success: true };
+}
+
+// ===== Stopped agents: wake and dismiss =====
+
+type Wake = Extract<WakeResult, { ok: true }>["wake"];
+export type WakeActionResult = { success: true; wake: Wake } | { success: false; code?: "stale"; error?: string };
+
+const REFUSAL: Record<Exclude<StopRefusal, "stale">, string> = {
+  forbidden: "You need edit access to the project",
+  unsupported: "This item can't be woken or dismissed",
+  unavailable: "This agent can't be woken from here",
+};
+
+const refused = (reason: StopRefusal) =>
+  reason === "stale" ? { success: false, code: "stale" } as const : { success: false, error: REFUSAL[reason] } as const;
+
+/** Runs an action on the viewer's own stop. The service refuses every other item. */
+async function onStop<T extends StopResult | WakeResult>(
+  action: (auth: UserAuthContext, itemKey: string, version: string) => Promise<T>, itemKey: string, expectedVersion: string,
+): Promise<T | { ok: false; reason: "unauthorized" | "stale" }> {
+  const auth = await getServerAuthContext();
+  if (auth?.type !== "user") return { ok: false, reason: "unauthorized" };
+  if (typeof itemKey !== "string" || typeof expectedVersion !== "string") return { ok: false, reason: "stale" };
+  return action(auth, itemKey, expectedVersion);
+}
+
+async function stopAction(
+  action: (auth: UserAuthContext, itemKey: string, version: string) => Promise<StopResult>, itemKey: string, expectedVersion: string,
+): Promise<PendingActionResult> {
+  const result = await onStop(action, itemKey, expectedVersion);
+  if (result.ok) return { success: true };
+  return result.reason === "unauthorized" ? { success: false, error: "Unauthorized" } : refused(result.reason);
+}
+
+/** Wakes the agent now, or keeps the wake until it can be sent. `wake` says which. */
+export async function wakeFromPending(itemKey: string, expectedVersion: string): Promise<WakeActionResult> {
+  const result = await onStop(requestStopWake, itemKey, expectedVersion);
+  if (result.ok) return { success: true, wake: result.wake };
+  return result.reason === "unauthorized" ? { success: false, error: "Unauthorized" } : refused(result.reason);
+}
+
+export async function cancelWakeFromPending(itemKey: string, expectedVersion: string): Promise<PendingActionResult> {
+  return stopAction(cancelStopWake, itemKey, expectedVersion);
+}
+
+export async function dismissFromPending(itemKey: string, expectedVersion: string): Promise<PendingActionResult> {
+  return stopAction(dismissStop, itemKey, expectedVersion);
+}
+
+export async function undoDismissFromPending(itemKey: string, expectedVersion: string): Promise<PendingActionResult> {
+  return stopAction(undoDismissStop, itemKey, expectedVersion);
 }
 
 // ===== Scope loaders for the confirm dialog (D7) — read-only, viewer access =====

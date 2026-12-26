@@ -219,6 +219,14 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
     "viewer check in guardProposal/guardTask, then delegates to the detail-page action which enforces editor access",
   "src/app/(dashboard)/pending/actions.ts#reopenTaskFromPending":
     "viewer check in guardProposal/guardTask, then delegates to the detail-page action which enforces editor access",
+  "src/app/(dashboard)/pending/actions.ts#wakeFromPending":
+    "findPendingStop returns only the viewer's own stops in projects they can see; requestStopWake then needs edit access",
+  "src/app/(dashboard)/pending/actions.ts#cancelWakeFromPending":
+    "findPendingStop returns only the viewer's own stops in projects they can see; cancelStopWake then needs edit access",
+  "src/app/(dashboard)/pending/actions.ts#dismissFromPending":
+    "findPendingStop returns only the viewer's own stops in projects they can see",
+  "src/app/(dashboard)/pending/actions.ts#undoDismissFromPending":
+    "findPendingStop returns only the viewer's own stops in projects they can see",
   "src/app/(dashboard)/pending/approval-request-actions.ts#answerApprovalRequestAction":
     "answerRequest checks project access on the stored target, then addressee or workspace admin",
 };
