@@ -1436,7 +1436,9 @@ async function applyTaskUpdate(
   }
 
   const response = await formatTaskResponse(task, 0, actorContext?.auth ?? null);
-  return { ...response, ...(needsAssignee && { needsAssignee: true }), ...(openItemsPreserved && { openItemsPreserved: true }) };
+  if (needsAssignee) response.needsAssignee = true;
+  if (openItemsPreserved) response.openItemsPreserved = true;
+  return response;
 }
 
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")

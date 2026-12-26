@@ -112,12 +112,9 @@ export async function reopenTaskFromPending(
   if (!guard.ok) return guard.result;
   const result = await updateTaskStatusAction(taskUuid, "in_progress");
   if (!result.success) return normalize(result);
-  const needsAssignee = "needsAssignee" in result && result.needsAssignee;
-  const reopened = {
-    success: true as const,
-    ...(needsAssignee && { needsAssignee: true as const }),
-    ...("openItemsPreserved" in result && result.openItemsPreserved && { openItemsPreserved: true as const }),
-  };
+  const reopened: Extract<PendingActionResult, { success: true }> = { success: true };
+  if ("needsAssignee" in result && result.needsAssignee) reopened.needsAssignee = true;
+  if ("openItemsPreserved" in result && result.openItemsPreserved) reopened.openItemsPreserved = true;
   const trimmed = note?.trim();
   if (trimmed) {
     // Posted after the status change succeeds, through the regular comment path.
