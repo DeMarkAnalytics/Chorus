@@ -71,6 +71,7 @@ export function GitHostForm({ name, view, onChanged }: { name: string; view: Git
   }
 
   const date = (value: string) => new Date(value).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  const problem = view.envVar && view.problem === "auth" ? "authOnServer" : view.problem;
   const facts = view.connected ? [
     [t("connectedAs"), view.account],
     [t("lastRead"), view.lastOkAt && date(view.lastOkAt)],
@@ -91,7 +92,7 @@ export function GitHostForm({ name, view, onChanged }: { name: string; view: Git
         {failure && ("unconfirmed" in failure
           ? <Notice tone="error" title={ti("unconfirmedTitle")}><p>{ti("unconfirmed")}</p></Notice>
           : <Notice tone="error" title={ti("notSaved")}><p>{failure.message}</p>{view.connected && <p>{t("unchanged")}</p>}</Notice>)}
-        {view.problem && <Notice tone="warning" title={t("problemTitle", { name })}><p>{view.envVar && view.problem === "auth" ? t("problems.authOnServer", { name, variable: view.envVar }) : t(`problems.${view.problem}`, { name })}</p></Notice>}
+        {view.problem && <Notice tone="warning" title={t("problemTitle", { name })}><p>{t(`problems.${problem}`, { name, variable: view.envVar ?? "" })}</p></Notice>}
         {!view.secretsWritable && !view.envVar && <Notice tone="warning" title={ti("secretsDisabledTitle")}><p>{t("errors.SECRETS_UNAVAILABLE")}</p></Notice>}
 
         {facts.length > 0 && (

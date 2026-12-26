@@ -152,8 +152,10 @@ export async function connectedGitHosts(companyUuid: string, db: Pick<typeof pri
 
 /** Every connection of every company, for the timer. */
 export async function allConnections(): Promise<{ companyUuid: string; hostId: string }[]> {
-  const saved = await prisma.gitHostConnection.findMany({ select: { companyUuid: true, hostId: true } });
-  const given = await environmentConnections();
+  const [saved, given] = await Promise.all([
+    prisma.gitHostConnection.findMany({ select: { companyUuid: true, hostId: true } }),
+    environmentConnections(),
+  ]);
   return [...given, ...saved.filter(row => !given.some(({ companyUuid, hostId }) => companyUuid === row.companyUuid && hostId === row.hostId))];
 }
 
@@ -161,17 +163,9 @@ export async function allConnections(): Promise<{ companyUuid: string; hostId: s
 const REFUSED_PAUSE_MS = 30 * 60_000;
 const DEFAULT_PAUSE_MS = 60_000;
 
-/**
- * For server code that reads from the host. null means not connected. A failure means that nothing may be read now:
- * the saved token can't be decrypted, or the host refused it or asked to wait.
- */
-export async function getConnectionContext(
-  companyUuid: string,
-  hostId: string,
-): Promise<{ ok: true; provider: GitHostProvider; token: string; secret: string } | { ok: false; code: GitHostReadError } | null> {
-  const provider = getGitHost(hostId);
-  const row = provider && await findConnection(companyUuid, provider);
-  if (!row) return null;
+type ConnectionContext = { ok: true; provider: GitHostProvider; token: string; secret: string } | { ok: false; code: GitHostReadError };
+
+function toContext(provider: GitHostProvider, row: Connection): ConnectionContext {
   const { token } = row;
   // Before the pause, so that idea pages and Settings name the same problem.
   if (token === null) return { ok: false, code: "token_unreadable" };
@@ -179,13 +173,22 @@ export async function getConnectionContext(
   return { ok: true, provider, token, secret: row.secret };
 }
 
-type StateChange = { lastOkAt?: Date; lastError?: string | null; pausedUntil?: Date | null; accountLogin?: string; tokenExpiresAt?: Date | null };
-type PauseFilter = { OR?: ({ pausedUntil: null } | { pausedUntil: { lt: Date } | { lte: Date } })[] };
+/**
+ * For server code that reads from the host. null means not connected. A failure means that nothing may be read now:
+ * the saved token can't be decrypted, or the host refused it or asked to wait.
+ */
+export async function getConnectionContext(companyUuid: string, hostId: string): Promise<ConnectionContext | null> {
+  const provider = getGitHost(hostId);
+  const row = provider && await findConnection(companyUuid, provider);
+  return row ? toContext(provider, row) : null;
+}
 
-/** Changes the state of the connection unless its token was replaced since `secret` was read. */
-async function changeState(companyUuid: string, hostId: string, secret: string, data: StateChange, filter: PauseFilter = {}): Promise<boolean> {
+type StateChange = { lastOkAt?: Date; lastError?: string | null; pausedUntil?: Date | null; accountLogin?: string; tokenExpiresAt?: Date | null };
+
+/** Changes the state of the connection unless its token was replaced since `secret` was read, or its pause is not in `pausedUntil`. */
+async function changeState(companyUuid: string, hostId: string, secret: string, data: StateChange, pausedUntil?: { lt: Date } | { lte: Date }): Promise<boolean> {
   const key = { companyUuid, hostId };
-  const where = { companyUuid_hostId: key, ...filter };
+  const where = { companyUuid_hostId: key, ...(pausedUntil && { OR: [{ pausedUntil: null }, { pausedUntil }] }) };
   const select = { hostId: true };
   const provider = getGitHost(hostId);
   const token = provider ? environmentToken(companyUuid, provider) : null;
@@ -209,8 +212,7 @@ export async function noteReadResults(companyUuid: string, hostId: string, secre
   if (stop) {
     const pausedUntil = stop.code === "auth" ? new Date(now.getTime() + REFUSED_PAUSE_MS) : stop.retryAt ?? new Date(now.getTime() + DEFAULT_PAUSE_MS);
     // Of two pauses the longer one counts.
-    const changed = await changeState(companyUuid, hostId, secret, { lastError: stop.code, pausedUntil, ...(worked && { lastOkAt: now }) },
-      { OR: [{ pausedUntil: null }, { pausedUntil: { lt: pausedUntil } }] });
+    const changed = await changeState(companyUuid, hostId, secret, { lastError: stop.code, pausedUntil, ...(worked && { lastOkAt: now }) }, { lt: pausedUntil });
     // Where nobody can open Settings, only the log shows this.
     if (changed && stop.code === "auth") log.warn({ companyUuid, hostId }, "The Git host rejected the token");
     return;
@@ -218,8 +220,7 @@ export async function noteReadResults(companyUuid: string, hostId: string, secre
   // The host answered when it says that it has no access to one pull request.
   const lastError = worked || failures.some(({ code }) => code === "no_access") ? null : failures[0].code;
   // A read that started before a pause doesn't end it.
-  await changeState(companyUuid, hostId, secret, { pausedUntil: null, lastError, ...(worked && { lastOkAt: now }) },
-    { OR: [{ pausedUntil: null }, { pausedUntil: { lte: now } }] });
+  await changeState(companyUuid, hostId, secret, { pausedUntil: null, lastError, ...(worked && { lastOkAt: now }) }, { lte: now });
 }
 
 /**
@@ -228,12 +229,13 @@ export async function noteReadResults(companyUuid: string, hostId: string, secre
  */
 export async function recheckConnection(companyUuid: string, hostId: string, signal: AbortSignal, { hadWork }: { hadWork: boolean }): Promise<void> {
   const provider = getGitHost(hostId);
-  const row = provider && await findConnection(companyUuid, provider);
+  if (!provider || (hadWork && environmentToken(companyUuid, provider) === null)) return;
+  const row = await findConnection(companyUuid, provider);
   const isUnknown = !!row?.envVar && row.accountLogin === null;
-  if (!isUnknown && (hadWork || !row?.lastError)) return;
-  const context = await getConnectionContext(companyUuid, hostId);
-  if (!context?.ok) return;
-  const check = await checkGitHostConnection(context.provider, { token: context.token, signal });
+  if (!row || (!isUnknown && (hadWork || !row.lastError))) return;
+  const context = toContext(provider, row);
+  if (!context.ok) return;
+  const check = await checkGitHostConnection(provider, { token: context.token, signal });
   await noteReadResults(companyUuid, hostId, context.secret, [check]);
   if (isUnknown && check.ok) await changeState(companyUuid, hostId, context.secret, { accountLogin: check.account, tokenExpiresAt: check.tokenExpiresAt });
 }

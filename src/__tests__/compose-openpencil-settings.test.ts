@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { listGitHosts } from "@/services/git-hosts/registry";
 
 const root = path.resolve(__dirname, "../..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -9,7 +10,7 @@ const settings = [
   "OPENPENCIL_RENDER_CONCURRENCY", "OPENPENCIL_RENDER_STORAGE_ORIGINS", "NODE_EXTRA_CA_CERTS",
 ];
 
-const gitHostSettings = ["GIT_HOST_COMPANY_UUID", "GIT_HOST_GITHUB_TOKEN"];
+const gitHostSettings = ["GIT_HOST_COMPANY_UUID", ...listGitHosts().map(({ tokenEnvVar }) => tokenEnvVar)];
 const passedOn = [...settings, "CHORUS_SECRETS_KEY", ...gitHostSettings];
 
 describe("OpenPencil, integration and Git host settings in the Compose files", () => {
