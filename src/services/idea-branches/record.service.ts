@@ -9,7 +9,7 @@ import { getGitHost } from "@/services/git-hosts/registry";
 import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { isValidBranchName } from "./branch-name";
-import { changedMeanwhile, conflict, lockIdea, noteChange, withTasks, type Idea, type LinkedTasks } from "./change";
+import { changedMeanwhile, conflict, lockIdea, noteChange, pageUpdate, withTasks, type Idea, type LinkedTasks } from "./change";
 import { fixFeatureBranchName } from "./feature-branch-name";
 import { startRefresh } from "./refresh";
 import { parseRepository, type RepositoryRefusal } from "./repositories";
@@ -144,9 +144,10 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
     const row = !existing
       ? await tx.ideaBranch.create({ data: { companyUuid, repositoryUuid: repository.uuid, branch, createdAt, ...pullRequest, ...report }, include: { repository: true } })
       : await tx.ideaBranch.update({ where: { uuid: existing.uuid }, data: change ?? {}, include: { repository: true } });
-    await fixFeatureBranchName(tx, idea.uuid, row.branch);
+    const isNameFixed = await fixFeatureBranchName(tx, idea.uuid, row.branch);
     if (links) await tx.ideaBranchTask.create({ data: { branchUuid: row.uuid, taskUuid: taskUuid! } });
-    const publish = existing && !change && !links ? null : await noteChange(tx, auth, idea, "branch_recorded", {
+    if (existing && !change && !links) return { row, publish: isNameFixed ? pageUpdate(companyUuid, idea, existing.tasks) : null };
+    const publish = await noteChange(tx, auth, idea, "branch_recorded", {
       repo: row.repository.repo, branch: row.branch, pullRequest: row.prNumber, status: status ?? null, taskUuid: taskUuid ?? null,
     }, existing?.tasks, taskUuid);
     return { row, publish };

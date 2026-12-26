@@ -1,4 +1,4 @@
-// The name of an idea's feature branch: suggested from its title, or set by a person or an agent. Fixed once work has started or a branch with this name was recorded.
+// The name of an idea's feature branch: suggested from its title, or set by a person or an agent. Fixed once work has started or a branch with the name in use was recorded.
 // Whether the idea uses one is `featureBranch.enabled` of idea-feature-branch.service.
 import { ApiError } from "@/lib/api-handler";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
@@ -8,7 +8,7 @@ import { ideaBranchNameProblem, MAX_BRANCH_LENGTH, suggestBranchName } from "./b
 export interface FeatureBranchName {
   name: string;
   source: "suggested" | "person" | "agent";
-  /** Work has started, or a branch with this name was recorded: the name no longer changes. */
+  /** Work has started, or a branch with the name in use was recorded: the name no longer changes. */
   fixed: boolean;
 }
 
@@ -31,7 +31,7 @@ export function featureBranchNameOf(
   };
 }
 
-/** `details.reason` of the refusal after work has started or a branch with this name was recorded. */
+/** `details.reason` of the refusal after work has started or a branch with the name in use was recorded. */
 export const FEATURE_BRANCH_NAME_FIXED = "feature_branch_name_fixed";
 
 const PROBLEMS = {
@@ -63,15 +63,16 @@ export function assertFeatureBranchNameEditable(
 
 /**
  * Stores the name in use, so that it no longer follows the title. With `recordedBranch`, only when that is the name in use.
- * Call inside the transaction, holding the idea's lock.
+ * Call inside the transaction, holding the idea's lock. Returns whether this call fixed it.
  */
 export async function fixFeatureBranchName(
   tx: Pick<ExtendedTransactionClient, "idea" | "$executeRaw">, ideaUuid: string, recordedBranch?: string,
-): Promise<void> {
+): Promise<boolean> {
   const idea = await tx.idea.findFirst({ where: { uuid: ideaUuid }, select: { title: true, ...featureBranchNameFields } });
-  if (!idea || idea.featureBranchNameFixed) return;
+  if (!idea || idea.featureBranchNameFixed) return false;
   const name = idea.featureBranchName ?? suggestBranchName(ideaUuid, idea.title);
-  if (recordedBranch !== undefined && recordedBranch !== name) return;
+  if (recordedBranch !== undefined && recordedBranch !== name) return false;
   // Raw, so that `updatedAt` stays: a start is not an edit of the idea.
   await tx.$executeRaw`UPDATE "Idea" SET "featureBranchName" = ${name}, "featureBranchNameFixed" = true WHERE "uuid" = ${ideaUuid}`;
+  return true;
 }

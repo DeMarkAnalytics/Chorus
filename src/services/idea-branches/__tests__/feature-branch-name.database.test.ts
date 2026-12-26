@@ -15,6 +15,7 @@ vi.mock("@/lib/event-bus", () => ({
   eventBus: { emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), on: vi.fn(), off: vi.fn() }, controlEventName: (id: string) => `control:${id}`,
 }));
 
+import { eventBus } from "@/lib/event-bus";
 import { updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
 import { GET as getIdeaRoute, PATCH as patchIdeaRoute } from "@/app/api/ideas/[uuid]/route";
 import { GET as getTaskBranchesRoute } from "@/app/api/tasks/[uuid]/branches/route";
@@ -198,6 +199,20 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
       await rename("feat/named");
       await record("feat/named", { pullRequestUrl: PR(1), status: "open" });
       expect(await shown()).toEqual({ name: "feat/named", source: "person", fixed: true });
+    });
+
+    it("a branch that was recorded before the name was changed to it fixes the name when it is recorded again, and updates open pages", async () => {
+      await record();
+      await rename("feat/a");
+      expect(await shown()).toMatchObject({ name: "feat/a", fixed: false });
+      const pagesOf = async (call: () => Promise<unknown>) => {
+        vi.mocked(eventBus.emitChange).mockClear();
+        await call();
+        return vi.mocked(eventBus.emitChange).mock.calls.map(([event]) => `${event.entityType}:${event.entityUuid}`);
+      };
+      expect(await pagesOf(() => record())).toEqual([`idea:${uuid}`]);
+      expect(await shown()).toEqual({ name: "feat/a", source: "person", fixed: true });
+      expect(await pagesOf(() => record())).toEqual([]);
     });
 
     describe.runIf(overlaps)("at the same moment as a change", () => {

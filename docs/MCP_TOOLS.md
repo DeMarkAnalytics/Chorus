@@ -486,7 +486,7 @@ The value is fixed in the transaction that starts the idea's first task: a task 
 |-------|------|-------------|
 | name | string | The branch name |
 | source | `"suggested"` \| `"person"` \| `"agent"` | Who gave the name. A suggested name is `idea/`, the first 8 characters of the idea's UUID and the words of its title, up to 60 characters. It follows the title until it is fixed. An agent cannot change or clear a person's name |
-| fixed | boolean | The name no longer changes, because work on the idea has started or a branch with this name was recorded |
+| fixed | boolean | The name no longer changes, because work on the idea has started or a branch with the name in use was recorded. Changing the name to a branch that is already recorded does not fix it by itself |
 
 Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 
