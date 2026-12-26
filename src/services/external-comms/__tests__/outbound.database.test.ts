@@ -469,7 +469,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     postRetryAfter = 60;
     const args = { channel, thread: root, entity: { type: "task", uuid: taskUuid }, text: "throttled" };
     for (let attempt = 0; attempt < 2; attempt++) {
-      expect(await call(client, "post", args)).toMatchObject({ error: true, data: expect.stringContaining("rate-limited") });
+      expect(await call(client, "post", args)).toMatchObject({ error: true, data: "Slack rate-limited this call" });
       expect(await prisma.externalOutboundReceipt.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
     }
     expect(calls.filter(({ method }) => method === "chat.postMessage")).toHaveLength(1);
@@ -489,6 +489,13 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     expect(calls).toEqual([]);
   });
 
+  it("names Slack when the thread of a post is gone", async () => {
+    postFailure = "thread_not_found";
+    expect(await call(client, "post", { channel, thread: root, text: "status" }))
+      .toMatchObject({ error: true, data: "This Slack thread is unavailable" });
+  });
+
+  // `chorus_slack.py` in symbolik-devai matches these exact texts, so a change here needs one there.
   it.each([
     ["post", { channel: "general", text: "status" }, "Invalid channel: use a Slack conversation ID such as C0123ABCD"],
     ["post", { channel, thread: "1765850000", text: "status" }, "Invalid thread: use a Slack message timestamp such as 1765850000.000001"],
