@@ -319,12 +319,11 @@ export class IsoMotion {
     const ahead = state.walk?.points[state.leg];
     // What the agent is drawn under where it is now: decided by the leg it is on, or by the place it is settled in.
     // The agent has not moved: a second change of place before the next frame starts from the same cover.
-    if (!state.walk) state.cover = left.walkUnder;
-    // A seat with its back to the viewer covers only the agent that sits in it: it goes on covering one that moves to
-    // another place in that same seat, and no longer when that agent is sent out of the seat on the way.
+    // A seat with its back to the viewer covers only the agent that sits in it: it goes on covering one that moves
+    // from there to another place in that same seat, and no longer when that agent is sent out of the seat on the way.
     const sameSeat = left.under !== undefined && left.under === target.under && left.tx === target.tx && left.ty === target.ty;
-    if (sameSeat) state.cover = left.under;
-    else if (state.cover === left.under && left.walkUnder === undefined) state.cover = undefined;
+    if (!state.walk) state.cover = left.walkUnder ?? (sameSeat ? left.under : undefined);
+    else if (!sameSeat && state.cover === left.under && left.walkUnder === undefined) state.cover = undefined;
     // The seats it is drawn in front of while it is on them. Of those it had, the ones on the tile step it is on: it
     // can still be on the place it is leaving, or on a seat it was reaching when it was sent on. And the seat it is
     // sent to, from here on: it may be crossing that one already.

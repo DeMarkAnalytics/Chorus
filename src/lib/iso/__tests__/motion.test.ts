@@ -867,6 +867,33 @@ describe("IsoMotion with places", () => {
     }
   });
 
+  it("keeps the cover of the leg it is on when a walk is planned again for a place on the same tile", () => {
+    // On the way to a seat with its back to the viewer, changed to the other place in that seat: far from the seat,
+    // nothing covers the walker.
+    const hidden = place("library", 1);
+    expect(hidden.under).toBe(layout.zones.library.slots[1].prop);
+    const far = new IsoMotion();
+    far.update([place("arcade", 4)], nav, 0, false);
+    far.update([hidden], nav, 0, false);
+    const before = pose(far, 600);
+    expect(before).toMatchObject({ walking: true });
+    expect(before.under).toBeUndefined();
+    far.update([waitingIn("library", 1)], nav, 600, false);
+    const reached = run(far, 600, before, (p) => expect(p.under).toBeUndefined());
+    expect(reached.pose).toEqual(settledPose(waitingIn("library", 1)));
+    // On the leg out of a chair behind its desk when the room is laid out again: still under that desk, whatever
+    // the place it is walking to is under.
+    const desk = place("workstation", 0).walkUnder!;
+    for (const to of [place("workstation", 2), hidden]) {
+      const out = new IsoMotion();
+      out.update([place("workstation", 0)], nav, 0, false);
+      out.update([to], nav, 0, false);
+      expect(pose(out, 48)).toMatchObject({ walking: true, under: desk });
+      out.update([to], navGridFromLayout(layout), 48, false);
+      expect(pose(out, 64)).toMatchObject({ walking: true, under: desk });
+    }
+  });
+
   it("stays in front of the seat it was reaching when it is sent elsewhere on its last steps, until it has walked off it", () => {
     const seat = place("library", 5);
     const prop = layout.zones.library.slots[5].prop!;
