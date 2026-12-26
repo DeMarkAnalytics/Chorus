@@ -91,6 +91,23 @@ interface NotificationDetail {
    * buildWakerSessionGuidance can inject the same advisory the daemon does.
    */
   wakerSession?: { agentUuid: string; agentName: string; ideaUuid: string } | null;
+  /**
+   * Where the work goes. Set by the server when the work of this wake's task or idea goes to the
+   * idea's branch and the recipient has that task or idea; absent on every other wake, on a review
+   * request and on servers that do not send it. Mirrors the daemon's cli/prompts.mjs `delivery`
+   * field so buildDeliveryGuidance can add the same text the daemon does.
+   */
+  delivery?: {
+    mode: "idea_branch";
+    branch: string;
+    taskBranch: string | null;
+    repositories: Array<{
+      repository: string;
+      target: "idea_branch" | "own_pr";
+      pullRequestUrl: string | null;
+      status: string | null;
+    }>;
+  } | null;
 }
 
 const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g;
@@ -98,6 +115,16 @@ const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g;
 // Twins of oneLine, quoteLines and approvalNote in cli/prompt-text.mjs, which this package cannot import.
 const oneLine = (value: string): string => `${value}`.replace(LINE_BREAKS, " ");
 const quoteLines = (value: string): string => `> ${`${value}`.replace(LINE_BREAKS, "\n> ")}`;
+
+// Twin of codeText in cli/prompt-text.mjs: a branch name, a repository or an address ends at the first
+// character that none of them has (white space, control and invisible format characters, the backtick).
+const NOT_CODE_TEXT = /[\u0000-\u0020`\u007f-\u00a0\u1680\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]/;
+const codeText = (value: unknown): string => (typeof value === "string" ? value : "").split(NOT_CODE_TEXT, 1)[0];
+
+// Twin of PUSH_RULE_EXCEPTION in cli/prompts.mjs. KEEP THE WORDINGS IN SYNC.
+const PUSH_RULE_EXCEPTION =
+  "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
+  "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.";
 
 function approvalNote(message: string, title: string): string | null {
   const text = typeof message === "string" ? message : "";
@@ -334,12 +361,54 @@ export class ChorusEventRouter {
   }
 
   /**
-   * Append orchestrator-handoff guidance (when the resource has an agent orchestrator) and the
-   * waker-session advisory (when the wake carries an online waker anchor) to a wake message and
-   * dispatch it. Every handler routes its wake through this so both instructions ride EVERY
-   * action — parity with the daemon, which appends orchestratorGuidance + wakerSessionGuidance
-   * in buildPrompt (cli/prompts.mjs). The two blocks are independent: either, both, or neither
-   * may append; with neither the message is dispatched unchanged.
+   * Where the work goes — the OpenClaw twin of the daemon's deliveryGuidance in cli/prompts.mjs.
+   * KEEP THE WORDINGS IN SYNC. Returns null unless the notification carries `delivery`: the work
+   * of the wake's task, or of every task of the wake's idea (Start Development and Yolo), goes to
+   * the idea's branch. It names the branch and what is known of each repository: its pull
+   * request, none yet, or already merged. The value can be older than the task's record, so the
+   * text sends the agent to chorus_get_task before it pushes.
+   *
+   * This router knows no session kind, so it relies on the server, which leaves `delivery` out
+   * of a review request, also when the reviewer has the task. Names and addresses go through
+   * codeText.
+   */
+  private buildDeliveryGuidance(n: NotificationDetail): string | null {
+    const delivery = n.delivery;
+    if (delivery?.mode !== "idea_branch") return null;
+    const branch = codeText(delivery.branch);
+    if (!branch) return null;
+    // A wake for an idea starts all its tasks and names no temporary branch.
+    const oneTask = typeof delivery.taskBranch === "string" && delivery.taskBranch !== "";
+    const pullRequests = (Array.isArray(delivery.repositories) ? delivery.repositories : []).flatMap((entry) => {
+      const repository = codeText(entry?.repository);
+      if (!repository) return [];
+      if (entry.target === "own_pr") return [`\`${repository}\`: already merged, use a PR of your own there`];
+      const url = codeText(entry.pullRequestUrl);
+      return [`\`${repository}\`: ${url ? `\`${url}\`` : "none yet"}`];
+    });
+    return (
+      `This idea uses one shared branch: \`${branch}\`. ` +
+      (oneTask
+        ? `Deliver this task's commits there, not to a PR of your own. `
+        : `Deliver each task's commits there, not to a PR of its own. `) +
+      `PRs so far: ${pullRequests.length ? pullRequests.join("; ") : "none yet"}. ` +
+      (oneTask
+        ? `Before you push, read \`delivery\` with chorus_get_task `
+        : `Before you push for a task, read its \`delivery\` with chorus_get_task `) +
+      `and follow "Deliver to the idea's branch" in the develop skill. ` +
+      `Turning that option on is the approval to push to that branch and to ${oneTask ? "this" : "each"} task's ` +
+      `temporary branch, and to open the draft PR. It never covers a merge.`
+    );
+  }
+
+  /**
+   * Append where the work goes (when the wake carries `delivery`), orchestrator-handoff guidance
+   * (when the resource has an agent orchestrator) and the waker-session advisory (when the wake
+   * carries an online waker anchor) to a wake message and dispatch it. Every handler routes its
+   * wake through this so the instructions ride EVERY action — parity with the daemon, which
+   * appends deliveryGuidance + orchestratorGuidance + wakerSessionGuidance in buildPrompt
+   * (cli/prompts.mjs). The blocks are independent: any of them may append; with none the message
+   * is dispatched unchanged.
    */
   private wakeWithHandoff(
     message: string,
@@ -347,9 +416,11 @@ export class ChorusEventRouter {
     n: NotificationDetail,
     attr: WakeAttribution,
   ): void {
+    const delivery = this.buildDeliveryGuidance(n);
     const handoff = this.buildOrchestratorGuidance(n);
     const anchor = this.buildWakerSessionGuidance(n);
     let msg = message;
+    if (delivery) msg += `\n\n${delivery}`;
     if (handoff) msg += `\n\n${handoff}`;
     if (anchor) msg += `\n\n${anchor}`;
     this.wake(msg, contextKey, attr);
@@ -569,7 +640,8 @@ export class ChorusEventRouter {
    * hard-code a stage — it points the agent at the yolo skill and lets it self-select the
    * entry phase from the idea's current state. Honors the "yolo never merges" rule: drive
    * through done + completion report, but never merge/push a PR without explicit human
-   * approval. Mirrors the daemon's cli/prompts.mjs `yolo_requested` case (plugin voice; no
+   * approval. The one exception is a push to the idea's branch when a task's `delivery` sends
+   * its work there. Mirrors the daemon's cli/prompts.mjs `yolo_requested` case (plugin voice; no
    * headless preamble).
    */
   private handleYoloRequested(n: NotificationDetail, attr: WakeAttribution): void {
@@ -582,7 +654,7 @@ export class ChorusEventRouter {
       `chorus_get_proposals as needed) and RESUME from whatever phase it is already in — do NOT assume a fixed stage: if ` +
       `elaboration isn't resolved, self-elaborate then write the proposal; if a proposal is approved with open tasks, execute them; ` +
       `and so on. Complete the pipeline through the final done state and completion report, but do NOT merge or push a pull request ` +
-      `without explicit human approval.\n${mentionGuidance}`,
+      `without explicit human approval. ${PUSH_RULE_EXCEPTION}\n${mentionGuidance}`,
       this.contextKeyFor("yolo_requested", n.entityUuid),
       n,
       attr
