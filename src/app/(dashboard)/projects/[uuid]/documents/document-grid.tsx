@@ -63,7 +63,7 @@ function DesignsCard({ entry, projectUuid }: { entry: DesignsEntry; projectUuid:
             </div>
           </div>
           <div className="border-t border-secondary px-5 py-2.5">
-            {/* As tall as the export button, so this row is as tall as on a document card. */}
+            {/* As tall as the export button of a document card. That button sits on a text line there, which makes its row about 3px taller than this one. */}
             <div className="flex min-h-6 items-center">
               <Badge className={`text-[11px] ${color}`}>{t(labelKey)}</Badge>
             </div>
