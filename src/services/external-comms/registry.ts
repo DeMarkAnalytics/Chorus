@@ -35,7 +35,7 @@ export function providersByState() {
   return { enabled, broken };
 }
 
-/** The providers that are switched on, in registration order. One whose settings code throws is logged and left out. */
+/** The providers that are switched on, in registration order. */
 export const enabledProviders = (): ExternalProviderModule[] => providersByState().enabled;
 
 export function findProviderModule(id: string): ExternalProviderModule | undefined {

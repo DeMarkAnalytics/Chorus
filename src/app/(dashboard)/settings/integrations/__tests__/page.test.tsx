@@ -57,6 +57,13 @@ function setup(view: unknown = slackView(), over: Record<string, () => Response>
 const messages = { en, zh };
 const mount = (locale: keyof typeof messages = "en") =>
   render(<NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages[locale]}><IntegrationsSettingsPage /></NextIntlClientProvider>);
+const OTHER = "/api/external-comms/config/other";
+/** The page with a second provider, which uses Slack's texts. */
+function mountBoth() {
+  const withOther = { ...en, integrations: { ...en.integrations, other: en.integrations.slack } };
+  const providers = [{ id: "slack", displayName: "Slack" }, { id: "other", displayName: "Other Chat" }];
+  render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withOther}><IntegrationsSettings providers={providers} /></NextIntlClientProvider>);
+}
 const writes = () => authFetch.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(init.body).fields);
 const versions = () => authFetch.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(init.body).updatedAt);
 const row = (key: string) => within(document.querySelector<HTMLElement>(`[data-field="${key}"]`)!);
@@ -455,10 +462,8 @@ describe("integrations settings page", () => {
 
   it("shows the settings of the provider that is chosen", async () => {
     const other = { ...slackView({ connection: "disabled", values: { watchdogErrorStorm: 7 } }), provider: "other" };
-    const user = setup(slackView(), { "/api/external-comms/config/other": () => ok(other) });
-    const withOther = { ...en, integrations: { ...en.integrations, other: en.integrations.slack } };
-    const providers = [{ id: "slack", displayName: "Slack" }, { id: "other", displayName: "Other Chat" }];
-    render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withOther}><IntegrationsSettings providers={providers} /></NextIntlClientProvider>);
+    const user = setup(slackView(), { [OTHER]: () => ok(other) });
+    mountBoth();
     await screen.findByRole("form", { name: "Slack settings" });
     const card = within(screen.getAllByRole("listitem")[1]);
     expect(card.getByText("Disabled")).toBeInTheDocument();
@@ -469,15 +474,9 @@ describe("integrations settings page", () => {
   });
 
   describe("with a second provider", () => {
-    const OTHER = "/api/external-comms/config/other";
     const other = { ...slackView(), provider: "other" };
     const down = () => fail(500, "INTERNAL_ERROR");
     const cards = () => screen.getAllByRole("listitem").map(card => within(card));
-    function mountBoth() {
-      const withOther = { ...en, integrations: { ...en.integrations, other: en.integrations.slack } };
-      const providers = [{ id: "slack", displayName: "Slack" }, { id: "other", displayName: "Other Chat" }];
-      render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withOther}><IntegrationsSettings providers={providers} /></NextIntlClientProvider>);
-    }
 
     it("shows a failed load on that provider's card only, and the other one still saves", async () => {
       const user = setup(slackView(), { [URL]: down, [OTHER]: () => ok(other) });

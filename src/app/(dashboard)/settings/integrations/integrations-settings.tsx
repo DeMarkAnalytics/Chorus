@@ -19,8 +19,8 @@ export interface ProviderEntry { id: string; displayName: string }
 const CONNECTION_REFRESH_MS = 10_000;
 const configUrl = (provider: string) => `/api/external-comms/config/${provider}`;
 
-/** A provider without a view belongs to no or another workspace. */
-type ProviderLoad = { state: "loading" | "failed" } | { state: "ready"; view?: ProviderConfigView };
+/** Without a view, the provider belongs to no or another workspace. */
+type ProviderLoad = ProviderConfigView | "loading" | "failed" | undefined;
 type Providers = Record<string, ProviderLoad>;
 type Load = { state: "loading" | "failed" | "denied" } | { state: "ready"; providers: Providers };
 
@@ -39,14 +39,14 @@ async function loadView(provider: string): Promise<ProviderConfigView | undefine
 /** A failure belongs to this provider alone. Being signed out is thrown, because it applies to the whole page. */
 async function loadProvider(provider: string): Promise<ProviderLoad> {
   try {
-    return { state: "ready", view: await loadView(provider) };
+    return await loadView(provider);
   } catch (error) {
     if (error instanceof SignedOut) throw error;
-    return { state: "failed" };
+    return "failed";
   }
 }
 
-const viewOf = (own?: ProviderLoad) => own?.state === "ready" ? own.view : undefined;
+const viewOf = (own: ProviderLoad) => typeof own === "object" ? own : undefined;
 
 function ConnectionBadge({ view }: { view: ProviderConfigView }) {
   const t = useTranslations("integrations");
@@ -106,7 +106,7 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
     setLoad({ state: "loading" });
     try {
       const loaded = await Promise.all(ids.split(",").map(async id => [id, await loadProvider(id)] as const));
-      const usable = loaded.filter(([, own]) => own.state !== "failed").map(([id]) => id);
+      const usable = loaded.filter(([, own]) => own !== "failed").map(([id]) => id);
       if (!usable.length) return setLoad({ state: "failed" });
       setLoad({ state: "ready", providers: Object.fromEntries(loaded) });
       setSelectedId(current => usable.includes(current) ? current : usable[0]);
@@ -121,14 +121,11 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
       ? { ...current, providers: { ...current.providers, [id]: change(current.providers[id]) } } : current);
   }, []);
   const updateView = useCallback((id: string, change: (view: ProviderConfigView) => ProviderConfigView) => {
-    setProvider(id, own => {
-      const view = viewOf(own);
-      return view ? { state: "ready", view: change(view) } : own;
-    });
+    setProvider(id, own => typeof own === "object" ? change(own) : own);
   }, [setProvider]);
 
   async function retryProvider(id: string) {
-    setProvider(id, () => ({ state: "loading" }));
+    setProvider(id, () => "loading");
     try {
       const own = await loadProvider(id);
       setProvider(id, () => own);
@@ -185,15 +182,14 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
           <ul className="grid gap-4 md:grid-cols-3">
             {providers.map(({ id, displayName }) => {
               const own = loaded[id];
-              const ownView = viewOf(own);
               return (
                 <ProviderCard key={id} icon={providerIcon(id)} name={displayName} description={t(`${id}.description`)} selected={id === selectedId}>
-                  {own?.state === "loading" && <span role="status" className="text-muted-foreground">{t("loading")}</span>}
-                  {own?.state === "failed" && <>
+                  {own === "loading" && <span role="status" className="text-muted-foreground">{t("loading")}</span>}
+                  {own === "failed" && <>
                     <span role="alert" className="text-destructive">{t("loadFailed")}</span>
                     <Button variant="outline" size="sm" onClick={() => void retryProvider(id)}>{t("retry")}</Button>
                   </>}
-                  {ownView && <><ConnectionBadge view={ownView} /><a href="#integration-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a></>}
+                  {typeof own === "object" && <><ConnectionBadge view={own} /><a href="#integration-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a></>}
                 </ProviderCard>
               );
             })}
