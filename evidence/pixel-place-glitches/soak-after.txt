@@ -1,0 +1,7 @@
+seed 1, 8 agents at the start: {"frames":900000,"walkFrames":1076013,"grows":48,"shrinks":31,"jumps":0,"maxJump":0,"pops":0,"maxPop":0,"seatFrames":49910,"seatOver":0}
+seed 2, 20 agents at the start: {"frames":900000,"walkFrames":1096651,"grows":39,"shrinks":34,"jumps":0,"maxJump":0,"pops":0,"maxPop":0,"seatFrames":51655,"seatOver":0}
+seed 3, 20 agents at the start: {"frames":900000,"walkFrames":1114321,"grows":43,"shrinks":37,"jumps":0,"maxJump":0,"pops":0,"maxPop":0,"seatFrames":49571,"seatOver":0}
+seed 4, 40 agents at the start: {"frames":900000,"walkFrames":1147361,"grows":22,"shrinks":16,"jumps":0,"maxJump":0,"pops":0,"maxPop":0,"seatFrames":51363,"seatOver":0}
+seed 5, 60 agents at the start: {"frames":900000,"walkFrames":1129678,"grows":13,"shrinks":20,"jumps":0,"maxJump":0,"pops":0,"maxPop":0,"seatFrames":54669,"seatOver":0}
+seed 6, 12 agents at the start: {"frames":900000,"walkFrames":1062566,"grows":43,"shrinks":32,"jumps":0,"maxJump":0,"pops":0,"maxPop":0,"seatFrames":48560,"seatOver":0}
+TOTAL {"frames":5400000,"walkFrames":6626590,"grows":208,"shrinks":170,"jumps":0,"maxJump":0,"pops":0,"maxPop":0,"seatFrames":305728,"seatOver":0}

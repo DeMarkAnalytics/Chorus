@@ -1,0 +1,161 @@
+// Scratch (not for merge): a long run of one scene with changing rosters, counting per frame the three glitches of
+// task 39bd97cf. Copy to src/lib/iso/__tests__/ and run: SOAK_HOURS=4 npx vitest run src/lib/iso/__tests__/soak.scratch.test.ts
+import { it } from "vitest";
+import { buildLayout, layoutCapacity, navGridFromLayout, propDrawable, roomCapacity, slotsInUse, type IsoLayout } from "@/lib/iso/layout";
+import { IsoMotion, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
+import { mergeDrawables, type Drawable } from "@/lib/iso/depth";
+import { agentItem, buildStatics } from "@/lib/iso/scene";
+import { Waiting, settleScene, waitersAndReaders } from "@/lib/iso/waiting";
+import type { BoardCrew } from "@/lib/iso/targets";
+import { seeded } from "@/lib/iso/__tests__/settled";
+import { AGENT_ACTIVITIES, type AgentActivity } from "@/lib/agent-activity";
+import { assignHomeSlots, placeAgents, type PlacedAgent } from "@/lib/pixel-scene-layout";
+import { tileKey, type NavGrid } from "@/lib/iso/path";
+
+const FRAME = 16;
+// The furthest a walk moves in one frame, and the most its height changes (the bounds of motion.test.ts).
+const STEP = (3 * FRAME) / 1000 + 1e-9;
+const RISE = 0.12 * (STEP / 0.5);
+
+interface Room {
+  layout: IsoLayout;
+  nav: NavGrid;
+  statics: ReturnType<typeof buildStatics>;
+  // Seat prop by the tile of its slot, and every prop as it is drawn.
+  seats: Map<number, string>;
+  props: Map<string, Drawable>;
+}
+
+function soak(seed: number, start: number, hours: number) {
+  const random = seeded(seed);
+  const motion = new IsoMotion();
+  const waiting = new Waiting(random);
+  let crew: BoardCrew = new Map();
+  let roster: { key: string; name: string; activity: AgentActivity }[] = [];
+  let nextKey = 0;
+  const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)];
+  for (let i = 0; i < start; i++) roster.push({ key: `a${nextKey++}`, name: "", activity: pick(AGENT_ACTIVITIES) });
+  let homes = new Map<string, number>();
+  let placed: PlacedAgent[] = [];
+  const rooms = new Map<number, Room>();
+  const room = (capacity: number) => {
+    let r = rooms.get(capacity);
+    if (!r) {
+      const layout = buildLayout(0, capacity);
+      const seats = new Map<number, string>();
+      for (const zone of Object.values(layout.zones)) for (const slot of zone.slots) if (slot.seated && slot.prop) seats.set(tileKey(slot.tx, slot.ty), slot.prop);
+      r = { layout, nav: navGridFromLayout(layout), statics: buildStatics(layout), seats, props: new Map(layout.props.map((p) => [p.id, propDrawable(p)])) };
+      rooms.set(capacity, r);
+    }
+    return r;
+  };
+  // As pixel-canvas-widget.tsx places a roster.
+  const place = () => {
+    const keys = roster.map((a) => a.key);
+    const inUse = slotsInUse(placed.filter((a) => keys.includes(a.key)));
+    homes = assignHomeSlots(keys, homes, Math.max(layoutCapacity(new Set(keys).size), inUse));
+    placed = placeAgents(roster, homes);
+  };
+  place();
+  let held = roomCapacity(placed.length, slotsInUse(placed));
+  const out = { frames: 0, walkFrames: 0, grows: 0, shrinks: 0, jumps: 0, maxJump: 0, pops: 0, maxPop: 0, seatFrames: 0, seatOver: 0 };
+  let previous = new Map<string, AgentPose>();
+  let lastTargets = new Map<string, MotionTarget>();
+  const leftTargets = new Map<string, MotionTarget>();
+  let always = true;
+  let lastCapacity = -1;
+  let nextChange = 15_000;
+  for (let now = 0; now < hours * 3_600_000; now += FRAME) {
+    if (now >= nextChange) {
+      // A roster change every 5 to 25 s: one to three arrivals, a departure, or a change of status.
+      nextChange = now + 5_000 + random() * 20_000;
+      const r = random();
+      if (r < 0.12 && roster.length < 60) {
+        const n = 1 + Math.floor(random() * 3);
+        for (let i = 0; i < n; i++) roster = [...roster, { key: `a${nextKey++}`, name: "", activity: pick(AGENT_ACTIVITIES) }];
+      } else if (r < 0.22 && roster.length > 4) {
+        const gone = pick(roster).key;
+        roster = roster.filter((a) => a.key !== gone);
+      } else {
+        const who = pick(roster).key;
+        roster = roster.map((a) => (a.key === who ? { ...a, activity: pick(AGENT_ACTIVITIES) } : a));
+      }
+      place();
+      always = true;
+    }
+    // As scene-canvas.tsx sizes the room: it grows at once, and shrinks when `settleScene` says it can.
+    const keepCapacity = roomCapacity(placed.length, slotsInUse(placed));
+    const capacity = Math.max(keepCapacity, held);
+    held = capacity;
+    if (capacity !== lastCapacity) {
+      if (lastCapacity >= 0) out[capacity > lastCapacity ? "grows" : "shrinks"]++;
+      lastCapacity = capacity;
+      always = true;
+    }
+    const { layout, nav, statics, seats, props } = room(capacity);
+    const keep = keepCapacity === capacity ? layout : room(keepCapacity).layout;
+    const { waiters, readers } = waitersAndReaders(placed);
+    const step = settleScene(waiting, motion, { now, running: true, reducedMotion: false, always, agents: placed, waiters, readers, layout, keep, nav, crew });
+    always = false;
+    crew = step.crew;
+    const onSeat = (p: AgentPose, seat: string) => {
+      const d = props.get(seat)!;
+      return Math.abs(p.gx - d.gx) < 0.5 && Math.abs(p.gy - d.gy) < 0.5;
+    };
+    if (step.targets) {
+      const next = new Map(step.targets.map((t) => [t.key, t]));
+      for (const [key, t] of next) {
+        const was = lastTargets.get(key);
+        if (!was || (was.tx === t.tx && was.ty === t.ty && was.dx === t.dx && was.dy === t.dy)) continue;
+        // The seat it leaves: one it sat in, or was on when it was sent away. Not one it never got to.
+        const at = previous.get(key);
+        const seat = seats.get(tileKey(was.tx, was.ty));
+        if (at && (!at.walking || (seat !== undefined && onSeat(at, seat)))) leftTargets.set(key, was);
+        else leftTargets.delete(key);
+      }
+      lastTargets = next;
+    }
+    if (step.shrink) held = keep.capacity;
+    const seen = new Map<string, AgentPose>();
+    for (const p of motion.poses(now)) {
+      seen.set(p.key, p);
+      const was = previous.get(p.key);
+      if (!was) continue;
+      const moved = Math.hypot(p.gx - was.gx, p.gy - was.gy);
+      if (moved > STEP) {
+        out.jumps++;
+        out.maxJump = Math.max(out.maxJump, moved);
+      }
+      const rose = Math.abs(p.gz - was.gz);
+      if (rose > RISE) {
+        out.pops++;
+        out.maxPop = Math.max(out.maxPop, rose);
+      }
+      if (!p.walking) continue;
+      out.walkFrames++;
+      // A walker on the seat it is reaching or leaving, when that seat does not hide the agent settled in it.
+      for (const t of [lastTargets.get(p.key), leftTargets.get(p.key)]) {
+        if (!t) continue;
+        const seat = seats.get(tileKey(t.tx, t.ty));
+        // A target with no place on it is an agent standing on the floor, where a stool may have landed since.
+        if (!seat || t.under === seat || (t.sit === undefined && t.dz === undefined) || !onSeat(p, seat)) continue;
+        out.seatFrames++;
+        const order = mergeDrawables(statics, [agentItem(p)]).map((x) => x.id);
+        if (order.indexOf(p.key) < order.indexOf(seat)) out.seatOver++;
+      }
+    }
+    previous = seen;
+    out.frames++;
+  }
+  return out;
+}
+
+it("soak", () => {
+  const total: Record<string, number> = {};
+  for (const [seed, start] of [[1, 8], [2, 20], [3, 20], [4, 40], [5, 60], [6, 12]]) {
+    const r = soak(seed, start, Number(process.env.SOAK_HOURS ?? 4));
+    console.log(`seed ${seed}, ${start} agents at the start: ${JSON.stringify(r)}`);
+    for (const [k, v] of Object.entries(r)) total[k] = k.startsWith("max") ? Math.max(total[k] ?? 0, v) : (total[k] ?? 0) + v;
+  }
+  console.log(`TOTAL ${JSON.stringify(total)}`);
+}, 900_000);
