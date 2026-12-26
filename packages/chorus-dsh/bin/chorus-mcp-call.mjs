@@ -130,7 +130,7 @@ if (!process.env.CHORUS_MCP_NO_CLI) {
       process.stderr.write(
         `chorus-mcp-call: chorus CLI version '${verLine || "unknown"}' is too old; ` +
           "'chorus mcp' requires chorus >= 0.17.0. " +
-          "Upgrade with: npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz\n",
+          "Upgrade with: npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.6/chorus-aidlc-chorus-0.25.0-demark.6.tgz\n",
       );
       process.exit(6);
     }
@@ -168,7 +168,7 @@ if (!process.env.CHORUS_MCP_NO_CLI) {
 if (!url || !apiKey) {
   process.stderr.write(
     agentProfile
-      ? "chorus-mcp-call: CHORUS_AGENT_PROFILE is set but the chorus CLI (>= 0.17.0) is not available — profile resolution needs it. Install `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz`, or set CHORUS_URL + CHORUS_API_KEY.\n"
+      ? "chorus-mcp-call: CHORUS_AGENT_PROFILE is set but the chorus CLI (>= 0.17.0) is not available — profile resolution needs it. Install `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.6/chorus-aidlc-chorus-0.25.0-demark.6.tgz`, or set CHORUS_URL + CHORUS_API_KEY.\n"
       : "chorus-mcp-call: CHORUS_URL or CHORUS_API_KEY not set (checked the environment and $DSH_HOME/.env)\n",
   );
   process.exit(1);
