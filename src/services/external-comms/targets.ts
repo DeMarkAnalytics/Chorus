@@ -1,6 +1,6 @@
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { ExternalProviderModule } from "./provider";
-import { currentSettings, servedCompanyUuid } from "./settings";
+import { bindingSettings, currentSettings, savedCompanyUuid, type CommonSettings } from "./settings";
 
 const entityTypes = ["task", "idea", "proposal", "document", "schedule"] as const;
 type EntityType = typeof entityTypes[number];
@@ -44,16 +44,21 @@ export async function findTarget(db: Db, type: string, uuid: string, companyUuid
   }
 }
 
-/** The item that receives direct messages without a route, if it exists in the workspace the provider serves. */
-export function defaultDmTarget(extension: ExternalProviderModule, db: Db = prisma): Promise<Target | null> {
-  const [type, uuid, extra] = (currentSettings(extension).defaultDmEntity ?? "").split(":");
+/** The item that receives direct messages without a route, if it exists in the workspace the provider serves.
+ * `settings` are the provider's current ones, unless the caller could only read others. */
+export function defaultDmTarget(
+  extension: ExternalProviderModule, db: Db = prisma, settings: CommonSettings = currentSettings(extension),
+): Promise<Target | null> {
+  const [type, uuid, extra] = (settings.defaultDmEntity ?? "").split(":");
   return uuid && extra === undefined
-    ? findTarget(db, type, uuid, servedCompanyUuid(extension))
+    ? findTarget(db, type, uuid, settings.companyUuid || savedCompanyUuid(extension.id))
     : Promise.resolve(null);
 }
 
 /** The workspace the deployment binds a provider to apart from the saved row: its own binding, else the company of the
- * default DM entity (env or saved). Ownership checks use it. */
+ * default DM entity (env or saved). Ownership checks use it, also for a provider whose saved settings cannot be read:
+ * see `bindingSettings`. */
 export async function boundCompany(extension: ExternalProviderModule, db: Db = prisma): Promise<string | undefined> {
-  return currentSettings(extension).companyUuid || (await defaultDmTarget(extension, db))?.companyUuid;
+  const settings = bindingSettings(extension);
+  return settings.companyUuid || (await defaultDmTarget(extension, db, settings))?.companyUuid;
 }

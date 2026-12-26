@@ -21,9 +21,14 @@ export function areOptionalIds(...values: unknown[]): boolean {
   return values.every((v) => v === undefined || v === null || typeof v === "string");
 }
 
+/** An object with named fields. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** An object with named fields, or nothing. */
 export function isOptionalRecord(value: unknown): boolean {
-  return value === undefined || value === null || (typeof value === "object" && !Array.isArray(value));
+  return value === undefined || value === null || isRecord(value);
 }
 
 /** The two IDs of a validated project directory choice. */

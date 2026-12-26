@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider, ExternalProviderModule, ProviderHooks, ProviderLifecycle } from "../provider";
 import { slackPlatform } from "../providers/slack/platform";
+import type { AuthContext } from "@/types/auth";
 
 const mocks = vi.hoisted(() => ({
   acquire: vi.fn(),
@@ -158,6 +159,55 @@ describe("provider registry", () => {
     expect(commonSettings("beta")).toMatchObject({ enabled: true, adminUser: "admin-beta" });
     expect([providerCompanyUuid("alpha"), providerCompanyUuid("beta")]).toEqual(["company-a", undefined]);
     expect([settingsGeneration("alpha"), settingsGeneration("beta")]).toEqual([1, 0]);
+  });
+});
+
+describe("enabled providers", () => {
+  const broken = () => stub("alpha", { commonSettings: () => { throw new TypeError("secret-token is not valid"); } });
+
+  it("skips one whose settings code throws, and logs which one", async () => {
+    const { registerProviderModule, enabledProviders } = await import("../registry");
+    const { default: logger } = await import("@/lib/logger");
+    const beta = stub("beta");
+    for (const { extension } of [broken(), beta]) registerProviderModule(extension);
+    expect(enabledProviders()).toEqual([beta.extension]);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      { provider: "alpha", err: new Error("The settings of alpha could not be read (TypeError)") }, expect.any(String));
+  });
+
+  const badVariable = () => {
+    vi.stubEnv("ALPHA_TOKEN", "secret-token");
+    const alpha = stub("alpha");
+    Object.assign(alpha.extension.declaration.fields[2], { envVar: "ALPHA_TOKEN", fromEnv: (raw: string) => JSON.parse(raw) });
+    return alpha;
+  };
+
+  it.each([
+    ["settings", broken, "The settings of alpha could not be read (TypeError)"],
+    ["environment", badVariable, "ALPHA_TOKEN could not be read (SyntaxError)"],
+  ])("keeps the message of its %s code out of the log, and of the errors for agents and the settings page", async (_code, make, message) => {
+    const { registerProviderModule, enabledProviders } = await import("../registry");
+    const { default: logger } = await import("@/lib/logger");
+    const { runningProvider } = await import("../outbound");
+    const { getProviderConfigView } = await import("../config/service");
+    const { extension } = make();
+    registerProviderModule(extension);
+    const safe = new Error(message);
+    expect(enabledProviders()).toEqual([]);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith({ provider: "alpha", err: safe }, expect.any(String));
+    expect(() => runningProvider(extension)).toThrow(safe);
+    const admin = { type: "user", companyUuid: "c", actorUuid: "u", workspaceAdmin: true } as unknown as AuthContext;
+    await expect(getProviderConfigView(admin, "alpha")).rejects.toThrow(safe);
+  });
+
+  it("does not log one that is switched off", async () => {
+    const { registerProviderModule, enabledProviders } = await import("../registry");
+    const { default: logger } = await import("@/lib/logger");
+    const off = stub("off");
+    off.extension.declaration.fields[0].default = false;
+    registerProviderModule(off.extension);
+    expect(enabledProviders()).toEqual([]);
+    expect(logger.error).not.toHaveBeenCalled();
   });
 });
 

@@ -15,6 +15,7 @@ import { ACCEPTANCE_CRITERIA_SHAPE_MESSAGE, areAcceptanceCriteriaItems, normaliz
 import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
+import { actionErrorText } from "@/lib/action-error";
 import { areIds, areOptionalIds, INVALID_ARGS, isOptionalRecord } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import type { UserAuthContext } from "@/types/auth";
@@ -615,8 +616,7 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
     if (error instanceof EditConflictError) {
       return { success: false, error: error.message, reason: "changedSinceLoaded" as const };
     }
-    logger.error({ err: error }, "Failed to update task");
-    return { success: false, error: error instanceof ApiError ? error.message : "Failed to update task" };
+    return { success: false, error: actionErrorText(error, "Failed to update task") };
   }
 }
 

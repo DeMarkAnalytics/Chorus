@@ -163,6 +163,31 @@ describe("sceneTargets", () => {
     }
   });
 
+  it("names the seat a walker stays in front of: its own, wherever that does not hide the agent settled in it", () => {
+    const seen = new Set<string>();
+    for (const [activity, waits] of [["working", false], ["researching", false], ["waiting", true], ["researching", true], ["idle", false]] as const) {
+      const zone = layout.zones[ACTIVITY_ZONE[activity]];
+      for (const slot of zone.slots) {
+        const prop = props.get(slot.prop!)!;
+        const t = waits ? seatTarget("a", slot, prop, true) : sceneTargets([agent("a", activity, slot.index)], layout).targets[0];
+        const hidden = t.under === prop.id;
+        // A seat with its back to the viewer hides the agent, and is never named: the walker steps out in front of it.
+        expect(hidden, slot.key).toBe(prop.kind !== "wait" && prop.kind !== "arcade" && facesAway(slot.facing));
+        // Nor is a cabinet: its player stands on the next tile, and is never inside its footprint.
+        const named = !hidden && prop.kind !== "arcade";
+        expect(t.walkOver, slot.key).toBe(named ? prop.id : undefined);
+        seen.add(`${propArtId(prop)} ${hidden ? "hides" : named ? "named" : "apart"}`);
+      }
+    }
+    // Every seat design both ways, the stools in both rows, and the cabinets.
+    expect(seen).toEqual(
+      new Set(["chair-a hides", "chair-a named", "chair-b hides", "chair-b named", "libseat-a hides", "libseat-a named", "libseat-b hides", "libseat-b named", "wait-a named", "wait-b named", "arcade-a apart", "arcade-b apart", "arcade-c apart"]),
+    );
+    // A place with no furniture has none to name: a spot on the floor, and both kinds of place at a whiteboard.
+    expect(spotTarget("a", { tx: 4, ty: 4, facing: "s" }).walkOver).toBeUndefined();
+    for (const t of sceneTargets([planner("a", 0), planner("b", 1), planner("c", 2)], layout).targets) expect(t.walkOver, t.key).toBeUndefined();
+  });
+
   it("gives a waiting agent the target it is handed, and its own stool without one", () => {
     const seat = layout.zones.library.slots[1];
     const waiting = agent("w", "waiting", 2);

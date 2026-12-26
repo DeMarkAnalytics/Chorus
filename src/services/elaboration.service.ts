@@ -3,6 +3,7 @@
 
 import { openStatusesFor } from "@/types/question-round";
 import { didUpdate } from "@/lib/conditional-update";
+import { ApiError } from "@/lib/api-handler";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { eventBus } from "@/lib/event-bus";
@@ -163,10 +164,10 @@ export async function answerIdeaRound({
     roundUuid ?? (await questionRounds.findActiveRoundUuid(companyUuid, "idea", ideaUuid));
 
   const round = await questionRounds.findTargetRound(companyUuid, "idea", ideaUuid, resolvedRoundUuid);
-  if (!round) throw new Error("Elaboration round not found");
+  if (!round) throw new ApiError("NOT_FOUND", "Elaboration round not found", 404);
   if (round.status === "resolved" || round.status === "withdrawn") throw questionRounds.closedRoundError("idea", round.status);
   if (round.status !== "pending_answers") {
-    throw new Error(`Round is '${round.status}', expected 'pending_answers'`);
+    throw new ApiError("CONFLICT", `Round is '${round.status}', expected 'pending_answers'`, 409);
   }
 
   const allRequiredAnswered = await questionRounds.applyAnswers(round, answers, {
@@ -391,17 +392,13 @@ export async function skipElaboration({
   const idea = await prisma.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
   });
-  if (!idea) throw new Error("Idea not found");
+  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
   const isAssignee = await questionRounds.isAssignedToActor(companyUuid, idea, actorUuid);
   if (!isAssignee && !actorIsIdeaAdmin) {
-    throw new Error(
-      "Only the assigned agent or an idea:admin gateway can skip elaboration"
-    );
+    throw new ApiError("FORBIDDEN", "Only the assigned agent or an idea:admin gateway can skip elaboration", 403);
   }
   if (idea.status !== "elaborating") {
-    throw new Error(
-      `Cannot skip elaboration from status '${idea.status}'`
-    );
+    throw new ApiError("CONFLICT", `Cannot skip elaboration from status '${idea.status}'`, 409);
   }
 
   await prisma.idea.update({
@@ -446,7 +443,7 @@ export async function getElaboration({
   const idea = await prisma.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
   });
-  if (!idea) throw new Error("Idea not found");
+  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
 
   // Withdrawn rounds have no legacy status, so the elaboration view omits them.
   const rounds = (await questionRounds.listRounds(companyUuid, "idea", ideaUuid)).filter(isLive);

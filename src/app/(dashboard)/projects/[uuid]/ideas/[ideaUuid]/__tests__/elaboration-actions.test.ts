@@ -45,6 +45,7 @@ vi.mock("@/lib/logger", () => {
   return { default: noopLogger };
 });
 
+import { StageAdvanceError } from "@/services/stage-advance.service";
 import { verifyElaborationAction } from "../elaboration-actions";
 
 const COMPANY_UUID = "company-1111";
@@ -125,7 +126,7 @@ describe("verifyElaborationAction", () => {
   it("returns the underlying error message when the service throws (precondition failure)", async () => {
     mockGetServerAuthContext.mockResolvedValue(userAuth());
     mockVerifyElaboration.mockRejectedValue(
-      new Error("Cannot resolve: 1 round(s) still have unanswered questions")
+      new StageAdvanceError("PRECONDITION_FAILED", "Cannot resolve: 1 round(s) still have unanswered questions", "pending_answers")
     );
 
     const result = await verifyElaborationAction(IDEA_UUID);

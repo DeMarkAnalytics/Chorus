@@ -18,7 +18,7 @@ import { listProjectGroups } from "@/services/project-group.service";
 import { getElaboration } from "@/services/elaboration.service";
 import { getProjectAccess } from "@/services/project-access.service";
 import type { ElaborationResponse } from "@/types/elaboration";
-import logger from "@/lib/logger";
+import { actionErrorText } from "@/lib/action-error";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { areIds, INVALID_ARGS } from "@/lib/action-args";
 
@@ -94,7 +94,7 @@ export async function moveIdeaAction(ideaUuid: string, targetProjectUuid: string
         };
       }
     }
-    return { success: false as const, error: e instanceof Error ? e.message : "Failed to move idea" };
+    return { success: false as const, error: actionErrorText(e, "Failed to move idea") };
   }
 }
 
@@ -129,8 +129,7 @@ export async function moveIdeaPreviewAction(ideaUuid: string, targetProjectUuid:
       blockedAssignees: result.blockedAssignees,
     };
   } catch (e) {
-    logger.error({ err: e }, "Failed to preview idea move");
-    return { success: false as const, error: e instanceof Error ? e.message : "Failed to preview move" };
+    return { success: false as const, error: actionErrorText(e, "Failed to preview move") };
   }
 }
 
@@ -281,7 +280,7 @@ export async function setIdeaParentAction(ideaUuid: string, parentUuid: string |
     });
     return { success: true as const, data: updated };
   } catch (e) {
-    return { success: false as const, error: e instanceof Error ? e.message : "Failed to set parent" };
+    return { success: false as const, error: actionErrorText(e, "Failed to set parent") };
   }
 }
 
@@ -332,10 +331,6 @@ export async function getElaborationAction(
     });
     return { success: true as const, data };
   } catch (error) {
-    logger.error({ err: error }, "Failed to get elaboration");
-    return {
-      success: false as const,
-      error: error instanceof Error ? error.message : "Failed to get elaboration",
-    };
+    return { success: false as const, error: actionErrorText(error, "Failed to get elaboration") };
   }
 }

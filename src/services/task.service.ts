@@ -861,8 +861,14 @@ export async function assertValidTaskIdeaLink(
 }
 
 // Call publish after the enclosing transaction commits.
-export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "$queryRaw">, params: TaskCreateParams) {
+export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
   assertValidDesignTaskLink(params);
+  // A move or delete of the idea, or a delete of its project, waits for this lock, so the check holds until the task
+  // is saved. Not limited to `projectUuid`: the idea may be moving there right now.
+  if (params.ideaUuid) {
+    await db.$queryRaw`SELECT "uuid" FROM "Idea"
+      WHERE "uuid" = ${params.ideaUuid} AND "companyUuid" = ${params.companyUuid} FOR UPDATE`;
+  }
   await assertValidTaskIdeaLink(params.companyUuid, {
     projectUuid: params.projectUuid,
     proposalUuid: params.proposalUuid,
@@ -927,7 +933,7 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "
 
 export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
   assertTaskStoryPoints(params.storyPoints);
-  const { task, publish } = params.proposalUuid
+  const { task, publish } = params.proposalUuid || params.ideaUuid
     ? await prisma.$transaction((tx) => createTaskInTx(tx, params))
     : await createTaskInTx(prisma, params);
   publish();
@@ -1096,6 +1102,10 @@ function assertTaskFieldTypes(data: TaskUpdateParams): void {
   assertText("Title", data.title);
   assertText("Description", data.description, { nullable: true });
   assertText("Priority", data.priority);
+  if (data.title?.trim() === "") throw new ApiError("VALIDATION_ERROR", "Title cannot be empty", 422);
+  if (data.priority !== undefined && !["low", "medium", "high"].includes(data.priority)) {
+    throw new ApiError("VALIDATION_ERROR", "Priority must be low, medium, or high", 422);
+  }
   assertText("Acceptance criteria", data.acceptanceCriteria, { nullable: true });
   if (data.isDeploy !== undefined && typeof data.isDeploy !== "boolean") {
     throw new ApiError("VALIDATION_ERROR", "isDeploy must be a boolean", 422);
@@ -1163,7 +1173,7 @@ async function applyTaskUpdate(
           ideaUuid: data.ideaUuid,
         }, tx);
       }
-      // moveIdea does not lock the project it moves out of. Keep the task in place throughout history attribution.
+      // Deleting its idea or proposal takes no project lock. Keep the task in place throughout history attribution.
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
         WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
       current = await tx.task.findUnique({ where: { uuid } });
@@ -1990,7 +2000,7 @@ export async function addTaskDependency(
 ): Promise<{ taskUuid: string; dependsOnUuid: string; createdAt: Date }> {
   // Cannot depend on itself
   if (taskUuid === dependsOnUuid) {
-    throw new Error("A task cannot depend on itself");
+    throw new ApiError("BAD_REQUEST", "A task cannot depend on itself", 400);
   }
 
   // Verify both tasks exist and belong to the same project
@@ -1999,18 +2009,18 @@ export async function addTaskDependency(
     prisma.task.findFirst({ where: { uuid: dependsOnUuid, companyUuid } }),
   ]);
 
-  if (!task) throw new Error("Task not found");
-  if (!dependsOnTask) throw new Error("Dependency task not found");
+  if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
+  if (!dependsOnTask) throw new ApiError("NOT_FOUND", "Dependency task not found", 404);
 
   if (task.projectUuid !== dependsOnTask.projectUuid) {
-    throw new Error("Tasks must belong to the same project");
+    throw new ApiError("BAD_REQUEST", "Tasks must belong to the same project", 400);
   }
 
   // Cycle detection: if adding the edge taskUuid -> dependsOnUuid,
   // check if dependsOnUuid can reach taskUuid via existing edges (forming a cycle)
   const cycleDetected = await wouldCreateCycle(dependsOnUuid, taskUuid);
   if (cycleDetected) {
-    throw new Error("Adding this dependency would create a cycle");
+    throw new ApiError("CONFLICT", "Adding this dependency would create a cycle", 409);
   }
 
   const dep = await prisma.taskDependency.create({
@@ -2050,7 +2060,7 @@ export async function removeTaskDependency(
 ): Promise<void> {
   // Verify task belongs to this company
   const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
-  if (!task) throw new Error("Task not found");
+  if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
 
   // Look up the other endpoint so we can emit for both (and to fence
   // cross-project / cross-company removal — symmetry with addTaskDependency).

@@ -114,6 +114,7 @@ describe("releaseAgentAssignments", () => {
     expect(mockTx.task.findMany).toHaveBeenCalledWith({
       where: { companyUuid, status: { in: ["assigned", "in_progress"] }, OR: assigneeMatch },
       select: { uuid: true, projectUuid: true },
+      orderBy: { uuid: "asc" },
     });
     expect(mockTx.idea.findMany).toHaveBeenNthCalledWith(1, {
       where: { companyUuid, OR: assigneeMatch },

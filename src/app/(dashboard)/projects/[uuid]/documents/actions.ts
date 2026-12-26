@@ -9,6 +9,7 @@ import {
 } from "@/services/document.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
+import { actionErrorText } from "@/lib/action-error";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 
 export async function createDocumentAction(input: {
@@ -85,8 +86,6 @@ export async function deleteDocumentAction(
     revalidatePath(`/projects/${document.projectUuid}/documents`);
     return { success: true, projectUuid: document.projectUuid };
   } catch (error) {
-    logger.error({ err: error, documentUuid }, "Failed to delete document");
-    const message = error instanceof Error ? error.message : "Failed to delete document";
-    return { success: false, error: message };
+    return { success: false, error: actionErrorText(error, "Failed to delete document", { context: { documentUuid } }) };
   }
 }

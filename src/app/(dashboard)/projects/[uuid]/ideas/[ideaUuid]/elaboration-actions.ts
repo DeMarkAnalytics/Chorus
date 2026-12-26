@@ -8,17 +8,20 @@ import {
   skipElaboration,
   verifyElaboration,
 } from "@/services/elaboration.service";
+import { QuestionRoundError } from "@/services/question-round.service";
+import { StageAdvanceError } from "@/services/stage-advance.service";
 import { prisma } from "@/lib/prisma";
 import type {
   ElaborationResponse,
   AnswerInput,
   ElaborationRoundResponse,
 } from "@/types/elaboration";
-import logger from "@/lib/logger";
+import { actionErrorText } from "@/lib/action-error";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 import { areIds, areValidAnswers, isBoundedString, INVALID_ARGS } from "@/lib/action-args";
 
 const MAX_SKIP_REASON = 2_000;
+const REFUSALS = [QuestionRoundError, StageAdvanceError];
 
 export async function getElaborationAction(
   ideaUuid: string
@@ -39,11 +42,7 @@ export async function getElaborationAction(
     });
     return { success: true, data };
   } catch (error) {
-    logger.error({ err: error }, "Failed to get elaboration");
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to get elaboration",
-    };
+    return { success: false, error: actionErrorText(error, "Failed to get elaboration", { refusals: REFUSALS }) };
   }
 }
 
@@ -79,11 +78,7 @@ export async function submitElaborationAnswersAction(
 
     return { success: true, data };
   } catch (error) {
-    logger.error({ err: error }, "Failed to submit elaboration answers");
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to submit answers",
-    };
+    return { success: false, error: actionErrorText(error, "Failed to submit answers", { refusals: REFUSALS }) };
   }
 }
 
@@ -122,11 +117,7 @@ export async function verifyElaborationAction(
 
     return { success: true, data };
   } catch (error) {
-    logger.error({ err: error }, "Failed to verify elaboration");
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to verify elaboration",
-    };
+    return { success: false, error: actionErrorText(error, "Failed to verify elaboration", { refusals: REFUSALS }) };
   }
 }
 
@@ -160,10 +151,6 @@ export async function skipElaborationAction(
 
     return { success: true };
   } catch (error) {
-    logger.error({ err: error }, "Failed to skip elaboration");
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to skip elaboration",
-    };
+    return { success: false, error: actionErrorText(error, "Failed to skip elaboration", { refusals: REFUSALS }) };
   }
 }

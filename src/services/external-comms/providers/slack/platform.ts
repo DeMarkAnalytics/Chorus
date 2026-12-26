@@ -33,6 +33,7 @@ function userMention(id: string): string {
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // Comments have no length limit, so none of these patterns may take quadratic time.
+// `chorus_slack.py` in symbolik-devai has a copy of these rules for code: change both.
 /** The opening fence of a code block, also in a quote or a list item. */
 const FENCE = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}(?!`)(?!.*`)|~{3,}(?!~)(?!.*~))/;
 /** Text between two equally long runs of backticks: on one line, or in one paragraph for three or more. */

@@ -20,6 +20,7 @@ import { createDocumentFromProposal } from "./document.service";
 import {
   copyRepositoriesToIdea, lockIdeaOfProposal, removeCopiedRepositories, storedRepositories, withRepositories, withoutRepository, type ProposalRepository,
 } from "./idea-branches/repositories";
+import { isRecord } from "@/lib/action-args";
 import { ApiError } from "@/lib/api-handler";
 import { isPrismaNotFound } from "@/lib/errors";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
@@ -52,7 +53,6 @@ function pickFields<T extends object>(input: T, fields: Record<string, true>) {
   return Object.fromEntries(Object.entries(input).filter(([key]) => Object.hasOwn(fields, key))) as Omit<T, "uuid">;
 }
 
-const isRecord = (item: unknown): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item);
 const isCriterion = (item: unknown) => isRecord(item) && (item.required == null || typeof item.required === "boolean");
 
 // REST and the server actions pass drafts on unparsed.
@@ -72,6 +72,9 @@ function pickTaskDraftFields<T extends TaskDraftUpdates & { uuid?: string }>(inp
   assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, isCriterion, "objects with a description and an optional boolean required");
   assertDraftList("dependsOnDraftUuids", input.dependsOnDraftUuids, (item) => typeof item === "string", "strings");
   assertTaskStoryPoints(input.storyPoints);
+  if (input.isDeploy !== undefined && typeof input.isDeploy !== "boolean") {
+    throw new ApiError("VALIDATION_ERROR", "Task draft isDeploy must be a boolean", 422);
+  }
   for (const field of ["title", "priority", "acceptanceCriteria", "kind"] as const) assertText(`Task draft ${field}`, input[field]);
   assertText("Task draft description", input.description, { nullable: true });
   const fields = pickFields(input, TASK_DRAFT_FIELDS);
@@ -934,7 +937,7 @@ export async function createProposal(
       select: { uuid: true, isContainer: true },
     });
     if (inputIdeas.some((idea) => idea.isContainer === true)) {
-      throw new Error(CONTAINER_PROPOSAL_BLOCKED_MESSAGE);
+      throw new ApiError("BAD_REQUEST", CONTAINER_PROPOSAL_BLOCKED_MESSAGE, 400);
     }
   }
 
@@ -1555,7 +1558,7 @@ async function withLockedDraftProposal<T>(
       where: { uuid: proposalUuid, companyUuid, status: "draft" },
     });
     if (!proposal) {
-      throw new Error("Proposal not found or not in draft status");
+      throw new ApiError("CONFLICT", "Proposal not found or not in draft status", 409);
     }
     return mutate(tx, proposal);
   });
@@ -1632,7 +1635,7 @@ export async function addTaskDraft(
       const newDraft = ensureTaskDraftUuid(draft);
       newDraft.acceptanceCriteriaItems = normalizeAcceptanceCriteria(criteriaWithText(newDraft));
       if (newDraft.acceptanceCriteriaItems.length === 0) {
-        throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
+        throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
       }
 
       const existingDrafts = (proposal.taskDrafts as unknown as TaskDraft[]) || [];
@@ -1670,7 +1673,7 @@ export async function updateDocumentDraft(
       const draftIndex = existingDrafts.findIndex(d => d.uuid === draftUuid);
 
       if (draftIndex === -1) {
-        throw new Error("Document draft not found");
+        throw new ApiError("NOT_FOUND", "Document draft not found", 404);
       }
 
       existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...pickDocumentDraftFields(updates) };
@@ -1706,7 +1709,7 @@ export async function updateTaskDraft(
       const draftIndex = existingDrafts.findIndex(d => d.uuid === draftUuid);
 
       if (draftIndex === -1) {
-        throw new Error("Task draft not found");
+        throw new ApiError("NOT_FOUND", "Task draft not found", 404);
       }
 
       // Partial-update semantics for acceptance criteria: if the caller supplied the
@@ -1716,7 +1719,7 @@ export async function updateTaskDraft(
       if ("acceptanceCriteriaItems" in updates) {
         appliedUpdates.acceptanceCriteriaItems = normalizeAcceptanceCriteria(criteriaWithText(updates));
         if (appliedUpdates.acceptanceCriteriaItems.length === 0) {
-          throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
+          throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
         }
       }
 

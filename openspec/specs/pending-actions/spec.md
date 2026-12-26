@@ -164,6 +164,23 @@ The dashboard SHALL provide a sidebar entry "Pending" with a count badge that op
 - **WHEN** the user has no open items
 - **THEN** the page shows an empty-state message and the sidebar badge is hidden
 
+### Requirement: Wake, Cancel wake and Dismiss on the Pending page
+An execution item on the page SHALL show the actions that the list gives for it: Wake (named "Wake at reset" while the agent is at its plan limit, with the reset time in the viewer's time zone), Cancel wake, and Dismiss. It SHALL say why when the agent cannot be woken from the page, when a wake did not work, and when a wake waits for the agent to come online.
+
+An action that takes the item off the list SHALL remove it at once and refresh the sidebar number. Dismiss and a wake that waits for the reset SHALL offer Undo, which puts the item back where it was. An action on an item that changed in the meantime SHALL say so and load the list again. The text SHALL be in English, Chinese, Japanese and Korean, the actions SHALL work with the keyboard, and the page SHALL NOT scroll sideways at 320 px.
+
+#### Scenario: Wake for an offline agent
+- **WHEN** the user wakes a stopped agent that is offline
+- **THEN** the item stays, says that the wake waits for the agent, and offers Cancel wake in place of Wake
+
+#### Scenario: Undo after Dismiss
+- **WHEN** the user dismisses an item and chooses Undo in the message
+- **THEN** the item is back at the same place, with a wake that was waiting on it still waiting
+
+#### Scenario: Item changed
+- **WHEN** the user acts on an item whose version is no longer current
+- **THEN** the page says that the item changed and shows the current list
+
 ### Requirement: Inline actions preserve permissions and reject stale versions
 The Pending page SHALL offer approve or reject for Proposals and verify or reopen for Tasks, each behind a confirmation dialog that shows the approval scope (document and task draft titles, or acceptance-criteria status). Inline actions SHALL delegate to the same server actions as the detail pages and SHALL submit the version the user saw; if the resource changed or left its waiting status since then, the action SHALL make no change and report that the item is stale. The actions to wake, cancel a wake, dismiss and undo SHALL submit the version in the same way, and SHALL refuse items of other handlers and every item that is not an execution item.
 

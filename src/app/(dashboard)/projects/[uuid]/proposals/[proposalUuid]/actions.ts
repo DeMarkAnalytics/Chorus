@@ -28,7 +28,8 @@ import {
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
-import { areIds, INVALID_ARGS } from "@/lib/action-args";
+import { areIds, INVALID_ARGS, isRecord } from "@/lib/action-args";
+import { actionErrorText } from "@/lib/action-error";
 import {
   gitHostNames, MAX_PROPOSAL_REPOSITORIES, storedRepositories, type ProposalRepository, type RepositoryRefusal,
 } from "@/services/idea-branches/repositories";
@@ -288,6 +289,7 @@ export async function addDocumentDraftAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!isRecord(draft)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "proposal", proposalUuid, "editor");
   if (denied) return denied;
 
@@ -303,8 +305,7 @@ export async function addDocumentDraftAction(
 
     return { success: true, proposal: updated };
   } catch (error) {
-    logger.error({ err: error }, "Failed to add document draft");
-    return { success: false, error: error instanceof Error ? error.message : "Failed to add document draft" };
+    return { success: false, error: actionErrorText(error, "Failed to add document draft") };
   }
 }
 
@@ -324,6 +325,7 @@ export async function addTaskDraftAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!isRecord(draft)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "proposal", proposalUuid, "editor");
   if (denied) return denied;
 
@@ -339,8 +341,7 @@ export async function addTaskDraftAction(
 
     return { success: true, proposal: updated };
   } catch (error) {
-    logger.error({ err: error }, "Failed to add task draft");
-    return { success: false, error: error instanceof Error ? error.message : "Failed to add task draft" };
+    return { success: false, error: actionErrorText(error, "Failed to add task draft") };
   }
 }
 
@@ -354,6 +355,7 @@ export async function updateDocumentDraftAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!isRecord(updates)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "proposal", proposalUuid, "editor");
   if (denied) return denied;
 
@@ -369,8 +371,7 @@ export async function updateDocumentDraftAction(
 
     return { success: true, proposal: updated };
   } catch (error) {
-    logger.error({ err: error }, "Failed to update document draft");
-    return { success: false, error: error instanceof Error ? error.message : "Failed to update document draft" };
+    return { success: false, error: actionErrorText(error, "Failed to update document draft") };
   }
 }
 
@@ -384,6 +385,7 @@ export async function updateTaskDraftAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!isRecord(updates)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "proposal", proposalUuid, "editor");
   if (denied) return denied;
 
@@ -399,8 +401,7 @@ export async function updateTaskDraftAction(
 
     return { success: true, proposal: updated };
   } catch (error) {
-    logger.error({ err: error }, "Failed to update task draft");
-    return { success: false, error: error instanceof Error ? error.message : "Failed to update task draft" };
+    return { success: false, error: actionErrorText(error, "Failed to update task draft") };
   }
 }
 
@@ -425,8 +426,7 @@ export async function removeDocumentDraftAction(proposalUuid: string, draftUuid:
 
     return { success: true, proposal: updated };
   } catch (error) {
-    logger.error({ err: error }, "Failed to remove document draft");
-    return { success: false, error: error instanceof Error ? error.message : "Failed to remove document draft" };
+    return { success: false, error: actionErrorText(error, "Failed to remove document draft") };
   }
 }
 
@@ -451,8 +451,7 @@ export async function removeTaskDraftAction(proposalUuid: string, draftUuid: str
 
     return { success: true, proposal: updated };
   } catch (error) {
-    logger.error({ err: error }, "Failed to remove task draft");
-    return { success: false, error: error instanceof Error ? error.message : "Failed to remove task draft" };
+    return { success: false, error: actionErrorText(error, "Failed to remove task draft") };
   }
 }
 

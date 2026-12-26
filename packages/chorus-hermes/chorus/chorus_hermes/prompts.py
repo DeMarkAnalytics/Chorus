@@ -303,10 +303,11 @@ def compose_conversational_idea_instruction(params: Mapping[str, Any]) -> str:
             "1. Edit the container via chorus_edit_idea: derive a concise title from the description and polish the content (keep the user's meaning). The current title is a placeholder.",
             "2. Ensure it stays a container: it was pre-created with isContainer=true — do NOT clear that flag (a container groups its child ideas and MUST NOT get a proposal of its own).",
             f"Before step 3: {research}",
-            "3. Run ONE lightweight elaboration round (chorus_pm_start_elaboration) to clarify the decomposition scope/dimension — how to slice the work into children. Keep it short; you may self-answer in headless or ask the user, then continue.",
+            "3. Run ONE lightweight elaboration round (chorus_pm_start_elaboration) to clarify the decomposition scope/dimension — how to slice the work into children. Keep it short. You may self-answer in headless and continue with step 4. If you ask the user instead, end the turn: their answers wake this conversation (the existing elaboration-answered wake), and that wake has you confirm your understanding with an approval request and resolve the elaboration before step 4.",
             "4. Propose the candidate child ideas AS A STRUCTURED ELABORATION ROUND (chorus_pm_start_elaboration) for the user to review/edit/confirm — use ONE elaboration question PER proposed child (the child's title as the question text, a short rationale as its description), single-select. Elaboration questions are single-select and a round is capped at 15 questions, so propose at most 15 candidates per round and NEVER a single multi-select question; if you need more children, propose them across additional rounds. Do NOT create any child ideas yet — this round is the preview the user accepts/edits/declines per child.",
             "5. End the turn. The user's answers in the idea's elaboration panel will wake this same conversation (the existing elaboration-answered wake).",
-            f'6. On that re-wake, create each ACCEPTED child via chorus_pm_create_idea with parentUuid={idea_uuid}. Each child starts in the "open" state — do NOT auto-elaborate them. The container\'s OWN status stays "elaborated"; creating children does not advance or alter it.',
+            f'6. On that re-wake, create each ACCEPTED child via chorus_pm_create_idea with parentUuid={idea_uuid}. Each child starts in the "open" state — do NOT auto-elaborate them. Creating children does not advance or alter the container\'s OWN status.',
+            '7. Then resolve the container\'s elaboration with chorus_pm_validate_elaboration, if it is not resolved yet and no further child round is needed; the resolve moves the container to "elaborated". The user\'s answers to the child round are the confirmation for that resolve, so raise no approval request for it. Only answers that a person gave count: "Theme decompose" in the idea skill says how to tell who answered, and what to do when an agent did.',
             "",
             "Reference reflex: whenever an external link is evidence for this work (a precedent issue/PR, a reference implementation, official docs, a paper/blog), attach it via references — prefer the inline references[] param at creation time over a post-hoc chorus_add_reference.",
             "",
@@ -392,8 +393,9 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
             "proposal. If this is a theme and the answered round proposed its child ideas (each question of that "
             "round is one candidate child to accept or decline), do this in place of the two outcomes below: "
             'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration '
-            "if it is still open and no further child round is needed. Those answers are the confirmation, so "
-            "raise no request. Otherwise either:\n"
+            "if it is still open and no further child round is needed. Answers that a person gave are the "
+            'confirmation, so raise no request for them; "Theme decompose" says how to tell who answered. '
+            "Otherwise either:\n"
             "- Gaps remain: open another round with chorus_pm_start_elaboration.\n"
             "- The answers cover everything: confirm your understanding with the answerer before you resolve. "
             'Follow "Review answers and confirm with the owner" in the idea skill (an approval request, '
@@ -406,7 +408,10 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
         return (
             f"[Chorus] Elaboration for idea '{title}' was VERIFIED by a human "
             f"(ideaUuid: {uuid}, projectUuid: {project}). The idea is now elaborated — do NOT "
-            "answer elaboration questions. Proceed to WRITE THE PROPOSAL: gather context with chorus_get_idea and "
+            "answer elaboration questions. A theme is an idea that chorus_get_idea shows with isContainer: true, "
+            'and it gets no proposal. If this is a theme, follow "Theme decompose" in the idea skill instead: '
+            "create the accepted child ideas that do not exist yet, and propose the child ideas it still needs. "
+            "For any other idea, proceed to WRITE THE PROPOSAL: gather context with chorus_get_idea and "
             "chorus_get_elaboration, then author the proposal via the existing proposal flow "
             f"(chorus_pm_create_proposal / the proposal skill).\n{_mention_guidance(n, 'idea')}"
         )
@@ -463,6 +468,9 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
             f"(ideaUuid: {uuid}, projectUuid: {project}). You are {_NOW} the assignee — no need "
             "to claim it. Use chorus_get_idea to review it, then advance it from its CURRENT stage: if it is "
             "still elaborating, run or continue elaboration; if it is already elaborated, author the proposal. "
+            "A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. If "
+            'this is a theme that is already elaborated, follow "Theme decompose" in the idea skill instead: '
+            "create the accepted child ideas that do not exist yet, and propose the child ideas it still needs. "
             f"Stop at the human proposal/verify gates and never merge automatically.\n{_mention_guidance(n, 'idea')}"
         )
     if action == "task_reopened":

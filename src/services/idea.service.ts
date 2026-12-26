@@ -42,7 +42,7 @@ import {
 import {
   assertFeatureBranchNameEditable, featureBranchNameData, featureBranchNameFields, featureBranchNameOf, type FeatureBranchName,
 } from "@/services/idea-branches/feature-branch-name";
-import { lockResearchProject } from "@/services/research-eligibility.service";
+import { lockProjects } from "@/services/project-group-mutation.service";
 
 // ===== Derived Status =====
 
@@ -891,27 +891,27 @@ export async function setIdeaParent(
     where: { uuid, companyUuid },
     select: { uuid: true, projectUuid: true, parentUuid: true },
   });
-  if (!idea) throw new Error("Idea not found");
+  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
   const previousParentUuid = idea.parentUuid ?? null;
 
   if (parentUuid) {
     if (parentUuid === uuid) {
-      throw new Error("An idea cannot be its own parent");
+      throw new ApiError("BAD_REQUEST", "An idea cannot be its own parent", 400);
     }
     const parent = await prisma.idea.findFirst({
       where: { uuid: parentUuid, companyUuid },
       select: { uuid: true, projectUuid: true, parentUuid: true },
     });
-    if (!parent) throw new Error("Parent idea not found");
+    if (!parent) throw new ApiError("NOT_FOUND", "Parent idea not found", 404);
     if (parent.projectUuid !== idea.projectUuid) {
-      throw new Error("Parent idea must be in the same project");
+      throw new ApiError("BAD_REQUEST", "Parent idea must be in the same project", 400);
     }
     // Walk the prospective parent's ancestor chain; reject if it reaches `uuid`.
     const seen = new Set<string>();
     let cursor: string | null = parent.parentUuid;
     while (cursor) {
       if (cursor === uuid) {
-        throw new Error("Cannot set parent: would create a cycle");
+        throw new ApiError("CONFLICT", "Cannot set parent: would create a cycle", 409);
       }
       if (seen.has(cursor)) break; // defensive against pre-existing cycles
       seen.add(cursor);
@@ -1128,6 +1128,9 @@ export async function deleteIdea(uuid: string) {
       await tx.$queryRaw`SELECT "uuid" FROM "Idea"
         WHERE "companyUuid" = ${target.companyUuid} AND ("uuid" = ${uuid} OR "parentUuid" = ${uuid})
         ORDER BY "uuid" FOR UPDATE`;
+      await tx.$queryRaw`SELECT "uuid" FROM "Task"
+        WHERE "companyUuid" = ${target.companyUuid} AND "ideaUuid" = ${uuid}
+        ORDER BY "uuid" FOR UPDATE`;
       await tx.idea.updateMany({
         where: { companyUuid: target.companyUuid, parentUuid: uuid },
         data: { parentUuid: null },
@@ -1339,18 +1342,13 @@ export async function moveIdea(
   // those rows. Counts are returned so REST/MCP/UI can render a summary.
   let publishFixedIdeas = () => {};
   const moved = await prisma.$transaction(async (tx) => {
-    // Before every other lock, as a starting task takes it: a start in the target waits, or its result is seen below.
-    await lockResearchProject(tx, companyUuid, targetProjectUuid);
-    // Resolve the proposal set for EVERY moved idea via JSON inputUuids match.
-    // inputUuids is a Json column, so the only indexable operator is
-    // `array_contains` (single-value containment); we OR one clause per moved
-    // idea to cover the whole subtree. No status filter (D1) — every status
-    // follows the idea. This is the only call that touches the JSON column;
-    // subsequent steps reuse the resulting uuid list to walk the PK index.
-    // Scoped to the source project: only proposals that live alongside the idea
-    // follow it. A proposal in another project that cites the idea stays put —
-    // the mover may not even be able to see that project (private), and must
-    // not be able to drag its proposal/documents/tasks out of it.
+    // Before every other lock: a start, linking an existing task and a project delete take theirs first too.
+    await lockProjects(tx, companyUuid, [fromProjectUuid, targetProjectUuid]);
+    if (!await tx.project.findFirst({ where: { uuid: targetProjectUuid, companyUuid }, select: { uuid: true } })) {
+      throw new ApiError("NOT_FOUND", "Target project not found", 404);
+    }
+    // `array_contains` needs every value to match, so each moved idea has a clause. Only proposals in the source project
+    // follow: the mover may not be able to see another project that cites the idea.
     const proposals = await tx.proposal.findMany({
       where: {
         companyUuid,
@@ -1372,9 +1370,18 @@ export async function moveIdea(
     // An input that is in the target already can get its first started task from this move.
     const affectedIdeaUuids = [...new Set([...movedIdeaUuids, ...lockedProposals.flatMap(inputUuidsOf)])];
 
-    // Resolve Document UUIDs via proposalUuid (D2) — skipped when no proposals
-    // are linked. Tasks = proposal tasks ∪ Quick Tasks linked to a moved Idea,
-    // so the task lookup always runs (a proposal-less Idea can own tasks).
+    // Ideas before tasks, as every path locks them.
+    await tx.$queryRaw`SELECT "uuid" FROM "Idea"
+      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
+        AND "uuid" = ANY(${affectedIdeaUuids}::text[])
+      ORDER BY "uuid" FOR UPDATE`;
+    // A claim locks only the task, so without this it could change an assignee after the check below.
+    await tx.$queryRaw`SELECT "uuid" FROM "Task"
+      WHERE "companyUuid" = ${companyUuid} AND ("proposalUuid" = ANY(${proposalUuids}::text[])
+        OR ("projectUuid" = ${fromProjectUuid} AND "ideaUuid" = ANY(${movedIdeaUuids}::text[])))
+      ORDER BY "uuid" FOR UPDATE`;
+
+    // Tasks are read even without a proposal: an idea can have quick tasks of its own.
     const [documentRows, taskRows] = await Promise.all([
       proposalUuids.length > 0
         ? tx.document.findMany({
@@ -1400,15 +1407,7 @@ export async function moveIdea(
       throw new AssigneeAccessError(formatBlockedAssigneesMessage(blockedAssignees), { blockedAssignees });
     }
 
-    // Idea rows — move the whole subtree. Then detach the moved ROOT from a
-    // parent that is NOT moving (a parent is always an ancestor, never in the
-    // moved set), so no cross-project lineage edge survives. Descendants keep
-    // their parentUuid because their parents ARE in the moved set.
-    // The lock keeps the ideas in place, so the count below is right when two moves overlap.
-    await tx.$queryRaw`SELECT "uuid" FROM "Idea"
-      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
-        AND "uuid" = ANY(${affectedIdeaUuids}::text[])
-      ORDER BY "uuid" FOR UPDATE`;
+    // The whole subtree moves; only the root can have a parent that stays, so only it is detached below.
     const ideaUpdate = await tx.idea.updateMany({
       where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: movedIdeaUuids } },
       data: { projectUuid: targetProjectUuid },

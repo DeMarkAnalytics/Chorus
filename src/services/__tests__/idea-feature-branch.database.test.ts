@@ -29,7 +29,8 @@ import { updateProjectWithAgentCwds } from "@/services/project-agent-cwd.service
 import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
 import { claimTask, deleteTask, updateTask } from "@/services/task.service";
 import {
-  adminAgent, callRoute, countLockWaits, createWorld, mcpTools, migrationSql, overlapOnLock, startDatabase, startPostgresDatabase, type World,
+  adminAgent, callRoute, countLockWaits, createWorld, isOperation, mcpTools, migrationSql, overlapOnLock, pauseAtQuery, startDatabase,
+  startPostgresDatabase, type PausePoint, type QueryCall, type World,
 } from "../design-plugins/__tests__/design-database-kit";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
@@ -370,25 +371,14 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
     });
 
     describe.runIf(overlaps)("while something else happens", () => {
-      type Call = { model?: string; operation: string; sql: string };
       /** Runs `first` until the matching query, starts `second`, and lets `first` go on once `second` waits for a lock. */
-      const overlap = async (first: () => Promise<unknown>, at: { before?: (call: Call) => boolean; after?: (call: Call) => boolean }, second: () => Promise<unknown>) => {
-        const reached = Promise.withResolvers<void>();
-        const resume = Promise.withResolvers<void>();
-        let paused = false;
-        const pause = async () => { paused = true; reached.resolve(); await resume.promise; };
-        state.db = db.$extends({ query: { $allOperations: async ({ model, operation, args, query }) => {
-          const call = { model, operation, sql: model ? "" : String((args as unknown as { sql?: string }).sql ?? "") };
-          if (!paused && at.before?.(call)) await pause();
-          const result = await query(args);
-          if (!paused && at.after?.(call)) await pause();
-          return result;
-        } } });
+      const overlap = async (first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>) => {
+        const { client, reached, resume } = pauseAtQuery(db, at);
+        state.db = client;
         const running = first();
-        return overlapOnLock(() => countLockWaits(db, APP), reached.promise, resume.resolve, running, () => { state.db = db; return second(); });
+        return overlapOnLock(() => countLockWaits(db, APP), reached, resume, running, () => { state.db = db; return second(); });
       };
-      const ideaLock = ({ sql }: Call) => /FROM "Idea"[\s\S]*FOR UPDATE/.test(sql);
-      const operation = (model: string, name: string) => (call: Call) => call.model === model && call.operation === name;
+      const ideaLock = ({ sql }: QueryCall) => /FROM "Idea"[\s\S]*FOR UPDATE/.test(sql);
       const CONFLICT = { error: { code: "CONFLICT", status: 409 } };
 
       /** An idea with a quick task, both assigned to an agent, in a project with the option on. */
@@ -410,7 +400,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         expect(await atStart(one.ideaUuid)).toBe(true);
 
         const two = await setUp();
-        const [movedFirst, refused] = await overlap(() => move(two.ideaUuid), { after: operation("Idea", "updateMany") }, two.begin);
+        const [movedFirst, refused] = await overlap(() => move(two.ideaUuid), { after: isOperation("Idea", "updateMany") }, two.begin);
         expect(movedFirst).toEqual({ value: expect.anything() });
         expect(refused).toMatchObject(CONFLICT);
         expect(await two.taskRow()).toMatchObject({ status: "assigned", projectUuid: target });
@@ -425,12 +415,12 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         const move = () => moveIdea(w.companyUuid, elsewhere, w.projectUuid, w.person.actorUuid);
         const results = first === "the start"
           ? await overlap(start, { after: ideaLock }, move)
-          : await overlap(move, { after: operation("Idea", "updateMany") }, start);
+          : await overlap(move, { after: isOperation("Idea", "updateMany") }, start);
         expect(results).toEqual([{ value: expect.anything() }, { value: expect.anything() }]);
         expect(await atStart(elsewhere)).toBe(true);
       });
 
-      // Both lock the proposal first, and the move already holds its target project by then.
+      // Both lock the proposal first, and the move already holds its projects by then.
       it.each(["approve", "revoke"] as const)("a move of the idea and the %s of its proposal", async (action) => {
         const target = await w.newProject("target");
         const move = (uuid: string) => () => moveIdea(w.companyUuid, uuid, target, w.person.actorUuid);
@@ -441,8 +431,8 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
             ? approveProposal(proposalUuid, w.companyUuid, w.person.actorUuid, null, "user", w.person)
             : revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid, "Again", w.person);
           const results = first === action
-            ? await overlap(review, { after: operation("Proposal", "update") }, move(ideaUuid))
-            : await overlap(move(ideaUuid), { after: operation("Idea", "updateMany") }, review);
+            ? await overlap(review, { after: isOperation("Proposal", "update") }, move(ideaUuid))
+            : await overlap(move(ideaUuid), { after: isOperation("Idea", "updateMany") }, review);
           expect(results).toEqual([{ value: expect.anything() }, { value: expect.anything() }]);
           expect(await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } }))
             .toMatchObject({ projectUuid: target, status: action === "approve" ? "approved" : "draft" });
@@ -458,7 +448,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         expect(await one.taskRow()).toMatchObject({ status: "in_progress", ideaUuid: null });
 
         const two = await setUp();
-        const [deleted, refused] = await overlap(() => deleteIdea(two.ideaUuid), { after: operation("Task", "updateMany") }, two.begin);
+        const [deleted, refused] = await overlap(() => deleteIdea(two.ideaUuid), { after: isOperation("Task", "updateMany") }, two.begin);
         expect(deleted).toEqual({ value: expect.anything() });
         expect(refused).toMatchObject(CONFLICT);
         expect(await two.taskRow()).toMatchObject({ status: "assigned", ideaUuid: null });
@@ -469,7 +459,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         await idea({ uuid: parentUuid });
         await idea({ uuid: childUuid, parentUuid });
         const taskUuid = await proposalTask([parentUuid, childUuid]);
-        const results = await overlap(() => deleteIdea(parentUuid), { before: operation("Idea", "updateMany") }, () => startTask(taskUuid));
+        const results = await overlap(() => deleteIdea(parentUuid), { before: isOperation("Idea", "updateMany") }, () => startTask(taskUuid));
         expect(results).toEqual([{ value: expect.anything() }, { value: expect.anything() }]);
         expect(await atStart(childUuid)).toBe(false);
       });
@@ -483,7 +473,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
 
         agent = await adminAgent(w);
         const two = await setUp();
-        const [deleted, refused] = await overlap(() => deleteAgent(w.person, agent.actorUuid), { after: operation("Task", "update") }, two.begin);
+        const [deleted, refused] = await overlap(() => deleteAgent(w.person, agent.actorUuid), { after: isOperation("Task", "update") }, two.begin);
         expect(deleted).toEqual({ value: expect.anything() });
         expect(refused).toMatchObject(CONFLICT);
         expect(await two.taskRow()).toMatchObject({ status: "open", assigneeUuid: null });
@@ -496,7 +486,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         const taskUuid = await task({ status: "assigned" });
         const calls = [() => startTask(taskUuid, "assigned"), () => link(taskUuid, ideaUuid)];
         if (first === "the link") calls.reverse();
-        const results = await overlap(calls[0], { before: operation("Task", "update") }, calls[1]);
+        const results = await overlap(calls[0], { before: isOperation("Task", "update") }, calls[1]);
         expect(results).toEqual([{ value: expect.anything() }, { value: expect.anything() }]);
         expect(await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).toMatchObject({ status: "in_progress", ideaUuid });
         expect(await atStart(ideaUuid)).toBe(true);
@@ -506,7 +496,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         const ideaUuid = await idea({ featureBranchAtStart: true });
         const taskUuid = await task();
         const both = () => updateTask(taskUuid, { status: "in_progress", ideaUuid }, actorOf(w.person));
-        const [deleted, refused] = await overlap(() => deleteIdea(ideaUuid), { after: operation("Task", "updateMany") }, both);
+        const [deleted, refused] = await overlap(() => deleteIdea(ideaUuid), { after: isOperation("Task", "updateMany") }, both);
         expect(deleted).toEqual({ value: expect.anything() });
         expect(refused).toMatchObject({ error: { code: "NOT_FOUND" } });
         expect(await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).toMatchObject({ status: "open", ideaUuid: null });
@@ -519,11 +509,11 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
           taskUuid, companyUuid: w.companyUuid, assigneeType: "agent", assigneeUuid: next.actorUuid,
           assignedByType: "user", assignedByUuid: w.person.actorUuid,
         });
-        const taskLock = ({ sql }: Call) => /FROM "Task"[\s\S]*FOR UPDATE/.test(sql);
+        const taskLock = ({ sql }: QueryCall) => /FROM "Task"[\s\S]*FOR UPDATE/.test(sql);
         const BOTH = [{ value: expect.anything() }, { value: expect.anything() }];
 
         const one = await setUp();
-        const [started, refused] = await overlap(one.begin, { before: operation("Task", "update") }, claim(one.taskUuid));
+        const [started, refused] = await overlap(one.begin, { before: isOperation("Task", "update") }, claim(one.taskUuid));
         expect(started).toEqual({ value: expect.anything() });
         expect(refused).toMatchObject({ error: { name: "AlreadyClaimedError" } });
         expect(await one.taskRow()).toMatchObject({ status: "in_progress", assigneeUuid: agent.actorUuid });
@@ -558,7 +548,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
 
       it("a change of the choice", async () => {
         const { ideaUuid, begin } = await setUp();
-        const [started, refused] = await overlap(begin, { before: operation("Task", "update") }, () => choose(ideaUuid, false));
+        const [started, refused] = await overlap(begin, { before: isOperation("Task", "update") }, () => choose(ideaUuid, false));
         expect(started).toEqual({ value: expect.anything() });
         expect(refused).toMatchObject({ error: FIXED });
         expect(await stored(ideaUuid)).toEqual({ useFeatureBranch: null, useFeatureBranchSetByType: null, featureBranchAtStart: true });
@@ -569,7 +559,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         await choose(ideaUuid, false, agent);
         state.auth = w.person;
         const confirm = () => updateIdeaAction({ ideaUuid, projectUuid: w.projectUuid, useFeatureBranch: false });
-        const [started, refused] = await overlap(begin, { before: operation("Task", "update") }, confirm);
+        const [started, refused] = await overlap(begin, { before: isOperation("Task", "update") }, confirm);
         expect(started).toEqual({ value: expect.anything() });
         // The page reads the idea again then, because this refusal does not say that work has started.
         expect(refused).toMatchObject({ value: { success: false, reason: "changedDuringSave" } });
@@ -580,7 +570,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         const { ideaUuid, begin } = await setUp();
         await choose(ideaUuid, false, agent);
         const save = () => updateIdea(ideaUuid, w.companyUuid, { includesUi: true, useFeatureBranch: false }, actorOf(w.person));
-        const [started, refused] = await overlap(begin, { before: operation("Task", "update") }, save);
+        const [started, refused] = await overlap(begin, { before: isOperation("Task", "update") }, save);
         expect(started).toEqual({ value: expect.anything() });
         expect(refused).toMatchObject({ error: { status: 409, message: "Idea changed during update. Refresh and try again." } });
         expect((await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).includesUi).toBeNull();

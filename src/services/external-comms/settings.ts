@@ -1,4 +1,4 @@
-import { effectiveValues, resolveFields, type ProviderConfigDeclaration } from "./config/schema";
+import { effectiveValues, resolveFields, safeReadError, type ProviderConfigDeclaration } from "./config/schema";
 import type { ExternalProviderModule } from "./provider";
 
 /** A provider's effective settings by field key, secrets included. Only the provider's own code reads individual fields. */
@@ -61,8 +61,27 @@ export function currentValues({ id, declaration }: ExternalProviderModule): Conf
   return applied.get(id)?.values ?? envValues(declaration);
 }
 
+export function readCommonSettings(extension: ExternalProviderModule, values: ConfigValues): CommonSettings {
+  try {
+    return extension.commonSettings(values);
+  } catch (error) {
+    throw safeReadError(`The settings of ${extension.displayName}`, error);
+  }
+}
+
 export function currentSettings(extension: ExternalProviderModule): CommonSettings {
-  return extension.commonSettings(currentValues(extension));
+  return readCommonSettings(extension, currentValues(extension));
+}
+
+/** The settings that say which workspace the deployment binds the provider to. Saved values that make the provider's settings
+ * code throw must not decide who may correct them, so the deployment's own values (env and defaults) answer then.
+ * When those cannot be read either, this throws as `currentSettings` does. */
+export function bindingSettings(extension: ExternalProviderModule): CommonSettings {
+  try {
+    return currentSettings(extension);
+  } catch {
+    return readCommonSettings(extension, envValues(extension.declaration));
+  }
 }
 
 /** The workspace whose saved settings are applied, if any. */

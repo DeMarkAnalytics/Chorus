@@ -8,12 +8,12 @@ type Table = typeof tables[number];
 type State = Record<Table, Row[]>;
 const empty = () => Object.fromEntries(tables.map((t) => [t, []])) as unknown as State;
 export const fixture = {
-  state: empty(), locks: [] as { table: string; uuid: string; companyUuid: string }[],
+  state: empty(), locks: [] as { table: string; uuid: string; companyUuid: string }[], contentLocks: [] as string[],
   writes: [] as { table: string; data: Row }[], events: [] as { type: string; data: Row; inTransaction: boolean }[],
   inTransaction: false, onLock: null as null | (() => void), failWrite: null as string | null,
   prisma: {} as Record<string, any>, sequence: 0,
   reset() {
-    this.state = empty(); this.locks = []; this.writes = []; this.events = [];
+    this.state = empty(); this.locks = []; this.contentLocks = []; this.writes = []; this.events = [];
     this.inTransaction = false; this.onLock = null; this.failWrite = null; this.sequence = 0;
     for (const [index, uuid] of ["admin", "editor", "viewer", "local", "outside"].entries()) {
       this.state.user.push({ id: index + 1, uuid, companyUuid: "c", name: uuid, email: `${uuid}@test.local`, status: "active", deletedAt: null, createdAt: new Date("2025-01-01T00:00:00Z") });
@@ -134,6 +134,9 @@ for (const table of tables) {
 }
 let baseline: State;
 fixture.prisma.$queryRaw = vi.fn(async (strings: TemplateStringsArray, ...values: string[]) => {
+  // Rows inside a project are locked by project, so they have no uuid to record.
+  const contents = /FROM "(Proposal|Idea|Task)"/.exec(strings.join(""))?.[1];
+  if (contents) { fixture.contentLocks.push(contents); return []; }
   fixture.locks.push({ table: strings.join("").includes('"ProjectGroup"') ? "group" : "project", uuid: values[0], companyUuid: values[1] });
   if (fixture.onLock) { const hook = fixture.onLock; fixture.onLock = null; hook(); baseline = structuredClone(fixture.state); }
   return [];

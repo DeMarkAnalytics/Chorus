@@ -83,6 +83,8 @@ export async function releaseAgentAssignments(
     tx.task.findMany({
       where: { companyUuid, status: { in: [...RELEASABLE_TASK_STATUSES] }, OR: assigneeMatch },
       select: { uuid: true, projectUuid: true },
+      // Written one by one below, in the order in which every other path locks them.
+      orderBy: { uuid: "asc" },
     }),
     tx.idea.findMany({
       where: { companyUuid, OR: assigneeMatch },

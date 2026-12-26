@@ -96,7 +96,7 @@ export async function createWorld(db: PrismaClient) {
       roles: roles as AgentAuthContext["roles"], permissions: [...computeAgentPermissions({ roles, permissions: stored, owner: { authType: "oidc", workspaceAdmin: false, designer: true } })],
     };
   };
-  const newIdea = async (over: { includesUi?: boolean | null; includesUiSetByType?: string; title?: string } = {}) =>
+  const newIdea = async (over: { includesUi?: boolean | null; includesUiSetByType?: string; title?: string; projectUuid?: string } = {}) =>
     (await db.idea.create({ data: {
       companyUuid, projectUuid, title: "Idea", status: "elaborated", elaborationStatus: "resolved", createdByUuid: person.actorUuid, ...over,
     } })).uuid;
@@ -142,6 +142,27 @@ export function mcpTools(register: (server: never) => void) {
 /** How many connections of this application name wait for a database lock. */
 export const countLockWaits = async (db: PrismaClient, app: string) =>
   (await db.$queryRaw<unknown[]>`SELECT pid FROM pg_stat_activity WHERE application_name = ${app} AND wait_event_type = 'Lock'`).length;
+
+/** A query as `pauseAtQuery` sees it. `sql` is set for raw queries only. */
+export type QueryCall = { model?: string; operation: string; sql: string };
+export type PausePoint = { before?: (call: QueryCall) => boolean; after?: (call: QueryCall) => boolean };
+export const isOperation = (model: string, name: string) => (call: QueryCall) => call.model === model && call.operation === name;
+
+/** A client that stops once, at the first matching query, until `resume` is called. `reached` resolves when it stops. */
+export function pauseAtQuery(db: PrismaClient, at: PausePoint) {
+  const reached = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let paused = false;
+  const pause = async () => { paused = true; reached.resolve(); await resume.promise; };
+  const client = db.$extends({ query: { $allOperations: async ({ model, operation, args, query }) => {
+    const call = { model, operation, sql: model ? "" : String((args as unknown as { sql?: string }).sql ?? "") };
+    if (!paused && at.before?.(call)) await pause();
+    const result = await query(args);
+    if (!paused && at.after?.(call)) await pause();
+    return result;
+  } } });
+  return { client, reached: reached.promise, resume: resume.resolve };
+}
 
 /** Starts the second operation while the first is paused, and resumes once the second waits for a database lock. */
 export async function overlapOnLock<T, U>(
