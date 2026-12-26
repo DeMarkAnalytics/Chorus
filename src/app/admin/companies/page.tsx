@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { CompanyListItem } from "@/types/admin";
@@ -25,6 +25,7 @@ export default function CompaniesPage() {
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const copyAttempt = useRef(0);
 
   const getCallbackUrl = () => {
     if (typeof window === "undefined") return "";
@@ -77,13 +78,17 @@ export default function CompaniesPage() {
   };
 
   const handleCopyCallback = async () => {
+    const attempt = ++copyAttempt.current;
     setCopyStatus("idle");
     try {
       await copyText(getCallbackUrl());
+      if (attempt !== copyAttempt.current) return;
       setCopyStatus("copied");
-      setTimeout(() => setCopyStatus(status => status === "copied" ? "idle" : status), 2000);
+      setTimeout(() => {
+        if (attempt === copyAttempt.current) setCopyStatus("idle");
+      }, 2000);
     } catch {
-      setCopyStatus("failed");
+      if (attempt === copyAttempt.current) setCopyStatus("failed");
     }
   };
 

@@ -2,7 +2,7 @@
 
 // Callers decide when to show the shared daemon command.
 import { copyText } from "@/lib/copy-text";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Check, Copy, Terminal } from "lucide-react";
@@ -30,15 +30,20 @@ function CommandLine({ command }: { command: string }) {
   const t = useTranslations("daemonConnectCta");
   const common = useTranslations("common");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const copyAttempt = useRef(0);
 
   const copy = async () => {
+    const attempt = ++copyAttempt.current;
     setCopyStatus("idle");
     try {
       await copyText(command);
+      if (attempt !== copyAttempt.current) return;
       setCopyStatus("copied");
-      setTimeout(() => setCopyStatus(status => status === "copied" ? "idle" : status), 2000);
+      setTimeout(() => {
+        if (attempt === copyAttempt.current) setCopyStatus("idle");
+      }, 2000);
     } catch {
-      setCopyStatus("failed");
+      if (attempt === copyAttempt.current) setCopyStatus("failed");
     }
   };
 

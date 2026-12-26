@@ -1,7 +1,7 @@
 "use client";
 
 import { copyText } from "@/lib/copy-text";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +18,7 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
   const t = useTranslations("onboarding");
   const common = useTranslations("common");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const copyAttempt = useRef(0);
 
   // beforeunload warning while on this step
   const handleBeforeUnload = useCallback((e: BeforeUnloadEvent) => {
@@ -33,13 +34,17 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
 
   const copyToClipboard = async () => {
     if (!apiKey) return;
+    const attempt = ++copyAttempt.current;
     setCopyStatus("idle");
     try {
       await copyText(apiKey);
+      if (attempt !== copyAttempt.current) return;
       setCopyStatus("copied");
-      setTimeout(() => setCopyStatus(status => status === "copied" ? "idle" : status), 2000);
+      setTimeout(() => {
+        if (attempt === copyAttempt.current) setCopyStatus("idle");
+      }, 2000);
     } catch {
-      setCopyStatus("failed");
+      if (attempt === copyAttempt.current) setCopyStatus("failed");
     }
   };
 
