@@ -38,7 +38,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
     }
 
     try {
-      const updated = await releaseTask(task.uuid);
+      const updated = await releaseTask(task);
       return success(updated);
     } catch (e) {
       if (e instanceof NotClaimedError) {

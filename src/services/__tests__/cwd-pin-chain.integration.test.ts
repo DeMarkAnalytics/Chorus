@@ -307,11 +307,11 @@ function buildPrismaFake(store: Store) {
   }
 
   const fake = {
-    // claimTask runs in a transaction and first reads the task from the row it locks:
-    // SELECT ... FROM "Task" WHERE "uuid" = $1 AND "companyUuid" = $2 FOR UPDATE.
+    // claimTask runs in a transaction and first locks the agent, then reads the task from the row it locks:
+    // SELECT ... FROM "Agent" or "Task" WHERE "uuid" = $1 AND "companyUuid" = $2 FOR ...
     $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(fake)),
-    $queryRaw: vi.fn(async (_sql: TemplateStringsArray, taskUuid: string, companyUuid: string) =>
-      store.data.task.filter((t) => t.uuid === taskUuid && t.companyUuid === companyUuid).map((t) => ({ ...t }))),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray, uuid: string, companyUuid: string) =>
+      store.data[sql.join("").includes('FROM "Agent"') ? "agent" : "task"].filter((t) => t.uuid === uuid && t.companyUuid === companyUuid).map((t) => ({ ...t }))),
     // --- Task: the WRITE side (claimTask) AND the READ side (wake's findFirst) ---
     task: {
       // claimTask issues prisma.task.update({ where: { uuid, status: { in } }, data, include }).
