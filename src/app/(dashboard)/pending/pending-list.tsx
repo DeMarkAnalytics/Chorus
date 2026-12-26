@@ -11,7 +11,7 @@
 // A stopped-agent row has Wake, "Wake at reset" or "Cancel wake", and Dismiss. They need no
 // confirmation: the row leaves at once, and a message offers "Undo" where there is one.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -138,14 +138,23 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
 
   // An older reply can still hold a row acted on since. There is one list, so one key.
   const order = useReplyOrder("pending");
-  /** Resolves to the list it has shown, or null when it showed none. */
-  const reload = useCallback(async (): Promise<PendingItem[] | null> => {
+  // The list on the screen, for code that runs after a reload.
+  const shownItems = useRef(items);
+  useLayoutEffect(() => {
+    shownItems.current = items;
+  }, [items]);
+  /**
+   * Resolves to the list it has shown. "outdated": a newer list is shown already, or is on its
+   * way after another action. "failed": no list came.
+   */
+  const reload = useCallback(async (): Promise<PendingItem[] | "outdated" | "failed"> => {
     const mine = order.start();
     try {
       const res = await authFetch("/api/pending");
-      if (!res.ok) return null;
+      if (!res.ok) return "failed";
       const data = await res.json();
-      if (data?.success && Array.isArray(data.data?.items) && order.accept(mine)) {
+      if (data?.success && Array.isArray(data.data?.items)) {
+        if (!order.accept(mine)) return "outdated";
         setItems(data.data.items);
         setNow(Date.now());
         return data.data.items;
@@ -153,7 +162,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     } catch {
       // Keep the current list; the next notification event retries.
     }
-    return null;
+    return "failed";
   }, [order]);
 
   // Re-fetch whenever the shell sees a notification SSE event (skip first render:
@@ -305,12 +314,14 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
         order.outdateRunning();
         const list = await reload();
         refreshCount();
-        if (list === null) {
-          // No list came back, or a newer one is shown already: show the row as kept, and ask again.
+        if (list === "failed") {
+          // No list came: show the row as kept, and ask again.
           showAs(waitingRow);
           void reload();
         }
-        if (list === null || list.some((i) => i.key === item.key)) {
+        // After "outdated" the newer list decides, so nothing is put back into it.
+        const listed = list === "failed" || (list === "outdated" ? shownItems.current : list).some((i) => i.key === item.key);
+        if (listed) {
           setAnnouncement(`${t("pending.wakeNotice.waitingTitle")} ${t("pending.wakeNotice.waitingBody", { agentName })}`);
           return;
         }

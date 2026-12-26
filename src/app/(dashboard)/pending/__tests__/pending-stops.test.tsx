@@ -515,6 +515,29 @@ describe("Wake", () => {
     await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
   });
 
+  it("leaves a newer list alone when its own reload comes back too late", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.dismissFromPending.mockResolvedValue({ success: true });
+    const mine = held<unknown>();
+    const newer = held<unknown>();
+    mockAuthFetch.mockReturnValueOnce(mine.promise).mockReturnValueOnce(newer.promise);
+    renderList([run, turn, offline]);
+    fireEvent.click(row(run).getByTestId("pending-action-wake"));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+    // Another action while that reload runs: its list is newer, and no longer has the woken item.
+    fireEvent.click(row(offline).getByTestId("pending-action-dismiss"));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
+    await act(async () => newer.finish(listReply([turn])));
+    expect(keys()).toEqual([turn.key]);
+
+    await act(async () => mine.finish(listReply([waiting, turn, offline])));
+    // The item is not put back, and the list is not asked for again.
+    expect(keys()).toEqual([turn.key]);
+    expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+    expect(lastToast("success")[0]).toBe("Wake sent to Atlas");
+    expect(announcement()).toBe("");
+  });
+
   it("drops the row and says the wake is sent when the agent is online and takes it next", async () => {
     actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
     mockAuthFetch.mockResolvedValue(listReply([turn]));
