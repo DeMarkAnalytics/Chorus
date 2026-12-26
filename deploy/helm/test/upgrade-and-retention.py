@@ -141,7 +141,11 @@ def timed_helm(*args, passwords):
 def check_guard(chart):
     error = helm("install", "chorus", chart, *WAIT, ok=False)
     assert "has no postgres-password" in error, "Expected missing-password guard"
-    for hint in ("Helm labels and annotations", "auth.existingSecret", "delete the database volume"):
+    for hint in (
+        "Helm labels and annotations",
+        "auth.existingSecret",
+        "delete the database volume and any remaining auth Secret",
+    ):
         assert hint in error, "Missing recovery instruction"
 
 
