@@ -177,9 +177,10 @@ describe("branch name", () => {
     ["an agent's name", named({ source: "agent" }), true, nameText.setBy.agent],
     ["a person's name to a viewer", named({ source: "person" }), false, nameText.setByReadOnly.person],
     ["an agent's name to a viewer", named({ source: "agent" }), false, nameText.setByReadOnly.agent],
-    ["a fixed name", named({ source: "agent", fixed: true }), true, nameText.fixed],
-  ])("shows %s", (_label, branchName, canEdit, line) => {
-    renderCard(ON, { branchName, canEdit });
+    ["a name fixed by a start", named({ source: "agent", fixed: true }), true, nameText.fixed, true],
+    ["a name fixed by a recorded branch", named({ source: "agent", fixed: true }), true, nameText.fixedByRecord],
+  ])("shows %s", (_label, branchName, canEdit, line, workStarted = false) => {
+    renderCard({ ...ON, fixed: workStarted }, { branchName, canEdit });
     expect(screen.getByText(branchName.name)).toBeInTheDocument();
     expect(screen.getByText(line)).toBeInTheDocument();
     expect(button(en.branches.copyBranch)).toBeInTheDocument();
@@ -216,8 +217,15 @@ describe("branch name", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("Cancel and an unchanged name save nothing, and an empty name can't be saved", async () => {
-    const onSave = await openForm();
+  it.each(["suggested", "agent"] as const)("saves an unchanged name (%s) as the person's own", async (source) => {
+    const onSave = await openForm({ branchName: named({ source }) });
+    await userEvent.click(button(en.common.save));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith("idea/3f9c2a1b-csv");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("Cancel and a person's unchanged name save nothing, and an empty name can't be saved", async () => {
+    const onSave = await openForm({ branchName: named({ source: "person" }) });
     await userEvent.clear(input());
     expect(button(en.common.save)).toBeDisabled();
     await userEvent.type(input(), "x{Enter}");
@@ -249,8 +257,13 @@ describe("branch name", () => {
 
   it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as [string, typeof en][])("has every text in %s", async (locale, messages) => {
     const t = messages.ideaTracker.featureBranch.name;
-    const { onError } = renderCard(ON, { branchName: named(), onSaveName: vi.fn(async () => false) }, messages, locale);
+    renderCard(ON, { branchName: named() }, messages, locale);
     expect(card()).toHaveTextContent(t.suggested);
+    cleanup();
+    renderCard(ON, { branchName: named({ fixed: true }) }, messages, locale);
+    expect(card()).toHaveTextContent(t.fixedByRecord);
+    cleanup();
+    const { onError } = renderCard(ON, { branchName: named(), onSaveName: vi.fn(async () => false) }, messages, locale);
     await userEvent.click(button(t.edit));
     for (const label of [messages.common.save, messages.common.cancel, t.useSuggestion]) expect(button(label)).toBeInTheDocument();
     for (const [value, message] of [["a b", t.errors.characters], ["a..b", t.errors.invalid], ["ab", t.errors.notSaved]]) {

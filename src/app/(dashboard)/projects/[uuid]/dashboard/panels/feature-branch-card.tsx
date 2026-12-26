@@ -93,7 +93,7 @@ export function FeatureBranchCard({ featureBranch, branchName, canEdit, saving, 
       <p id="feature-branch-state" aria-live="polite" className="text-[12px] leading-relaxed text-foreground [overflow-wrap:anywhere]">
         {describe()}
       </p>
-      {branchName && !isTheme && <FeatureBranchName branch={branchName} canEdit={canEdit} onSave={onSaveName} />}
+      {branchName && !isTheme && <FeatureBranchName branch={branchName} workStarted={featureBranch.fixed} canEdit={canEdit} onSave={onSaveName} />}
       <p id="feature-branch-description" className={TEXT}>{t(isTheme ? "themeDescription" : "description")}</p>
       <p className={TEXT}>{tShared("notFollowedYet")}</p>
     </div>

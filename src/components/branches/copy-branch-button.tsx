@@ -4,12 +4,13 @@ import { useTranslations } from "next-intl";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { copyText } from "@/lib/copy-text";
 
 export function CopyBranchButton({ branch }: { branch: string }) {
   const t = useTranslations("branches");
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(branch);
+      await copyText(branch);
       toast.success(t("branchCopied"));
     } catch {
       toast.error(t("copyFailed"));

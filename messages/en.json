@@ -2425,13 +2425,15 @@
           "person": "A person set this name."
         },
         "fixed": "The name is fixed, because work on this idea has started.",
+        "fixedByRecord": "The name is fixed, because a branch was recorded.",
         "useSuggestion": "Use the suggestion",
         "errors": {
           "characters": "A branch name may contain only letters, digits, . _ - and /",
           "invalid": "This is not a valid git branch name.",
           "notSaved": "The change could not be saved. Try again."
         },
-        "startedMeanwhile": "Work on this idea has started, so its branch name can't be changed any more."
+        "startedMeanwhile": "Work on this idea has started, so its branch name can't be changed any more.",
+        "recordedMeanwhile": "A branch was recorded for this idea, so its branch name can't be changed any more."
       },
       "saving": "Saving..."
     },

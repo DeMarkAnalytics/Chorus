@@ -14,6 +14,8 @@ import type { FeatureBranchName as BranchName } from "@/services/idea-branches/f
 
 interface FeatureBranchNameProps {
   branch: BranchName;
+  /** Work on the idea has started. A fixed name without it was fixed by a recorded branch. */
+  workStarted: boolean;
   canEdit: boolean;
   /** Saves a name, or null for the suggestion. False when it was not saved. */
   onSave: (name: string | null) => Promise<boolean>;
@@ -21,7 +23,7 @@ interface FeatureBranchNameProps {
 
 const ID = "feature-branch-name";
 
-export function FeatureBranchName({ branch, canEdit, onSave }: FeatureBranchNameProps) {
+export function FeatureBranchName({ branch, workStarted, canEdit, onSave }: FeatureBranchNameProps) {
   const t = useTranslations("ideaTracker.featureBranch.name");
   const tc = useTranslations("common");
   const { name, source, fixed } = branch;
@@ -57,7 +59,8 @@ export function FeatureBranchName({ branch, canEdit, onSave }: FeatureBranchName
     event.preventDefault();
     const next = draft!.trim();
     if (!next) return;
-    if (next === name) return show(null);
+    // Saving an unchanged name makes it the person's own.
+    if (next === name && source === "person") return show(null);
     const problem = ideaBranchNameProblem(next);
     if (problem) fail(problem);
     else void save(next);
@@ -107,7 +110,7 @@ export function FeatureBranchName({ branch, canEdit, onSave }: FeatureBranchName
             )}
           </div>
           <p className="mt-1.5 text-[11px] leading-[18px] text-muted-foreground">
-            {t(fixed ? "fixed" : source === "suggested" ? "suggested" : editable ? `setBy.${source}` : `setByReadOnly.${source}`)}
+            {t(fixed ? (workStarted ? "fixed" : "fixedByRecord") : source === "suggested" ? "suggested" : editable ? `setBy.${source}` : `setByReadOnly.${source}`)}
           </p>
         </>
       )}

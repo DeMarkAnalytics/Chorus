@@ -1,4 +1,4 @@
-// The name of an idea's feature branch: suggested from its title, or set by a person or an agent. Fixed once work has started.
+// The name of an idea's feature branch: suggested from its title, or set by a person or an agent. Fixed once work has started or a branch was recorded.
 // Whether the idea uses one is `featureBranch.enabled` of idea-feature-branch.service.
 import { ApiError } from "@/lib/api-handler";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
@@ -31,7 +31,7 @@ export function featureBranchNameOf(
   };
 }
 
-/** `details.reason` of the refusal after work has started. */
+/** `details.reason` of the refusal after work has started or a branch was recorded. */
 export const FEATURE_BRANCH_NAME_FIXED = "feature_branch_name_fixed";
 
 const PROBLEMS = {
@@ -46,12 +46,15 @@ export const featureBranchNameData = (featureBranchName: string | null, actorTyp
 });
 
 /** Throws 422 for a bad name, and 409 when the name is fixed or an agent would change a person's name. The stored name always passes. */
-export function assertFeatureBranchNameEditable(idea: NameFields, name: string | null | undefined, actorType: string | undefined): void {
+export function assertFeatureBranchNameEditable(
+  idea: NameFields & { featureBranchAtStart: boolean | null }, name: string | null | undefined, actorType: string | undefined,
+): void {
   if (name === undefined || idea.featureBranchName === name) return;
   const problem = name === null ? null : ideaBranchNameProblem(name);
   if (problem) throw new ApiError("VALIDATION_ERROR", `featureBranchName: ${PROBLEMS[problem]}`, 422);
   if (idea.featureBranchNameFixed) {
-    throw new ApiError("CONFLICT", "Work on this idea has started, so its branch name can't be changed", 409, { reason: FEATURE_BRANCH_NAME_FIXED });
+    const why = idea.featureBranchAtStart === null ? "A branch was recorded for this idea" : "Work on this idea has started";
+    throw new ApiError("CONFLICT", `${why}, so its branch name can't be changed`, 409, { reason: FEATURE_BRANCH_NAME_FIXED });
   }
   if (actorType !== "user" && idea.featureBranchNameSetByType === "user") {
     throw new ApiError("CONFLICT", "A person set the branch name of this idea. Ask a person to change it", 409);

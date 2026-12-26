@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { Plus, Pencil, Trash2, Info, Copy, Check } from "lucide-react";
 import { clientLogger } from "@/lib/logger-client";
+import { copyText } from "@/lib/copy-text";
 
 export default function CompaniesPage() {
   const t = useTranslations();
@@ -77,21 +78,12 @@ export default function CompaniesPage() {
   };
 
   const handleCopyCallback = async () => {
-    const url = getCallbackUrl();
     try {
-      await navigator.clipboard.writeText(url);
+      await copyText(getCallbackUrl());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Fallback for older browsers
-      const textArea = document.createElement("textarea");
-      textArea.value = url;
-      document.body.appendChild(textArea);
-      textArea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textArea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      clientLogger.error("Failed to copy to clipboard:", error);
     }
   };
 

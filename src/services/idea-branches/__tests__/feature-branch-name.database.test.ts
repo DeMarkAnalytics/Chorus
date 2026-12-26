@@ -100,6 +100,12 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
     await rename("feat/agent");
     expect(await shown()).toEqual({ name: "feat/agent", source: "person", fixed: false });
     await rename(null);
+    // The same for the suggestion, which then no longer follows the title.
+    await rename(suggested);
+    await edit({ title: "Another title" });
+    expect(await shown()).toEqual({ name: suggested, source: "person", fixed: false });
+    await edit({ title: "Bulk export" });
+    await rename(null);
     expect(await shown()).toEqual({ name: suggested, source: "suggested", fixed: false });
   });
 
@@ -132,7 +138,11 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
       } });
       await begin(await task({ ideaUuid: null, proposalUuid: proposal.uuid }));
     };
-    const starts = [["a quick task starts", quick], ["a task of the proposal starts", ofProposal], ["the first branch is recorded", async () => { await record(); }]] as const;
+    const STARTED = "Work on this idea has started";
+    const starts = [
+      ["a quick task starts", quick, STARTED], ["a task of the proposal starts", ofProposal, STARTED],
+      ["the first branch is recorded", async () => { await record(); }, "A branch was recorded for this idea"],
+    ] as const;
 
     it.each(starts)("the suggestion no longer follows the title once %s", async (_name, startWork) => {
       const { updatedAt } = await db.idea.findUniqueOrThrow({ where: { uuid } });
@@ -142,11 +152,11 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
       expect(await shown()).toEqual({ name: suggested, source: "suggested", fixed: true });
     });
 
-    it.each(starts)("nobody can change a given name once %s", async (_name, startWork) => {
+    it.each(starts)("nobody can change a given name once %s, and the refusal says why", async (_name, startWork, why) => {
       await rename("feat/agent", agent);
       await startWork();
       for (const auth of [w.person, agent]) {
-        for (const name of ["feat/other", null]) await expect(rename(name, auth)).rejects.toMatchObject(FIXED);
+        for (const name of ["feat/other", null]) await expect(rename(name, auth)).rejects.toMatchObject({ ...FIXED, message: `${why}, so its branch name can't be changed` });
         await rename("feat/agent", auth);
       }
       expect(await shown()).toEqual({ name: "feat/agent", source: "agent", fixed: true });
@@ -254,6 +264,11 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
       expect(await next(taskUuid)).toBe(suggested);
       await db.idea.update({ where: { uuid }, data: { projectUuid: await w.newProject("other") } });
       expect(await next(taskUuid)).toBeNull();
+    });
+
+    it.each(["done", "closed"])("doesn't show on a task that is %s", async (status) => {
+      expect(await next(await task({ status: "to_verify" }))).toBe(suggested);
+      expect(await next(await task({ status }))).toBeNull();
     });
 
     it("doesn't show once every pull request of the idea is merged", async () => {

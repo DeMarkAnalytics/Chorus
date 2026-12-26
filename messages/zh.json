@@ -2425,13 +2425,15 @@
           "person": "此名称由人设置。"
         },
         "fixed": "此想法的工作已经开始，因此名称已固定。",
+        "fixedByRecord": "已经记录了分支，因此名称已固定。",
         "useSuggestion": "使用建议的名称",
         "errors": {
           "characters": "分支名称只能包含英文字母、数字、. _ - 和 /",
           "invalid": "这不是有效的 git 分支名称。",
           "notSaved": "无法保存更改。请重试。"
         },
-        "startedMeanwhile": "此想法的工作已经开始，分支名称不能再更改。"
+        "startedMeanwhile": "此想法的工作已经开始，分支名称不能再更改。",
+        "recordedMeanwhile": "此想法已经记录了分支，分支名称不能再更改。"
       },
       "saving": "保存中..."
     },

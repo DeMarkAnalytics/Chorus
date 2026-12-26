@@ -737,7 +737,9 @@ function IdeaDetailPanelContent({
     const result = await updateIdeaAction({ ideaUuid, projectUuid, featureBranchName: next }).catch(() => null);
     const stored = result?.success || (result && "reason" in result) ? await fetchIdea() : undefined;
     // The card shows the fixed name then, without the form that could say why.
-    if (!result?.success && stored?.featureBranchName?.fixed) toast.error(t("ideaTracker.featureBranch.name.startedMeanwhile"));
+    if (!result?.success && stored?.featureBranchName?.fixed) {
+      toast.error(t(`ideaTracker.featureBranch.name.${stored.featureBranch?.fixed ? "startedMeanwhile" : "recordedMeanwhile"}`));
+    }
     return result?.success === true;
   };
 

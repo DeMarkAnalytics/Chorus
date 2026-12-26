@@ -233,6 +233,15 @@ describe("dashboard IdeaDetailPanel: feature branch", () => {
       expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(text.name.startedMeanwhile);
     });
 
+    it("says that a branch was recorded when that fixed the name, and not that work has started", async () => {
+      const { inCard, save } = await openForm();
+      mocks.updateIdea.mockResolvedValue({ success: false, error: "conflict", reason: "featureBranchNameFixed" });
+      mocks.getIdea.mockResolvedValue(ideaResponse(AGENTS_ON, { featureBranchName: { ...suggested, fixed: true } }));
+      save();
+      expect(await inCard.findByText(text.name.fixedByRecord)).toBeTruthy();
+      expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(text.name.recordedMeanwhile);
+    });
+
     it("keeps the form open when the save gets no answer", async () => {
       const { inCard, save } = await openForm();
       mocks.updateIdea.mockRejectedValue(new Error("offline"));

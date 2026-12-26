@@ -131,11 +131,11 @@ export async function listTaskBranches(companyUuid: string, taskUuid: string): P
   return (await taskRecords(companyUuid, taskUuid)).branches;
 }
 
-type TaskRecords = { task: { projectUuid: string; isDesign: boolean } | null; ideaUuid: string | null; branches: TaskBranchView[] };
+type TaskRecords = { task: { projectUuid: string; isDesign: boolean; status: string } | null; ideaUuid: string | null; branches: TaskBranchView[] };
 
 async function taskRecords(companyUuid: string, taskUuid: string): Promise<TaskRecords> {
   const task = await prisma.task.findFirst({
-    where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true, isDesign: true },
+    where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true, isDesign: true, status: true },
   });
   const ideaUuid = task && (await directIdeasOfTasks(prisma, companyUuid, [task])).get(task.uuid);
   if (!ideaUuid) return { task, ideaUuid: null, branches: [] };
@@ -172,8 +172,8 @@ export interface TaskRepositories {
 export async function listTaskRepositories(companyUuid: string, taskUuid: string): Promise<TaskRepositories> {
   const { task, ideaUuid, branches } = await taskRecords(companyUuid, taskUuid);
   if (!branches.length) {
-    // A design task is planning work, so it has no branch.
-    const hasBranch = task && ideaUuid && !task.isDesign;
+    // A design task is planning work, so it has no branch. A finished task has no more work to put on one.
+    const hasBranch = task && ideaUuid && !task.isDesign && task.status !== "done" && task.status !== "closed";
     return { ideaUuid: null, ideaBranch: hasBranch ? await branchOfNextWork(companyUuid, task.projectUuid, ideaUuid) : null, repositories: [] };
   }
   const repositories = new Map<string, TaskRepositories["repositories"][number]>();
