@@ -268,7 +268,7 @@ export default function SettingsPage() {
   return (
     <div className="p-4 md:p-8">
       {/* Breadcrumb */}
-      <div className="mb-6 text-xs text-[#9A9A9A]">{t("settings.breadcrumb")}</div>
+      <div className="mb-6 text-xs text-muted-foreground">{t("settings.breadcrumb")}</div>
 
       {/* Header */}
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">

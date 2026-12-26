@@ -136,7 +136,7 @@ type ViewMode = "list" | "grid";
 function ProjectStats({ counts, compact = false }: { counts: ProjectData["counts"]; compact?: boolean }) {
   const t = useTranslations();
   return (
-    <span className={`flex items-center gap-2 text-[#9A9A9A] ${compact ? "text-[10px]" : "text-[11px]"}`}>
+    <span className={`flex items-center gap-2 text-muted-foreground ${compact ? "text-[10px]" : "text-[11px]"}`}>
       <span className="inline-flex items-center gap-1">
         <SquareCheckBig className={`text-[#BDBDBD] ${compact ? "h-[11px] w-[11px]" : "h-3 w-3"}`} />
         {counts.tasks}{!compact && ` ${t("projects.tasks")}`}
@@ -254,7 +254,7 @@ function ProjectGridCard({ project }: { project: ProjectData }) {
           <span className="progress-pct text-[11px] font-semibold" style={progressTextStyle(progressColor)}>
             {progress}%
           </span>
-          <span className="text-[11px] text-[#9A9A9A]">
+          <span className="text-[11px] text-muted-foreground">
             {formatRelative(project.updatedAt)}
           </span>
         </div>
@@ -321,7 +321,7 @@ function ProjectListRow({ project, showDivider = true }: { project: ProjectData;
 
       {/* Line 2 (mobile): compact stats + time + percentage */}
       <div className="flex items-center justify-between md:hidden">
-        <span className="flex items-center gap-1.5 text-[10px] text-[#9A9A9A]">
+        <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
           <ProjectStats counts={project.counts} compact />
           <span>&middot;</span>
           <span>{formatRelative(project.updatedAt)}</span>
@@ -353,7 +353,7 @@ function ProjectListRow({ project, showDivider = true }: { project: ProjectData;
       </div>
 
       {/* Desktop: Updated time */}
-      <span className="hidden w-[80px] shrink-0 text-right text-[11px] text-[#9A9A9A] md:block">
+      <span className="hidden w-[80px] shrink-0 text-right text-[11px] text-muted-foreground md:block">
         {formatRelative(project.updatedAt)}
       </span>
     </div>
@@ -432,7 +432,7 @@ function GroupSection({
                         {projects.length}
                       </Badge>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-[#9A9A9A] md:text-[11px]">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground md:text-[11px]">
                       <span>
                         {stats.totalTasks} {t("projects.tasks")} &middot;{" "}
                         {completionRate}% {t("projectGroups.complete")}
@@ -447,7 +447,7 @@ function GroupSection({
                   {group.canCreateProject && <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="order-1 shrink-0 text-[#9A9A9A] hover:text-muted-foreground md:hidden"
+                    className="order-1 shrink-0 text-muted-foreground hover:text-foreground md:hidden"
                     onClick={onNewProject}
                     aria-label={t("projects.newProject")}
                   >
@@ -475,9 +475,9 @@ function GroupSection({
                   </Button>}
                   <CollapsibleTrigger className="order-2 flex shrink-0 cursor-pointer items-center md:order-1">
                     {open ? (
-                      <ChevronDown className="h-3.5 w-3.5 text-[#9A9A9A] md:h-4 md:w-4" />
+                      <ChevronDown className="h-3.5 w-3.5 text-muted-foreground md:h-4 md:w-4" />
                     ) : (
-                      <ChevronRight className="h-3.5 w-3.5 text-[#9A9A9A] md:h-4 md:w-4" />
+                      <ChevronRight className="h-3.5 w-3.5 text-muted-foreground md:h-4 md:w-4" />
                     )}
                   </CollapsibleTrigger>
                 </div>
@@ -487,7 +487,7 @@ function GroupSection({
               <CollapsibleContent>
                 <div className="border-t border-[#0000000a] py-0">
                   {projects.length === 0 && !snapshot.isDraggingOver ? (
-                    <p className="py-4 text-center text-sm text-[#9A9A9A]">
+                    <p className="py-4 text-center text-sm text-muted-foreground">
                       {t("projectGroups.noProjectsInGroup")}
                     </p>
                   ) : (
@@ -580,7 +580,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
                 <div className="flex items-center justify-between px-4 py-2.5 md:px-6 md:py-3">
                   <CollapsibleTrigger className="flex flex-1 cursor-pointer items-center gap-2.5 text-left md:gap-3">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0EDE8] dark:bg-[#1f1e1c] md:h-9 md:w-9">
-                      <FolderOpen className="h-4 w-4 text-[#9A9A9A]" />
+                      <FolderOpen className="h-4 w-4 text-muted-foreground" />
                     </div>
                     <div className="flex items-center gap-1.5 md:gap-2">
                       <h2 className="text-sm font-semibold text-muted-foreground md:text-base">
@@ -598,7 +598,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className="order-1 shrink-0 text-[#9A9A9A] hover:text-muted-foreground md:hidden"
+                      className="order-1 shrink-0 text-muted-foreground hover:text-foreground md:hidden"
                       onClick={onNewProject}
                       aria-label={t("projects.newProject")}
                     >
@@ -615,9 +615,9 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
                     </Button>
                     <CollapsibleTrigger className="order-2 flex shrink-0 cursor-pointer items-center md:order-1">
                       {open ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-[#9A9A9A] md:h-4 md:w-4" />
+                        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground md:h-4 md:w-4" />
                       ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-[#9A9A9A] md:h-4 md:w-4" />
+                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground md:h-4 md:w-4" />
                       )}
                     </CollapsibleTrigger>
                   </div>
@@ -627,7 +627,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
                 <CollapsibleContent>
                   <div className="border-t border-[#0000000a] py-0">
                     {projects.length === 0 ? (
-                      <p className="py-4 text-center text-sm text-[#9A9A9A]">
+                      <p className="py-4 text-center text-sm text-muted-foreground">
                         {t("projectGroups.noProjectsInGroup")}
                       </p>
                     ) : (
@@ -998,7 +998,7 @@ export default function ProjectsPage() {
                     className={`flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium transition-colors ${
                       viewMode === "list"
                         ? "bg-secondary text-primary"
-                        : "text-[#9A9A9A] hover:text-muted-foreground"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <List className="h-3.5 w-3.5" />
@@ -1011,7 +1011,7 @@ export default function ProjectsPage() {
                     className={`flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium transition-colors ${
                       viewMode === "grid"
                         ? "bg-secondary text-primary"
-                        : "text-[#9A9A9A] hover:text-muted-foreground"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <Grid2X2 className="h-3.5 w-3.5" />
@@ -1112,15 +1112,15 @@ export default function ProjectsPage() {
                   {/* Step 2 */}
                   <div className="flex gap-4">
                     <div className="flex flex-col items-center">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E5E2DC] dark:bg-[#26241f] text-xs font-bold text-[#9A9A9A]">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E5E2DC] dark:bg-[#26241f] text-xs font-bold text-foreground">
                         2
                       </div>
                     </div>
                     <div className="flex-1">
-                      <h3 className="text-sm font-semibold text-[#9A9A9A]">
+                      <h3 className="text-sm font-semibold text-muted-foreground">
                         {t("projects.onboarding.step2Title")}
                       </h3>
-                      <p className="mt-1 text-[13px] text-[#9A9A9A]">
+                      <p className="mt-1 text-[13px] text-muted-foreground">
                         {t("projects.onboarding.step2Desc")}
                       </p>
                     </div>
@@ -1149,7 +1149,7 @@ export default function ProjectsPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="absolute right-2 top-2 h-7 w-7 text-[#9A9A9A] hover:text-primary"
+                          className="absolute right-2 top-2 h-7 w-7 text-muted-foreground hover:text-primary"
                           aria-label={t("common.copy")}
                           onClick={async () => {
                             try {

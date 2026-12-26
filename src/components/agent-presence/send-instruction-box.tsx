@@ -295,7 +295,7 @@ function ComposeField({
           disabled={disabled || pending}
           placeholder={placeholder}
           rows={3}
-          className="min-h-[76px] resize-none rounded-xl border-border bg-card pb-12 text-[14px] text-foreground placeholder:text-[#9A9A9A] focus-visible:border-primary focus-visible:ring-primary/30"
+          className="min-h-[76px] resize-none rounded-xl border-border bg-card pb-12 text-[14px] text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/30"
         />
         {actionGroup}
       </div>

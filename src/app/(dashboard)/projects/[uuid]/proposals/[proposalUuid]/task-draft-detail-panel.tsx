@@ -325,7 +325,7 @@ export function TaskDraftDetailPanel({
   // Render dependency section (shared between view mode and edit/create form)
   const renderDependencies = () => (
     <div className="mt-5">
-      <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+      <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
         {t("proposals.dependsOn")}
       </label>
 
@@ -350,14 +350,14 @@ export function TaskDraftDetailPanel({
                   onClick={() => handleRemoveDependency(dep.uuid)}
                   disabled={isPending}
                 >
-                  <X className="h-3.5 w-3.5 text-[#9A9A9A] hover:text-[#D32F2F]" />
+                  <X className="h-3.5 w-3.5 text-muted-foreground hover:text-[#D32F2F]" />
                 </Button>
               )}
             </div>
           ))}
         </div>
       ) : (
-        <p className="mt-2 text-sm italic text-[#9A9A9A]">
+        <p className="mt-2 text-sm italic text-muted-foreground">
           {t("proposals.noDependencies")}
         </p>
       )}
@@ -552,7 +552,7 @@ export function TaskDraftDetailPanel({
               <motion.div variants={fadeIn} initial="initial" animate="animate">
                 {/* Description Section */}
                 <div>
-                  <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                  <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                     {t("common.description")}
                   </label>
                   <div className="mt-2">
@@ -561,7 +561,7 @@ export function TaskDraftDetailPanel({
                         <MarkdownContent>{taskDraft.description}</MarkdownContent>
                       </div>
                     ) : (
-                      <p className="text-sm italic text-[#9A9A9A]">{t("common.noDescription")}</p>
+                      <p className="text-sm italic text-muted-foreground">{t("common.noDescription")}</p>
                     )}
                   </div>
                 </div>
@@ -569,7 +569,7 @@ export function TaskDraftDetailPanel({
                 {/* Acceptance Criteria Section (legacy markdown) */}
                 {taskDraft.acceptanceCriteria && (
                   <div className="mt-5">
-                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                    <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                       {t("tasks.acceptanceCriteria")}
                     </label>
                     <div className="mt-2">
@@ -583,7 +583,7 @@ export function TaskDraftDetailPanel({
                 {/* Acceptance Criteria Items (structured) */}
                 {taskDraft.acceptanceCriteriaItems && taskDraft.acceptanceCriteriaItems.length > 0 && (
                   <div className="mt-5">
-                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A] flex items-center gap-1.5">
+                    <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
                       <ClipboardCheck className="h-3 w-3" />
                       {t("acceptanceCriteria.title")}
                     </label>

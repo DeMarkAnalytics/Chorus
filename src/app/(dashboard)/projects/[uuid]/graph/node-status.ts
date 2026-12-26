@@ -107,7 +107,7 @@ export const PROPOSAL_STATUS_COLOR: Record<string, string> = {
   approved: "bg-[#E8F5E9] text-[#2E7D32] dark:bg-[#14281a] dark:text-[#5FD07E]",
   rejected: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F0897E]",
   revised: "bg-[#F5F5F5] text-[#6B6B6B] dark:bg-[#1e1e20] dark:text-[#aba29a]",
-  closed: "bg-[#F5F5F5] text-[#9A9A9A] dark:bg-[#1e1e20] dark:text-[#a8a29a]",
+  closed: "bg-[#F5F5F5] text-[#6B6B6B] dark:bg-[#1e1e20] dark:text-[#aba29a]",
 };
 
 export const TASK_STATUS_COLOR: Record<string, string> = {
@@ -116,7 +116,7 @@ export const TASK_STATUS_COLOR: Record<string, string> = {
   in_progress: "bg-[#E8F5E9] text-[#5A9E6F] dark:bg-[#14281a] dark:text-[#6FD19A]",
   to_verify: "bg-[#F3E5F5] text-[#7B1FA2] dark:bg-[#281630] dark:text-[#C98FE0]",
   done: "bg-[#E0F2F1] text-[#00796B] dark:bg-[#12292a] dark:text-[#4FD1C0]",
-  closed: "bg-[#F5F5F5] text-[#9A9A9A] dark:bg-[#1e1e20] dark:text-[#a8a29a]",
+  closed: "bg-[#F5F5F5] text-[#6B6B6B] dark:bg-[#1e1e20] dark:text-[#aba29a]",
 };
 
 // Status raw enum value → `status.*` key suffix (same as node-tooltip's

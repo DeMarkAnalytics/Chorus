@@ -103,7 +103,7 @@ export function SourceIdeasCard({
               <span className="flex-1 truncate text-xs font-medium text-primary">
                 {idea.title}
               </span>
-              <ArrowUpRight className="h-3 w-3 shrink-0 text-[#9A9A9A]" />
+              <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" />
             </button>
           ))}
         </CardContent>

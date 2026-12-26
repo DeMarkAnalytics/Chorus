@@ -10,8 +10,8 @@
 // here, so this stays disciplined and uniform.
 //
 // Presentational + prop-driven (no fetching). Reuses the warm-deck vocabulary
-// (#2C2C2C text, #9A9A9A muted, Geist Mono for the timestamp) so it reads as the
-// same surface as the connections deck.
+// (foreground text, muted-foreground labels, Geist Mono for the timestamp) so it
+// reads as the same surface as the connections deck.
 
 import { useTranslations } from "next-intl";
 import { AgentAvatar } from "@/components/ui/agent-avatar";

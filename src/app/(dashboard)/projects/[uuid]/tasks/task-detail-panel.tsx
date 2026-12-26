@@ -176,7 +176,7 @@ const statusColors: Record<string, string> = {
   in_progress: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
   to_verify: "bg-[#F3E5F5] dark:bg-[#281630] text-[#7B1FA2] dark:text-[#C98FE0]",
   done: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-[#9A9A9A]",
+  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
 };
 
 // Status to i18n key mapping
@@ -191,7 +191,7 @@ const statusI18nKeys: Record<string, string> = {
 
 // Priority color configuration
 const priorityColors: Record<string, string> = {
-  low: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-[#9A9A9A]",
+  low: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
   medium: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
   high: "bg-[#FEE2E2] dark:bg-[#331619] text-[#D32F2F] dark:text-[#F08078]",
   critical: "bg-[#FFCDD2] dark:bg-[#3a181c] text-[#B71C1C] dark:text-[#F08078]",
@@ -960,7 +960,7 @@ export function TaskDetailPanel({
                     className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
                     onClick={() => setPendingDeps(prev => prev.filter(d => d.uuid !== dep.uuid))}
                   >
-                    <X className="h-3.5 w-3.5 text-[#9A9A9A] hover:text-[#D32F2F]" />
+                    <X className="h-3.5 w-3.5 text-muted-foreground hover:text-[#D32F2F]" />
                   </Button>
                 </div>
               ))}
@@ -1120,7 +1120,7 @@ export function TaskDetailPanel({
                       {/* Active Workers Section */}
                       {activeWorkers.length > 0 && (
                         <div className="mt-5">
-                          <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                          <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                             {t("sessions.activeWorkers")}
                           </label>
                           <div className="mt-2 space-y-1.5">
@@ -1137,7 +1137,7 @@ export function TaskDetailPanel({
                                   <div className="text-xs font-medium text-foreground truncate">
                                     {worker.sessionName}
                                   </div>
-                                  <div className="text-[10px] text-[#9A9A9A]">
+                                  <div className="text-[10px] text-muted-foreground">
                                     {worker.agentName} · {formatRelativeTime(worker.checkinAt, t)}
                                   </div>
                                 </div>
@@ -1163,7 +1163,7 @@ export function TaskDetailPanel({
 
                       {/* Description Section */}
                       <div className="mt-5">
-                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                           {t("common.description")}
                         </label>
                         <div className="mt-2">
@@ -1172,7 +1172,7 @@ export function TaskDetailPanel({
                               <MarkdownContent>{task.description}</MarkdownContent>
                             </div>
                           ) : (
-                            <p className="text-sm italic text-[#9A9A9A]">{t("common.noDescription")}</p>
+                            <p className="text-sm italic text-muted-foreground">{t("common.noDescription")}</p>
                           )}
                         </div>
                       </div>
@@ -1180,7 +1180,7 @@ export function TaskDetailPanel({
                       {/* Acceptance Criteria Section - legacy only (structured criteria shown below dependencies) */}
                       {task.acceptanceCriteria && !(task.acceptanceCriteriaItems && task.acceptanceCriteriaItems.length > 0) && (
                         <div className="mt-5">
-                          <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                          <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                             {t("tasks.acceptanceCriteria")}
                           </label>
                           <div className="mt-2">
@@ -1194,7 +1194,7 @@ export function TaskDetailPanel({
                       {/* Idea Section - Quick Task directly linked to an Idea */}
                       {ideaSource && (
                         <div className="mt-5">
-                          <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                          <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                             {t("tasks.ideaLink.sourceLabel")}
                           </label>
                           <ChorusLink
@@ -1212,7 +1212,7 @@ export function TaskDetailPanel({
                       {/* Source Section - only show if from proposal */}
                       {source && (
                         <div className="mt-5">
-                          <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                          <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                             {t("common.source")}
                           </label>
                           <ChorusLink
@@ -1229,7 +1229,7 @@ export function TaskDetailPanel({
 
                       {/* Dependencies Section */}
                       <div className="mt-5">
-                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                           {t("tasks.dependencies")}
                         </label>
 
@@ -1241,7 +1241,7 @@ export function TaskDetailPanel({
 
                         {isLoadingDeps ? (
                           <div className="mt-2 flex items-center justify-center py-4">
-                            <Loader2 className="h-4 w-4 animate-spin text-[#9A9A9A]" />
+                            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                           </div>
                         ) : (
                           <>
@@ -1249,8 +1249,8 @@ export function TaskDetailPanel({
                             {dependsOn.length > 0 && (
                               <div className="mt-2">
                                 <div className="flex items-center gap-1.5 mb-1.5">
-                                  <ArrowRight className="h-3 w-3 text-[#9A9A9A]" />
-                                  <span className="text-[10px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                                  <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                                  <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                                     {t("tasks.dependsOn")}
                                   </span>
                                 </div>
@@ -1278,7 +1278,7 @@ export function TaskDetailPanel({
                                         className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
                                         onClick={() => handleRemoveDependency(dep.uuid)}
                                       >
-                                        <X className="h-3.5 w-3.5 text-[#9A9A9A] hover:text-[#D32F2F]" />
+                                        <X className="h-3.5 w-3.5 text-muted-foreground hover:text-[#D32F2F]" />
                                       </Button>
                                       )}
                                     </div>
@@ -1291,8 +1291,8 @@ export function TaskDetailPanel({
                             {dependedBy.length > 0 && (
                               <div className="mt-3">
                                 <div className="flex items-center gap-1.5 mb-1.5">
-                                  <ArrowRight className="h-3 w-3 rotate-180 text-[#9A9A9A]" />
-                                  <span className="text-[10px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                                  <ArrowRight className="h-3 w-3 rotate-180 text-muted-foreground" />
+                                  <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                                     {t("tasks.blockedByThis")}
                                   </span>
                                 </div>
@@ -1320,7 +1320,7 @@ export function TaskDetailPanel({
                                         className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
                                         onClick={() => handleRemoveDependedBy(dep.uuid)}
                                       >
-                                        <X className="h-3.5 w-3.5 text-[#9A9A9A] hover:text-[#D32F2F]" />
+                                        <X className="h-3.5 w-3.5 text-muted-foreground hover:text-[#D32F2F]" />
                                       </Button>
                                       )}
                                     </div>
@@ -1330,7 +1330,7 @@ export function TaskDetailPanel({
                             )}
 
                             {dependsOn.length === 0 && dependedBy.length === 0 && (
-                              <p className="mt-2 text-sm italic text-[#9A9A9A]">{t("tasks.noDependencies")}</p>
+                              <p className="mt-2 text-sm italic text-muted-foreground">{t("tasks.noDependencies")}</p>
                             )}
 
                             {/* Add Dependency */}
@@ -1391,7 +1391,7 @@ export function TaskDetailPanel({
                         return (
                           <div className="mt-5">
                             <div className="flex items-center justify-between">
-                              <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                              <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                                 {t("acceptanceCriteria.title")}
                               </label>
                               {summary && (
@@ -1419,14 +1419,14 @@ export function TaskDetailPanel({
                                       {/* Dual-track rows */}
                                       <div className="mt-2 space-y-1">
                                         <div className="flex items-center gap-2 text-[10px]">
-                                          <span className="text-[#9A9A9A] w-20 shrink-0">{t("acceptanceCriteria.devSelfCheck")}</span>
+                                          <span className="text-muted-foreground w-20 shrink-0">{t("acceptanceCriteria.devSelfCheck")}</span>
                                           <Badge className={`text-[10px] ${criterionStatusColor(item.devStatus)}`} variant="secondary">
                                             {criterionStatusIcon(item.devStatus)}
                                             <span className="ml-1">{t(`acceptanceCriteria.status.${item.devStatus}`)}</span>
                                           </Badge>
                                         </div>
                                         <div className="flex items-center gap-2 text-[10px]">
-                                          <span className="text-[#9A9A9A] w-20 shrink-0">{t("acceptanceCriteria.verification")}</span>
+                                          <span className="text-muted-foreground w-20 shrink-0">{t("acceptanceCriteria.verification")}</span>
                                           <Badge className={`text-[10px] ${criterionStatusColor(item.status)}`} variant="secondary">
                                             {criterionStatusIcon(item.status)}
                                             <span className="ml-1">{t(`acceptanceCriteria.status.${item.status}`)}</span>
@@ -1437,13 +1437,13 @@ export function TaskDetailPanel({
                                       {/* Evidence — show both tracks separately */}
                                       {item.devEvidence && (
                                         <div className="mt-2 rounded bg-background p-2">
-                                          <span className="text-[10px] font-medium text-[#9A9A9A]">{t("acceptanceCriteria.devEvidence")}</span>
+                                          <span className="text-[10px] font-medium text-muted-foreground">{t("acceptanceCriteria.devEvidence")}</span>
                                           <p className="text-[11px] text-foreground mt-0.5">{item.devEvidence}</p>
                                         </div>
                                       )}
                                       {item.evidence && (
                                         <div className="mt-2 rounded bg-background p-2">
-                                          <span className="text-[10px] font-medium text-[#9A9A9A]">{t("acceptanceCriteria.verifyEvidence")}</span>
+                                          <span className="text-[10px] font-medium text-muted-foreground">{t("acceptanceCriteria.verifyEvidence")}</span>
                                           <p className="text-[11px] text-foreground mt-0.5">{item.evidence}</p>
                                         </div>
                                       )}
@@ -1475,7 +1475,7 @@ export function TaskDetailPanel({
                                           <Button
                                             size="sm"
                                             variant="ghost"
-                                            className="h-7 min-h-[44px] sm:min-h-0 text-xs text-[#9A9A9A] hover:text-foreground"
+                                            className="h-7 min-h-[44px] sm:min-h-0 text-xs text-muted-foreground hover:text-foreground"
                                             onClick={async () => finishCriterionWrite(await resetCriterionAction(task.uuid, item.uuid, task.status))}
                                           >
                                             {t("acceptanceCriteria.undoVerification")}
@@ -1511,7 +1511,7 @@ export function TaskDetailPanel({
 
                       {/* References Section - external evidence */}
                       <div className="mt-5">
-                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                           {t("references.title")}
                         </label>
                         <div className="mt-2">
@@ -1525,7 +1525,7 @@ export function TaskDetailPanel({
                       </div>
 
                       <div className="mt-5">
-                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                           {t("branches.title")}
                         </label>
                         <div className="mt-2">
@@ -1542,7 +1542,7 @@ export function TaskDetailPanel({
                 <div className="px-6 py-5">
                   {/* Comments Section */}
                   <div>
-                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                    <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                       {t("comments.title")}
                     </label>
                     <div className="mt-3">
@@ -1559,16 +1559,16 @@ export function TaskDetailPanel({
 
                   {/* Activity Section */}
                   <div className="mt-5">
-                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                    <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                       {t("common.activity")}
                     </label>
                     <div className="mt-2 space-y-3">
                       {isLoadingActivities ? (
                         <div className="flex items-center justify-center py-4">
-                          <Loader2 className="h-4 w-4 animate-spin text-[#9A9A9A]" />
+                          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                         </div>
                       ) : activities.length === 0 ? (
-                        <p className="text-sm text-[#9A9A9A] italic">{t("common.noActivity")}</p>
+                        <p className="text-sm text-muted-foreground italic">{t("common.noActivity")}</p>
                       ) : (
                         activities.map((activity) => {
                           const reason = activityReason(activity);
@@ -1586,7 +1586,7 @@ export function TaskDetailPanel({
                                   {t("activity.taskHandoffReason", { reason })}
                                 </p>
                               )}
-                              <p className="text-[10px] text-[#9A9A9A]">{formatRelativeTime(activity.createdAt, t)}</p>
+                              <p className="text-[10px] text-muted-foreground">{formatRelativeTime(activity.createdAt, t)}</p>
                             </div>
                           </div>
                           );
@@ -1690,7 +1690,7 @@ export function TaskDetailPanel({
                   />
                 )}
                 {(task.status === "done" || task.status === "closed") && (
-                  <div className="flex-1 text-sm text-[#9A9A9A] text-center">
+                  <div className="flex-1 text-sm text-muted-foreground text-center">
                     {t("tasks.taskCompleted")}
                   </div>
                 )}

@@ -60,7 +60,7 @@ export default async function DocumentDetailPage({ params }: PageProps) {
         <Link href={`/projects/${projectUuid}/documents`} className="text-muted-foreground hover:text-foreground">
           {t("nav.documents")}
         </Link>
-        <ChevronRight className="h-4 w-4 text-[#9A9A9A]" />
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
         <span className="text-foreground">{document.title}</span>
       </div>
 
@@ -162,23 +162,23 @@ export default async function DocumentDetailPage({ params }: PageProps) {
             <h3 className="mb-3 text-sm font-medium text-muted-foreground">{t("common.details")}</h3>
             <dl className="space-y-2">
               <div className="flex justify-between text-sm">
-                <dt className="text-[#9A9A9A]">{t("common.type")}</dt>
+                <dt className="text-muted-foreground">{t("common.type")}</dt>
                 <dd className="font-medium text-foreground">
                   {t(docTypeConfig[document.type]?.labelKey || "documents.typeOther")}
                 </dd>
               </div>
               <div className="flex justify-between text-sm">
-                <dt className="text-[#9A9A9A]">{t("common.version")}</dt>
+                <dt className="text-muted-foreground">{t("common.version")}</dt>
                 <dd className="font-medium text-foreground">v{document.version}</dd>
               </div>
               <div className="flex justify-between text-sm">
-                <dt className="text-[#9A9A9A]">{t("common.created")}</dt>
+                <dt className="text-muted-foreground">{t("common.created")}</dt>
                 <dd className="font-medium text-foreground">
                   <FormattedDateTime date={document.createdAt} />
                 </dd>
               </div>
               <div className="flex justify-between text-sm">
-                <dt className="text-[#9A9A9A]">{t("common.updated")}</dt>
+                <dt className="text-muted-foreground">{t("common.updated")}</dt>
                 <dd className="font-medium text-foreground">
                   <FormattedDateTime date={document.updatedAt} />
                 </dd>
@@ -192,10 +192,10 @@ export default async function DocumentDetailPage({ params }: PageProps) {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium text-foreground">v{document.version}</span>
-                <span className="text-xs text-[#9A9A9A]">{t("status.current")}</span>
+                <span className="text-xs text-muted-foreground">{t("status.current")}</span>
               </div>
               {document.version > 1 && (
-                <p className="text-xs text-[#9A9A9A]">
+                <p className="text-xs text-muted-foreground">
                   {document.version - 1} {t("documents.previousVersions")}
                 </p>
               )}

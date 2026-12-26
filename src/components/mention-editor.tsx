@@ -1287,7 +1287,7 @@ export const MentionEditor = forwardRef<MentionEditorRef, MentionEditorProps>(
         <style>{`
           .tiptap p.is-editor-empty:first-child::before {
             content: attr(data-placeholder);
-            color: #9A9A9A;
+            color: var(--color-muted-foreground);
             float: left;
             height: 0;
             pointer-events: none;

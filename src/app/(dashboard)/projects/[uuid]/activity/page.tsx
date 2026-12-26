@@ -248,7 +248,7 @@ export default async function ActivityPage({ params }: PageProps) {
                         ) : null}
                       </div>
 
-                      <div className="text-xs text-[#9A9A9A] whitespace-nowrap">
+                      <div className="text-xs text-muted-foreground whitespace-nowrap">
                         {formatRelativeOrNull(activity.createdAt, t) ?? <FormattedDateTime date={activity.createdAt} />}
                       </div>
                     </Card>
