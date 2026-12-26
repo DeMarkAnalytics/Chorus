@@ -2,6 +2,7 @@
 // Entity resolution is company-scoped; caller-supplied projectUuid is never
 // trusted as the project of an existing entity.
 import { prisma } from "@/lib/prisma";
+import { TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE } from "@/lib/task-links";
 import { requireGroupOperation } from "@/services/project-group-access.service";
 import {
   getProjectAccess,
@@ -98,7 +99,8 @@ export async function authorizeToolProjectAccess(
     // including developer_agent; the project Editor gate below controls writes.
     capability = resource === "schedule" ? "project:admin" : `${resource}:read` as Permission;
   }
-  if (toolName === "chorus_update_task" || toolName === "chorus_create_tasks") capability = "task:write";
+  const writesTask = toolName === "chorus_update_task" || toolName === "chorus_create_tasks";
+  if (writesTask) capability = "task:write";
   if (toolName === "chorus_answer_elaboration") capability = "idea:read";
   // A named round's or request's stored target is authorized too, so a visible target cannot carry a hidden one.
   let storedTarget: { targetType: string; targetUuid: string } | null = null;
@@ -182,6 +184,7 @@ export async function authorizeToolProjectAccess(
 
   if (declaredProject) add("project", declaredProject);
   for (const [field, entityType] of Object.entries(ENTITY_FIELDS)) {
+    if (writesTask && field === "ideaUuid") continue;
     if (typeof params[field] === "string") add(entityType, params[field], true);
   }
   if (isEntityType(params.targetType) && typeof params.targetUuid === "string") {
@@ -276,6 +279,12 @@ export async function authorizeToolProjectAccess(
   // mutated. Those services combine them with the authorized project scope.
   // Inline references on create tools contain external URLs, not entity UUIDs.
 
+  // A task's idea link needs viewer access. Authorize it after the task or its project.
+  const taskIdeaLink: ResourceInput | null = writesTask && typeof params.ideaUuid === "string" && params.ideaUuid
+    ? { entityType: "idea", entityUuid: params.ideaUuid, requiredLevel: "viewer" }
+    : null;
+  if (taskIdeaLink) inputs.push(taskIdeaLink);
+
   if (inputs.length === 0 && !allowEmpty && typeof params.sessionUuid !== "string") {
     notFound(toolName, "project", declaredProject ?? "");
   }
@@ -297,6 +306,12 @@ export async function authorizeToolProjectAccess(
     // whether they exist via a mismatch error.
     if (input.matchDeclaredProject && declaredProject && projectUuid !== declaredProject) {
       notFound(toolName, input.entityType, referenceUuid ?? input.entityUuid);
+    }
+    if (input === taskIdeaLink) {
+      const taskProjectUuid = toolName === "chorus_create_tasks" ? declaredProject : resolved.get(`task:${params.taskUuid}`);
+      if (taskProjectUuid && taskProjectUuid !== projectUuid) {
+        throw new ProjectAccessDeniedError(TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE);
+      }
     }
     const required = input.requiredLevel ?? policy.required;
     if (required === "manage_project") {

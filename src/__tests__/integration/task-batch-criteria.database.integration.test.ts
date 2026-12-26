@@ -3,6 +3,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../generated/prisma/client";
 
@@ -27,6 +29,7 @@ import {
   MAX_CRITERION_EVIDENCE_LENGTH,
   MAX_TASKS_PER_CREATE,
 } from "@/lib/acceptance-criteria";
+import { createMcpServer } from "@/mcp/server";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
@@ -152,6 +155,23 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
     });
   });
 
+  it("rejects a blank task priority and defaults an omitted priority", async () => {
+    const create = (body: object) => postTask(
+      new NextRequest("http://localhost/api/projects/tasks", { method: "POST", body: JSON.stringify(body) }),
+      { params: Promise.resolve({ uuid: world.projectUuid }) },
+    );
+    const invalid = await create({ title: "New task", priority: "" });
+    expect(invalid.status).toBe(422);
+    expect(await invalid.json()).toMatchObject({
+      success: false, error: { details: { priority: "Priority must be low, medium, or high" } },
+    });
+    expect(await savedTasks()).toEqual([]);
+
+    const valid = await create({ title: "New task" });
+    expect(valid.ok).toBe(true);
+    expect(await valid.json()).toMatchObject({ success: true, data: { priority: "medium" } });
+  });
+
   describe("task idea link viewer check", () => {
     let localIdea: string;
     let otherIdea: string;
@@ -160,14 +180,19 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
 
     beforeAll(async () => {
       localIdea = await world.newIdea();
-      otherIdea = await world.newIdea({ projectUuid: await world.newProject("Other project") });
-      const { uuid: projectUuid } = await db.project.create({
-        data: { companyUuid: world.companyUuid, name: "Separate project", visibility: "private", createdByUuid: world.outsider.actorUuid },
-      });
-      await db.projectMember.create({
-        data: { companyUuid: world.companyUuid, projectUuid, userUuid: world.outsider.actorUuid, role: "admin" },
-      });
-      limitedIdea = await world.newIdea({ projectUuid });
+      const newProjectIdea = async (name: string, canView: boolean) => {
+        const { uuid: projectUuid } = await db.project.create({
+          data: { companyUuid: world.companyUuid, name, visibility: "private", createdByUuid: world.outsider.actorUuid },
+        });
+        const member = { companyUuid: world.companyUuid, projectUuid };
+        await db.projectMember.createMany({ data: [
+          { ...member, userUuid: world.outsider.actorUuid, role: "admin" },
+          ...(canView ? [{ ...member, userUuid: world.person.actorUuid, role: "viewer" }] : []),
+        ] });
+        return world.newIdea({ projectUuid });
+      };
+      otherIdea = await newProjectIdea("Other project", true);
+      limitedIdea = await newProjectIdea("Separate project", false);
     });
 
     beforeEach(async () => {
@@ -194,8 +219,17 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
       return { ok: value.success, message: value.error };
     };
     const toolResult = async (name: string, params: Record<string, unknown>) => {
-      const res = await tools.call(name, params);
-      return { ok: !res.isError, message: res.isError ? res.text : undefined };
+      const server = createMcpServer(admin);
+      const client = new Client({ name: "test", version: "1" });
+      const [near, far] = InMemoryTransport.createLinkedPair();
+      await Promise.all([server.connect(far), client.connect(near)]);
+      try {
+        const res = await client.callTool({ name, arguments: params });
+        const [content] = res.content as { text: string }[];
+        return { ok: !res.isError, message: res.isError ? content.text : undefined };
+      } finally {
+        await client.close();
+      }
     };
 
     it.each([

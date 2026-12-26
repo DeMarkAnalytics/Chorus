@@ -26,7 +26,7 @@ import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { visibleLinkProjects, withoutProject } from "@/services/task-link-access.service";
 import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
-import { HIDDEN_TASK_LINK, isHiddenTaskLink, type HiddenTaskLink } from "@/lib/task-links";
+import { HIDDEN_TASK_LINK, isHiddenTaskLink, TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE, type HiddenTaskLink } from "@/lib/task-links";
 import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 import {
@@ -864,7 +864,6 @@ export async function getTaskByUuid(companyUuid: string, uuid: string) {
 // ===== Direct Idea link (Quick Tasks) =====
 
 export const TASK_IDEA_LINK_PROPOSAL_CONFLICT_MESSAGE = "A task linked to a proposal cannot also link to an idea directly";
-export const TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE = "Idea must be in the same project as the task";
 export const TASK_IDEA_LINK_CONTAINER_MESSAGE = "Theme ideas cannot have tasks; link a child idea";
 export const DESIGN_TASK_LINK_MESSAGE = "A design task belongs to a proposal (proposalUuid) and cannot link to an idea directly";
 export const DESIGN_TASK_UNAPPROVED_MESSAGE = "This is a design task, so it can be verified only once its proposal is approved";
