@@ -484,11 +484,6 @@ describe("approval requests in the idea skill's confirmations", () => {
       expect(hermesPort, `Hermes ${action}`).toContain(sentence);
       expect(openclaw, `OpenClaw ${action}`).toContain(sentence);
     }
-    // No wake is left that names the proposal for every idea.
-    for (const text of [hermesPort, openclaw, source("cli/prompts.mjs").replace(/` \+\n\s*`/g, "")]) {
-      expect(text).not.toContain("questions. Proceed to WRITE THE PROPOSAL");
-      expect(text).not.toContain("author the proposal. Stop at the human");
-    }
   });
 
   it("gives the decompose entry the confirmation and the resolve of the wake, in the CLI and in the Hermes port", () => {

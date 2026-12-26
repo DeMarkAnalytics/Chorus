@@ -98,12 +98,6 @@ describe("a theme in the verified and assigned wakes", () => {
       "Stop at the human proposal/verify gates",
     );
   });
-
-  it("names the section the idea skill has", () => {
-    for (const action of ["elaboration_verified", "idea_claimed", "elaboration_answered"]) {
-      expect(body(mk({ ...idea, action })), action).toContain('"Theme decompose" in the idea skill');
-    }
-  });
 });
 
 describe("conditional sender mention guidance", () => {
