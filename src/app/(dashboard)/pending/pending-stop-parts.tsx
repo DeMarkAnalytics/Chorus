@@ -236,7 +236,7 @@ export function StopActions({
                   {t("dismiss")}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64" aria-hidden>
+              <TooltipContent align="end" className="max-w-[min(24rem,calc(100vw-2rem))]" aria-hidden>
                 {t("dismissHint")}
               </TooltipContent>
             </Tooltip>
