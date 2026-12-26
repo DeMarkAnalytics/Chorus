@@ -623,11 +623,11 @@ The project's own trailers stay, in the order that the project wants. `--trailer
 Save before you end a turn, and after each larger step:
 
 ```bash
-git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin "HEAD:refs/heads/$TASK_BRANCH" &&
-  git update-ref "$SAVED" HEAD
+git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin "refs/heads/$TASK_BRANCH:refs/heads/$TASK_BRANCH" &&
+  git update-ref "$SAVED" "refs/heads/$TASK_BRANCH"
 ```
 
-The lease names the commit that you saved last, or nothing the first time. Git accepts the push only if nobody else has pushed to the temporary branch since then. Keep the `&&`: the mark may move only after git accepted the push.
+The lease names the commit that you saved last, or nothing the first time. Git accepts the push only if nobody else has pushed to the temporary branch since then. Keep the `&&`: the mark may move only after git accepted the push. The command names your task's branch, so it saves that branch also while you are on another commit, as in step 6.
 
 If git refuses the push, another agent has taken over the task: stop, keep your commits, and read the task. Never use `--force`, and never use `--force-with-lease` without the commit: after a fetch it protects nothing.
 
@@ -650,7 +650,7 @@ When the work is finished and committed:
 
 ### 5. Pull request
 
-Read `delivery` again with `chorus_get_task`. If `pullRequestUrl` is null for the repository, open a draft pull request from `$BRANCH` into `$BASE`, for example with `gh pr create --draft --base "$BASE" --head "$BRANCH" --title "<the idea's title>" --body "<what the idea delivers>"`. If the host says that one exists already, use that one.
+Read `delivery` again with `chorus_get_task`. If `pullRequestUrl` is null for the repository, open a draft pull request from `$BRANCH` into `$BASE`, for example with `gh pr create --draft --base "$BASE" --head "$BRANCH" --title '<title of the idea>' --body '<what the idea delivers>'`. Put the title and the body in single quotes, like the values above, so that the shell runs nothing in them; write a `'` inside them as `'\''`. If the host says that one exists already, use that one.
 
 Then record the branch, the pull request and its status for your task. Do this also when the pull request was already there, then with the status that it has (`draft`, `open` or `approved`):
 

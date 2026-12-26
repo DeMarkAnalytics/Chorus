@@ -15,6 +15,8 @@ const BRANCH = "idea/ab12cd34-one-branch";
 const BASE = "main";
 const TASK_A = "11111111-1111-4111-8111-111111111111";
 const TASK_B = "22222222-2222-4222-8222-222222222222";
+// The name of the mark is the section's own, so a test that needs a mark of its own worktree fails when the section changes it.
+const SAVED = section.match(/^SAVED="([^"]+)"/m)?.[1] ?? "";
 
 const sandbox = mkdtempSync(path.join(tmpdir(), "chorus-delivery-git-"));
 afterAll(() => rmSync(sandbox, { recursive: true, force: true }));
@@ -58,7 +60,7 @@ function run(agent: Agent, command: string, fill: Record<string, string> = {}): 
   for (const line of command.split("\n")) used.add(line.trim()); // a block of two commands counts for both
   const filled = Object.entries(fill).reduce((text, [name, value]) => text.replaceAll(`<${name}>`, value), command);
   return shell(agent.dir, filled, {
-    TASK: agent.task, BRANCH, BASE, TASK_BRANCH: `chorus-task/${agent.task}`, SAVED: `refs/worktree/chorus-saved/${agent.task}`,
+    TASK: agent.task, BRANCH, BASE, TASK_BRANCH: `chorus-task/${agent.task}`, SAVED: SAVED.replace("$TASK", agent.task),
   });
 }
 
@@ -85,8 +87,8 @@ const CLEAR_MARK = 'git update-ref -d "$SAVED"';
 const NEW_TASK = 'git switch -c "$TASK_BRANCH" --no-track "origin/$BRANCH"';
 const COMMIT = 'git commit -m "<what changed>" --trailer "Chorus-Task: $TASK"';
 const SAVE =
-  'git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin "HEAD:refs/heads/$TASK_BRANCH"';
-const MARK_SAVED = 'git update-ref "$SAVED" HEAD';
+  'git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin "refs/heads/$TASK_BRANCH:refs/heads/$TASK_BRANCH"';
+const MARK_SAVED = 'git update-ref "$SAVED" "refs/heads/$TASK_BRANCH"';
 // Steps 3 and 7 as the section prints them: the mark changes only after git accepted the push.
 const SAVE_BLOCK = `${SAVE} &&\n  ${MARK_SAVED}`;
 const FETCH = "git fetch origin";
@@ -648,6 +650,56 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     expect(again.stdout).toMatch(/Already up to date/);
     expect(run(owner, "git merge --abort").status).not.toBe(0);
     expect(section).toContain('If git says "Already up to date", there is nothing to merge and nothing to undo.');
+  });
+
+  it("a save in the middle of step 6 saves the task's branch, not the idea's branch that the agent is on", () => {
+    const { remote, clone, moveMain } = scene("save-in-step-6");
+    const a = clone("a", TASK_A);
+    const b = clone("b", TASK_B);
+    start(a);
+    start(b);
+    commit(b, "base.txt", "line one\nline two from b\nline three\n", "b: change line two");
+    deliver(b);
+    commit(a, "a.txt", "half done\n", "a: half done");
+    expect(save(a).status).toBe(0);
+    const more = commit(a, "a.txt", "half done\nmore\n", "a: more, not saved yet");
+
+    // a merges main in and stops at a conflict. It is on the idea's branch now, not on its task's branch.
+    moveMain("base.txt", "line one\nline two from main\nline three\n", "main: change line two");
+    ok(a, FETCH);
+    ok(a, DETACH);
+    expect(run(a, MERGE_BASE).status).not.toBe(0);
+    const ideaBranch = remoteRef(remote, `refs/heads/${BRANCH}`);
+    expect(head(a)).toBe(ideaBranch);
+    expect(more).not.toBe(ideaBranch);
+
+    // The save names the task's branch, so the temporary branch and the mark get the task's last commit.
+    expect(section).toContain("The command names your task's branch, so it saves that branch also while you are on another commit, as in step 6.");
+    expect(save(a).status).toBe(0);
+    expect(remoteRef(remote, `refs/heads/chorus-task/${TASK_A}`)).toBe(more);
+    expect(run(a, MARK).stdout).toBe(more);
+    expect(remoteRef(remote, `refs/heads/${BRANCH}`)).toBe(ideaBranch);
+
+    // The merge is still open, and the next save from the task's branch is accepted.
+    expect(git(a.dir, "status", "--porcelain")).toMatch(/^UU base\.txt$/m);
+    ok(a, "git merge --abort");
+    ok(a, SWITCH);
+    expect(head(a)).toBe(more);
+    expect(save(a).status).toBe(0);
+  });
+
+  it("an agent without a task branch can't save: git refuses, and no mark is set", () => {
+    const { remote, clone } = scene("save-without-task-branch");
+    const a = clone("a", TASK_A);
+    start(a);
+    commit(a, "a.txt", "one\n", "a: first");
+    deliver(a);
+    const owner = clone("owner", TASK_B);
+    ok(owner, FETCH);
+    ok(owner, DETACH);
+    expect(save(owner).status).not.toBe(0);
+    expect(run(owner, MARK).stdout).toBe("");
+    expect(remoteHeads(remote).split("\n").sort()).toEqual([BRANCH, BASE].sort());
   });
 
   it("a branch name with shell characters does no harm, because every variable is quoted", () => {
