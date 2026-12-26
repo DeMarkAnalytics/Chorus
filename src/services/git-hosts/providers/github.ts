@@ -21,6 +21,9 @@ function repository(owner: string | undefined, rawName: string | undefined): { r
   return { repo: `${owner}/${name}`, url: `${WEB_ORIGIN}/${owner}/${name}` };
 }
 
+// Completes a link copied without its "https://".
+const withOrigin = (input: string) => input.trim().replace(/^github\.com\//i, `${WEB_ORIGIN}/`);
+
 // Path segments of a link on https://github.com, or null for any other address.
 function linkSegments(input: string): string[] | null {
   let url: URL;
@@ -34,15 +37,14 @@ function linkSegments(input: string): string[] | null {
 }
 
 function parseRepository(input: string) {
-  // A link copied without its "https://".
-  const text = input.trim().replace(/^github\.com\//i, `${WEB_ORIGIN}/`);
+  const text = withOrigin(input);
   const segments = text.includes(":") ? linkSegments(text) : text.split("/");
   return segments?.length === 2 ? repository(segments[0], segments[1]) : null;
 }
 
 // Also accepts the PR's own pages, such as /pull/12/files.
 function parsePullRequestUrl(input: string) {
-  const [owner, name, kind, digits] = linkSegments(input.trim()) ?? [];
+  const [owner, name, kind, digits] = linkSegments(withOrigin(input)) ?? [];
   const found = repository(owner, name);
   if (!found || kind !== "pull" || !/^[1-9]\d{0,9}$/.test(digits ?? "")) return null;
   const number = Number(digits);
