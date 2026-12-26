@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildLayout, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
-import { IsoMotion, STEP_MS, TILES_PER_SECOND, settledPosition, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
+import { IsoMotion, RISE_PER_TILE, STEP_MS, TILES_PER_SECOND, settledPosition, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
 import { PLACES } from "@/lib/iso/places";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics } from "@/lib/iso/scene";
 import { settledPose, targetAt } from "@/lib/iso/__tests__/settled";
+import { propArtId } from "@/lib/iso/assets";
+import { seatTarget } from "@/lib/iso/targets";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 import { MOVES, createNavGrid, headingFromGrid, tileKey } from "@/lib/iso/path";
 
@@ -155,6 +157,100 @@ describe("IsoMotion", () => {
       expect(Math.floor(p.gx) === 5 && Math.floor(p.gy) === 0, `in the blocked tile at ${t} ms`).toBe(false);
     }
     expect(pose(m, 10_000)).toMatchObject({ gx: 9.5, gy: 0.5, walking: false });
+  });
+
+  // Furniture a bigger room adds on floor the smaller room leaves bare, and a walk across it in the smaller room.
+  const small = buildLayout(0, 4);
+  const grown = buildLayout(0, 5);
+  const smallNav = navGridFromLayout(small);
+  const grownNav = navGridFromLayout(grown);
+  const lands = (kind: string) => grown.props.find((p) => p.kind === kind && p.blocks && small.walkable.has(tileKey(p.tx, p.ty)))!;
+  const FRAME_STEP = (TILES_PER_SECOND * 16) / 1000 + 1e-9;
+
+  // Walk from `from` to `to` in the small room, let the room grow at `growAt`, and follow the agent to its place.
+  // Returns the furthest it moved in one frame, and whether it stepped onto a tile the grown room has no floor on.
+  function growDuring(from: { tx: number; ty: number }, to: { tx: number; ty: number }, growAt: number) {
+    const m = new IsoMotion();
+    const target = (tile: { tx: number; ty: number }): MotionTarget => ({ key: "a", ...tile, facing: "s" });
+    m.update([target(from)], smallNav, 0, false);
+    m.update([target(to)], smallNav, 0, false);
+    const onFloor = (p: AgentPose) => grown.walkable.has(tileKey(Math.floor(p.gx), Math.floor(p.gy)));
+    let previous = pose(m, 0);
+    for (let t = 16; t <= growAt; t += 16) previous = pose(m, t);
+    m.update([target(to)], grownNav, growAt, false);
+    let furthest = 0;
+    let stepsOn = false;
+    let wasOnFloor = onFloor(previous);
+    for (let t = growAt; t < growAt + 60_000; t += 16) {
+      const p = pose(m, t);
+      furthest = Math.max(furthest, Math.hypot(p.gx - previous.gx, p.gy - previous.gy));
+      if (wasOnFloor && !onFloor(p)) stepsOn = true;
+      wasOnFloor = onFloor(p);
+      previous = p;
+      if (!p.walking) break;
+    }
+    expect(previous, `grown at ${growAt} ms`).toMatchObject({ ...tileCentre(to.tx, to.ty), walking: false });
+    return { furthest, stepsOn };
+  }
+
+  it("turns back without a jump when the room grows and a new arcade cabinet lands on the tile it is about to step on", () => {
+    const cabinet = lands("arcade");
+    expect(cabinet.id).toBe("arcade:4:arcade");
+    const from = { tx: cabinet.tx, ty: cabinet.ty - 1 };
+    const to = { tx: cabinet.tx, ty: cabinet.ty + 1 };
+    // Straight across the cabinet's tile, 667 ms in the small room. The room grows at each frame of that walk: before
+    // the agent is on the cabinet's tile, while it is, and once it is walking off it.
+    let turned = 0;
+    for (let growAt = 16; growAt < 660; growAt += 16) {
+      const { furthest, stepsOn } = growDuring(from, to, growAt);
+      expect(furthest, `grown at ${growAt} ms`).toBeLessThanOrEqual(FRAME_STEP);
+      // Not yet on the cabinet's tile when it lands: it never steps onto it.
+      if (growAt < 160) {
+        expect(stepsOn, `grown at ${growAt} ms`).toBe(false);
+        turned++;
+      }
+    }
+    expect(turned).toBeGreaterThan(5);
+  });
+
+  it("walks out to the nearest floor without a jump when a new desk lands on both tiles of the step it is on", () => {
+    const desk = lands("desk");
+    expect([desk.id, desk.w, desk.d]).toEqual(["workstation:4:desk", 2, 1]);
+    expect(small.walkable.has(tileKey(desk.tx + 1, desk.ty))).toBe(true);
+    const from = { tx: desk.tx - 1, ty: desk.ty };
+    const to = { tx: desk.tx + 2, ty: desk.ty };
+    // Along the row the desk lands on: from 333 to 667 ms the agent is between the centres of the desk's two tiles.
+    for (let growAt = 16; growAt < 1000; growAt += 16) {
+      const { furthest, stepsOn } = growDuring(from, to, growAt);
+      expect(furthest, `grown at ${growAt} ms`).toBeLessThanOrEqual(FRAME_STEP);
+      // Once it is off the desk's tiles it stays off them.
+      expect(stepsOn && growAt > 176, `grown at ${growAt} ms`).toBe(false);
+    }
+  });
+
+  it("walks off a tile furniture has landed on when it is sent to a new place from there, and snaps only with no floor in reach", () => {
+    const open = new Set<number>();
+    for (let tx = 0; tx < 10; tx++) for (let ty = 0; ty < 6; ty++) open.add(tileKey(tx, ty));
+    const before = createNavGrid(open, []);
+    // Furniture three tiles wide and deep lands around the agent: the nearest floor is two tiles away.
+    const landed = new Set([...open].filter((k) => Math.abs(Math.floor(k / 65536) - 4) > 1 || Math.abs((k % 65536) - 3) > 1));
+    const m = new IsoMotion();
+    m.update([{ key: "a", tx: 4, ty: 3, facing: "se" }], before, 0, false);
+    m.update([{ key: "a", tx: 9, ty: 3, facing: "se" }], createNavGrid(landed, []), 0, false);
+    expect(m.walking).toBe(true);
+    let previous = pose(m, 0);
+    for (let t = 16; pose(m, t).walking; t += 16) {
+      const p = pose(m, t);
+      expect(Math.hypot(p.gx - previous.gx, p.gy - previous.gy), `step at ${t} ms`).toBeLessThanOrEqual(FRAME_STEP);
+      previous = p;
+    }
+    expect(pose(m, 60_000)).toMatchObject({ gx: 9.5, gy: 3.5, walking: false });
+    // The floor is further away than any furniture is deep: nothing to walk on, so it is put in its place.
+    const far = new Set([...open].filter((k) => Math.floor(k / 65536) > 7));
+    const stuck = new IsoMotion();
+    stuck.update([{ key: "a", tx: 4, ty: 3, facing: "se" }], before, 0, false);
+    stuck.update([{ key: "a", tx: 9, ty: 3, facing: "se" }], createNavGrid(far, []), 0, false);
+    expect(pose(stuck, 0)).toMatchObject({ gx: 9.5, gy: 3.5, walking: false });
   });
 
   it("tells the tile a settled agent is on, and the tiles a walker has yet to leave", () => {
@@ -615,6 +711,193 @@ describe("IsoMotion with places", () => {
     leaving.update([hidden], nav, 0, false);
     leaving.update([place("arcade", 4)], nav, 0, false);
     run(leaving, 0, pose(leaving, 0), (p) => expect(p.under).toBeUndefined());
+  });
+
+  it("draws an agent in front of a seat that does not hide it from its first step out of the seat to its last step into it", () => {
+    const statics = buildStatics(layout);
+    const props = new Map(layout.props.map((p) => [p.id, p]));
+    const elsewhere = [place("arcade", 4), place("whiteboard", 1), place("workstation", 6), place("library", 3)];
+    // Every seat design that faces the viewer, the stools in both rows, and a library seat as a waiting agent sits in it.
+    const seats: [ZoneId, number, boolean][] = [["workstation", 0, false], ["workstation", 1, false], ["library", 0, false], ["library", 2, false], ["library", 5, false], ["library", 0, true], ["library", 5, true], ["waiting", 0, true], ["waiting", 1, true], ["waiting", 3, true], ["waiting", 4, true]];
+    // Per design: frames on the seat, and those of them in which a walker that did not name the seat is drawn under it.
+    const frames = new Map<string, { on: number; under: number }>();
+    for (const [zone, home, waits] of seats) {
+      const slot = layout.zones[zone].slots[home];
+      const prop = props.get(slot.prop!)!;
+      const seat = waits ? seatTarget("a", slot, prop, true) : place(zone, home);
+      const drawn = propDrawable(prop);
+      const art = propArtId(prop);
+      const count = frames.get(art) ?? { on: 0, under: 0 };
+      frames.set(art, count);
+      expect(seat.under, `${zone} ${home}`).not.toBe(prop.id);
+      expect(seat.walkOver, `${zone} ${home}`).toBe(prop.id);
+      const onSeat = (p: AgentPose) => Math.abs(p.gx - drawn.gx) < 0.5 && Math.abs(p.gy - drawn.gy) < 0.5;
+      const inFront = (p: AgentPose) => {
+        const order = mergeDrawables(statics, [agentItem(p)]).map((d) => d.id);
+        return order.indexOf("a") > order.indexOf(prop.id);
+      };
+      const unnamed = (p: AgentPose): AgentPose => ({ ...p, over: undefined });
+      for (const other of elsewhere) {
+        for (const [from, to] of [[seat, other], [other, seat]]) {
+          const label = `${zone} ${home}${waits ? " waiting" : ""}, ${from === seat ? "out to" : "in from"} ${other.tx},${other.ty}`;
+          const m = new IsoMotion();
+          m.update([from], nav, 0, false);
+          m.update([to], nav, 0, false);
+          const walk: AgentPose[] = [];
+          run(m, 0, pose(m, 0), (p) => walk.push(p));
+          // The start of the walk out, and the end of the walk in: the agent is on its seat there.
+          const [first, last] = from === seat ? [walk[0], walk[1]] : [walk.at(-1)!, walk.at(-2)!];
+          expect(onSeat(first) && onSeat(last), label).toBe(true);
+          expect(inFront(first) && inFront(last), label).toBe(true);
+          for (const p of walk) {
+            if (!onSeat(p)) continue;
+            expect(p.over, label).toBe(prop.id);
+            expect(inFront(p), `${label} at ${p.gx.toFixed(2)},${p.gy.toFixed(2)}`).toBe(true);
+            count.on++;
+            if (!inFront(unnamed(p))) count.under++;
+          }
+          // Settled at either end it is in front as well, by its footprint.
+          expect(inFront(settledPose(seat)), label).toBe(true);
+        }
+      }
+    }
+    expect([...frames.keys()].sort()).toEqual(["chair-a", "chair-b", "libseat-a", "libseat-b", "wait-a", "wait-b"]);
+    for (const [art, count] of frames) {
+      expect(count.on, art).toBeGreaterThan(60);
+      expect(count.under, art).toBeGreaterThan(10);
+    }
+  });
+
+  it("leaves a walker on its way into or out of a seat with its back to the viewer to the centres, and draws the seat over it once it sits", () => {
+    const statics = buildStatics(layout);
+    for (const [zone, home] of [["workstation", 4], ["library", 1], ["library", 3], ["library", 4]] as [ZoneId, number][]) {
+      const seat = place(zone, home);
+      const prop = layout.zones[zone].slots[home].prop!;
+      expect(seat.under, `${zone} ${home}`).toBe(prop);
+      expect(seat.walkOver).toBeUndefined();
+      const order = mergeDrawables(statics, [agentItem(settledPose(seat))]).map((d) => d.id);
+      expect(order.indexOf("a"), `${zone} ${home}`).toBeLessThan(order.indexOf(prop));
+      for (const [from, to] of [[seat, place("arcade", 4)], [place("arcade", 4), seat]]) {
+        const m = new IsoMotion();
+        m.update([from], nav, 0, false);
+        m.update([to], nav, 0, false);
+        run(m, 0, pose(m, 0), (p) => expect(p.over).toBeUndefined());
+      }
+    }
+  });
+
+  it("keeps the seat it was reaching behind it when it is sent elsewhere on its last steps, and in front of the seat it settles back into", () => {
+    const seat = place("library", 5);
+    const prop = layout.zones.library.slots[5].prop!;
+    const m = new IsoMotion();
+    m.update([place("arcade", 4)], nav, 0, false);
+    m.update([seat], nav, 0, false);
+    const walkMs = run(m, 0, pose(m, 0)).frames * FRAME;
+    const again = new IsoMotion();
+    again.update([place("arcade", 4)], nav, 0, false);
+    again.update([seat], nav, 0, false);
+    expect(pose(again, walkMs - 2 * FRAME)).toMatchObject({ walking: true, over: prop });
+    again.update([place("whiteboard", 1)], nav, walkMs - 2 * FRAME, false);
+    // Turned away in the seat: still on it for the first frames of the new walk, and no longer once it is off it.
+    expect(pose(again, walkMs - FRAME)).toMatchObject({ walking: true, over: prop });
+    expect(pose(again, walkMs + 2000)).toMatchObject({ walking: true });
+    expect(pose(again, walkMs + 2000).over).toBeUndefined();
+    // Two changes of place before a frame is drawn: the walk still starts in front of the seat.
+    const twice = new IsoMotion();
+    twice.update([seat], nav, 0, false);
+    twice.update([place("arcade", 4)], nav, 0, false);
+    twice.update([place("whiteboard", 1)], nav, 0, false);
+    expect(pose(twice, 16)).toMatchObject({ walking: true, over: prop });
+  });
+
+  it("rises and sinks no faster than on any walk when it gets a new place on its last steps into a seat", () => {
+    const props = new Map(layout.props.map((p) => [p.id, p]));
+    const reading = (home: number) => place("library", home);
+    const waitingIn = (home: number) => seatTarget("a", layout.zones.library.slots[home], props.get(layout.zones.library.slots[home].prop!), true);
+    // The case the code review measured: library 2 to library 1, sent on to library 4 at 800 of 864 ms. The new walk
+    // first goes to the centre of the tile, at floor height, and that was 0.1 m up in one frame.
+    const m = new IsoMotion();
+    m.update([reading(2)], nav, 0, false);
+    m.update([reading(1)], nav, 0, false);
+    const sunk = pose(m, 800);
+    expect(sunk.gz).toBeLessThan(-0.09);
+    m.update([reading(4)], nav, 800, false);
+    expect(Math.abs(pose(m, 816).gz - sunk.gz)).toBeLessThanOrEqual(RISE);
+    expect(run(m, 800, sunk).pose).toEqual(settledPose(reading(4)));
+
+    // Every library seat of a bay, as a reader's place and as a waiting agent's, reached from the seat across the bay
+    // and from the corridor. On each frame of the last tile step in, the agent is sent to another seat, back where it
+    // came from, to a spot on the floor of the same tile, and to the other place in the same seat.
+    const spot = (tx: number, ty: number, facing: MotionTarget["facing"] = "s"): MotionTarget => ({ key: "a", tx, ty, facing });
+    let late = 0;
+    let deepest = 0;
+    for (const home of [0, 1, 2, 3, 4, 5]) {
+      for (const seat of [reading(home), waitingIn(home)]) {
+        const other = seat === reading(home) ? waitingIn(home) : reading(home);
+        for (const origin of [reading((home + 3) % 6), spot(seat.tx, layout.zones.library.d)]) {
+          const walkIn = () => {
+            const walker = new IsoMotion();
+            walker.update([origin], nav, 0, false);
+            walker.update([seat], nav, 0, false);
+            return walker;
+          };
+          const walkMs = run(walkIn(), 0, settledPose(origin)).frames * FRAME;
+          for (let back = 1; back <= 20; back++) {
+            for (const next of [reading((home + 2) % 6), origin, spot(seat.tx, seat.ty, seat.facing), other]) {
+              const walker = walkIn();
+              const turn = walkMs - back * FRAME;
+              const here = pose(walker, turn);
+              expect(here.walking).toBe(true);
+              walker.update([next], nav, turn, false);
+              // Every frame from the change on: no step and no rise beyond those of a walk.
+              const label = `library ${home}, ${back} frames from the end`;
+              let previous = here;
+              let step = 0;
+              let rise = 0;
+              for (let t = turn; t < turn + 60_000; t += FRAME) {
+                const p = pose(walker, t);
+                step = Math.max(step, Math.hypot(p.gx - previous.gx, p.gy - previous.gy));
+                rise = Math.max(rise, Math.abs(p.gz - previous.gz));
+                previous = p;
+                if (!p.walking) break;
+              }
+              expect(step, label).toBeLessThanOrEqual(STEP);
+              expect(rise, label).toBeLessThanOrEqual(RISE);
+              expect(previous, label).toEqual(settledPose(next));
+              late++;
+              deepest = Math.max(deepest, Math.abs(here.gz));
+            }
+          }
+        }
+      }
+    }
+    expect(late).toBe(6 * 2 * 2 * 20 * 4);
+    // Among them, changes that come with the body nearly all the way down in the beanbag.
+    expect(deepest).toBeGreaterThan(0.11);
+  });
+
+  it("needs no more time than the walk itself for the height of any seat: its legs in and out are long enough", () => {
+    const props = new Map(layout.props.map((p) => [p.id, p]));
+    let legs = 0;
+    for (const zone of Object.values(layout.zones)) {
+      for (const slot of zone.slots) {
+        const prop = slot.prop === undefined ? undefined : props.get(slot.prop);
+        const targets = [place(zone.id, slot.index)];
+        if (prop && (zone.id === "library" || zone.id === "waiting")) targets.push(seatTarget("a", slot, prop, true));
+        for (const target of targets) {
+          const seat = settledPosition(target);
+          for (const { dx, dy } of MOVES) {
+            if (!nav.isWalkable(slot.tx + dx, slot.ty + dy)) continue;
+            const next = tileCentre(slot.tx + dx, slot.ty + dy);
+            expect(Math.abs(seat.gz) / Math.hypot(next.gx - seat.gx, next.gy - seat.gy), `${slot.key} by ${dx},${dy}`).toBeLessThan(RISE_PER_TILE);
+            legs++;
+          }
+        }
+      }
+    }
+    expect(legs).toBeGreaterThan(300);
+    // The limit is the one these tests hold every frame of a walk to.
+    expect(RISE_PER_TILE * STEP).toBeCloseTo(RISE, 12);
   });
 
   it("starts a walk from a writing spot, whose drawn position is inside the board's blocked tile", () => {

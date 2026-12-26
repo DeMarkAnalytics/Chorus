@@ -13,12 +13,16 @@ export interface Drawable {
   d?: number;
   // Sorted as a point at the base centre, whatever `w` and `d` say: a walking agent. It is no one's occupant, so
   // inside another footprint it takes its order from the centres, like two drawables that leave the order open.
+  // The footprint it names in `over` is the exception.
   point?: true;
   // Id of a drawable that is drawn over this one whatever their footprints say. An agent names its seat when the seat
   // has its back to the viewer, or the desk its chair is pulled up to when the desk is the nearer of the two; a chair
   // names that desk too. Only this pair is affected; each still takes its order against everything else from its
   // footprint.
   under?: string;
+  // A point only: id of the drawable it is drawn over while inside that one's footprint. A walking agent names the
+  // seat it is leaving or reaching, when the seat does not hide the agent that sits in it: there it is the occupant.
+  over?: string;
 }
 
 interface Box {
@@ -32,6 +36,7 @@ interface Box {
   id: string;
   point: boolean;
   under?: string;
+  over?: string;
 }
 
 /** Half the footprint along gx and gy; a drawable without one is a point. */
@@ -52,6 +57,7 @@ function toBox(d: Drawable): Box {
     id: d.id,
     point: d.point === true,
     under: d.under,
+    over: d.over,
   };
 }
 
@@ -76,7 +82,10 @@ function drawOrder(a: Box, b: Box): -1 | 0 | 1 {
   // smaller than its seat) is in front. An occupant sunk into its seat keeps `gz` unset, or it would count as lower
   // and be drawn behind the seat in every direction.
   if (a.z !== b.z) return a.z < b.z ? -1 : 1;
-  // A walker inside a footprint is passing through, not sitting there: the centres decide.
+  // A walker inside a footprint is passing through, not sitting there: the centres decide. Inside the seat it is
+  // leaving or reaching it is the occupant, and in front like one that has settled.
+  if (a.point && a.over === b.id) return 1;
+  if (b.point && b.over === a.id) return -1;
   if (a.point || b.point) return 0;
   return a.area === b.area ? 0 : a.area > b.area ? -1 : 1;
 }

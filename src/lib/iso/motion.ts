@@ -25,6 +25,10 @@ export interface MotionTarget {
   // The prop that also stays in front of the agent on the walk leg into and out of the place: a desk between its
   // chair and the viewer. A seat with its back to the viewer is not one: the walker steps out in front of it.
   walkUnder?: string;
+  // The seat of the place, when it does not hide the settled agent: one that faces the viewer, or one with no back.
+  // On the walk leg into and out of the place the agent is drawn in front of it while inside its footprint, as it is
+  // once settled. Without it the seat is drawn over a walker that is behind the seat's centre.
+  walkOver?: string;
 }
 
 export interface AgentPose {
@@ -43,10 +47,21 @@ export interface AgentPose {
   // The prop drawn over the agent: its place's `under` while settled, and the `walkUnder` of the place it leaves or
   // enters on that leg of a walk.
   under?: string;
+  // Walking only: the `walkOver` of the place it leaves or enters on that leg.
+  over?: string;
 }
 
 export const TILES_PER_SECOND = 3;
 export const STEP_MS = 140;
+/**
+ * The most the body rises or sinks per tile walked. A leg too short for its change of height takes the time the
+ * height needs: an agent sent elsewhere on its last steps into a seat gets up where it is before it walks on. The
+ * legs into and out of every seat are long enough as they are.
+ */
+export const RISE_PER_TILE = 0.24;
+// How far from an agent a tile to stand on is looked for when furniture has landed where it is. No furniture is more
+// than two tiles deep.
+const FOOTING_REACH = 2;
 
 interface Point {
   gx: number;
@@ -56,14 +71,23 @@ interface Point {
   facing: Facing8;
   // The tile this point is on. The first point of a walk is where the agent was, anywhere on its tile.
   tile: Tile;
-  // The first and last points only: the prop that stays in front of the agent on the leg from or to its place.
+  // The first and last points only: the prop that stays in front of the agent on the leg from or to its place, and the
+  // place's own furniture, which the agent stays in front of.
   under?: string;
+  over?: string;
+}
+
+// What a walker is drawn under and over on the leg it is on.
+interface Beside {
+  under?: string;
+  over?: string;
 }
 
 interface Walk {
   start: number;
   points: Point[];
-  // Distance from the first point to each point, in tiles.
+  // Distance from the first point to each point, in tiles. A leg counts for at least the tiles its change of height
+  // takes (`RISE_PER_TILE`).
   along: number[];
 }
 
@@ -79,8 +103,9 @@ interface State {
   walk?: Walk;
   // Index in walk.points of the point the agent is heading to.
   leg: number;
-  // While walking: the prop drawn over the agent on the leg it is on.
+  // While walking: the prop drawn over the agent on the leg it is on, and the seat it stays in front of.
   cover?: string;
+  seat?: string;
 }
 
 /** Where a target settles: its tile centre plus the place's offset. */
@@ -101,9 +126,29 @@ export function settledPose(target: MotionTarget, { gx, gy, gz }: { gx: number; 
 function toWalk(points: Point[], start: number): Walk {
   const along = [0];
   for (let i = 1; i < points.length; i++) {
-    along.push(along[i - 1] + Math.hypot(points[i].gx - points[i - 1].gx, points[i].gy - points[i - 1].gy));
+    const a = points[i - 1];
+    const b = points[i];
+    along.push(along[i - 1] + Math.max(Math.hypot(b.gx - a.gx, b.gy - a.gy), Math.abs(b.gz - a.gz) / RISE_PER_TILE));
   }
   return { start, points, along };
+}
+
+// The tile a walk is planned from: the first of `tiles` that can be stood on. A room that grows can put furniture on
+// all of them (a new desk or arcade cabinet where the floor was bare): then the tile nearest the agent that can be.
+function footing(nav: NavGrid, at: { gx: number; gy: number }, tiles: readonly Tile[]): Tile | undefined {
+  for (const tile of tiles) if (nav.isWalkable(tile.tx, tile.ty)) return tile;
+  const tx = Math.floor(at.gx);
+  const ty = Math.floor(at.gy);
+  let best: { tile: Tile; apart: number } | undefined;
+  for (let x = Math.max(0, tx - FOOTING_REACH); x <= tx + FOOTING_REACH; x++) {
+    for (let y = Math.max(0, ty - FOOTING_REACH); y <= ty + FOOTING_REACH; y++) {
+      if (!nav.isWalkable(x, y)) continue;
+      const centre = tileCentre(x, y);
+      const apart = Math.hypot(centre.gx - at.gx, centre.gy - at.gy);
+      if (!best || apart < best.apart) best = { tile: { tx: x, ty: y }, apart };
+    }
+  }
+  return best?.tile;
 }
 
 // Whether a walk has yet to cross one of `tiles`: after the tile step it is on, and before its last tile.
@@ -163,12 +208,13 @@ export class IsoMotion {
       const was = settledPosition(state.target);
       const to = settledPosition(target);
       const moved = was.gx !== to.gx || was.gy !== to.gy || was.gz !== to.gz || state.target.tx !== target.tx || state.target.ty !== target.ty;
-      // What is drawn over the agent where it is now: decided by the leg it is on, or by the place it is settled in.
-      const cover = state.walk ? state.cover : state.target.walkUnder;
+      // What the agent is drawn under and over where it is now: decided by the leg it is on, or by the place it is
+      // settled in.
+      const beside: Beside = state.walk ? { under: state.cover, over: state.seat } : { under: state.target.walkUnder, over: state.target.walkOver };
       state.target = target;
       if (reducedMotion) this.snap(state);
-      else if (moved || (state.walk && navChanged)) this.replan(state, nav, now, held, cover);
-      else if (state.walk && crosses(state.walk, state.leg, held)) this.replan(state, nav, now, held, cover, true);
+      else if (moved || (state.walk && navChanged)) this.replan(state, nav, now, held, beside);
+      else if (state.walk && crosses(state.walk, state.leg, held)) this.replan(state, nav, now, held, beside, true);
       next.set(target.key, state);
     }
     this.states = next;
@@ -229,6 +275,7 @@ export class IsoMotion {
           // Only the leg out of a place and the leg into one: a desk in front of the chair stays in front until the
           // walker is on the floor, or the two would swap for the length of that leg.
           state.cover = a.under ?? b.under;
+          state.seat = a.over ?? b.over;
           const pose: AgentPose = {
             key: state.target.key,
             gx: state.gx,
@@ -239,6 +286,7 @@ export class IsoMotion {
             step: Math.floor(Math.max(0, now - walk.start) / STEP_MS) % 2 === 0 ? 0 : 1,
           };
           if (state.cover) pose.under = state.cover;
+          if (state.seat) pose.over = state.seat;
           poses.push(pose);
           continue;
         }
@@ -254,30 +302,32 @@ export class IsoMotion {
     state.heading = state.target.facing;
     state.walk = undefined;
     state.cover = undefined;
+    state.seat = undefined;
     state.leg = 0;
   }
 
   // Walk to the target from the agent's current position, finishing the tile step it is on first. The walk runs
   // between tile centres on the floor; its first leg leaves the old place and its last leg ends in the new one.
   // With `better`, a walk under way goes on as it is unless the new way costs less than the rest of the old one.
-  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, cover?: string, better = false): void {
+  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, beside: Beside = {}, better = false): void {
     const { target } = state;
     // Mid-walk it is between the last point it passed and the next: it has not left the tile behind it yet.
     const on = state.walk ? state.walk.points[state.leg - 1].tile : state.tile;
-    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, tile: on, under: cover };
+    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, tile: on, under: beside.under, over: beside.over };
     // The agent has not moved: a second change of place before the next frame starts from the same cover.
-    state.cover = cover;
+    state.cover = beside.under;
+    state.seat = beside.over;
     const points: Point[] = [here];
-    let from = state.tile;
     const ahead = state.walk?.points[state.leg];
-    if (ahead) {
-      // The tile's centre, not the point itself: the last point of a walk is the old place, off the centre.
-      from = ahead.tile;
-      points.push({ ...tileCentre(from.tx, from.ty), gz: 0, facing: ahead.facing, tile: from });
-    }
+    // Furniture a grown room has put on the tile it is stepping onto: it turns back to the tile it is walking off, or
+    // walks out to the nearest tile it can stand on. It never jumps to its place for that.
+    const from = footing(nav, here, ahead ? [ahead.tile, on] : [on]);
+    if (!from) return this.snap(state);
+    // The tile's centre, not the point itself: the last point of a walk is the old place, off the centre.
+    if (ahead || from !== on) points.push({ ...tileCentre(from.tx, from.ty), gz: 0, facing: from === ahead?.tile ? ahead.facing : state.heading, tile: from });
     const path = findPath(nav, from, { tx: target.tx, ty: target.ty }, (tx, ty) => held.get(tileKey(tx, ty)) ?? 0);
     if (!path) return this.snap(state);
-    if (better && state.walk) {
+    if (better && state.walk && from === ahead?.tile) {
       const rest = state.walk.points.slice(state.leg + 1).map((p) => p.tile);
       if (wayCost(from, path, held) > wayCost(from, rest, held) - 1e-9) return;
     }
@@ -286,12 +336,12 @@ export class IsoMotion {
       points.push({ ...tileCentre(step.tx, step.ty), gz: 0, facing: step.facing, tile });
     }
     // The walk ends in the place: in place of the target tile's centre, or straight from here when already on that tile.
-    const end: Point = { ...settledPosition(target), facing: points[points.length - 1].facing, tile: { tx: target.tx, ty: target.ty }, under: target.walkUnder };
+    const end: Point = { ...settledPosition(target), facing: points[points.length - 1].facing, tile: { tx: target.tx, ty: target.ty }, under: target.walkUnder, over: target.walkOver };
     if (points.length > 1) points[points.length - 1] = end;
     else points.push(end);
-    const walk = toWalk(points, now);
-    if (walk.along[walk.along.length - 1] === 0) return this.snap(state);
-    state.walk = walk;
+    // No distance to cover: nothing to walk. A place that only changes its height is taken where the agent stands.
+    if (points.every((p) => p.gx === here.gx && p.gy === here.gy)) return this.snap(state);
+    state.walk = toWalk(points, now);
     state.leg = 1;
   }
 }
