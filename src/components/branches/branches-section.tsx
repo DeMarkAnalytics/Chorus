@@ -15,6 +15,7 @@ import { authFetch } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import type { PullRequestStatus } from "@/services/git-hosts/provider";
 import type { BranchView, IdeaRepositoryView, RepositoryRef } from "@/services/idea-branches/view.service";
+import { CopyBranchButton } from "./copy-branch-button";
 import { gitHost } from "./git-hosts";
 import { RecordDialog, RemoveDialog } from "./record-dialogs";
 
@@ -154,6 +155,7 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
   const isIdea = targetType === "idea";
   const canEdit = useCanEditProject() && isIdea;
   const [repositories, setRepositories] = useState<RepositoryView[] | null>(null);
+  const [ideaBranch, setIdeaBranch] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -174,6 +176,7 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
     }
     if (order.accept(mine)) {
       setRepositories(result.data.repositories);
+      setIdeaBranch(result.data.ideaBranch ?? null);
       setNow(Date.now());
       setFailed(false);
     }
@@ -216,7 +219,16 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
   };
   return (
     <div className={isIdea ? "space-y-2.5" : "space-y-2"}>
-      {repositories.length === 0 && <p className="text-[13px] italic text-muted-foreground">{t(isIdea ? "emptyIdea" : "emptyTask")}</p>}
+      {repositories.length === 0 && (ideaBranch ? (
+        <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+          <p className="text-xs leading-[18px] text-muted-foreground">{t("goesToIdeaBranch")}</p>
+          <div className="flex items-center gap-2 rounded-md border border-border bg-card py-0.5 pl-2.5 pr-1">
+            <GitBranch aria-hidden="true" className="size-3 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 font-mono text-xs leading-[18px] text-foreground wrap-anywhere">{ideaBranch}</span>
+            <CopyBranchButton branch={ideaBranch} />
+          </div>
+        </div>
+      ) : <p className="text-[13px] italic text-muted-foreground">{t(isIdea ? "emptyIdea" : "emptyTask")}</p>)}
       {connectionProblems(repositories).map(({ hostId, problem, count }) => (
         <div key={hostId} role="note" className="rounded-lg border border-[#F3D98B] bg-amber-100 px-3 py-[9px] dark:border-[#5A4216] dark:bg-[#2E2310]">
           <Warning>{t(`problems.${problem}`, { host: gitHost(hostId).name, count })}</Warning>

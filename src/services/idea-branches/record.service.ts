@@ -10,6 +10,7 @@ import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-ac
 import type { AuthContext } from "@/types/auth";
 import { isValidBranchName } from "./branch-name";
 import { changedMeanwhile, conflict, lockIdea, noteChange, withTasks, type Idea, type LinkedTasks } from "./change";
+import { fixFeatureBranchName } from "./feature-branch-name";
 import { startRefresh } from "./refresh";
 import { parseRepository, type RepositoryRefusal } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
@@ -143,6 +144,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
     const row = !existing
       ? await tx.ideaBranch.create({ data: { companyUuid, repositoryUuid: repository.uuid, branch, createdAt, ...pullRequest, ...report }, include: { repository: true } })
       : await tx.ideaBranch.update({ where: { uuid: existing.uuid }, data: change ?? {}, include: { repository: true } });
+    if (!existing) await fixFeatureBranchName(tx, idea.uuid);
     if (links) await tx.ideaBranchTask.create({ data: { branchUuid: row.uuid, taskUuid: taskUuid! } });
     const publish = existing && !change && !links ? null : await noteChange(tx, auth, idea, "branch_recorded", {
       repo: row.repository.repo, branch: row.branch, pullRequest: row.prNumber, status: status ?? null, taskUuid: taskUuid ?? null,

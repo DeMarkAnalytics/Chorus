@@ -769,7 +769,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   server.registerTool(
     "chorus_get_idea",
     {
-      description: "Get detailed information for a single Idea. Includes `derivedStatus` / `badgeHint` (server-computed lifecycle status: union of approved-proposal and directly linked Quick Tasks; themes roll up from children), `featureBranch` (whether the idea has its own feature branch: read `enabled`; `fixed` means work has started), `reports[]` — full content of the idea's completion reports, newest first, and `repositories[]` — the recorded branches and pull requests, each with its status, and who or what reported that and when.",
+      description: "Get detailed information for a single Idea. Includes `derivedStatus` / `badgeHint` (server-computed lifecycle status: union of approved-proposal and directly linked Quick Tasks; themes roll up from children), `featureBranch` (whether the idea has its own feature branch: read `enabled`; `fixed` means work has started), `featureBranchName` (the branch its work goes to: `name`, `source` and `fixed`; null while `featureBranch.enabled` is false), `reports[]` — full content of the idea's completion reports, newest first, and `repositories[]` — the recorded branches and pull requests, each with its status, and who or what reported that and when.",
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID"),
       }),

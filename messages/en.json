@@ -1326,6 +1326,10 @@
     "loadFailed": "Branches and PRs could not be loaded. Chorus tries again in a minute.",
     "emptyIdea": "No branch or PR is recorded for this idea yet.",
     "emptyTask": "No branch or PR is recorded for this task yet.",
+    "goesToIdeaBranch": "No branch or PR is recorded for this task yet. Its work goes to the idea's branch:",
+    "copyBranch": "Copy branch name",
+    "branchCopied": "Branch name copied",
+    "copyFailed": "The branch name could not be copied.",
     "noBranch": "No branch yet.",
     "noPullRequest": "No PR yet",
     "pullRequestName": "PR #{number}",
@@ -2408,6 +2412,27 @@
       },
       "fixed": "Fixed when work on this idea started.",
       "startedMeanwhile": "Work on this idea has started, so its feature branch choice can't be changed any more.",
+      "name": {
+        "label": "Branch name",
+        "edit": "Edit branch name",
+        "suggested": "Chorus suggested this name. It follows the idea's title until someone changes it.",
+        "setBy": {
+          "agent": "An agent set this name. You can change it.",
+          "person": "A person set this name. Agents can't change it."
+        },
+        "setByReadOnly": {
+          "agent": "An agent set this name.",
+          "person": "A person set this name."
+        },
+        "fixed": "The name is fixed, because work on this idea has started.",
+        "useSuggestion": "Use the suggestion",
+        "errors": {
+          "characters": "A branch name may contain only letters, digits, . _ - and /",
+          "invalid": "This is not a valid git branch name.",
+          "notSaved": "The change could not be saved. Try again."
+        },
+        "startedMeanwhile": "Work on this idea has started, so its branch name can't be changed any more."
+      },
       "saving": "Saving..."
     },
     "lineage": {

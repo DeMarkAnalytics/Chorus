@@ -480,6 +480,16 @@ Product and development empty/ineligible and offline cases retain manual handlin
 
 The value is fixed in the transaction that starts the idea's first task: a task of its proposal, or a Quick Task linked to it. Linking a Quick Task that started earlier also fixes it. A design task does not. Lists of ideas do not return `featureBranch`.
 
+`featureBranchName` is the branch that the work of the idea goes to. It is `null` while `featureBranch.enabled` is `false`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| name | string | The branch name |
+| source | `"suggested"` \| `"person"` \| `"agent"` | Who gave the name. A suggested name is `idea/`, the first 8 characters of the idea's UUID and the words of its title, up to 60 characters. It follows the title until it is fixed. An agent cannot change or clear a person's name |
+| fixed | boolean | The name no longer changes, because work on the idea has started or its first branch was recorded |
+
+Change it with [`chorus_edit_idea`](#chorus_edit_idea).
+
 > Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
 
 > Entity → root-idea lineage resolution is **not** an MCP tool. It is a standalone REST endpoint, `GET /api/entities/{type}/{uuid}/root-idea`, callable with any valid auth (including an agent API key) — see `docs/API.md` / the route at `src/app/api/entities/[type]/[uuid]/root-idea/`.
@@ -2139,7 +2149,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 
 ### chorus_edit_idea
 
-**Description**: Edit an existing Idea's `title`, `content` (description), lineage `parentUuid`, theme flag, UI mark, and/or feature branch choice. Provide at least one field. Title/content edits record an `edited` activity attributed to the caller and signal presence on the idea. `parentUuid` reparents under another same-project Idea (routed through the cycle-checked set-parent path) — pass `null` to detach to top-level, or omit to leave the parent unchanged. Does NOT change status (status is a side-effect of claim/elaborate).
+**Description**: Edit an existing Idea's `title`, `content` (description), lineage `parentUuid`, theme flag, UI mark, feature branch choice, and/or the name of that branch. Provide at least one field. Title/content edits record an `edited` activity attributed to the caller and signal presence on the idea. `parentUuid` reparents under another same-project Idea (routed through the cycle-checked set-parent path) — pass `null` to detach to top-level, or omit to leave the parent unchanged. Does NOT change status (status is a side-effect of claim/elaborate).
 
 **Required Permission**: `idea:write`
 
@@ -2153,8 +2163,9 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Freely reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. |
 | includesUi | boolean \| null | No | Whether the idea adds or changes UI; `null` clears it; omit to leave unchanged. Refused when a person set a different value. |
 | useFeatureBranch | boolean \| null | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. `null` uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and, except on a theme, after work on the idea has started. The stored value is always accepted. |
+| featureBranchName | string \| null | No | Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, at most 200 characters, and valid for git. `null` goes back to the suggested name; omit to leave unchanged. A name given while `featureBranch.enabled` is `false` is stored, and used once it is `true`. Refused when a person set the name, and after work on the idea has started or its first branch was recorded. The stored value is always accepted. |
 
-A refusal of `includesUi` or `useFeatureBranch` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
+A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
 
 **Output**: Updated Idea JSON (`{ uuid, title, parentUuid }`)
 

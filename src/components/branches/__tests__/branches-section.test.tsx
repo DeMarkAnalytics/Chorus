@@ -39,6 +39,7 @@ type Repository = ReturnType<typeof repository>;
 const answer = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
 const refusal = (status: number, details?: object) => answer(status, { success: false, error: { code: "X", message: "English text of the API", details } });
 let stored: Repository[];
+let ideaBranch: string | null;
 let change: ReturnType<typeof answer>;
 const calls = (method: string) => mocks.fetch.mock.calls.filter(([, init]) => (init?.method ?? "GET") === method)
   .map(([url, init]) => [url, init?.body ? JSON.parse(init.body) : undefined]);
@@ -62,11 +63,12 @@ const goLive = (key: string) => act(async () => mocks.live.get(key)!());
 beforeEach(() => {
   mocks.fetch.mockReset();
   mocks.live.clear();
+  ideaBranch = null;
   change = answer(200, { success: true, data: {} });
   mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (url.endsWith("/refresh")) return answer(200, { success: true, data: { started: true } });
     if (init?.method && init.method !== "GET") return change;
-    return answer(200, { success: true, data: url.startsWith("/api/tasks/") ? { ideaUuid: stored.length ? "i1" : null, repositories: stored } : { repositories: stored } });
+    return answer(200, { success: true, data: url.startsWith("/api/tasks/") ? { ideaUuid: stored.length ? "i1" : null, ideaBranch, repositories: stored } : { repositories: stored } });
   });
 });
 afterEach(() => {
@@ -161,6 +163,22 @@ describe("what it shows", () => {
     expect(text).not.toMatch(/branches\.|\{(host|count|name)\}/);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
+  });
+});
+
+describe("a task without a record", () => {
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as [string, typeof en][])("shows the branch its work will go to, and copies it (%s)", async (locale, messages) => {
+    const user = userEvent.setup();
+    ideaBranch = "idea/3f9c2a1b-csv";
+    await show([], { type: "task", locale: [locale, messages] });
+    expect(screen.getByText(messages.branches.goesToIdeaBranch)).toBeInTheDocument();
+    expect(screen.getByText(ideaBranch)).toBeInTheDocument();
+    expect(screen.queryByText(messages.branches.emptyTask)).toBeNull();
+    await user.click(screen.getByRole("button", { name: messages.branches.copyBranch }));
+    expect(await navigator.clipboard.readText()).toBe(ideaBranch);
+    ideaBranch = null;
+    await goLive("task:x1");
+    expect(screen.getByText(messages.branches.emptyTask)).toBeInTheDocument();
   });
 });
 

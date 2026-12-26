@@ -2356,6 +2356,11 @@ describe("updateTask — direct Idea link", () => {
 });
 
 describe("preserveIdeaExecution — linked Quick Tasks", () => {
+  beforeEach(() => {
+    mockPrisma.$queryRaw.mockResolvedValue([{ uuid: "idea-1" }]);
+    mockPrisma.idea.findFirst.mockResolvedValue({ uuid: "idea-1", title: "Idea", project: { featureBranchPerIdea: false } });
+  });
+
   it("writes the idea execution_started activity when a linked task starts executing", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: "assigned", ideaUuid: "idea-1" }));
     mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-1" }]);
@@ -2377,7 +2382,7 @@ describe("preserveIdeaExecution — linked Quick Tasks", () => {
 
   it("attributes to the post-update link when the same update sets ideaUuid", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: "assigned", ideaUuid: null }));
-    mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: PROJECT_UUID, isContainer: false });
+    mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: PROJECT_UUID, isContainer: false, title: "Idea", project: { featureBranchPerIdea: false } });
     mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-2" }]);
     mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations({ status: "in_progress", ideaUuid: "idea-2" }));
 

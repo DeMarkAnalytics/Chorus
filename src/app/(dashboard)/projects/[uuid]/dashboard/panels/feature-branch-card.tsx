@@ -7,7 +7,9 @@ import { GitBranch } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import type { FeatureBranchName as BranchName } from "@/services/idea-branches/feature-branch-name";
 import type { IdeaFeatureBranch } from "@/services/idea-feature-branch.service";
+import { FeatureBranchName } from "./feature-branch-name";
 
 type Choice = "default" | "on" | "off";
 
@@ -22,13 +24,16 @@ const TEXT = "text-[11px] leading-relaxed text-muted-foreground";
 
 interface FeatureBranchCardProps {
   featureBranch: IdeaFeatureBranch;
+  /** Null while the idea has no feature branch. */
+  branchName: BranchName | null;
   canEdit: boolean;
   /** The choice that is being saved; undefined while nothing is. */
   saving: boolean | null | undefined;
   onChange: (choice: boolean | null) => void;
+  onSaveName: (name: string | null) => Promise<boolean>;
 }
 
-export function FeatureBranchCard({ featureBranch, canEdit, saving, onChange }: FeatureBranchCardProps) {
+export function FeatureBranchCard({ featureBranch, branchName, canEdit, saving, onChange, onSaveName }: FeatureBranchCardProps) {
   const t = useTranslations("ideaTracker.featureBranch");
   const tShared = useTranslations("featureBranch");
   const { childDefault, source, theme, setByType } = featureBranch;
@@ -88,6 +93,7 @@ export function FeatureBranchCard({ featureBranch, canEdit, saving, onChange }: 
       <p id="feature-branch-state" aria-live="polite" className="text-[12px] leading-relaxed text-foreground [overflow-wrap:anywhere]">
         {describe()}
       </p>
+      {branchName && !isTheme && <FeatureBranchName branch={branchName} canEdit={canEdit} onSave={onSaveName} />}
       <p id="feature-branch-description" className={TEXT}>{t(isTheme ? "themeDescription" : "description")}</p>
       <p className={TEXT}>{tShared("notFollowedYet")}</p>
     </div>

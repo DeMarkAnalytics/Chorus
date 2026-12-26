@@ -733,6 +733,14 @@ function IdeaDetailPanelContent({
     toast.error(t(started ? "ideaTracker.featureBranch.startedMeanwhile" : "ideas.updateFailed"));
   };
 
+  const handleBranchNameSave = async (next: string | null) => {
+    const result = await updateIdeaAction({ ideaUuid, projectUuid, featureBranchName: next }).catch(() => null);
+    const stored = result?.success || (result && "reason" in result) ? await fetchIdea() : undefined;
+    // The card shows the fixed name then, without the form that could say why.
+    if (!result?.success && stored?.featureBranchName?.fixed) toast.error(t("ideaTracker.featureBranch.name.startedMeanwhile"));
+    return result?.success === true;
+  };
+
   const status = idea?.derivedStatus || "todo";
   const isContainer = idea?.isContainer === true;
   const canAssign = idea !== null && canEdit;
@@ -1012,9 +1020,11 @@ function IdeaDetailPanelContent({
                       {idea.featureBranch && (
                         <FeatureBranchCard
                           featureBranch={idea.featureBranch}
+                          branchName={idea.featureBranchName ?? null}
                           canEdit={canEdit}
                           saving={savingBranchChoice}
                           onChange={handleFeatureBranchChange}
+                          onSaveName={handleBranchNameSave}
                         />
                       )}
                       <OverviewTimeline

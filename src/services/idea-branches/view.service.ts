@@ -4,7 +4,9 @@ import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import type { IdeaBranch, IdeaRepository } from "@/generated/prisma/client";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { getGitHost } from "@/services/git-hosts/registry";
+import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
+import { featureBranchNameFields, featureBranchNameOf } from "./feature-branch-name";
 import { isFinished, shownStatus, type ShownStatus } from "./shown-status";
 
 export interface BranchView {
@@ -129,34 +131,56 @@ export async function listTaskBranches(companyUuid: string, taskUuid: string): P
   return (await taskRecords(companyUuid, taskUuid)).branches;
 }
 
-async function taskRecords(companyUuid: string, taskUuid: string): Promise<{ ideaUuid: string | null; branches: TaskBranchView[] }> {
+type TaskRecords = { task: { projectUuid: string; isDesign: boolean } | null; ideaUuid: string | null; branches: TaskBranchView[] };
+
+async function taskRecords(companyUuid: string, taskUuid: string): Promise<TaskRecords> {
   const task = await prisma.task.findFirst({
-    where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true },
+    where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true, isDesign: true },
   });
   const ideaUuid = task && (await directIdeasOfTasks(prisma, companyUuid, [task])).get(task.uuid);
-  if (!ideaUuid) return { ideaUuid: null, branches: [] };
+  if (!ideaUuid) return { task, ideaUuid: null, branches: [] };
   const branches = await branchViews(companyUuid, await prisma.ideaBranch.findMany({
     where: { companyUuid, tasks: { some: { taskUuid } }, repository: { ideaUuid, idea: { projectUuid: task.projectUuid } } },
     orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
     include: { repository: true },
   }));
-  return { ideaUuid, branches };
+  return { task, ideaUuid, branches };
+}
+
+/** The idea's branch, where its next work goes. Null without one, in another project, and once every pull request is merged. */
+async function branchOfNextWork(companyUuid: string, projectUuid: string, ideaUuid: string): Promise<string | null> {
+  const idea = await prisma.idea.findFirst({
+    where: { uuid: ideaUuid, companyUuid, projectUuid }, select: { uuid: true, title: true, ...featureBranchNameFields },
+  });
+  const branch = idea && featureBranchNameOf(idea, await getIdeaFeatureBranch(companyUuid, ideaUuid));
+  if (!branch) return null;
+  const pullRequests = await branchViews(companyUuid, await prisma.ideaBranch.findMany({
+    where: { companyUuid, prNumber: { not: null }, repository: { ideaUuid } }, include: { repository: true },
+  }));
+  return pullRequests.length && pullRequests.every(({ status }) => status.status === "merged") ? null : branch.name;
 }
 
 export interface TaskRepositories {
   /** The idea the records belong to; null without a record, because the idea can be in a project the caller can't see. */
   ideaUuid: string | null;
+  /** Without a record: the branch of the idea that the work will go to. */
+  ideaBranch: string | null;
   repositories: (RepositoryRef & { branches: BranchView[] })[];
 }
 
 /** The records of a task by repository, for its page. The caller has checked access to the task. */
 export async function listTaskRepositories(companyUuid: string, taskUuid: string): Promise<TaskRepositories> {
-  const { ideaUuid, branches } = await taskRecords(companyUuid, taskUuid);
+  const { task, ideaUuid, branches } = await taskRecords(companyUuid, taskUuid);
+  if (!branches.length) {
+    // A design task is planning work, so it has no branch.
+    const hasBranch = task && ideaUuid && !task.isDesign;
+    return { ideaUuid: null, ideaBranch: hasBranch ? await branchOfNextWork(companyUuid, task.projectUuid, ideaUuid) : null, repositories: [] };
+  }
   const repositories = new Map<string, TaskRepositories["repositories"][number]>();
   for (const { repository, ...branch } of branches) {
     const entry = repositories.get(repository.uuid) ?? { ...repository, branches: [] };
     entry.branches.push(branch);
     repositories.set(repository.uuid, entry);
   }
-  return { ideaUuid: branches.length ? ideaUuid : null, repositories: [...repositories.values()] };
+  return { ideaUuid, ideaBranch: null, repositories: [...repositories.values()] };
 }

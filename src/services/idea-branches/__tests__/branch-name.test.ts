@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { isValidBranchName, MAX_BRANCH_LENGTH } from "../branch-name";
+import { ideaBranchNameProblem, isValidBranchName, MAX_BRANCH_LENGTH, suggestBranchName } from "../branch-name";
 
 const VALID = ["main", "idea/ac4d2f80-record", "feat/a_b.c", "release/1.2.x", "füße/日本", "a@b", "a#b", "x-", "refs/heads/x", "a".repeat(MAX_BRANCH_LENGTH)];
 const INVALID = [
@@ -25,4 +25,33 @@ describe("isValidBranchName", () => {
     // Git reads "@" as a short form of HEAD, so it accepts that one.
     for (const name of [...VALID, ...INVALID].filter((name) => name !== "@")) expect([name, isValidBranchName(name)]).toEqual([name, git(name)]);
   });
+});
+
+describe("suggestBranchName", () => {
+  const UUID = "ac4d2f80-9c47-4594-b9f9-4ad51f40968e";
+  it.each([
+    ["Record and show each idea's branch and PR for", "idea/ac4d2f80-record-and-show-each-idea-s-branch-and-pr-for"],
+    ["  Fix: *bold* `code` & <b>tags</b> -- 100%!  ", "idea/ac4d2f80-fix-bold-code-b-tags-b-100"],
+    ["../../etc; rm -rf $HOME @{x}.lock", "idea/ac4d2f80-etc-rm-rf-home-x-lock"],
+    ["Café Übersicht", "idea/ac4d2f80-cafe-ubersicht"],
+    ["添加 OAuth 登录", "idea/ac4d2f80-oauth"],
+    ["导出任务", "idea/ac4d2f80"],
+    ["2026 年 12 月", "idea/ac4d2f80"],
+    ["🚀", "idea/ac4d2f80"],
+    ["", "idea/ac4d2f80"],
+    ["a".repeat(46), `idea/ac4d2f80-${"a".repeat(46)}`],
+    ["a".repeat(47), "idea/ac4d2f80"],
+    [`short ${"b".repeat(60)} end`, "idea/ac4d2f80-short"],
+    ["word ".repeat(200), `idea/ac4d2f80${"-word".repeat(9)}`],
+  ])("%j", (title, name) => {
+    expect(suggestBranchName(UUID, title)).toBe(name);
+    expect(name.length).toBeLessThanOrEqual(60);
+    expect(ideaBranchNameProblem(name)).toBeNull();
+  });
+});
+
+describe("ideaBranchNameProblem", () => {
+  it.each(["main", "idea/ac4d2f80-record", "feat/A_b.c-1", "a".repeat(MAX_BRANCH_LENGTH)])("accepts %j", (name) => expect(ideaBranchNameProblem(name)).toBeNull());
+  it.each(["a b", "a;b", "$(x)", "`x`", "a&b", "a|b", "a'b", 'a"b', "füße/日本", "a@b", "a#b", "a\nb", "a~b"])("refuses the characters of %j", (name) => expect(ideaBranchNameProblem(name)).toBe("characters"));
+  it.each(["", "HEAD", "-x", "/x", "x/", "a//b", ".x", "a/.b", "x.lock", "a..b", "x.", "a".repeat(MAX_BRANCH_LENGTH + 1)])("refuses %j, as git does", (name) => expect(ideaBranchNameProblem(name)).toBe("invalid"));
 });

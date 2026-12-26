@@ -81,13 +81,14 @@ const ideaResponse = (featureBranch: IdeaFeatureBranch, over: Record<string, unk
     isContainer: false, includesUi: null, includesUiSetByType: null, featureBranch, ...over,
   },
 });
-const renderPanel = (accessLevel: "viewer" | "editor" = "editor") => render(
+const panel = (accessLevel: "viewer" | "editor", ideaUuid: string) => (
   <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
     <ProjectAccessProvider accessLevel={accessLevel}>
-      <IdeaDetailPanel ideaUuid={IDEA} projectUuid={PROJECT} currentUserUuid="user-1" onClose={vi.fn()} />
+      <IdeaDetailPanel ideaUuid={ideaUuid} projectUuid={PROJECT} currentUserUuid="user-1" onClose={vi.fn()} />
     </ProjectAccessProvider>
-  </NextIntlClientProvider>,
+  </NextIntlClientProvider>
 );
+const renderPanel = (accessLevel: "viewer" | "editor" = "editor") => render(panel(accessLevel, IDEA));
 const card = async () => within(await screen.findByTestId("feature-branch-card"));
 type Card = Awaited<ReturnType<typeof card>>;
 const selected = (inCard: Card) => inCard.getAllByRole("radio").filter((item) => item.getAttribute("aria-checked") === "true").map((item) => item.textContent);
@@ -200,6 +201,62 @@ describe("dashboard IdeaDetailPanel: feature branch", () => {
     await expectFixed(inCard, text.on);
     await act(async () => save.reject(new Error("offline")));
     await expectFixed(inCard, text.on);
+  });
+
+  describe("branch name", () => {
+    const suggested = { name: "idea/3f9c2a1b-csv", source: "suggested", fixed: false };
+    const openForm = async () => {
+      mocks.getIdea.mockResolvedValue(ideaResponse(AGENTS_ON, { featureBranchName: suggested }));
+      const { rerender } = renderPanel();
+      const inCard = await card();
+      fireEvent.click(inCard.getByRole("button", { name: text.name.edit }));
+      fireEvent.change(inCard.getByRole("textbox"), { target: { value: "feat/csv" } });
+      return { inCard, rerender, save: () => fireEvent.click(inCard.getByRole("button", { name: en.common.save })) };
+    };
+
+    it("saves only the name, and shows what was stored", async () => {
+      const { inCard, save } = await openForm();
+      mocks.getIdea.mockResolvedValue(ideaResponse(AGENTS_ON, { featureBranchName: { name: "feat/csv", source: "person", fixed: false } }));
+      save();
+      expect(await inCard.findByText(text.name.setBy.person)).toBeTruthy();
+      expect(inCard.getByText("feat/csv")).toBeTruthy();
+      expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, featureBranchName: "feat/csv" });
+    });
+
+    it.each(["featureBranchNameFixed", "changedDuringSave"])("says that work has started and shows the fixed name (%s)", async (reason) => {
+      const { inCard, save } = await openForm();
+      mocks.updateIdea.mockResolvedValue({ success: false, error: "conflict", reason });
+      mocks.getIdea.mockResolvedValue(ideaResponse(FIXED_ON, { featureBranchName: { ...suggested, fixed: true } }));
+      save();
+      expect(await inCard.findByText(text.name.fixed)).toBeTruthy();
+      expect(inCard.queryByRole("textbox")).toBeNull();
+      expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(text.name.startedMeanwhile);
+    });
+
+    it("keeps the form open when the save gets no answer", async () => {
+      const { inCard, save } = await openForm();
+      mocks.updateIdea.mockRejectedValue(new Error("offline"));
+      save();
+      expect((await inCard.findByRole("alert")).textContent).toBe(text.name.errors.notSaved);
+      expect(mocks.toast.error).not.toHaveBeenCalled();
+    });
+
+    it("does not carry an open form over to another idea", async () => {
+      const { rerender } = await openForm();
+      const other = "00000000-0000-4000-8000-000000000222";
+      mocks.getIdea.mockResolvedValue(ideaResponse(AGENTS_ON, { uuid: other, featureBranchName: { ...suggested, name: "idea/other" } }));
+      rerender(panel("editor", other));
+      expect(await screen.findByText("idea/other")).toBeTruthy();
+      expect((await card()).queryByRole("textbox")).toBeNull();
+    });
+
+    it("ends an edit when work starts in the meantime", async () => {
+      const { inCard } = await openForm();
+      mocks.getIdea.mockResolvedValue(ideaResponse(FIXED_ON, { featureBranchName: { ...suggested, fixed: true } }));
+      await emit("idea");
+      expect(await inCard.findByText(text.name.fixed)).toBeTruthy();
+      expect(inCard.queryByRole("textbox")).toBeNull();
+    });
   });
 
   it("is read-only for a viewer", async () => {

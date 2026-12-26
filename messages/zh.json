@@ -1326,6 +1326,10 @@
     "loadFailed": "无法加载分支和 PR。Chorus 会在一分钟后重试。",
     "emptyIdea": "此想法还没有记录分支或 PR。",
     "emptyTask": "此任务还没有记录分支或 PR。",
+    "goesToIdeaBranch": "此任务还没有记录分支或 PR。其工作将进入想法的分支：",
+    "copyBranch": "复制分支名称",
+    "branchCopied": "已复制分支名称",
+    "copyFailed": "无法复制分支名称。",
     "noBranch": "还没有分支。",
     "noPullRequest": "还没有 PR",
     "pullRequestName": "PR #{number}",
@@ -2408,6 +2412,27 @@
       },
       "fixed": "此想法的工作开始时已固定。",
       "startedMeanwhile": "此想法的工作已经开始，功能分支的选择不能再更改。",
+      "name": {
+        "label": "分支名称",
+        "edit": "编辑分支名称",
+        "suggested": "此名称由 Chorus 建议。在有人更改之前，它会跟随想法的标题。",
+        "setBy": {
+          "agent": "此名称由 Agent 设置。你可以更改。",
+          "person": "此名称由人设置。Agent 不能更改。"
+        },
+        "setByReadOnly": {
+          "agent": "此名称由 Agent 设置。",
+          "person": "此名称由人设置。"
+        },
+        "fixed": "此想法的工作已经开始，因此名称已固定。",
+        "useSuggestion": "使用建议的名称",
+        "errors": {
+          "characters": "分支名称只能包含英文字母、数字、. _ - 和 /",
+          "invalid": "这不是有效的 git 分支名称。",
+          "notSaved": "无法保存更改。请重试。"
+        },
+        "startedMeanwhile": "此想法的工作已经开始，分支名称不能再更改。"
+      },
       "saving": "保存中..."
     },
     "lineage": {

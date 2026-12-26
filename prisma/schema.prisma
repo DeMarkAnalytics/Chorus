@@ -391,6 +391,10 @@ model Idea {
   useFeatureBranch          Boolean? // Own choice; null = use the default
   useFeatureBranchSetByType String? // user | agent; an agent cannot change a person's choice
   featureBranchAtStart      Boolean? // Fixed when work started; null = not started
+  // Read these three through featureBranchNameOf.
+  featureBranchName          String? // null = follows the title
+  featureBranchNameSetByType String? // user | agent; null = suggested
+  featureBranchNameFixed     Boolean @default(false) // Work started, or a branch was recorded
   isContainer       Boolean   @default(false) // Container idea: groups derived children; may elaborate but MUST NOT create a proposal. Orthogonal to parentUuid.
   createdByUuid     String // User UUID
   createdAt         DateTime  @default(now())

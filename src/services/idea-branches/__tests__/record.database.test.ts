@@ -465,7 +465,7 @@ describe.each(backends)("branch records on $name", { timeout: 30_000 }, ({ start
     expect((await get(await w.newAgent("Tasks", [], ["task:read"]))).status).toBe(200);
     // The idea is now in a project that the caller may not see, so its UUID isn't given either.
     await db.task.update({ where: { uuid: taskUuid }, data: { projectUuid: await w.newProject("other") } });
-    expect(await views.listTaskRepositories(w.companyUuid, taskUuid)).toEqual({ ideaUuid: null, repositories: [] });
+    expect(await views.listTaskRepositories(w.companyUuid, taskUuid)).toEqual({ ideaUuid: null, ideaBranch: null, repositories: [] });
   });
 
   it("the routes list, record, correct and remove", async () => {
