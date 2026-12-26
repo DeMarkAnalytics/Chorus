@@ -72,6 +72,8 @@ helm uninstall chorus -n chorus --wait --timeout 10m
 
 Uninstalling leaves the PostgreSQL volume, the generated auth Secret, and the optional `/app/data` volume. To reuse them, install again with the same release name and namespace, using the same settings file if you used one. If the database volume exists and the generated database password is missing, restore the backed-up Secret with its Helm labels and annotations, or supply the original password in your own Secret through `auth.existingSecret`.
 
+To start with an empty database after that error, delete only the database PVC and any remaining auth Secret named in the error. This is the database-only reset.
+
 To permanently delete the retained database, app data, and generated credentials, run the following **after uninstalling**. Check your volume reclaim policy if you also need the storage provider to delete the underlying disks.
 
 ```sh

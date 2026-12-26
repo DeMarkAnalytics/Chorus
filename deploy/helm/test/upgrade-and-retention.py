@@ -144,7 +144,7 @@ def check_guard(chart):
     for hint in (
         "Helm labels and annotations",
         "auth.existingSecret",
-        "delete the database volume and any remaining auth Secret",
+        "delete only the database volume and any remaining auth Secret named above",
     ):
         assert hint in error, "Missing recovery instruction"
 
