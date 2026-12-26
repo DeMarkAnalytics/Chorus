@@ -71,7 +71,7 @@ export interface TaskCreateParams {
   expectedProposalStatus?: string;
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks only; see assertValidTaskIdeaLink)
   createdByUuid: string;
-  viewer?: AuthContext;
+  viewer?: AuthContext;  // Required when creating a direct Idea link.
 }
 
 export interface TaskClaimParams {
