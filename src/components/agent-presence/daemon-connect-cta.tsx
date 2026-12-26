@@ -15,12 +15,12 @@
 // branch). The command literal lives in the constants below, NOT in any i18n
 // message, so a future package/bin rename is a one-line change here.
 
+import { copyText } from "@/lib/copy-text";
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Check, Copy, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { clientLogger } from "@/lib/logger-client";
 
 // ---------------------------------------------------------------------------
 // Single source of truth for the daemon command.
@@ -40,25 +40,26 @@ const LEARN_MORE_HREF = "/onboarding";
 
 export type DaemonConnectCtaVariant = "compact" | "prominent";
 
-// A monospace command line with a one-click copy button. The copy is guarded so
-// an unavailable Clipboard API (insecure context, etc.) degrades gracefully — the
-// command text stays visible and nothing throws.
 function CommandLine({ command }: { command: string }) {
   const t = useTranslations("daemonConnectCta");
+  const common = useTranslations("common");
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const copy = async () => {
+    setCopyFailed(false);
     try {
-      await navigator.clipboard?.writeText(command);
+      await copyText(command);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      clientLogger.error("Failed to copy daemon command:", error);
+    } catch {
+      setCopied(false);
+      setCopyFailed(true);
     }
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <code className="flex-1 overflow-x-auto rounded-md bg-foreground px-3 py-2 font-mono text-[12.5px] leading-relaxed text-background">
         {command}
       </code>
@@ -82,6 +83,7 @@ function CommandLine({ command }: { command: string }) {
           </>
         )}
       </Button>
+      {copyFailed && <p role="alert" className="basis-full text-sm text-destructive">{common("copyFailed")}</p>}
     </div>
   );
 }

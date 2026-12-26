@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/copy-text";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -1149,10 +1150,16 @@ export default function ProjectsPage() {
                           variant="ghost"
                           size="icon"
                           className="absolute right-2 top-2 h-7 w-7 text-[#9A9A9A] hover:text-primary"
-                          onClick={() => {
-                            navigator.clipboard.writeText(t("projects.onboarding.agentPromptDefault"));
-                            setPromptCopied(true);
-                            setTimeout(() => setPromptCopied(false), 2000);
+                          aria-label={t("common.copy")}
+                          onClick={async () => {
+                            try {
+                              await copyText(t("projects.onboarding.agentPromptDefault"));
+                              setPromptCopied(true);
+                              setTimeout(() => setPromptCopied(false), 2000);
+                            } catch {
+                              setPromptCopied(false);
+                              toast.error(t("common.copyFailed"));
+                            }
                           }}
                         >
                           {promptCopied ? (

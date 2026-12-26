@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+import { copyText } from "@/lib/copy-text";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -114,11 +116,12 @@ export function AgentCreateForm({
 
   const copyToClipboard = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      clientLogger.error("Failed to copy to clipboard:", error);
+    } catch {
+      setCopied(false);
+      toast.error(t("common.copyFailed"));
     }
   };
 

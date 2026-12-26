@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/copy-text";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -249,12 +250,23 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
 
 function CopyLine({ label, text }: { label: string; text: string }) {
   const t = useTranslations("designPlugins");
+  const common = useTranslations("common");
+
+  async function copy() {
+    try {
+      await copyText(text);
+      toast.success(t("copied"));
+    } catch {
+      toast.error(common("copyFailed"));
+    }
+  }
+
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
         <Button type="button" size="sm" variant="ghost" aria-label={`${t("copy")} ${label}`}
-          onClick={() => { void navigator.clipboard?.writeText(text); toast.success(t("copied")); }}>
+          onClick={copy}>
           <Copy className="size-3.5" aria-hidden="true" />{t("copy")}
         </Button>
       </div>

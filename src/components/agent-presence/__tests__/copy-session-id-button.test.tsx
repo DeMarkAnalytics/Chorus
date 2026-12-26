@@ -5,7 +5,7 @@
 //   1. CopySessionIdButton in isolation — the copy interaction itself: a click
 //      writes the BARE backend session id to the clipboard,
 //      flips to the "Copied!" state, and resets after 2s (fake timers). A clipboard
-//      that rejects is swallowed (no throw, no false "Copied!" state).
+//      that rejects falls back to selection. If that fails, show an error.
 //   2. The button mounted inside the real TranscriptView header — placement next to
 //      the unchanged copy control, render-gating on backendSessionId, and identical
 //      behavior for idea-anchored and ad-hoc sessions.
@@ -58,8 +58,8 @@ vi.mock("next-intl", async () => {
   };
 });
 
-vi.mock("@/lib/logger-client", () => ({
-  clientLogger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn() },
 }));
 
 // The footer reply composer is irrelevant to the copy button — stub it so the
@@ -68,7 +68,7 @@ vi.mock("../send-instruction-box", () => ({
   ConversationReplyBox: () => null,
 }));
 
-import { clientLogger } from "@/lib/logger-client";
+import { toast } from "sonner";
 import {
   CopySessionIdButton,
   TranscriptView,
@@ -255,36 +255,40 @@ describe("CopySessionIdButton — copy interaction", () => {
     expect(screen.queryByRole("button", { name: "Copied!" })).toBeNull();
   });
 
-  it("swallows a clipboard rejection — no throw, stays in the un-copied state", async () => {
-    const writeText = installClipboard(() =>
-      Promise.reject(new Error("denied")),
-    );
-    render(<CopySessionIdButton backendSessionId="codex-thread-123" />);
+  it("shows a failure when both clipboard methods fail", async () => {
+    const writeText = installClipboard(() => Promise.reject(new Error("denied")));
+    const execCommand = vi.fn(() => false);
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+    try {
+      render(<CopySessionIdButton backendSessionId="codex-thread-123" />);
+      fireEvent.click(screen.getByRole("button", { name: "Copy session ID" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Copy session ID" }));
-
-    await waitFor(() => expect(writeText).toHaveBeenCalled());
-    // It logged but did NOT flip to Copied! (the label stays "Copy session ID").
-    await waitFor(() => expect(clientLogger.error).toHaveBeenCalled());
-    expect(screen.getByRole("button", { name: "Copy session ID" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Copied!" })).toBeNull();
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not copy to the clipboard. Try again."));
+      expect(writeText).toHaveBeenCalled();
+      expect(execCommand).toHaveBeenCalledWith("copy");
+      expect(screen.getByRole("button", { name: "Copy session ID" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Copied!" })).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document, "execCommand");
+    }
   });
 
-  it("does not throw when the Clipboard API is unavailable (insecure context)", async () => {
-    Object.defineProperty(navigator, "clipboard", {
-      value: undefined,
-      configurable: true,
-      writable: true,
+  it("copies the exact session id when the Clipboard API is unavailable", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    const execCommand = vi.fn(() => {
+      expect(String(document.getSelection())).toBe("codex-thread-123");
+      return true;
     });
-    render(<CopySessionIdButton backendSessionId="codex-thread-123" />);
-    // The optional-chained writeText is a no-op (awaiting `undefined`); clicking
-    // must not throw. The state flip that follows is flushed inside act().
-    await act(async () => {
-      expect(() =>
-        fireEvent.click(screen.getByRole("button", { name: "Copy session ID" })),
-      ).not.toThrow();
-      await Promise.resolve();
-    });
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+    try {
+      render(<CopySessionIdButton backendSessionId="codex-thread-123" />);
+      fireEvent.click(screen.getByRole("button", { name: "Copy session ID" }));
+
+      expect(await screen.findByRole("button", { name: "Copied!" })).toBeTruthy();
+      expect(execCommand).toHaveBeenCalledExactlyOnceWith("copy");
+    } finally {
+      Reflect.deleteProperty(document, "execCommand");
+    }
   });
 });
 

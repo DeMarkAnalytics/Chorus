@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/copy-text";
 import { Fragment, useId, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -154,7 +155,7 @@ export function IdeaActionsMenu(props: IdeaActionsMenuProps) {
       const value = link
         ? new URL(`/projects/${props.projectUuid}/dashboard?panel=${props.ideaUuid}`, window.location.origin).href
         : props.ideaUuid;
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       toast.success(ta(link ? "linkCopied" : "uuidCopied"));
     } catch {
       toast.error(ta("copyFailed"));

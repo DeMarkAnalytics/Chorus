@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/copy-text";
 import { useState, useEffect, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { motion } from "framer-motion";
 import { fadeInUp } from "@/lib/animation";
 import { Copy, Check, AlertTriangle } from "lucide-react";
-import { clientLogger } from "@/lib/logger-client";
 
 interface CopyKeyStepProps {
   onNext: () => void;
@@ -16,7 +16,9 @@ interface CopyKeyStepProps {
 
 export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
   const t = useTranslations("onboarding");
+  const common = useTranslations("common");
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   // beforeunload warning while on this step
   const handleBeforeUnload = useCallback((e: BeforeUnloadEvent) => {
@@ -32,12 +34,14 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
 
   const copyToClipboard = async () => {
     if (!apiKey) return;
+    setCopyFailed(false);
     try {
-      await navigator.clipboard.writeText(apiKey);
+      await copyText(apiKey);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      clientLogger.error("Failed to copy to clipboard:", error);
+    } catch {
+      setCopied(false);
+      setCopyFailed(true);
     }
   };
 
@@ -79,6 +83,8 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
               )}
             </Button>
           </div>
+
+          {copyFailed && <p role="alert" className="text-sm text-destructive">{common("copyFailed")}</p>}
 
           {/* Warning */}
           <div className="flex items-start gap-2 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-800 dark:bg-yellow-950">

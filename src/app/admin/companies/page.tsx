@@ -25,6 +25,7 @@ export default function CompaniesPage() {
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   // Get callback URL based on current origin
   const getCallbackUrl = () => {
@@ -78,12 +79,14 @@ export default function CompaniesPage() {
   };
 
   const handleCopyCallback = async () => {
+    setCopyFailed(false);
     try {
       await copyText(getCallbackUrl());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      clientLogger.error("Failed to copy to clipboard:", error);
+    } catch {
+      setCopied(false);
+      setCopyFailed(true);
     }
   };
 
@@ -143,6 +146,7 @@ export default function CompaniesPage() {
                   )}
                 </Button>
               </div>
+              {copyFailed && <p role="alert" className="mt-2 text-sm text-destructive">{t("common.copyFailed")}</p>}
             </div>
           </div>
         </CardContent>
