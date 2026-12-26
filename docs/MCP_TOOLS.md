@@ -2444,6 +2444,8 @@ A repository that is not in the list yet counts as the first row. `status` is th
 
 Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
+**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+
 ---
 
 ## Admin Agent Tools

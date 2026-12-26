@@ -239,7 +239,8 @@ In `/chorus-yolo` mode, the agent generates elaboration questions and answers th
      // description: "<summary>\n\nSpec-lite: .chorus/specs/<slug>/<YYYY-MM-DD>-<change-slug>/", // spec-lite (2c)
      // description: "<summary>",                                                        // free-form (2b)
      inputType: "idea",
-     inputUuids: ["<idea-uuid>"]
+     inputUuids: ["<idea-uuid>"],
+     repositories: ["<Owner/Name>"]   // every repository that the tasks change (proposal skill: "List the Repositories")
    })
    ```
 

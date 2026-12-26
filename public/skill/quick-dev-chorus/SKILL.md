@@ -132,7 +132,7 @@ chorus_update_task({
 chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 ```
 
-**Branch and pull request:** when the task is linked to an idea and changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes. The develop skill has the details in Step 5.1:
+**Branch and pull request:** when the task is linked to an idea and changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes. First read `delivery` in `chorus_get_task`: when its `mode` is `idea_branch`, the work goes to the idea's shared branch, and you follow "Deliver to the idea's branch" in the develop skill instead of opening a pull request of your own. The develop skill has the details in Step 5.1:
 ```
 chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
 ```

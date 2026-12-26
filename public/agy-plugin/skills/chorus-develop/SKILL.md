@@ -230,6 +230,8 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 
 ### Step 5.1: Record Your Branch and Pull Request
 
+**First read where the work goes:** `delivery` in `chorus_get_task`. When its `mode` is `idea_branch`, the work goes to the idea's shared branch, and you follow the section "Deliver to the idea's branch" of this skill instead of the three steps here. That section also says what to record.
+
 People see the branches and pull requests of an idea and its tasks in Chorus, but only those that were recorded. When the task changes a repository, record yours:
 
 1. **When you create the branch:**
