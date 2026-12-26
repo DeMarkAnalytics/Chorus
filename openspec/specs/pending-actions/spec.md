@@ -52,7 +52,7 @@ Each item SHALL carry a `category` of `human_wait` (proposal_pending, task_to_ve
 
 ### Requirement: A stop leaves the list once the agent has moved past it
 The system SHALL list an `exec_interrupted` or `exec_failed_turn` item only while the stop still needs a person. The item SHALL leave when any of these is true:
-- the same agent has newer work on the same item, on any of its connections: a run started after the stop, a run queued after it, or a resume of the stopped run. For a failed wake of an Idea conversation, this SHALL include newer runs and turns on anything in that Idea. A merged turn SHALL NOT count as newer work.
+- the same agent has newer work on the same item, on any of its connections: a run started after the stop, a run queued after it, or a resume of the stopped run. For a failed wake of an Idea conversation, this SHALL include newer runs and turns on anything in that Idea. A merged turn SHALL NOT count as newer work, and neither SHALL the `resume` turn of a wake that the agent has not started.
 - the Task or Idea was given to someone else after the stop. An item that was already someone else's at the time of the stop, as for a reviewer, SHALL stay.
 - the Task, Proposal or Idea that the run or the conversation is about is finished: a Task `done` or `closed`, a Proposal past `draft` and `pending`, an Idea `closed` or derived as done.
 
@@ -63,6 +63,10 @@ The system SHALL list an `exec_interrupted` or `exec_failed_turn` item only whil
 #### Scenario: Newer work on another item
 - **WHEN** a run of agent A on Task T is interrupted and A later starts a run on another Task
 - **THEN** the item for T stays
+
+#### Scenario: A wake in another conversation of the Idea
+- **WHEN** a wake of agent A in an Idea conversation failed and Chorus sends A a wake in a Task conversation of that Idea
+- **THEN** the item for the Idea conversation stays until A starts the turn of that wake
 
 #### Scenario: Given to someone else
 - **WHEN** Task T is assigned to another agent or user after A's run on it stopped
@@ -93,6 +97,10 @@ A wake SHALL be sent at most once, however many clicks and scheduler polls happe
 #### Scenario: Reset moved
 - **WHEN** a wake waits for a limit reset and a newer reading of the same account has a later reset
 - **THEN** the wake is sent 2 minutes after the later reset
+
+#### Scenario: Two waiting wakes in one Idea
+- **WHEN** two wakes of one agent wait for the same reset, one in a Task conversation and one in the conversation of the same Idea
+- **THEN** both are sent, whichever is sent first
 
 #### Scenario: The agent continued by itself
 - **WHEN** the agent starts newer work on the item while the wake waits
@@ -167,7 +175,9 @@ The dashboard SHALL provide a sidebar entry "Pending" with a count badge that op
 ### Requirement: Wake, Cancel wake and Dismiss on the Pending page
 An execution item on the page SHALL show the actions that the list gives for it: Wake (named "Wake at reset" while the agent is at its plan limit, with the reset time in the viewer's time zone), Cancel wake, and Dismiss. It SHALL say why when the agent cannot be woken from the page, when a wake did not work, and when a wake waits for the agent to come online.
 
-An action that takes the item off the list SHALL remove it at once and refresh the sidebar number. Dismiss and a wake that waits for the reset SHALL offer Undo, which puts the item back where it was. An action on an item that changed in the meantime SHALL say so and load the list again. The text SHALL be in English, Chinese, Japanese and Korean, the actions SHALL work with the keyboard, and the page SHALL NOT scroll sideways at 320 px.
+An action that takes the item off the list SHALL remove it at once and refresh the sidebar number. Dismiss and a wake that waits for the reset SHALL offer Undo, which puts the item back where it was. The message of a wake that waits for the reset SHALL name the reset that the server used for it, not the time 2 minutes later at which the wake is sent. An action on an item that changed in the meantime SHALL say so and load the list again. An action that the server refuses SHALL say why in the viewer's language. The text SHALL be in English, Chinese, Japanese and Korean, the actions SHALL work with the keyboard, and the page SHALL NOT scroll sideways at 320 px.
+
+When an item leaves that had the keyboard focus at the viewer's action on it, the focus SHALL go to the nearest item that is left, an item after it before an item in front of it. After the viewer's own action that item SHALL be brought into view. When the item leaves later, with a list that came by itself, the page SHALL NOT scroll.
 
 #### Scenario: Wake for an offline agent
 - **WHEN** the user wakes a stopped agent that is offline
@@ -180,6 +190,14 @@ An action that takes the item off the list SHALL remove it at once and refresh t
 #### Scenario: Item changed
 - **WHEN** the user acts on an item whose version is no longer current
 - **THEN** the page says that the item changed and shows the current list
+
+#### Scenario: Reset moved since the page was loaded
+- **WHEN** the user chooses "Wake at reset" and the limit's reset is later than the one the page had loaded
+- **THEN** the message names the later reset
+
+#### Scenario: Item leaves while the reader is elsewhere on the page
+- **WHEN** an item that kept the keyboard focus after a wake leaves because its agent came back online, and the reader has scrolled away from it
+- **THEN** the focus goes to the nearest item and the page stays where it is
 
 ### Requirement: Inline actions preserve permissions and reject stale versions
 The Pending page SHALL offer approve or reject for Proposals and verify or reopen for Tasks, each behind a confirmation dialog that shows the approval scope (document and task draft titles, or acceptance-criteria status). Inline actions SHALL delegate to the same server actions as the detail pages and SHALL submit the version the user saw; if the resource changed or left its waiting status since then, the action SHALL make no change and report that the item is stale. The actions to wake, cancel a wake, dismiss and undo SHALL submit the version in the same way, and SHALL refuse items of other handlers and every item that is not an execution item.

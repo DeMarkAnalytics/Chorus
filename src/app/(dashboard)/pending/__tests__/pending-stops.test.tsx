@@ -44,6 +44,8 @@ import { PendingList } from "../pending-list";
 
 const NOW = new Date("2026-12-25T12:00:00.000Z").getTime();
 const RESET = "2026-12-26T03:00:00.000Z";
+/** The server sends the wake 2 minutes after the reset. */
+const WAKE_AT = "2026-12-26T03:02:00.000Z";
 const VERSION = "2026-12-25T09:00:00.000Z";
 const NO_WAKE: PendingWake = { state: null, wakeAt: null, limitResetsAt: null, error: null, unavailableReason: null };
 
@@ -179,10 +181,10 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s stopped-agent rows", (loca
     expect(lastToast("success")[1]?.action?.label).toBe(m.toast.undo);
     fireEvent.click(row(offline).getByTestId("pending-action-dismiss"));
     await waitFor(() => expect(lastToast("success")[1]?.description).toBe(m.toast.dismissedBody));
-    actions.wakeFromPending.mockResolvedValueOnce({ success: true, wake: { state: "sent", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValueOnce({ success: true, wake: { state: "sent", wakeAt: null, limitResetsAt: null, error: null } });
     fireEvent.click(row(run).getByTestId("pending-action-wake"));
     await waitFor(() => expect(lastToast("success")[1]?.description).toBe(m.toast.wakeSentBody));
-    actions.wakeFromPending.mockResolvedValueOnce({ success: true, wake: { state: "waiting", wakeAt: RESET, error: null } });
+    actions.wakeFromPending.mockResolvedValueOnce({ success: true, wake: { state: "waiting", wakeAt: WAKE_AT, limitResetsAt: RESET, error: null } });
     fireEvent.click(row(atLimit).getByTestId("pending-action-wake"));
     await waitFor(() => expect(lastToast("success")[0]).toBe(m.toast.wakeAtReset.replace("{agentName}", "Atlas")));
 
@@ -192,6 +194,37 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s stopped-agent rows", (loca
     await waitFor(() => expect(announcement()).toBe(m.announce.wakeCancelled));
     await act(async () => lastToast("success")[1]!.action!.onClick());
     expect(announcement()).toBe(m.announce.restored);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each(["unauthorized", "forbidden", "unsupported", "unavailable"] as const)("shows the refusal \"%s\" of Wake, Cancel wake, Dismiss and Undo", async (code) => {
+    const refusal = { success: false, code };
+    const text = messages.pending.refusal[code];
+    const free = (item: PendingItem, testId: string) => waitFor(() => expect(row(item).getByTestId(testId).getAttribute("aria-disabled")).toBeNull());
+    mockAuthFetch.mockReturnValue(held<unknown>().promise);
+    actions.wakeFromPending.mockResolvedValue(refusal);
+    actions.cancelWakeFromPending.mockResolvedValue(refusal);
+    actions.dismissFromPending.mockResolvedValueOnce(refusal).mockResolvedValue({ success: true });
+    actions.undoDismissFromPending.mockResolvedValue(refusal);
+    const { onError } = renderList([run, waiting, offline], { locale, messages });
+
+    fireEvent.click(row(run).getByTestId("pending-action-wake"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    fireEvent.click(row(waiting).getByTestId("pending-action-cancel_wake"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+    fireEvent.click(row(offline).getByTestId("pending-action-dismiss"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(3));
+    // Nothing changed for a refused action.
+    expect(keys()).toEqual([run.key, waiting.key, offline.key]);
+    await free(offline, "pending-action-dismiss");
+    fireEvent.click(row(offline).getByTestId("pending-action-dismiss"));
+    await waitFor(() => expect(keys()).toEqual([run.key, waiting.key]));
+    await act(async () => lastToast("success")[1]!.action!.onClick());
+    expect(keys()).toEqual([run.key, waiting.key]);
+
+    expect(toast.error.mock.calls).toEqual([[text], [text], [text], [text]]);
+    expect(text.trim()).not.toBe("");
+    if (locale !== "en") expect(text).not.toBe(en.pending.refusal[code]);
     expect(onError).not.toHaveBeenCalled();
   });
 });
@@ -401,7 +434,7 @@ describe("the agent's error text", () => {
 // ===== Wake =====
 
 describe("Wake", () => {
-  const sent = { success: true, wake: { state: "sent", wakeAt: null, error: null } };
+  const sent = { success: true, wake: { state: "sent", wakeAt: null, limitResetsAt: null, error: null } };
 
   it("sends the wake for the version seen, drops the row at once and says so, without \"Undo\"", async () => {
     actions.wakeFromPending.mockResolvedValue(sent);
@@ -449,14 +482,14 @@ describe("Wake", () => {
     expect(actions.wakeFromPending).toHaveBeenCalledTimes(1);
     expect(actions.dismissFromPending).not.toHaveBeenCalled();
 
-    await act(async () => reply.finish({ success: false, error: "You need edit access to the project" }));
+    await act(async () => reply.finish({ success: false, code: "forbidden" }));
     expect(row(run).getByTestId("pending-action-wake").textContent).toBe("Wake");
     expect(row(run).getByRole("link", { name: "Open" })).toBeTruthy();
   });
 
   it("\"Wake at reset\" hides the row until the reset and offers \"Undo\", which brings it back in place", async () => {
     vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "UTC" } as Intl.ResolvedDateTimeFormatOptions);
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: "2026-12-26T03:02:00.000Z", error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: WAKE_AT, limitResetsAt: RESET, error: null } });
     actions.cancelWakeFromPending.mockResolvedValue({ success: true });
     mockAuthFetch.mockResolvedValue(listReply([run, turn]));
     renderList([run, atLimit, turn]);
@@ -487,16 +520,20 @@ describe("Wake", () => {
     expect(keys()).toEqual([run.key, atLimit.key, turn.key]);
   });
 
-  it("gives the time of the kept wake when the page did not know the reset time", async () => {
+  it.each([
+    ["did not know a reset time", run],
+    ["had loaded an earlier reset time", { ...atLimit, wake: { ...NO_WAKE, limitResetsAt: "2026-12-25T22:00:00.000Z" } }],
+  ])("gives the reset time that the server used when the page %s", async (_name, item) => {
     vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "UTC" } as Intl.ResolvedDateTimeFormatOptions);
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: "2026-12-26T03:02:00.000Z", error: null } });
-    renderList([run]);
-    fireEvent.click(row(run).getByTestId("pending-action-wake"));
-    await waitFor(() => expect(lastToast("success")?.[1]?.description).toBe("Dec 26, 3:02 AM. The item is hidden until then."));
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: WAKE_AT, limitResetsAt: RESET, error: null } });
+    renderList([item]);
+    fireEvent.click(row(item).getByTestId("pending-action-wake"));
+    // The reset itself, not the time 2 minutes later at which the wake goes out.
+    await waitFor(() => expect(lastToast("success")?.[1]?.description).toBe("Dec 26, 3:00 AM. The item is hidden until then."));
   });
 
   it("keeps the row of an offline agent, with \"Cancel wake\" and no message", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     mockAuthFetch.mockResolvedValue(listReply([{ ...run, ...waiting, key: run.key, entity: run.entity }, turn]));
     renderList([run, turn]);
     const wake = row(run).getByTestId("pending-action-wake");
@@ -514,7 +551,7 @@ describe("Wake", () => {
   });
 
   it("shows the wake as kept when the list can't be loaded", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     mockAuthFetch.mockResolvedValue({ ok: false });
     renderList([{ ...wakeFailed, key: run.key }, turn]);
     fireEvent.click(row(run).getByTestId("pending-action-wake"));
@@ -527,7 +564,7 @@ describe("Wake", () => {
   });
 
   it("asks for the list once more when it can't be loaded, and says the wake is sent when that list has dropped the row", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     mockAuthFetch.mockResolvedValueOnce({ ok: false }).mockResolvedValue(listReply([turn]));
     renderList([run, turn]);
     fireEvent.click(row(run).getByTestId("pending-action-wake"));
@@ -538,7 +575,7 @@ describe("Wake", () => {
   });
 
   it("does not put the row back when a newer list has dropped it and the newest reload fails", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     const mine = held<unknown>();
     mockAuthFetch.mockReturnValueOnce(mine.promise).mockResolvedValueOnce(listReply([turn])).mockResolvedValue({ ok: false });
     const utils = renderList([run, turn]);
@@ -558,7 +595,7 @@ describe("Wake", () => {
   });
 
   it("leaves a newer list alone when its own reload comes back too late", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     actions.dismissFromPending.mockResolvedValue({ success: true });
     const mine = held<unknown>();
     const newer = held<unknown>();
@@ -585,7 +622,7 @@ describe("Wake", () => {
     ["says the wake is waiting when that list keeps the row", [{ ...waiting, key: run.key, entity: run.entity }, turn], undefined,
       "Waiting for the agent to come online Chorus sends the wake when Atlas is back online."],
   ])("waits for the list of a later action that is still on its way, and %s", async (_name, newerList, sent, heard) => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     actions.dismissFromPending.mockResolvedValue({ success: true });
     const mine = held<unknown>();
     const newer = held<unknown>();
@@ -612,7 +649,7 @@ describe("Wake", () => {
   });
 
   it("drops the row and says the wake is sent when the agent is online and takes it next", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     mockAuthFetch.mockResolvedValue(listReply([turn]));
     renderList([run, turn]);
     fireEvent.click(row(run).getByTestId("pending-action-wake"));
@@ -622,7 +659,7 @@ describe("Wake", () => {
   });
 
   it("keeps the row with the reason when the wake could not be sent", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "failed", wakeAt: null, error: "pending.wakeError.notSent" } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "failed", wakeAt: null, limitResetsAt: null, error: "pending.wakeError.notSent" } });
     const reload = held<unknown>();
     mockAuthFetch.mockReturnValue(reload.promise);
     renderList([run]);
@@ -637,7 +674,7 @@ describe("Wake", () => {
   });
 
   it("treats a stop that was over when the wake was to be sent as a changed item", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "cancelled", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "cancelled", wakeAt: null, limitResetsAt: null, error: null } });
     mockAuthFetch.mockResolvedValue(listReply([turn]));
     renderList([run, turn]);
     fireEvent.click(row(run).getByTestId("pending-action-wake"));
@@ -768,10 +805,18 @@ describe("Dismiss", () => {
 describe("keyboard focus after a row leaves", () => {
   beforeEach(() => {
     actions.dismissFromPending.mockResolvedValue({ success: true });
+    vi.spyOn(HTMLElement.prototype, "focus");
     // Focus on Dismiss opens its tooltip, which measures itself.
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   });
   afterEach(() => vi.unstubAllGlobals());
+  const link = (item: PendingItem) => row(item).getByText(item.entity.title).closest("a");
+  /** Whether the page gave the focus to `el` in the way that brings it into view. */
+  const broughtIntoView = (el: Element | null) => {
+    const focus = vi.mocked(HTMLElement.prototype.focus);
+    const options = focus.mock.calls[focus.mock.contexts.lastIndexOf(el as HTMLElement)]?.[0];
+    return !options?.preventScroll;
+  };
   const dismissWithKeyboard = async (item: PendingItem, left: number) => {
     const dismiss = row(item).getByTestId("pending-action-dismiss");
     act(() => dismiss.focus());
@@ -784,6 +829,7 @@ describe("keyboard focus after a row leaves", () => {
     renderList([run, turn, offline]);
     await dismissWithKeyboard(turn, 2);
     expect(document.activeElement).toBe(row(offline).getByText("Orion").closest("a"));
+    expect(broughtIntoView(document.activeElement)).toBe(true);
   });
 
   it("goes to the row before it when the last row leaves, and to the tabs when none is left", async () => {
@@ -795,8 +841,26 @@ describe("keyboard focus after a row leaves", () => {
     expect(document.activeElement).toBe(screen.getByTestId("pending-tab-all"));
   });
 
+  it("tries the rows before it nearest first when no row after it is left", async () => {
+    mockAuthFetch.mockReturnValue(held<unknown>().promise);
+    renderList([run, turn, wakeFailed, offline]);
+    await dismissWithKeyboard(offline, 3);
+    expect(document.activeElement).toBe(link(wakeFailed));
+  });
+
+  it("goes to the next nearest row before it when the list drops the nearest one too", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
+    mockAuthFetch.mockResolvedValue(listReply([run, turn]));
+    renderList([run, turn, offline, wakeFailed]);
+    const wake = row(wakeFailed).getByTestId("pending-action-wake");
+    act(() => wake.focus());
+    fireEvent.click(wake);
+    await waitFor(() => expect(keys()).toEqual([run.key, turn.key]));
+    await waitFor(() => expect(document.activeElement).toBe(link(turn)));
+  });
+
   it("goes on when a woken row leaves with the reloaded list", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     mockAuthFetch.mockResolvedValue(listReply([turn]));
     renderList([run, turn]);
     const wake = row(run).getByTestId("pending-action-wake");
@@ -804,6 +868,7 @@ describe("keyboard focus after a row leaves", () => {
     fireEvent.click(wake);
     await waitFor(() => expect(lastToast("success")?.[0]).toBe("Wake sent to Atlas"));
     expect(document.activeElement).toBe(row(turn).getByText(turn.entity.title).closest("a"));
+    expect(broughtIntoView(document.activeElement)).toBe(true);
   });
 
   it.each([
@@ -819,10 +884,11 @@ describe("keyboard focus after a row leaves", () => {
     fireEvent.click(button);
     await waitFor(() => expect(keys()).toEqual([turn.key]));
     expect(document.activeElement).toBe(row(turn).getByText(turn.entity.title).closest("a"));
+    expect(broughtIntoView(document.activeElement)).toBe(true);
   });
 
   it.each([
-    ["a woken row", [turn, run, offline], { success: true, wake: { state: "waiting", wakeAt: null, error: null } }],
+    ["a woken row", [turn, run, offline], { success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } }],
     ["the row of a changed item", [run, offline, turn], { success: false, code: "stale" }],
   ] as const)("goes to the nearest row that is left when the list drops %s and the row next to it", async (_name, shown, result) => {
     actions.wakeFromPending.mockResolvedValue(result);
@@ -835,8 +901,8 @@ describe("keyboard focus after a row leaves", () => {
     await waitFor(() => expect(document.activeElement).toBe(row(turn).getByText(turn.entity.title).closest("a")));
   });
 
-  it("goes on when a row that was kept leaves later with the focus still in it", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+  it("goes on without moving the page when a row that was kept leaves later with the focus still in it", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     mockAuthFetch.mockResolvedValueOnce(listReply([{ ...waiting, key: run.key, entity: run.entity }, turn])).mockResolvedValue(listReply([turn]));
     const utils = renderList([run, turn]);
     const wake = row(run).getByTestId("pending-action-wake");
@@ -846,7 +912,40 @@ describe("keyboard focus after a row leaves", () => {
     // The agent comes back and takes the wake: the next list no longer has the row.
     notify(utils, [run, turn]);
     await waitFor(() => expect(keys()).toEqual([turn.key]));
-    expect(document.activeElement).toBe(row(turn).getByText(turn.entity.title).closest("a"));
+    expect(document.activeElement).toBe(link(turn));
+    // Nobody did anything, so the page must stay where the reader has scrolled it.
+    expect(broughtIntoView(link(turn))).toBe(false);
+  });
+
+  it("brings the next row into view when the list of an event comes while an action waits for the list", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
+    const mine = held<unknown>();
+    const byEvent = held<unknown>();
+    mockAuthFetch.mockReturnValueOnce(mine.promise).mockReturnValueOnce(byEvent.promise);
+    const utils = renderList([run, turn]);
+    const wake = row(run).getByTestId("pending-action-wake");
+    act(() => wake.focus());
+    fireEvent.click(wake);
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+    notify(utils, [run, turn]);
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
+    // The event's list is the newer one and comes first. It is the list the action waits for.
+    await act(async () => byEvent.finish(listReply([turn])));
+    await act(async () => mine.finish(listReply([run, turn])));
+    expect(keys()).toEqual([turn.key]);
+    expect(document.activeElement).toBe(link(turn));
+    expect(broughtIntoView(link(turn))).toBe(true);
+  });
+
+  it("brings the next row into view after an action on a list that an event had loaded", async () => {
+    mockAuthFetch.mockResolvedValueOnce(listReply([run, turn, offline])).mockReturnValue(held<unknown>().promise);
+    const utils = renderList([run, turn, offline]);
+    notify(utils, [run, turn, offline]);
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    await dismissWithKeyboard(turn, 2);
+    expect(document.activeElement).toBe(row(offline).getByText("Orion").closest("a"));
+    expect(broughtIntoView(document.activeElement)).toBe(true);
   });
 
   it("stays on the button when the changed item is still in the list, also when the row leaves later", async () => {
@@ -869,7 +968,7 @@ describe("keyboard focus after a row leaves", () => {
   });
 
   it("stays where it was moved to while the list was loading", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     const reload = held<unknown>();
     mockAuthFetch.mockReturnValue(reload.promise);
     renderList([run, turn]);
@@ -885,7 +984,7 @@ describe("keyboard focus after a row leaves", () => {
   });
 
   it("goes on from a woken row that waits for the list while another row leaves", async () => {
-    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     const dismissed = held<{ success: true }>();
     actions.dismissFromPending.mockReturnValue(dismissed.promise);
     const mine = held<unknown>();
@@ -960,8 +1059,9 @@ describe("a changed item", () => {
 
 describe("an action that fails", () => {
   it.each([
-    ["the server's reason", { success: false, error: "You need edit access to the project" }, "You need edit access to the project"],
+    ["the server's reason", { success: false, code: "forbidden" }, en.pending.refusal.forbidden],
     ["the general message when the server gives none", { success: false }, en.pending.actionFailed],
+    ["the general message for a reason the page has no text for", { success: false, code: "other" }, en.pending.actionFailed],
   ])("keeps the row and shows %s", async (_name, result, message) => {
     actions.wakeFromPending.mockResolvedValue(result);
     actions.dismissFromPending.mockResolvedValue(result);

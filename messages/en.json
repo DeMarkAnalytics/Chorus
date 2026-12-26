@@ -3288,6 +3288,12 @@
     },
     "stale": "This item changed since you opened it. The list has been refreshed — please review it again.",
     "actionFailed": "The action failed. Please try again.",
+    "refusal": {
+      "unauthorized": "Unauthorized",
+      "forbidden": "You need edit access to the project",
+      "unsupported": "This item can't be woken or dismissed",
+      "unavailable": "This agent can't be woken from here"
+    },
     "scope": {
       "documents": "{count, plural, one {# document draft} other {# document drafts}}",
       "tasks": "{count, plural, one {# task draft} other {# task drafts}}",

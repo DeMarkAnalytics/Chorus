@@ -1101,7 +1101,10 @@ async function buildList(
             OR: ideaTurns.map((failed) => {
               const { agentUuid, sessionId } = failed.session;
               const stop = turnStoppedAt(failed);
-              const newer = [{ startedAt: { gt: stop } }, { status: "pending", createdAt: { gt: stop } }];
+              // A wake that the agent hasn't taken up is no work yet: it would cancel a wake kept for this conversation.
+              const newer = [
+                { startedAt: { gt: stop } }, { status: "pending", trigger: { not: "resume" }, createdAt: { gt: stop } },
+              ];
               return { agentUuid, directIdeaUuid: sessionId, turns: { some: { uuid: { not: failed.uuid }, OR: newer } } };
             }),
           },

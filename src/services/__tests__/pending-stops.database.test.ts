@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { AgentAuthContext } from "@/types/auth";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { createWorld, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import { WAKE_NOT_STARTED } from "../pending-stops";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -334,6 +335,18 @@ describe("stops in the Pending list", { timeout: 20_000 }, () => {
       await newTurn(await newSession(`task:${taskUuid}`, { agentUuid: other.actorUuid }), 1, { startedAt: at(12) });
       expect(await keys()).toEqual([turnKey(turn)]);
       await newTurn(session, 4, { status: "pending", createdAt: at(11), startedAt: null, endedAt: null });
+      expect(await keys()).toEqual([]);
+    });
+
+    it("about an idea stays while a wake in another conversation of the idea has not started", async () => {
+      const turn = await failedTurn(await newSession(ideaUuid));
+      const session = await newSession(`task:${taskUuid}`);
+      const wake = await newTurn(session, 1, { trigger: "resume", status: "pending", createdAt: at(11), startedAt: null, endedAt: null });
+      expect(await keys()).toEqual([turnKey(turn)]);
+      // Closed as never started: still no work.
+      await db.daemonSessionTurn.update({ where: { uuid: wake }, data: { status: "interrupted", interruptedReason: WAKE_NOT_STARTED, endedAt: at(16) } });
+      expect(await keys()).toEqual([turnKey(turn)]);
+      await db.daemonSessionTurn.update({ where: { uuid: wake }, data: { status: "running", interruptedReason: null, startedAt: at(12), endedAt: null } });
       expect(await keys()).toEqual([]);
     });
 
