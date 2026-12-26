@@ -25,7 +25,7 @@ export interface ExternalMessage extends Conversation {
 
 export interface ReadRequest extends Conversation {
   /** Only messages whose ID sorts after this one: a message ID, or a position from `positionAt`. Without it, the
-   * whole conversation. Only a replay sets it. */
+   * whole conversation. A replay sets it, and `findRelayedMessage` gets one with the same meaning. `read` gets none. */
   after?: string;
   /** The `cursor` of the page before. An agent can pass any text here, so never use it as an address or to choose the conversation. */
   cursor?: string;
