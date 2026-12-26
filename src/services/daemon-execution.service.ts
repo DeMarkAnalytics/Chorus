@@ -428,7 +428,12 @@ export async function reconcileSnapshot(
   const endIds = activeRows
     .filter((r) => !keptKeys.has(executionKey(r)))
     .map((r) => r.id);
-  const endedCount = await endActiveExecutions(endIds);
+  const endedCount = await endActiveExecutions(endIds, null);
+  // This report is newer than the disconnect that ended these rows.
+  await prisma.daemonExecution.updateMany({
+    where: { companyUuid, connectionUuid, status: ENDED_EXECUTION_STATUS, streamLostAt: { not: null } },
+    data: { streamLostAt: null },
+  });
 
   // 2. Upsert each reported resource to its reported status. The unique
   //    (connectionUuid, entityType, entityUuid) guarantees a resource appears at
@@ -478,12 +483,12 @@ export async function reconcileSnapshot(
 }
 
 /** Ends the rows that are still active and returns how many. A row interrupted since the read stays resumable. */
-async function endActiveExecutions(ids: number[]): Promise<number> {
+async function endActiveExecutions(ids: number[], streamLostAt: Date | null): Promise<number> {
   let ended = 0;
   for (const id of ids) {
     if (await didUpdate(prisma.daemonExecution.update({
       where: { id, status: { in: [...ACTIVE_EXECUTION_STATUSES] } },
-      data: { status: ENDED_EXECUTION_STATUS },
+      data: { status: ENDED_EXECUTION_STATUS, streamLostAt },
       select: { id: true },
     }))) ended += 1;
   }
@@ -519,7 +524,7 @@ export async function reconcileOffline(
       },
       select: { id: true },
     });
-    return await endActiveExecutions(active.map((row) => row.id));
+    return await endActiveExecutions(active.map((row) => row.id), new Date());
   } catch (err) {
     // Lazy import to avoid a hard dep at module load; mirrors the registry's
     // swallow-and-log regime for write functions on the disconnect path.
@@ -1003,6 +1008,7 @@ export async function resumeExecution(
   entityType: string,
   entityUuid: string,
   sessionId = "",
+  startedAt = new Date(),
 ): Promise<ResumeExecutionResult> {
   const row = await prisma.daemonExecution.findFirst({
     where: { companyUuid, connectionUuid, entityType, entityUuid, sessionId },
@@ -1023,7 +1029,7 @@ export async function resumeExecution(
     data: {
       status: "running",
       interruptedReason: null,
-      startedAt: new Date(),
+      startedAt,
     },
   });
   return { ok: true, resumedFrom };

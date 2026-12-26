@@ -18,8 +18,11 @@
 //                       session idea not terminal
 //                       (terminal: task done/closed; proposal past draft/pending;
 //                       idea closed or derivedStatus done; documents never)
+//                       or the conversation's own task/proposal is; when both
+//                       leave before that: pending-stops.ts
 //   agent_offline       agent has connection history, none effectively online,
 //                       and unfinished assigned work (agent OR agent_instance)
+// A stop that a person dismissed or woke is left out: pending-stop-decisions.ts
 //
 // Handlers (D2): human-wait items go to the source Idea's requesters (creator
 // when the uuid is a User — Idea has no createdByType — and the assigner when
@@ -31,7 +34,7 @@
 // (plus one memoised access lookup per distinct project for action gating).
 
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@/generated/prisma/client";
+import { Prisma, type PendingStopDecision } from "@/generated/prisma/client";
 import type { AuthContext } from "@/types/auth";
 import {
   accessibleProjectUuids,
@@ -42,6 +45,11 @@ import { isEffectivelyOnline } from "@/services/daemon-connection.service";
 import { loadIdeaTaskContexts } from "@/services/idea-task-context.service";
 import { computeIdeaDerivedStatus } from "@/services/idea.service";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
+import { decisionId, isHidden, loadDecisions, loadWakeFacts, type WakeFacts } from "@/services/pending-stop-decisions";
+import {
+  SAME_STOP_WINDOW_MS, WAKE_NOT_STARTED, conversationTarget, interruptedRunOf, isGivenAway, runContinuesRun, runContinuesTurn,
+  runErrorText, runWakeTarget, turnStoppedAt, turnWakeTarget, wakeErrorText, type AgentRun, type Assignment, type WakeTarget,
+} from "@/services/pending-stops";
 import { addressesUser } from "@/types/question-round";
 import type { ApprovalLink, ApprovalOption, ApprovalRequestView, ApprovalTargetType } from "@/types/approval-request";
 
@@ -66,8 +74,11 @@ export type PendingActionKind =
   | "reopen_task"
   | "answer_elaboration"
   | "answer_request"
+  | "wake"
+  | "cancel_wake"
   | "open_session"
-  | "open";
+  | "open"
+  | "dismiss";
 
 export interface PendingImpact {
   tasks?: number;
@@ -94,6 +105,20 @@ export interface PendingItem {
   actions: PendingActionKind[];
   /** Set on `approval_requested` items only. */
   request?: Pick<ApprovalRequestView, "uuid" | "question" | "details" | "options" | "recommendedOptionId" | "links">;
+  /** Set on `exec_interrupted` and `exec_failed_turn` items only. */
+  wake?: PendingWake;
+}
+
+export interface PendingWake {
+  /** `waiting` for an agent that is offline, `failed`, or null when no wake is under way. */
+  state: "waiting" | "failed" | null;
+  wakeAt: string | null;
+  /** While the agent is at its plan limit. A wake is then sent after this time. */
+  limitResetsAt: string | null;
+  /** i18n key: why the last wake didn't work. */
+  error: string | null;
+  /** i18n key: why the agent can't be woken from here. */
+  unavailableReason: string | null;
 }
 
 export interface PendingCounts {
@@ -184,6 +209,16 @@ type QuestionItemTarget = (typeof QUESTION_ITEM_TARGETS)[number];
 
 const AGENT_HREF = "/settings";
 
+const RUN_SELECT = {
+  uuid: true, agentUuid: true, connectionUuid: true, entityType: true, entityUuid: true, sessionId: true,
+  directIdeaUuid: true, status: true, startedAt: true, updatedAt: true,
+} as const;
+const FAILED_TURN_SELECT = {
+  executionUuid: true, admissionConnectionUuid: true, wakeTargetConnectionUuid: true,
+  wakeError: true, endedAt: true, createdAt: true,
+} as const;
+const SESSION_SELECT = { agentUuid: true, sessionId: true, directIdeaUuid: true, originConnectionUuid: true } as const;
+
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
@@ -211,7 +246,11 @@ export function sortPendingItems(items: PendingItem[]): PendingItem[] {
   });
 }
 
-export function countPendingItems(items: PendingItem[]): PendingCounts {
+/** A wake that waits for its agent leaves the person nothing to do, so it is listed but not counted. */
+export const isWaitingForAgent = (item: PendingItem): boolean => item.wake?.state === "waiting";
+
+export function countPendingItems(listed: PendingItem[]): PendingCounts {
+  const items = listed.filter((item) => !isWaitingForAgent(item));
   const byType = Object.fromEntries(PENDING_ITEM_TYPES.map((t) => [t, 0])) as Record<PendingItemType, number>;
   const byProject: Record<string, number> = {};
   for (const item of items) {
@@ -221,7 +260,7 @@ export function countPendingItems(items: PendingItem[]): PendingCounts {
   return { total: items.length, byType, byProject };
 }
 
-interface IdeaRow {
+interface IdeaRow extends Assignment {
   uuid: string;
   projectUuid: string;
   title: string;
@@ -314,24 +353,55 @@ export async function resolveProposalHandlerUserUuids(companyUuid: string, propo
 
 // ===== Main entry =====
 
-export async function buildPendingItems(
+export async function buildPendingItems(auth: AuthContext, options: BuildPendingOptions = {}): Promise<PendingItem[]> {
+  return (await buildList(auth, options)).items;
+}
+
+/** One stop with what was decided about it, for the actions on it. */
+export interface PendingStop {
+  item: PendingItem;
+  /** When the agent stopped. A wake that never started moves `item.version`, but not this. */
+  stoppedAt: Date;
+  agentUuid: string;
+  decision: PendingStopDecision | undefined;
+  canEdit: boolean;
+  /** Not set for an offline agent, which has nothing to wake. */
+  target?: WakeTarget;
+  facts?: WakeFacts;
+}
+
+const STOP_TYPES: readonly PendingItemType[] = PENDING_TYPE_GROUPS.execution;
+
+/** The viewer's own stop, also when a decision hides it. Null when it no longer applies or is another kind of item. */
+export async function findPendingStop(auth: AuthContext, itemKey: string, now = new Date()): Promise<PendingStop | null> {
+  const type = STOP_TYPES.find((stopType) => itemKey.startsWith(`${stopType}:`));
+  if (!type) return null;
+  const { stops } = await buildList(auth, { types: [type], now: now.getTime(), stopKey: itemKey });
+  return stops.get(itemKey) ?? null;
+}
+
+type PendingList = { items: PendingItem[]; stops: Map<string, PendingStop> };
+
+async function buildList(
   auth: AuthContext,
-  options: BuildPendingOptions = {},
-): Promise<PendingItem[]> {
+  /** With `stopKey`, only that stop, whatever was decided about it. */
+  options: BuildPendingOptions & { stopKey?: string },
+): Promise<PendingList> {
+  const none: PendingList = { items: [], stops: new Map() };
   // The pending list is a per-human inbox: handlers are always users.
-  if (auth.type !== "user") return [];
+  if (auth.type !== "user") return none;
   const companyUuid = auth.companyUuid;
   const viewer = auth.actorUuid;
   const now = options.now ?? Date.now();
   const want = new Set<PendingItemType>(options.types ?? PENDING_ITEM_TYPES);
-  if (want.size === 0) return [];
+  if (want.size === 0) return none;
 
   let projects = await accessibleProjectUuids(auth);
   if (options.projectUuids) {
     const filter = new Set(options.projectUuids);
     projects = projects.filter((p) => filter.has(p));
   }
-  if (projects.length === 0) return [];
+  if (projects.length === 0) return none;
   const projectSet = new Set(projects);
   const inProjects = { in: projects };
   const wantExec = want.has("exec_interrupted") || want.has("exec_failed_turn") || want.has("agent_offline");
@@ -410,7 +480,7 @@ export async function buildPendingItems(
   const documentInputUuids = [...new Set(proposals.filter((p) => p.inputType === "document").flatMap((p) => stringArray(p.inputUuids)))];
 
   // ---- Phase 2: handler inputs + execution sources ----
-  const [taskProposals, allRounds, executions, failedSessions, connections, instances, qTasks, qProposals, qDocuments, approvalTargets] = await Promise.all([
+  const [taskProposals, allRounds, storedRuns, failedSessions, connections, instances, qTasks, qProposals, qDocuments, approvalTargets] = await Promise.all([
     taskProposalUuids.length > 0
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: taskProposalUuids } },
@@ -428,13 +498,11 @@ export async function buildPendingItems(
           })
           .then((rows) => rows.map(({ targetUuid, ...r }) => ({ ...r, ideaUuid: targetUuid })))
       : Promise.resolve([]),
-    hasAgents && want.has("exec_interrupted")
+    // Failed turns need these too: a stop whose run is interrupted must not come back as a failed turn.
+    hasAgents && (want.has("exec_interrupted") || want.has("exec_failed_turn"))
       ? prisma.daemonExecution.findMany({
           where: { companyUuid, agentUuid: { in: ownedAgentUuids }, status: "interrupted" },
-          select: {
-            uuid: true, agentUuid: true, entityType: true, entityUuid: true, directIdeaUuid: true,
-            interruptedReason: true, updatedAt: true,
-          },
+          select: { ...RUN_SELECT, interruptedReason: true },
         })
       : Promise.resolve([]),
     hasAgents && want.has("exec_failed_turn")
@@ -445,11 +513,16 @@ export async function buildPendingItems(
             turns: { some: { wakeError: { not: Prisma.DbNull } } },
           },
           select: {
-            uuid: true, agentUuid: true, directIdeaUuid: true, title: true,
+            ...SESSION_SELECT, uuid: true, title: true,
             turns: {
+              // A merged turn never ran, nor did the turn of a wake that wasn't started.
+              where: {
+                status: { not: "merged" },
+                OR: [{ interruptedReason: null }, { interruptedReason: { not: WAKE_NOT_STARTED } }],
+              },
               orderBy: { seq: "desc" },
               take: 1,
-              select: { uuid: true, seq: true, wakeError: true, endedAt: true, createdAt: true },
+              select: { ...FAILED_TURN_SELECT, uuid: true, seq: true },
             },
           },
         })
@@ -517,10 +590,33 @@ export async function buildPendingItems(
     }))
     .filter(({ latest }) => latest.status === "pending_answers");
 
-  // Turn sessions: keep only those whose LATEST turn carries a wakeError.
-  const failedTurns = failedSessions
-    .map((s) => ({ session: s, turn: s.turns[0] }))
-    .filter((x) => x.turn && x.turn.wakeError !== null && x.turn.wakeError !== undefined);
+  const newestTurns = failedSessions
+    .filter((s) => s.turns[0] && s.turns[0].wakeError !== null && s.turns[0].wakeError !== undefined)
+    .map((session) => ({ ...session.turns[0], session }));
+  const offlineSince = (agentUuid: string) => new Date(connectionsByAgent.get(agentUuid)!.lastSeen);
+
+  const decisions = await loadDecisions(companyUuid, [
+    ...storedRuns.map((run) => `exec_interrupted:${run.uuid}`),
+    ...newestTurns.map((turn) => `exec_failed_turn:${turn.uuid}`),
+    ...offlineAgentUuids.map((uuid) => `agent_offline:${uuid}`),
+  ]);
+  const decisionOn = (key: string, version: Date) => decisions.get(decisionId(key, version.toISOString()));
+  const listed = (key: string, version: Date) => options.stopKey
+    ? key === options.stopKey
+    : !isHidden(decisionOn(key, version), false, new Date(now));
+
+  // The rules read `updatedAt` as the time of the stop. A wake that never started has changed it.
+  const interruptedRuns = storedRuns.map((run) => ({
+    ...run, version: run.updatedAt,
+    updatedAt: decisionOn(`exec_interrupted:${run.uuid}`, run.updatedAt)?.stoppedAt ?? run.updatedAt,
+  }));
+  // Turn sessions: keep only those whose LATEST turn carries a wakeError, and
+  // whose run isn't interrupted: that run stands for the stop, listed or not.
+  const failedTurns = newestTurns
+    .filter((turn) => !interruptedRunOf(turn, interruptedRuns))
+    .filter((turn) => listed(`exec_failed_turn:${turn.uuid}`, turnStoppedAt(turn)));
+  const executions = want.has("exec_interrupted")
+    ? interruptedRuns.filter((run) => listed(`exec_interrupted:${run.uuid}`, run.version)) : [];
 
   // Entities referenced by executions.
   const execTaskUuids = new Set<string>();
@@ -534,7 +630,13 @@ export async function buildPendingItems(
     else if (e.entityType === "idea") ideaUuids.add(e.entityUuid);
     if (e.directIdeaUuid) ideaUuids.add(e.directIdeaUuid);
   }
-  for (const { session } of failedTurns) if (session.directIdeaUuid) ideaUuids.add(session.directIdeaUuid);
+  for (const { session } of failedTurns) {
+    if (session.directIdeaUuid) ideaUuids.add(session.directIdeaUuid);
+    const target = conversationTarget(session);
+    if (target?.entityType === "task") execTaskUuids.add(target.entityUuid);
+    else if (target?.entityType === "proposal") execProposalUuids.add(target.entityUuid);
+    else if (target?.entityType === "idea") ideaUuids.add(target.entityUuid);
+  }
   for (const p of proposals) if (p.inputType === "idea") for (const u of stringArray(p.inputUuids)) ideaUuids.add(u);
   for (const p of taskProposals) if (p.inputType === "idea") for (const u of stringArray(p.inputUuids)) ideaUuids.add(u);
   const taskProposalDocUuids = taskProposals.filter((p) => p.inputType === "document").flatMap((p) => stringArray(p.inputUuids));
@@ -552,7 +654,7 @@ export async function buildPendingItems(
           where: { companyUuid, uuid: { in: [...ideaUuids] } },
           select: {
             uuid: true, projectUuid: true, title: true, createdByUuid: true, assignedByType: true, assignedByUuid: true,
-            status: true, elaborationStatus: true,
+            status: true, elaborationStatus: true, assigneeType: true, assigneeUuid: true, assignedAt: true,
           },
         })
       : Promise.resolve([] as IdeaRow[]),
@@ -565,7 +667,10 @@ export async function buildPendingItems(
     execTaskUuids.size > 0
       ? prisma.task.findMany({
           where: { companyUuid, uuid: { in: [...execTaskUuids] } },
-          select: { uuid: true, projectUuid: true, title: true, status: true },
+          select: {
+            uuid: true, projectUuid: true, title: true, status: true,
+            assigneeType: true, assigneeUuid: true, assignedAt: true,
+          },
         })
       : Promise.resolve([]),
     execProposalUuids.size > 0
@@ -663,7 +768,14 @@ export async function buildPendingItems(
   // batched context load covers both.
   const execTargetIdeaUuids = new Set<string>();
   for (const e of executions) if (e.entityType === "idea") execTargetIdeaUuids.add(e.entityUuid);
-  for (const { session } of failedTurns) if (session.directIdeaUuid) execTargetIdeaUuids.add(session.directIdeaUuid);
+  for (const { session } of failedTurns) {
+    if (session.directIdeaUuid) execTargetIdeaUuids.add(session.directIdeaUuid);
+    const target = conversationTarget(session);
+    if (target?.entityType === "idea") execTargetIdeaUuids.add(target.entityUuid);
+  }
+  const stopItemInstances = [...execTasks, ...ideas]
+    .filter((i) => executions.length + failedTurns.length > 0 && i.assigneeType === "agent_instance" && i.assigneeUuid)
+    .map((i) => i.assigneeUuid!);
   const contextInputByUuid = new Map<string, { uuid: string; projectUuid: string }>();
   for (const i of stalledIdeas) contextInputByUuid.set(i.uuid, { uuid: i.uuid, projectUuid: i.projectUuid });
   for (const i of ideas) {
@@ -672,7 +784,7 @@ export async function buildPendingItems(
   const stalledIdeaContextsInput = [...contextInputByUuid.values()];
 
   // ---- Phase 4: identity + dependency closure + idea contexts ----
-  const [users, actorAgents, dependentDeps, ideaContexts] = await Promise.all([
+  const [users, actorAgents, dependentDeps, ideaContexts, stopInstances] = await Promise.all([
     maybeUserUuids.size > 0
       ? prisma.user.findMany({
           where: { companyUuid, uuid: { in: [...maybeUserUuids] } },
@@ -694,6 +806,12 @@ export async function buildPendingItems(
     stalledIdeaContextsInput.length > 0
       ? loadIdeaTaskContexts(prisma, companyUuid, stalledIdeaContextsInput)
       : Promise.resolve(new Map()),
+    stopItemInstances.length > 0
+      ? prisma.agentInstance.findMany({
+          where: { companyUuid, uuid: { in: stopItemInstances } },
+          select: { uuid: true, agentUuid: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const userName = new Map(users.map((u) => [u.uuid, u.name || u.email || ""]));
@@ -756,7 +874,9 @@ export async function buildPendingItems(
   }
 
   // ---- Build items ----
-  type Draft = Omit<PendingItem, "projectName" | "actions" | "category"> & { mutating: PendingActionKind[]; passive: PendingActionKind[] };
+  type Draft = Omit<PendingItem, "projectName" | "actions" | "category"> & { mutating: PendingActionKind[]; passive: PendingActionKind[];
+    stop?: { stoppedAt: Date; agentUuid: string; target?: WakeTarget };
+  };
   const drafts: Draft[] = [];
 
   for (const p of proposals) {
@@ -932,13 +1052,74 @@ export async function buildPendingItems(
     return false;
   };
 
-  for (const e of executions) {
-    if (execTargetIsTerminal(e.entityType, e.entityUuid)) continue;
+  // Given to someone else after the stop. Only tasks and ideas have an assignee.
+  const execTaskByUuid = new Map(execTasks.map((t) => [t.uuid, t]));
+  const agentOfInstance = new Map(stopInstances.map((i) => [i.uuid, i.agentUuid]));
+  const givenAway = (entityType: string, entityUuid: string, agentUuid: string, stop: Date): boolean => {
+    const item = entityType === "task" ? execTaskByUuid.get(entityUuid)
+      : entityType === "idea" ? ideaByUuid.get(entityUuid) : undefined;
+    return isGivenAway(item, agentUuid, stop, agentOfInstance);
+  };
+
+  // Finished and given away items leave before the query for newer work, which reads back to the oldest stop.
+  const stoppedRuns = executions.filter((e) =>
+    !execTargetIsTerminal(e.entityType, e.entityUuid) && !givenAway(e.entityType, e.entityUuid, e.agentUuid, e.updatedAt));
+  const stoppedTurns = failedTurns.filter((turn) => {
+    const { session } = turn;
+    // Ad-hoc sessions have no idea → no project to scope access by; skipped.
+    if (!session.directIdeaUuid || !projectSet.has(ideaByUuid.get(session.directIdeaUuid)?.projectUuid ?? "")) return false;
+    if (ideaIsTerminal(session.directIdeaUuid)) return false;
+    const target = conversationTarget(session);
+    return !target || (!execTargetIsTerminal(target.entityType, target.entityUuid)
+      && !givenAway(target.entityType, target.entityUuid, session.agentUuid, turnStoppedAt(turn)));
+  });
+  const stops = [...stoppedRuns.map((e) => e.updatedAt), ...stoppedTurns.map(turnStoppedAt)];
+  const ideaTurns = stoppedTurns.filter(({ session }) => conversationTarget(session)?.kind === "idea");
+  const [laterRuns, continuedIdeaSessions] = await Promise.all([
+    stops.length > 0
+      ? prisma.daemonExecution.findMany({
+          where: {
+            companyUuid,
+            agentUuid: { in: ownedAgentUuids },
+            updatedAt: { gt: new Date(Math.min(...stops.map((at) => at.getTime()))) },
+            OR: [
+              { entityUuid: { in: [
+                ...stoppedRuns.map((e) => e.entityUuid),
+                ...stoppedTurns.flatMap(({ session }) => conversationTarget(session)?.entityUuid ?? []),
+              ] } },
+              { directIdeaUuid: { in: ideaTurns.map(({ session }) => session.sessionId) } },
+              { uuid: { in: stoppedTurns.flatMap((turn) => turn.executionUuid ?? []) } },
+            ],
+          },
+          select: RUN_SELECT,
+        })
+      : Promise.resolve([] as AgentRun[]),
+    ideaTurns.length > 0
+      ? prisma.daemonSession.findMany({
+          where: {
+            companyUuid,
+            OR: ideaTurns.map((failed) => {
+              const { agentUuid, sessionId } = failed.session;
+              const stop = turnStoppedAt(failed);
+              const newer = [{ startedAt: { gt: stop } }, { status: "pending", createdAt: { gt: stop } }];
+              return { agentUuid, directIdeaUuid: sessionId, turns: { some: { uuid: { not: failed.uuid }, OR: newer } } };
+            }),
+          },
+          select: { agentUuid: true, directIdeaUuid: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  const continuedIdeas = new Set(continuedIdeaSessions.map((s) => `${s.agentUuid}:${s.directIdeaUuid}`));
+
+  const openRuns: typeof executions = [];
+  for (const e of stoppedRuns) {
+    if (laterRuns.some((run) => runContinuesRun(run, e))) continue;
     const entity = execEntity.get(`${e.entityType}:${e.entityUuid}`)
       ?? (e.directIdeaUuid ? execEntity.get(`idea:${e.directIdeaUuid}`) : undefined);
     if (!entity || !projectSet.has(entity.projectUuid)) continue;
     const sessionIdea = e.directIdeaUuid ? ideaByUuid.get(e.directIdeaUuid) : undefined;
     const sessionHref = sessionIdea ? ideaHref(sessionIdea.projectUuid, sessionIdea.uuid) : undefined;
+    openRuns.push(e);
     drafts.push({
       key: `exec_interrupted:${e.uuid}`,
       type: "exec_interrupted",
@@ -947,26 +1128,28 @@ export async function buildPendingItems(
       reason: "pending.reason.execInterrupted",
       reasonParams: { interruptedReason: e.interruptedReason ?? "unknown", agentName: agentName.get(e.agentUuid) ?? "" },
       waitingSince: e.updatedAt.toISOString(),
-      version: e.updatedAt.toISOString(),
+      version: e.version.toISOString(),
       actor: { type: "agent", uuid: e.agentUuid, name: agentName.get(e.agentUuid) ?? "" },
       evidence: [
         { label: "pending.evidence.execution", href: entity.href },
         ...(sessionHref ? [{ label: "pending.evidence.session", href: sessionHref }] : []),
       ],
       impact: { stalledItems: 1 + (entity.type === "task" ? (dependentsByRoot.get(entity.uuid)?.length ?? 0) : 0) },
-      mutating: [],
-      passive: sessionHref ? ["open_session", "open"] : ["open"],
+      mutating: ["wake"],
+      passive: [...(sessionHref ? ["open_session"] as const : []), "open", "dismiss"],
+      stop: { stoppedAt: e.updatedAt, agentUuid: e.agentUuid, target: runWakeTarget(e) },
     });
   }
 
-  for (const { session, turn } of failedTurns) {
-    // Ad-hoc sessions have no idea → no project to scope access by; skipped.
-    const idea = session.directIdeaUuid ? ideaByUuid.get(session.directIdeaUuid) : undefined;
-    if (!idea || !projectSet.has(idea.projectUuid)) continue;
-    if (ideaIsTerminal(idea.uuid)) continue;
+  for (const turn of stoppedTurns) {
+    const { session } = turn;
+    const idea = ideaByUuid.get(session.directIdeaUuid!)!;
     const href = ideaHref(idea.projectUuid, idea.uuid);
-    const at = turn.endedAt ?? turn.createdAt;
-    const wakeError = turn.wakeError as { code?: unknown } | null;
+    const at = turnStoppedAt(turn);
+    const target = conversationTarget(session);
+    if (laterRuns.some((run) => runContinuesTurn(run, turn))) continue;
+    if (target?.kind === "idea" && continuedIdeas.has(`${session.agentUuid}:${target.entityUuid}`)) continue;
+    const errorText = wakeErrorText(turn.wakeError);
     drafts.push({
       key: `exec_failed_turn:${turn.uuid}`,
       type: "exec_failed_turn",
@@ -975,15 +1158,16 @@ export async function buildPendingItems(
       reason: "pending.reason.execFailedTurn",
       reasonParams: {
         agentName: agentName.get(session.agentUuid) ?? "",
-        ...(typeof wakeError?.code === "string" ? { errorCode: wakeError.code } : {}),
+        ...(errorText ? { errorText } : {}),
       },
       waitingSince: at.toISOString(),
       version: at.toISOString(),
       actor: { type: "agent", uuid: session.agentUuid, name: agentName.get(session.agentUuid) ?? "" },
       evidence: [{ label: "pending.evidence.session", href }],
       impact: { stalledItems: 1 },
-      mutating: [],
-      passive: ["open_session", "open"],
+      mutating: ["wake"],
+      passive: ["open_session", "open", "dismiss"],
+      stop: { stoppedAt: at, agentUuid: session.agentUuid, target: turnWakeTarget(turn) },
     });
   }
 
@@ -1003,6 +1187,8 @@ export async function buildPendingItems(
       bump(agentOfAssignee(i.assigneeType, i.assigneeUuid), i.projectUuid);
     }
     for (const [agentUuid, byProject] of stalledByAgent) {
+      const stoppedAt = offlineSince(agentUuid);
+      if (!listed(`agent_offline:${agentUuid}`, stoppedAt)) continue;
       // One item per agent, anchored on the project holding most of its stalled work.
       let anchor = "";
       let best = -1;
@@ -1014,7 +1200,7 @@ export async function buildPendingItems(
           anchor = projectUuid;
         }
       }
-      const lastSeen = new Date(connectionsByAgent.get(agentUuid)!.lastSeen).toISOString();
+      const lastSeen = stoppedAt.toISOString();
       const name = agentName.get(agentUuid) ?? "";
       drafts.push({
         key: `agent_offline:${agentUuid}`,
@@ -1029,17 +1215,20 @@ export async function buildPendingItems(
         evidence: [{ label: "pending.evidence.agent", href: AGENT_HREF }],
         impact: { stalledItems: total },
         mutating: [],
-        passive: ["open"],
+        passive: ["open", "dismiss"],
+        stop: { stoppedAt, agentUuid },
       });
     }
   }
 
-  if (drafts.length === 0) return [];
+  if (drafts.length === 0) return none;
 
-  // ---- Phase 5: project names + editor gating (D5b) ----
+  // ---- Phase 5: project names, editor gating (D5b), error texts, wakes ----
   const itemProjects = [...new Set(drafts.map((d) => d.projectUuid))];
   const mutatingProjects = [...new Set(drafts.filter((d) => d.mutating.length > 0).map((d) => d.projectUuid))];
-  const [projectRows, editorFlags] = await Promise.all([
+  const crashedRuns = openRuns.filter((run) => run.interruptedReason !== "user");
+  const wakeTargets = new Map(drafts.flatMap(({ key, stop }) => stop?.target ? [[key, stop.target] as const] : []));
+  const [projectRows, editorFlags, crashTurns, wakeFacts] = await Promise.all([
     prisma.project.findMany({
       where: { companyUuid, uuid: { in: itemProjects } },
       select: { uuid: true, name: true },
@@ -1050,18 +1239,68 @@ export async function buildPendingItems(
         return [p, !!project && levelAtLeast(level, "editor")] as const;
       }),
     ),
+    crashedRuns.length > 0
+      ? prisma.daemonSessionTurn.findMany({
+          where: {
+            wakeError: { not: Prisma.DbNull },
+            session: { companyUuid, agentUuid: { in: ownedAgentUuids } },
+            OR: crashedRuns.map((run) => {
+              const sameStop = {
+                gte: new Date(run.updatedAt.getTime() - SAME_STOP_WINDOW_MS),
+                lte: new Date(run.updatedAt.getTime() + SAME_STOP_WINDOW_MS),
+              };
+              return { AND: [
+                { OR: [{ endedAt: sameStop }, { endedAt: null, createdAt: sameStop }] },
+                { OR: [{ executionUuid: run.uuid }, { executionUuid: null, session: { agentUuid: run.agentUuid } }] },
+              ] };
+            }),
+          },
+          select: { ...FAILED_TURN_SELECT, session: { select: SESSION_SELECT } },
+        })
+      : Promise.resolve([]),
+    loadWakeFacts(companyUuid, wakeTargets, new Date(now)),
   ]);
+  const errorTextByKey = new Map<string, string>(crashedRuns.flatMap((run) => {
+    const text = runErrorText(run, crashTurns, interruptedRuns);
+    return text ? [[`exec_interrupted:${run.uuid}`, text]] : [];
+  }));
   const projectName = new Map(projectRows.map((p) => [p.uuid, p.name]));
   const canEdit = new Map(editorFlags);
 
-  const items: PendingItem[] = drafts.map(({ mutating, passive, ...rest }) => ({
-    ...rest,
-    category: CATEGORY[rest.type],
-    projectName: projectName.get(rest.projectUuid) ?? "",
-    actions: [...(canEdit.get(rest.projectUuid) ? mutating : []), ...passive],
-  }));
+  const items: PendingItem[] = [];
+  const found: PendingList["stops"] = new Map();
+  for (const { mutating, passive, stop, ...rest } of drafts) {
+    const decision = stop && decisions.get(decisionId(rest.key, rest.version));
+    const facts = wakeFacts.get(rest.key);
+    if (!options.stopKey && isHidden(decision, facts?.online ?? false, new Date(now))) continue;
+    const wake = facts && wakeView(decision, facts);
+    const wakeActions: PendingActionKind[] = wake?.state === "waiting" ? ["cancel_wake"] : wake?.unavailableReason ? [] : mutating;
+    const editable = canEdit.get(rest.projectUuid) ?? false;
+    const errorText = errorTextByKey.get(rest.key);
+    const item: PendingItem = {
+      ...rest,
+      ...(errorText ? { reasonParams: { ...rest.reasonParams, errorText } } : {}),
+      category: CATEGORY[rest.type],
+      projectName: projectName.get(rest.projectUuid) ?? "",
+      actions: [...(editable ? wakeActions : []), ...passive],
+      ...(wake ? { wake } : {}),
+    };
+    items.push(item);
+    if (stop) found.set(rest.key, { item, ...stop, decision, canEdit: editable, facts });
+  }
 
-  return sortPendingItems(items);
+  return { items: sortPendingItems(items), stops: found };
+}
+
+function wakeView(decision: PendingStopDecision | undefined, facts: WakeFacts): PendingWake {
+  const state = decision?.wakeState === "waiting" || decision?.wakeState === "failed" ? decision.wakeState : null;
+  return {
+    state,
+    wakeAt: state === "waiting" ? decision?.wakeAt?.toISOString() ?? null : null,
+    limitResetsAt: facts.limitResetsAt?.toISOString() ?? null,
+    error: state === "failed" ? decision?.lastError ?? null : null,
+    unavailableReason: facts.unavailableReason,
+  };
 }
 
 /** List + counts — the GET /api/pending payload. */

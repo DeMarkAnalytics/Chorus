@@ -110,6 +110,28 @@ describe("durable wake recovery against isolated in-memory PostgreSQL", () => {
     expect(await db.daemonSessionTurn.findUnique({ where: { uuid: params.turnUuid } })).toMatchObject({ status: "ended" });
   });
 
+  it("links the run on the final report when the running report came before the run was stored", async () => {
+    const params = { ...request(), entityType: "idea", entityUuid: ideaUuid };
+    const link = async () => (await db.daemonSessionTurn.findUnique({ where: { uuid: params.turnUuid } }))?.executionUuid;
+    expect(await service.advanceTurnForWake(params)).toMatchObject({ ok: true });
+    expect(await link()).toBeNull();
+    const run = await db.daemonExecution.create({ data: {
+      companyUuid, agentUuid, connectionUuid, entityType: "idea", entityUuid: ideaUuid, directIdeaUuid: ideaUuid, status: "running",
+    } });
+    expect(await service.advanceTurnForWake({ ...params, status: "interrupted", interruptedReason: "crash" })).toMatchObject({ ok: true });
+    expect(await link()).toBe(run.uuid);
+  });
+
+  it("keeps a stored run link on the final report", async () => {
+    const params = { ...request(), entityType: "idea", entityUuid: ideaUuid };
+    const base = { companyUuid, agentUuid, connectionUuid, directIdeaUuid: ideaUuid, status: "running" };
+    const run = await db.daemonExecution.create({ data: { ...base, entityType: "idea", entityUuid: ideaUuid } });
+    await db.daemonExecution.create({ data: { ...base, entityType: "task", entityUuid: "another-item" } });
+    await service.advanceTurnForWake(params);
+    await service.advanceTurnForWake({ ...params, entityType: "task", entityUuid: "another-item", status: "ended" });
+    expect(await db.daemonSessionTurn.findUnique({ where: { uuid: params.turnUuid } })).toMatchObject({ status: "ended", executionUuid: run.uuid });
+  });
+
   const legacyAnchor = async (anchor: string, entityType: string, entityUuid: string, owner = { companyUuid, agentUuid }) => {
     const session = await service.resolveOrCreateSession({ ...owner, sessionId: anchor, directIdeaUuid: ideaUuid, originConnectionUuid: connectionUuid });
     const notificationUuid = randomUUID();

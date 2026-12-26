@@ -4,18 +4,22 @@
   "generatedAt": "2026-12-17",
   "generatedBy": "Marvin (Chorus task d275e815-4134-4cf6-9e6f-b999c5821659)",
   "creditCap": 200,
-  "creditsSpent": 130,
+  "creditsSpent": 133,
   "creditBreakdown": {
     "preview": 5,
     "refine": 10,
     "rigCheck": 1,
     "rig": 5,
     "textToMotion": 70,
-    "animate": 39
+    "animate": 42
   },
   "balance": {
     "before": 1275,
-    "after": 1145
+    "after": 1145,
+    "sitWait": {
+      "before": 605,
+      "after": 602
+    }
   },
   "generation": {
     "preview": {
@@ -178,6 +182,31 @@
       "motionPrompt": "A person stands close in front of an upright arcade cabinet, left hand on a joystick moving it around, right hand tapping buttons quickly, knees slightly bent, body bobbing a little with excitement. Seamless loop.",
       "bytes": 610140,
       "sha256": "2bbf4b3341ddd986a4b9168f595483e186b7035df011de1e7bef34adb8710c66"
+    },
+    "sit-wait": {
+      "file": "anim-sit-wait.glb",
+      "source": "preset",
+      "actionIds": [
+        33
+      ],
+      "actionName": "Chair Sit Idle Male",
+      "animationTaskId": "01a2abdc-28d8-70e7-9feb-8ebcf4ef2281",
+      "durationSec": 10.67,
+      "credits": 3,
+      "attempt": 1,
+      "addedAt": "2026-12-25",
+      "addedBy": "Marvin (Chorus task 535f8b70-ebd4-4126-ae42-0780b84cc520, cap 30 credits)",
+      "motionMeasured": {
+        "hipsFromAnchorM": [
+          0.215,
+          0.588,
+          -0.411
+        ],
+        "note": "The preset sits down behind and beside where the rig stands, so the render shifts the clip (render.config.json, clips.sit-wait.shift) and the place table carries the rest. Upright with the hands in the lap from 7.3 s through the loop point to 1.5 s; between those it leans forward with the chin on a hand. No one-second window inside the upright part closes better than 10 deg mean joint difference; the window across the loop point (10.13 s to 0.47 s) closes at 5.1 deg."
+      },
+      "bytes": 771268,
+      "rawBytes": 4019632,
+      "sha256": "631e1320f9e9eda020ce3c4ca16aa708a71c16e3361adb489107d6229b270413"
     }
   },
   "substitutions": {
@@ -185,7 +214,8 @@
     "read": "text-to-motion: no reading preset (searches: read, book). Closest preset, not used: 32/33 Chair Sit Idle.",
     "write": "text-to-motion (take 3): no writing/whiteboard preset (searches: writ, point, draw, paint, wip, clean, knock, and the 45 DailyActions/Interacting presets). Closest preset, not used: 310 Talk with Left Hand Raised.",
     "play": "text-to-motion: no arcade preset (searches: play, game). Only match was 45 Indoor Play (not arcade-specific), not used.",
-    "idle-wait": "preset 243 Idle 3 replaces preset 0 Idle, which turned the hips -82..+12 deg and showed its back mid-loop; presets 11 (arm held out stiffly) and 244 (14 s, head-down fidget) were also tried."
+    "idle-wait": "preset 243 Idle 3 replaces preset 0 Idle, which turned the hips -82..+12 deg and showed its back mid-loop; presets 11 (arm held out stiffly) and 244 (14 s, head-down fidget) were also tried.",
+    "sit-wait": "preset 33 Chair Sit Idle Male, the upright part only (hands in the lap); the window runs past the end of the source clip, which loops. From 1.5 s to 7.3 s the preset leans forward with the chin on a hand, not used."
   },
   "rejectedAttempts": [
     {

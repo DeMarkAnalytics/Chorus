@@ -29,7 +29,7 @@ Hermes 只能通过可移植包声明 MCP 服务器，而 hooks、技能、平�
 ```bash
 export CHORUS_URL="http://localhost:8637"
 export CHORUS_API_KEY="cho_your_api_key"
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.4/chorus-aidlc-chorus-0.25.0-demark.4.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz
 cd /path/to/your/repo        # 这个 gateway 要服务的仓库
 chorus agents add --agents hermes
 ```
@@ -48,7 +48,7 @@ chorus agents add --agents hermes
 Hermes 的 `--ref` **只接受完整的 40 位 commit SHA**，tag 名和短 SHA 都会被拒绝，所以要先解析 tag。Chorus 的 tag 是轻量 tag，因此要保留非 peeled 的回退查询：
 
 ```bash
-VERSION=0.25.0-demark.4
+VERSION=0.25.0-demark.5
 REPO=https://github.com/DeMarkAnalytics/chorus.git
 SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION^{}" | cut -f1)
 [ -n "$SHA" ] || SHA=$(git ls-remote "$REPO" "refs/tags/v$VERSION" | cut -f1)

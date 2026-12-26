@@ -3177,8 +3177,21 @@
       "questionsPending": "此{targetType, select, task {任务} proposal {提案} other {文档}}的第 {roundNumber} 轮问题正等待你的回答{targetType, select, document {} other {，解决前无法提交}}",
       "approvalRequested": "需要你决定：{question}",
       "execInterrupted": "{agentName} 的运行已中断（{interruptedReason, select, user {被用户停止} crash {Agent 崩溃} other {原因未知}}）",
-      "execFailedTurn": "唤醒 {agentName} 失败{errorCode, select, none {} other {（{errorCode}）}}",
+      "execFailedTurn": "唤醒 {agentName} 失败",
       "agentOffline": "{agentName} 已离线，仍有 {stalledItems} 项已分配的工作未完成"
+    },
+    "wakeError": {
+      "notStarted": "Agent 未在 5 分钟内启动。",
+      "notStartedHour": "Agent 未在 1 小时内启动。",
+      "notBackOnline": "Agent 一直没有重新上线。",
+      "messageWaiting": "此对话中仍有另一条消息在等待。",
+      "terminalOpen": "此对话正在终端中打开。",
+      "notSent": "Chorus 无法发送唤醒。"
+    },
+    "wakeUnavailable": {
+      "notContinuable": "此对话无法继续。",
+      "connectionRemoved": "此对话无法继续：它所使用的连接已被移除。",
+      "fromSession": "请从会话中继续。"
     },
     "evidence": {
       "drafts": "草稿",

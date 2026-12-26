@@ -388,16 +388,19 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
         return (
             f"[Chorus] Elaboration answers were submitted for idea '{title}' "
             f"(ideaUuid: {uuid}, projectUuid: {project}). Use chorus_get_elaboration to review the "
-            "answers. If this is a theme whose answered round proposed its child ideas, do this in place of the two "
-            'outcomes below: create each accepted child as "Theme decompose" in the idea skill says, then resolve '
-            "the elaboration if it is still open and no further child round is needed. Those answers are the "
-            "confirmation, so raise no request, and a theme gets no proposal. Otherwise either:\n"
+            "answers. A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no "
+            "proposal. If this is a theme and the answered round proposed its child ideas (each question of that "
+            "round is one candidate child to accept or decline), do this in place of the two outcomes below: "
+            'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration '
+            "if it is still open and no further child round is needed. Those answers are the confirmation, so "
+            "raise no request. Otherwise either:\n"
             "- Gaps remain: open another round with chorus_pm_start_elaboration.\n"
             "- The answers cover everything: confirm your understanding with the answerer before you resolve. "
             'Follow "Review answers and confirm with the owner" in the idea skill (an approval request, '
             "chorus_request_approval), and call chorus_pm_validate_elaboration only after that step gives you the "
-            "confirmation. Then proceed to proposal creation. For this confirmation the request takes the place "
-            f"of an @mention.\n\n{_mention_guidance(n, 'idea')}"
+            'confirmation. Then, for a theme, propose the child ideas it still needs as "Theme decompose" in the '
+            "idea skill says; for any other idea, proceed to proposal creation. For this confirmation the request "
+            f"takes the place of an @mention.\n\n{_mention_guidance(n, 'idea')}"
         )
     if action == "elaboration_verified":
         return (

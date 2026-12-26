@@ -149,6 +149,7 @@ model Agent {
   sessionIntervals           AgentSessionInterval[]
   projectAgentCwdPreferences ProjectAgentCwdPreference[]
   daemonDirectoryRequests    DaemonDirectoryRequest[]
+  pendingStopDecisions       PendingStopDecision[]
 
   @@unique([companyUuid, builtInKind])
   @@index([companyUuid])
@@ -899,6 +900,38 @@ model DaemonDirectoryRequest {
   @@index([deadlineAt])
 }
 
+// What a person decided about one stop of an agent in the Pending list. The list itself is computed.
+model PendingStopDecision {
+  uuid              String    @id @default(uuid())
+  companyUuid       String
+  agentUuid         String
+  agent             Agent     @relation(fields: [agentUuid], references: [uuid], onDelete: Cascade)
+  // PendingItem.key and .version. A later stop has another version, so it is a new decision.
+  itemKey           String
+  itemVersion       String
+  dismissedAt       DateTime?
+  wakeState         String? // waiting | sending | sent | started | failed | cancelled; null = no wake asked for
+  wakeAt            DateTime? // null = as soon as the agent is online
+  blockedSince      DateTime? // the agent is online but can't take the wake: another message or an open terminal
+  stoppedAt         DateTime // the original stop, also after a wake that never started gave the run a new version
+  requestedAt       DateTime?
+  sentAt            DateTime?
+  lastError         String? // i18n key
+  resumeTurnUuid    String? // the turn this wake created
+  // Interrupted runs: the start time the resume writes, and the values it replaces.
+  resumeStartedAt   DateTime?
+  previousStartedAt DateTime?
+  resumedFrom       String?
+  decidedByUuid     String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([companyUuid, itemKey, itemVersion])
+  @@index([wakeState])
+  @@index([agentUuid])
+  @@index([resumeTurnUuid])
+}
+
 // Daemon execution state — one row per (connection, resource) the daemon is
 // running or has queued. The "resource" is whatever entity the wake-triggering
 // notification pointed at: a task, an idea (e.g. an @-mention or elaboration
@@ -956,6 +989,8 @@ model DaemonExecution {
   // keyed by the same connection+entity the row already tracks.
   interruptedReason String? // null | user | crash
   startedAt         DateTime? // set when/once the row is running; null while queued
+  // A disconnect ended the row and the daemon hasn't reported since, so it can still have the run in its queue.
+  streamLostAt      DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

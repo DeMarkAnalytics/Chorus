@@ -26,11 +26,14 @@ describe('places sheet cases', () => {
     for (const zone of ['workstation', 'library', 'waiting']) {
       for (const slot of layout.zones[zone].slots) want.add(`${assets.propArtId(props.get(slot.prop))}-${slot.facing}`);
     }
+    // Each library seat a second time, with a waiting agent in it.
+    for (const slot of layout.zones.library.slots) want.add(`${assets.propArtId(props.get(slot.prop))}-${slot.facing}-waiting`);
     expect(new Set(cases.map((c) => c.id))).toEqual(want);
     expect(cases).toHaveLength(want.size);
     expect([...want].sort()).toEqual([
       'arcade-bank', 'chair-a-ne', 'chair-a-sw', 'chair-b-ne', 'chair-b-sw',
-      'libseat-a-ne', 'libseat-a-se', 'libseat-a-sw', 'libseat-b-ne', 'libseat-b-nw', 'libseat-b-sw',
+      'libseat-a-ne', 'libseat-a-ne-waiting', 'libseat-a-se', 'libseat-a-se-waiting', 'libseat-a-sw', 'libseat-a-sw-waiting',
+      'libseat-b-ne', 'libseat-b-ne-waiting', 'libseat-b-nw', 'libseat-b-nw-waiting', 'libseat-b-sw', 'libseat-b-sw-waiting',
       'wait-a-ne', 'wait-a-sw', 'wait-b-ne', 'wait-b-sw', 'whiteboard',
     ]);
     // A larger room turns its seats no other way.
@@ -52,8 +55,10 @@ describe('places sheet layers', () => {
     for (const c of cases.filter((x) => x.agents.length === 1)) {
       const layers = composeCase(scene, layout, statics, c);
       const agent = layers.find((l) => l.kind === 'agent');
-      const slot = layout.zones[c.agents[0].zone].slots[c.agents[0].home];
-      expect(agent.hidden, c.id).toBe(c.facing === 'ne' || c.facing === 'nw');
+      // The seat the agent is in: its own, or for a waiting agent in the library the one it was given.
+      const slot = c.agents[0].seat ?? layout.zones[c.agents[0].zone].slots[c.agents[0].home];
+      // A stool has no back, so it never hides its agent.
+      expect(agent.hidden, c.id).toBe(!c.art.startsWith('wait-') && (c.facing === 'ne' || c.facing === 'nw'));
       expect(order(layers, agent.id) < order(layers, slot.prop), c.id).toBe(agent.hidden);
       expect(layers.find((l) => l.id === slot.prop).asset).toBe(c.art);
     }
@@ -65,14 +70,23 @@ describe('places sheet layers', () => {
     // Back into the beanbag (away from the viewer: up the screen and to the right) and down into it; the drop outweighs the rise.
     expect(seat.x).toBe(centre.x + 23);
     expect(seat.y).toBeGreaterThan(centre.y);
+    // On the stool, lowered a little onto it, and drawn after it.
     const stool = compose('wait-a-sw');
-    expect(stool.find((l) => l.kind === 'agent').y).toBeGreaterThan(stool.find((l) => l.asset === 'wait-a' && l.x === centre.x).y + 20);
+    const sitter = stool.find((l) => l.kind === 'agent');
+    const seatOf = stool.find((l) => l.asset === 'wait-a' && l.x === centre.x);
+    expect(Math.abs(sitter.y - seatOf.y)).toBeLessThanOrEqual(4);
+    expect(sitter).toMatchObject({ clip: 'sit-wait', view: 'SE', flip: true, sit: 0.07, hidden: false });
+    expect(stool.indexOf(sitter)).toBeGreaterThan(stool.indexOf(seatOf));
     expect(compose('chair-a-sw').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'type', view: 'SE', flip: true, sit: 0.28 });
     // Lowered onto the chair as the scene draws it: the frame is cut at the hip line and the body moved down.
     expect(seatedRows(scene, { anchor: { x: 112, y: 310 } }, 0.28)).toEqual({ hip: 213, drop: 44 });
     expect(seat.sit).toBe(0);
     expect(compose('libseat-a-se').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'read', view: 'SE', flip: false });
-    expect(compose('wait-b-ne').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'idle-wait', view: 'NE', flip: false });
+    expect(compose('wait-b-ne').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'sit-wait', view: 'NE', flip: false });
+    // A waiting agent in a library seat: the seated waiting clip in the seat a reader would have, hidden as a reader is.
+    expect(compose('libseat-a-se-waiting').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'sit-wait', view: 'SE', flip: false, hidden: false });
+    expect(compose('libseat-b-nw-waiting').find((l) => l.kind === 'agent')).toMatchObject({ clip: 'sit-wait', view: 'NE', flip: true, hidden: true });
+    expect(compose('libseat-b-nw-waiting').some((l) => l.asset === 'libseat-b')).toBe(true);
   });
 
   it('shows the desk and the neighbouring seats around a desk chair, each from its committed sprite', () => {
@@ -112,11 +126,14 @@ describe('places sheet layout', () => {
   it('renders every case into its cell from the committed sprites', async () => {
     const { png, cases: drawn, width, height } = await renderSheet(scene);
     expect(drawn).toHaveLength(cases.length);
-    // The two wide cases share the first row; the fourteen others fill three and a half more.
-    expect([width, height]).toEqual([4 * CELL.w, 5 * CELL.h]);
+    // The two wide cases share the first row; the twenty others fill five more.
+    expect([width, height]).toEqual([4 * CELL.w, 6 * CELL.h]);
     const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
     expect([info.width, info.height]).toEqual([width, height]);
-    const paper = [...data.subarray(data.length - info.channels, data.length - info.channels + 3)];
+    // The paper, from inside the first cell's label strip, clear of the cell's outline and its text.
+    const corner = (2 * width + 2) * info.channels;
+    const paper = [...data.subarray(corner, corner + 3)];
+    expect(paper).toEqual([0xf4, 0xf1, 0xea]);
     // Furniture and bodies cover a good part of every cell; the label strip aside, nothing else is drawn in one.
     const { cells } = sheetCells(drawn);
     for (const cell of cells) {
