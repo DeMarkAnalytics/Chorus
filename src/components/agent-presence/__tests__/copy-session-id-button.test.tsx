@@ -1,19 +1,5 @@
 // @vitest-environment jsdom
-//
-// "Copy session ID" button (daemon chat transcript header). Two layers:
-//
-//   1. CopySessionIdButton in isolation — the copy interaction itself: a click
-//      writes the BARE backend session id to the clipboard,
-//      flips to the "Copied!" state, and resets after 2s (fake timers). A clipboard
-//      that rejects falls back to selection. If that fails, show an error.
-//   2. The button mounted inside the real TranscriptView header — placement next to
-//      the unchanged copy control, render-gating on backendSessionId, and identical
-//      behavior for idea-anchored and ad-hoc sessions.
-//
-// next-intl resolves real en.json strings so a missing key would surface as its
-// dotted path and fail the text assertions (same harness as send-instruction-box).
-// The footer ConversationReplyBox is stubbed so the header tests don't drag in
-// authFetch / sonner / the realtime context.
+// Use real English messages so missing keys fail the accessible name assertions.
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {

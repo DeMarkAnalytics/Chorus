@@ -17,8 +17,7 @@ interface CopyKeyStepProps {
 export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
   const t = useTranslations("onboarding");
   const common = useTranslations("common");
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   // beforeunload warning while on this step
   const handleBeforeUnload = useCallback((e: BeforeUnloadEvent) => {
@@ -34,14 +33,13 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
 
   const copyToClipboard = async () => {
     if (!apiKey) return;
-    setCopyFailed(false);
+    setCopyStatus("idle");
     try {
       await copyText(apiKey);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopyStatus("copied");
+      setTimeout(() => setCopyStatus(status => status === "copied" ? "idle" : status), 2000);
     } catch {
-      setCopied(false);
-      setCopyFailed(true);
+      setCopyStatus("failed");
     }
   };
 
@@ -70,7 +68,7 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
               onClick={copyToClipboard}
               className="flex-shrink-0"
             >
-              {copied ? (
+              {copyStatus === "copied" ? (
                 <>
                   <Check className="mr-1 h-4 w-4 text-green-500" />
                   {t("copyKey.copied")}
@@ -84,9 +82,8 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
             </Button>
           </div>
 
-          {copyFailed && <p role="alert" className="text-sm text-destructive">{common("copyFailed")}</p>}
+          {copyStatus === "failed" && <p role="alert" className="text-sm text-destructive">{common("copyFailed")}</p>}
 
-          {/* Warning */}
           <div className="flex items-start gap-2 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-800 dark:bg-yellow-950">
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-yellow-600 dark:text-yellow-400" />
             <p className="text-sm font-medium text-yellow-700 dark:text-yellow-300">

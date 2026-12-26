@@ -1,20 +1,6 @@
 "use client";
 
-// Shared "connect a daemon" call-to-action for the daemon-discoverability empty
-// states. Rendered in three places — all of which mean "you have no online agent
-// connection right now, here is how to get one":
-//   - the sidebar agent-presence pill popover, when 0 connections are online
-//     (compact variant),
-//   - the onboarding completion screen, as the prominent "next step" block,
-//   - the Agent Connections "View all" modal empty state.
-//
-// One component + one command constant so the three surfaces can never drift in
-// the exact command they show. The component is purely presentational and
-// prop-driven — it fetches nothing and never reads useAgentPresence(); the CALLER
-// decides whether to render it (e.g. the pill only renders it on its 0-online
-// branch). The command literal lives in the constants below, NOT in any i18n
-// message, so a future package/bin rename is a one-line change here.
-
+// Callers decide when to show the shared daemon command.
 import { copyText } from "@/lib/copy-text";
 import { useState } from "react";
 import Link from "next/link";
@@ -43,18 +29,16 @@ export type DaemonConnectCtaVariant = "compact" | "prominent";
 function CommandLine({ command }: { command: string }) {
   const t = useTranslations("daemonConnectCta");
   const common = useTranslations("common");
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   const copy = async () => {
-    setCopyFailed(false);
+    setCopyStatus("idle");
     try {
       await copyText(command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopyStatus("copied");
+      setTimeout(() => setCopyStatus(status => status === "copied" ? "idle" : status), 2000);
     } catch {
-      setCopied(false);
-      setCopyFailed(true);
+      setCopyStatus("failed");
     }
   };
 
@@ -67,11 +51,11 @@ function CommandLine({ command }: { command: string }) {
         variant="outline"
         size="sm"
         onClick={copy}
-        aria-label={copied ? t("copied") : t("copy")}
+        aria-label={copyStatus === "copied" ? t("copied") : t("copy")}
         aria-live="polite"
         className="shrink-0"
       >
-        {copied ? (
+        {copyStatus === "copied" ? (
           <>
             <Check className="mr-1 h-4 w-4 text-green-500" />
             {t("copied")}
@@ -83,7 +67,7 @@ function CommandLine({ command }: { command: string }) {
           </>
         )}
       </Button>
-      {copyFailed && <p role="alert" className="basis-full text-sm text-destructive">{common("copyFailed")}</p>}
+      {copyStatus === "failed" && <p role="alert" className="basis-full text-sm text-destructive">{common("copyFailed")}</p>}
     </div>
   );
 }

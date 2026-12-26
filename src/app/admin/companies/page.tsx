@@ -24,10 +24,8 @@ export default function CompaniesPage() {
   const [companies, setCompanies] = useState<CompanyListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
 
-  // Get callback URL based on current origin
   const getCallbackUrl = () => {
     if (typeof window === "undefined") return "";
     return `${window.location.origin}/login/callback`;
@@ -79,14 +77,13 @@ export default function CompaniesPage() {
   };
 
   const handleCopyCallback = async () => {
-    setCopyFailed(false);
+    setCopyStatus("idle");
     try {
       await copyText(getCallbackUrl());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopyStatus("copied");
+      setTimeout(() => setCopyStatus(status => status === "copied" ? "idle" : status), 2000);
     } catch {
-      setCopied(false);
-      setCopyFailed(true);
+      setCopyStatus("failed");
     }
   };
 
@@ -133,7 +130,7 @@ export default function CompaniesPage() {
                   size="sm"
                   onClick={handleCopyCallback}
                 >
-                  {copied ? (
+                  {copyStatus === "copied" ? (
                     <>
                       <Check className="mr-1.5 h-3.5 w-3.5 text-green-600" />
                       {t("common.copied")}
@@ -146,7 +143,7 @@ export default function CompaniesPage() {
                   )}
                 </Button>
               </div>
-              {copyFailed && <p role="alert" className="mt-2 text-sm text-destructive">{t("common.copyFailed")}</p>}
+              {copyStatus === "failed" && <p role="alert" className="mt-2 text-sm text-destructive">{t("common.copyFailed")}</p>}
             </div>
           </div>
         </CardContent>
