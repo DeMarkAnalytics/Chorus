@@ -29,10 +29,10 @@ export interface ProjectDesignGroup {
 export interface ProjectDesigns {
   /** The group with the newest link first; inside a group, the newest link first. */
   groups: ProjectDesignGroup[];
-  /** How many links the groups hold: all of them, or the newest `PROJECT_DESIGNS_LIMIT`. */
-  shown: number;
   /** Every link of the project, also when the list stops at the limit. */
   total: number;
+  /** The project has more links than the limit, so the groups hold only the newest. */
+  newestOnly: boolean;
 }
 
 // The same checks as listing them: design read first, then viewer access to the project.
@@ -99,5 +99,5 @@ export async function listProjectDesigns(auth: AuthContext, projectUuid: string)
   // Deleting a proposal or a document deletes its links, so this should not happen.
   if (lost.length) log.warn({ projectUuid, linkUuids: lost }, "Design links whose proposal or document no longer exists were left out of the project's list");
 
-  return { groups: [...groups.values()], shown: rows.length - lost.length, total: Math.max(counted, rows.length) };
+  return { groups: [...groups.values()], total: Math.max(counted, rows.length), newestOnly: counted > rows.length };
 }

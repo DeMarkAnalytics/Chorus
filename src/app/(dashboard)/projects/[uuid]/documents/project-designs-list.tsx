@@ -49,7 +49,7 @@ export function ProjectDesignsList({ projectUuid, designs, canWrite }: ProjectDe
     );
   }
   // Also when every link read lost its proposal or document: there is nothing to list.
-  if (designs.shown === 0) {
+  if (designs.groups.length === 0) {
     return (
       <TabMessage icon={Palette} title={tLinks("emptyReadOnly")} testId="designs-empty">
         <p className="mt-2 max-w-xl text-sm text-muted-foreground">{t("emptyDesc")}</p>
@@ -59,10 +59,10 @@ export function ProjectDesignsList({ projectUuid, designs, canWrite }: ProjectDe
 
   return (
     <div className="space-y-4">
-      {designs.total > designs.shown && (
+      {designs.newestOnly && (
         <p className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="designs-newest-only">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          {t("showingNewest", { shown: designs.shown, total: designs.total })}
+          {t("showingNewest", { shown: designs.groups.reduce((sum, group) => sum + group.designs.length, 0), total: designs.total })}
         </p>
       )}
       {designs.groups.map((group) => {

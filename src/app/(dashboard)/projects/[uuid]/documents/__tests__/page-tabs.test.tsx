@@ -70,8 +70,8 @@ const design = (uuid: string, title: string, over: Record<string, unknown> = {},
 });
 /** Two groups: a proposal with two designs, one of them also on a document, and a document with one. */
 const DESIGNS = {
-  shown: 3,
   total: 3,
+  newestOnly: false,
   groups: [
     { type: "proposal", uuid: "prop-1", title: "Order export: CSV and PDF downloads", designs: [
       design("l1", "Export dialog", { proposalUuid: "prop-1", documentUuid: "doc-9" }, { uuid: "doc-9", title: "Checkout visual design" }),
@@ -286,7 +286,7 @@ describe("Documents page: the Documents and Designs tabs", () => {
     });
 
     it("shows with the number 0 and says where designs are linked when the project has none", async () => {
-      mocks.listDesigns.mockResolvedValue({ groups: [], shown: 0, total: 0 });
+      mocks.listDesigns.mockResolvedValue({ groups: [], total: 0, newestOnly: false });
       await visit({ search: { tab: "designs" } });
       expect(designsTab()).toHaveAttribute("aria-current", "page");
       expect(designsTab()).toHaveTextContent(/^Designs0$/);
@@ -305,7 +305,7 @@ describe("Documents page: the Documents and Designs tabs", () => {
 
     it("shows the same card, not an empty list, when none of the links can be listed", async () => {
       // Links whose proposal or document is gone are counted but left out of the list.
-      mocks.listDesigns.mockResolvedValue({ groups: [], shown: 0, total: 2 });
+      mocks.listDesigns.mockResolvedValue({ groups: [], total: 2, newestOnly: false });
       await visit({ search: { tab: "designs" } });
       expect(designsTab()).toHaveTextContent(/^Designs2$/);
       expect(screen.getByTestId("designs-empty")).toHaveTextContent("No designs are linked yet.");
@@ -313,7 +313,7 @@ describe("Documents page: the Documents and Designs tabs", () => {
 
     it("says that it shows the newest 500 when there are more, and keeps the full number on the tab", async () => {
       const many = Array.from({ length: 500 }, (_, index) => design(`m${index}`, `Frame ${611 - index}`, { proposalUuid: "prop-1", latestSnapshot: null }));
-      mocks.listDesigns.mockResolvedValue({ shown: 500, total: 612, groups: [{ type: "proposal", uuid: "prop-1", title: "Order export", designs: many }] });
+      mocks.listDesigns.mockResolvedValue({ total: 612, newestOnly: true, groups: [{ type: "proposal", uuid: "prop-1", title: "Order export", designs: many }] });
       await visit({ search: { tab: "designs" } });
       expect(designsTab()).toHaveTextContent(/^Designs612$/);
       const line = screen.getByTestId("designs-newest-only");
@@ -324,8 +324,17 @@ describe("Documents page: the Documents and Designs tabs", () => {
       expect(within(groups()[0]).getByText("500 designs")).toBeInTheDocument();
     });
 
+    it("has no such line when a link is counted but can't be listed", async () => {
+      // 4 links, one of them without its proposal: the tab counts 4, the list has 3, and nothing was cut at the limit.
+      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, total: 4 });
+      await visit({ search: { tab: "designs" } });
+      expect(designsTab()).toHaveTextContent(/^Designs4$/);
+      expect(screen.getAllByTestId("design-link")).toHaveLength(3);
+      expect(screen.queryByTestId("designs-newest-only")).not.toBeInTheDocument();
+    });
+
     it("has no such line for 500 designs or fewer", async () => {
-      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, shown: 500, total: 500 });
+      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, total: 500 });
       await visit({ search: { tab: "designs" } });
       expect(screen.queryByTestId("designs-newest-only")).not.toBeInTheDocument();
       expect(designsTab()).toHaveTextContent(/^Designs500$/);
@@ -441,14 +450,14 @@ describe("Documents page: the Documents and Designs tabs", () => {
 
   describe.each(["zh", "ja", "ko"] as const)("in %s", (locale) => {
     it("has its own text for the tabs, the groups, the note and the line for more than 500", async () => {
-      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, shown: 500, total: 612 });
+      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, total: 612, newestOnly: true });
       const text = messages[locale].documents;
       const { container } = await visit({ search: { tab: "designs" }, locale });
       expect(screen.getByRole("navigation", { name: text.tabsLabel })).toBeInTheDocument();
       expect(within(groups()[0]).getByRole("heading", { level: 2 })).toHaveTextContent(text.designsTab.proposal);
       expect(within(groups()[1]).getByRole("heading", { level: 2 })).toHaveTextContent(text.designsTab.document);
       expect(screen.getByTestId("also-on-document")).toHaveTextContent(text.designsTab.alsoOnDocument.replace("<link>{title}</link>", "Checkout visual design"));
-      expect(screen.getByTestId("designs-newest-only")).toHaveTextContent(text.designsTab.showingNewest.replace("{total}", "612").replace("{shown}", "500"));
+      expect(screen.getByTestId("designs-newest-only")).toHaveTextContent(text.designsTab.showingNewest.replace("{total}", "612").replace("{shown}", "3"));
       expect(within(groups()[0]).getByText(text.designsTab.designCount.replace("{count}", "2"))).toBeInTheDocument();
       // No English is left over, and no key shows through.
       for (const english of Object.values(en.documents.designsTab)) expect(container).not.toHaveTextContent(english.split("{")[0].split("<")[0].trim() || "\u0000");
@@ -458,7 +467,7 @@ describe("Documents page: the Documents and Designs tabs", () => {
 
     it("has its own text for no designs and for designs that can't be read", async () => {
       const text = messages[locale].documents.designsTab;
-      mocks.listDesigns.mockResolvedValue({ groups: [], shown: 0, total: 0 });
+      mocks.listDesigns.mockResolvedValue({ groups: [], total: 0, newestOnly: false });
       await visit({ search: { tab: "designs" }, locale });
       expect(screen.getByTestId("designs-empty")).toHaveTextContent(messages[locale].designLinks.emptyReadOnly + text.emptyDesc);
       cleanup();

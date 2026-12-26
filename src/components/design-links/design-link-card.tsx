@@ -242,7 +242,7 @@ export function DesignLinkCard(props: DesignLinkCardProps) {
       )}
       {/* Every design of a view-only card is a picture, so the note says nothing there. */}
       {link.kind === "frame" && !viewOnly && <p className="text-xs text-muted-foreground">{t("embedReasons.frame")}</p>}
-      {!embedUrl && !offerShare && session?.embedReason && (
+      {!viewOnly && !embedUrl && !offerShare && session?.embedReason && (
         <p role="status" className="text-xs text-muted-foreground">{t(`embedReasons.${session.embedReason}`)}</p>
       )}
       {link.latestSnapshot?.error && (

@@ -51,7 +51,7 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     designs.groups.map((group) => [`${group.type}: ${group.title}`, ...group.designs.map((design) => design.link.title)]);
 
   it("has no groups and the number 0 for a project without designs", async () => {
-    expect(await list()).toEqual({ groups: [], shown: 0, total: 0 });
+    expect(await list()).toEqual({ groups: [], total: 0, newestOnly: false });
     expect(await count()).toBe(0);
   });
 
@@ -174,7 +174,7 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
 
     const designs = await list();
     expect(designs.total).toBe(PROJECT_DESIGNS_LIMIT + extra);
-    expect(designs.shown).toBe(PROJECT_DESIGNS_LIMIT);
+    expect(designs.newestOnly).toBe(true);
     expect(await count()).toBe(PROJECT_DESIGNS_LIMIT + extra);
     const shown = designs.groups.flatMap((group) => group.designs.map((design) => design.link.title));
     expect(shown).toHaveLength(PROJECT_DESIGNS_LIMIT);
@@ -192,6 +192,14 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     expect(api.map((link) => link.title)).toEqual(Array.from({ length: 500 }, (_, index) => `Frame ${index}`));
   }, 60_000);
 
+  it("says nothing was cut when the project has exactly 500 links", async () => {
+    const proposal = await newProposal("Order export");
+    await w.newFrameLinks(PROJECT_DESIGNS_LIMIT, () => ({ proposalUuid: proposal }));
+    const designs = await list();
+    expect(designs.groups[0].designs).toHaveLength(PROJECT_DESIGNS_LIMIT);
+    expect([designs.total, designs.newestOnly]).toEqual([PROJECT_DESIGNS_LIMIT, false]);
+  }, 60_000);
+
   it("leaves out a link whose proposal or document no longer exists, and logs it", async () => {
     const proposal = await newProposal("Order export");
     const kept = await newLink("Export dialog", { proposalUuid: proposal });
@@ -203,9 +211,9 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     const designs = await list();
     expect(designs.groups).toHaveLength(1);
     expect(designs.groups[0].designs.map((design) => [design.link.uuid, design.alsoOnDocument])).toEqual([[halfLost, null], [kept, null]]);
-    // The number on the tab counts links, as the number on the proposal page does. `shown` counts what is listed.
+    // The number on the tab counts links, as the number on the proposal page does. Nothing was cut at the limit.
     expect(designs.total).toBe(4);
-    expect(designs.shown).toBe(2);
+    expect(designs.newestOnly).toBe(false);
     expect(lostWarnings()).toHaveLength(1);
     expect(lostWarnings()[0]).toMatchObject({ projectUuid: w.projectUuid });
     expect([...lostWarnings()[0].linkUuids].sort()).toEqual([lostProposal, lostDocument].sort());
@@ -236,7 +244,7 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     expect(shape(designs)).toEqual([["proposal: Order export", "Own proposal, another company's document", "Own proposal, another project's document"]]);
     expect(designs.groups[0].designs.map((design) => design.alsoOnDocument)).toEqual([null, null]);
     expect(JSON.stringify(designs)).not.toContain("Secret");
-    expect([designs.shown, designs.total]).toEqual([2, 6]);
+    expect(designs.total).toBe(6);
     expect([...lostWarnings()[0].linkUuids].sort()).toEqual([...lost].sort());
   });
 
