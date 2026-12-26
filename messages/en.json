@@ -3217,6 +3217,10 @@
     "actor": "From {name}",
     "unknownActor": "Unknown",
     "theAgent": "The agent",
+    "announce": {
+      "wakeCancelled": "The waiting wake was cancelled.",
+      "restored": "The item is back in the list."
+    },
     "untitled": "Untitled",
     "evidenceLabel": "Evidence:",
     "impact": {

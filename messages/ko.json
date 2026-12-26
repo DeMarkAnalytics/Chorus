@@ -3217,6 +3217,10 @@
     "actor": "{name} 님으로부터",
     "unknownActor": "알 수 없음",
     "theAgent": "에이전트",
+    "announce": {
+      "wakeCancelled": "대기 중이던 깨우기를 취소했습니다.",
+      "restored": "항목을 목록에 다시 표시했습니다."
+    },
     "untitled": "제목 없음",
     "evidenceLabel": "근거:",
     "impact": {

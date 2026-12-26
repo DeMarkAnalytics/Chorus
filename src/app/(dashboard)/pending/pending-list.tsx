@@ -235,12 +235,13 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
       toast.error(result.error || t("pending.actionFailed"));
     }
   };
-  /** "Undo" brings the row back where it was, without a message. */
+  /** "Undo" brings the row back where it was, without a message. A screen reader hears it. */
   const undo = async (item: PendingItem, index: number, action: typeof undoDismissFromPending) => {
     try {
       const result = await action(item.key, item.version);
       if (!result.success) return refuse(result);
       showAs(item, index);
+      setAnnouncement(t("pending.announce.restored"));
       settle();
     } catch {
       toast.error(t("pending.actionFailed"));
@@ -269,6 +270,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
         const result = await cancelWakeFromPending(item.key, item.version);
         if (!result.success) return refuse(result);
         showAs({ ...item, wake: item.wake && { ...item.wake, state: null, wakeAt: null }, actions: ["wake", ...without("cancel_wake")] });
+        setAnnouncement(t("pending.announce.wakeCancelled"));
         return settle();
       }
 

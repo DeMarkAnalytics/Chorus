@@ -3217,6 +3217,10 @@
     "actor": "来自 {name}",
     "unknownActor": "未知",
     "theAgent": "该 Agent",
+    "announce": {
+      "wakeCancelled": "等待中的唤醒已取消。",
+      "restored": "该事项已回到列表中。"
+    },
     "untitled": "未命名",
     "evidenceLabel": "依据：",
     "impact": {

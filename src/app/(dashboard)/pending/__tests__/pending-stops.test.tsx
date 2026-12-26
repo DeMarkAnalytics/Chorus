@@ -143,7 +143,7 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s stopped-agent rows", (loca
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(36);
     const withError = { ...turn, reasonParams: { agentName: "Atlas", errorText: "spawn ENOENT" } };
     const failedAtLimit = { ...wakeFailed, wake: { ...wakeFailed.wake!, limitResetsAt: RESET } };
-    const nameless = stop("exec_failed_turn:t9", { actor: { type: "agent", uuid: "a3", name: "" }, wake: { ...NO_WAKE, state: "waiting" } });
+    const nameless = stop("exec_failed_turn:t9", { actor: { type: "agent", uuid: "a3", name: "" }, wake: waiting.wake, actions: waiting.actions });
     const all = [run, withError, atLimit, waiting, failedAtLimit, blocked, readOnly, offline, nameless];
     // The list is not reloaded here, so the other rows stay for the next click.
     mockAuthFetch.mockReturnValue(held<unknown>().promise);
@@ -152,7 +152,7 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s stopped-agent rows", (loca
     const m = messages.pending;
     expect(screen.getAllByText(m.actions.wake).length).toBeGreaterThan(0);
     expect(screen.getAllByText(m.actions.wakeAtReset)).toHaveLength(2);
-    expect(screen.getAllByText(m.actions.cancelWake)).toHaveLength(1);
+    expect(screen.getAllByText(m.actions.cancelWake)).toHaveLength(2);
     expect(screen.getAllByText(m.actions.dismiss, { selector: "button" })).toHaveLength(all.length);
     expect(screen.getAllByText(m.wakeNotice.waitingTitle)).toHaveLength(2);
     expect(screen.getByText(m.wakeNotice.failedTitle)).toBeTruthy();
@@ -175,6 +175,13 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s stopped-agent rows", (loca
     actions.wakeFromPending.mockResolvedValueOnce({ success: true, wake: { state: "waiting", wakeAt: RESET, error: null } });
     fireEvent.click(row(atLimit).getByTestId("pending-action-wake"));
     await waitFor(() => expect(lastToast("success")[0]).toBe(m.toast.wakeAtReset.replace("{agentName}", "Atlas")));
+
+    // What a screen reader hears when a row changes without a message.
+    actions.cancelWakeFromPending.mockResolvedValue({ success: true });
+    fireEvent.click(row(nameless).getByTestId("pending-action-cancel_wake"));
+    await waitFor(() => expect(announcement()).toBe(m.announce.wakeCancelled));
+    await act(async () => lastToast("success")[1]!.action!.onClick());
+    expect(announcement()).toBe(m.announce.restored);
     expect(onError).not.toHaveBeenCalled();
   });
 });
@@ -464,6 +471,7 @@ describe("Wake", () => {
     expect(keys()).toEqual([run.key, atLimit.key, turn.key]);
     expect(labels(atLimit)[0]).toBe("Wake at reset");
     expect(toast.success).not.toHaveBeenCalled();
+    expect(announcement()).toBe("The item is back in the list.");
     expect(pendingCount.refresh).toHaveBeenCalledTimes(2);
     await act(async () => reload.finish(listReply([run, atLimit, turn])));
     expect(keys()).toEqual([run.key, atLimit.key, turn.key]);
@@ -562,6 +570,8 @@ describe("Cancel wake", () => {
     expect(keys()).toEqual([run.key, waiting.key, turn.key]);
     expect(notices(waiting)).toEqual([]);
     expect(toast.success).not.toHaveBeenCalled();
+    // No message is shown, so a screen reader is told.
+    expect(announcement()).toBe("The waiting wake was cancelled.");
     expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
     expect(mockAuthFetch).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(row(waiting).getByTestId("pending-action-wake"));
@@ -599,6 +609,7 @@ describe("Dismiss", () => {
     expect(keys()).toEqual([run.key, offline.key, turn.key]);
     expect(labels(offline)).toEqual(["Open", "Dismiss"]);
     expect(toast.success).not.toHaveBeenCalled();
+    expect(announcement()).toBe("The item is back in the list.");
     expect(pendingCount.refresh).toHaveBeenCalledTimes(2);
     expect(mockAuthFetch).toHaveBeenCalledTimes(2);
   });
@@ -734,6 +745,7 @@ describe("a changed item", () => {
     await act(async () => lastToast("success")[1]!.action!.onClick());
     expect(toast.warning).toHaveBeenCalledWith(en.pending.stale);
     expect(keys()).toEqual([turn.key]);
+    expect(announcement()).toBe("");
     expect(mockAuthFetch).toHaveBeenCalledTimes(2);
   });
 });

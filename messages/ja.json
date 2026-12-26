@@ -3217,6 +3217,10 @@
     "actor": "{name} から",
     "unknownActor": "不明",
     "theAgent": "エージェント",
+    "announce": {
+      "wakeCancelled": "待機中の起動を取り消しました。",
+      "restored": "項目を一覧に戻しました。"
+    },
     "untitled": "無題",
     "evidenceLabel": "根拠：",
     "impact": {
