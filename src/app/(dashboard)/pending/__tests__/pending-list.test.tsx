@@ -165,6 +165,18 @@ describe("PendingList (en)", () => {
     expect(tk.getByText("Unblocks 1 task")).toBeTruthy();
   });
 
+  it("shows the agent's error text as plain text, and nothing when there is none", () => {
+    const errorText = "{limit} reached <b>now</b> **see** https://example.com";
+    const { onError } = renderList([{ ...failedTurnItem, reasonParams: { agentName: "Clay", errorText } }, { ...failedTurnItem, key: "exec_failed_turn:x2" }]);
+    const [withText, without] = screen.getAllByTestId("pending-item").map((row) => within(row));
+    expect(withText.getByText("Waking Clay failed")).toBeTruthy();
+    const text = withText.getByTestId("pending-error-text");
+    expect(text.textContent).toBe(errorText);
+    expect(text.children).toHaveLength(0);
+    expect(without.queryByTestId("pending-error-text")).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("links elaboration items to the idea's Elaboration tab", () => {
     renderList([elaborationItem]);
     const row = within(screen.getByTestId("pending-item"));

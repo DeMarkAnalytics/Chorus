@@ -530,7 +530,7 @@ After an SSE gap, the plugin re-pulls (1) unread **notifications** missed during
 | `task_assigned` | A task is assigned to this agent | Fetch task details with `chorus_get_task`, begin work |
 | `mentioned` | Someone @mentions this agent in a comment | Review the entity and respond via `chorus_add_comment` |
 | `elaboration_requested` | PM starts an elaboration round on a claimed Idea | Review questions with `chorus_get_elaboration` |
-| `elaboration_answered` | Stakeholder answers elaboration questions | Review answers, validate or request follow-up |
+| `elaboration_answered` | Stakeholder answers elaboration questions | Review answers, then open another round, or confirm with an approval request and resolve only after the confirmation. A theme's answered child round: create the accepted children |
 | `proposal_rejected` | Admin rejects a Proposal | Review feedback, fix drafts, resubmit |
 | `proposal_approved` | Admin approves a Proposal | Check new tasks with `chorus_get_available_tasks` |
 | `idea_claimed` | An Idea is assigned to this agent | Review idea with `chorus_get_idea`, begin elaboration |

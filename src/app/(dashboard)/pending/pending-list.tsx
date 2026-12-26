@@ -77,9 +77,9 @@ const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
   agent_offline: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",
 };
 
-// Optional ICU params get a sentinel so the select clause always resolves.
+// Defaults for params that an item can lack, so the message always resolves.
 const REASON_DEFAULTS: Record<string, Record<string, string | number>> = {
-  "pending.reason.execFailedTurn": { errorCode: "none", agentName: "" },
+  "pending.reason.execFailedTurn": { agentName: "" },
   "pending.reason.execInterrupted": { interruptedReason: "unknown", agentName: "" },
 };
 
@@ -305,6 +305,11 @@ function PendingRow({ item, now, onAction }: { item: PendingItem; now: number; o
         </Link>
 
         <p className="text-sm text-muted-foreground">{t(item.reason, reasonParams)}</p>
+        {item.reasonParams?.errorText && (
+          <p className={`whitespace-pre-wrap text-xs text-muted-foreground ${WRAP_ANYWHERE}`} data-testid="pending-error-text">
+            {item.reasonParams.errorText}
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {item.actor && (

@@ -166,7 +166,7 @@ The plugin runs a background service (`chorus-sse`) that holds an SSE connection
 | `task_assigned` | Wake the agent to review the task and claim it (`chorus_claim_task`) when ready |
 | `mentioned` | Wake the agent with the @mention context and a pointer to the conversation |
 | `elaboration_requested` | Wake the agent to review elaboration questions |
-| `elaboration_answered` | Wake the agent to review answers, then validate or open another round |
+| `elaboration_answered` | Wake the agent to review answers, then open another round, or confirm with the answerer (an approval request) and resolve only after the confirmation. For a theme's answered child round, it creates the accepted children instead |
 | `proposal_rejected` | Wake the agent with the rejection note to fix and resubmit |
 | `proposal_approved` | Wake the agent to pick up the newly created tasks |
 | `idea_claimed` | Wake the agent when an idea is assigned to it |

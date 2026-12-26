@@ -3209,7 +3209,7 @@
       "questionsPending": "Round {roundNumber} questions on this {targetType, select, task {task} proposal {proposal} other {document}} are waiting for your answers{targetType, select, document {} other { · submission is blocked until they are resolved}}",
       "approvalRequested": "Decision needed: {question}",
       "execInterrupted": "{agentName}'s run was interrupted ({interruptedReason, select, user {stopped by a user} crash {the agent crashed} other {unknown cause}})",
-      "execFailedTurn": "Waking {agentName} failed{errorCode, select, none {} other { ({errorCode})}}",
+      "execFailedTurn": "Waking {agentName} failed",
       "agentOffline": "{agentName} is offline with {stalledItems, plural, one {# assigned item} other {# assigned items}} unfinished"
     },
     "evidence": {
