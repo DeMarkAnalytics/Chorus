@@ -1,15 +1,23 @@
 // A new task is saved together with its criteria, and criteria evidence has a length limit.
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../generated/prisma/client";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/lib/auth", async (original) => ({
+  ...(await original<typeof import("@/lib/auth")>()),
+  getAuthContext: async () => state.auth,
+}));
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
+import { POST as postTask } from "@/app/api/projects/[uuid]/tasks/route";
+import { PATCH as patchTask } from "@/app/api/tasks/[uuid]/route";
 import { markCriteriaAction, selfCheckCriteriaAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/criteria-actions";
 import { createTaskAction, updateTaskFieldsAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import {
@@ -141,6 +149,87 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
 
       expect(await createTaskAction(form())).toEqual({ success: false, error: "Failed to create task" });
       expect(await savedTasks()).toEqual([]);
+    });
+  });
+
+  describe("task idea link viewer check", () => {
+    let localIdea: string;
+    let otherIdea: string;
+    let limitedIdea: string;
+    let taskUuid: string;
+
+    beforeAll(async () => {
+      localIdea = await world.newIdea();
+      otherIdea = await world.newIdea({ projectUuid: await world.newProject("Other project") });
+      const { uuid: projectUuid } = await db.project.create({
+        data: { companyUuid: world.companyUuid, name: "Separate project", visibility: "private", createdByUuid: world.outsider.actorUuid },
+      });
+      await db.projectMember.create({
+        data: { companyUuid: world.companyUuid, projectUuid, userUuid: world.outsider.actorUuid, role: "admin" },
+      });
+      limitedIdea = await world.newIdea({ projectUuid });
+    });
+
+    beforeEach(async () => {
+      const { uuid } = await db.task.create({
+        data: {
+          companyUuid: world.companyUuid, projectUuid: world.projectUuid,
+          title: "Existing task", createdByUuid: world.person.actorUuid,
+        },
+      });
+      taskUuid = uuid;
+    });
+
+    const actionInput = (ideaUuid: string) => ({ projectUuid: world.projectUuid, title: "New task", ideaUuid });
+    const criteria = [{ description: "works" }];
+    const request = (method: string, path: string, body: object) =>
+      new NextRequest(`http://localhost/api/${path}`, { method, body: JSON.stringify(body) });
+    const httpResult = async (response: Promise<Response>) => {
+      const res = await response;
+      const body = await res.json();
+      return { ok: res.ok, status: res.status, message: body.error?.message };
+    };
+    const actionResult = async (result: Promise<{ success: boolean; error?: string }>) => {
+      const value = await result;
+      return { ok: value.success, message: value.error };
+    };
+    const toolResult = async (name: string, params: object) => {
+      const res = await tools.call(name, params);
+      return { ok: !res.isError, message: res.isError ? res.text : undefined };
+    };
+
+    it.each([
+      ["create action", (ideaUuid: string) => actionResult(createTaskAction(actionInput(ideaUuid))), false],
+      ["create action with criteria", (ideaUuid: string) => actionResult(createTaskAction({
+        ...actionInput(ideaUuid), acceptanceCriteriaItems: criteria,
+      })), false],
+      ["edit action", (ideaUuid: string) => actionResult(updateTaskFieldsAction({
+        projectUuid: world.projectUuid, taskUuid, ideaUuid,
+      })), false],
+      ["create route", (ideaUuid: string) => httpResult(postTask(
+        request("POST", `projects/${world.projectUuid}/tasks`, actionInput(ideaUuid)),
+        { params: Promise.resolve({ uuid: world.projectUuid }) },
+      )), true],
+      ["edit route", (ideaUuid: string) => httpResult(patchTask(
+        request("PATCH", `tasks/${taskUuid}`, { ideaUuid }),
+        { params: Promise.resolve({ uuid: taskUuid }) },
+      )), true],
+      ["create tool", (ideaUuid: string) => toolResult("chorus_create_tasks", {
+        projectUuid: world.projectUuid, ideaUuid, tasks: [{ title: "New task", acceptanceCriteriaItems: criteria }],
+      }), false],
+      ["edit tool", (ideaUuid: string) => toolResult("chorus_update_task", { taskUuid, ideaUuid }), false],
+    ] as const)("uses the viewer check for the %s", async (_label, save, isHttp) => {
+      const missing = await save(randomUUID());
+      expect(missing).toMatchObject({ ok: false, message: "Idea not found", ...(isHttp && { status: 404 }) });
+      expect(await save(limitedIdea)).toEqual(missing);
+      expect(await save(otherIdea)).toMatchObject({
+        ok: false, message: "Idea must be in the same project as the task", ...(isHttp && { status: 400 }),
+      });
+      expect(await db.task.findMany({ where: { companyUuid: world.companyUuid }, select: { uuid: true, ideaUuid: true } }))
+        .toEqual([{ uuid: taskUuid, ideaUuid: null }]);
+
+      expect(await save(localIdea)).toMatchObject({ ok: true });
+      expect(await db.task.count({ where: { companyUuid: world.companyUuid, ideaUuid: localIdea } })).toBe(1);
     });
   });
 

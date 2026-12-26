@@ -132,6 +132,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       ideaUuid: body.ideaUuid || null,
       ...(body.isDeploy !== undefined && { isDeploy: body.isDeploy }),
       createdByUuid: auth.actorUuid,
+      viewer: auth,
     });
 
     return success(task);
