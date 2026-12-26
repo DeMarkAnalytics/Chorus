@@ -2373,7 +2373,7 @@ Three distinct edit modes can be combined in a single call:
 **Output**: The branch record:
 - `uuid`, `branch`, `branchUrl`, `createdAt`, `repository` (`uuid`, `hostId`, `repo`, `url`)
 - `pullRequest`: `null`, or `number`, `url`, `headSha`, `additions`, `deletions`, `changedFiles`, `mergedAt` and `canMerge`. What only the Git host knows is `null` until it was read
-- `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed). With a connection to the Git host, Chorus reads the status after each recording and then every 3 minutes until the pull request is merged or closed. The tool returns before that first read
+- `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed). With a [connection to the Git host](./CONNECT_GITHUB.md), Chorus reads the status after each recording and then every 3 minutes until the pull request is merged or closed. The tool returns before that first read
 - `finished`: Whether the shown status is `merged` or `closed`
 
 ### chorus_remove_branch_record
