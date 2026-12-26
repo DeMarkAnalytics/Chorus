@@ -44,6 +44,8 @@ export interface GitHostProvider {
   displayName: string;
   /** The domain of its links, such as "github.com". */
   domain: string;
+  /** The environment variable that can hold a token for it, see environment.ts. */
+  tokenEnvVar: string;
   // "Owner/Name" or a link to the repository. null for anything that is not on this host.
   parseRepository(input: string): { repo: string; url: string } | null;
   parsePullRequestUrl(url: string): { repo: string; number: number; url: string } | null;

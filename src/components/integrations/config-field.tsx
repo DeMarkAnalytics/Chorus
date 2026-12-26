@@ -35,7 +35,7 @@ const REMOVE = "text-[13px] text-destructive hover:bg-destructive/10 hover:text-
 // i18n keys next to the field's own label, e.g. integrations.slack.identityMap.keyLabel.
 const sibling = (field: FieldView, name: string) => field.labelKey.replace(/\.label$/, `.${name}`);
 
-function EnvBadge({ name }: { name: string }) {
+export function EnvBadge({ name }: { name: string }) {
   const t = useTranslations("integrations");
   return (
     <Badge variant="outline" className="h-auto max-w-full shrink whitespace-normal break-all border-blue-200 bg-blue-50 text-[11px] text-blue-700 dark:border-[#24406E] dark:bg-[#14213A] dark:text-[#8DB4FF]">

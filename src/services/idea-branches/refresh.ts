@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { didUpdate } from "@/lib/conditional-update";
 import logger from "@/lib/logger";
 import { createDedicatedDatabaseClient, prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import { connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection, type GitHostReadError } from "@/services/git-hosts/connection.service";
+import { allConnections, connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection, type GitHostReadError } from "@/services/git-hosts/connection.service";
 import { readGitHostPullRequests, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
 import { lockIdea, noteChange, pageUpdate, withTasks } from "./change";
 import { fixFeatureBranchName } from "./feature-branch-name";
@@ -175,11 +175,10 @@ export async function runPullRequestRefresh(): Promise<boolean> {
   running = true;
   try {
     return await withRefreshLock(async (signal) => {
-      const connections = await prisma.gitHostConnection.findMany({ select: { companyUuid: true, hostId: true } });
-      for (const { companyUuid, hostId } of connections) {
+      for (const { companyUuid, hostId } of await allConnections()) {
         if (signal.aborted) return;
         await readFromHost(companyUuid, hostId, unfinished(), { signal })
-          .then((hadWork) => hadWork ? undefined : recheckConnection(companyUuid, hostId, signal))
+          .then((hadWork) => recheckConnection(companyUuid, hostId, signal, { hadWork }))
           .catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the pull requests of a company"));
       }
     });

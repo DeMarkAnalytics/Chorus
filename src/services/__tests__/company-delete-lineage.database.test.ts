@@ -98,6 +98,7 @@ describe("company deletion with idea lineage against isolated in-memory PostgreS
       });
       await db.designPluginConfig.create({ data: { companyUuid, providerId: "fake", config: {}, updatedByUuid: "u" } });
       await db.gitHostConnection.create({ data: { companyUuid, hostId: "github", secret: "v1:a:b:c", updatedByUuid: "u" } });
+      await db.gitHostEnvironmentState.create({ data: { companyUuid, hostId: "github", tokenHash: "h" } });
     };
     await design(doomed.companyUuid);
     await design(kept.companyUuid);
@@ -110,9 +111,10 @@ describe("company deletion with idea lineage against isolated in-memory PostgreS
       db.designCredential.count({ where: { companyUuid } }),
       db.designPluginConfig.count({ where: { companyUuid } }),
       db.gitHostConnection.count({ where: { companyUuid } }),
+      db.gitHostEnvironmentState.count({ where: { companyUuid } }),
     ]);
-    expect(await counts(doomed.companyUuid)).toEqual([0, 0, 0, 0, 0]);
-    expect(await counts(kept.companyUuid)).toEqual([1, 1, 1, 1, 1]);
+    expect(await counts(doomed.companyUuid)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(await counts(kept.companyUuid)).toEqual([1, 1, 1, 1, 1, 1]);
     expect(await db.designSnapshot.count()).toBe(1);
   });
 });
