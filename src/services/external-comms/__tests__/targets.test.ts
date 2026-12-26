@@ -36,4 +36,31 @@ describe("the workspace a provider is bound to", () => {
     applySettings("alpha", {}, "saved-company");
     expect(await boundCompany(extension, db)).toBeUndefined();
   });
+
+  it.each([
+    ["the deployment's own binding", { companyUuid: "env-company" }, "saved-company", "env-company"],
+    ["the workspace of the deployment's default DM entity", { defaultDmEntity: `task:${uuid}` }, "dm-company", "dm-company"],
+    ["not that entity's workspace when the saved row is another one's", { defaultDmEntity: `task:${uuid}` }, "saved-company", undefined],
+    ["nothing when the deployment names no workspace", {}, "saved-company", undefined],
+  ])("is still %s when the saved settings cannot be read", async (_case, deployment, saved, bound) => {
+    const { db } = fixture({});
+    const extension = {
+      id: "alpha", displayName: "Alpha", declaration: { fields: [] },
+      commonSettings: (values: { unreadable?: boolean }) => {
+        if (values.unreadable) throw new Error("Not readable");
+        return deployment;
+      },
+    } as unknown as ExternalProviderModule;
+    applySettings("alpha", { unreadable: true }, saved);
+    expect(await boundCompany(extension, db)).toBe(bound);
+  });
+
+  it("is unknown when the deployment's own settings cannot be read either", async () => {
+    const { db } = fixture({});
+    const extension = {
+      id: "alpha", displayName: "Alpha", declaration: { fields: [] }, commonSettings: () => { throw new Error("Not readable"); },
+    } as unknown as ExternalProviderModule;
+    applySettings("alpha", {}, "saved-company");
+    await expect(boundCompany(extension, db)).rejects.toThrow("The settings of Alpha could not be read (Error)");
+  });
 });
