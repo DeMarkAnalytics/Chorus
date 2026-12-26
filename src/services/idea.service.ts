@@ -1364,10 +1364,15 @@ export async function moveIdea(
     // An input that is in the target already can get its first started task from this move.
     const affectedIdeaUuids = [...new Set([...movedIdeaUuids, ...lockedProposals.flatMap(inputUuidsOf)])];
 
-    // Ideas before tasks, as every path locks them. Deleting an idea unlinks its tasks under this lock only.
+    // Ideas before tasks, as every path locks them.
     await tx.$queryRaw`SELECT "uuid" FROM "Idea"
       WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
         AND "uuid" = ANY(${affectedIdeaUuids}::text[])
+      ORDER BY "uuid" FOR UPDATE`;
+    // A claim locks only the task, so without this it could change an assignee after the check below.
+    await tx.$queryRaw`SELECT "uuid" FROM "Task"
+      WHERE "companyUuid" = ${companyUuid} AND ("proposalUuid" = ANY(${proposalUuids}::text[])
+        OR ("projectUuid" = ${fromProjectUuid} AND "ideaUuid" = ANY(${movedIdeaUuids}::text[])))
       ORDER BY "uuid" FOR UPDATE`;
 
     // Resolve Document UUIDs via proposalUuid (D2) — skipped when no proposals

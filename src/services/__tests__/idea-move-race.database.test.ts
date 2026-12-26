@@ -1,4 +1,4 @@
-// moveIdea against calls that link a task to the idea, delete one of the two projects, or move another idea back.
+// moveIdea against calls that change its tasks, delete the idea or a project, move another idea back, or reorder projects.
 // Needs several real connections, which the in-memory database cannot give.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
@@ -8,9 +8,10 @@ const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 
 import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
-import { moveIdea } from "@/services/idea.service";
+import { deleteIdea, moveIdea } from "@/services/idea.service";
+import { getProjectGroupMovePreview, moveProjectPosition, moveProjectToGroup } from "@/services/project-group.service";
 import { deleteProject } from "@/services/project.service";
-import { createTask, createTaskBatch, updateTask } from "@/services/task.service";
+import { claimTask, createTask, createTaskBatch, updateTask } from "@/services/task.service";
 import {
   countLockWaits, createWorld, isOperation, pauseAtQuery, startPostgresDatabase, type PausePoint, type QueryCall, type World,
 } from "../design-plugins/__tests__/design-database-kit";
@@ -106,6 +107,33 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     expect([await projectOf("idea", ideaUuid), await projectOf("task", taskUuid)]).toEqual([source, source]);
   });
 
+  it.each(["the claim", "the move"])("a claim of a task by someone without access to the target, %s first", async (first) => {
+    await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: source, userUuid: w.outsider.actorUuid, role: "editor" } });
+    const taskUuid = await newTask({ ideaUuid });
+    const claim = () => claimTask({ companyUuid: w.companyUuid, taskUuid, assigneeType: "user", assigneeUuid: w.outsider.actorUuid });
+    const [one, two] = first === "the claim"
+      ? await overlap(claim, { after: isOperation("Task", "update") }, move())
+      : await overlap(move(), { after: isOperation("Task", "findMany") }, claim);
+    expect(one).toEqual(OK);
+    expect(two).toMatchObject({ error: { status: 403 } });
+    const { projectUuid, assigneeUuid } = await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } });
+    expect([projectUuid, assigneeUuid]).toEqual(first === "the claim" ? [source, w.outsider.actorUuid] : [target, null]);
+  });
+
+  it("refuses the move when the idea is deleted first, and unlinks its task", async () => {
+    const taskUuid = await newTask({ ideaUuid });
+    const [deleted, moved] = await overlap(() => deleteIdea(ideaUuid), { after: lockOf("Idea") }, move());
+    expect(deleted).toEqual(OK);
+    expect(moved).toMatchObject({ error: { code: "CONFLICT", status: 409 } });
+    expect(await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).toMatchObject({ ideaUuid: null, projectUuid: source });
+  });
+
+  it("leaves no link to an idea that is deleted while the task is created", async () => {
+    const [created] = await overlap(() => createTask(input()), { before: isOperation("Task", "create") }, () => deleteIdea(ideaUuid));
+    expect(created).toEqual(OK);
+    expect(await db.task.findMany({ where: { companyUuid: w.companyUuid } })).toMatchObject([{ ideaUuid: null }]);
+  });
+
   describe("a project is deleted", () => {
     let taskUuid: string;
     let proposalUuid: string;
@@ -153,5 +181,24 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     if (first === "back") moves.reverse();
     expect(await overlap(moves[0], { after: projectLock }, moves[1])).toEqual([OK, OK]);
     expect([await projectOf("idea", ideaUuid), await projectOf("idea", other)]).toEqual([target, source]);
+  });
+
+  // A renumber writes the project with the higher uuid first here, which is the opposite of the lock order.
+  it.each([
+    { how: "reordered in their group", sortOrders: [0, 1], writes: 1 },
+    { how: "joined by another project in their group", sortOrders: [1, 0], writes: 3 },
+  ])("while its two projects are $how", async ({ how, sortOrders, writes }) => {
+    const { uuid: groupUuid } = await db.projectGroup.create({ data: { companyUuid: w.companyUuid, name: "group" } });
+    const projects = [source, target].sort();
+    for (const [index, uuid] of projects.entries()) await db.project.update({ where: { uuid }, data: { groupUuid, sortOrder: sortOrders[index] } });
+    const joining = await w.newProject("joining");
+    const { confirmationToken } = await getProjectGroupMovePreview(w.person, joining, groupUuid);
+    const renumber = how.startsWith("reordered")
+      ? () => moveProjectPosition(w.person, projects[1], null)
+      : () => moveProjectToGroup(w.companyUuid, joining, groupUuid, w.person, confirmationToken, null);
+    let written = 0;
+    const higherWritten = (call: QueryCall) => isOperation("Project", "update")(call) && ++written === writes;
+    expect(await overlap(renumber, { after: higherWritten }, move())).toEqual([OK, OK]);
+    expect(await projectOf("idea", ideaUuid)).toBe(target);
   });
 });

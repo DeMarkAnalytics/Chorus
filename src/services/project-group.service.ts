@@ -9,7 +9,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { accessibleGroupWhere, getGroupAccess, groupAccessPresentation, requireGroupOperation, GroupNotFoundError, type GroupAccessResult } from "@/services/project-group-access.service";
 import { assertAccessConfirmation } from "@/services/project-access-preview.service";
 import { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
-import { auditGroup, groupAuth, lockGroups, lockProjects, lockUngroupedProjects, materializeGroupGrants, publishGroupAccess, retryOnDeadlock, type GroupDbClient } from "@/services/project-group-mutation.service";
+import { auditGroup, groupAuth, lockGroups, lockProjects, lockProjectsInGroup, materializeGroupGrants, publishGroupAccess, retryOnDeadlock, type GroupDbClient } from "@/services/project-group-mutation.service";
 import { firstCompanyUser } from "@/services/project-group-implicit-admin.service";
 import { detachIdeaLineageForProjects } from "@/services/idea.service";
 export { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
@@ -407,7 +407,7 @@ export async function moveProjectPosition(
   await requirePositionAnchor(actor, groupUuid, projectUuid, afterProjectUuid);
   await retryOnDeadlock(() => prisma.$transaction(async (tx) => {
     if (groupUuid) await lockGroups(tx, companyUuid, [groupUuid]);
-    else await lockUngroupedProjects(tx, companyUuid);
+    await lockProjectsInGroup(tx, companyUuid, groupUuid);
     const locked = await requireProjectOperation(actor, projectUuid, "manage_project", tx);
     if (locked.groupUuid !== groupUuid) throw new ApiError("CONFLICT", "Project group changed; reload and try again", 409);
     await requirePositionAnchor(actor, groupUuid, projectUuid, afterProjectUuid, tx);
@@ -449,8 +449,8 @@ export async function moveProjectToGroup(
   }
   const result = await retryOnDeadlock(() => prisma.$transaction(async (tx) => {
     await lockGroups(tx, companyUuid, [initial.project!.groupUuid, targetGroupUuid]);
-    // Ungrouped has no group row: placing there locks every ungrouped project, in uuid order with this one.
-    if (afterProjectUuid !== undefined && targetGroupUuid === null) await lockUngroupedProjects(tx, companyUuid, [projectUuid]);
+    // Placing the project renumbers the target's projects too, so all of them are locked in one order.
+    if (afterProjectUuid !== undefined) await lockProjectsInGroup(tx, companyUuid, targetGroupUuid, [projectUuid]);
     else await lockProjects(tx, companyUuid, [projectUuid]);
     const locked = await tx.project.findFirst({ where: { companyUuid, uuid: projectUuid } });
     if (!locked) throw new ProjectNotFoundError();

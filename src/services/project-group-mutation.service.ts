@@ -20,12 +20,12 @@ export async function lockProjects(tx: GroupDbClient, companyUuid: string, proje
   }
 }
 
-// Locks every ungrouped project (plus `extra`) in uuid order: Ungrouped has no group row to lock. Re-reads until
-// the locked set covers the list, so a project created meanwhile is not renumbered unlocked.
-export async function lockUngroupedProjects(tx: GroupDbClient, companyUuid: string, extra: string[] = []) {
+// Locks every project of a group, or every ungrouped one (null), plus `extra`, in uuid order: a renumber writes them
+// in display order. Re-reads until the locked set covers the list, so none is renumbered unlocked.
+export async function lockProjectsInGroup(tx: GroupDbClient, companyUuid: string, groupUuid: string | null, extra: string[] = []) {
   const locked = new Set<string>();
   for (;;) {
-    const rows = await tx.project.findMany({ where: { companyUuid, groupUuid: null }, select: { uuid: true } });
+    const rows = await tx.project.findMany({ where: { companyUuid, groupUuid }, select: { uuid: true } });
     const wanted = [...new Set([...rows.map((r) => r.uuid), ...extra])].filter((u) => !locked.has(u));
     if (wanted.length === 0) return;
     await lockProjects(tx, companyUuid, wanted);
