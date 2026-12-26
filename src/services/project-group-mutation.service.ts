@@ -24,8 +24,11 @@ export async function lockProjects(tx: GroupDbClient, companyUuid: string, proje
 export async function lockProjectContents(tx: GroupDbClient, companyUuid: string, projectUuids: string[]) {
   await tx.$queryRaw`SELECT "uuid" FROM "Proposal"
     WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ANY(${projectUuids}::text[]) ORDER BY "uuid" FOR UPDATE`;
+  // With their children in other projects, which the delete detaches.
   await tx.$queryRaw`SELECT "uuid" FROM "Idea"
-    WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ANY(${projectUuids}::text[]) ORDER BY "uuid" FOR UPDATE`;
+    WHERE "companyUuid" = ${companyUuid} AND ("projectUuid" = ANY(${projectUuids}::text[]) OR "parentUuid" IN (
+      SELECT "uuid" FROM "Idea" WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ANY(${projectUuids}::text[])))
+    ORDER BY "uuid" FOR UPDATE`;
   await tx.$queryRaw`SELECT "uuid" FROM "Task"
     WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ANY(${projectUuids}::text[]) ORDER BY "uuid" FOR UPDATE`;
 }

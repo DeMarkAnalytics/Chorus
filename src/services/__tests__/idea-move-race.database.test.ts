@@ -153,6 +153,17 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     expect(left).toEqual(kept ? [1, 2].map(() => ({ ...kept, assigneeUuid: null })) : []);
   });
 
+  it("deletes an idea while its project is deleted, with a child left in another project", async () => {
+    const [child, parent] = [await w.newIdea({ projectUuid: target }), ideaUuid].sort();
+    await db.idea.update({ where: { uuid: child }, data: { projectUuid: target, parentUuid: parent } });
+    await db.idea.update({ where: { uuid: parent }, data: { projectUuid: source } });
+    // The delete of the project holds its ideas here, and has yet to detach the child, which has the lower uuid.
+    const [deleted, refused] = await overlap(() => deleteProject(w.companyUuid, source, w.person), { before: isOperation("Idea", "updateMany") }, () => deleteIdea(parent));
+    expect(deleted).toEqual(OK);
+    expect(refused).toMatchObject({ error: { code: "P2025" } });
+    expect(await db.idea.findMany({ where: { companyUuid: w.companyUuid } })).toMatchObject([{ uuid: child, parentUuid: null }]);
+  });
+
   it("deletes the old project while a proposal in it is revoked", async () => {
     const proposalUuid = await w.newProposal([ideaUuid], { status: "approved" });
     await db.task.create({ data: { companyUuid: w.companyUuid, projectUuid: source, proposalUuid, title: "Build", createdByUuid: w.person.actorUuid } });

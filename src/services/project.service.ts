@@ -19,9 +19,8 @@ import {
 import type { AuthContext } from "@/types/auth";
 import { ApiError } from "@/lib/api-handler";
 import { requireGroupOperation } from "@/services/project-group-access.service";
-import { lockGroups } from "@/services/project-group-mutation.service";
+import { lockGroups, lockProjectContents } from "@/services/project-group-mutation.service";
 import { lockProjectAccess } from "@/services/project-access-preview.service";
-import { lockProjectContents } from "@/services/project-group-mutation.service";
 
 export interface ProjectListParams {
   companyUuid: string;
