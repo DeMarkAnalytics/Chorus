@@ -2,7 +2,7 @@
 
 import type { ClipId } from "@/lib/iso/characters";
 import { tileCentre } from "@/lib/iso/layout";
-import { findPath, headingFromGrid, tileKey, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
+import { MOVES, canMove, findPath, headingFromGrid, tileKey, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
 
 export interface MotionTarget {
   key: string;
@@ -60,10 +60,6 @@ export const STEP_MS = 140;
  * legs into and out of every seat are long enough as they are.
  */
 export const RISE_PER_TILE = 0.24;
-// How far from an agent a tile to stand on is looked for when furniture has landed where it is. No furniture is more
-// than two tiles deep.
-export const FOOTING_REACH = 2;
-
 interface Point {
   gx: number;
   gy: number;
@@ -76,17 +72,14 @@ interface Point {
   under?: string;
 }
 
-// What a walker is drawn under on the leg it is on, and the seats it is drawn over while it is on them.
-interface Beside {
-  under?: string;
-  over?: readonly string[];
+// A seat a walker is drawn in front of while it is on it, and the tile of the place the seat belongs to.
+interface Seat {
+  id: string;
+  tile: Tile;
 }
 
-// `seats` with the seat of `target` among them.
-function withSeat(seats: readonly string[] | undefined, target: MotionTarget): readonly string[] | undefined {
-  if (target.walkOver === undefined || seats?.includes(target.walkOver)) return seats;
-  return [...(seats ?? []), target.walkOver];
-}
+const seatOf = (target: MotionTarget): Seat | undefined => (target.walkOver === undefined ? undefined : { id: target.walkOver, tile: { tx: target.tx, ty: target.ty } });
+const sameTile = (a: Tile, b: Tile | undefined): boolean => b !== undefined && a.tx === b.tx && a.ty === b.ty;
 
 interface Walk {
   start: number;
@@ -108,9 +101,11 @@ interface State {
   walk?: Walk;
   // Index in walk.points of the point the agent is heading to.
   leg: number;
-  // While walking: the prop drawn over the agent on the leg it is on, and the seats it stays in front of on this walk.
+  // While walking: the prop drawn over the agent on the leg it is on, and the seats it stays in front of on this walk
+  // (`over` holds their ids, as the pose carries them).
   cover?: string;
-  seats?: readonly string[];
+  seats?: readonly Seat[];
+  over?: readonly string[];
 }
 
 /** Where a target settles: its tile centre plus the place's offset. */
@@ -138,22 +133,24 @@ function toWalk(points: Point[], start: number): Walk {
   return { start, points, along };
 }
 
-// The tile a walk is planned from: the first of `tiles` that can be stood on. A room that grows can put furniture on
-// all of them (a new desk or arcade cabinet where the floor was bare): then the tile nearest the agent that can be.
-function footing(nav: NavGrid, at: { gx: number; gy: number }, tiles: readonly Tile[]): Tile | undefined {
-  for (const tile of tiles) if (nav.isWalkable(tile.tx, tile.ty)) return tile;
-  const tx = Math.floor(at.gx);
-  const ty = Math.floor(at.gy);
-  let best: { tile: Tile; apart: number } | undefined;
-  for (let x = Math.max(0, tx - FOOTING_REACH); x <= tx + FOOTING_REACH; x++) {
-    for (let y = Math.max(0, ty - FOOTING_REACH); y <= ty + FOOTING_REACH; y++) {
-      if (!nav.isWalkable(x, y)) continue;
-      const centre = tileCentre(x, y);
+// The way to the tile a walk is planned from: the first of `tiles` that can be stood on. A room that grows can put
+// furniture on all of them (a new desk or arcade cabinet where the floor was bare). Then it is one step a walk may
+// take, so never through a wall, from the tile the agent is in to the nearest tile that can be stood on; or else such
+// a step from another of `tiles`, by way of that tile's centre.
+function footing(nav: NavGrid, at: { gx: number; gy: number }, tiles: readonly Tile[]): Tile[] | undefined {
+  for (const tile of tiles) if (nav.isWalkable(tile.tx, tile.ty)) return [tile];
+  const within = (tile: Tile) => tile.tx === Math.floor(at.gx) && tile.ty === Math.floor(at.gy);
+  for (const tile of [...tiles.filter(within), ...tiles.filter((t) => !within(t))]) {
+    let best: { step: Tile; apart: number } | undefined;
+    for (const { dx, dy } of MOVES) {
+      if (!canMove(nav, tile.tx, tile.ty, dx, dy)) continue;
+      const centre = tileCentre(tile.tx + dx, tile.ty + dy);
       const apart = Math.hypot(centre.gx - at.gx, centre.gy - at.gy);
-      if (!best || apart < best.apart) best = { tile: { tx: x, ty: y }, apart };
+      if (!best || apart < best.apart) best = { step: { tx: tile.tx + dx, ty: tile.ty + dy }, apart };
     }
+    if (best) return within(tile) ? [best.step] : [tile, best.step];
   }
-  return best?.tile;
+  return undefined;
 }
 
 // Whether a walk has yet to cross one of `tiles`: after the tile step it is on, and before its last tile.
@@ -213,13 +210,11 @@ export class IsoMotion {
       const was = settledPosition(state.target);
       const to = settledPosition(target);
       const moved = was.gx !== to.gx || was.gy !== to.gy || was.gz !== to.gz || state.target.tx !== target.tx || state.target.ty !== target.ty;
-      // What the agent is drawn under and over where it is now: decided by the walk it is on, or by the place it is
-      // settled in.
-      const beside: Beside = state.walk ? { under: state.cover, over: state.seats } : { under: state.target.walkUnder, over: withSeat(undefined, state.target) };
+      const left = state.target;
       state.target = target;
       if (reducedMotion) this.snap(state);
-      else if (moved || (state.walk && navChanged)) this.replan(state, nav, now, held, beside);
-      else if (state.walk && crosses(state.walk, state.leg, held)) this.replan(state, nav, now, held, beside, true);
+      else if (moved || (state.walk && navChanged)) this.replan(state, left, nav, now, held);
+      else if (state.walk && crosses(state.walk, state.leg, held)) this.replan(state, left, nav, now, held, true);
       next.set(target.key, state);
     }
     this.states = next;
@@ -232,7 +227,8 @@ export class IsoMotion {
 
   /**
    * The tiles an agent has yet to leave, as of the last `poses`: the one it is settled on, or the one it is walking
-   * off and the rest of its walk. Undefined for an agent that is not in the scene.
+   * off and the rest of its walk. Undefined for an agent that is not in the scene. Where a room has grown under a walk,
+   * the first of them can be tiles that new furniture stands on: the agent is on its way off them.
    */
   route(key: string): { settled: boolean; tiles: readonly Tile[] } | undefined {
     const state = this.states.get(key);
@@ -290,7 +286,7 @@ export class IsoMotion {
             step: Math.floor(Math.max(0, now - walk.start) / STEP_MS) % 2 === 0 ? 0 : 1,
           };
           if (state.cover) pose.under = state.cover;
-          if (state.seats) pose.over = state.seats;
+          if (state.over) pose.over = state.over;
           poses.push(pose);
           continue;
         }
@@ -307,32 +303,43 @@ export class IsoMotion {
     state.walk = undefined;
     state.cover = undefined;
     state.seats = undefined;
+    state.over = undefined;
     state.leg = 0;
   }
 
   // Walk to the target from the agent's current position. Mid-step it finishes the tile step it is on first, or turns
   // off it where the tile ahead can no longer be stood on. The walk runs between tile centres on the floor; its first
-  // leg leaves the old place and its last leg ends in the new one. `beside` is what the agent is drawn under and over
-  // where it is now. With `better`, a walk under way goes on as it is unless the new way costs less than the rest of
-  // the old one.
-  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, beside: Beside, better = false): void {
+  // leg leaves the old place and its last leg ends in the new one. `left` is the place the agent had until now. With
+  // `better`, a walk under way goes on as it is unless the new way costs less than the rest of the old one.
+  private replan(state: State, left: MotionTarget, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, better = false): void {
     const { target } = state;
     // Mid-walk it is between the last point it passed and the next: it has not left the tile behind it yet.
     const on = state.walk ? state.walk.points[state.leg - 1].tile : state.tile;
-    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, tile: on, under: beside.under };
-    // The agent has not moved: a second change of place before the next frame starts from the same cover.
-    state.cover = beside.under;
-    // The seat it is sent to, and those it had before: it can still be on one of them, the place it is leaving or a
-    // seat it was reaching when it was sent on. The names count only while it is inside the seat's footprint.
-    state.seats = withSeat(beside.over, target);
-    const points: Point[] = [here];
     const ahead = state.walk?.points[state.leg];
+    // What the agent is drawn under where it is now: decided by the leg it is on, or by the place it is settled in.
+    // The agent has not moved: a second change of place before the next frame starts from the same cover. A seat with
+    // its back to the viewer covers only the agent that sits in it, so it goes on covering one that moves to another
+    // place in that same seat.
+    const sameSeat = left.under !== undefined && left.under === target.under && left.tx === target.tx && left.ty === target.ty;
+    if (!state.walk) state.cover = left.walkUnder ?? (sameSeat ? left.under : undefined);
+    // The seats it is drawn in front of while it is on them. Of those it had, the ones on the tile step it is on: it
+    // can still be on the place it is leaving, or on a seat it was reaching when it was sent on. And the seat it is
+    // sent to, from here on: it may be crossing that one already.
+    const had = state.walk ? (state.seats ?? []) : [seatOf(left)];
+    const seats = had.filter((seat): seat is Seat => seat !== undefined && (sameTile(seat.tile, on) || sameTile(seat.tile, ahead?.tile)));
+    const to = seatOf(target);
+    if (to && !seats.some((seat) => seat.id === to.id)) seats.push(to);
+    state.seats = seats;
+    state.over = seats.length ? seats.map((seat) => seat.id) : undefined;
+    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, tile: on, under: state.cover };
+    const points: Point[] = [here];
     // Furniture a grown room has put on the tile it is stepping onto: it turns back to the tile it is walking off, or
-    // walks out to the nearest tile it can stand on. It never jumps to its place for that.
-    const from = footing(nav, here, ahead ? [ahead.tile, on] : [on]);
-    if (!from) return this.snap(state);
+    // steps off the furniture onto the nearest tile it can stand on. It never jumps to its place for that.
+    const way = footing(nav, here, ahead ? [ahead.tile, on] : [on]);
+    if (!way) return this.snap(state);
+    const from = way[way.length - 1];
     // The tile's centre, not the point itself: the last point of a walk is the old place, off the centre.
-    if (ahead || from !== on) points.push({ ...tileCentre(from.tx, from.ty), gz: 0, facing: from === ahead?.tile ? ahead.facing : state.heading, tile: from });
+    if (ahead || from !== on) for (const tile of way) points.push({ ...tileCentre(tile.tx, tile.ty), gz: 0, facing: tile === ahead?.tile ? ahead.facing : state.heading, tile });
     const path = findPath(nav, from, { tx: target.tx, ty: target.ty }, (tx, ty) => held.get(tileKey(tx, ty)) ?? 0);
     if (!path) return this.snap(state);
     if (better && state.walk && from === ahead?.tile) {
