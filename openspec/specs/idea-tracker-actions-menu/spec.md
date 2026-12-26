@@ -29,7 +29,7 @@ Operations SHALL preserve existing mutation eligibility, stage/presence checks, 
 - **THEN** the existing picker survives menu closure and wake executes only through the original pin-then-wake flow
 
 ### Requirement: Copy idea identifiers
-The menu SHALL copy the exact current idea UUID or its canonical absolute Tracker URL and report localized success only after clipboard success. Failure or unavailable Clipboard API SHALL result in localized error feedback.
+The menu SHALL copy the exact current idea UUID or its canonical absolute Tracker URL and report localized success only after clipboard success. The menu SHALL use the shared plain-HTTP fallback when the Clipboard API is unavailable or rejects the write. If both methods fail, it SHALL show localized error feedback.
 
 #### Scenario: Successful copy
 - **WHEN** the user selects Copy link or Copy UUID
@@ -37,8 +37,12 @@ The menu SHALL copy the exact current idea UUID or its canonical absolute Tracke
 - **AND** incidental tab/filter/query/hash state is excluded from the link
 - **AND** the copied link opens the intended Tracker idea
 
+#### Scenario: Clipboard API unavailable on plain HTTP
+- **WHEN** the user selects Copy link or Copy UUID on a plain HTTP origin without the Clipboard API
+- **THEN** the selection fallback copies the exact link or UUID
+
 #### Scenario: Clipboard denied
-- **WHEN** clipboard is missing or rejects the write
+- **WHEN** the Clipboard API is unavailable or rejects the write and the selection fallback fails
 - **THEN** an error is shown, no success is shown, and the sidebar remains usable
 
 ### Requirement: Accessible localized presentation
