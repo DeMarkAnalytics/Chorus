@@ -22,6 +22,7 @@ import { GET as getTaskBranchesRoute } from "@/app/api/tasks/[uuid]/branches/rou
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { updateIdea } from "@/services/idea.service";
+import { getTaskDelivery } from "@/services/task-delivery.service";
 import { updateTask } from "@/services/task.service";
 import {
   adminAgent, callRoute, countLockWaits, createWorld, mcpTools, migrationSql, startDatabase, startPostgresDatabase, type World,
@@ -315,15 +316,51 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
       expect(await next(await task({ status }))).toBeNull();
     });
 
-    it("doesn't show once every pull request of the idea is merged", async () => {
+    it("agrees with `delivery`: it shows until the idea's pull request is merged in every repository", async () => {
+      const taskUuid = await task();
+      const targets = async () => {
+        const delivery = await getTaskDelivery(w.companyUuid, taskUuid);
+        return delivery.mode === "idea_branch" ? delivery.repositories.map(({ repository, target }) => `${repository}: ${target}`) : delivery.mode;
+      };
+      const api = { repository: "acme/api" };
+      // No repository yet.
+      expect(await targets()).toEqual([]);
+      expect(await next(taskUuid)).toBe(suggested);
+      // One repository merged, the other without a pull request.
+      await record(suggested, { pullRequestUrl: PR(1), status: "merged" });
+      await record(suggested, api);
+      expect(await targets()).toEqual(["acme/web: own_pr", "acme/api: idea_branch"]);
+      expect(await next(taskUuid)).toBe(suggested);
+      // One repository merged, the other open.
+      await record(suggested, { ...api, pullRequestUrl: "https://github.com/acme/api/pull/1", status: "open" });
+      expect(await targets()).toEqual(["acme/web: own_pr", "acme/api: idea_branch"]);
+      expect(await next(taskUuid)).toBe(suggested);
+      // Every repository merged: the work gets a pull request of its own.
+      await record(suggested, { ...api, status: "merged" });
+      expect(await targets()).toEqual(["acme/web: own_pr", "acme/api: own_pr"]);
+      expect(await next(taskUuid)).toBeNull();
+      // A new pull request on the idea's branch brings it back.
+      await record(suggested, { pullRequestUrl: PR(2), status: "draft" });
+      expect(await targets()).toEqual(["acme/web: idea_branch", "acme/api: own_pr"]);
+      expect(await next(taskUuid)).toBe(suggested);
+    });
+
+    it("counts only pull requests on the idea's branch, and a closed one does not end the work there", async () => {
       const taskUuid = await task();
       await record("feat/a", { pullRequestUrl: PR(1), status: "merged" });
-      await record("feat/a", { repository: "acme/api", pullRequestUrl: "https://github.com/acme/api/pull/1", status: "open" });
       expect(await next(taskUuid)).toBe(suggested);
-      await record("feat/a", { repository: "acme/api", status: "merged" });
+      await record(suggested, { pullRequestUrl: PR(2), status: "closed" });
+      expect(await next(taskUuid)).toBe(suggested);
+      await record(suggested, { pullRequestUrl: PR(3), status: "merged" });
       expect(await next(taskUuid)).toBeNull();
-      await record("feat/a", { pullRequestUrl: PR(2), status: "closed" });
-      expect(await next(taskUuid)).toBe(suggested);
+    });
+
+    it("still shows none for a design task and for a finished task when `delivery` names the branch", async () => {
+      for (const over of [{ isDesign: true }, { status: "done" }, { status: "closed" }]) {
+        const taskUuid = await task(over);
+        expect(await getTaskDelivery(w.companyUuid, taskUuid)).toMatchObject({ mode: "idea_branch", branch: suggested });
+        expect(await next(taskUuid)).toBeNull();
+      }
     });
   });
 });

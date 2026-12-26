@@ -1,12 +1,11 @@
 // What the tools, routes and pages show of an idea's repositories, branches and pull requests.
-import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
+import { prisma } from "@/lib/prisma";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import type { IdeaBranch, IdeaRepository } from "@/generated/prisma/client";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { getGitHost } from "@/services/git-hosts/registry";
-import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
-import { directIdeaUuidOfProposal } from "@/services/lineage.service";
-import { featureBranchNameFields, featureBranchNameOf } from "./feature-branch-name";
+import { getTaskDelivery } from "@/services/task-delivery.service";
+import { directIdeasOfTasks } from "./direct-idea";
 import { isFinished, shownStatus, type ShownStatus } from "./shown-status";
 
 export interface BranchView {
@@ -47,22 +46,6 @@ export interface IdeaRepositoryView extends RepositoryRef {
 }
 
 const repositoryRef = ({ uuid, hostId, repo, url }: IdeaRepository): RepositoryRef => ({ uuid, hostId, repo, url });
-
-type TaskLink = { uuid: string; ideaUuid: string | null; proposalUuid: string | null };
-
-/** The direct idea of each task, by the rule of `resolveDirectIdeaUuid`. The idea may be gone or in another project: callers check that. */
-export async function directIdeasOfTasks(
-  db: Pick<ExtendedTransactionClient, "proposal">,
-  companyUuid: string,
-  tasks: TaskLink[],
-): Promise<Map<string, string | null>> {
-  const proposalUuids = [...new Set(tasks.flatMap((task) => (!task.ideaUuid && task.proposalUuid) || []))];
-  const proposals = proposalUuids.length
-    ? await db.proposal.findMany({ where: { companyUuid, uuid: { in: proposalUuids } }, select: { uuid: true, inputType: true, inputUuids: true } })
-    : [];
-  const ideaOf = new Map(proposals.map((proposal) => [proposal.uuid, directIdeaUuidOfProposal(proposal)]));
-  return new Map(tasks.map((task) => [task.uuid, task.ideaUuid ?? ideaOf.get(task.proposalUuid ?? "") ?? null]));
-}
 
 export async function branchViews(companyUuid: string, rows: (IdeaBranch & { repository: IdeaRepository })[]): Promise<TaskBranchView[]> {
   if (!rows.length) return [];
@@ -147,17 +130,16 @@ async function taskRecords(companyUuid: string, taskUuid: string): Promise<TaskR
   return { task, ideaUuid, branches };
 }
 
-/** The idea's branch, where its next work goes. Null without one, in another project, and once every pull request is merged. */
-async function branchOfNextWork(companyUuid: string, projectUuid: string, ideaUuid: string): Promise<string | null> {
-  const idea = await prisma.idea.findFirst({
-    where: { uuid: ideaUuid, companyUuid, projectUuid }, select: { uuid: true, title: true, ...featureBranchNameFields },
-  });
-  const branch = idea && featureBranchNameOf(idea, await getIdeaFeatureBranch(companyUuid, ideaUuid));
-  if (!branch) return null;
-  const pullRequests = await branchViews(companyUuid, await prisma.ideaBranch.findMany({
-    where: { companyUuid, prNumber: { not: null }, repository: { ideaUuid } }, include: { repository: true },
-  }));
-  return pullRequests.length && pullRequests.every(({ status }) => status.status === "merged") ? null : branch.name;
+/**
+ * The idea's branch, while the task's work goes there. The delivery service decides it, so this page and `delivery` in chorus_get_task agree.
+ * Null when the work gets a pull request of its own: the idea has no feature branch or is in another project, or the idea's pull request
+ * is merged in every one of its repositories. One merged repository is not enough: the work in the others still goes to the branch.
+ */
+async function branchOfNextWork(companyUuid: string, taskUuid: string): Promise<string | null> {
+  const delivery = await getTaskDelivery(companyUuid, taskUuid);
+  if (delivery.mode !== "idea_branch") return null;
+  const everyRepositoryMerged = delivery.repositories.length > 0 && delivery.repositories.every(({ target }) => target === "own_pr");
+  return everyRepositoryMerged ? null : delivery.branch;
 }
 
 export interface TaskRepositories {
@@ -174,7 +156,7 @@ export async function listTaskRepositories(companyUuid: string, taskUuid: string
   if (!branches.length) {
     // A design task is planning work, so it has no branch. A finished task has no more work to put on one.
     const hasBranch = task && ideaUuid && !task.isDesign && task.status !== "done" && task.status !== "closed";
-    return { ideaUuid: null, ideaBranch: hasBranch ? await branchOfNextWork(companyUuid, task.projectUuid, ideaUuid) : null, repositories: [] };
+    return { ideaUuid: null, ideaBranch: hasBranch ? await branchOfNextWork(companyUuid, taskUuid) : null, repositories: [] };
   }
   const repositories = new Map<string, TaskRepositories["repositories"][number]>();
   for (const { repository, ...branch } of branches) {

@@ -2446,6 +2446,8 @@ Every other notification and wake has no `delivery` field. `chorus_get_notificat
 
 **How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
+**On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
+
 ---
 
 ## Admin Agent Tools

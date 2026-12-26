@@ -7,7 +7,7 @@ import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { featureBranchNameFields, featureBranchNameOf } from "@/services/idea-branches/feature-branch-name";
 import { isFinished, shownStatus } from "@/services/idea-branches/shown-status";
-import { directIdeasOfTasks } from "@/services/idea-branches/view.service";
+import { directIdeasOfTasks } from "@/services/idea-branches/direct-idea";
 import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 
 // Type aliases, not interfaces: the value is stored as JSON in the wake context, which needs an index signature.
