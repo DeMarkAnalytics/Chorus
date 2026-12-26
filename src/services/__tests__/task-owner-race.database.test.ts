@@ -19,13 +19,12 @@ import { createRequest } from "@/services/approval-request.service";
 import { claimTask, claimTaskWithAssignmentActivity, updateTask } from "@/services/task.service";
 import { handoffTask } from "@/services/task-handoff.service";
 import {
-  callRoute, countLockWaits, createWorld, isOperation, mcpTools, pauseAtQuery, startPostgresDatabase, type PausePoint, type QueryCall, type World,
+  callRoute, createWorld, isOperation, lockOf, mcpTools, overlapCalls, pauseAtQuery, startPostgresDatabase, type PausePoint, type World,
 } from "../design-plugins/__tests__/design-database-kit";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = `task-owner-race-${process.pid}`;
 
-type Result = { value?: unknown; error?: unknown };
 const OK = { value: expect.anything() };
 const NO_AGENT = { error: { code: "NOT_FOUND", status: 404, message: "Agent not found" } };
 
@@ -48,36 +47,19 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     riker = await w.newAgent("Riker", ["developer_agent"]);
   });
 
-  const settle = (call: Promise<unknown>): Promise<Result> => call.then((value) => ({ value }), (error: unknown) => ({ error }));
+  const overlap = (first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>) =>
+    overlapCalls(db, APP, (client) => { state.db = client; }, first, at, second);
 
-  /** Pauses `first` at a query, starts `second`, and lets `first` go on once `second` has ended or waits for a lock. */
-  const overlap = async (first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>) => {
-    const { client, reached, resume } = pauseAtQuery(db, at);
-    state.db = client;
-    const firstResult = settle(first());
-    try {
-      await Promise.race([reached, firstResult.then((result) => { throw new Error("The first call did not reach its pause", { cause: result.error }); })]);
-      state.db = db;
-      let ended = false;
-      const secondResult = settle(second()).finally(() => { ended = true; });
-      await vi.waitFor(async () => expect(ended || await countLockWaits(db, APP) > 0).toBe(true), { timeout: 5_000 });
-      resume();
-      return await Promise.all([firstResult, secondResult]);
-    } finally {
-      resume();
-    }
-  };
-
-  const instanceOf = async (agent: AgentAuthContext, cwd = "/work") =>
-    (await db.agentInstance.create({ data: { companyUuid: w.companyUuid, agentUuid: agent.actorUuid, host: "host", cwd } })).uuid;
+  const instanceOf = async (agent: AgentAuthContext) =>
+    (await db.agentInstance.create({ data: { companyUuid: w.companyUuid, agentUuid: agent.actorUuid, host: "host", cwd: "/work" } })).uuid;
   const ownedBy = (agent: AgentAuthContext) => ({ assigneeType: "agent", assigneeUuid: agent.actorUuid });
   const newTask = async (status: string, owner: object = {}, over: { ideaUuid?: string } = {}) => (await db.task.create({ data: {
     companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Build", status, createdByUuid: w.person.actorUuid, ...owner, ...over,
   } })).uuid;
   /** An open question round and an open approval request that the agent has on the task. */
-  const askBoth = async (taskUuid: string, agent: AgentAuthContext, roundNumber = 1) => {
+  const askBoth = async (taskUuid: string, agent: AgentAuthContext) => {
     const round = await db.questionRound.create({ data: {
-      companyUuid: w.companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber, createdByType: "agent", createdByUuid: agent.actorUuid,
+      companyUuid: w.companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber: 1, createdByType: "agent", createdByUuid: agent.actorUuid,
     } });
     const { request } = await createRequest({
       companyUuid: w.companyUuid, actor: { type: "agent", uuid: agent.actorUuid }, targetType: "task", targetUuid: taskUuid,
@@ -100,7 +82,7 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
   const handOff = (taskUuid: string, agent: AgentAuthContext, instanceUuid?: string) => () => handoffTask({
     companyUuid: w.companyUuid, taskUuid, agentUuid: agent.actorUuid, instanceUuid, reason: "Take over", actor: { type: "user", uuid: w.person.actorUuid }, auth: w.person,
   });
-  const taskLock = ({ sql }: QueryCall) => /FROM "Task"[\s\S]*FOR UPDATE/.test(sql);
+  const taskLock = lockOf("Task");
 
   describe("the deletion of its owner", () => {
     it.each([
@@ -180,15 +162,18 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     });
   });
 
+  const NEW_OWNER = expect.stringContaining("new owner");
+  const overRest = {
+    release: (taskUuid: string) => callRoute(releaseRoute, { uuid: taskUuid }),
+    refused: { status: 409, body: { error: { code: "CONFLICT", message: NEW_OWNER } } }, done: { status: 200 },
+  };
   describe.each([
     { caller: "the MCP tool", as: () => homer, release: (taskUuid: string) => mcpTools((server) => registerDeveloperTools(server, homer)).call("chorus_release_task", { taskUuid }),
-      refused: { isError: true, text: expect.stringContaining("new owner") }, done: { isError: false } },
-    { caller: "the REST route, by its owner", as: () => homer, release: (taskUuid: string) => callRoute(releaseRoute, { uuid: taskUuid }),
-      refused: { status: 409, body: { error: { code: "CONFLICT", message: expect.stringContaining("new owner") } } }, done: { status: 200 } },
-    { caller: "the REST route, by a person", as: () => w.person, release: (taskUuid: string) => callRoute(releaseRoute, { uuid: taskUuid }),
-      refused: { status: 409, body: { error: { code: "CONFLICT", message: expect.stringContaining("new owner") } } }, done: { status: 200 } },
+      refused: { isError: true, text: NEW_OWNER }, done: { isError: false } },
+    { caller: "the REST route, by its owner", as: () => homer, ...overRest },
+    { caller: "the REST route, by a person", as: () => w.person, ...overRest },
     { caller: "the task panel", as: () => w.person, release: (taskUuid: string) => releaseTaskAction(taskUuid),
-      refused: { success: false, error: expect.stringContaining("new owner") }, done: { success: true } },
+      refused: { success: false, error: NEW_OWNER }, done: { success: true } },
   ])("a release through $caller", ({ as, release, refused, done }) => {
     /** Releases the task, with `meanwhile` done between the check of the owner and the release itself. */
     const releaseAfter = async (taskUuid: string, meanwhile: () => Promise<unknown>) => {

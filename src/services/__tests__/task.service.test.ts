@@ -915,7 +915,10 @@ describe("releaseTask", () => {
     expect(releaseData).not.toHaveProperty("targetCwd");
   });
 
-  it.each([[[]], [[{ companyUuid: COMPANY_UUID, status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" }]]])("throws NotClaimedError when the task is gone or not assigned: %j", async (rows) => {
+  it.each([
+    { what: "gone", rows: [] },
+    { what: "not assigned", rows: [{ companyUuid: COMPANY_UUID, status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" }] },
+  ])("throws NotClaimedError when the task is $what", async ({ rows }) => {
     mockPrisma.$queryRaw.mockResolvedValue(rows);
 
     await expect(releaseTask(HELD)).rejects.toThrow(NotClaimedError);

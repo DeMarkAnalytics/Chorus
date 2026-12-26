@@ -147,6 +147,7 @@ export const countLockWaits = async (db: PrismaClient, app: string) =>
 export type QueryCall = { model?: string; operation: string; sql: string };
 export type PausePoint = { before?: (call: QueryCall) => boolean; after?: (call: QueryCall) => boolean };
 export const isOperation = (model: string, name: string) => (call: QueryCall) => call.model === model && call.operation === name;
+export const lockOf = (table: string) => ({ sql }: QueryCall) => new RegExp(`FROM "${table}"[\\s\\S]*FOR UPDATE`).test(sql);
 
 /** A client that stops once, at the first matching query, until `resume` is called. `reached` resolves when it stops. */
 export function pauseAtQuery(db: PrismaClient, at: PausePoint) {
@@ -182,4 +183,31 @@ export async function overlapOnLock<T, U>(
     resume();
   }
   return Promise.all([firstResult, secondResult]);
+}
+
+type Settled = { value?: unknown; error?: unknown };
+const settle = (call: Promise<unknown>): Promise<Settled> => call.then((value) => ({ value }), (error: unknown) => ({ error }));
+
+/**
+ * Pauses `first` at a query, starts `second`, and lets `first` go on once `second` has ended or waits for a lock.
+ * `use` sets the client that the services get.
+ */
+export async function overlapCalls(
+  db: PrismaClient, app: string, use: (client: unknown) => void,
+  first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>,
+): Promise<[Settled, Settled]> {
+  const { client, reached, resume } = pauseAtQuery(db, at);
+  use(client);
+  const firstResult = settle(first());
+  try {
+    await Promise.race([reached, firstResult.then((result) => { throw new Error("The first call did not reach its pause", { cause: result.error }); })]);
+    use(db);
+    let ended = false;
+    const secondResult = settle(second()).finally(() => { ended = true; });
+    await vi.waitFor(async () => expect(ended || await countLockWaits(db, app) > 0).toBe(true), { timeout: 5_000 });
+    resume();
+    return await Promise.all([firstResult, secondResult]);
+  } finally {
+    resume();
+  }
 }
