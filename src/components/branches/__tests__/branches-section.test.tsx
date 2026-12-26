@@ -113,18 +113,33 @@ describe("what it shows", () => {
     rows("acme/web").forEach((row, index) => expect(row).toHaveTextContent(lines[index]));
   });
 
-  it("says a problem of the whole connection once above, of a repository in its header, and of one pull request on its row", async () => {
+  it("says a problem of the whole connection once above, and of one pull request on its row", async () => {
     await show([
       repository("acme/web", [record("a", 1, github("open", { problem: "auth" })), record("b", 2, github("open", { problem: "auth" }))]),
       repository("acme/api", [record("a", 3, github("open", { problem: "timeout" })), record("b", 4, github("open", { problem: "upstream" })), record("c", null, NONE)]),
-      repository("acme/kit", [record("a", 5, reported("open", { problem: "no_access" }))]),
     ]);
     expect(screen.getByRole("note")).toHaveTextContent("GitHub can't be read, because it refused the token. An admin can replace it in Settings → Integrations. The statuses below may be out of date.");
     expect(screen.getAllByText(/refused the token/)).toHaveLength(1);
     expect(rows("acme/api")[0]).toHaveTextContent("GitHub didn't answer in time.");
     expect(rows("acme/api")[1]).toHaveTextContent("GitHub answered with an error.");
-    expect(within(block("acme/kit")).getByText("GitHub can't read this repository. The status below may be out of date.")).toBeInTheDocument();
-    expect(rows("acme/kit")[0]).not.toHaveTextContent("can't read");
+  });
+
+  // GitHub gives the same answer for a wrong number and for a repository that the token can't read.
+  it("says on the row that a pull request can't be found, and nothing in the repository's header", async () => {
+    const text = "GitHub can't find this PR. Its number may be wrong, or the token can't read this repository.";
+    await show([
+      repository("acme/web", [record("a", 1, github("open")), record("b", 99999, reported("open", { problem: "no_access" }))]),
+      repository("acme/kit", [record("a", 5, reported("open", { problem: "no_access" })), record("b", 6, github("draft", { problem: "no_access" }))]),
+    ]);
+    const warned = (repo: string) => rows(repo).map((row) => row.textContent!.includes(text));
+    expect(warned("acme/web")).toEqual([false, true]);
+    expect(warned("acme/kit")).toEqual([true, true]);
+    for (const repo of ["acme/web", "acme/kit"]) {
+      const header = block(repo).cloneNode(true) as HTMLElement;
+      header.querySelector("ul")!.remove();
+      expect(header.textContent).toBe(repo);
+    }
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it.each([["not_connected", "GitHub is not connected. The status below may be out of date."], ["rate_limited", /^GitHub can't be read right now\. Chorus tries again later\./]] as const)(
@@ -159,7 +174,7 @@ describe("what it shows", () => {
     for (const status of Object.values(messages.branches.status)) expect(text).toContain(status);
     expect(text).toContain(messages.branches.current);
     expect(text).toContain(messages.branches.noBranch);
-    expect(text).toContain(messages.branches.problems.timeout.replace("{host}", "GitHub"));
+    for (const problem of ["timeout", "upstream", "no_access"] as const) expect(text).toContain(messages.branches.problems[problem].replace("{host}", "GitHub"));
     expect(text).not.toMatch(/branches\.|\{(host|count|name)\}/);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();

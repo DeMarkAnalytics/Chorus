@@ -1357,7 +1357,7 @@
       "not_connected": "{host} is not connected. The {count, plural, one {status} other {statuses}} below may be out of date.",
       "auth": "{host} can't be read, because it refused the token. An admin can replace it in Settings → Integrations. The {count, plural, one {status} other {statuses}} below may be out of date.",
       "rate_limited": "{host} can't be read right now. Chorus tries again later. The {count, plural, one {status} other {statuses}} below may be out of date.",
-      "no_access": "{host} can't read this repository. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "no_access": "{host} can't find this PR. Its number may be wrong, or the token can't read this repository.",
       "timeout": "{host} didn't answer in time. Chorus tries again in a few minutes.",
       "upstream": "{host} answered with an error. Chorus tries again in a few minutes."
     },

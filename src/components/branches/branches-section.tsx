@@ -33,7 +33,7 @@ const STATUS: Record<PullRequestStatus, { icon: LucideIcon; className: string }>
 };
 // Problems of the whole connection, most important first. They are said once, above the repositories.
 const CONNECTION_PROBLEMS: Problem[] = ["not_connected", "auth", "rate_limited"];
-const ROW_PROBLEMS: Problem[] = ["timeout", "upstream"];
+const ROW_PROBLEMS: Problem[] = ["no_access", "timeout", "upstream"];
 
 const RELOAD_MS = 60_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -42,9 +42,9 @@ const warningText = "text-xs leading-[18px] text-amber-800 dark:text-[#F2C26B]";
 const iconButton = "size-6 text-muted-foreground";
 const trashIcon = "size-3.5 text-destructive dark:text-[#F28B8B]";
 
-function Warning({ children, className }: { children: string; className?: string }) {
+function Warning({ children }: { children: string }) {
   return (
-    <p className={cn("flex items-start gap-2", warningText, className)}>
+    <p className={cn("flex items-start gap-2", warningText)}>
       <TriangleAlert aria-hidden="true" className="mt-[3px] size-3 shrink-0" />
       <span className="min-w-0">{children}</span>
     </p>
@@ -237,7 +237,6 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
       {repositories.map((repository) => {
         const { uuid, hostId, repo, url, branches } = repository;
         const { name: host, icon: HostIcon } = gitHost(hostId);
-        const records = withPullRequest([repository]);
         return (
           <section key={uuid} aria-label={repo} className="overflow-hidden rounded-lg border border-border bg-background">
             <div className={cn("flex items-center gap-2 px-3", canEdit && !branches.length ? "h-[41px]" : "h-[35px]")}>
@@ -252,7 +251,6 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
                 </Button>
               )}
             </div>
-            {records.some(({ status }) => status.problem === "no_access") && <Warning className="px-3 pb-2.5">{t("problems.no_access", { host, count: records.length })}</Warning>}
             {branches.length ? (
               <ul>
                 {branches.map((record) => (

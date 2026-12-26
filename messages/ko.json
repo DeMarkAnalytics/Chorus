@@ -1357,7 +1357,7 @@
       "not_connected": "{host}에 연결되어 있지 않습니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
       "auth": "{host}에서 토큰을 거부하여 읽을 수 없습니다. 관리자가 설정 → 통합에서 토큰을 교체할 수 있습니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
       "rate_limited": "지금은 {host}에서 읽을 수 없습니다. Chorus가 나중에 다시 시도합니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
-      "no_access": "{host}에서 이 저장소를 읽을 수 없습니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
+      "no_access": "{host}에서 이 PR을 찾을 수 없습니다. 번호가 잘못되었거나 토큰으로 이 저장소를 읽지 못할 수 있습니다.",
       "timeout": "{host}에서 제시간에 응답하지 않았습니다. Chorus가 몇 분 후에 다시 시도합니다.",
       "upstream": "{host}에서 오류를 반환했습니다. Chorus가 몇 분 후에 다시 시도합니다."
     },

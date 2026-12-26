@@ -39,7 +39,7 @@ repositories. Tokens of an organization owner need no approval.
 An owner approves it in the organization's **Settings → Personal access tokens → Pending requests**. GitHub tells the owners about open
 requests in a daily email, so ask one directly if you don't want to wait.
 
-You can connect a pending token. Until it is approved, ideas say that GitHub can't read their private repositories.
+You can connect a pending token. Until it is approved, ideas say that GitHub can't find the pull requests of private repositories.
 
 ## 3. Connect it in Chorus
 
@@ -65,7 +65,7 @@ After the expiry, ideas show the newer of the last status from GitHub and the re
 | What you see | What to do |
 |---|---|
 | **GitHub rejected the token** | It expired, was revoked or was not copied completely. Create a new one and replace it. After a refusal Chorus waits 30 minutes before it tries the same token again; a new token is used at once |
-| **GitHub can't read this repository**, on an idea | Add the repository to the token, check its resource owner, or have the organization approve the token. A deleted repository and a wrong pull request number look the same |
+| **GitHub can't find this PR**, on an idea or a task | Check the pull request's number. If it is right, add the repository to the token, check its resource owner, or have the organization approve the token. GitHub gives the same answer for a wrong number, a deleted repository and one that the token can't read |
 | **GitHub's rate limit is reached** | Nothing. Chorus waits until the time that GitHub names |
 | **The stored token can't be decrypted** | `CHORUS_SECRETS_KEY` is missing or has changed. Restore it, or replace the token |
 

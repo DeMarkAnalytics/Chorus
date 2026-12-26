@@ -1357,7 +1357,7 @@
       "not_connected": "{host} に接続されていません。以下の{count, plural, other {ステータス}}は古い可能性があります。",
       "auth": "{host} がトークンを拒否したため、読み取れません。管理者は「設定 → 連携」で置き換えられます。以下の{count, plural, other {ステータス}}は古い可能性があります。",
       "rate_limited": "現在 {host} を読み取れません。Chorus は後で再試行します。以下の{count, plural, other {ステータス}}は古い可能性があります。",
-      "no_access": "{host} でこのリポジトリを読み取れません。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "no_access": "{host} でこの PR が見つかりません。番号が間違っているか、トークンでこのリポジトリを読み取れない可能性があります。",
       "timeout": "{host} から時間内に応答がありませんでした。Chorus は数分後に再試行します。",
       "upstream": "{host} がエラーを返しました。Chorus は数分後に再試行します。"
     },

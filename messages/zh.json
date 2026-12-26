@@ -1357,7 +1357,7 @@
       "not_connected": "{host} 未连接。下方的{count, plural, other {状态}}可能已过时。",
       "auth": "无法读取 {host}，因为它拒绝了令牌。管理员可以在“设置 → 集成”中替换令牌。下方的{count, plural, other {状态}}可能已过时。",
       "rate_limited": "目前无法读取 {host}。Chorus 稍后会重试。下方的{count, plural, other {状态}}可能已过时。",
-      "no_access": "{host} 无法读取此仓库。下方的{count, plural, other {状态}}可能已过时。",
+      "no_access": "{host} 找不到此 PR。编号可能有误，或者令牌无法读取此仓库。",
       "timeout": "{host} 未及时响应。Chorus 会在几分钟后重试。",
       "upstream": "{host} 返回了错误。Chorus 会在几分钟后重试。"
     },
