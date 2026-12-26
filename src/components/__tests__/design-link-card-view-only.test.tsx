@@ -218,7 +218,8 @@ describe("DesignLinkCard, view only", () => {
     });
   });
 
-  // On this tab the server draws the card. It does not know the reader's time zone, so it must not write a local time.
+  // A server does not know the reader's time zone, so a card drawn by a server must not write a local time.
+  // The dashboard draws its pages in the browser today; this keeps the card safe if that changes.
   it("is taken over from the server by a browser in another time zone without a mismatch, and then shows the reader's time", async () => {
     const tree = (
       <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
