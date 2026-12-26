@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -55,10 +55,10 @@ const used = new Set<string>();
 /** Runs a command exactly as the section has it, with the section's variables. `fill` replaces the `<...>` parts. */
 function run(agent: Agent, command: string, fill: Record<string, string> = {}): Result {
   if (!section.includes(command)) throw new Error(`The section does not contain this command: ${command}`);
-  used.add(command);
+  for (const line of command.split("\n")) used.add(line.trim()); // a block of two commands counts for both
   const filled = Object.entries(fill).reduce((text, [name, value]) => text.replaceAll(`<${name}>`, value), command);
   return shell(agent.dir, filled, {
-    TASK: agent.task, BRANCH, BASE, TASK_BRANCH: `chorus-task/${agent.task}`, SAVED: `refs/chorus-saved/${agent.task}`,
+    TASK: agent.task, BRANCH, BASE, TASK_BRANCH: `chorus-task/${agent.task}`, SAVED: `refs/worktree/chorus-saved/${agent.task}`,
   });
 }
 
@@ -75,6 +75,7 @@ const CREATE_BRANCH = 'git push origin "refs/remotes/origin/$BASE:refs/heads/$BR
 const HAS_LOCAL = 'git rev-parse --verify --quiet "refs/heads/$TASK_BRANCH"';
 const HAS_REMOTE = 'git rev-parse --verify --quiet "refs/remotes/origin/$TASK_BRANCH"';
 const MARK = 'git rev-parse --verify --quiet "$SAVED"';
+const WORKTREES = "git worktree list";
 const SWITCH = 'git switch "$TASK_BRANCH"';
 const REBASE = 'git rebase "origin/$BRANCH"';
 const KEEP_OLD = 'git branch -m "$TASK_BRANCH" "$TASK_BRANCH-old-$(git rev-parse --short "refs/heads/$TASK_BRANCH")"';
@@ -86,6 +87,8 @@ const COMMIT = 'git commit -m "<what changed>" --trailer "Chorus-Task: $TASK"';
 const SAVE =
   'git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin "HEAD:refs/heads/$TASK_BRANCH"';
 const MARK_SAVED = 'git update-ref "$SAVED" HEAD';
+// Steps 3 and 7 as the section prints them: the mark changes only after git accepted the push.
+const SAVE_BLOCK = `${SAVE} &&\n  ${MARK_SAVED}`;
 const FETCH = "git fetch origin";
 const DELIVER = 'git push origin "HEAD:refs/heads/$BRANCH"';
 const CONFLICTS_WITH_BASE = 'git merge-tree --write-tree "origin/$BRANCH" "origin/$BASE"';
@@ -94,6 +97,7 @@ const MERGE_BASE = 'git merge "origin/$BASE"';
 const TRY_MERGE = 'git merge --no-commit --no-ff "origin/$BASE"';
 const DELETE_SAVED =
   'git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin ":refs/heads/$TASK_BRANCH"';
+const DELETE_BLOCK = `${DELETE_SAVED} &&\n  ${CLEAR_MARK}`;
 const MY_COMMITS = `git log "origin/$BASE..origin/$BRANCH" --grep="^Chorus-Task: $TASK" --format='%h %s'`;
 const ALL_COMMITS = `git log "origin/$BASE..origin/$BRANCH" --format='%h %s %(trailers:key=Chorus-Task,valueonly)'`;
 
@@ -132,13 +136,21 @@ const remoteHeads = (remote: string) => git(remote, "for-each-ref", "--format=%(
 const subjects = (dir: string, range: string) => git(dir, "log", "--format=%s", range).split("\n").filter(Boolean);
 const head = (agent: Agent) => git(agent.dir, "rev-parse", "HEAD");
 
+/** The worktrees of the agent's clone that have its task's branch checked out, read from the list as the section says. */
+function worktreesWithTaskBranch(agent: Agent): string[] {
+  return ok(agent, WORKTREES).split("\n")
+    .filter((line) => line.endsWith(` [chorus-task/${agent.task}]`))
+    .map((line) => realpathSync(line.split(/\s+/)[0]));
+}
+
 /** Step 1 as the section has it. Returns the case that it took. */
-function start(agent: Agent): "current" | "taken over by another agent" | "continued" | "new" {
+function start(agent: Agent): "in another worktree" | "current" | "taken over by another agent" | "continued" | "new" {
   ok(agent, FETCH_PRUNE);
   if (run(agent, HAS_BRANCH).stdout === "") {
     run(agent, CREATE_BRANCH); // a refusal means that another agent created it
     ok(agent, FETCH_PRUNE);
   }
+  if (worktreesWithTaskBranch(agent).some((dir) => dir !== realpathSync(agent.dir))) return "in another worktree";
   let keptOld = false;
   if (run(agent, HAS_LOCAL).stdout !== "") {
     const onRemote = run(agent, HAS_REMOTE).stdout;
@@ -168,12 +180,8 @@ function commit(agent: Agent, file: string, text: string, subject: string): stri
   return head(agent);
 }
 
-/** Step 3. The mark moves only after git accepted the push. */
-function save(agent: Agent): Result {
-  const result = run(agent, SAVE);
-  if (result.status === 0) ok(agent, MARK_SAVED);
-  return result;
-}
+/** Step 3, both commands as one block, as an agent pastes it. */
+const save = (agent: Agent): Result => run(agent, SAVE_BLOCK);
 
 /** Step 4 without conflicts: repeats until git accepts the push. Returns how many pushes it took. */
 function deliver(agent: Agent): number {
@@ -188,9 +196,7 @@ function deliver(agent: Agent): number {
 /** Step 7. */
 function cleanUp(agent: Agent): Result | null {
   if (run(agent, MARK).stdout === "") return null;
-  const result = run(agent, DELETE_SAVED);
-  if (result.status === 0) ok(agent, CLEAR_MARK);
-  return result;
+  return run(agent, DELETE_BLOCK); // both commands as one block
 }
 
 describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_000 }, () => {
@@ -359,6 +365,7 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     const refusedDelete = cleanUp(earlier)!;
     expect(refusedDelete.status).not.toBe(0);
     expect(refusedDelete.stderr).toMatch(/stale info/);
+    expect(run(earlier, MARK).stdout).toBe(first); // neither refused block moved or deleted the mark
 
     // A fetch brings the later agent's commit into the earlier clone. The lease still names the earlier save, so git still refuses.
     ok(earlier, FETCH);
@@ -385,6 +392,45 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     expect(start(earlier)).toBe("taken over by another agent");
     expect(head(earlier)).toBe(remoteRef(remote, `refs/heads/${BRANCH}`));
     expect(run(earlier, MARK).stdout).toBe("");
+  });
+
+  it("two sessions share one clone: the second finds the task's branch in the other worktree and stops", () => {
+    const { remote, clone } = scene("two-worktrees");
+    const shared = clone("shared");
+    const worktree = (name: string): Agent => {
+      const dir = path.join(sandbox, "two-worktrees", name);
+      git(shared.dir, "worktree", "add", "--quiet", "--detach", dir);
+      return { dir, task: TASK_A };
+    };
+    const first = worktree("first");
+    const second = worktree("second");
+    expect(start(first)).toBe("new");
+    const saved = commit(first, "a.txt", "half done\n", "a: half done");
+    expect(save(first).status).toBe(0);
+
+    // The mark belongs to the first worktree alone. The branch and the fetched state are the clone's.
+    expect(run(first, MARK).stdout).toBe(saved);
+    expect(run(second, MARK).stdout).toBe("");
+    expect(run(second, HAS_LOCAL).stdout).toBe(saved);
+    expect(worktreesWithTaskBranch(second)).toEqual([realpathSync(first.dir)]);
+    expect(start(second)).toBe("in another worktree");
+    expect(git(first.dir, "branch", "--show-current")).toBe(`chorus-task/${TASK_A}`);
+    expect(git(second.dir, "branch", "--show-current")).toBe("");
+
+    // Why the list is read first: the cases after it would rename the branch under the first session.
+    ok(second, FETCH_PRUNE);
+    expect(run(second, MARK).stdout).not.toBe(run(second, HAS_REMOTE).stdout);
+    ok(second, KEEP_OLD);
+    expect(git(first.dir, "branch", "--show-current")).toMatch(new RegExp(`^chorus-task/${TASK_A}-old-[0-9a-f]+$`));
+    git(first.dir, "branch", "-m", `chorus-task/${TASK_A}`); // the scene's own repair
+
+    // The first session has ended and the task is the second one's: it continues in that worktree, with that worktree's mark.
+    const continued: Agent = { dir: first.dir, task: TASK_A };
+    expect(start(continued)).toBe("current");
+    const more = commit(continued, "a.txt", "half done\nmore\n", "a: more");
+    expect(save(continued).status).toBe(0);
+    expect(remoteRef(remote, `refs/heads/chorus-task/${TASK_A}`)).toBe(more);
+    expect(section).toContain("If that session has ended and the task is yours, continue in its worktree.");
   });
 
   it("plain --force-with-lease, which the section forbids, protects nothing after a fetch", () => {
@@ -451,7 +497,7 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     commit(a, "a.txt", "one\n", "a: first");
     save(a);
     deliver(a);
-    ok(a, DELETE_SAVED); // and the mark stays
+    ok(a, DELETE_SAVED); // only the first command of the block, so the mark stays
     commit(a, "a.txt", "one\ntwo\n", "a: fix");
     const refused = save(a);
     expect(refused.status).not.toBe(0);
@@ -511,6 +557,7 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     expect(git(a.dir, "status", "--porcelain")).toBe("");
     expect(head(a)).toBe(remoteRef(remote, `refs/heads/${BRANCH}`));
     ok(a, SWITCH);
+    expect(section).toContain("In both cases without a conflict, go back to your task's branch.");
 
     // Main changes the same line.
     moveMain("base.txt", "line one\nline two from main\nline three\n", "main: change line two");
@@ -537,9 +584,11 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     ok(a, FETCH);
     expect(run(a, CONFLICTS_WITH_BASE).status).toBe(1);
     ok(a, DETACH);
-    expect(run(a, TRY_MERGE).status).not.toBe(0); // the older check names the same conflict
-    ok(a, "git merge --abort");
-    expect(run(a, MERGE_BASE).status).not.toBe(0);
+    // The older check names the same conflict. The agent is in the merge already and goes on from there.
+    const tried = run(a, TRY_MERGE);
+    expect(tried.status).not.toBe(0);
+    expect(tried.stdout).toMatch(/CONFLICT/);
+    expect(section).toContain("If git names conflicts, you are in the merge already: go on with fixing them as above.");
     write(a, "base.txt", "line one\nline two from a and main\nline three\n");
     git(a.dir, "add", "base.txt");
     ok(a, "git commit --no-edit");
@@ -566,17 +615,61 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     expect(git(remote, "rev-parse", `refs/heads/${BRANCH}~1`)).toBe(merged);
   });
 
+  it("an agent without a task branch merges main in without a conflict, and git finishes that merge by itself", () => {
+    const { remote, clone, moveMain } = scene("merge-without-conflict");
+    const a = clone("a", TASK_A);
+    start(a);
+    commit(a, "a.txt", "one\n", "a: first");
+    deliver(a);
+    const newMain = moveMain("other.txt", "other work\n", "main: other work");
+
+    // The idea's assigned agent brings the branch up to date before the final review. It has no task of its own here.
+    const owner = clone("owner");
+    ok(owner, FETCH);
+    expect(run(owner, CONFLICTS_WITH_BASE).status).toBe(0);
+    ok(owner, DETACH);
+    ok(owner, MERGE_BASE);
+    expect(git(owner.dir, "status", "--porcelain")).toBe("");
+    expect(run(owner, "git commit --no-edit").status).not.toBe(0); // nothing is left to commit
+    expect(section).toContain("If git reports no conflict, the merge is finished already: leave out `git commit`.");
+    ok(owner, DELIVER);
+    const merged = remoteRef(remote, `refs/heads/${BRANCH}`);
+    expect(git(remote, "rev-list", "--parents", "-1", merged).split(" ")).toHaveLength(3);
+    expect(spawnSync("git", ["merge-base", "--is-ancestor", newMain, merged], { cwd: remote, env: gitEnv }).status).toBe(0);
+    expect(git(remote, "log", "-1", "--format=%(trailers:key=Chorus-Task,valueonly)", merged)).toBe("");
+    expect(git(owner.dir, "branch", "--list", "chorus-task/*")).toBe("");
+    expect(section).toContain("Afterwards go back to your task's branch, if you have one, with `git switch \"$TASK_BRANCH\"`.");
+
+    // Now the branch has all of main. The check for an older git says so, and there is no merge to undo.
+    ok(owner, FETCH);
+    ok(owner, DETACH);
+    const again = run(owner, TRY_MERGE);
+    expect(again.status).toBe(0);
+    expect(again.stdout).toMatch(/Already up to date/);
+    expect(run(owner, "git merge --abort").status).not.toBe(0);
+    expect(section).toContain('If git says "Already up to date", there is nothing to merge and nothing to undo.');
+  });
+
   it("a branch name with shell characters does no harm, because every variable is quoted", () => {
     const { remote, clone } = scene("odd-name");
     const a = clone("a", TASK_A);
     const marker = path.join(sandbox, "odd-name", "ran");
-    const env = { TASK: TASK_A, BASE, BRANCH: `idea/x;touch\${IFS}${marker}`, TASK_BRANCH: `chorus-task/${TASK_A}`, SAVED: `refs/chorus-saved/${TASK_A}` };
+    const env = { TASK: TASK_A, BASE, BRANCH: `idea/x;touch\${IFS}${marker}`, TASK_BRANCH: `chorus-task/${TASK_A}`, SAVED: `refs/worktree/chorus-saved/${TASK_A}` };
     for (const command of [FETCH_PRUNE, CREATE_BRANCH, FETCH_PRUNE, NEW_TASK, DELIVER]) {
       expect(section).toContain(command);
       expect(shell(a.dir, command, env).status, command).toBe(0);
     }
     expect(existsSync(marker)).toBe(false);
     expect(remoteHeads(remote)).toContain(env.BRANCH);
+
+    // The variables themselves are set in single quotes, so a value cannot run a command when it is set.
+    const [block] = section.match(/^TASK='<task-uuid>'\n[\s\S]*?^SAVED=.*$/m)!;
+    const name = `idea/$(touch\${IFS}${marker})\`touch\${IFS}${marker}\``;
+    const setVariables = (text: string) => shell(a.dir, `${text.replace("<delivery.branch>", name)}\nprintf %s "$BRANCH"`);
+    expect(setVariables(block)).toMatchObject({ status: 0, stdout: name });
+    expect(existsSync(marker)).toBe(false);
+    setVariables(block.replace("'<delivery.branch>'", '"<delivery.branch>"'));
+    expect(existsSync(marker)).toBe(true); // in double quotes it would have run
   });
 
   it("every git command of the section was run by a test above", () => {
@@ -584,7 +677,7 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     const spans = [...section.matchAll(/`(git [^`\n]+)`/g)].map((match) => match[1]);
     const lines = [...section.matchAll(/^\s*(git .+)$/gm)].map((match) => match[1]);
     // Named in a sentence, not commands to run.
-    const named = new Set(["git add"]);
+    const named = new Set(["git add", "git commit"]);
     const inSection = new Set([...spans, ...lines].filter((command) => !named.has(command)));
     expect(inSection.size).toBeGreaterThan(25);
     expect([...inSection].filter((command) => !used.has(command))).toEqual([]);

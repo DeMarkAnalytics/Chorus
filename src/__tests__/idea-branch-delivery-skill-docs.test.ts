@@ -44,23 +44,30 @@ const rules = [
   "when the task has no `delivery` (an older server)",
   // What may be pushed
   `Never merge or push without explicit human approval. ${SKILL_EXCEPTION}`,
-  "The approval is for the agent that has the task. A reviewer pushes nothing.",
+  "The approval is for the agent that has the task, and for the idea's assigned agent when it merges the base branch in (step 6). A reviewer pushes nothing.",
   "**Never force-push the idea's branch.**",
   "**Never record the temporary branch in Chorus.**",
   "Never merge the pull request.",
+  "If `$BRANCH` is the same as `$BASE`, or is another branch that people share, such as the default branch or a release branch, stop and say so on your task.",
+  "with the values in single quotes as shown, and keep the double quotes in every command",
   // The two rules for trouble
   "**If the idea's branch fails its tests because of another task,** comment on that task and mention its agent. Do not fix it silently.",
   "**If you cannot push,** say so on your task and ask the idea's assigned agent. Do not open a pull request elsewhere.",
   // The steps
   "If git refuses this push, another agent has just created the branch, which is fine.",
   'chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>" })',
+  "**`git worktree list` shows `[$TASK_BRANCH]` at a worktree that is not yours.** Another session on this machine started the task: stop and read the task.",
   "Always start from the idea's branch, never from the base branch.",
   "If git refuses the push, another agent has taken over the task: stop, keep your commits, and read the task.",
   "If the two tasks want opposite things, run `git rebase --abort`, stop, and ask the idea's assigned agent.",
   "If git refuses because the branch has moved, another task delivered first. Go back to point 1.",
   "If the host says that one exists already, use that one.",
+  "Do this also when the pull request was already there, then with the status that it has (`draft`, `open` or `approved`):",
   'chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<link>", status: "draft" })',
+  "Keep the `&&`: the mark may move only after git accepted the push.",
   "A commit that only merges the base branch in gets no `Chorus-Task` line.",
+  "It is not a merge of the pull request, which stays forbidden.",
+  "Keep the `&&`: the mark may go only after git accepted the delete.",
   "Without the second command, git would refuse your next save.",
   "A fix is a new commit.",
   // Older git
@@ -142,6 +149,14 @@ describe("\"Deliver to the idea's branch\" in the develop skill of all nine copi
     expect(unquotedVariables('git push origin HEAD:refs/heads/$BRANCH')).toEqual(["$BRANCH"]);
     expect(unquotedVariables('git branch -m "$TASK_BRANCH" "old-$(git rev-parse --short $TASK_BRANCH)"')).toEqual(["$TASK_BRANCH"]);
     expect(unquotedVariables("git log --format='%h $s' \"$BASE\"")).toEqual([]);
+  });
+
+  it("sets the values that come from Chorus in single quotes, where the shell runs nothing", () => {
+    const [block] = canonical.match(/^TASK='<task-uuid>'\n[\s\S]*?^SAVED=.*$/m)!;
+    expect(block.split("\n").map((line) => line.replace(/ +#.*$/, ""))).toEqual([
+      "TASK='<task-uuid>'", "BRANCH='<delivery.branch>'", "TASK_BRANCH='<delivery.taskBranch>'", "BASE='<base branch>'",
+      'SAVED="refs/worktree/chorus-saved/$TASK"',
+    ]);
   });
 
   it("is the section that the wake message names", () => {
@@ -256,9 +271,11 @@ describe("the rule against merging or pushing without a person's approval", () =
 describe("the idea's branch in the orchestrate and yolo skills of all nine copies", () => {
   const duty =
     "- **Bring the Idea's branch up to date before the whole-Idea review.** When the Idea uses one feature branch (`delivery.mode` is " +
-    "`idea_branch` in `chorus_get_task` for its tasks), the Idea's assigned agent merges the base branch into the Idea's branch in every " +
-    "repository of the Idea, runs the tests and pushes, before the whole-Idea review starts. Follow step 6 of \"Deliver to the idea's " +
-    "branch\" in the develop skill, without waiting for a conflict. Reviewers stay read-only: a reviewer never merges or pushes.\n";
+    "`idea_branch` in `chorus_get_task` for its tasks), the Idea's assigned agent merges the base branch into the Idea's branch, runs the " +
+    "tests and pushes, before the whole-Idea review starts. It does so in every repository of the Idea whose `target` in " +
+    "`delivery.repositories` is still `idea_branch`. Follow step 6 of \"Deliver to the idea's branch\" in the develop skill, without " +
+    "waiting for a conflict. This is not a merge of the pull request, and the push is the one that the exception above allows. " +
+    "Reviewers stay read-only: a reviewer never merges or pushes.\n";
   const gate =
     "- **Whole-Idea gate:** PASS / PASS WITH NOTES gates only the **completion report and PR**, not individual task verification. " +
     "When the Idea uses one feature branch, its draft PR is already open: there the review gates the completion report and taking the PR out of draft. ";
@@ -281,6 +298,6 @@ describe("the idea's branch in the orchestrate and yolo skills of all nine copie
     expect(text.slice(record)).toMatch(/^chorus_record_branch\(\{ taskUuid: .*\}\)\n +chorus_report_work\(\{ taskUuid: /);
     // It points to the develop skill instead of repeating its text.
     expect(text.slice(0, record)).toMatch(/Read `delivery` in chorus_get_task first: .*\n.*The develop skill has the steps \(Step 5\.1 and "Deliver to the idea's branch"\)\.\n *$/);
-    expect(text).not.toContain("refs/chorus-saved");
+    expect(text).not.toContain("chorus-saved");
   });
 });
