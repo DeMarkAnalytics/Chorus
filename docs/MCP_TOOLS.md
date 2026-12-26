@@ -486,7 +486,7 @@ The value is fixed in the transaction that starts the idea's first task: a task 
 |-------|------|-------------|
 | name | string | The branch name |
 | source | `"suggested"` \| `"person"` \| `"agent"` | Who gave the name. A suggested name is `idea/`, the first 8 characters of the idea's UUID and the words of its title, up to 60 characters. It follows the title until it is fixed. An agent cannot change or clear a person's name |
-| fixed | boolean | The name no longer changes, because work on the idea has started or a branch with the name in use was recorded. Changing the name to a branch that is already recorded does not fix it by itself |
+| fixed | boolean | The name no longer changes, because work on the idea has started or a branch was recorded while its name was in use. Changing the name to a branch that is already recorded does not fix it by itself |
 
 Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 
@@ -2164,7 +2164,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Freely reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. |
 | includesUi | boolean \| null | No | Whether the idea adds or changes UI; `null` clears it; omit to leave unchanged. Refused when a person set a different value. |
 | useFeatureBranch | boolean \| null | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. `null` uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and, except on a theme, after work on the idea has started. The stored value is always accepted. |
-| featureBranchName | string \| null | No | Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, at most 200 characters, and valid for git. `null` goes back to the suggested name; omit to leave unchanged. A name given while `featureBranch.enabled` is `false` is stored, and used once it is `true`. Refused when a person set the name, and after work on the idea has started or a branch with the name in use was recorded. The stored value is always accepted. |
+| featureBranchName | string \| null | No | Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, at most 200 characters, and valid for git. `null` goes back to the suggested name; omit to leave unchanged. A name given while `featureBranch.enabled` is `false` is stored, and used once it is `true`. Refused when a person set the name, and after work on the idea has started or a branch was recorded while its name was in use. The stored value is always accepted. |
 
 A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
 

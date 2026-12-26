@@ -394,7 +394,7 @@ model Idea {
   // Read these three through featureBranchNameOf.
   featureBranchName          String? // null = follows the title
   featureBranchNameSetByType String? // user | agent; null = suggested
-  featureBranchNameFixed     Boolean @default(false) // Work started, or a branch with the name in use was recorded
+  featureBranchNameFixed     Boolean @default(false) // Work started, or a branch was recorded while its name was in use
   isContainer       Boolean   @default(false) // Container idea: groups derived children; may elaborate but MUST NOT create a proposal. Orthogonal to parentUuid.
   createdByUuid     String // User UUID
   createdAt         DateTime  @default(now())

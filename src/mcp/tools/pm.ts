@@ -1459,7 +1459,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         isContainer: z.boolean().optional().describe("Mark/unmark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Freely reversible; omit to leave unchanged."),
         includesUi: z.boolean().nullable().optional().describe("Whether the idea adds or changes UI; null clears it; omit to leave unchanged. Refused when a person set a different value: ask a person to change it."),
         useFeatureBranch: z.boolean().nullable().optional().describe("Whether this idea uses its own feature branch; on a theme, the default for its child ideas. null uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and after work on the idea has started."),
-        featureBranchName: z.string().nullable().optional().describe("Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, and valid for git. null goes back to the suggested name; omit to leave unchanged. Used only while `featureBranch.enabled` is true. Refused when a person set the name, and after work on the idea has started or a branch with the name in use was recorded."),
+        featureBranchName: z.string().nullable().optional().describe("Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, and valid for git. null goes back to the suggested name; omit to leave unchanged. Used only while `featureBranch.enabled` is true. Refused when a person set the name, and after work on the idea has started or a branch was recorded while its name was in use."),
       }),
     },
     async ({ ideaUuid, title, content, parentUuid, isContainer, includesUi, useFeatureBranch, featureBranchName }) => {

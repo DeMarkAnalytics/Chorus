@@ -1,4 +1,4 @@
-// The name of an idea's feature branch: suggested from its title, or set by a person or an agent. Fixed once work has started or a branch with the name in use was recorded.
+// The name of an idea's feature branch: suggested from its title, or set by a person or an agent. Fixed once work has started or a branch was recorded while its name was in use.
 // Whether the idea uses one is `featureBranch.enabled` of idea-feature-branch.service.
 import { ApiError } from "@/lib/api-handler";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
@@ -8,7 +8,7 @@ import { ideaBranchNameProblem, MAX_BRANCH_LENGTH, suggestBranchName } from "./b
 export interface FeatureBranchName {
   name: string;
   source: "suggested" | "person" | "agent";
-  /** Work has started, or a branch with the name in use was recorded: the name no longer changes. */
+  /** Work has started, or a branch was recorded while its name was in use: the name no longer changes. */
   fixed: boolean;
 }
 
@@ -31,7 +31,7 @@ export function featureBranchNameOf(
   };
 }
 
-/** `details.reason` of the refusal after work has started or a branch with the name in use was recorded. */
+/** `details.reason` of the refusal after work has started or a branch was recorded while its name was in use. */
 export const FEATURE_BRANCH_NAME_FIXED = "feature_branch_name_fixed";
 
 const PROBLEMS = {
