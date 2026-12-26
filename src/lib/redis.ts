@@ -74,6 +74,11 @@ export function getRedisSubscriber(): Redis | null {
   return globalForRedis.redisSub;
 }
 
+export function resetRedisPubSub(): void {
+  globalForRedis.redisPub = undefined;
+  globalForRedis.redisSub = undefined;
+}
+
 /**
  * General-purpose Redis client for request-path use cases (e.g. rate limiting).
  * Uses a separate connection so that pub/sub and rate-limiter traffic don't
