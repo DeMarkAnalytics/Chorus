@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Bot, CircleCheck, CircleDashed, ExternalLink, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, ListChecks, Pencil, Plus,
@@ -77,15 +77,15 @@ interface RecordRowProps {
   /** Marks a record in use, where a repository has several records. */
   showCurrent: boolean;
   now: number;
-  onEdit?: () => void;
-  onRemove?: () => void;
+  onEdit?: (event: MouseEvent<HTMLElement>) => void;
+  onRemove?: (event: MouseEvent<HTMLElement>) => void;
 }
 
 function RecordRow({ record, hostId, showCurrent, now, onEdit, onRemove }: RecordRowProps) {
   const t = useTranslations("branches");
   const { branch, pullRequest, status, finished, tasks } = record;
   const shown = status.status && STATUS[status.status];
-  const name = pullRequest ? `PR #${pullRequest.number}` : branch;
+  const name = pullRequest ? t("pullRequestName", { number: String(pullRequest.number) }) : branch;
   const problem = status.problem && ROW_PROBLEMS.includes(status.problem) ? status.problem : null;
   return (
     <li className="flex flex-col gap-1.5 border-t border-border p-3">
@@ -158,6 +158,8 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
   const [now, setNow] = useState(() => Date.now());
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  // Gets the focus back when the dialog closes.
+  const openerRef = useRef<HTMLElement>(null);
 
   const order = useReplyOrder(targetUuid);
   const load = useCallback(async () => {
@@ -201,6 +203,11 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
     return <p className="text-sm italic text-muted-foreground" role="status">{failed ? t("loadFailed") : t("loading")}</p>;
   }
 
+  const open = (event: MouseEvent<HTMLElement>, next: OpenDialog) => {
+    openerRef.current = event.currentTarget;
+    setDialog(next);
+  };
+  const returnFocus = () => openerRef.current?.focus();
   const close = () => setDialog(null);
   const saved = () => {
     order.outdateRunning();
@@ -228,7 +235,7 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
                 <ExternalLink aria-hidden="true" className="size-3" />
               </a>
               {canEdit && !branches.length && (
-                <Button type="button" variant="ghost" size="icon" className={iconButton} aria-label={t("remove", { name: repo })} onClick={() => setDialog({ type: "removeRepository", repository })}>
+                <Button type="button" variant="ghost" size="icon" className={iconButton} aria-label={t("remove", { name: repo })} onClick={(event) => open(event, { type: "removeRepository", repository })}>
                   <Trash2 className={trashIcon} />
                 </Button>
               )}
@@ -239,8 +246,8 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
                 {branches.map((record) => (
                   <RecordRow key={record.uuid} record={record} hostId={hostId} showCurrent={branches.length > 1} now={now}
                     {...(canEdit && {
-                      onEdit: () => setDialog({ type: "edit", repository, record }),
-                      onRemove: () => setDialog({ type: "remove", repository, record }),
+                      onEdit: (event) => open(event, { type: "edit", repository, record }),
+                      onRemove: (event) => open(event, { type: "remove", repository, record }),
                     })} />
                 ))}
               </ul>
@@ -249,19 +256,19 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
         );
       })}
       {canEdit && (
-        <Button ref={addRef} type="button" variant="outline" size="sm" className="h-8 w-full gap-1.5 border-dashed border-border text-xs text-muted-foreground" onClick={() => setDialog({ type: "add" })}>
+        <Button ref={addRef} type="button" variant="outline" size="sm" className="h-8 w-full gap-1.5 border-dashed border-border text-xs text-muted-foreground" onClick={(event) => open(event, { type: "add" })}>
           <Plus className="size-3.5" />{t("add")}
         </Button>
       )}
       {(dialog?.type === "add" || dialog?.type === "edit") && (
-        <RecordDialog ideaUuid={targetUuid} editing={dialog.type === "edit" ? dialog : null} onClose={close} onSaved={saved} />
+        <RecordDialog ideaUuid={targetUuid} editing={dialog.type === "edit" ? dialog : null} onClose={close} onClosed={returnFocus} onSaved={saved} />
       )}
       {(dialog?.type === "remove" || dialog?.type === "removeRepository") && (
-        <RemoveDialog ideaUuid={targetUuid} repository={dialog.repository} record={dialog.type === "remove" ? dialog.record : null} onClose={close}
+        <RemoveDialog ideaUuid={targetUuid} repository={dialog.repository} record={dialog.type === "remove" ? dialog.record : null} onClose={close} onClosed={returnFocus}
           onRemoved={() => {
+            // The button that opened the question goes away with the record.
+            openerRef.current = addRef.current;
             saved();
-            // The button that opened the question is gone.
-            addRef.current?.focus();
           }} />
       )}
     </div>

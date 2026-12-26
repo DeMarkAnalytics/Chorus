@@ -1328,6 +1328,7 @@
     "emptyTask": "このタスクにはまだブランチも PR も記録されていません。",
     "noBranch": "ブランチはまだありません。",
     "noPullRequest": "PR なし",
+    "pullRequestName": "PR #{number}",
     "current": "使用中",
     "add": "ブランチまたは PR を追加",
     "addAction": "追加",

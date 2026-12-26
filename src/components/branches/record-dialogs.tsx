@@ -58,11 +58,13 @@ interface RecordDialogProps {
   ideaUuid: string;
   editing: { repository: RepositoryRef; record: RecordView } | null;
   onClose: () => void;
+  /** The dialog is gone: put the focus back. */
+  onClosed: () => void;
   onSaved: () => void;
 }
 
 /** Adds a record, or corrects one. Mount it to open it. */
-export function RecordDialog({ ideaUuid, editing, onClose, onSaved }: RecordDialogProps) {
+export function RecordDialog({ ideaUuid, editing, onClose, onClosed, onSaved }: RecordDialogProps) {
   const t = useTranslations("branches");
   const tc = useTranslations("common");
   const before = editing && {
@@ -130,7 +132,7 @@ export function RecordDialog({ ideaUuid, editing, onClose, onSaved }: RecordDial
   const HostIcon = editing && gitHost(editing.repository.hostId).icon;
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
-      <DialogContent className={cn(dialogClass, "max-h-[90svh] overflow-y-auto")} aria-describedby={undefined}>
+      <DialogContent className={cn(dialogClass, "max-h-[90svh] overflow-y-auto")} onCloseAutoFocus={onClosed} aria-describedby={undefined}>
         <DialogHeader><DialogTitle>{t(editing ? "editTitle" : "add")}</DialogTitle></DialogHeader>
         <form onSubmit={submit} noValidate className="space-y-4">
           {failure && <ErrorBox>{fieldOf(failure) ? t(`errors.${failure.reason as RecordRefusal}.summary`, texts) : t(`errors.${failure.reason as "gone" | "not_saved"}`)}</ErrorBox>}
@@ -169,11 +171,13 @@ interface RemoveDialogProps {
   /** Null removes the repository itself, which has no records. */
   record: RecordView | null;
   onClose: () => void;
+  /** The question is gone: put the focus back. */
+  onClosed: () => void;
   onRemoved: () => void;
 }
 
 /** Asks before it removes a record or an empty repository. Mount it to open it. */
-export function RemoveDialog({ ideaUuid, repository, record, onClose, onRemoved }: RemoveDialogProps) {
+export function RemoveDialog({ ideaUuid, repository, record, onClose, onClosed, onRemoved }: RemoveDialogProps) {
   const t = useTranslations("branches");
   const tc = useTranslations("common");
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -194,7 +198,7 @@ export function RemoveDialog({ ideaUuid, repository, record, onClose, onRemoved 
 
   return (
     <AlertDialog open onOpenChange={(open) => { if (!open && !removing) onClose(); }}>
-      <AlertDialogContent className={cn(dialogClass, "data-[size=default]:sm:max-w-[480px]")}>
+      <AlertDialogContent className={cn(dialogClass, "data-[size=default]:sm:max-w-[480px]")} onCloseAutoFocus={onClosed}>
         <AlertDialogHeader>
           <AlertDialogTitle>{t(record ? "removeTitle" : "removeRepositoryTitle")}</AlertDialogTitle>
           <AlertDialogDescription className="text-[13px] leading-5">

@@ -1328,6 +1328,7 @@
     "emptyTask": "No branch or PR is recorded for this task yet.",
     "noBranch": "No branch yet.",
     "noPullRequest": "No PR yet",
+    "pullRequestName": "PR #{number}",
     "current": "Current",
     "add": "Add branch or PR",
     "addAction": "Add",

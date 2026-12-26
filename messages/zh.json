@@ -1328,6 +1328,7 @@
     "emptyTask": "此任务还没有记录分支或 PR。",
     "noBranch": "还没有分支。",
     "noPullRequest": "还没有 PR",
+    "pullRequestName": "PR #{number}",
     "current": "当前",
     "add": "添加分支或 PR",
     "addAction": "添加",

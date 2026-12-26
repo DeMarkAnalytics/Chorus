@@ -383,6 +383,7 @@ describe("removing", () => {
     await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
     expect(calls("DELETE")).toEqual([]);
     expect(rows("acme/web")).toHaveLength(1);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove PR #412" })).toHaveFocus());
   });
 
   it("removes a record and moves the focus to Add", async () => {
@@ -410,5 +411,72 @@ describe("removing", () => {
     change = refusal(404);
     await userEvent.click(within(question).getByRole("button", { name: "Remove" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("every dialog", () => {
+  const view = () => [repository("acme/web", [record("feat/a", 1, github("open")), record("feat/b", null, NONE)]), repository("acme/empty")];
+
+  it.each(["Add branch or PR", "Edit PR #1", "Remove PR #1", "Remove acme/empty"])("%s gives the focus back to its button after Cancel and Escape", async (name) => {
+    await show(view());
+    for (const close of [() => userEvent.click(screen.getByRole("button", { name: "Cancel" })), () => userEvent.keyboard("{Escape}")]) {
+      await userEvent.click(screen.getByRole("button", { name }));
+      await close();
+      await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+    }
+  });
+
+  it("gives the focus back to Edit after saving", async () => {
+    await show(view());
+    await userEvent.click(screen.getByRole("button", { name: "Edit feat/b" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Branch *" }), "c");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(calls("PATCH")).toHaveLength(1);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit feat/b" })).toHaveFocus());
+  });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as [string, typeof en][])("has every text in %s", async (locale, messages) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { branches: t, common } = messages;
+    const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+    const button = (text: string, name: string) => screen.getByRole("button", { name: fill(text, { name }) });
+    const expectTexts = (role: string, texts: string[]) => {
+      const { textContent } = screen.getByRole(role);
+      for (const text of texts) expect(textContent).toContain(fill(text, { host: "GitHub", number: "1", repo: "acme/web", found: "acme/api", expected: "acme/web" }));
+      expect(textContent).not.toMatch(/branches\.|\{\w+\}/);
+    };
+    await show(view(), { locale: [locale, messages] });
+
+    await userEvent.click(screen.getByRole("button", { name: t.add }));
+    expectTexts("dialog", [t.add, t.repository, t.repositoryHelp, t.branch, t.pullRequestLink, t.pullRequestHelp, t.statusLabel, t.statusHelp, t.addAction, common.cancel]);
+    await userEvent.type(screen.getByRole("textbox", { name: `${t.repository} *` }), "acme/web");
+    await userEvent.type(screen.getByRole("textbox", { name: `${t.branch} *` }), "feat/a");
+    const { not_saved, gone, ...fields } = t.errors;
+    for (const [reason, { summary, field }] of Object.entries(fields)) {
+      change = refusal(422, { reason, found: "acme/api", expected: "acme/web" });
+      await userEvent.click(screen.getByRole("button", { name: t.addAction }));
+      expectTexts("dialog", [summary, field]);
+    }
+    for (const [status, text] of [[500, not_saved], [404, gone]] as const) {
+      change = refusal(status);
+      await userEvent.click(screen.getByRole("button", { name: t.addAction }));
+      expectTexts("dialog", [text]);
+    }
+    await userEvent.click(screen.getByRole("button", { name: common.cancel }));
+
+    await userEvent.click(button(t.edit, "PR #1"));
+    expectTexts("dialog", [t.editTitle, t.repositoryFixed, t.otherPullRequestHelp, common.save]);
+    await userEvent.click(screen.getByRole("button", { name: common.cancel }));
+
+    for (const [name, title, text] of [
+      ["PR #1", t.removeTitle, t.removePullRequestText], ["feat/b", t.removeTitle, t.removeBranchText],
+      ["acme/empty", t.removeRepositoryTitle, t.removeRepositoryText.replace("{repo}", "acme/empty")],
+    ]) {
+      await userEvent.click(button(t.remove, name));
+      expectTexts("alertdialog", [title, text, t.removeAction, common.cancel]);
+      await userEvent.click(screen.getByRole("button", { name: common.cancel }));
+    }
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });

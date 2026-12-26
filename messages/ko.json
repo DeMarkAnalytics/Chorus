@@ -1328,6 +1328,7 @@
     "emptyTask": "이 작업에 아직 기록된 브랜치나 PR이 없습니다.",
     "noBranch": "아직 브랜치가 없습니다.",
     "noPullRequest": "아직 PR 없음",
+    "pullRequestName": "PR #{number}",
     "current": "사용 중",
     "add": "브랜치 또는 PR 추가",
     "addAction": "추가",
