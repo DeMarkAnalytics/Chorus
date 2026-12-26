@@ -48,6 +48,7 @@ const OPERATION_LAUNCH_ABORT = Symbol("operationLaunchAbort");
 import { eventBus } from "@/lib/event-bus";
 import { executionSessionId, parseSessionAnchor } from "@/lib/session-anchor";
 import { dispatchControl } from "@/services/daemon-control.service";
+import { WAKE_NOT_STARTED } from "@/services/pending-stops";
 import {
   CLI_SESSION_TRIGGER, DAEMON_OWNED_TURN, hasExpiredCliLease, isCliLeased, isDaemonOwnedTurn,
   notCliLeasedWhere, toCliSessionView, type CliLeaseFields, type CliSessionView,
@@ -621,6 +622,8 @@ export async function createPendingTurn(params: {
   wakeTargetConnectionUuid?: string;
   wakeRuntimeCwd?: string | null;
   executionUuid?: string | null;
+  /** Chosen by a caller that must know the turn before it exists. */
+  uuid?: string;
 }, db: SessionTransactionClient = prisma): Promise<TurnView> {
   // The session must exist and carries the companyUuid the SSE event needs. (The
   // caller — the notification chokepoint — has just resolved/created it.)
@@ -665,6 +668,7 @@ export async function createPendingTurn(params: {
     const seq = (last?.seq ?? 0) + 1;
     try {
       const data = {
+        ...(params.uuid ? { uuid: params.uuid } : {}),
         sessionUuid: params.sessionUuid,
         seq,
         trigger: params.trigger,
@@ -2254,11 +2258,21 @@ async function resolveLegacyIdeaTurn(params: {
       } : { status: { in: ["running", "ended", "interrupted"] } }),
     },
     orderBy: { seq: "asc" },
-    select: { uuid: true, sessionUuid: true, status: true, wakeContext: true },
+    select: { uuid: true, sessionUuid: true, status: true, wakeContext: true, trigger: true, executionUuid: true },
   });
   let matching = turns;
   if (params.status) {
     if (!params.entityType || !params.entityUuid) return { handled: true, turnUuid: null };
+    // A resume turn has no wake context. It is about the run it continues, else about its conversation.
+    const resumes = turns.filter((turn) => turn.trigger === "resume");
+    const runs = await resumedRuns(params.companyUuid, resumes);
+    const reported = (item: { entityType: string; entityUuid: string } | undefined) =>
+      item?.entityType === params.entityType && item?.entityUuid === params.entityUuid;
+    const ideaSessionUuid = sessions.find((session) => session.sessionId === params.sessionId)?.uuid;
+    // First, or a pending review turn of the same Idea would be taken for the woken conversation.
+    const resume = resumes.find((turn) => turn.sessionUuid === ideaSessionUuid &&
+      reported(turn.executionUuid ? runs.get(turn.executionUuid) : { entityType: "idea", entityUuid: params.sessionId }));
+    if (resume && params.status === "running") return { handled: true, turnUuid: resume.uuid };
     matching = turns.filter((turn) => {
       const session = candidates.find((candidate) => candidate.uuid === turn.sessionUuid)!;
       const anchor = parseSessionAnchor(session.sessionId ?? "", params.sessionId);
@@ -2272,6 +2286,7 @@ async function resolveLegacyIdeaTurn(params: {
     });
     const scopedMatches = matching.filter((turn) => scoped.some((session) => session.uuid === turn.sessionUuid));
     if (scopedMatches.length === 0) {
+      if (resume) return { handled: true, turnUuid: resume.uuid };
       // Do not select an Idea turn using the scoped-purpose filter above: legacy
       // Idea FIFO may include research and operations according to client mode and
       // origin. Defer attributable Idea reports to that unchanged path, even when
@@ -2628,7 +2643,27 @@ async function mergeQueuedTurns(
   }
 }
 
-export async function advanceTurnForWake(params: {
+/** Applies a daemon's report to the turn it is about. */
+export async function advanceTurnForWake(params: WakeReport): Promise<AdvanceTurnForWakeResult> {
+  const result = await advanceReportedTurn(params);
+  if (result.ok || result.reason !== "not_found" || params.status !== "running" || params.turnUuid || params.wakeRecoveryProtocol === 1) {
+    return result;
+  }
+  const turnUuid = await reopenLateWakeTurn(params);
+  if (!turnUuid) return result;
+  // The item leaves the Pending list. A dismissal stays.
+  const late = await advanceReportedTurn({ ...params, turnUuid });
+  if (late.ok) {
+    await prisma.pendingStopDecision.updateMany({
+      where: { companyUuid: params.companyUuid, resumeTurnUuid: turnUuid }, data: { wakeState: "started", lastError: null },
+    });
+  } else {
+    await settleWakeTurn(params.companyUuid, turnUuid, "not_started");
+  }
+  return late;
+}
+
+interface WakeReport {
   companyUuid: string;
   agentUuid: string;
   connectionUuid: string;
@@ -2660,13 +2695,15 @@ export async function advanceTurnForWake(params: {
   // oldest pending turn advances to `running`, the next `coalescedCount − 1` pending turns of
   // the same session (by ascending seq) are settled to `merged` — see below.
   coalescedCount?: number;
-}): Promise<AdvanceTurnForWakeResult> {
+}
+
+async function advanceReportedTurn(params: WakeReport): Promise<AdvanceTurnForWakeResult> {
   if (params.wakeRecoveryProtocol === 1) return advanceExactWake(params);
   if (!params.turnUuid) {
     const resolved = await resolveLegacyIdeaTurn(params);
     if (resolved.handled) {
       if (!resolved.turnUuid) return { ok: false, reason: "not_found" };
-      return advanceTurnForWake({ ...params, turnUuid: resolved.turnUuid });
+      return advanceReportedTurn({ ...params, turnUuid: resolved.turnUuid });
     }
   }
   // Resolve the agent's OWN session by its business key (company + agent fenced).
@@ -2968,15 +3005,14 @@ const RESUME_TURN_REASON_BY_TEXT: ReadonlyMap<string, "user" | "crash"> = new Ma
 ]);
 
 /**
- * Create the pending `resume` continuation turn for a turn-gated client, linked to the
- * execution it resumes. Older still-pending resume turns of the session are settled as
- * `merged` first (superseded), so at most one resume turn is ever pending per session and
- * none is left behind for a later FIFO admission to pick up.
+ * Creates the pending `resume` turn, linked to the run it resumes if there is one. Older pending resume turns
+ * of the session become `merged`, so a later admission can't pick one up.
  */
 export async function createResumeTurn(params: {
   sessionUuid: string;
-  executionUuid: string;
+  executionUuid?: string;
   resumedFrom: "user" | "crash";
+  uuid?: string;
 }): Promise<TurnView> {
   const superseded = await prisma.daemonSessionTurn.findMany({
     where: { sessionUuid: params.sessionUuid, trigger: "resume", status: "pending" },
@@ -2993,12 +3029,84 @@ export async function createResumeTurn(params: {
     trigger: "resume",
     executionUuid: params.executionUuid,
     promptText: RESUME_TURN_PROMPT_TEXT[params.resumedFrom],
+    ...(params.uuid ? { uuid: params.uuid } : {}),
   });
+}
+
+/** Settles the turn of a wake that joined another run, or never started. False when it is no longer pending. */
+export async function settleWakeTurn(companyUuid: string, turnUuid: string, outcome: "merged" | "not_started"): Promise<boolean> {
+  const row = await prisma.daemonSessionTurn.findFirst({
+    where: { uuid: turnUuid, trigger: "resume", session: { companyUuid } },
+  });
+  if (row?.status !== "pending") return false;
+  const data = outcome === "merged"
+    ? { status: MERGED_TURN_STATUS }
+    : { status: "interrupted", interruptedReason: WAKE_NOT_STARTED, endedAt: new Date() };
+  const settled = await didUpdate(prisma.daemonSessionTurn.update({
+    where: { uuid: turnUuid, status: "pending" }, data, select: { uuid: true },
+  }));
+  if (settled) {
+    publishTranscriptEvent({
+      companyUuid, sessionUuid: row.sessionUuid, trigger: "turn_status_changed", messages: [], turn: toTurnView({ ...row, ...data }),
+    });
+  }
+  return settled;
+}
+
+/**
+ * A wake closed as never started can still be in the daemon's queue. Puts its turn back to `pending` for the
+ * "running" report that found no other turn. After a restart the queue is empty, so such a report is refused.
+ */
+async function reopenLateWakeTurn(params: WakeReport): Promise<string | null> {
+  const { companyUuid, agentUuid, connectionUuid, sessionId, entityType, entityUuid } = params;
+  if (!entityType || !entityUuid) return null;
+  const connection = await prisma.daemonConnection.findFirst({
+    where: { uuid: connectionUuid, companyUuid, agentUuid }, select: { startedAt: true },
+  });
+  if (!connection?.startedAt) return null;
+  const session = await prisma.daemonSession.findFirst({
+    where: { companyUuid, agentUuid, sessionId, ...notCliLeasedWhere() },
+    select: { uuid: true, directIdeaUuid: true, originConnectionUuid: true },
+  });
+  if (!session) return null;
+  const closed = await prisma.daemonSessionTurn.findMany({
+    where: {
+      sessionUuid: session.uuid, trigger: "resume", status: "interrupted", interruptedReason: WAKE_NOT_STARTED,
+      createdAt: { gt: connection.startedAt },
+    },
+    orderBy: { seq: "desc" },
+    select: { uuid: true, executionUuid: true },
+  });
+  const runs = await resumedRuns(companyUuid, closed);
+  const anchor = parseSessionAnchor(sessionId, session.directIdeaUuid);
+  const item = anchor.kind === "idea" ? { entityType: "idea", entityUuid: sessionId }
+    : anchor.kind === "adhoc" ? null : anchor;
+  const late = closed.find((turn) => {
+    const target = turn.executionUuid ? runs.get(turn.executionUuid)
+      : item && { ...item, connectionUuid: session.originConnectionUuid };
+    return target?.connectionUuid === connectionUuid && target.entityType === entityType && target.entityUuid === entityUuid;
+  });
+  const reopened = late && await didUpdate(prisma.daemonSessionTurn.update({
+    where: { uuid: late.uuid, status: "interrupted", interruptedReason: WAKE_NOT_STARTED },
+    data: { status: "pending", interruptedReason: null, endedAt: null },
+    select: { uuid: true },
+  }));
+  return reopened ? late.uuid : null;
+}
+
+/** The runs that `resume` turns continue, by uuid. */
+async function resumedRuns(companyUuid: string, turns: { executionUuid: string | null }[]) {
+  const uuids = turns.flatMap((turn) => turn.executionUuid ?? []);
+  const rows = uuids.length > 0 ? await prisma.daemonExecution.findMany({
+    where: { companyUuid, uuid: { in: uuids } },
+    select: { uuid: true, connectionUuid: true, entityType: true, entityUuid: true },
+  }) : [];
+  return new Map(rows.map((row) => [row.uuid, row]));
 }
 
 class ExactWakeConflict extends Error {}
 
-async function advanceExactWake(params: Parameters<typeof advanceTurnForWake>[0]): Promise<AdvanceTurnForWakeResult> {
+async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeResult> {
   const conflict = (from = "admission_conflict"): AdvanceTurnForWakeResult => ({
     ok: false, reason: "invalid_transition", from, to: params.status,
   });

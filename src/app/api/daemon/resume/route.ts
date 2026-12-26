@@ -11,7 +11,7 @@
 // control command — carrying the prior reason as `resumeReason` so the daemon can
 // inject a crash-specific continue instruction — over the same per-connection
 // control channel as interrupt, so the daemon re-spawns and continues the session
-// via `claude --resume <directIdeaUuid>`.
+// via `claude --resume <directIdeaUuid>`. Steps 1 to 3 are `resumeInterruptedRun`.
 //
 // Entity-generic + connection-targeted (task / idea / proposal / document), so it
 // lives on the daemon surface keyed by connection + entity — NOT a Task-level
@@ -23,21 +23,8 @@ import { z } from "zod";
 import { withErrorHandler } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext } from "@/lib/auth";
-import {
-  authorizeConnectionControl,
-  dispatchControl,
-  CONTROL_ENTITY_TYPES,
-  RESUME_TURN_CLIENT_TYPES,
-} from "@/services/daemon-control.service";
-import { createResumeTurn } from "@/services/daemon-session.service";
-import {
-  resumeExecution,
-  restoreInterruptedExecution,
-  publishExecutionChange,
-  isConnectionLive,
-} from "@/services/daemon-execution.service";
-import { prisma } from "@/lib/prisma";
-import { resolveResourceOrchestrator } from "@/services/orchestrator.service";
+import { authorizeConnectionControl, CONTROL_ENTITY_TYPES } from "@/services/daemon-control.service";
+import { resumeInterruptedRun } from "@/services/daemon-resume.service";
 
 const bodySchema = z.object({
   connectionUuid: z.string().min(1),
@@ -73,87 +60,21 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       : errors.forbidden("Not authorized to resume for this connection");
   }
 
-  // The `resume` control command is a transient SSE event (not a persisted,
-  // backfill-replayed notification). If the target daemon is OFFLINE, the command
-  // would be dropped and the resume silently lost — and a row flipped to `running`
-  // on an offline connection is hidden by the live-connection read filter, so it
-  // would vanish from the UI. Refuse up front: the row stays `interrupted` (still
-  // resumable once the daemon reconnects) and the caller gets a clear error.
-  if (!(await isConnectionLive(auth.companyUuid, connectionUuid))) {
-    return errors.badRequest(
-      "The daemon for this connection is offline; reconnect it before resuming.",
-    );
-  }
-
-  const orchestrator = await resolveResourceOrchestrator(
-    auth.companyUuid,
-    entityType,
-    entityUuid,
-  );
-
-  // Record the row transition. An interrupted row (reason user OR crash) is
-  // resumable; any non-interrupted row is rejected with a precise error.
-  const result = await resumeExecution(auth.companyUuid, connectionUuid, entityType, entityUuid, sessionId ?? "");
+  const result = await resumeInterruptedRun({
+    companyUuid: auth.companyUuid, agentUuid: authz.target.agentUuid, connectionUuid, entityType, entityUuid, sessionId,
+  });
   if (!result.ok) {
+    if (result.reason === "offline") {
+      return errors.badRequest("The daemon for this connection is offline; reconnect it before resuming.");
+    }
+    if (result.reason === "no_turn") {
+      return errors.conflict("Could not prepare the resumed run; the execution is still interrupted — try again.");
+    }
     if (result.reason === "not_found") return errors.notFound("Execution");
     return errors.badRequest(
       `Execution is not resumable (status=${result.status}, reason=${result.interruptedReason ?? "none"})`,
     );
   }
-  const execution = await prisma.daemonExecution?.findFirst({
-    where: { companyUuid: auth.companyUuid, connectionUuid, entityType, entityUuid, sessionId: sessionId ?? "" },
-    select: { uuid: true, directIdeaUuid: true, sessionId: true },
-  });
-  const resumedSession = await prisma.daemonSession?.findFirst({
-    where: {
-      companyUuid: auth.companyUuid,
-      agentUuid: authz.target.agentUuid,
-      sessionId: execution?.sessionId || execution?.directIdeaUuid || entityUuid,
-    },
-    select: { uuid: true, runtimeCwd: true },
-  });
-
-  // A client that admits every run by turn (Hermes) needs a pending continuation turn:
-  // the interrupted turn is terminal, and a turn-less resume would let the client's
-  // admission pick up some OTHER pending turn of the session. So for those clients the
-  // turn is mandatory: if it cannot be created the resume is undone (the row stays
-  // interrupted and resumable) and nothing is dispatched. The daemon is unaffected.
-  let resumeTurnUuid: string | undefined;
-  const connection = await prisma.daemonConnection?.findFirst({
-    where: { companyUuid: auth.companyUuid, uuid: connectionUuid },
-    select: { clientType: true },
-  });
-  if (connection && RESUME_TURN_CLIENT_TYPES.has(connection.clientType)) {
-    try {
-      if (!resumedSession?.uuid || !execution?.uuid) throw new Error("no session to resume");
-      resumeTurnUuid = (await createResumeTurn({
-        sessionUuid: resumedSession.uuid,
-        executionUuid: execution.uuid,
-        resumedFrom: result.resumedFrom,
-      })).uuid;
-    } catch {
-      await restoreInterruptedExecution(auth.companyUuid, connectionUuid, entityType, entityUuid, result.resumedFrom, sessionId ?? "");
-      await publishExecutionChange(auth.companyUuid, connectionUuid);
-      return errors.conflict("Could not prepare the resumed run; the execution is still interrupted — try again.");
-    }
-  }
-
-  // Tell the daemon to re-spawn and continue the session, then push the updated
-  // active set so the UI reflects the resumed row immediately. `resumeReason` is the
-  // row's prior interruptedReason — the daemon branches its continue instruction on it.
-  dispatchControl({
-    companyUuid: auth.companyUuid,
-    targetConnectionUuid: connectionUuid,
-    command: "resume",
-    entityType,
-    entityUuid,
-    sessionId: execution?.sessionId ?? "",
-    resumeReason: result.resumedFrom,
-    orchestrator,
-    ...(resumeTurnUuid ? { turnUuid: resumeTurnUuid } : {}),
-    ...(resumedSession?.runtimeCwd ? { runtimeCwd: resumedSession.runtimeCwd } : {}),
-  });
-  await publishExecutionChange(auth.companyUuid, connectionUuid);
 
   return success({ resumed: true });
 });

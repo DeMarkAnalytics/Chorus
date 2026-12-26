@@ -5,6 +5,7 @@ import { localDate } from "@/lib/digest-time";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
+import { countPendingItems } from "@/services/pending-actions.service";
 import { canActorAccessProject } from "@/services/project-access.service";
 import { agentIconUrl } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
@@ -52,7 +53,7 @@ async function composeNotice(
         question: item.request?.question ?? item.entity.title,
         agentName: item.actor?.name,
         age: ageLabel(+now - Date.parse(item.waitingSince)),
-      })), items.length - requests.length),
+      })), countPendingItems(items).total - requests.length),
     };
   }
 

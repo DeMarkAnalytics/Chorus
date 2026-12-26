@@ -26,6 +26,7 @@ import type { NotificationCreateParams } from "@/services/notification.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import {
   buildPendingItems,
+  isWaitingForAgent,
   PENDING_ITEM_TYPES,
   type PendingItem,
   type PendingItemType,
@@ -226,7 +227,7 @@ async function digestForUser(
   result.skippedAlreadySent += accessible.length - remaining.length;
   if (remaining.length === 0) return 0;
 
-  const items = await buildPendingItems(auth, { projectUuids: remaining });
+  const items = (await buildPendingItems(auth, { projectUuids: remaining })).filter((item) => !isWaitingForAgent(item));
   if (items.length === 0) {
     result.skippedNoItems += 1;
     return 0;

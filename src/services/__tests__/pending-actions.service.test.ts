@@ -78,7 +78,7 @@ function findIn(name: string, args: { where?: Row; orderBy?: Row }): Row[] {
 const MODELS = vi.hoisted(() => [
   "proposal", "task", "questionRound", "agent", "daemonExecution", "daemonSession", "daemonSessionTurn",
   "daemonConnection", "agentInstance", "idea", "document", "taskDependency", "activity",
-  "acceptanceCriterion", "user", "project", "approvalRequest",
+  "acceptanceCriterion", "user", "project", "approvalRequest", "pendingStopDecision",
 ]);
 
 const mockPrisma = vi.hoisted(() => {
@@ -89,7 +89,7 @@ const mockPrisma = vi.hoisted(() => {
   }
   return p;
 });
-vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/prisma", () => ({ prisma: { ...mockPrisma, $queryRaw: async () => [] } }));
 
 const mockAccessible = vi.hoisted(() => vi.fn());
 const mockGetProjectAccess = vi.hoisted(() => vi.fn());
@@ -178,6 +178,9 @@ function task(uuid: string, extra: Row = {}): Row {
     status: "to_verify", updatedAt: t("2026-11-21T00:00:00Z"), ...extra,
   };
 }
+
+/** These fixtures have no conversation or connection to wake. */
+const NO_WAKE = { state: null, wakeAt: null, limitResetsAt: null, error: null, unavailableReason: "pending.wakeUnavailable.notContinuable" };
 
 const types = (items: PendingItem[]) => items.map((i) => i.type);
 
@@ -597,11 +600,10 @@ describe("exec_interrupted", () => {
       reasonParams: { interruptedReason: "user", agentName: "Clay" },
       waitingSince: "2026-11-22T00:00:00.000Z",
       impact: { stalledItems: 2 },
-      actions: ["open_session", "open"],
+      actions: ["open_session", "open", "dismiss"],
+      wake: NO_WAKE,
     });
     expect(item.evidence.map((e) => e.label)).toEqual(["pending.evidence.execution", "pending.evidence.session"]);
-    // Execution items carry no mutating actions → no editor lookup needed.
-    expect(mockGetProjectAccess).not.toHaveBeenCalled();
   });
 
   it("resolves proposal / idea entities and falls back to the direct idea for documents", async () => {
@@ -620,7 +622,7 @@ describe("exec_interrupted", () => {
     const byKey = Object.fromEntries(items.map((i) => [i.key, i]));
     expect(Object.keys(byKey).sort()).toEqual(["exec_interrupted:ex-d", "exec_interrupted:ex-i", "exec_interrupted:ex-p"]);
     expect(byKey["exec_interrupted:ex-p"].entity.type).toBe("proposal");
-    expect(byKey["exec_interrupted:ex-p"].actions).toEqual(["open"]);
+    expect(byKey["exec_interrupted:ex-p"].actions).toEqual(["open", "dismiss"]);
     expect(byKey["exec_interrupted:ex-p"].reasonParams?.interruptedReason).toBe("unknown");
     expect(byKey["exec_interrupted:ex-p"].impact).toEqual({ stalledItems: 1 });
     expect(byKey["exec_interrupted:ex-i"].entity.uuid).toBe("idea-2");
@@ -721,7 +723,8 @@ describe("exec_failed_turn", () => {
       reasonParams: { agentName: "Clay", errorText: "Folder is missing" },
       waitingSince: "2026-11-12T05:00:00.000Z",
       impact: { stalledItems: 1 },
-      actions: ["open_session", "open"],
+      actions: ["open_session", "open", "dismiss"],
+      wake: NO_WAKE,
     });
   });
 
@@ -805,7 +808,7 @@ describe("agent_offline", () => {
       reasonParams: { agentName: "Clay", stalledItems: 4 },
       waitingSince: "2026-11-26T00:00:00.000Z",
       impact: { stalledItems: 4 },
-      actions: ["open"],
+      actions: ["open", "dismiss"],
     });
   });
 
@@ -971,7 +974,7 @@ describe("scoping, filtering and ordering", () => {
     expect(totalCalls()).toBe(smallCalls);
     expect(large.filter((i) => i.type === "approval_requested")).toHaveLength(25);
     for (const type of ["exec_interrupted", "exec_failed_turn"]) expect(large.filter((i) => i.type === type)).toHaveLength(25);
-    expect(totalCalls()).toBeLessThanOrEqual(28);
+    expect(totalCalls()).toBeLessThanOrEqual(31);
     // One access lookup per distinct project with mutating actions.
     expect(mockGetProjectAccess).toHaveBeenCalledTimes(1);
   });
