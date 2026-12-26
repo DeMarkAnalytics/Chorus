@@ -1,6 +1,6 @@
 # Chorus on Kubernetes
 
-This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent database volume. It supports Helm 3 and 4 and Kubernetes 1.36–1.37. You need a working volume provisioner and a default StorageClass, or you can choose a StorageClass in your settings file.
+This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent database volume. It supports Helm 3 and 4 and Kubernetes 1.35–1.37. You need a working volume provisioner and a default StorageClass, or you can choose a StorageClass in your settings file.
 
 ## Install and sign in
 
@@ -118,3 +118,39 @@ With another release name, replace `chorus` in those object names with the name 
 | `extraEnv` | `[]` | Additional Chorus environment entries. Use distinct names outside the chart's reserved variables. |
 
 This chart is for a single instance and bundled PostgreSQL. Chorus restarts during upgrades. The containers require a cluster policy that permits running as root. The default `/app/data` volume is cleared when the Chorus pod is replaced.
+
+## Chart tests
+
+On GitHub, the **Helm chart** workflow runs for pull requests that touch
+`deploy/helm/**` or the workflow file. Once it is on the default branch, it can
+also be run from the Actions tab. Other workflows can call it.
+
+- **static** lints and renders the chart with Helm 3 and 4, checks invalid
+  settings, and validates the rendered objects against Kubernetes 1.35 and 1.37
+  schemas.
+- **install** checks the default image, health endpoint, and sign-in on kind.
+- **upgrade** installs the default branch's chart first. It checks that
+  credentials, a session, and a saved project survive the upgrade and pod
+  replacement.
+
+From a fresh clone checked out on the branch you want to test, install Bash,
+Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3, Node.js 22, and kubectl.
+Make both Helm binaries available to the commands below and start a disposable
+kind cluster (GitHub uses kind 0.33.0 with Kubernetes 1.37.0). Point
+`KUBECONFIG` at that cluster. Both live tests create and remove their own
+namespace and use the chart's default public image.
+
+```bash
+HELM=helm3 deploy/helm/test/static.sh
+HELM=helm4 deploy/helm/test/static.sh
+HELM=helm4 deploy/helm/test/cluster.sh install
+
+baseline=$(mktemp -d)
+git fetch origin HEAD
+git worktree add --detach "$baseline" FETCH_HEAD
+HELM=helm4 deploy/helm/test/cluster.sh upgrade --from "$baseline/deploy/helm/chorus"
+git worktree remove "$baseline"
+```
+
+Here `helm3` and `helm4` are the two Helm executables on your PATH. Delete the
+disposable cluster when you finish.
