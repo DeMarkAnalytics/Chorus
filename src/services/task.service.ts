@@ -16,7 +16,7 @@ import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
-import { moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
+import { lockLiveAgent, moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
@@ -1376,18 +1376,14 @@ export async function claimTaskInTx(db: ResearchDb, {
   runtimeCwd,
 }: TaskClaimParams) {
   try {
-    // Apply an optional durable instance override pin (validates company
-    // ownership; may promote the row to assigneeType="agent_instance"). With no
-    // override the assignee fields are written as-is — re-assigning without an
-    // override therefore reverts a prior instance pin back to a plain agent.
+    if (assigneeType === "agent") await lockLiveAgent(db, companyUuid, assigneeUuid);
+    // An instance override pins the task to that instance (assigneeType "agent_instance").
+    // Assigning again without one puts a pinned task back on the plain agent.
     const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, db);
     const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
 
-    // The task row is locked before its owner is read, as `openRound` does before it saves a round: a round that
-    // the owner is saving now is found below, and of two assignments at once the second reads the first one's owner.
-    // Lock order: the claim takes no project lock, so it cannot close a cycle with a hand-off or an update (project,
-    // then task row), and the rows it writes after this one are those a hand-off writes after it, in the same order.
-    // The scheduler holds its own locks first, but claims a task it has just created, which nobody else can lock.
+    // Locked before its owner is read, so a round being saved now is found below, and a second assignment sees the first.
+    // Lock order: agent, then task row, as in a hand-off (agent, project, ideas, task row) and an agent's deletion.
     const [anchor] = await db.$queryRaw<Array<AssigneeColumns & { projectUuid: string; status: string }>>`
       SELECT "companyUuid", "projectUuid", "status", "assigneeType", "assigneeUuid" FROM "Task"
       WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
@@ -1444,15 +1440,24 @@ export async function claimTaskInTx(db: ResearchDb, {
   }
 }
 
-// Release Task (atomic: only succeeds if status is "assigned")
-// The owner's open question rounds and approval requests on the task are withdrawn in the same commit, as in a
-// release of an in-progress task.
-export async function releaseTask(uuid: string): Promise<TaskResponse> {
+// Releases an assigned task and withdraws what its owner has open on it.
+// `checked` is the task as the caller loaded it; if someone else owns it by now, the release is refused.
+export async function releaseTask(checked: { uuid: string } & Omit<AssigneeColumns, "companyUuid">): Promise<TaskResponse> {
+  const { uuid, assigneeType, assigneeUuid } = checked;
   try {
     const task = await prisma.$transaction(async (tx) => {
       // The task row is locked before its owner is read, for the reasons given in `claimTaskInTx`.
-      const [held] = await tx.$queryRaw<AssigneeColumns[]>`
-        SELECT "companyUuid", "assigneeType", "assigneeUuid" FROM "Task" WHERE "uuid" = ${uuid} FOR UPDATE`;
+      const [held] = await tx.$queryRaw<Array<AssigneeColumns & { status: string }>>`
+        SELECT "companyUuid", "status", "assigneeType", "assigneeUuid" FROM "Task" WHERE "uuid" = ${uuid} FOR UPDATE`;
+      if (held?.status !== "assigned") throw new NotClaimedError("Task");
+      const owner = await liveAssigneeOf(held, tx);
+      if (held.assigneeType !== assigneeType || held.assigneeUuid !== assigneeUuid) {
+        // The same agent in another instance still owns the task.
+        const expected = await liveAssigneeOf({ companyUuid: held.companyUuid, assigneeType, assigneeUuid }, tx);
+        if (!owner || owner.type !== expected?.type || owner.uuid !== expected.uuid) {
+          throw new ApiError("CONFLICT", "The task has a new owner, so it was not released. Refresh and try again.", 409);
+        }
+      }
       const released = await tx.task.update({
         where: { uuid, status: "assigned" },
         data: {
@@ -1472,7 +1477,7 @@ export async function releaseTask(uuid: string): Promise<TaskResponse> {
           project: { select: { uuid: true, name: true } },
         },
       });
-      await withdrawOpenQuestions(tx, released, await liveAssigneeOf(held, tx));
+      await withdrawOpenQuestions(tx, released, owner);
       return released;
     });
 

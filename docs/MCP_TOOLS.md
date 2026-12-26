@@ -851,7 +851,8 @@ it go to the new owner, which from then on is the agent that asked: the answer w
 the request's notice on a messaging service reaches it, and only it can withdraw the request. A release with a
 reason (`chorus_admin_release_task`) withdraws them. The same holds for a task that is assigned and not
 started: an assignment to a different agent (`chorus_pm_assign_task`, or `chorus_claim_task` by another
-agent) moves the previous owner's open requests, and `chorus_release_task` withdraws them.
+agent) moves the previous owner's open requests, and `chorus_release_task` withdraws them. Deleting an agent
+withdraws its open requests on each task that the deletion releases.
 
 **Which tool to ask a person with:**
 - One decision with fixed answers: raise an approval request (`chorus_request_approval`).
@@ -2190,7 +2191,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_release_task
 
-**Description**: Release a claimed Task (assigned → open). The open question rounds the owner opened and the open approval requests it raised on the task are withdrawn, as in `chorus_admin_release_task`; rounds and requests of anyone else stay as they are.
+**Description**: Release a claimed Task (assigned → open). The open question rounds the owner opened and the open approval requests it raised on the task are withdrawn, as in `chorus_admin_release_task`; rounds and requests of anyone else stay as they are. If the task gets a new owner during the call, the release is refused and nothing changes.
 
 **Required Permission**: `task:write`
 
