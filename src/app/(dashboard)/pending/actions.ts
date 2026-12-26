@@ -124,21 +124,15 @@ export async function reopenTaskFromPending(
 // ===== Stopped agents: wake and dismiss =====
 
 type Wake = Extract<WakeResult, { ok: true }>["wake"];
-export type WakeActionResult = { success: true; wake: Wake } | { success: false; code?: "stale"; error?: string };
-
-const REFUSAL: Record<Exclude<StopRefusal, "stale">, string> = {
-  forbidden: "You need edit access to the project",
-  unsupported: "This item can't be woken or dismissed",
-  unavailable: "This agent can't be woken from here",
-};
-
-const refused = (reason: StopRefusal) =>
-  reason === "stale" ? { success: false, code: "stale" } as const : { success: false, error: REFUSAL[reason] } as const;
+/** Why a stop action did nothing. The page has the text for each. */
+export type StopRefusalCode = StopRefusal | "unauthorized";
+export type StopActionResult = { success: true } | { success: false; code: StopRefusalCode };
+export type WakeActionResult = { success: true; wake: Wake } | { success: false; code: StopRefusalCode };
 
 /** Runs an action on the viewer's own stop. The service refuses every other item. */
 async function onStop<T extends StopResult | WakeResult>(
   action: (auth: UserAuthContext, itemKey: string, version: string) => Promise<T>, itemKey: string, expectedVersion: string,
-): Promise<T | { ok: false; reason: "unauthorized" | "stale" }> {
+): Promise<T | { ok: false; reason: StopRefusalCode }> {
   const auth = await getServerAuthContext();
   if (auth?.type !== "user") return { ok: false, reason: "unauthorized" };
   if (typeof itemKey !== "string" || typeof expectedVersion !== "string") return { ok: false, reason: "stale" };
@@ -147,28 +141,26 @@ async function onStop<T extends StopResult | WakeResult>(
 
 async function stopAction(
   action: (auth: UserAuthContext, itemKey: string, version: string) => Promise<StopResult>, itemKey: string, expectedVersion: string,
-): Promise<PendingActionResult> {
+): Promise<StopActionResult> {
   const result = await onStop(action, itemKey, expectedVersion);
-  if (result.ok) return { success: true };
-  return result.reason === "unauthorized" ? { success: false, error: "Unauthorized" } : refused(result.reason);
+  return result.ok ? { success: true } : { success: false, code: result.reason };
 }
 
 /** Wakes the agent now, or keeps the wake until it can be sent. `wake` says which. */
 export async function wakeFromPending(itemKey: string, expectedVersion: string): Promise<WakeActionResult> {
   const result = await onStop(requestStopWake, itemKey, expectedVersion);
-  if (result.ok) return { success: true, wake: result.wake };
-  return result.reason === "unauthorized" ? { success: false, error: "Unauthorized" } : refused(result.reason);
+  return result.ok ? { success: true, wake: result.wake } : { success: false, code: result.reason };
 }
 
-export async function cancelWakeFromPending(itemKey: string, expectedVersion: string): Promise<PendingActionResult> {
+export async function cancelWakeFromPending(itemKey: string, expectedVersion: string): Promise<StopActionResult> {
   return stopAction(cancelStopWake, itemKey, expectedVersion);
 }
 
-export async function dismissFromPending(itemKey: string, expectedVersion: string): Promise<PendingActionResult> {
+export async function dismissFromPending(itemKey: string, expectedVersion: string): Promise<StopActionResult> {
   return stopAction(dismissStop, itemKey, expectedVersion);
 }
 
-export async function undoDismissFromPending(itemKey: string, expectedVersion: string): Promise<PendingActionResult> {
+export async function undoDismissFromPending(itemKey: string, expectedVersion: string): Promise<StopActionResult> {
   return stopAction(undoDismissStop, itemKey, expectedVersion);
 }
 

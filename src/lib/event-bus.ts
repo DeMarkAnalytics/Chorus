@@ -3,7 +3,8 @@
 // Local emit for same-process delivery, Redis for cross-instance delivery.
 import { EventEmitter } from "events";
 import { randomUUID } from "crypto";
-import { isRedisEnabled, getRedisPublisher, getRedisSubscriber } from "./redis";
+import type Redis from "ioredis";
+import { isRedisEnabled, getRedisPublisher, getRedisSubscriber, resetRedisPubSub } from "./redis";
 import logger from "@/lib/logger";
 import type { OrchestratorAttribution } from "@/services/orchestrator.service";
 
@@ -112,8 +113,23 @@ interface RedisEnvelope {
   data: unknown;
 }
 
+async function closeRedisClient(client: Redis | null): Promise<void> {
+  if (!client) return;
+  // QUIT would wait behind pending commands on a disconnected client.
+  if (client.status !== "ready") {
+    client.disconnect();
+    return;
+  }
+  await client.quit().catch(() => {});
+}
+
 class ChorusEventBus extends EventEmitter {
-  private _connected = false;
+  private _redisConnection: {
+    pub: Redis | null;
+    sub: Redis;
+    cancelStartup: () => void;
+  } | null = null;
+  private _disconnecting: Promise<unknown> | null = null;
   /** Unique per-process ID to deduplicate own messages from Redis */
   private readonly _instanceId = randomUUID();
   /** Throttle map: key → last emit timestamp (ms) */
@@ -125,36 +141,40 @@ class ChorusEventBus extends EventEmitter {
 
   /** Call once at startup to initialize Redis subscriptions */
   async connect(): Promise<void> {
-    if (this._connected || !isRedisEnabled()) return;
-    this._connected = true;
+    if (this._disconnecting) await this._disconnecting;
+    if (this._redisConnection || !isRedisEnabled()) return;
 
     const sub = getRedisSubscriber();
-    const pub = getRedisPublisher();
     if (!sub) return;
+    const pub = getRedisPublisher();
+    const shutdown = Promise.withResolvers<void>();
+    this._redisConnection = { sub, pub, cancelStartup: shutdown.resolve };
 
-    await sub.connect();
-    // Connect publisher eagerly so pub.status === "ready" when emit() checks it
-    if (pub) await pub.connect();
-    // Use SUBSCRIBE (not PSUBSCRIBE) — compatible with ElastiCache Serverless
-    await sub.subscribe(REDIS_CHANNEL);
-
-    sub.on("message", (_channel: string, message: string) => {
-      try {
-        const envelope: RedisEnvelope = JSON.parse(message);
-        // Skip messages we published ourselves — already delivered locally
-        if (envelope._origin === this._instanceId) return;
-        // Tag cross-instance payloads so listeners can distinguish them
-        // from local emits (e.g., skip duplicate DB writes on relayed events)
-        const data =
-          envelope.data !== null && typeof envelope.data === "object"
-            ? { ...(envelope.data as Record<string, unknown>), _remote: true }
-            : envelope.data;
-        super.emit(envelope.channel, data);
-      } catch {
-        // Ignore malformed messages
-      }
-    });
+    sub.on("message", this._onRedisMessage);
+    // ioredis logs publisher errors and retries even if the first connect rejects.
+    const publisherReady = pub?.connect().catch(() => {});
+    // SUBSCRIBE works with ElastiCache and stays queued through failed lazy connects.
+    const startup = Promise.all([sub.subscribe(REDIS_CHANNEL), publisherReady]);
+    // During backoff ioredis can stop retrying without settling the queued command.
+    await Promise.race([startup, shutdown.promise]);
   }
+
+  private readonly _onRedisMessage = (_channel: string, message: string) => {
+    try {
+      const envelope: RedisEnvelope = JSON.parse(message);
+      // Skip messages we published ourselves — already delivered locally
+      if (envelope._origin === this._instanceId) return;
+      // Tag cross-instance payloads so listeners can distinguish them
+      // from local emits (e.g., skip duplicate DB writes on relayed events)
+      const data =
+        envelope.data !== null && typeof envelope.data === "object"
+          ? { ...(envelope.data as Record<string, unknown>), _remote: true }
+          : envelope.data;
+      super.emit(envelope.channel, data);
+    } catch {
+      // Ignore malformed messages
+    }
+  };
 
   // Override emit to publish to Redis when available
   emit(event: string | symbol, ...args: unknown[]): boolean {
@@ -230,11 +250,24 @@ class ChorusEventBus extends EventEmitter {
   }
 
   async disconnect(): Promise<void> {
-    const pub = getRedisPublisher();
-    const sub = getRedisSubscriber();
-    if (sub) await sub.quit().catch(() => {});
-    if (pub) await pub.quit().catch(() => {});
-    this._connected = false;
+    if (this._disconnecting) {
+      await this._disconnecting;
+      return;
+    }
+    if (!this._redisConnection) return;
+
+    const { sub, pub, cancelStartup } = this._redisConnection;
+    cancelStartup();
+    sub.off("message", this._onRedisMessage);
+    // Retire clients whose retry loop or subscription queue may have been interrupted.
+    resetRedisPubSub();
+    this._disconnecting = Promise.all([closeRedisClient(sub), closeRedisClient(pub)]);
+    try {
+      await this._disconnecting;
+    } finally {
+      this._redisConnection = null;
+      this._disconnecting = null;
+    }
   }
 }
 
@@ -249,6 +282,6 @@ export const eventBus = (globalForEventBus.chorusEventBus ??= new ChorusEventBus
 // Auto-connect on import (non-blocking)
 if (isRedisEnabled()) {
   eventBus.connect().catch((err) => {
-    ebLogger.error({ err }, "Redis connect failed, falling back to memory");
+    ebLogger.error({ err }, "Redis subscription failed, falling back to memory");
   });
 }

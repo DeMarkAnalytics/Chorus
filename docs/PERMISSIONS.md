@@ -64,6 +64,7 @@ No agent permission, including `*:admin`, allows these:
 - Waiving a proposal's design, or undoing the waiver. A person needs editor access to the project, the same right as approving. Waiving also needs read access to every input idea that still exists, and is possible only on a draft whose project requires a design and whose input ideas include UI or were deleted. Undoing needs editor access only.
 - Changing an idea's "includes UI" mark after a person has set it.
 - Changing or clearing an idea's feature branch choice (`useFeatureBranch`) after a person has set it. After work on the idea has started, nobody can change it, except on a theme, where it is only the default for child ideas.
+- Changing or clearing the name of an idea's feature branch (`featureBranchName`) after a person has set it. After work on the idea has started, or its first branch was recorded, nobody can change it.
 
 ### The `Custom` option
 

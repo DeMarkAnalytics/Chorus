@@ -229,6 +229,7 @@ const OLD_PM_TOOLS = [
   "chorus_pm_update_task_draft",
   "chorus_pm_remove_document_draft",
   "chorus_pm_remove_task_draft",
+  "chorus_pm_set_proposal_repositories",
   "chorus_pm_assign_task",
   "chorus_pm_start_elaboration",
   "chorus_pm_skip_elaboration",
@@ -244,6 +245,8 @@ const OLD_DEVELOPER_TOOLS = [
   "chorus_submit_for_verify",
   "chorus_report_criteria_self_check",
   "chorus_report_work",
+  "chorus_record_branch",
+  "chorus_remove_branch_record",
 ];
 
 const OLD_ADMIN_TOOLS = [

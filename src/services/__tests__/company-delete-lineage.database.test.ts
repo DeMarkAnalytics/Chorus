@@ -85,7 +85,7 @@ describe("company deletion with idea lineage against isolated in-memory PostgreS
     });
   });
 
-  it("deletes design plugin rows with the company and keeps another company's", async () => {
+  it("deletes design plugin and Git host rows with the company and keeps another company's", async () => {
     const doomed = await seed("doomed-design");
     const kept = await seed("kept-design");
     const design = async (companyUuid: string) => {
@@ -97,6 +97,7 @@ describe("company deletion with idea lineage against isolated in-memory PostgreS
         data: { companyUuid, providerId: "fake", actorType: "user", actorUuid: "u", secret: "v1:a:b:c", scope: "read" },
       });
       await db.designPluginConfig.create({ data: { companyUuid, providerId: "fake", config: {}, updatedByUuid: "u" } });
+      await db.gitHostConnection.create({ data: { companyUuid, hostId: "github", secret: "v1:a:b:c", updatedByUuid: "u" } });
     };
     await design(doomed.companyUuid);
     await design(kept.companyUuid);
@@ -108,9 +109,10 @@ describe("company deletion with idea lineage against isolated in-memory PostgreS
       db.designSnapshot.count({ where: { link: { companyUuid } } }),
       db.designCredential.count({ where: { companyUuid } }),
       db.designPluginConfig.count({ where: { companyUuid } }),
+      db.gitHostConnection.count({ where: { companyUuid } }),
     ]);
-    expect(await counts(doomed.companyUuid)).toEqual([0, 0, 0, 0]);
-    expect(await counts(kept.companyUuid)).toEqual([1, 1, 1, 1]);
+    expect(await counts(doomed.companyUuid)).toEqual([0, 0, 0, 0, 0]);
+    expect(await counts(kept.companyUuid)).toEqual([1, 1, 1, 1, 1]);
     expect(await db.designSnapshot.count()).toBe(1);
   });
 });

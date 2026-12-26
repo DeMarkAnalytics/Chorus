@@ -15,6 +15,7 @@ describe.each(Object.entries({ en, zh, ko, ja }))("%s proposal validation messag
       { id: "E-DEP-CYCLE", values: { cycle: "Parser -> Tests -> Parser" } },
       { id: "W-IMPL", values: {} },
       { id: "I-KIND", values: {} },
+      { id: "I-REPOSITORIES", values: {} },
       { id: "E-UI-MARK", values: { title: "Export button" } },
       { id: "E-DESIGN-MISSING", values: { ideas: "one", more: "0", title: "Export button" }, shown: ["Export button"] },
       { id: "E-DESIGN-MISSING", values: { ideas: "many", more: "2", title: "Export button" }, shown: ["Export button", "2"] },

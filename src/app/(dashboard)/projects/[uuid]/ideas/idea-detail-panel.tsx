@@ -49,6 +49,7 @@ import { getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAc
 import { clientLogger } from "@/lib/logger-client";
 import { StartDevelopmentButton } from "@/components/start-development-button";
 import { YoloButton } from "@/components/yolo-button";
+import { BranchesSection } from "@/components/branches/branches-section";
 import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
@@ -182,6 +183,18 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
       return t("activity.approvalAnswered", { actor: actorName });
     case "approval_withdrawn":
       return t("activity.approvalWithdrawn", { actor: actorName });
+    case "branch_recorded":
+      return t("activity.branchRecorded", { actor: actorName });
+    case "branch_record_changed":
+      return t("activity.branchRecordChanged", { actor: actorName });
+    case "branch_record_removed":
+      return t("activity.branchRecordRemoved", { actor: actorName });
+    case "repository_removed":
+      return t("activity.repositoryRemoved", { actor: actorName });
+    case "pull_request_merged":
+      return t("activity.pullRequestMerged");
+    case "pull_request_closed":
+      return t("activity.pullRequestClosed");
     default:
       return `${actorName}: ${action}`;
   }
@@ -702,6 +715,15 @@ export function IdeaDetailPanel({
                       canWrite
                       compact
                     />
+                  </div>
+                </div>
+
+                <div className="mt-5">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
+                    {t("branches.title")}
+                  </label>
+                  <div className="mt-2">
+                    <BranchesSection targetType="idea" targetUuid={idea.uuid} />
                   </div>
                 </div>
 

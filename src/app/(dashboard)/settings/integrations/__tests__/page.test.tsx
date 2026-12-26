@@ -19,6 +19,7 @@ const BILL = "22222222-2222-4222-8222-222222222222";
 const ANN = "33333333-3333-4333-8333-333333333333";
 const OLGA = "44444444-4444-4444-8444-444444444444";
 const URL = "/api/external-comms/config/slack";
+const GIT_URL = "/api/git-hosts/github/connection";
 const admin = { user: { authType: "local", workspaceAdmin: true }, company: { localAuthEnabled: true } };
 const users = [
   { uuid: BILL, name: "Bill", email: "bill@example.com" },
@@ -50,6 +51,7 @@ function setup(view: unknown = slackView(), over: Record<string, () => Response>
     if (over[path]) return over[path]();
     if (path === "/api/auth/me") return ok(admin);
     if (path === `${URL}/users`) return ok(users);
+    if (path === GIT_URL) return ok({ hostId: "github", connected: true, secretsWritable: true, account: "octo", tokenExpiresAt: null, lastOkAt: null, problem: null });
     return ok(view);
   });
   return userEvent.setup();
@@ -62,7 +64,7 @@ const OTHER = "/api/external-comms/config/other";
 function mountBoth() {
   const withOther = { ...en, integrations: { ...en.integrations, other: en.integrations.slack } };
   const providers = [{ id: "slack", displayName: "Slack" }, { id: "other", displayName: "Other Chat" }];
-  render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withOther}><IntegrationsSettings providers={providers} /></NextIntlClientProvider>);
+  render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withOther}><IntegrationsSettings gitHosts={[]} providers={providers} /></NextIntlClientProvider>);
 }
 const writes = () => authFetch.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(init.body).fields);
 const versions = () => authFetch.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(init.body).updatedAt);
@@ -424,7 +426,7 @@ describe("integrations settings page", () => {
     setup(slackView(), { [URL]: () => fail(403, "FORBIDDEN", "notAvailable") });
     mount();
     expect(await screen.findByRole("alert")).toHaveTextContent("EXTERNAL_COMMS_SLACK_COMPANY_UUID");
-    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Slack settings" })).not.toBeInTheDocument();
     expect(intervals.mock.calls.filter(([, delay]) => delay === 10_000)).toEqual([]);
     intervals.mockRestore();
   });
@@ -434,7 +436,7 @@ describe("integrations settings page", () => {
     const user = setup(slackView(), { [URL]: () => ++attempts === 1 ? fail(500, "INTERNAL_ERROR") : ok(slackView()) });
     mount();
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the integration settings");
-    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+    expect(screen.queryByText("Slack")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("form", { name: "Slack settings" })).toBeInTheDocument();
   });
@@ -445,17 +447,31 @@ describe("integrations settings page", () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
-  it("lists the registered providers, then the ones that do not exist yet", async () => {
+  it("lists the registered providers, then the ones that do not exist yet, then the Git hosts", async () => {
     setup();
     mount();
     await screen.findByRole("form", { name: "Slack settings" });
-    expect(screen.getAllByRole("listitem").map(card => card.querySelector("p")!.textContent)).toEqual(["Slack", "Microsoft Teams", "Email (SMTP)"]);
+    await screen.findByRole("form", { name: "GitHub settings" });
+    expect(screen.getAllByRole("listitem").map(card => card.querySelector("p")!.textContent)).toEqual(["Slack", "Microsoft Teams", "Email (SMTP)", "GitHub"]);
+  });
+
+  it("shows the Git hosts when the messaging settings can't be loaded, and to admins only", async () => {
+    setup(slackView(), { [URL]: () => fail(500, "INTERNAL_ERROR") });
+    mount();
+    expect(await screen.findByRole("form", { name: "GitHub settings" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load the integration settings");
+    cleanup();
+    authFetch.mockClear();
+    setup(slackView(), { "/api/auth/me": () => ok({ ...admin, user: { ...admin.user, workspaceAdmin: false } }) });
+    mount();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Only workspace admins");
+    expect(authFetch.mock.calls.filter(([url]) => url === GIT_URL)).toEqual([]);
   });
 
   it("replaces a card for a service that is not available with its registered provider", async () => {
     setup(slackView(), { "/api/external-comms/config/teams": () => ok({ ...slackView({ connection: "disabled" }), provider: "teams" }) });
     const withTeams = { ...en, integrations: { ...en.integrations, teams: { ...en.integrations.slack, ...en.integrations.teams } } };
-    render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withTeams}><IntegrationsSettings providers={[{ id: "teams", displayName: "Teams" }]} /></NextIntlClientProvider>);
+    render(<NextIntlClientProvider locale="en" timeZone="UTC" messages={withTeams}><IntegrationsSettings gitHosts={[]} providers={[{ id: "teams", displayName: "Teams" }]} /></NextIntlClientProvider>);
     await screen.findByRole("form", { name: "Teams settings" });
     expect(screen.getAllByRole("listitem").map(card => card.querySelector("p")!.textContent)).toEqual(["Teams", "Email (SMTP)"]);
   });
@@ -546,7 +562,7 @@ describe("integrations settings page", () => {
 
   it("keeps edits, and loads nothing again, when the server page is refreshed", async () => {
     const user = setup();
-    const page = () => <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><IntegrationsSettings providers={[{ id: "slack", displayName: "Slack" }]} /></NextIntlClientProvider>;
+    const page = () => <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><IntegrationsSettings gitHosts={[]} providers={[{ id: "slack", displayName: "Slack" }]} /></NextIntlClientProvider>;
     const { rerender } = render(page());
     await user.type(await screen.findByLabelText("Admin Slack user"), "U0EDIT");
     const loads = () => authFetch.mock.calls.filter(([url]) => url === URL).length;

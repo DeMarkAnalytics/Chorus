@@ -600,6 +600,7 @@ describe("deleteCompany", () => {
       designLink: { deleteMany: vi.fn() },
       designCredential: { deleteMany: vi.fn() },
       designPluginConfig: { deleteMany: vi.fn() },
+      gitHostConnection: { deleteMany: vi.fn() },
       localUserAudit: { deleteMany: vi.fn() },
       company: {
         findUnique: vi.fn().mockResolvedValue(company),
@@ -652,6 +653,7 @@ describe("deleteCompany", () => {
     expect(txMock.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
     expect(txMock.designCredential.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
     expect(txMock.designPluginConfig.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
+    expect(txMock.gitHostConnection.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
     expect(txMock.designSnapshot.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
       txMock.designLink.deleteMany.mock.invocationCallOrder[0],
     );
@@ -668,6 +670,7 @@ describe("deleteCompany", () => {
       designLink: { deleteMany: vi.fn() },
       designCredential: { deleteMany: vi.fn() },
       designPluginConfig: { deleteMany: vi.fn() },
+      gitHostConnection: { deleteMany: vi.fn() },
       localUserAudit: { deleteMany: vi.fn() },
       company: {
         findUnique: vi.fn().mockResolvedValue(company),
@@ -712,6 +715,7 @@ describe("deleteCompany", () => {
       designLink: { deleteMany: vi.fn() },
       designCredential: { deleteMany: vi.fn() },
       designPluginConfig: { deleteMany: vi.fn() },
+      gitHostConnection: { deleteMany: vi.fn() },
       localUserAudit: { deleteMany: vi.fn() },
       company: {
         findUnique: vi.fn().mockResolvedValue(null),

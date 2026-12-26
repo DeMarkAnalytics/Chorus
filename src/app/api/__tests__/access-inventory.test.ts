@@ -74,6 +74,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/agent-teams/candidates/route.ts": "human-only own-agent candidates scoped by company and owner in service",
   "src/app/api/external-comms/config/[provider]/route.ts": "deployment-wide provider settings; workspace admin of the bound workspace only, no project data",
   "src/app/api/external-comms/config/[provider]/users/route.ts": "active workspace users for a provider mapping; workspace admin of the bound workspace only, no project data",
+  "src/app/api/git-hosts/[hostId]/connection/route.ts": "company-wide Git host token; workspace admin only, no project data",
   "src/app/api/design/config/[providerId]/route.ts": "company-wide plugin config; workspace admin only, no project data",
   "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); listing all needs a workspace admin; revoking another's needs one or the agent's owner",
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",

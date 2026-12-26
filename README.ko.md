@@ -119,6 +119,8 @@ PM 에이전트가 요구사항을 분석해 PRD와 작업 DAG를 생성하며, 
 
 API 키는 **Settings → Agents → Create API Key**에서 만듭니다. 키는 `cho_`로 시작하며 한 번만 표시됩니다.
 
+아이디어와 작업에 PR의 실제 상태를 표시하려면 워크스페이스 관리자가 GitHub를 연결합니다: [docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)(영어).
+
 ---
 
 ## 기술 스택

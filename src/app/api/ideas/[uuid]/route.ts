@@ -65,6 +65,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       isContainer?: boolean;
       includesUi?: boolean | null;
       useFeatureBranch?: boolean | null;
+      featureBranchName?: string | null;
     }>(request);
 
     // Build update data
@@ -75,6 +76,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       isContainer?: boolean;
       includesUi?: boolean | null;
       useFeatureBranch?: boolean | null;
+      featureBranchName?: string | null;
     } = {};
 
     // Title validation
@@ -126,6 +128,14 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         return errors.validationError({ useFeatureBranch: "useFeatureBranch must be a boolean or null" });
       }
       updateData.useFeatureBranch = body.useFeatureBranch;
+    }
+
+    // Name of the feature branch; the service checks it, and refuses it like the choice.
+    if (body.featureBranchName !== undefined) {
+      if (body.featureBranchName !== null && typeof body.featureBranchName !== "string") {
+        return errors.validationError({ featureBranchName: "featureBranchName must be a string or null" });
+      }
+      updateData.featureBranchName = body.featureBranchName;
     }
 
     const updated = await updateIdea(idea.uuid, auth.companyUuid, updateData, {

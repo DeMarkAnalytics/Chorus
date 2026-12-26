@@ -33,8 +33,9 @@ const TURN_KEY = "exec_failed_turn:";
 // ===== What a person decides =====
 
 export type StopRefusal = "stale" | "forbidden" | "unsupported" | "unavailable";
+/** `limitResetsAt` is the reset that a kept wake waits for: `wakeAt` without the time added after it. */
 export type WakeResult =
-  | { ok: true; wake: { state: WakeState; wakeAt: string | null; error: string | null } }
+  | { ok: true; wake: { state: WakeState; wakeAt: string | null; limitResetsAt: string | null; error: string | null } }
   | { ok: false; reason: StopRefusal };
 export type StopResult = { ok: true } | { ok: false; reason: StopRefusal };
 
@@ -76,7 +77,11 @@ export async function requestStopWake(auth: UserAuthContext, itemKey: string, ve
   if (!requested) return { ok: false, reason: "stale" };
   await sendStopWake(uuid, at);
   const { wakeState, wakeAt, lastError } = await prisma.pendingStopDecision.findUniqueOrThrow({ where: { uuid } });
-  return { ok: true, wake: { state: wakeState as WakeState, wakeAt: wakeAt?.toISOString() ?? null, error: lastError } };
+  // A wake only gets a time from a limit's reset.
+  const limitResetsAt = wakeAt && new Date(wakeAt.getTime() - AFTER_RESET_MS);
+  return { ok: true, wake: {
+    state: wakeState as WakeState, wakeAt: wakeAt?.toISOString() ?? null, limitResetsAt: limitResetsAt?.toISOString() ?? null, error: lastError,
+  } };
 }
 
 export async function cancelStopWake(auth: UserAuthContext, itemKey: string, version: string, now = new Date()): Promise<StopResult> {
