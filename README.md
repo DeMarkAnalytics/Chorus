@@ -136,6 +136,8 @@ Full per-client guides → **[Agent platforms](https://doc.chorus-ai.dev/referen
 
 API keys are created under **Settings → Agents → Create API Key**. They start with `cho_` and are shown only once.
 
+To show the real status of pull requests on ideas and tasks, a workspace admin connects GitHub: [docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md).
+
 ---
 
 ## Tech Stack

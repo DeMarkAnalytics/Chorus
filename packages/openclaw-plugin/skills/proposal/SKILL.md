@@ -34,6 +34,7 @@ Elaboration resolved --> Create Proposal --> Add drafts --> Validate --> Submit 
 | Tool | Purpose |
 |------|---------|
 | `chorus_pm_create_proposal` | Create empty proposal container |
+| `chorus_pm_set_proposal_repositories` | List the repositories that a draft proposal changes |
 | `chorus_pm_validate_proposal` | Validate proposal completeness (returns errors, warnings, info) |
 | `chorus_pm_submit_proposal` | Submit proposal for Admin approval (draft -> pending) |
 
@@ -180,6 +181,20 @@ chorus_pm_add_task_draft({
 **Task priority:** `low`, `medium`, `high`
 
 **Task kind:** `implementation`, `verification`, `docs`, or `other`. Set `kind` on each draft to describe its actual purpose. Both `chorus_pm_add_task_draft` and `chorus_pm_update_task_draft` accept it; omitting `kind` on update preserves the existing value. It is optional for compatibility with older proposals. Kind is draft-only metadata, visible in `taskDraftIndex`, and is not copied to materialized Tasks; do not add it to `chorus_create_tasks` or `chorus_update_task`.
+
+### Step 3.5: List the Repositories
+
+List every repository that the tasks change, so that the approver sees where the work happens:
+
+```
+chorus_pm_set_proposal_repositories({ proposalUuid: "<proposal-uuid>", repositories: ["<Owner/Name>"] })
+```
+
+- Each repository is `Owner/Name` or its link, up to 20. The call replaces the whole list, and `[]` clears it.
+- If you know them when you create the proposal, pass the same `repositories` to `chorus_pm_create_proposal` instead.
+- The list can change only while the proposal is a draft. Approval copies it to the idea.
+- Leave the list empty when no repository changes. `chorus_pm_validate_proposal` then reports `I-REPOSITORIES`, which is only information and never blocks submitting.
+- An older server has no such tool. Name the repositories in the tech design then.
 
 ### Step 4: Review and Refine Drafts
 

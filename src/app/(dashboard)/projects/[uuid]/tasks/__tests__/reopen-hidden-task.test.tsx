@@ -86,6 +86,7 @@ vi.mock("../assign-task-modal", () => ({ AssignTaskModal: () => null }));
 vi.mock("../dag-view", () => ({ DagView: () => null }));
 vi.mock("@/components/unified-comments", () => ({ UnifiedComments: () => null }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
+vi.mock("@/components/branches/branches-section", () => ({ BranchesSection: () => null }));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 

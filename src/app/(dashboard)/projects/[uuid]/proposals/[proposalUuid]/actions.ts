@@ -17,6 +17,8 @@ import {
   updateTaskDraft,
   removeDocumentDraft,
   removeTaskDraft,
+  addProposalRepository,
+  removeProposalRepository,
   ProposalValidationError,
   type DocumentDraft,
   type TaskDraft,
@@ -25,8 +27,12 @@ import {
 } from "@/services/proposal.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
-import { INVALID_ARGS, isRecord } from "@/lib/action-args";
+import { ApiError } from "@/lib/api-handler";
+import { areIds, INVALID_ARGS, isRecord } from "@/lib/action-args";
 import { actionErrorText } from "@/lib/action-error";
+import {
+  gitHostNames, MAX_PROPOSAL_REPOSITORIES, storedRepositories, type ProposalRepository, type RepositoryRefusal,
+} from "@/services/idea-branches/repositories";
 import { denyUnlessEntityAccess, denyUnlessProposalInputsAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { DesignGateError, designGateErrors, readableRefusal } from "@/services/design-plugins/design-gate.service";
@@ -446,5 +452,40 @@ export async function removeTaskDraftAction(proposalUuid: string, draftUuid: str
     return { success: true, proposal: updated };
   } catch (error) {
     return { success: false, error: actionErrorText(error, "Failed to remove task draft") };
+  }
+}
+
+// ===== Repositories =====
+
+type RepositoriesResult = { success: true; repositories: ProposalRepository[] } | { success: false; error: string };
+
+/** Null when the proposal can't be read. */
+export async function getProposalRepositoriesAction(proposalUuid: string): Promise<ProposalRepository[] | null> {
+  const auth = await getServerAuthContext();
+  if (!auth || await denyUnlessEntityAccess(auth, "proposal", proposalUuid, "viewer")) return null;
+  const proposal = await getProposalByUuid(auth.companyUuid, proposalUuid);
+  return proposal && storedRepositories(proposal.repositories);
+}
+
+/** Adds a repository, given as Owner/Name or a link, or removes the one with this link. */
+export async function changeProposalRepositoryAction(proposalUuid: string, change: "add" | "remove", repository: string): Promise<RepositoriesResult> {
+  if (!areIds(proposalUuid, repository)) return INVALID_ARGS;
+  const auth = await getServerAuthContext();
+  if (!auth) return { success: false, error: "Unauthorized" };
+  const denied = await denyUnlessEntityAccess(auth, "proposal", proposalUuid, "editor");
+  if (denied) return denied;
+
+  const t = await getTranslations("proposals.repositories");
+  try {
+    const proposal = await getProposalByUuid(auth.companyUuid, proposalUuid);
+    if (proposal?.status !== "draft") return { success: false, error: t("readOnly") };
+    const save = change === "add" ? addProposalRepository : removeProposalRepository;
+    const { repositories } = await save(proposalUuid, auth.companyUuid, repository);
+    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
+    return { success: true, repositories };
+  } catch (error) {
+    const { reason } = (error instanceof ApiError ? error.details ?? {} : {}) as { reason?: RepositoryRefusal };
+    if (reason) return { success: false, error: t(`errors.${reason}`, { hosts: gitHostNames().join(", "), max: MAX_PROPOSAL_REPOSITORIES }) };
+    return { success: false, error: actionErrorText(error, t("saveFailed"), { context: { proposalUuid } }) };
   }
 }
