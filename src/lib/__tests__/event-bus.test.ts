@@ -8,19 +8,23 @@ const mockRedis = vi.hoisted(() => {
     connect: vi.fn().mockResolvedValue(undefined),
     publish: vi.fn().mockResolvedValue(1),
     quit: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn(),
   };
 
   const mockSubscriber = {
+    status: 'ready',
     subscribe: vi.fn().mockResolvedValue(undefined),
     on: vi.fn(),
     off: vi.fn(),
     quit: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn(),
   };
 
   return {
     isRedisEnabled: vi.fn().mockReturnValue(false),
     getRedisPublisher: vi.fn().mockReturnValue(null),
     getRedisSubscriber: vi.fn().mockReturnValue(null),
+    resetRedisPubSub: vi.fn(),
     mockPublisher,
     mockSubscriber,
   };
@@ -607,6 +611,33 @@ describe('eventBus', () => {
     await eventBus.connect();
 
     await expect(eventBus.disconnect()).resolves.not.toThrow();
+  });
+
+  it('closes both clients without queuing QUIT during a startup outage', async () => {
+    const subscription = Promise.withResolvers<void>();
+    const subscriber = {
+      ...mockRedis.mockSubscriber,
+      status: 'reconnecting',
+      subscribe: vi.fn(() => subscription.promise),
+      disconnect: vi.fn(() => subscription.reject(new Error('Connection is closed.'))),
+    };
+    const publisher = {
+      ...mockRedis.mockPublisher,
+      status: 'reconnecting',
+      connect: vi.fn().mockRejectedValue(new Error('Connection is closed.')),
+    };
+    mockRedis.isRedisEnabled.mockReturnValue(true);
+    mockRedis.getRedisSubscriber.mockReturnValue(subscriber);
+    mockRedis.getRedisPublisher.mockReturnValue(publisher);
+
+    const { eventBus } = await import('../event-bus');
+    await eventBus.disconnect();
+
+    expect(subscriber.quit).not.toHaveBeenCalled();
+    expect(publisher.quit).not.toHaveBeenCalled();
+    expect(subscriber.disconnect).toHaveBeenCalledOnce();
+    expect(publisher.disconnect).toHaveBeenCalledOnce();
+    expect(mockRedis.resetRedisPubSub).toHaveBeenCalledOnce();
   });
 
   describe('emitPresence', () => {

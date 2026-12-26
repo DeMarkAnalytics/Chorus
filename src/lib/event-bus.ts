@@ -3,7 +3,8 @@
 // Local emit for same-process delivery, Redis for cross-instance delivery.
 import { EventEmitter } from "events";
 import { randomUUID } from "crypto";
-import { isRedisEnabled, getRedisPublisher, getRedisSubscriber } from "./redis";
+import type Redis from "ioredis";
+import { isRedisEnabled, getRedisPublisher, getRedisSubscriber, resetRedisPubSub } from "./redis";
 import logger from "@/lib/logger";
 import type { OrchestratorAttribution } from "@/services/orchestrator.service";
 
@@ -110,6 +111,16 @@ interface RedisEnvelope {
   _origin: string;
   channel: string;
   data: unknown;
+}
+
+async function closeRedisClient(client: Redis | null): Promise<void> {
+  if (!client) return;
+  // QUIT would wait behind pending commands on a disconnected client.
+  if (client.status !== "ready") {
+    client.disconnect();
+    return;
+  }
+  await client.quit().catch(() => {});
 }
 
 class ChorusEventBus extends EventEmitter {
@@ -232,11 +243,10 @@ class ChorusEventBus extends EventEmitter {
   async disconnect(): Promise<void> {
     const pub = getRedisPublisher();
     const sub = getRedisSubscriber();
-    if (sub) {
-      sub.off("message", this._onRedisMessage);
-      await sub.quit().catch(() => {});
-    }
-    if (pub) await pub.quit().catch(() => {});
+    sub?.off("message", this._onRedisMessage);
+    // Retire clients whose retry loop or subscription queue may have been interrupted.
+    resetRedisPubSub();
+    await Promise.all([closeRedisClient(sub), closeRedisClient(pub)]);
     this._connected = false;
   }
 }
