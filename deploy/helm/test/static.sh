@@ -8,7 +8,13 @@ helm=${HELM:-helm}
 kubeconform=${KUBECONFORM:-kubeconform}
 cache=${KUBECONFORM_CACHE:-"${XDG_CACHE_HOME:-$HOME/.cache}/chorus-kubeconform"}
 # Oldest and newest supported minors with images in kind v0.33.0.
-versions=(1.36.4 1.37.0)
+versions=(1.35.8 1.37.0)
+schema_revision=d1c4696e4196b30341bd6831f1eaead0585ce936
+schema_path='{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json'
+schema_sources=(
+  "https://cdn.jsdelivr.net/gh/yannh/kubernetes-json-schema@$schema_revision"
+  "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/$schema_revision"
+)
 long_release=chorus-abcdefghijklmnopqrsuvwxyz-abcdefghijklmnopqrs
 
 umask 077
@@ -16,17 +22,25 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p -- "$cache"
 
+print_diagnostics() {
+  # Offline chart renders generate 32- and 64-character credentials. Scrub
+  # those and their base64 forms in case an error quotes rendered data.
+  sed -E 's/[[:alnum:]+\/]{32,}={0,2}/[redacted]/g' "$@" >&2
+}
+
 if ! "$helm" lint --strict "$chart" >"$tmp/helm.log" 2>&1; then
   echo 'FAIL Helm strict lint'
+  print_diagnostics "$tmp/helm.log"
   exit 1
 fi
 echo 'PASS Helm strict lint'
 
 validate() {
-  local variant=$1 version=$2 attempt
-  for attempt in 1 2 3; do
+  local variant=$1 version=$2 attempt source
+  for attempt in 1 2 3 4 5 6; do
+    source=${schema_sources[$(((attempt - 1) % 2))]}
     if "$kubeconform" -strict -summary -output json -cache "$cache" \
-        -kubernetes-version "$version" "$tmp/rendered.yaml" >"$tmp/schema.json" 2>"$tmp/schema.log" &&
+        -schema-location "$source/$schema_path" -kubernetes-version "$version" "$tmp/rendered.yaml" >"$tmp/schema.json" 2>"$tmp/schema.log" &&
         jq -e '.summary | .valid > 0 and .skipped == 0' "$tmp/schema.json" >/dev/null; then
       echo "PASS strict schema: $variant / Kubernetes $version"
       return
@@ -34,20 +48,26 @@ validate() {
     if jq -e '.summary.invalid > 0 or any(.resources[]?; .status == "INVALID")' \
         "$tmp/schema.json" >/dev/null 2>&1; then
       echo "FAIL strict schema: $variant / Kubernetes $version (invalid object)"
+      jq -r '.resources[]?.msg // empty' "$tmp/schema.json" >"$tmp/schema-messages.log"
+      print_diagnostics "$tmp/schema-messages.log" "$tmp/schema.log"
       return 1
     fi
     if ! jq -e 'any(.resources[]?; (.status == "ERROR" or .status == "statusError") and
         (.msg | test("could not find schema|could not download|failed downloading"; "i")))' \
         "$tmp/schema.json" >/dev/null 2>&1; then
       echo "FAIL strict schema: $variant / Kubernetes $version (validator error)"
+      jq -r '.resources[]?.msg // empty' "$tmp/schema.json" >"$tmp/schema-messages.log" 2>/dev/null || true
+      print_diagnostics "$tmp/schema-messages.log" "$tmp/schema.log"
       return 1
     fi
-    if (( attempt < 3 )); then
-      echo "RETRY schema download: $variant / Kubernetes $version ($attempt/3)"
-      sleep "$attempt"
+    if (( attempt < 6 )); then
+      echo "RETRY schema download: $variant / Kubernetes $version ($attempt/6)"
+      sleep "$((2 ** attempt))"
     fi
   done
-  echo "FAIL schema download: $variant / Kubernetes $version (unavailable after 3 attempts)"
+  echo "FAIL schema download: $variant / Kubernetes $version (unavailable after 6 attempts)"
+  jq -r '.resources[]?.msg // empty' "$tmp/schema.json" >"$tmp/schema-messages.log"
+  print_diagnostics "$tmp/schema-messages.log" "$tmp/schema.log"
   return 1
 }
 
@@ -58,6 +78,7 @@ render() {
     if ! "$helm" template "$release" "$chart" --kube-version "$version" "$@" \
         >"$tmp/rendered.yaml" 2>"$tmp/helm.log"; then
       echo "FAIL Helm render: $variant / Kubernetes $version"
+      print_diagnostics "$tmp/helm.log"
       return 1
     fi
     echo "PASS Helm render: $variant / Kubernetes $version"
@@ -80,6 +101,7 @@ reject() {
   if "$helm" template "$release" "$chart" "$@" >"$tmp/rendered.yaml" 2>"$tmp/helm.log" ||
       ! grep -Fq -- "$expected" "$tmp/helm.log"; then
     echo "FAIL chart guard: $expected"
+    print_diagnostics "$tmp/helm.log"
     return 1
   fi
   echo "PASS chart guard: $expected"

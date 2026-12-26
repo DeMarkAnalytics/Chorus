@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the temporary-namespace Helm tests without exposing command output."""
+"""Drive the temporary-namespace Helm tests and report redacted failures."""
 
 import argparse
 import base64
@@ -94,6 +94,25 @@ class ClusterTest:
             self.remember(value)
         return values
 
+    def redact(self, output):
+        replacements = sorted(self.sensitive, key=len, reverse=True)
+        if replacements:
+            matcher = re.compile("|".join(map(re.escape, replacements)))
+            output = matcher.sub("[redacted]", output)
+        return output
+
+    def require_helm(self, label, reply):
+        if result(label, reply.returncode == 0):
+            return
+        # A rejected write can mention a freshly rendered value that was never
+        # stored in the cluster. Also scrub credential-shaped tokens in stderr.
+        self.read_secret()
+        diagnostic = re.sub(r"[A-Za-z0-9+/]{32,}={0,2}", "[redacted]",
+                            self.redact(reply.stderr.strip()))
+        if diagnostic:
+            print(diagnostic, flush=True)
+        raise CheckFailed()
+
     @staticmethod
     def hashes(values):
         return {key: hashlib.sha256(value.encode()).digest() for key, value in values.items()}
@@ -112,7 +131,9 @@ class ClusterTest:
         render = self.helm("template", self.release, chart,
                            "--show-only", "templates/deployment.yaml", timeout=120)
         match = re.search(r'^\s*image:\s*"([^"]+)"\s*$', render.stdout, re.MULTILINE)
-        require("read default Chorus image from chart", render.returncode == 0 and match)
+        if render.returncode:
+            self.require_helm("render default Chorus image from chart", render)
+        require("read default Chorus image from chart", match)
         return match[1]
 
     def pods(self):
@@ -136,7 +157,9 @@ class ClusterTest:
         deadline = time.monotonic() + WAIT_SECONDS
         install = self.helm("install", self.release, chart, "--wait", "--timeout",
                             f"{WAIT_SECONDS}s", timeout=WAIT_SECONDS + 2)
-        require(label, install.returncode == 0 and self.workloads_ready(deadline))
+        if install.returncode:
+            self.require_helm(label, install)
+        require(label, self.workloads_ready(deadline))
         self.check_image(image)
 
     @contextmanager
@@ -240,8 +263,8 @@ class ClusterTest:
             return
 
         image = self.expected_image(self.options.chart)
-        require("apply Helm upgrade",
-                self.helm("upgrade", self.release, self.options.chart, timeout=120).returncode == 0)
+        self.require_helm("apply Helm upgrade",
+                          self.helm("upgrade", self.release, self.options.chart, timeout=120))
         # Fail before rollout if new credentials would break the existing database.
         require("immediately after upgrade: auth Secret hashes unchanged",
                 self.hashes(self.read_secret()) == state[0])
@@ -299,8 +322,6 @@ class ClusterTest:
         for pod in self.pods():
             name = pod["metadata"]["name"]
             sections.append((f"Logs for {name}", ("logs", name, "--all-containers", "--tail=80")))
-        replacements = sorted(self.sensitive, key=len, reverse=True)
-        matcher = re.compile("|".join(map(re.escape, replacements))) if replacements else None
         for title, args in sections:
             diagnostic = self.k(*args, timeout=15)
             output = diagnostic.stdout + diagnostic.stderr
@@ -309,7 +330,7 @@ class ClusterTest:
                 # might contain credentials we cannot redact.
                 output = "[credential snapshot unavailable]"
             print(f"--- {title} ---", flush=True)
-            print(matcher.sub("[redacted]", output) if matcher else output, flush=True)
+            print(self.redact(output), flush=True)
 
     def run(self):
         created = self.k("create", "namespace", self.namespace)
