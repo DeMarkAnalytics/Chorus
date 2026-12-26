@@ -165,7 +165,7 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     });
   });
 
-  it("reads one or two snapshots per link, however long a link's history is", async () => {
+  it("gives each link its newest snapshot and newest successful pin from a long history, and fetches only those rows", async () => {
     const proposal = await newProposal("Saved filters");
     const [busy, quiet] = [await newLink("Filter bar", { proposalUuid: proposal }), await newLink("Filter menu", { proposalUuid: proposal })];
     await newLink("No snapshot yet", { proposalUuid: proposal });
@@ -189,7 +189,8 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
       });
       expect(byTitle.get("Filter menu")).toMatchObject({ latestSnapshot: { createdAt: at(0).toISOString() }, pinnedSnapshot: null });
       expect(byTitle.get("No snapshot yet")).toMatchObject({ latestSnapshot: null, pinnedSnapshot: null });
-      // Three rows came back for 61 stored: the database picked them.
+      // Three rows came back for 61 stored: the database picked them. (That it probes the index once per link, and does
+      // not sort a link's history, shows in the query plan, not here.)
       expect(read).toHaveBeenCalledTimes(1);
       expect(await read.mock.results[0].value).toHaveLength(3);
       // The links API reads its summaries the same way and gives the same snapshots.

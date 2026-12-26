@@ -76,15 +76,16 @@ export function toSnapshotDto(row: SnapshotMetaRow): DesignSnapshotDto {
 }
 
 // Latest row per link (an error row counts), and latest successful pinned row per link.
-// The database picks the one row per link, over the (linkUuid, createdAt) index, so the read does not grow with a link's
-// snapshot history. Prisma's own `distinct` would read every snapshot of the links and pick in memory.
+// The database picks the row with one probe of the (linkUuid, createdAt) index per link, so the read does not grow with a
+// link's snapshot history. Prisma's own `distinct` reads every snapshot of the links and picks in memory, and a
+// DISTINCT ON query sorts them all. The pinned probe walks back only until the link's newest successful pin.
 export async function snapshotSummariesFor(linkUuids: string[]) {
   const latest = new Map<string, DesignSnapshotDto>();
   const pinned = new Map<string, DesignSnapshotDto>();
   if (!linkUuids.length) return { latest, pinned };
   const [latestOnes, pinnedOnes] = await Promise.all([
-    prisma.$queryRaw<{ uuid: string }[]>`SELECT DISTINCT ON ("linkUuid") "uuid" FROM "DesignSnapshot" WHERE "linkUuid" = ANY(${linkUuids}::text[]) ORDER BY "linkUuid", "createdAt" DESC`,
-    prisma.$queryRaw<{ uuid: string }[]>`SELECT DISTINCT ON ("linkUuid") "uuid" FROM "DesignSnapshot" WHERE "linkUuid" = ANY(${linkUuids}::text[]) AND "pinned" AND "error" IS NULL ORDER BY "linkUuid", "createdAt" DESC`,
+    prisma.$queryRaw<{ uuid: string }[]>`SELECT s."uuid" FROM unnest(${linkUuids}::text[]) AS l(u) CROSS JOIN LATERAL (SELECT "uuid" FROM "DesignSnapshot" WHERE "linkUuid" = l.u ORDER BY "createdAt" DESC LIMIT 1) s`,
+    prisma.$queryRaw<{ uuid: string }[]>`SELECT s."uuid" FROM unnest(${linkUuids}::text[]) AS l(u) CROSS JOIN LATERAL (SELECT "uuid" FROM "DesignSnapshot" WHERE "linkUuid" = l.u AND "pinned" AND "error" IS NULL ORDER BY "createdAt" DESC LIMIT 1) s`,
   ]);
   const isLatest = new Set(latestOnes.map((row) => row.uuid));
   const isPinned = new Set(pinnedOnes.map((row) => row.uuid));
