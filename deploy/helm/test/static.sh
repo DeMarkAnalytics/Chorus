@@ -25,7 +25,10 @@ mkdir -p -- "$cache"
 print_diagnostics() {
   # Offline chart renders generate 32- and 64-character credentials. Scrub
   # those and their base64 forms in case an error quotes rendered data.
-  sed -E 's/[[:alnum:]+\/]{32,}={0,2}/[redacted]/g' "$@" >&2
+  sed -E -e ':again' \
+    -e 's#(^|[^[:alnum:]])([[:alnum:]]{32}|[[:alnum:]]{64})([^[:alnum:]]|$)#\1[redacted]\3#g' \
+    -e 's#(^|[^[:alnum:]+/])([[:alnum:]+/]{43}=|[[:alnum:]+/]{86}==)([^[:alnum:]+/=]|$)#\1[redacted]\3#g' \
+    -e 't again' "$@" >&2
 }
 
 if ! "$helm" lint --strict "$chart" >"$tmp/helm.log" 2>&1; then
@@ -113,6 +116,9 @@ for values in "$test_dir"/values/*.yaml; do
 done
 render longest-release "$long_release"
 render longest-release-with-suffix "otherx${long_release:6}"
+render longest-release-existing-secret "$long_release" \
+  --set auth.existingSecret=chorus-credentials,allowShortenedName=true
+reject 'set allowShortenedName=true' "$long_release" --set auth.existingSecret=chorus-credentials
 reject 'ingress.host is required when ingress.enabled is true' chorus --set ingress.enabled=true
 reject 'superAdmin.existingSecret is required when superAdmin.email is set' chorus \
   --set superAdmin.email=super-admin@example.com

@@ -63,6 +63,7 @@ class ClusterTest:
             *HELM, "--kube-context", context, "--namespace", self.namespace,
         ]
         self.sensitive = set()
+        self.has_secret_snapshot = False
 
     def k(self, *args, **kwargs):
         return command([*self.kube, *args], **kwargs)
@@ -94,6 +95,7 @@ class ClusterTest:
             return {}
         for value in values.values():
             self.remember(value)
+        self.has_secret_snapshot |= all(values.get(key) for key in AUTH_KEYS)
         return values
 
     def redact(self, output):
@@ -152,7 +154,12 @@ class ClusterTest:
                 len(chorus) == 1
                 and chorus[0]["image"].removeprefix("docker.io/") == image.removeprefix("docker.io/"))
 
-    def install(self, chart, label):
+    def check_private_helm_output(self, reply):
+        output = reply.stdout + reply.stderr
+        require("Helm output contains no generated credentials",
+                not any(value in output for value in self.sensitive))
+
+    def install(self, chart, label, *, check_notes=False):
         image = self.expected_image(chart)
         deadline = time.monotonic() + WAIT_SECONDS
         install = self.helm("install", self.release, chart, "--wait", "--timeout",
@@ -161,6 +168,13 @@ class ClusterTest:
             self.require_helm(label, install)
         require(label, self.workloads_ready(deadline))
         self.check_image(image)
+        self.read_secret()
+        self.check_private_helm_output(install)
+        if check_notes:
+            require("Helm notes explain local access and sign-in",
+                    all(hint in install.stdout for hint in
+                        ("port-forward svc/chorus 8637:8637", "admin@example.com",
+                         "get secret chorus-auth")))
 
     @contextmanager
     def forward(self):
@@ -257,17 +271,18 @@ class ClusterTest:
     def exercise(self):
         upgrade = self.options.mode in {"upgrade", "retention"}
         first = self.options.previous if upgrade else self.options.chart
-        self.install(first, "wait for initial install readiness")
+        self.install(first, "wait for initial install readiness", check_notes=self.options.mode == "retention")
         state = self.prepare(upgrade)
         if not upgrade:
             return
 
         image = self.expected_image(self.options.chart)
-        self.require_helm("apply Helm upgrade",
-                          self.helm("upgrade", self.release, self.options.chart, timeout=120))
+        upgrade_reply = self.helm("upgrade", self.release, self.options.chart, timeout=120)
+        self.require_helm("apply Helm upgrade", upgrade_reply)
         # Fail before rollout if new credentials would break the existing database.
         require("immediately after upgrade: auth Secret hashes unchanged",
                 self.hashes(self.read_secret()) == state[0])
+        self.check_private_helm_output(upgrade_reply)
         require("wait for upgrade rollout", self.workloads_ready(time.monotonic() + WAIT_SECONDS))
         self.check_image(image)
         if not self.verify_state("after upgrade", *state):
@@ -309,19 +324,33 @@ class ClusterTest:
             require(f"install guard rejects {case}",
                     rejected.returncode != 0 and all(hint in rejected.stderr for hint in hints))
 
+        require("delete retained release data as documented",
+                self.k("delete", "pvc", claim[1], "chorus-app-data",
+                       "--ignore-not-found").returncode == 0
+                and self.k("delete", "secret", "chorus-auth",
+                           "--ignore-not-found").returncode == 0)
+        for resources in (
+            ("deployment,statefulset,pod,svc,pvc,secret,ingress", "-l", "app.kubernetes.io/instance=chorus"),
+            ("secret", "-l", "owner=helm,name=chorus"),
+            ("secret", "chorus-auth", "--ignore-not-found"),
+            (*claim, "--ignore-not-found"),
+        ):
+            remaining = self.k("get", *resources, "-o", "name")
+            require(f"README deletion leaves no resources for {resources[0]}",
+                    remaining.returncode == 0 and not remaining.stdout.strip())
+
     def diagnostics(self):
         # Capture the live values before displaying any diagnostics. Previous snapshots
         # remain in the redaction set when an upgrade changed or removed the Secret.
-        current = self.read_secret()
-        complete_snapshot = all(current.get(key) for key in AUTH_KEYS)
+        self.read_secret()
         pod_status = "custom-columns=NAME:.metadata.name,PHASE:.status.phase"
         event_status = "custom-columns=TYPE:.type,REASON:.reason,OBJECT:.involvedObject.name"
         sections = [
-            ("Pods", ("get", "pods", "-o", "wide" if complete_snapshot else pod_status)),
+            ("Pods", ("get", "pods", "-o", "wide" if self.has_secret_snapshot else pod_status)),
             ("Events", ("get", "events", "--sort-by=.metadata.creationTimestamp", "-o",
-                        "wide" if complete_snapshot else event_status)),
+                        "wide" if self.has_secret_snapshot else event_status)),
         ]
-        if complete_snapshot:
+        if self.has_secret_snapshot:
             sections.append(("Pod descriptions", ("describe", "pods")))
             for pod in self.pods():
                 name = pod["metadata"]["name"]

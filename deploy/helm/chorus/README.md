@@ -60,7 +60,7 @@ auth:
 
 The pods read the Secret by name and its lifecycle remains yours. When Helm generates credentials, it also stores them in the release records. Restrict access to those records. Use `--hide-secret` for Helm dry runs, and keep rendered manifests and debug output private.
 
-Argo CD and other tools that use `helm template` must set `auth.existingSecret`. Offline rendering cannot look up the live Secret and would otherwise generate new credentials on each render. For an existing database, supply its original password.
+Argo CD and other tools that use `helm template` must set `auth.existingSecret`. Offline rendering cannot look up the live Secret and would otherwise generate new credentials on each render. For an existing database, supply its original password. Offline rendering cannot detect claims created under an older, longer resource name. If the chart would shorten the generated name, use a shorter release name for a new installation or set `allowShortenedName: true` after checking that no data still uses the old names. For an existing long-name release with old claims, back up and restore its data and credentials before syncing the new manifests.
 
 To enable the super admin, set `superAdmin.email` and `superAdmin.existingSecret`. Create that Secret in the same namespace with the key `super-admin-password-hash` containing the bcrypt hash of the administrator's password. Sign in at `/login/admin`.
 
@@ -70,7 +70,7 @@ To enable the super admin, set `superAdmin.email` and `superAdmin.existingSecret
 helm uninstall chorus -n chorus --wait --timeout 10m
 ```
 
-Uninstalling leaves the PostgreSQL volume, the generated auth Secret, and the optional `/app/data` volume. To reuse them, install again with the same release name and namespace, using the same settings file if you used one. If the database volume exists and the generated database password is missing, restore the backed-up Secret with its Helm labels and annotations, or supply the original password in your own Secret through `auth.existingSecret`.
+Uninstalling leaves the PostgreSQL volume, the generated auth Secret, and the optional `/app/data` volume. To reuse them, install again with the same release name and namespace, using the same settings file if you used one. If the release used an older long name and the chart reports retained resources under that name, follow the backup and restore steps under Upgrade before reinstalling. If the database volume exists and the generated database password is missing, restore the backed-up Secret with its Helm labels and annotations, or supply the original password in your own Secret through `auth.existingSecret`.
 
 To start with an empty database after that error, delete only the database PVC and any remaining auth Secret named in the error. This is the database-only reset.
 
@@ -92,6 +92,7 @@ With another release name, replace `chorus` in those object names with the name 
 | `image.pullPolicy` | `IfNotPresent` | Chorus image pull policy. |
 | `imagePullSecrets` | `[]` | Registry Secret references for Chorus, for example `[{name: registry-credentials}]`. |
 | `publicUrl` | Ingress address or `http://localhost:8637` | Public URL used by Chorus. |
+| `allowShortenedName` | `false` | With an existing auth Secret, allow the chart to shorten generated resource names after you confirm that the old names hold no data. |
 | `cookieSecure` | Follow the URL | Explicit `true` or `false` overrides the URL. |
 | `auth.defaultUser` | `admin@example.com` | Email for the first sign-in. |
 | `auth.existingSecret` | Generated Secret | Existing auth Secret name. |
