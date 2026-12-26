@@ -15,13 +15,11 @@ import { deleteProject } from "@/services/project.service";
 import { revokeProposal } from "@/services/proposal.service";
 import { claimTask, createTask, createTaskBatch, updateTask } from "@/services/task.service";
 import {
-  countLockWaits, createWorld, isOperation, pauseAtQuery, startPostgresDatabase, type PausePoint, type QueryCall, type World,
+  createWorld, isOperation, lockOf, overlapCalls, startPostgresDatabase, type PausePoint, type QueryCall, type World,
 } from "../design-plugins/__tests__/design-database-kit";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = `idea-move-race-${process.pid}`;
-
-type Result = { value?: unknown; error?: unknown };
 
 describe.skipIf(!databaseUrl)("an idea move while something else happens", { timeout: 30_000 }, () => {
   let backend: Awaited<ReturnType<typeof startPostgresDatabase>>;
@@ -44,26 +42,8 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     ideaUuid = await w.newIdea();
   });
 
-  const settle = (call: Promise<unknown>): Promise<Result> => call.then((value) => ({ value }), (error: unknown) => ({ error }));
-
-  /** Pauses `first` at a query, starts `second`, and lets `first` go on once `second` has ended or waits for a lock. */
-  const overlap = async (first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>) => {
-    const { client, reached, resume } = pauseAtQuery(db, at);
-    state.db = client;
-    const firstResult = settle(first());
-    try {
-      await Promise.race([reached, firstResult.then((result) => { throw new Error("The first call did not reach its pause", { cause: result.error }); })]);
-      state.db = db;
-      let ended = false;
-      const secondResult = settle(second()).finally(() => { ended = true; });
-      await vi.waitFor(async () => expect(ended || await countLockWaits(db, APP) > 0).toBe(true), { timeout: 5_000 });
-      resume();
-      return await Promise.all([firstResult, secondResult]);
-    } finally {
-      resume();
-    }
-  };
-  const lockOf = (table: string) => ({ sql }: QueryCall) => new RegExp(`FROM "${table}"[\\s\\S]*FOR UPDATE`).test(sql);
+  const overlap = (first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>) =>
+    overlapCalls(db, APP, (client) => { state.db = client; }, first, at, second);
   const projectLock = lockOf("Project");
 
   const OK = { value: expect.anything() };

@@ -20,6 +20,7 @@ import {
   type DerivedIdeaStatus,
 } from "@/services/idea.service";
 import { loadIdeaTaskContexts } from "@/services/idea-task-context.service";
+import { withdrawOpenQuestions } from "@/services/task-owner-change";
 
 type ReleaseDb = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
 
@@ -118,6 +119,8 @@ export async function releaseAgentAssignments(
     }));
     if (cleared) tasks.push({ uuid: task.uuid, projectUuid: task.projectUuid });
   }
+  // As in any release: nobody is left to use the answers, and an open round would block the next owner's submit.
+  for (const { uuid } of tasks) await withdrawOpenQuestions(tx, { companyUuid, uuid }, { type: "agent", uuid: agentUuid });
 
   // releaseIdea semantics: an elaborated Idea keeps its status; anything else
   // returns to open with elaboration state cleared.

@@ -1,9 +1,8 @@
 // src/services/task-owner-change.ts
-// What an owner has open on a task when the task leaves it: its question rounds and its approval requests.
-// The answer to either wakes its asker, and an open round blocks to_verify, so both follow the task. A hand-off,
-// an assignment of an assigned task to someone else, and a release all call this, in the transaction that changes
-// the owner and after it has locked the task row.
+// The lock that keeps an agent from being deleted, taken before any idea or task lock, and what a task's old owner has
+// open on it. Move or withdraw that in the transaction that changes the owner, after it has locked the task row.
 
+import { ApiError } from "@/lib/api-handler";
 import { didUpdate } from "@/lib/conditional-update";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { moveNoticeRoutes } from "@/services/external-comms/notice-thread";
@@ -21,6 +20,16 @@ type OwnedTask = { companyUuid: string; uuid: string };
 interface OwnerChangeResult {
   rounds: number;
   requestUuids: string[];
+}
+
+/**
+ * Keeps an agent that gets a task or raises a request from being deleted before the commit, and refuses one that is gone.
+ * Take it before any idea or task lock, as the deletion does; only a schedule run locks its project first.
+ */
+export async function lockLiveAgent(tx: Pick<ExtendedTransactionClient, "$queryRaw">, companyUuid: string, agentUuid: string): Promise<void> {
+  const agents = await tx.$queryRaw<unknown[]>`
+    SELECT "uuid" FROM "Agent" WHERE "uuid" = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR KEY SHARE`;
+  if (agents.length === 0) throw new ApiError("NOT_FOUND", "Agent not found", 404);
 }
 
 /** The open question rounds on the task that the owner asked. Rounds asked by anyone else stay as they are. */

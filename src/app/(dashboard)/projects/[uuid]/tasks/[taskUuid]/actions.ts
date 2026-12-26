@@ -131,8 +131,7 @@ export async function claimTaskToAgentAction(
 
     return { success: true };
   } catch (error) {
-    logger.error({ err: error }, "Failed to claim task to agent");
-    return { success: false, error: error instanceof Error && error.name === "AssigneeAccessError" ? error.message : "Failed to claim task" };
+    return { success: false, error: actionErrorText(error, "Failed to claim task") };
   }
 }
 
@@ -180,8 +179,7 @@ export async function reassignTaskInstanceNoWakeAction(
 
     return { success: true };
   } catch (error) {
-    logger.error({ err: error }, "Failed to reassign task instance (no wake)");
-    return { success: false, error: error instanceof Error && error.name === "AssigneeAccessError" ? error.message : "Failed to reassign task" };
+    return { success: false, error: actionErrorText(error, "Failed to reassign task") };
   }
 }
 
@@ -206,7 +204,7 @@ export async function releaseTaskAction(taskUuid: string) {
     }
 
     // Release task
-    await releaseTask(taskUuid);
+    await releaseTask(task);
 
     // Record activity
     await createActivity({
@@ -224,8 +222,7 @@ export async function releaseTaskAction(taskUuid: string) {
 
     return { success: true };
   } catch (error) {
-    logger.error({ err: error }, "Failed to release task");
-    return { success: false, error: "Failed to release task" };
+    return { success: false, error: actionErrorText(error, "Failed to release task") };
   }
 }
 
