@@ -20,7 +20,7 @@ full flag surface.
 
 ```bash
 # DeMark's build. Never install @chorus-aidlc/chorus from npm: that is upstream's and replaces it.
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.5/chorus-aidlc-chorus-0.25.0-demark.5.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.6/chorus-aidlc-chorus-0.25.0-demark.6.tgz
 chorus --version                          # must be >= 0.17.0 (provides `chorus agents` + `chorus mcp`)
                                           # `chorus design-tab` needs DeMark's 0.25.0-demark.4 or later
 ```

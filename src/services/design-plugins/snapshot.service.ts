@@ -76,17 +76,26 @@ export function toSnapshotDto(row: SnapshotMetaRow): DesignSnapshotDto {
 }
 
 // Latest row per link (an error row counts), and latest successful pinned row per link.
+// The database picks each row and returns at most one uuid per link. Prisma's own `distinct` reads every snapshot of the links and
+// picks in memory, and a DISTINCT ON query sorts them all. The latest pick is one probe of the (linkUuid, createdAt) index
+// per link, so it does not grow with a link's snapshot history. The pinned pick has no index of its own: the database may
+// read all of a link's snapshots to find its newest successful pin.
 export async function snapshotSummariesFor(linkUuids: string[]) {
   const latest = new Map<string, DesignSnapshotDto>();
   const pinned = new Map<string, DesignSnapshotDto>();
   if (!linkUuids.length) return { latest, pinned };
-  const orderBy = { createdAt: "desc" } as const;
-  const [latestRows, pinnedRows] = await Promise.all([
-    prisma.designSnapshot.findMany({ where: { linkUuid: { in: linkUuids } }, orderBy, distinct: ["linkUuid"], select: META_SELECT }),
-    prisma.designSnapshot.findMany({ where: { linkUuid: { in: linkUuids }, pinned: true, error: null }, orderBy, distinct: ["linkUuid"], select: META_SELECT }),
+  const [latestOnes, pinnedOnes] = await Promise.all([
+    prisma.$queryRaw<{ uuid: string }[]>`SELECT s."uuid" FROM unnest(${linkUuids}::text[]) AS l(u) CROSS JOIN LATERAL (SELECT "uuid" FROM "DesignSnapshot" WHERE "linkUuid" = l.u ORDER BY "createdAt" DESC LIMIT 1) s`,
+    prisma.$queryRaw<{ uuid: string }[]>`SELECT s."uuid" FROM unnest(${linkUuids}::text[]) AS l(u) CROSS JOIN LATERAL (SELECT "uuid" FROM "DesignSnapshot" WHERE "linkUuid" = l.u AND "pinned" AND "error" IS NULL ORDER BY "createdAt" DESC LIMIT 1) s`,
   ]);
-  for (const row of latestRows) latest.set(row.linkUuid, toSnapshotDto(row));
-  for (const row of pinnedRows) pinned.set(row.linkUuid, toSnapshotDto(row));
+  const isLatest = new Set(latestOnes.map((row) => row.uuid));
+  const isPinned = new Set(pinnedOnes.map((row) => row.uuid));
+  const rows = await prisma.designSnapshot.findMany({ where: { uuid: { in: [...new Set([...isLatest, ...isPinned])] } }, select: META_SELECT });
+  for (const row of rows) {
+    const dto = toSnapshotDto(row);
+    if (isLatest.has(row.uuid)) latest.set(row.linkUuid, dto);
+    if (isPinned.has(row.uuid)) pinned.set(row.linkUuid, dto);
+  }
   return { latest, pinned };
 }
 

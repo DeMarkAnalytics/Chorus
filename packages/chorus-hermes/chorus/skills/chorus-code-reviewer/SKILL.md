@@ -4,7 +4,7 @@ description: 'Read-only Chorus code-review gateway for Hermes — the final ship
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.5"
+  version: "0.25.0-demark.6"
   category: project-management
   mcp_server: chorus
 ---
