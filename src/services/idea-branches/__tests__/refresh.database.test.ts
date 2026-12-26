@@ -243,6 +243,17 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       await records.recordBranch(w.person, { taskUuid }, { repository: "https://forge.test/acme/web", branch: "feat/other" });
       expect(host.asked).toHaveLength(1);
     });
+
+    it.each([["open", "idea/name"], ["merged", "idea/name"], ["open", "feat/real"]] as const)(
+      "the host's branch name fixes the idea's name only when they are the same (%s, %s)", async (status, headBranch) => {
+        await connect();
+        await db.idea.update({ where: { uuid: ideaUuid }, data: { featureBranchName: "idea/name", featureBranchNameSetByType: "agent" } });
+        const uuid = await seed(1);
+        host.answers.set(1, { status, headBranch });
+        await refresh.runPullRequestRefresh();
+        expect(await row(uuid)).toMatchObject({ branch: headBranch, hostStatus: status });
+        expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).toMatchObject({ featureBranchName: "idea/name", featureBranchNameFixed: headBranch === "idea/name" });
+      });
   });
 
   it("without a connection nothing is requested and the report is shown", async () => {

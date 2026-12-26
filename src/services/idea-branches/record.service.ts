@@ -144,7 +144,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
     const row = !existing
       ? await tx.ideaBranch.create({ data: { companyUuid, repositoryUuid: repository.uuid, branch, createdAt, ...pullRequest, ...report }, include: { repository: true } })
       : await tx.ideaBranch.update({ where: { uuid: existing.uuid }, data: change ?? {}, include: { repository: true } });
-    if (!existing) await fixFeatureBranchName(tx, idea.uuid);
+    await fixFeatureBranchName(tx, idea.uuid, row.branch);
     if (links) await tx.ideaBranchTask.create({ data: { branchUuid: row.uuid, taskUuid: taskUuid! } });
     const publish = existing && !change && !links ? null : await noteChange(tx, auth, idea, "branch_recorded", {
       repo: row.repository.repo, branch: row.branch, pullRequest: row.prNumber, status: status ?? null, taskUuid: taskUuid ?? null,
@@ -198,6 +198,7 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
       data: { branch: name, ...pullRequest, ...(isOther && NO_FACTS), ...(status && reportOf(auth, status)) },
       include: { repository: true },
     });
+    await fixFeatureBranchName(tx, idea.uuid, row.branch);
     const publish = await noteChange(tx, auth, idea, "branch_record_changed", {
       repo: repository.repo, branch: row.branch, pullRequest: row.prNumber, status: status ?? null,
     }, stored.tasks);
