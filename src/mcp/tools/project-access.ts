@@ -280,7 +280,7 @@ export async function authorizeToolProjectAccess(
   // Inline references on create tools contain external URLs, not entity UUIDs.
 
   // A task's idea link needs viewer access. Authorize it after the task or its project.
-  const taskIdeaLink: ResourceInput | null = writesTask && typeof params.ideaUuid === "string" && params.ideaUuid
+  const taskIdeaLink: ResourceInput | null = writesTask && typeof params.ideaUuid === "string"
     ? { entityType: "idea", entityUuid: params.ideaUuid, requiredLevel: "viewer" }
     : null;
   if (taskIdeaLink) inputs.push(taskIdeaLink);
