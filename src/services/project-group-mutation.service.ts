@@ -20,6 +20,16 @@ export async function lockProjects(tx: GroupDbClient, companyUuid: string, proje
   }
 }
 
+/** Before a cascading delete of these locked projects: the cascade writes rows in table order, other paths in this one. */
+export async function lockProjectContents(tx: GroupDbClient, companyUuid: string, projectUuids: string[]) {
+  await tx.$queryRaw`SELECT "uuid" FROM "Proposal"
+    WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ANY(${projectUuids}::text[]) ORDER BY "uuid" FOR UPDATE`;
+  await tx.$queryRaw`SELECT "uuid" FROM "Idea"
+    WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ANY(${projectUuids}::text[]) ORDER BY "uuid" FOR UPDATE`;
+  await tx.$queryRaw`SELECT "uuid" FROM "Task"
+    WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ANY(${projectUuids}::text[]) ORDER BY "uuid" FOR UPDATE`;
+}
+
 // Locks every project of a group, or every ungrouped one (null), plus `extra`, in uuid order: a renumber writes them
 // in display order. Re-reads until the locked set covers the list, so none is renumbered unlocked.
 export async function lockProjectsInGroup(tx: GroupDbClient, companyUuid: string, groupUuid: string | null, extra: string[] = []) {

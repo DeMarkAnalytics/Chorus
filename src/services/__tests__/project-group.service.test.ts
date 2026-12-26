@@ -644,6 +644,7 @@ describe("project lifecycle rechecks under group and project locks", () => {
     await mutate(path, "outside");
     expect(fixture.locks.map((l) => `${l.table}:${l.uuid}`)).toEqual(["group:g", "project:p"]);
     if (path === "delete") {
+      expect(fixture.contentLocks).toEqual(["Proposal", "Idea", "Task"]);
       expect(fixture.state.project).toEqual([]);
       expect(fixture.state.projectGroup[0].accessVersion).toBe(2);
       expect(fixture.events.every((e) => !e.inTransaction)).toBe(true);

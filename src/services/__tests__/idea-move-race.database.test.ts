@@ -10,8 +10,9 @@ vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 import { deleteAgent } from "@/services/agent.service";
 import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 import { deleteIdea, moveIdea } from "@/services/idea.service";
-import { getProjectGroupMovePreview, moveProjectPosition, moveProjectToGroup } from "@/services/project-group.service";
+import { deleteProjectGroup, getProjectGroupMovePreview, moveProjectPosition, moveProjectToGroup } from "@/services/project-group.service";
 import { deleteProject } from "@/services/project.service";
+import { revokeProposal } from "@/services/proposal.service";
 import { claimTask, createTask, createTaskBatch, updateTask } from "@/services/task.service";
 import {
   countLockWaits, createWorld, isOperation, pauseAtQuery, startPostgresDatabase, type PausePoint, type QueryCall, type World,
@@ -129,17 +130,36 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     expect(await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).toMatchObject({ ideaUuid: null, projectUuid: source });
   });
 
-  it("moves the idea while the agent that has its tasks is deleted", async () => {
+  it.each(["move of their idea", "delete of their idea", "delete of their project", "delete of their group"])("releases the tasks of a deleted agent during a %s", async (what) => {
     const agent = await w.newAgent("Builder", ["developer_agent"]);
     const tasks: string[] = [];
     for (let i = 0; i < 2; i++) tasks.push(await newTask({ ideaUuid, assigneeType: "agent", assigneeUuid: agent.actorUuid }));
-    // The task with the higher uuid comes first in the table, so an unsorted read would return it first.
+    // The task with the higher uuid comes first in the table, so an unsorted read or write would take it first.
     const [low, high] = ["00000000", "ffffffff"].map((start, i) => start + tasks[1 - i].slice(8));
     await db.task.update({ where: { uuid: tasks[0] }, data: { uuid: high, status: "assigned" } });
     await db.task.update({ where: { uuid: tasks[1] }, data: { uuid: low, status: "assigned" } });
-    const results = await overlap(() => deleteAgent(w.person, agent.actorUuid), { after: isOperation("Task", "update") }, move());
+    const { uuid: groupUuid } = await db.projectGroup.create({ data: { companyUuid: w.companyUuid, name: "group" } });
+    if (what.endsWith("group")) await db.project.update({ where: { uuid: source }, data: { groupUuid } });
+    const second: Record<string, () => Promise<unknown>> = {
+      "move of their idea": move(),
+      "delete of their idea": () => deleteIdea(ideaUuid),
+      "delete of their project": () => deleteProject(w.companyUuid, source, w.person),
+      "delete of their group": () => deleteProjectGroup(w.companyUuid, groupUuid, true, w.person),
+    };
+    const results = await overlap(() => deleteAgent(w.person, agent.actorUuid), { after: isOperation("Task", "update") }, second[what]);
     expect(results).toEqual([OK, OK]);
-    expect(await db.task.findMany({ where: { ideaUuid } })).toMatchObject([low, high].map(() => ({ projectUuid: target, assigneeUuid: null })));
+    const left = await db.task.findMany({ where: { companyUuid: w.companyUuid }, select: { projectUuid: true, ideaUuid: true, assigneeUuid: true } });
+    const kept = { "move of their idea": { projectUuid: target, ideaUuid }, "delete of their idea": { projectUuid: source, ideaUuid: null } }[what];
+    expect(left).toEqual(kept ? [1, 2].map(() => ({ ...kept, assigneeUuid: null })) : []);
+  });
+
+  it("deletes the old project while a proposal in it is revoked", async () => {
+    const proposalUuid = await w.newProposal([ideaUuid], { status: "approved" });
+    await db.task.create({ data: { companyUuid: w.companyUuid, projectUuid: source, proposalUuid, title: "Build", createdByUuid: w.person.actorUuid } });
+    const revoke = () => revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid, "Again", w.person);
+    const results = await overlap(revoke, { after: isOperation("Proposal", "update") }, () => deleteProject(w.companyUuid, source, w.person));
+    expect(results).toEqual([OK, OK]);
+    expect(await db.task.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
   });
 
   it("leaves no link to an idea that is deleted while the task is created", async () => {

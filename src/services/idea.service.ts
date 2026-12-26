@@ -1117,6 +1117,9 @@ export async function deleteIdea(uuid: string) {
       await tx.$queryRaw`SELECT "uuid" FROM "Idea"
         WHERE "companyUuid" = ${target.companyUuid} AND ("uuid" = ${uuid} OR "parentUuid" = ${uuid})
         ORDER BY "uuid" FOR UPDATE`;
+      await tx.$queryRaw`SELECT "uuid" FROM "Task"
+        WHERE "companyUuid" = ${target.companyUuid} AND "ideaUuid" = ${uuid}
+        ORDER BY "uuid" FOR UPDATE`;
       await tx.idea.updateMany({
         where: { companyUuid: target.companyUuid, parentUuid: uuid },
         data: { parentUuid: null },

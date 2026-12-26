@@ -9,7 +9,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { accessibleGroupWhere, getGroupAccess, groupAccessPresentation, requireGroupOperation, GroupNotFoundError, type GroupAccessResult } from "@/services/project-group-access.service";
 import { assertAccessConfirmation } from "@/services/project-access-preview.service";
 import { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
-import { auditGroup, groupAuth, lockGroups, lockProjects, lockProjectsInGroup, materializeGroupGrants, publishGroupAccess, retryOnDeadlock, type GroupDbClient } from "@/services/project-group-mutation.service";
+import { auditGroup, groupAuth, lockGroups, lockProjectContents, lockProjects, lockProjectsInGroup, materializeGroupGrants, publishGroupAccess, retryOnDeadlock, type GroupDbClient } from "@/services/project-group-mutation.service";
 import { firstCompanyUser } from "@/services/project-group-implicit-admin.service";
 import { detachIdeaLineageForProjects } from "@/services/idea.service";
 export { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
@@ -216,6 +216,7 @@ export async function deleteProjectGroup(companyUuid: string, groupUuid: string,
     }
     await auditGroup(tx, actor, groupUuid, projects.map((p) => p.uuid), "group_deleted", { deleteProjects });
     if (deleteProjects) {
+      await lockProjectContents(tx, companyUuid, projects.map((p) => p.uuid));
       await detachIdeaLineageForProjects(tx, companyUuid, projects.map((p) => p.uuid));
       await tx.project.deleteMany({ where: { companyUuid, groupUuid } });
       await tx.designLink.deleteMany({ where: { companyUuid, projectUuid: { in: projects.map((p) => p.uuid) } } });
