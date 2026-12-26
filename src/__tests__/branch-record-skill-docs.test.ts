@@ -66,7 +66,12 @@ describe("branch and pull request steps in the shipped skills", () => {
     const claude = readFileSync(path.join(root, "public/chorus-plugin/bin/on-subagent-start.sh"), "utf8");
     const agy = readFileSync(path.join(root, "public/agy-plugin/scripts/on-session-start.sh"), "utf8");
     const worker = readFileSync(path.join(root, "packages/chorus-pi/agents/chorus-worker.md"), "utf8");
-    for (const text of [claude, agy, sessionWorkflow("s"), worker]) {
+    // These hosts add nothing to a worker's prompt, so the skill has a prompt to paste.
+    const pasted = (["dsh", "openclaw", "hermes"] as const).map((name) => {
+      const [, prompt] = read(trees[name]("develop")).split(/\n(?:Your )?Chorus task UUID: <task-uuid>\n/);
+      return prompt.slice(0, prompt.indexOf("\n```"));
+    });
+    for (const text of [claude, agy, sessionWorkflow("s"), worker, ...pasted]) {
       const call = text.indexOf("chorus_record_branch({ ");
       expect(call).toBeGreaterThan(text.indexOf("chorus_update_task({ "));
       expect(call).toBeLessThan(text.indexOf("chorus_report_work({"));

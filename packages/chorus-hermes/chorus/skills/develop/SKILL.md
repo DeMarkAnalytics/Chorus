@@ -541,10 +541,12 @@ Worker loop (pass sessionUuid to every call that accepts it):
 1. chorus_session_checkin_task({ sessionUuid: "<session-uuid>", taskUuid: "<task-uuid>" })
 2. chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress", sessionUuid: "<session-uuid>" })
 3. Gather context (task, comments, upstream tasks, proposal documents), then implement, test, commit.
-4. chorus_report_work({ taskUuid: "<task-uuid>", report: "<files, commits, tests>", sessionUuid: "<session-uuid>" })
-5. chorus_report_criteria_self_check for every acceptance criterion.
-6. chorus_session_checkout_task({ sessionUuid: "<session-uuid>", taskUuid: "<task-uuid>" })
-7. chorus_submit_for_verify({ taskUuid: "<task-uuid>", summary: "..." })
+4. If the task changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes (no pullRequestUrl or status before there is a pull request):
+   chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
+5. chorus_report_work({ taskUuid: "<task-uuid>", report: "<files, commits, tests>", sessionUuid: "<session-uuid>" })
+6. chorus_report_criteria_self_check for every acceptance criterion.
+7. chorus_session_checkout_task({ sessionUuid: "<session-uuid>", taskUuid: "<task-uuid>" })
+8. chorus_submit_for_verify({ taskUuid: "<task-uuid>", summary: "..." })
 
 Rules:
 - Do NOT call chorus_create_session or chorus_close_session; the Team Lead owns the session.
@@ -564,7 +566,7 @@ chorus_session_checkin_task({ sessionUuid: "<my-session-uuid>", taskUuid: "<my-t
 # 2. Move to in_progress
 chorus_update_task({ taskUuid: "<my-task-uuid>", status: "in_progress", sessionUuid: "<my-session-uuid>" })
 
-# 3. Do work... code, test, commit...
+# 3. Do work... code, test, commit, record branch and pull request (Step 5.1)...
 
 # 4. Report progress
 chorus_report_work({ taskUuid: "<my-task-uuid>", report: "...", sessionUuid: "<my-session-uuid>" })

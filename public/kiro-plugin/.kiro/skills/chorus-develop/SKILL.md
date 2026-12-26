@@ -480,7 +480,7 @@ chorus_session_checkin_task({ sessionUuid: "<my-session-uuid>", taskUuid: "<my-t
 # 2. Move to in_progress
 chorus_update_task({ taskUuid: "<my-task-uuid>", status: "in_progress", sessionUuid: "<my-session-uuid>" })
 
-# 3. Do work... code, test, commit...
+# 3. Do work... code, test, commit, record branch and pull request (Step 5.1)...
 
 # 4. Report progress
 chorus_report_work({ taskUuid: "<my-task-uuid>", report: "...", sessionUuid: "<my-session-uuid>" })

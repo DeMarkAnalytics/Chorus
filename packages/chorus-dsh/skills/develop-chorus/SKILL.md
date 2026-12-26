@@ -512,11 +512,13 @@ Session handling is MANUAL on dsh:
 1. chorus_create_session({ name: "<worker-name>" }) -> keep the sessionUuid
 2. chorus_session_checkin_task({ sessionUuid, taskUuid })
 3. chorus_update_task({ taskUuid, status: "in_progress", sessionUuid })
-4. implement, then chorus_report_work({ ..., sessionUuid })
-5. chorus_report_criteria_self_check({ taskUuid, criteria: [...] })
-6. chorus_session_checkout_task({ sessionUuid, taskUuid })
-7. chorus_submit_for_verify({ taskUuid, summary })
-8. chorus_close_session({ sessionUuid })
+4. implement. If the task changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes (no pullRequestUrl or status before there is a pull request):
+   chorus_record_branch({ taskUuid, repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
+5. chorus_report_work({ ..., sessionUuid })
+6. chorus_report_criteria_self_check({ taskUuid, criteria: [...] })
+7. chorus_session_checkout_task({ sessionUuid, taskUuid })
+8. chorus_submit_for_verify({ taskUuid, summary })
+9. chorus_close_session({ sessionUuid })
 ```
 
 The main agent still owns review + verification between waves.
