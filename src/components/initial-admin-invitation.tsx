@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/copy-text";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { credentialLinkUrl } from "@/lib/credential-link";
@@ -110,7 +111,7 @@ export function InitialAdminInvitation({ companyUuid }: { companyUuid: string })
     if (!link?.url || copying) return;
     setCopying(true);
     const request = generation.current;
-    try { await navigator.clipboard.writeText(link.url); if (request === generation.current) setCopyStatus("copied"); }
+    try { await copyText(link.url); if (request === generation.current) setCopyStatus("copied"); }
     catch { if (request === generation.current) setCopyStatus("copyFailed"); }
     finally { if (request === generation.current) setCopying(false); }
   }

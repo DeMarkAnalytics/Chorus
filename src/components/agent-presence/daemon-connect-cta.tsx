@@ -1,26 +1,12 @@
 "use client";
 
-// Shared "connect a daemon" call-to-action for the daemon-discoverability empty
-// states. Rendered in three places — all of which mean "you have no online agent
-// connection right now, here is how to get one":
-//   - the sidebar agent-presence pill popover, when 0 connections are online
-//     (compact variant),
-//   - the onboarding completion screen, as the prominent "next step" block,
-//   - the Agent Connections "View all" modal empty state.
-//
-// One component + one command constant so the three surfaces can never drift in
-// the exact command they show. The component is purely presentational and
-// prop-driven — it fetches nothing and never reads useAgentPresence(); the CALLER
-// decides whether to render it (e.g. the pill only renders it on its 0-online
-// branch). The command literal lives in the constants below, NOT in any i18n
-// message, so a future package/bin rename is a one-line change here.
-
-import { useState } from "react";
+// Callers decide when to show the shared daemon command.
+import { copyText } from "@/lib/copy-text";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Check, Copy, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { clientLogger } from "@/lib/logger-client";
 
 // ---------------------------------------------------------------------------
 // Single source of truth for the daemon command.
@@ -40,25 +26,29 @@ const LEARN_MORE_HREF = "/onboarding";
 
 export type DaemonConnectCtaVariant = "compact" | "prominent";
 
-// A monospace command line with a one-click copy button. The copy is guarded so
-// an unavailable Clipboard API (insecure context, etc.) degrades gracefully — the
-// command text stays visible and nothing throws.
 function CommandLine({ command }: { command: string }) {
   const t = useTranslations("daemonConnectCta");
-  const [copied, setCopied] = useState(false);
+  const common = useTranslations("common");
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const copyAttempt = useRef(0);
 
   const copy = async () => {
+    const attempt = ++copyAttempt.current;
+    setCopyStatus("idle");
     try {
-      await navigator.clipboard?.writeText(command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      clientLogger.error("Failed to copy daemon command:", error);
+      await copyText(command);
+      if (attempt !== copyAttempt.current) return;
+      setCopyStatus("copied");
+      setTimeout(() => {
+        if (attempt === copyAttempt.current) setCopyStatus("idle");
+      }, 2000);
+    } catch {
+      if (attempt === copyAttempt.current) setCopyStatus("failed");
     }
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <code className="flex-1 overflow-x-auto rounded-md bg-foreground px-3 py-2 font-mono text-[12.5px] leading-relaxed text-background">
         {command}
       </code>
@@ -66,11 +56,11 @@ function CommandLine({ command }: { command: string }) {
         variant="outline"
         size="sm"
         onClick={copy}
-        aria-label={copied ? t("copied") : t("copy")}
+        aria-label={copyStatus === "copied" ? t("copied") : t("copy")}
         aria-live="polite"
         className="shrink-0"
       >
-        {copied ? (
+        {copyStatus === "copied" ? (
           <>
             <Check className="mr-1 h-4 w-4 text-green-500" />
             {t("copied")}
@@ -82,6 +72,7 @@ function CommandLine({ command }: { command: string }) {
           </>
         )}
       </Button>
+      {copyStatus === "failed" && <p role="alert" className="basis-full text-sm text-destructive">{common("copyFailed")}</p>}
     </div>
   );
 }

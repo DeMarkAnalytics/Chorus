@@ -301,6 +301,7 @@
     "done": "完成",
     "copy": "复制",
     "copied": "已复制!",
+    "copyFailed": "无法复制到剪贴板。请重试。",
     "back": "返回",
     "viewAll": "查看全部",
     "showMore": "展开",

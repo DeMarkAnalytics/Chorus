@@ -301,6 +301,7 @@
     "done": "완료",
     "copy": "복사",
     "copied": "복사됨!",
+    "copyFailed": "클립보드에 복사하지 못했습니다. 다시 시도하세요.",
     "back": "뒤로",
     "viewAll": "전체 보기",
     "showMore": "더 보기",

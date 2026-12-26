@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/copy-text";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
@@ -140,7 +141,7 @@ export default function WorkspaceUsersPage() {
   async function copyLink() {
     if (!credentialLink?.url || copying) return;
     setCopying(true);
-    try { await navigator.clipboard.writeText(credentialLink.url); setCopyStatus("copied"); }
+    try { await copyText(credentialLink.url); setCopyStatus("copied"); }
     catch { setCopyStatus("copyFailed"); }
     finally { setCopying(false); }
   }

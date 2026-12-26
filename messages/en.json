@@ -301,6 +301,7 @@
     "done": "Done",
     "copy": "Copy",
     "copied": "Copied!",
+    "copyFailed": "Could not copy to the clipboard. Try again.",
     "back": "Back",
     "viewAll": "View all",
     "showMore": "Show more",

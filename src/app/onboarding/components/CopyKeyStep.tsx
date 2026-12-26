@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { copyText } from "@/lib/copy-text";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { motion } from "framer-motion";
 import { fadeInUp } from "@/lib/animation";
 import { Copy, Check, AlertTriangle } from "lucide-react";
-import { clientLogger } from "@/lib/logger-client";
 
 interface CopyKeyStepProps {
   onNext: () => void;
@@ -16,7 +16,9 @@ interface CopyKeyStepProps {
 
 export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
   const t = useTranslations("onboarding");
-  const [copied, setCopied] = useState(false);
+  const common = useTranslations("common");
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const copyAttempt = useRef(0);
 
   // beforeunload warning while on this step
   const handleBeforeUnload = useCallback((e: BeforeUnloadEvent) => {
@@ -32,12 +34,17 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
 
   const copyToClipboard = async () => {
     if (!apiKey) return;
+    const attempt = ++copyAttempt.current;
+    setCopyStatus("idle");
     try {
-      await navigator.clipboard.writeText(apiKey);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      clientLogger.error("Failed to copy to clipboard:", error);
+      await copyText(apiKey);
+      if (attempt !== copyAttempt.current) return;
+      setCopyStatus("copied");
+      setTimeout(() => {
+        if (attempt === copyAttempt.current) setCopyStatus("idle");
+      }, 2000);
+    } catch {
+      if (attempt === copyAttempt.current) setCopyStatus("failed");
     }
   };
 
@@ -66,7 +73,7 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
               onClick={copyToClipboard}
               className="flex-shrink-0"
             >
-              {copied ? (
+              {copyStatus === "copied" ? (
                 <>
                   <Check className="mr-1 h-4 w-4 text-green-500" />
                   {t("copyKey.copied")}
@@ -80,7 +87,8 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
             </Button>
           </div>
 
-          {/* Warning */}
+          {copyStatus === "failed" && <p role="alert" className="text-sm text-destructive">{common("copyFailed")}</p>}
+
           <div className="flex items-start gap-2 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-800 dark:bg-yellow-950">
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-yellow-600 dark:text-yellow-400" />
             <p className="text-sm font-medium text-yellow-700 dark:text-yellow-300">

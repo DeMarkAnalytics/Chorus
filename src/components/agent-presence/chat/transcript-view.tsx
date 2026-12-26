@@ -24,6 +24,8 @@
 // Live updates are owned by the container (daemon-chat); this pane is presentational
 // over the already-patched `turns`.
 
+import { toast } from "sonner";
+import { copyText } from "@/lib/copy-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -48,7 +50,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { clientLogger } from "@/lib/logger-client";
 import { formatCwd, formatHost } from "@/lib/daemon-instance-format";
 import { SessionUsageBadge } from "./token-usage-badge";
 import { IdentityBlock } from "../identity-block";
@@ -198,18 +199,18 @@ export function CopySessionIdButton({
   backendSessionId: string;
 }) {
   const t = useTranslations("daemonChat");
+  const common = useTranslations("common");
   const [copied, setCopied] = useState(false);
   const label = copied ? t("sessionIdCopied") : t("copySessionId");
 
   const copy = async () => {
     try {
-      // Optional-chain so an unavailable Clipboard API (insecure context, etc.)
-      // degrades gracefully — the button just no-ops instead of throwing.
-      await navigator.clipboard?.writeText(backendSessionId);
+      await copyText(backendSessionId);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      clientLogger.error("Failed to copy session id:", error);
+    } catch {
+      setCopied(false);
+      toast.error(common("copyFailed"));
     }
   };
 

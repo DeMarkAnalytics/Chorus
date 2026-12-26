@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/copy-text";
 import { useState } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import Link from "next/link";
@@ -82,7 +83,7 @@ export default function NewCompanyPage() {
     if (!bootstrap?.credentialLink.url) return;
     setError("");
     try {
-      await navigator.clipboard.writeText(bootstrap.credentialLink.url);
+      await copyText(bootstrap.credentialLink.url);
       setCopied(true);
     } catch {
       setCopied(false);
