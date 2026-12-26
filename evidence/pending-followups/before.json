@@ -1,0 +1,49 @@
+{
+  "label": "before",
+  "base": "http://localhost:8764",
+  "control": false,
+  "A": {
+    "rows": 12,
+    "keptAt": 4,
+    "focusKeptInRow": true,
+    "commentStatus": 200,
+    "scrollBefore": 3036,
+    "scrollAfter": 793,
+    "maxScroll": 2443,
+    "jumped": true,
+    "focusAfter": {
+      "tag": "a",
+      "text": "Export orders as a CSV file",
+      "row": "exec_interrupted:14f69f0c-40b0-4fa3-bcda-b37e48138e0d"
+    },
+    "focusInView": true
+  },
+  "B": {
+    "item": "exec_failed_turn:abc711c8-2ece-420b-9bbb-f626ed36ec4e",
+    "expectedRow": "exec_failed_turn:72101dee-4b9e-4b5e-9661-b901fef2fb0a",
+    "scrollBefore": 2046,
+    "scrollAfter": 1696,
+    "focusAfter": {
+      "tag": "a",
+      "text": "Bulk price update for a product list",
+      "row": "exec_failed_turn:72101dee-4b9e-4b5e-9661-b901fef2fb0a"
+    },
+    "focusInView": true,
+    "focusTop": 0
+  },
+  "C": {
+    "item": "exec_failed_turn:abc711c8-2ece-420b-9bbb-f626ed36ec4e",
+    "at": 6,
+    "rows": 7,
+    "expectedRow": "exec_failed_turn:72101dee-4b9e-4b5e-9661-b901fef2fb0a",
+    "scrollBefore": 2046,
+    "scrollAfter": 1696,
+    "focusAfter": {
+      "tag": "a",
+      "text": "Bulk price update for a product list",
+      "row": "exec_failed_turn:72101dee-4b9e-4b5e-9661-b901fef2fb0a"
+    },
+    "focusInView": true,
+    "focusTop": 0
+  }
+}
