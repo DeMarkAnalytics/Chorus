@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ExternalLink, Frame, ImageOff, Loader2, Pin, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -9,10 +9,13 @@ import { Button } from "@/components/ui/button";
 import { designApi, type DesignLinkDto, type DesignPreviewData } from "./api";
 import { useDesignErrorText } from "./use-design-error";
 
-interface DesignLinkCardProps {
+interface CardBaseProps {
   link: DesignLinkDto;
   providerName: string;
   canWrite: boolean;
+}
+
+interface PanelOptions {
   canSnapshot: boolean;
   // The provider can embed and open live sessions: only then is a session fetched on load.
   embeddable: boolean;
@@ -22,6 +25,18 @@ interface DesignLinkCardProps {
   // The panel is closed and shows the card only until its closing animation ends: the card asks for no preview or session and draws no new live preview.
   closed?: boolean;
 }
+
+// The "Design" filter of the Documents page: the stored picture and, with `canWrite`, "Open in editor". Nothing else.
+interface ViewOnlyOptions {
+  viewOnly: true;
+  // A line under the tool and kind, such as the document a proposal's design is also on.
+  detail?: ReactNode;
+}
+
+type DesignLinkCardProps = CardBaseProps & ((PanelOptions & { viewOnly?: false }) | ViewOnlyOptions);
+
+// A view-only card has none of the panel's options. With `embeddable` off it asks for no session or preview when it appears.
+const VIEW_ONLY: PanelOptions = { canSnapshot: false, embeddable: false, onChanged: () => {} };
 
 const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal_submit: "triggerSubmit", proposal_approve: "triggerApprove" };
 
@@ -35,15 +50,29 @@ function embedSandbox(providerId: string, url: string, configuredOrigin?: string
   return "allow-scripts";
 }
 
+const neverChanges = () => () => {};
+// False on the server and while the browser takes over the server's HTML, true once the browser draws on its own.
+// A card of the panel is only ever drawn by the browser, so there it is always true.
+const useDrawnByBrowser = () => useSyncExternalStore(neverChanges, () => true, () => false);
+
 function SavedTime({ savedAt }: { savedAt: string | null }) {
   const t = useTranslations("designLinks");
   const locale = useLocale();
+  const drawnByBrowser = useDrawnByBrowser();
   if (!savedAt) return <span>{t("saveTimeUnknown")}</span>;
+  // The server does not know the reader's time zone, and its text must be the text of the browser's first draw.
+  // So the server's HTML holds the UTC time out of sight, which keeps the line's place, and the browser then writes the local time.
+  if (!drawnByBrowser) {
+    return <time dateTime={savedAt} className="invisible">{t("designSaved", { time: savedAt.slice(0, 16).replace("T", " ") })}</time>;
+  }
   const time = new Date(savedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
   return <time dateTime={savedAt}>{t("designSaved", { time })}</time>;
 }
 
-export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embeddable, onChanged, onAddFrames, closed = false }: DesignLinkCardProps) {
+export function DesignLinkCard(props: DesignLinkCardProps) {
+  const { link, providerName, canWrite } = props;
+  const viewOnly = props.viewOnly === true;
+  const { canSnapshot, embeddable, onChanged, onAddFrames, closed = false } = props.viewOnly ? VIEW_ONLY : props;
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [session, setSession] = useState<DesignPreviewData | null>(null);
@@ -132,7 +161,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
       throw error;
     }
   });
-  const offerShare = canWrite && link.providerId === "openpencil" && session?.embedReason === "not_opened";
+  const offerShare = !viewOnly && canWrite && link.providerId === "openpencil" && session?.embedReason === "not_opened";
   const share = () => run("refresh", async () => {
     const next = await designApi.session(link.uuid, "share");
     if (next.embedPending) setReload((n) => n + 1);
@@ -156,7 +185,8 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
     await onChanged();
   });
 
-  const embedUrl = session?.embedUrl ?? null;
+  // A view-only card never embeds, also if a session is ever kept for it.
+  const embedUrl = viewOnly ? null : session?.embedUrl ?? null;
   // The pinned image stands in only when the latest snapshot failed; a successful snapshot without an image shows the placeholder.
   const shown = link.latestSnapshot?.error ? link.pinnedSnapshot : link.latestSnapshot;
   const imageUrl = shown?.imageUrl ?? null;
@@ -169,6 +199,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
         <div className="min-w-0">
           <p className="text-sm font-medium wrap-anywhere text-foreground">{title}</p>
           <p className="text-xs text-muted-foreground">{providerName} · {link.kind}</p>
+          {props.viewOnly && props.detail}
         </div>
         {pinned && (
           <Badge variant="outline" className="shrink-0 gap-1" data-testid="pin-badge">
@@ -190,7 +221,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
           />
         ) : imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageUrl} alt={t("snapshotAlt", { title })} className="h-full w-full object-contain" />
+          <img src={imageUrl} alt={t("snapshotAlt", { title })} loading={viewOnly ? "lazy" : undefined} className="h-full w-full object-contain" />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-1 text-xs text-muted-foreground" data-testid="design-placeholder">
             <ImageOff className="h-5 w-5" aria-hidden />
@@ -209,8 +240,9 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
       {pinned && (
         <p className="text-xs text-muted-foreground">{t("pinned")} · <SavedTime savedAt={pinned.sourceSavedAt} /></p>
       )}
-      {link.kind === "frame" && <p className="text-xs text-muted-foreground">{t("embedReasons.frame")}</p>}
-      {!embedUrl && !offerShare && session?.embedReason && (
+      {/* Every design of a view-only card is a picture, so the note says nothing there. */}
+      {link.kind === "frame" && !viewOnly && <p className="text-xs text-muted-foreground">{t("embedReasons.frame")}</p>}
+      {!viewOnly && !embedUrl && !offerShare && session?.embedReason && (
         <p role="status" className="text-xs text-muted-foreground">{t(`embedReasons.${session.embedReason}`)}</p>
       )}
       {link.latestSnapshot?.error && (
@@ -224,36 +256,41 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
             {busy === "editor" ? <Loader2 className="animate-spin" /> : <ExternalLink />}
             {t("openEditor")}
           </Button>
-          {offerShare && (
-            <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={share}>
-              {t("sharePreview")}
-            </Button>
-          )}
-          {(canSnapshot || embeddable) && (
-            <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={refresh}>
-              {busy === "refresh" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-              {t("refresh")}
-            </Button>
-          )}
-          {onAddFrames && (
-            <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={onAddFrames}>
-              <Frame />
-              {t("addFrames")}
-            </Button>
-          )}
-          {confirmUnlink ? (
+          {/* View only: "Open in editor" is the one button. A button added below stays off the Documents page. */}
+          {!viewOnly && (
             <>
-              <Button type="button" size="xs" variant="destructive" disabled={busy !== null} onClick={unlink}>
-                {busy === "unlink" ? <Loader2 className="animate-spin" /> : <Unlink />}
-                {t("confirmUnlink")}
-              </Button>
-              <Button type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => setConfirmUnlink(false)}>{t("cancel")}</Button>
+              {offerShare && (
+                <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={share}>
+                  {t("sharePreview")}
+                </Button>
+              )}
+              {(canSnapshot || embeddable) && (
+                <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={refresh}>
+                  {busy === "refresh" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                  {t("refresh")}
+                </Button>
+              )}
+              {onAddFrames && (
+                <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={onAddFrames}>
+                  <Frame />
+                  {t("addFrames")}
+                </Button>
+              )}
+              {confirmUnlink ? (
+                <>
+                  <Button type="button" size="xs" variant="destructive" disabled={busy !== null} onClick={unlink}>
+                    {busy === "unlink" ? <Loader2 className="animate-spin" /> : <Unlink />}
+                    {t("confirmUnlink")}
+                  </Button>
+                  <Button type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => setConfirmUnlink(false)}>{t("cancel")}</Button>
+                </>
+              ) : (
+                <Button type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => setConfirmUnlink(true)}>
+                  <Unlink />
+                  {t("unlink")}
+                </Button>
+              )}
             </>
-          ) : (
-            <Button type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => setConfirmUnlink(true)}>
-              <Unlink />
-              {t("unlink")}
-            </Button>
           )}
         </div>
       )}

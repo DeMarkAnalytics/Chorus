@@ -13,6 +13,7 @@ import { assignedPermissions, computeAgentPermissions } from "@/lib/authz/permis
 import { ALL_PERMISSIONS } from "@/lib/authz/types";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
 import { PrismaClient } from "../../../generated/prisma/client";
+import type { DesignTarget } from "../link.service";
 
 export async function migrationSql(): Promise<{ name: string; sql: string }[]> {
   const names = (await readdir("prisma/migrations")).filter((name) => /^\d/.test(name)).sort();
@@ -100,14 +101,27 @@ export async function createWorld(db: PrismaClient) {
     (await db.idea.create({ data: {
       companyUuid, projectUuid, title: "Idea", status: "elaborated", elaborationStatus: "resolved", createdByUuid: person.actorUuid, ...over,
     } })).uuid;
-  const newProposal = async (inputUuids: string[], over: { inputType?: string; status?: string } = {}) =>
+  const newProposal = async (inputUuids: string[], over: { inputType?: string; status?: string; title?: string } = {}) =>
     (await db.proposal.create({ data: {
       companyUuid, projectUuid, title: "Proposal", inputType: "idea", inputUuids, createdByUuid: person.actorUuid, createdByType: "user",
       documentDrafts: [{ uuid: "d1", type: "prd", title: "PRD", content: LONG_TEXT }],
       taskDrafts: [{ uuid: "t1", title: "Build", description: "d", acceptanceCriteriaItems: [{ description: "works" }] }], ...over,
     } })).uuid;
+  const newDocument = async (title: string, inProject = projectUuid) =>
+    (await db.document.create({ data: { companyUuid, projectUuid: inProject, type: "spec", title, createdByUuid: person.actorUuid } })).uuid;
+  const linkRow = (title: string, createdAt: Date) =>
+    ({ companyUuid, projectUuid, providerId: "fake", externalId: title, kind: "frame", title, createdByUuid: person.actorUuid, createdAt });
+  let minute = 0;
+  /** A design link stored one minute after the one before it, so "newest" is never a tie unless a test asks for one. */
+  const newLink = async (title: string, target: DesignTarget, over: Record<string, unknown> = {}) =>
+    (await db.designLink.create({ data: { ...linkRow(title, new Date(Date.UTC(2026, 11, 1, 0, minute++))), ...target, ...over } })).uuid;
+  /** `count` frame links in one insert, "Frame 0" the oldest, one second apart; `targetOf` says where each one is linked. */
+  const newFrameLinks = (count: number, targetOf: (index: number) => DesignTarget) =>
+    db.designLink.createMany({ data: Array.from({ length: count }, (_, index) => ({
+      ...linkRow(`Frame ${index}`, new Date(Date.UTC(2026, 10, 1, 0, 0, index))), ...targetOf(index),
+    })) });
 
-  return { companyUuid, projectUuid, person, outsider, newProject, newAgent, newIdea, newProposal };
+  return { companyUuid, projectUuid, person, outsider, newProject, newAgent, newIdea, newProposal, newDocument, newLink, newFrameLinks };
 }
 export type World = Awaited<ReturnType<typeof createWorld>>;
 
