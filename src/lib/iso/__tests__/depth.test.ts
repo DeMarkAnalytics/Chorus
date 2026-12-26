@@ -102,18 +102,20 @@ describe("iso/depth", () => {
     const seat = { id: "seat", gx: 6, gy: 7, w: 1, d: 1 };
     const walker = { id: "walker", gx: 6, gy: 6.8, w: 0.4, d: 0.4, point: true as const };
     expect(ids(sortDrawables([seat, walker]))).toEqual(["walker", "seat"]);
-    const leaving = { ...walker, over: "seat" };
+    const leaving = { ...walker, over: ["seat"] };
     expect(drawVerdict(leaving, seat)).toBe(1);
     expect(drawVerdict(seat, leaving)).toBe(-1);
     expect(ids(sortDrawables([leaving, seat]))).toEqual(["seat", "walker"]);
     expect(ids(mergeDrawables([seat], [leaving]))).toEqual(["seat", "walker"]);
-    // Any other footprint it is inside still goes by the centres.
+    // Any other footprint it is inside still goes by the centres. It can name two: the seat it leaves, and the one next
+    // to it that it steps into.
     expect(drawVerdict(leaving, { ...seat, id: "other" })).toBe(0);
+    expect(drawVerdict({ ...leaving, over: ["seat", "other"] }, { ...seat, id: "other" })).toBe(1);
     // Outside the seat it is behind it like behind any furniture: on the tile at the back, and level with its edge.
     expect(drawVerdict({ ...leaving, gy: 6.3 }, seat)).toBe(-1);
     expect(drawVerdict({ ...leaving, gy: 6.5 }, seat)).toBe(-1);
     // And the rule is a walker's: an agent standing still keeps the order its footprint gives it.
-    const standing = { id: "walker", gx: 5.8, gy: 7, w: 1.6, d: 1.6, over: "seat" };
+    const standing = { id: "walker", gx: 5.8, gy: 7, w: 1.6, d: 1.6, over: ["seat"] };
     expect(drawVerdict(standing, seat)).toBe(-1);
   });
 

@@ -752,7 +752,7 @@ describe("IsoMotion with places", () => {
             if (!onSeat(p)) continue;
             expect(inFront(p), `${label} at ${p.gx.toFixed(2)},${p.gy.toFixed(2)}`).toBe(true);
             // By the rule a walker has for its own seat, not by where the two happen to be.
-            expect(p.over, label).toBe(prop.id);
+            expect(p.over, label).toEqual([prop.id]);
             count.on++;
             if (!inFront(unnamed(p))) count.under++;
           }
@@ -796,18 +796,65 @@ describe("IsoMotion with places", () => {
     const again = new IsoMotion();
     again.update([place("arcade", 4)], nav, 0, false);
     again.update([seat], nav, 0, false);
-    expect(pose(again, walkMs - 2 * FRAME)).toMatchObject({ walking: true, over: prop });
+    expect(pose(again, walkMs - 2 * FRAME)).toMatchObject({ walking: true, over: [prop] });
     again.update([place("whiteboard", 1)], nav, walkMs - 2 * FRAME, false);
     // Turned away in the seat: still on it for the first frames of the new walk, and no longer once it is off it.
-    expect(pose(again, walkMs - FRAME)).toMatchObject({ walking: true, over: prop });
+    expect(pose(again, walkMs - FRAME)).toMatchObject({ walking: true, over: [prop] });
     expect(pose(again, walkMs + 2000)).toMatchObject({ walking: true });
     expect(pose(again, walkMs + 2000).over).toBeUndefined();
+    // Turned away on any frame of the last tile step in: it finishes the step to the middle of the seat and walks
+    // off from there, in front of the seat for as long as it is on it.
+    const statics = buildStatics(layout);
+    const drawn = propDrawable(layout.props.find((p) => p.id === prop)!);
+    let leaving = 0;
+    for (let back = 1; back <= 20; back++) {
+      const turned = new IsoMotion();
+      turned.update([place("arcade", 4)], nav, 0, false);
+      turned.update([seat], nav, 0, false);
+      const here = pose(turned, walkMs - back * FRAME);
+      turned.update([place("whiteboard", 1)], nav, walkMs - back * FRAME, false);
+      run(turned, walkMs - back * FRAME, here, (p) => {
+        if (Math.abs(p.gx - drawn.gx) >= 0.5 || Math.abs(p.gy - drawn.gy) >= 0.5) return;
+        const order = mergeDrawables(statics, [agentItem(p)]).map((d) => d.id);
+        expect(order.indexOf("a"), `turned ${back} frames from the end, at ${p.gx.toFixed(2)},${p.gy.toFixed(2)}`).toBeGreaterThan(order.indexOf(prop));
+        leaving++;
+      });
+    }
+    expect(leaving).toBeGreaterThan(200);
     // Two changes of place before a frame is drawn: the walk still starts in front of the seat.
     const twice = new IsoMotion();
     twice.update([seat], nav, 0, false);
     twice.update([place("arcade", 4)], nav, 0, false);
     twice.update([place("whiteboard", 1)], nav, 0, false);
-    expect(pose(twice, 16)).toMatchObject({ walking: true, over: prop });
+    expect(pose(twice, 16)).toMatchObject({ walking: true, over: [prop] });
+  });
+
+  it("stays in front of both seats on a single step from a seat into the one next to it", () => {
+    const statics = buildStatics(layout);
+    const props = new Map(layout.props.map((p) => [p.id, p]));
+    const waitingIn = (zone: "library" | "waiting", home: number) => seatTarget("a", layout.zones[zone].slots[home], props.get(layout.zones[zone].slots[home].prop!), true);
+    // Two library seats side by side that face the viewer, as a reader's and as a waiting agent's, and two stools.
+    const pairs: [MotionTarget, MotionTarget][] = [[place("library", 2), place("library", 5)], [waitingIn("library", 2), waitingIn("library", 5)], [waitingIn("waiting", 0), waitingIn("waiting", 1)]];
+    for (const pair of pairs) {
+      for (const [from, to] of [pair, [pair[1], pair[0]]]) {
+        expect(Math.abs(from.tx - to.tx) + Math.abs(from.ty - to.ty)).toBe(1);
+        const m = new IsoMotion();
+        m.update([from], nav, 0, false);
+        m.update([to], nav, 0, false);
+        const on = new Map([[from.walkOver!, 0], [to.walkOver!, 0]]);
+        run(m, 0, pose(m, 0), (p) => {
+          expect(p.over).toEqual([from.walkOver, to.walkOver]);
+          const order = mergeDrawables(statics, [agentItem(p)]).map((d) => d.id);
+          for (const seat of on.keys()) {
+            const drawn = propDrawable(props.get(seat)!);
+            if (Math.abs(p.gx - drawn.gx) >= 0.5 || Math.abs(p.gy - drawn.gy) >= 0.5) continue;
+            expect(order.indexOf("a"), `${from.walkOver} to ${to.walkOver}, on ${seat}`).toBeGreaterThan(order.indexOf(seat));
+            on.set(seat, on.get(seat)! + 1);
+          }
+        });
+        for (const [seat, frames] of on) expect(frames, seat).toBeGreaterThan(5);
+      }
+    }
   });
 
   it("rises and sinks no faster than on any walk when it gets a new place on its last steps into a seat", () => {
