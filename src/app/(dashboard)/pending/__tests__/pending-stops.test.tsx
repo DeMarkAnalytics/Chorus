@@ -819,6 +819,29 @@ describe("keyboard focus after a row leaves", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it("goes on from a woken row that waits for the list while another row leaves", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    const dismissed = held<{ success: true }>();
+    actions.dismissFromPending.mockReturnValue(dismissed.promise);
+    const mine = held<unknown>();
+    const newer = held<unknown>();
+    mockAuthFetch.mockReturnValueOnce(mine.promise).mockReturnValueOnce(newer.promise);
+    renderList([run, turn, offline]);
+    fireEvent.click(row(offline).getByTestId("pending-action-dismiss"));
+    const wake = row(run).getByTestId("pending-action-wake");
+    act(() => wake.focus());
+    fireEvent.click(wake);
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+    // The other row leaves now. The focus is not in it, so the woken row keeps its turn.
+    await act(async () => dismissed.finish({ success: true }));
+    expect(keys()).toEqual([run.key, turn.key]);
+    expect(document.activeElement).toBe(wake);
+    await act(async () => mine.finish(listReply([run, turn])));
+    await act(async () => newer.finish(listReply([turn])));
+    expect(keys()).toEqual([turn.key]);
+    expect(document.activeElement).toBe(row(turn).getByText(turn.entity.title).closest("a"));
+  });
+
   it("stays where it is when the focus was not in the row", async () => {
     mockAuthFetch.mockReturnValue(held<unknown>().promise);
     renderList([run, turn]);

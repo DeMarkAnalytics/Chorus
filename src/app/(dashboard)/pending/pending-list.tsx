@@ -219,8 +219,9 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const passFocusOn = (item: PendingItem) => {
     const rows = shownRows();
     const at = rows.findIndex((el) => el.dataset.key === item.key);
-    const inRow = at >= 0 && rows[at].contains(document.activeElement);
-    focusNext.current = inRow ? { from: item.key, to: (rows[at + 1] ?? rows[at - 1])?.dataset.key ?? "" } : null;
+    // Without the focus in this row, the row another action recorded keeps its turn.
+    if (at < 0 || !rows[at].contains(document.activeElement)) return;
+    focusNext.current = { from: item.key, to: (rows[at + 1] ?? rows[at - 1])?.dataset.key ?? "" };
   };
 
   /** Takes a row out at once. A reload that started earlier still holds it, so it no longer counts. */
@@ -242,10 +243,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     void reload();
     refreshCount();
   };
-  /**
-   * Reloads after an action that leaves it to the list whether the row stays. Resolves to whether
-   * the newest list has the row, or to "failed" without a list. A row that left passes its focus on.
-   */
+  /** Reloads when the list decides whether the row stays: true when the newest list has it, "failed" without a list. */
   const reloadFor = async (item: PendingItem): Promise<boolean | "failed"> => {
     passFocusOn(item);
     let asked = reload();
