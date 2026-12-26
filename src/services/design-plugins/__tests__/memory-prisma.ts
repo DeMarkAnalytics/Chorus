@@ -114,7 +114,20 @@ export const memoryPrisma = {
   // Single-threaded, so a transaction is just the callback over the same tables and a row lock is a no-op.
   async $transaction<T>(fn: (tx: typeof tables & RawQuery) => Promise<T>) { return fn(memoryPrisma); },
   // A DesignLink lock finds the row only while it exists; a Proposal/Document lock reports `lockedProjectUuid`.
+  // The snapshot summary query gives the newest snapshot of each link, of the pinned successful ones when it asks for those.
   async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<{ uuid: string; projectUuid: string }[]> {
+    const sql = strings.join("?");
+    if (sql.includes('"DesignSnapshot"')) {
+      const links = new Set(values[0] as string[]);
+      const pinnedOnly = sql.includes('"pinned"');
+      const newest = new Map<unknown, Row>();
+      for (const s of designSnapshot.all()) {
+        if (!links.has(s.linkUuid) || (pinnedOnly && !(s.pinned === true && (s.error ?? null) === null))) continue;
+        const best = newest.get(s.linkUuid);
+        if (!best || s.createdAt > best.createdAt || (+s.createdAt === +best.createdAt && s.seq > best.seq)) newest.set(s.linkUuid, s);
+      }
+      return [...newest.values()].map((s) => ({ uuid: s.uuid as string, projectUuid: "" }));
+    }
     if (strings.join("?").includes('"DesignLink"')) return designLink.all().filter((l) => l.uuid === values[0]).map((l) => ({ uuid: l.uuid as string, projectUuid: l.projectUuid as string }));
     return [{ uuid: String(values[0]), projectUuid: lockedProject.uuid }];
   },

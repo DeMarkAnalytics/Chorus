@@ -76,17 +76,24 @@ export function toSnapshotDto(row: SnapshotMetaRow): DesignSnapshotDto {
 }
 
 // Latest row per link (an error row counts), and latest successful pinned row per link.
+// The database picks the one row per link, over the (linkUuid, createdAt) index, so the read does not grow with a link's
+// snapshot history. Prisma's own `distinct` would read every snapshot of the links and pick in memory.
 export async function snapshotSummariesFor(linkUuids: string[]) {
   const latest = new Map<string, DesignSnapshotDto>();
   const pinned = new Map<string, DesignSnapshotDto>();
   if (!linkUuids.length) return { latest, pinned };
-  const orderBy = { createdAt: "desc" } as const;
-  const [latestRows, pinnedRows] = await Promise.all([
-    prisma.designSnapshot.findMany({ where: { linkUuid: { in: linkUuids } }, orderBy, distinct: ["linkUuid"], select: META_SELECT }),
-    prisma.designSnapshot.findMany({ where: { linkUuid: { in: linkUuids }, pinned: true, error: null }, orderBy, distinct: ["linkUuid"], select: META_SELECT }),
+  const [latestOnes, pinnedOnes] = await Promise.all([
+    prisma.$queryRaw<{ uuid: string }[]>`SELECT DISTINCT ON ("linkUuid") "uuid" FROM "DesignSnapshot" WHERE "linkUuid" = ANY(${linkUuids}::text[]) ORDER BY "linkUuid", "createdAt" DESC`,
+    prisma.$queryRaw<{ uuid: string }[]>`SELECT DISTINCT ON ("linkUuid") "uuid" FROM "DesignSnapshot" WHERE "linkUuid" = ANY(${linkUuids}::text[]) AND "pinned" AND "error" IS NULL ORDER BY "linkUuid", "createdAt" DESC`,
   ]);
-  for (const row of latestRows) latest.set(row.linkUuid, toSnapshotDto(row));
-  for (const row of pinnedRows) pinned.set(row.linkUuid, toSnapshotDto(row));
+  const isLatest = new Set(latestOnes.map((row) => row.uuid));
+  const isPinned = new Set(pinnedOnes.map((row) => row.uuid));
+  const rows = await prisma.designSnapshot.findMany({ where: { uuid: { in: [...new Set([...isLatest, ...isPinned])] } }, select: META_SELECT });
+  for (const row of rows) {
+    const dto = toSnapshotDto(row);
+    if (isLatest.has(row.uuid)) latest.set(row.linkUuid, dto);
+    if (isPinned.has(row.uuid)) pinned.set(row.linkUuid, dto);
+  }
   return { latest, pinned };
 }
 

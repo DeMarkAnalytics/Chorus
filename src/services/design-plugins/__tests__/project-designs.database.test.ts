@@ -165,6 +165,43 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     });
   });
 
+  it("reads one or two snapshots per link, however long a link's history is", async () => {
+    const proposal = await newProposal("Saved filters");
+    const [busy, quiet] = [await newLink("Filter bar", { proposalUuid: proposal }), await newLink("Filter menu", { proposalUuid: proposal })];
+    await newLink("No snapshot yet", { proposalUuid: proposal });
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 3, 0, minute));
+    const row = (linkUuid: string, minute: number, over: Record<string, unknown> = {}) =>
+      ({ linkUuid, trigger: "manual", createdByUuid: w.person.actorUuid, createdAt: at(minute), imageMime: "image/png", ...over });
+    // 60 snapshots of one link: refreshes, three pins, a failed pin after them and failed refreshes at the end.
+    await db.designSnapshot.createMany({ data: [
+      ...Array.from({ length: 50 }, (_, minute) => row(busy, minute, minute % 20 === 5 ? { pinned: true, trigger: "proposal_submit" } : {})),
+      row(busy, 50, { pinned: true, trigger: "proposal_approve", imageMime: null, error: "timeout: the design tool timed out" }),
+      ...Array.from({ length: 9 }, (_, index) => row(busy, 51 + index, { imageMime: null, error: `failed refresh ${index}` })),
+      row(quiet, 0),
+    ] });
+    const read = vi.spyOn(db.designSnapshot, "findMany");
+    try {
+      const byTitle = new Map((await list()).groups[0].designs.map((design) => [design.link.title, design.link]));
+      // The newest row, also a failed one; and the newest pin that worked, not the failed one after it.
+      expect(byTitle.get("Filter bar")).toMatchObject({
+        latestSnapshot: { createdAt: at(59).toISOString(), error: "failed refresh 8" },
+        pinnedSnapshot: { createdAt: at(45).toISOString(), trigger: "proposal_submit", error: null },
+      });
+      expect(byTitle.get("Filter menu")).toMatchObject({ latestSnapshot: { createdAt: at(0).toISOString() }, pinnedSnapshot: null });
+      expect(byTitle.get("No snapshot yet")).toMatchObject({ latestSnapshot: null, pinnedSnapshot: null });
+      // Three rows came back for 61 stored: the database picked them.
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(await read.mock.results[0].value).toHaveLength(3);
+      // The links API reads its summaries the same way and gives the same snapshots.
+      read.mockClear();
+      const api = new Map((await links.listLinks({ ...w.person }, { projectUuid: w.projectUuid })).map((link) => [link.title, link]));
+      expect(await read.mock.results[0].value).toHaveLength(3);
+      for (const [title, link] of byTitle) expect(api.get(title!)).toEqual(link);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it("stops at the newest 500 links and still gives the full number", async () => {
     const [old, recent] = [await newProposal("Old proposal"), await newProposal("Recent proposal")];
     const document = await newDocument("Spec in the middle");
