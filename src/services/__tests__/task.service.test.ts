@@ -31,6 +31,8 @@ const mockPrisma = vi.hoisted(() => {
       delete: vi.fn(),
       count: vi.fn(),
     },
+    questionRound: { findMany: vi.fn() },
+    approvalRequest: { findMany: vi.fn() },
     comment: {
       count: vi.fn(),
     },
@@ -881,6 +883,8 @@ describe("claimTask", () => {
 describe("releaseTask", () => {
   const HELD = { uuid: TASK_UUID, assigneeType: "agent", assigneeUuid: "a1" };
   beforeEach(() => {
+    mockPrisma.questionRound.findMany.mockResolvedValue([]);
+    mockPrisma.approvalRequest.findMany.mockResolvedValue([]);
     mockPrisma.$queryRaw.mockResolvedValue([{ companyUuid: COMPANY_UUID, status: "assigned", assigneeType: "agent", assigneeUuid: "a1" }]);
   });
 

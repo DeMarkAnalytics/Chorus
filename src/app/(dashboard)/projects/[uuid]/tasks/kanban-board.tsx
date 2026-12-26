@@ -276,6 +276,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
     const taskUuid = draggableId;
     const newColumnId = destination.droppableId;
+    if (newColumnId === "todo" && source.droppableId === "todo") return;
 
     // Find the task
     const task = tasks.find((t) => t.uuid === taskUuid);
@@ -284,8 +285,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     // Determine the new status based on destination column
     let newStatus: string;
     if (newColumnId === "todo") {
-      // Keep the original status if moving within todo, or set to open
-      newStatus = task.status === "assigned" ? "assigned" : "open";
+      newStatus = task.assignee ? "assigned" : "open";
     } else if (newColumnId === "in_progress") {
       newStatus = "in_progress";
     } else if (newColumnId === "to_verify") {
@@ -334,6 +334,13 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         toast.error("openRoundNumber" in result2 && result2.openRoundNumber != null ? t("questions.submitBlocked", { number: result2.openRoundNumber }) : result2.error);
       }
     } else {
+      if ("needsAssignee" in result2 && result2.needsAssignee) {
+        setBoard((previous) => ({
+          ...previous,
+          tasks: previous.tasks.map((row) => row === optimisticTask ? { ...row, status: "open", assignee: null } : row),
+        }));
+        if (mounted.current && currentRefetch.current === refetchTasks) toast.info(t("openItemsPreserved" in result2 && result2.openItemsPreserved ? "tasks.needsAssigneeWithOpenItems" : "tasks.needsAssignee"));
+      }
       // Refetch tasks to get the latest data (local update, no full-page refresh)
       currentRefetch.current?.();
     }

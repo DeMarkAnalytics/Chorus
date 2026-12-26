@@ -27,9 +27,13 @@ interface OwnerChangeResult {
  * Take it before any idea or task lock, as the deletion does; only a schedule run locks its project first.
  */
 export async function lockLiveAgent(tx: Pick<ExtendedTransactionClient, "$queryRaw">, companyUuid: string, agentUuid: string): Promise<void> {
+  if (!(await tryLockLiveAgent(tx, companyUuid, agentUuid))) throw new ApiError("NOT_FOUND", "Agent not found", 404);
+}
+
+export async function tryLockLiveAgent(tx: Pick<ExtendedTransactionClient, "$queryRaw">, companyUuid: string, agentUuid: string): Promise<boolean> {
   const agents = await tx.$queryRaw<unknown[]>`
     SELECT "uuid" FROM "Agent" WHERE "uuid" = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR KEY SHARE`;
-  if (agents.length === 0) throw new ApiError("NOT_FOUND", "Agent not found", 404);
+  return agents.length > 0;
 }
 
 /** The open question rounds on the task that the owner asked. Rounds asked by anyone else stay as they are. */
@@ -123,4 +127,51 @@ export async function withdrawOpenQuestions(
     await tx.approvalRequest.updateMany({ where: { companyUuid: task.companyUuid, uuid: { in: requestUuids } }, data: withdrawal });
   }
   return { rounds, requestUuids };
+}
+
+/** Recover the owner of a deleted instance from its deletion or the task's recorded assignment. */
+export async function retiredInstanceOwner(
+  tx: ExtendedTransactionClient, task: OwnedTask, instanceUuid: string,
+): Promise<string | null> {
+  const deleted = await tx.activity.findFirst({
+    where: { companyUuid: task.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid, action: "deleted" },
+    select: { value: true },
+  });
+  if (deleted?.value && typeof deleted.value === "object" && "agentUuid" in deleted.value &&
+      typeof deleted.value.agentUuid === "string") return deleted.value.agentUuid;
+
+  const assignment = await tx.activity.findFirst({
+    where: {
+      companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid,
+      OR: [
+        { action: "assigned", value: { path: ["instanceUuid"], equals: instanceUuid } },
+        {
+          action: "handed_off",
+          AND: [
+            { value: { path: ["assigneeType"], equals: "agent_instance" } },
+            { value: { path: ["assigneeUuid"], equals: instanceUuid } },
+          ],
+        },
+      ],
+    },
+    select: { value: true },
+    orderBy: { id: "desc" },
+  });
+  const value = assignment?.value;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (typeof value.agentUuid === "string") return value.agentUuid;
+  return value.assigneeType === "agent" && typeof value.assigneeUuid === "string" ? value.assigneeUuid : null;
+}
+
+/** Check for open items when the historical instance lacks an owner record. */
+export async function hasUnattributedOpenItems(tx: ExtendedTransactionClient, task: OwnedTask): Promise<boolean> {
+  const target = { companyUuid: task.companyUuid, targetType: "task", targetUuid: task.uuid };
+  const [round, request] = await Promise.all([
+    tx.questionRound.findFirst({
+      where: { ...target, status: { in: openStatusesFor("task") }, createdByType: "agent" },
+      select: { uuid: true },
+    }),
+    tx.approvalRequest.findFirst({ where: { ...target, status: "open" }, select: { uuid: true } }),
+  ]);
+  return Boolean(round || request);
 }

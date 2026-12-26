@@ -3,6 +3,7 @@
 // Admin Agent acts on behalf of humans for approvals, verification, and project management
 // UUID-Based Architecture: All operations use UUIDs
 
+import { taskReopenMessage } from "@/services/task-completion";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
@@ -207,14 +208,14 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     }
   );
 
-  // chorus_admin_reopen_task - Reopen a Task (to_verify -> in_progress)
+  // chorus_admin_reopen_task - Reopen a task from to_verify
   registerPermissionedTool(
     server,
     auth,
     "task:admin",
     "chorus_admin_reopen_task",
     {
-      description: "Reopen a Task (to_verify -> in_progress, used when verification fails). If the task has unresolved dependencies, use force=true to bypass the dependency check.",
+      description: "Reopen a task from to_verify after verification fails. An assigned task with a deleted owner returns to open with needsAssignee=true. Otherwise it returns to in_progress, with force=true available to bypass unresolved dependencies.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
         force: z.boolean().optional().describe("Force status change, bypassing dependency check"),
@@ -257,7 +258,17 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         actorType: "agent",
         actorUuid: auth.actorUuid,
         action: "reopened",
+        ...(updated.needsAssignee && { value: { needsAssignee: true } }),
       });
+
+      if (updated.needsAssignee) {
+        return {
+          content: [{ type: "text", text: JSON.stringify({
+            uuid: updated.uuid, status: updated.status, needsAssignee: true, message: taskReopenMessage(updated.openItemsPreserved),
+            ...(updated.openItemsPreserved && { openItemsPreserved: true }),
+          }) }],
+        };
+      }
 
       return {
         content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status }) }],

@@ -72,6 +72,15 @@ export async function releaseAgentAssignments(
     select: { uuid: true },
   });
   const instanceUuids = instances.map((i) => i.uuid);
+  if (instanceUuids.length > 0) {
+    // Finished task history can still reference these instances after the delete cascades.
+    await tx.activity.createMany({
+      data: instanceUuids.map((instanceUuid) => ({
+        companyUuid, targetType: "agent_instance", targetUuid: instanceUuid, action: "deleted",
+        actorType: "user", actorUuid, value: { agentUuid },
+      })),
+    });
+  }
 
   const assigneeMatch = [
     { assigneeType: "agent", assigneeUuid: agentUuid },

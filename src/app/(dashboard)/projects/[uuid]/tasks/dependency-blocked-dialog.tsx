@@ -38,6 +38,7 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
     try {
       const result = await forceMoveTaskToColumnAction(blocked.taskUuid, "in_progress");
       if (!result.success) throw new Error(result.error);
+      if ("needsAssignee" in result && result.needsAssignee) toast.info(t("openItemsPreserved" in result && result.openItemsPreserved ? "tasks.needsAssigneeWithOpenItems" : "tasks.needsAssignee"));
       onClose();
       onForced();
     } catch (error) {

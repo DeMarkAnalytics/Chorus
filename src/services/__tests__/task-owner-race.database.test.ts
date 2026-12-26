@@ -11,7 +11,11 @@ vi.mock("@/lib/auth", async (original) => ({ ...await original<object>(), getAut
 vi.mock("@/lib/auth-server", async (original) => ({ ...await original<object>(), getServerAuthContext: async () => state.auth }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { releaseTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import { reopenTaskFromPending } from "@/app/(dashboard)/pending/actions";
+import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
+import { PATCH as patchTask } from "@/app/api/tasks/[uuid]/route";
+import { registerAdminTools } from "@/mcp/tools/admin";
+import { releaseTaskAction, updateTaskStatusAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { POST as releaseRoute } from "@/app/api/tasks/[uuid]/release/route";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { deleteAgent } from "@/services/agent.service";
@@ -193,6 +197,198 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       expect(assigned).toMatchObject(NO_AGENT);
       expect(await taskRow(taskUuid)).toEqual(before);
     });
+  });
+
+  describe("moving back to To Do", () => {
+    it.each([
+      ["assigned", "agent"],
+      ["in_progress", "user"],
+      ["to_verify", "agent"],
+      ["done", "agent_instance"],
+    ])("keeps the %s task's live %s and their open questions", async (status, type) => {
+      state.auth = w.person;
+      const assigneeUuid = type === "user" ? w.person.actorUuid
+        : type === "agent_instance" ? await instanceOf(homer) : homer.actorUuid;
+      const owner = { assigneeType: type, assigneeUuid };
+      const task = await newTask(status, owner);
+      const round = type === "user" ? await db.questionRound.create({ data: {
+        companyUuid: w.companyUuid, targetType: "task", targetUuid: task,
+        roundNumber: 1, createdByType: "user", createdByUuid: w.person.actorUuid,
+      } }) : null;
+      const questions = round ? null : await askBoth(task, homer);
+      const before = await taskRow(task);
+
+      expect(await moveTaskToColumnAction(task, "todo", w.projectUuid, status)).toMatchObject({ success: true });
+      if (status === "assigned") expect(await taskRow(task)).toEqual(before);
+      expect(await taskRow(task)).toMatchObject({ status: "assigned", ...owner });
+      if (questions) expect(await asked(questions)).toMatchObject(openFor(homer));
+      if (round) expect(await db.questionRound.findUnique({ where: { uuid: round.uuid } })).toEqual(round);
+      expect(await db.activity.count({ where: { targetUuid: task, action: { in: ["assigned", "reopened"] } } })).toBe(0);
+    });
+  });
+
+  it("does not reactivate the previous assignment delivery when a started task returns to To Do", async () => {
+    state.auth = w.person;
+    const task = await newTask("open");
+    await claimTaskWithAssignmentActivity({ companyUuid: w.companyUuid, taskUuid: task, ...ownedBy(homer) }, {
+      actorType: "user", actorUuid: w.person.actorUuid,
+    });
+    const assigned = await taskRow(task);
+    expect(assigned.assignmentActivityUuid).toEqual(expect.any(String));
+    await updateTask(task, { status: "in_progress" });
+
+    expect(await moveTaskToColumnAction(task, "todo", w.projectUuid, "in_progress")).toMatchObject({ success: true });
+    expect(await taskRow(task)).toMatchObject({ status: "assigned", ...ownedBy(homer), assignmentActivityUuid: null });
+    expect(await db.taskAssignmentDelivery.findUnique({ where: { activityUuid: assigned.assignmentActivityUuid! } })).not.toBeNull();
+  });
+
+  it("releases through PATCH and allows the next owner to submit", async () => {
+    state.auth = homer;
+    const task = await newTask("assigned", ownedBy(homer));
+    const questions = await askBoth(task, homer);
+
+    expect(await callRoute(patchTask, { uuid: task }, { status: "open" }, "PATCH")).toMatchObject({ status: 200 });
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+    expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
+
+    await claim(task, riker)();
+    await updateTask(task, { status: "in_progress" });
+    await updateTask(task, { status: "to_verify" });
+    expect(await taskRow(task)).toMatchObject({ status: "to_verify", ...ownedBy(riker) });
+  });
+
+  it.each(["board", "panel", "Pending", "REST", "MCP"])("reopens without a deleted owner via %s", async (channel) => {
+    state.auth = w.person;
+    const status = channel === "panel" ? "done" : "to_verify";
+    const owner = channel === "panel" || channel === "MCP"
+      ? { assigneeType: "agent_instance", assigneeUuid: await instanceOf(homer) } : ownedBy(homer);
+    const task = await newTask(status, owner);
+    const questions = await askBoth(task, homer);
+    const criterion = await db.acceptanceCriterion.create({ data: {
+      taskUuid: task, description: "Reviewed", status: "passed", devStatus: "passed", evidence: "verified", devEvidence: "checked",
+    } });
+    await remove(homer)();
+
+    let result: unknown;
+    if (channel === "REST") {
+      result = await callRoute(patchTask, { uuid: task }, { status: "in_progress" }, "PATCH");
+      expect(result).toMatchObject({ status: 200, body: { data: { needsAssignee: true } } });
+    } else if (channel === "MCP") {
+      const admin = await w.newAgent("Admin", ["admin_agent"]);
+      result = await mcpTools((server) => registerAdminTools(server, admin)).call("chorus_admin_reopen_task", { taskUuid: task });
+      expect(result).toMatchObject({ isError: false, text: expect.stringContaining("new owner") });
+      expect(await db.activity.findFirst({ where: { targetUuid: task, action: "reopened" } }))
+        .toMatchObject({ value: { needsAssignee: true } });
+    } else if (channel === "Pending") {
+      result = await reopenTaskFromPending(task, (await taskRow(task)).updatedAt.toISOString());
+      expect(result).toMatchObject({ success: true, needsAssignee: true });
+    } else {
+      result = await moveTaskToColumnAction(task, channel === "panel" ? "todo" : "in_progress", w.projectUuid, status);
+      expect(result).toMatchObject({ success: true, needsAssignee: true });
+    }
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+    expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
+    if (status === "to_verify") {
+      expect(await db.acceptanceCriterion.findUniqueOrThrow({ where: { uuid: criterion.uuid } })).toMatchObject({
+        status: "pending", devStatus: "pending", evidence: null, devEvidence: null,
+      });
+    }
+  });
+
+  it.each(["deletion", "assignment", "handoff"])("withdraws only the deleted pinned owner's items when %s recorded the owner", async (record) => {
+    state.auth = w.person;
+    const instanceUuid = await instanceOf(homer);
+    const task = await newTask("to_verify", { assigneeType: "agent_instance", assigneeUuid: instanceUuid });
+    const own = await askBoth(task, homer);
+    const other = await askFor(task, riker);
+    if (record !== "deletion") {
+      const assigned = record === "assignment";
+      await db.activity.create({ data: {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, targetType: "task", targetUuid: task,
+        action: assigned ? "assigned" : "handed_off",
+        actorType: "user", actorUuid: w.person.actorUuid,
+        value: assigned
+          ? { assigneeType: "agent", assigneeUuid: homer.actorUuid, instanceUuid }
+          : { assigneeType: "agent_instance", assigneeUuid: instanceUuid, agentUuid: homer.actorUuid },
+      } });
+    }
+    await remove(homer)();
+    await remove(riker)();
+    if (record !== "deletion") {
+      await db.activity.deleteMany({ where: { companyUuid: w.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid } });
+    }
+
+    expect(await moveTaskToColumnAction(task, "todo", w.projectUuid, "to_verify")).toMatchObject({ success: true, needsAssignee: true });
+    expect(await asked(own)).toMatchObject(withdrawnFrom(homer));
+    expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid: other.request.uuid } }))
+      .toMatchObject({ status: "open", createdByUuid: riker.actorUuid });
+  });
+
+  it("preserves ambiguous legacy items and warns when reopening a task with an unknown owner", async () => {
+    state.auth = w.person;
+    const instanceUuid = await instanceOf(homer);
+    const task = await newTask("to_verify", { assigneeType: "agent_instance", assigneeUuid: instanceUuid });
+    const own = await askBoth(task, homer);
+    const other = await askFor(task, riker);
+    await remove(homer)();
+    await remove(riker)();
+    await db.activity.deleteMany({ where: { companyUuid: w.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid } });
+
+    const before = await asked(own);
+    const response = await callRoute(patchTask, { uuid: task }, { status: "in_progress" }, "PATCH");
+
+    expect(await asked(own)).toEqual(before);
+    expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid: other.request.uuid } })).toMatchObject({ status: "open" });
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeUuid: null });
+    expect(response).toMatchObject({ status: 200, body: { data: {
+      needsAssignee: true, openItemsPreserved: true, message: expect.stringContaining("manual review"),
+    } } });
+  });
+
+  it.each(["PATCH", "panel"])("refuses a stale %s release after reassignment", async (channel) => {
+    state.auth = channel === "PATCH" ? homer : w.person;
+    const task = await newTask("assigned", ownedBy(homer));
+    const { client, reached, resume } = pauseAtQuery(db, { before: taskLock });
+    state.db = client;
+    const release = channel === "PATCH" ? callRoute(patchTask, { uuid: task }, { status: "open" }, "PATCH")
+      : updateTaskStatusAction(task, "open");
+    await reached;
+    state.db = db;
+    try { await claim(task, riker)(); } finally { resume(); }
+
+    expect(await release).toMatchObject(channel === "PATCH" ? { status: 409 }
+      : { success: false, error: expect.stringContaining("new owner") });
+    expect(await taskRow(task)).toMatchObject({ status: "assigned", ...ownedBy(riker) });
+  });
+
+  it("waits for an account removal in flight before reopening a person's task", async () => {
+    state.auth = w.person;
+    const task = await newTask("to_verify", { assigneeType: "user", assigneeUuid: w.outsider.actorUuid });
+    const removeUser = () => (state.db as PrismaClient).$transaction((tx) => tx.user.update({
+      where: { uuid: w.outsider.actorUuid }, data: { status: "deleted", deletedAt: new Date() },
+    }));
+    const reopen = () => callRoute(patchTask, { uuid: task }, { status: "in_progress" }, "PATCH");
+    const results = await overlap(removeUser, { after: isOperation("User", "update") }, reopen);
+    expect(results).toEqual([OK, OK]);
+    expect(results[1]).toMatchObject({ value: { status: 200, body: { data: { status: "open", needsAssignee: true } } } });
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+  });
+
+  it.each(["reopen", "deletion"])("serializes reopening against agent deletion, %s first", async (first) => {
+    state.auth = w.person;
+    const owner = { assigneeType: "agent_instance", assigneeUuid: await instanceOf(homer) };
+    const task = await newTask("to_verify", owner);
+    const questions = await askBoth(task, homer);
+    const reopen = () => callRoute(patchTask, { uuid: task }, { status: "in_progress" }, "PATCH");
+    const attempts = first === "reopen"
+      ? await overlap(reopen, { after: isOperation("Task", "update") }, remove(homer))
+      : await overlap(remove(homer), { after: isOperation("Task", "findMany") }, reopen);
+    const result = attempts[first === "reopen" ? 0 : 1];
+    expect(attempts).toEqual([OK, OK]);
+    expect(result).toMatchObject({ value: { status: 200, body: { data: first === "reopen"
+      ? { status: "in_progress" } : { status: "open", needsAssignee: true } } } });
+    expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
+    expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
   });
 
   const NEW_OWNER = expect.stringContaining("new owner");

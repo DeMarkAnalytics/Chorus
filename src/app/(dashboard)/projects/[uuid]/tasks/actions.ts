@@ -64,12 +64,23 @@ export async function moveTaskToColumnAction(
       return { success: false, error: "Invalid column" };
     }
 
+    if (columnId === "todo" && (task.status === "open" || task.status === "assigned")) {
+      return { success: true };
+    }
+
     // Done is only reached by verifying, so any other card dropped there is submitted instead.
     const status = newStatus === "done" && task.status !== "to_verify" ? "to_verify" : newStatus;
-    await updateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
+    const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
+    const updated = columnId === "todo"
+      ? await updateTask(taskUuid, { status }, actor, task.status, { moveToTodo: true })
+      : await updateTask(taskUuid, { status }, actor, task.status);
 
     revalidatePath(`/projects/${projectUuid}/tasks`);
-    return { success: true };
+    return {
+      success: true,
+      ...(updated?.needsAssignee && { needsAssignee: true }),
+      ...(updated?.openItemsPreserved && { openItemsPreserved: true }),
+    };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
     if (error instanceof UnresolvedDependenciesError) {
@@ -110,9 +121,13 @@ export async function forceMoveTaskToColumnAction(
       return { success: false, error: "Task not found" };
     }
 
-    await forceUpdateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
+    const updated = await forceUpdateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
-    return { success: true };
+    return {
+      success: true,
+      ...(updated?.needsAssignee && { needsAssignee: true }),
+      ...(updated?.openItemsPreserved && { openItemsPreserved: true }),
+    };
   } catch (error) {
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to force move task");

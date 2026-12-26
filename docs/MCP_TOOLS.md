@@ -2607,7 +2607,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_reopen_task
 
-**Description**: Reopen a Task (to_verify → in_progress, used when verification fails). If the task has unresolved dependencies, the request is refused with a `blockers` array, where a blocker in a project you can't access is `{ "hidden": true }`. Use `force=true` to bypass the dependency check.
+**Description**: Reopen a task from `to_verify` after verification fails. A task whose assignee was deleted moves to `open` and needs a new owner. Otherwise the task moves to `in_progress`. If starting is blocked by unresolved dependencies, the request is refused with a `blockers` array, where a blocker in a project you can't access is `{ "hidden": true }`. Use `force=true` to bypass the dependency check.
 
 **Required Permission**: `task:admin`
 
@@ -2615,9 +2615,9 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged with the blockers it skipped. |
+| force | boolean | No | Bypass the dependency check when returning to `in_progress`. A forced return to `in_progress` logs a `force_status_change` activity with any skipped blockers. A return to `open` records the reopen only. |
 
-**Output**: Updated Task JSON
+**Output**: `{ uuid, status: "in_progress" }`, or `{ uuid, status: "open", needsAssignee: true, message }` when the task needs a new owner. The response also includes `openItemsPreserved: true` if the former owner could not be identified and open items may need manual review.
 
 ### chorus_admin_release_task
 

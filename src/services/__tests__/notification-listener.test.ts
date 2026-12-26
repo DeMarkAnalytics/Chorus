@@ -369,6 +369,12 @@ describe("notification-listener", () => {
       expect(call[0].action).toBe("task_reopened");
     });
 
+    it("does not tell a later assignee about a reopen that left the task unowned", async () => {
+      mockPrisma.task.findUnique.mockResolvedValue({ assigneeType: "user", assigneeUuid: "user-1" });
+      await handleActivity(makeEvent({ action: "reopened", value: { needsAssignee: true } }));
+      expect(mockNotificationService.createBatch).not.toHaveBeenCalled();
+    });
+
     it.each([
       ["handed_off", "task_handed_off", 'Bot Agent handed task "My Task" over to Riker. It is no longer yours. Reason: Plan limit'],
       ["released", "task_released", 'Bot Agent released task "My Task". It is open again and no longer yours. Reason: Plan limit'],

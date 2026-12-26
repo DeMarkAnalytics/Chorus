@@ -25,6 +25,7 @@ import { getProjectAccess } from "@/services/project-access.service";
 import * as ideaService from "@/services/idea.service";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
+import { taskReopenMessage } from "@/services/task-completion";
 import { isHiddenTaskLink } from "@/lib/task-links";
 import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 import * as proposalService from "@/services/proposal.service";
@@ -1722,6 +1723,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // Saved in one transaction, before dependencies and activities: a refusal changes nothing.
       // New criteria start without dev or admin marks.
       let updatedStatus = task.status;
+      let reopenNotice: string | undefined;
       if (hasFieldUpdates || acReplaced) {
         try {
           const updated = await taskService.updateTask(task.uuid, updateData, {
@@ -1730,6 +1732,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             auth,
           }, task.status, { criteria: acceptanceCriteriaItems });
           updatedStatus = updated.status;
+          if (updated.needsAssignee) reopenNotice = taskReopenMessage(updated.openItemsPreserved);
         } catch (error) {
           if (error instanceof UnresolvedDependenciesError) {
             const blockerLines = error.blockers.map((b, i) => {
@@ -1801,7 +1804,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
 
       // Log activity — merge all changes into a single record
       const activityValue: Record<string, unknown> = {};
-      if (status) activityValue.status = status;
+      if (status) activityValue.status = updatedStatus;
       if (title !== undefined) activityValue.title = title;
       if (description !== undefined) activityValue.descriptionUpdated = true;
       if (priority !== undefined) activityValue.priority = priority;
@@ -1829,6 +1832,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
 
       const result: Record<string, unknown> = { uuid: task.uuid, status: updatedStatus };
       if (isDeploy !== undefined) result.isDeploy = isDeploy;
+      if (reopenNotice) warnings.push(reopenNotice);
       if (warnings.length > 0) result.warnings = warnings;
 
       return {

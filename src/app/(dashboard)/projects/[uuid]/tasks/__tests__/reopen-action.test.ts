@@ -34,7 +34,7 @@ describe("moving a finished task to To Do", () => {
 
   it.each([["drag", undefined], ["Reopen", "done"]])("%s opens the task and leaves the activity to updateTask", async (_label, expected) => {
     expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, expected)).toEqual({ success: true });
-    expect(mocks.update).toHaveBeenCalledExactlyOnceWith(mocks.taskUuid, { status: "open" }, actor, "done");
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith(mocks.taskUuid, { status: "open" }, actor, "done", { moveToTodo: true });
     expect(mocks.createActivity).not.toHaveBeenCalled();
   });
 

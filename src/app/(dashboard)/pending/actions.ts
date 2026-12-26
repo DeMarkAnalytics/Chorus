@@ -34,7 +34,7 @@ import {
 } from "@/lib/approval-scope";
 
 export type PendingActionResult =
-  | { success: true; warning?: "noteFailed" }
+  | { success: true; warning?: "noteFailed"; needsAssignee?: true; openItemsPreserved?: true }
   | { success: false; code?: "stale"; error?: string; blockers?: TaskBlocker[] };
 
 const STALE: PendingActionResult = { success: false, code: "stale" };
@@ -112,13 +112,16 @@ export async function reopenTaskFromPending(
   if (!guard.ok) return guard.result;
   const result = await updateTaskStatusAction(taskUuid, "in_progress");
   if (!result.success) return normalize(result);
+  const reopened: Extract<PendingActionResult, { success: true }> = { success: true };
+  if ("needsAssignee" in result && result.needsAssignee) reopened.needsAssignee = true;
+  if ("openItemsPreserved" in result && result.openItemsPreserved) reopened.openItemsPreserved = true;
   const trimmed = note?.trim();
   if (trimmed) {
     // Posted after the status change succeeds, through the regular comment path.
     const comment = await createCommentAction("task", taskUuid, trimmed);
-    if (!comment.success) return { success: true, warning: "noteFailed" };
+    if (!comment.success) return { ...reopened, warning: "noteFailed" };
   }
-  return { success: true };
+  return reopened;
 }
 
 // ===== Stopped agents: wake and dismiss =====
