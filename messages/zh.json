@@ -1281,15 +1281,14 @@
     "deleteSuccess": "文档已删除。",
     "deleteFailed": "删除文档失败。",
     "deleteFailedNotFound": "该文档已不存在。",
-    "tabsLabel": "文档和设计稿",
-    "designsTab": {
-      "emptyDesc": "设计稿在提案或文档上关联，关联后会显示在这里。",
+    "designs": {
       "loadFailed": "无法加载设计稿。",
       "showingNewest": "显示 {total} 个设计稿中最新的 {shown} 个。",
       "proposal": "提案",
       "document": "文档",
       "designCount": "{count} 个设计稿",
-      "alsoOnDocument": "同时关联到文档：<link>{title}</link>"
+      "alsoOnDocument": "同时关联到文档：<link>{title}</link>",
+      "added": "添加于 {date}"
     }
   },
   "unsentText": {

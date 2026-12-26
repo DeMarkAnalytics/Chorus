@@ -15,13 +15,15 @@ vi.mock("@/lib/logger", async (importOriginal) => {
 });
 
 import * as links from "../link.service";
-import { countProjectDesigns, listProjectDesigns, PROJECT_DESIGNS_LIMIT, type ProjectDesigns } from "../project-designs.service";
+import { listProjectDesigns, listProjectDesignSources, PROJECT_DESIGNS_LIMIT, type ProjectDesigns } from "../project-designs.service";
 import { adminAgent, createWorld, startDatabase, type World } from "./design-database-kit";
 import { fakeProvider, resetWorld } from "./design-test-kit";
 
-// The Designs tab of the Documents page (PRD FR-5 to FR-9): every link of the project once, grouped by its proposal,
-// otherwise by its document. The group with the newest link comes first, and so does the newest link in a group.
-describe("designs of a project, for the Designs tab of the Documents page", () => {
+// Designs as a document type on the Documents page (PRD FR-5 to FR-13): every link of the project once, grouped by its
+// proposal, otherwise by its document. The group with the newest link comes first, and so does the newest link in a group.
+// `listProjectDesigns` gives the groups with their links for the "Design" filter; `listProjectDesignSources` gives one
+// entry per group for the cards under "All". Every test that lists also checks that the two agree.
+describe("designs of a project, for the Documents page", () => {
   let db: PrismaClient;
   let stop: (() => Promise<void>) | undefined;
   let w: World;
@@ -44,15 +46,24 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
   /** The warnings about links that were left out, whatever else was logged on the way. */
   const lostWarnings = () => warn.mock.calls.map(([fields]) => fields).filter((fields) => fields?.linkUuids);
   /** A fresh auth object per call, like a request: project access is cached per auth object. */
-  const list = (auth: AuthContext = w.person, projectUuid = w.projectUuid) => listProjectDesigns({ ...auth }, projectUuid);
-  const count = (auth: AuthContext = w.person, projectUuid = w.projectUuid) => countProjectDesigns({ ...auth }, projectUuid);
+  const sources = (auth: AuthContext = w.person, projectUuid = w.projectUuid) => listProjectDesignSources({ ...auth }, projectUuid);
+  /** The groups with their links. The entries for the cards must be those groups: same order, titles and numbers. */
+  const list = async (auth: AuthContext = w.person, projectUuid = w.projectUuid) => {
+    const designs = await listProjectDesigns({ ...auth }, projectUuid);
+    expect(await sources(auth, projectUuid)).toEqual({
+      sources: designs.groups.map(({ designs: links, ...owner }) => ({ ...owner, count: links.length, newestAt: links[0].link.createdAt })),
+      total: designs.total,
+      newestOnly: designs.newestOnly,
+    });
+    return designs;
+  };
   /** The list as a reader sees it: each group's heading, then its designs from the top. */
   const shape = (designs: ProjectDesigns) =>
     designs.groups.map((group) => [`${group.type}: ${group.title}`, ...group.designs.map((design) => design.link.title)]);
 
   it("has no groups and the number 0 for a project without designs", async () => {
     expect(await list()).toEqual({ groups: [], total: 0, newestOnly: false });
-    expect(await count()).toBe(0);
+    expect(await sources()).toEqual({ sources: [], total: 0, newestOnly: false });
   });
 
   it("puts the group with the newest link first, and the newest link first inside each group", async () => {
@@ -71,8 +82,14 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
       ["proposal: Refunds", "Refund summary"],
     ]);
     expect(designs.total).toBe(5);
-    expect(await count()).toBe(5);
     expect(designs.groups.map((group) => group.uuid)).toEqual([spec, exportProposal, refunds]);
+    // The cards of the same project: a card counts its designs and carries the date of its newest link.
+    const cards = await sources();
+    expect(cards.sources.map((source) => [`${source.type}: ${source.title}`, source.uuid, source.count])).toEqual([
+      ["document: Spec: CSV format", spec, 2], ["proposal: Order export", exportProposal, 2], ["proposal: Refunds", refunds, 1],
+    ]);
+    expect(cards.sources.map((source) => source.newestAt)).toEqual(designs.groups.map((group) => group.designs[0].link.createdAt));
+    expect(cards.sources[0].newestAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
     // Each design carries what the card draws: the link as the links API gives it, and the design tool by name.
     const [newest] = designs.groups[0].designs;
     expect(newest).toMatchObject({ providerName: "Fake design provider", alsoOnDocument: null, link: { documentUuid: spec, proposalUuid: null, kind: "frame", latestSnapshot: null, pinnedSnapshot: null } });
@@ -98,6 +115,8 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     expect(shape(designs)).toEqual([["proposal: Checkout: new address form", "Address form"]]);
     expect(designs.groups[0].designs[0].alsoOnDocument).toEqual({ uuid: document, title: "Checkout visual design" });
     expect(designs.total).toBe(1);
+    // One card, for the proposal. The document gets none for this link.
+    expect((await sources()).sources).toEqual([expect.objectContaining({ type: "proposal", uuid: proposal, count: 1 })]);
   });
 
   it("shows a design that is linked in two places in both groups, and counts both links", async () => {
@@ -111,7 +130,7 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     expect(designs.groups.map((group) => [group.type, group.designs.map((design) => design.link.externalId)]).sort())
       .toEqual([["document", ["shared-file"]], ["proposal", ["shared-file"]]]);
     expect(designs.total).toBe(2);
-    expect(await count()).toBe(2);
+    expect((await sources()).sources.map((source) => [source.type, source.count]).sort()).toEqual([["document", 1], ["proposal", 1]]);
   });
 
   it("has every link of this project and none of another project or another company", async () => {
@@ -134,12 +153,11 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     const designs = await list();
     expect(designs.groups.flatMap((group) => group.designs.map((design) => design.link.uuid)).sort()).toEqual([...mine].sort());
     expect(designs.total).toBe(2);
-    expect(await count()).toBe(2);
     // The other project has its own list.
     expect(shape(await list(w.person, otherProject))).toEqual([["document: Other project's spec", "Other project's design"]]);
     // The other company's person can't open this project at all.
-    await expect(list(other.person)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(count(other.person)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(listProjectDesigns({ ...other.person }, w.projectUuid)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(sources(other.person)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("gives each design its newest snapshot, and the pinned one", async () => {
@@ -203,6 +221,25 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     }
   });
 
+  it("reads no snapshot for the cards", async () => {
+    const proposal = await newProposal("Saved filters");
+    const link = await newLink("Filter bar", { proposalUuid: proposal });
+    await db.designSnapshot.create({ data: { linkUuid: link, trigger: "manual", createdByUuid: w.person.actorUuid, imageMime: "image/png" } });
+    const [read, picked] = [vi.spyOn(db.designSnapshot, "findMany"), vi.spyOn(db, "$queryRaw")];
+    try {
+      expect((await sources()).sources).toEqual([expect.objectContaining({ uuid: proposal, count: 1 })]);
+      expect(read).not.toHaveBeenCalled();
+      expect(picked).not.toHaveBeenCalled();
+      // The previews do read them.
+      expect((await listProjectDesigns({ ...w.person }, w.projectUuid)).groups[0].designs[0].link.latestSnapshot).not.toBeNull();
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(picked).toHaveBeenCalledTimes(2);
+    } finally {
+      read.mockRestore();
+      picked.mockRestore();
+    }
+  });
+
   it("stops at the newest 500 links and still gives the full number", async () => {
     const [old, recent] = [await newProposal("Old proposal"), await newProposal("Recent proposal")];
     const document = await newDocument("Spec in the middle");
@@ -213,7 +250,8 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     const designs = await list();
     expect(designs.total).toBe(PROJECT_DESIGNS_LIMIT + extra);
     expect(designs.newestOnly).toBe(true);
-    expect(await count()).toBe(PROJECT_DESIGNS_LIMIT + extra);
+    // A card counts its designs among those 500: the old proposal has no card, and the two others share the 500.
+    expect((await sources()).sources.map((source) => [source.title, source.count])).toEqual([["Recent proposal", 250], ["Spec in the middle", 250]]);
     const shown = designs.groups.flatMap((group) => group.designs.map((design) => design.link.title));
     expect(shown).toHaveLength(PROJECT_DESIGNS_LIMIT);
     // Exactly the newest 500: frames 112 to 611, and none of the old proposal's.
@@ -241,10 +279,11 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
   it("never gives a number below the links it lists, when a link is deleted between the two reads", async () => {
     const proposal = await newProposal("Order export");
     await w.newFrameLinks(PROJECT_DESIGNS_LIMIT, () => ({ proposalUuid: proposal }));
-    const counted = vi.spyOn(db.designLink, "count").mockResolvedValueOnce(PROJECT_DESIGNS_LIMIT - 1 as never);
+    const counted = vi.spyOn(db.designLink, "count").mockResolvedValue(PROJECT_DESIGNS_LIMIT - 1 as never);
     try {
       const designs = await list();
-      expect(counted).toHaveBeenCalledTimes(1);
+      // Once for the groups and once for the cards.
+      expect(counted).toHaveBeenCalledTimes(2);
       expect([designs.total, designs.newestOnly]).toEqual([PROJECT_DESIGNS_LIMIT, false]);
     } finally {
       counted.mockRestore();
@@ -262,12 +301,16 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     const designs = await list();
     expect(designs.groups).toHaveLength(1);
     expect(designs.groups[0].designs.map((design) => [design.link.uuid, design.alsoOnDocument])).toEqual([[halfLost, null], [kept, null]]);
-    // The number on the tab counts links, as the number on the proposal page does. Nothing was cut at the limit.
+    // The number in the filter row counts links, as the number on the proposal page does. Nothing was cut at the limit.
     expect(designs.total).toBe(4);
     expect(designs.newestOnly).toBe(false);
-    expect(lostWarnings()).toHaveLength(1);
-    expect(lostWarnings()[0]).toMatchObject({ projectUuid: w.projectUuid });
-    expect([...lostWarnings()[0].linkUuids].sort()).toEqual([lostProposal, lostDocument].sort());
+    // Both lists leave the same links out, and each logs them.
+    expect(lostWarnings()).toHaveLength(2);
+    for (const warning of lostWarnings()) {
+      expect(warning).toMatchObject({ projectUuid: w.projectUuid });
+      expect([...warning.linkUuids].sort()).toEqual([lostProposal, lostDocument].sort());
+    }
+    expect((await sources()).sources).toEqual([expect.objectContaining({ uuid: proposal, count: 2 })]);
   });
 
   it("never gives the title of a proposal or document outside this project, also when a link of this project points at one", async () => {
@@ -295,6 +338,7 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     expect(shape(designs)).toEqual([["proposal: Order export", "Own proposal, another company's document", "Own proposal, another project's document"]]);
     expect(designs.groups[0].designs.map((design) => design.alsoOnDocument)).toEqual([null, null]);
     expect(JSON.stringify(designs)).not.toContain("Secret");
+    expect(JSON.stringify(await sources())).not.toContain("Secret");
     expect(designs.total).toBe(6);
     expect([...lostWarnings()[0].linkUuids].sort()).toEqual([...lost].sort());
   });
@@ -314,21 +358,22 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
       const superAdmin = { type: "super_admin", companyUuid: w.companyUuid, actorUuid: "root" } as AuthContext;
 
       for (const viewer of [noDesignRead, superAdmin]) {
-        await expect(list(viewer)).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
-        await expect(count(viewer)).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
-        // Also for a project that does not exist: the answer does not tell which projects exist.
-        await expect(list(viewer, "00000000-0000-4000-8000-00000000dead")).rejects.toMatchObject({ code: "FORBIDDEN" });
+        for (const read of [listProjectDesigns, listProjectDesignSources]) {
+          await expect(read({ ...viewer }, w.projectUuid)).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+          // Also for a project that does not exist: the answer does not tell which projects exist.
+          await expect(read({ ...viewer }, "00000000-0000-4000-8000-00000000dead")).rejects.toMatchObject({ code: "FORBIDDEN" });
+        }
       }
       // The same agent with design read gets what a person gets.
       expect((await list(everything)).total).toBe(1);
-      expect(await count(everything)).toBe(1);
     });
 
     it("refuses someone who can't open the project, as if the project did not exist", async () => {
       const proposal = await newProposal("Order export");
       await newLink("Export dialog", { proposalUuid: proposal });
-      await expect(list(w.outsider)).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
-      await expect(count(w.outsider)).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+      for (const read of [listProjectDesigns, listProjectDesignSources]) {
+        await expect(read({ ...w.outsider }, w.projectUuid)).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+      }
     });
 
     it("lets a viewer of the project read them", async () => {
@@ -336,7 +381,6 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
       await newLink("Export dialog", { proposalUuid: proposal });
       await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid, role: "viewer" } });
       expect(shape(await list(w.outsider))).toEqual([["proposal: Order export", "Export dialog"]]);
-      expect(await count(w.outsider)).toBe(1);
     });
   });
 });

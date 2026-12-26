@@ -1281,15 +1281,14 @@
     "deleteSuccess": "文書を削除しました。",
     "deleteFailed": "文書の削除に失敗しました。",
     "deleteFailedNotFound": "この文書はすでに存在しません。",
-    "tabsLabel": "文書とデザイン",
-    "designsTab": {
-      "emptyDesc": "デザインは提案または文書でリンクします。リンクするとここに表示されます。",
+    "designs": {
       "loadFailed": "デザインを読み込めませんでした。",
       "showingNewest": "{total} 件のデザインのうち、新しい {shown} 件を表示しています。",
       "proposal": "提案",
       "document": "文書",
       "designCount": "{count} 件のデザイン",
-      "alsoOnDocument": "この文書にもリンク: <link>{title}</link>"
+      "alsoOnDocument": "この文書にもリンク: <link>{title}</link>",
+      "added": "追加日 {date}"
     }
   },
   "unsentText": {

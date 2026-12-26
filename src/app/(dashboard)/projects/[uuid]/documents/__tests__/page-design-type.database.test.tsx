@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
-// The Designs tab of the Documents page on a real database: the page, the services behind it, the permission and
-// project access checks and the queries are all real (the Prisma engine on in-memory PostgreSQL). Only the sign-in,
-// the document grid and the "New Document" dialog are stubbed.
+// Designs as a document type on the Documents page, on a real database: the page, the grid, the services behind them, the
+// permission and project access checks and the queries are all real (the Prisma engine on in-memory PostgreSQL). Only the
+// sign-in, the "New Document" dialog and what a document card loads (presence, export, open questions) are stubbed.
 
 import "@testing-library/jest-dom/vitest";
 import React from "react";
@@ -26,11 +26,9 @@ vi.mock("next/navigation", () => ({
   redirect: (to: string) => { throw new Error(`NEXT_REDIRECT ${to}`); },
 }));
 vi.mock("../create-document-dialog", () => ({ CreateDocumentDialog: () => <button type="button">New Document</button> }));
-vi.mock("../document-grid", () => ({
-  DocumentGrid: ({ documents }: { documents: { uuid: string; title: string }[] }) => (
-    <ul data-testid="document-grid">{documents.map((doc) => <li key={doc.uuid}>{doc.title}</li>)}</ul>
-  ),
-}));
+vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock("@/components/export-dropdown", () => ({ ExportDropdown: () => <button type="button">Export</button> }));
+vi.mock("@/hooks/use-open-question-targets", () => ({ useOpenQuestionTargets: () => new Set<string>() }));
 vi.mock("@/components/animated-empty-state", () => ({ AnimatedEmptyState: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: (...args: unknown[]) => (state.authFetch as (...a: unknown[]) => unknown)(...args) }));
@@ -40,7 +38,7 @@ import { createWorld, startDatabase, type World } from "@/services/design-plugin
 import { fakeProvider, resetWorld } from "@/services/design-plugins/__tests__/design-test-kit";
 import DocumentsPage from "../page";
 
-describe("Documents page on a real database: the Designs tab", () => {
+describe("Documents page on a real database: designs as a document type", () => {
   let db: PrismaClient;
   let stop: (() => Promise<void>) | undefined;
   let w: World;
@@ -59,25 +57,40 @@ describe("Documents page on a real database: the Designs tab", () => {
   });
   afterEach(cleanup);
 
-  const newDocument = (title: string, projectUuid?: string) => w.newDocument(title, projectUuid);
+  /** A document of the type "spec" unless told otherwise, last updated at the given minute of 2026-12-01. Links are stored one a minute from 00:00. */
+  const newDocument = async (title: string, { projectUuid, type, minute }: { projectUuid?: string; type?: string; minute?: number } = {}) => {
+    const uuid = await w.newDocument(title, projectUuid);
+    await db.document.update({ where: { uuid }, data: { ...(type && { type }), updatedAt: new Date(Date.UTC(2026, 11, 1, 0, minute ?? 0, 30)) } });
+    return uuid;
+  };
   const newProposal = (title: string) => w.newProposal([], { title });
   const newLink: World["newLink"] = (...args) => w.newLink(...args);
 
-  const visit = async (search: { tab?: string; type?: string } = { tab: "designs" }, projectUuid = w.projectUuid) => render(
+  const visit = async (search: { type?: string } = {}, projectUuid = w.projectUuid) => render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       {await DocumentsPage({ params: Promise.resolve({ uuid: projectUuid }), searchParams: Promise.resolve(search) })}
     </NextIntlClientProvider>,
   );
-  const tab = (name: RegExp) => within(screen.getByRole("navigation", { name: "Documents and designs" })).getByRole("link", { name });
-  /** The list as it reads on the page: each group's kind and title, then the titles of its designs from the top. */
+  const DESIGN = { type: "design" };
+  const filters = () => within(screen.getByRole("link", { name: /^All/ }).parentElement!).getAllByRole("link").map((link) => link.textContent);
+  /** The grid as it reads: each card from the top, a design card with its kind, title and number of designs. */
+  const grid = () => Array.from(document.querySelectorAll<HTMLElement>(".grid [data-slot=card]")).map((card) => {
+    const title = card.querySelector("h3")!.textContent;
+    return card.closest("[data-testid=designs-card]") ? `${card.querySelector("span")!.textContent}: ${title} (${card.querySelector("p")!.textContent!.split(" · ")[0]})` : title;
+  });
+  /** The previews as they read: each group's kind and title, then the titles of its designs from the top. */
   const shown = () => screen.getAllByTestId("design-group").map((group) => [
     within(group).getByRole("heading", { level: 2 }).textContent,
     ...within(group).getAllByTestId("design-link").map((card) => card.querySelector("p")!.textContent),
   ]);
+  const designButtons = () => screen.getAllByTestId("design-link").flatMap((card) => within(card).queryAllByRole("button").map((button) => button.textContent));
 
-  it("lists every link of this project and no other, grouped, with the newest group and the newest link first", async () => {
+  it("has every link of this project and no other: as cards among the documents under \"All\", and as grouped previews under \"Design\"", async () => {
     const [exportProposal, checkout] = [await newProposal("Order export"), await newProposal("Checkout: new address form")];
-    const [spec, visual] = [await newDocument("Spec: CSV export format"), await newDocument("Checkout visual design")];
+    // Links are stored at minutes 0 to 5. The documents were last updated in between.
+    const spec = await newDocument("Spec: CSV export format", { minute: 0 });
+    const visual = await newDocument("Checkout visual design", { type: "design", minute: 2 });
+    await newDocument("Release notes", { minute: 9 });
     await newLink("Export dialog", { proposalUuid: exportProposal });
     await newLink("Export file layouts", { documentUuid: spec });
     // A link with two targets: under its proposal, naming its document.
@@ -88,53 +101,84 @@ describe("Documents page on a real database: the Designs tab", () => {
     await newLink("Shared file", { proposalUuid: exportProposal }, { externalId: "shared", kind: "file" });
     // Another project of the same company, and another company.
     const otherProject = await w.newProject("other");
-    await newLink("Other project's design", { documentUuid: await newDocument("Other project's spec", otherProject) }, { projectUuid: otherProject });
+    await newLink("Other project's design", { documentUuid: await newDocument("Other project's spec", { projectUuid: otherProject }) }, { projectUuid: otherProject });
     const other = await createWorld(db);
     await newLink("Other company's design", { proposalUuid: exportProposal }, { companyUuid: other.companyUuid });
 
     await visit();
+    // 3 documents and 6 designs. "Design" is the one written document of that type and the 6 designs.
+    expect(filters()).toEqual(["All (9)", "Spec (2)", "Design (7)"]);
+    // Newest first: a document by its last update, a design card by its newest link (minutes 5, 4 and 2).
+    expect(grid()).toEqual([
+      "Release notes",
+      "Proposal: Order export (3 designs)",
+      "Document: Spec: CSV export format (2 designs)",
+      "Checkout visual design",
+      "Proposal: Checkout: new address form (1 design)",
+      "Spec: CSV export format",
+    ]);
+    expect(screen.queryByTestId("design-group")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("designs-newest-only")).not.toBeInTheDocument();
+    const cardLinks = screen.getAllByTestId("designs-card").map((card) => card.getAttribute("href")!);
+
+    cleanup();
+    await visit(DESIGN);
+    expect(filters()).toEqual(["All (9)", "Spec (2)", "Design (7)"]);
+    // The written document first, then the groups.
+    expect(grid()).toEqual(["Checkout visual design"]);
     expect(shown()).toEqual([
       ["ProposalOrder export", "Shared file", "Orders list with the Export button", "Export dialog"],
       ["DocumentSpec: CSV export format", "Shared file", "Export file layouts"],
       ["ProposalCheckout: new address form", "Address form"],
     ]);
-    expect(tab(/^Designs/)).toHaveTextContent(/^Designs6$/);
-    expect(tab(/^Documents/)).toHaveTextContent(/^Documents2$/);
-    expect(screen.queryByTestId("designs-newest-only")).not.toBeInTheDocument();
+    // Each card under "All" points at its group here.
+    const base = `/projects/${w.projectUuid}`;
+    expect(cardLinks).toEqual(screen.getAllByTestId("design-group").map((group) => `${base}/documents?type=design#${group.id}`));
+    expect(screen.getAllByTestId("design-group").map((group) => group.id)).toEqual([`designs-proposal-${exportProposal}`, `designs-document-${spec}`, `designs-proposal-${checkout}`]);
 
     // Each group title opens its proposal or document, and the note opens the document.
-    const base = `/projects/${w.projectUuid}`;
-    expect(screen.getByRole("link", { name: "Order export" })).toHaveAttribute("href", `${base}/proposals/${exportProposal}`);
-    expect(screen.getByRole("link", { name: "Spec: CSV export format" })).toHaveAttribute("href", `${base}/documents/${spec}`);
-    expect(screen.getByRole("link", { name: "Checkout: new address form" })).toHaveAttribute("href", `${base}/proposals/${checkout}`);
+    const heading = (name: string) => within(screen.getByRole("heading", { level: 2, name: new RegExp(name) })).getByRole("link", { name });
+    expect(heading("Order export")).toHaveAttribute("href", `${base}/proposals/${exportProposal}`);
+    expect(heading("Spec: CSV export format")).toHaveAttribute("href", `${base}/documents/${spec}`);
+    expect(heading("Checkout: new address form")).toHaveAttribute("href", `${base}/proposals/${checkout}`);
     const note = screen.getByTestId("also-on-document");
     expect(note).toHaveTextContent(/^Also on document: Checkout visual design$/);
     expect(within(note).getByRole("link", { name: "Checkout visual design" })).toHaveAttribute("href", `${base}/documents/${visual}`);
     expect(screen.getAllByText("Fake design provider · frame")).toHaveLength(4);
 
-    // The Documents tab of the same project has the same number on the Designs tab.
+    // Another filter has the same numbers and no designs.
     cleanup();
-    await visit({});
-    expect(tab(/^Designs/)).toHaveTextContent(/^Designs6$/);
-    expect(tab(/^Documents/)).toHaveAttribute("aria-current", "page");
-    expect(within(screen.getByTestId("document-grid")).getAllByRole("listitem")).toHaveLength(2);
+    await visit({ type: "spec" });
+    expect(filters()).toEqual(["All (9)", "Spec (2)", "Design (7)"]);
+    expect(grid()).toEqual(["Release notes", "Spec: CSV export format"]);
 
     // The other project shows its own design only.
-    cleanup();
-    await visit({ tab: "designs" }, otherProject);
+    for (const [search, cards] of [[{}, ["Document: Other project's spec (1 design)", "Other project's spec"]], [DESIGN, []]] as const) {
+      cleanup();
+      await visit(search, otherProject);
+      expect(filters()).toEqual(["All (2)", "Spec (1)", "Design (1)"]);
+      expect(grid()).toEqual(cards);
+    }
     expect(shown()).toEqual([["DocumentOther project's spec", "Other project's design"]]);
-    expect(tab(/^Designs/)).toHaveTextContent(/^Designs1$/);
   });
 
-  it("shows the newest 500 of 612 links, says so above the list, and has the full number on the tab", async () => {
+  it("uses the newest 500 of 612 links, says so under both filters, and keeps the full numbers in the filter row", async () => {
     const [old, recent] = [await newProposal("Old proposal"), await newProposal("Recent proposal")];
     const document = await newDocument("Spec in the middle");
     const total = 612;
-    // The oldest 112 belong to the old proposal, so its group falls off the list.
+    // The oldest 112 belong to the old proposal, so it has no card and no group.
     await w.newFrameLinks(total, (index) => (index < total - 500 ? { proposalUuid: old } : index % 2 ? { proposalUuid: recent } : { documentUuid: document }));
 
     await visit();
-    expect(tab(/^Designs/)).toHaveTextContent(/^Designs612$/);
+    expect(filters()).toEqual(["All (613)", "Spec (1)", "Design (612)"]);
+    expect(screen.getByTestId("designs-newest-only")).toHaveTextContent(/^Showing the 500 newest of 612 designs\.$/);
+    // A card counts its designs among the 500. The document itself was updated after every link.
+    expect(grid()).toEqual(["Spec in the middle", "Proposal: Recent proposal (250 designs)", "Document: Spec in the middle (250 designs)"]);
+    expect(screen.queryByText("Old proposal")).not.toBeInTheDocument();
+
+    cleanup();
+    await visit(DESIGN);
+    expect(filters()).toEqual(["All (613)", "Spec (1)", "Design (612)"]);
     const line = screen.getByTestId("designs-newest-only");
     expect(line).toHaveTextContent(/^Showing the 500 newest of 612 designs\.$/);
     const groups = screen.getAllByTestId("design-group");
@@ -148,14 +192,10 @@ describe("Documents page on a real database: the Designs tab", () => {
     expect(within(groups[0]).getByText("250 designs")).toBeInTheDocument();
     expect(within(groups[1]).getByText("250 designs")).toBeInTheDocument();
     expect(screen.queryByText("Old proposal")).not.toBeInTheDocument();
+  // This test stores 612 links and draws 500 previews, so it gets more time than the default 5 seconds.
+  }, 120_000);
 
-    // The Documents tab has the full number too.
-    cleanup();
-    await visit({});
-    expect(tab(/^Designs/)).toHaveTextContent(/^Designs612$/);
-  }, 60_000);
-
-  it("asks the design tool for nothing, and draws stored pictures lazily", async () => {
+  it("asks the design tool for nothing under either filter, and draws stored pictures lazily", async () => {
     const proposal = await newProposal("Order export");
     const withPicture = await newLink("Export dialog", { proposalUuid: proposal }, { kind: "file" });
     await newLink("Orders list", { proposalUuid: proposal });
@@ -165,36 +205,51 @@ describe("Documents page on a real database: the Designs tab", () => {
     const methods = Object.keys(provider).filter((name) => typeof provider[name] === "function");
     expect(methods).toEqual(expect.arrayContaining(["resolve", "snapshot", "editorUrl", "openEmbed", "embedUrl"]));
     const calls = methods.map((method) => vi.spyOn(provider as Record<string, () => unknown>, method));
+    const quiet = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(state.authFetch).not.toHaveBeenCalled();
+      for (const call of calls) expect(call).not.toHaveBeenCalled();
+      expect(document.querySelector("iframe")).toBeNull();
+    };
 
+    // "All": one card, without a picture.
     await visit();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(state.authFetch).not.toHaveBeenCalled();
-    for (const call of calls) expect(call).not.toHaveBeenCalled();
-    expect(document.querySelector("iframe")).toBeNull();
+    await quiet();
+    expect(grid()).toEqual(["Proposal: Order export (2 designs)"]);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+
+    cleanup();
+    await visit(DESIGN);
+    await quiet();
     const pictures = screen.getAllByRole("img");
     expect(pictures).toHaveLength(1);
     expect(pictures[0]).toHaveAttribute("src", `/api/design/snapshots/${snapshot.uuid}/image`);
     expect(pictures[0]).toHaveAttribute("loading", "lazy");
     expect(screen.getByTestId("design-placeholder")).toHaveTextContent("No preview yet");
-    // The project's admin is a designer: one "Open in editor" per design, and no other button.
-    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Open in editor", "Open in editor"]);
+    // The project's admin is a designer: one "Open in editor" per design, and no other button on it.
+    expect(designButtons()).toEqual(["Open in editor", "Open in editor"]);
   });
 
-  it("gives a viewer of the project the same list without \"Open in editor\"", async () => {
+  it("gives a viewer of the project the same cards and previews without \"Open in editor\"", async () => {
     await newLink("Export dialog", { proposalUuid: await newProposal("Order export") });
     await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid, role: "viewer" } });
     state.visitor = w.outsider;
     await visit();
+    expect(grid()).toEqual(["Proposal: Order export (1 design)"]);
+    cleanup();
+    await visit(DESIGN);
     expect(shown()).toEqual([["ProposalOrder export", "Export dialog"]]);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(designButtons()).toEqual([]);
   });
 
-  it("shows the tab with the number 0 for a project without designs", async () => {
+  it("is the page it was for a project without designs", async () => {
     await newDocument("Spec: CSV export format");
     await visit();
-    expect(tab(/^Designs/)).toHaveTextContent(/^Designs0$/);
-    expect(tab(/^Designs/)).toHaveAttribute("aria-current", "page");
-    expect(screen.getByTestId("designs-empty")).toHaveTextContent("No designs are linked yet.");
-    expect(tab(/^Documents/)).toHaveTextContent(/^Documents1$/);
+    expect(filters()).toEqual(["All (1)", "Spec (1)"]);
+    expect(grid()).toEqual(["Spec: CSV export format"]);
+    cleanup();
+    await visit(DESIGN);
+    expect(screen.getByText("No documents yet")).toBeInTheDocument();
+    expect(screen.queryByTestId("design-group")).not.toBeInTheDocument();
   });
 });
