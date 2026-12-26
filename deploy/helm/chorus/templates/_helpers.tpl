@@ -2,11 +2,11 @@
 {{- if not (regexMatch "^[a-z][a-z0-9-]*$" .Release.Name) -}}
 {{- fail "The release name must start with a lowercase letter and use only lowercase letters, digits, and hyphens for Kubernetes Service names." -}}
 {{- end -}}
-{{- /* Reserve 13 characters for the PostgreSQL pod's "-postgresql-0" suffix. */ -}}
+{{- /* Reserve 22 characters for "-postgresql" and the controller revision hash suffix. */ -}}
 {{- if contains "chorus" .Release.Name -}}
-{{- .Release.Name | trunc 50 | trimAll "-" -}}
+{{- .Release.Name | trunc 41 | trimAll "-" -}}
 {{- else -}}
-{{- printf "%s-chorus" (.Release.Name | trunc 43 | trimAll "-") -}}
+{{- printf "%s-chorus" (.Release.Name | trunc 34 | trimAll "-") -}}
 {{- end -}}
 {{- end -}}
 
@@ -42,7 +42,7 @@ http://localhost:8637
 {{- if or (eq $setting "true") (eq $setting "false") -}}
 {{- $setting -}}
 {{- else if or (eq $setting "") (eq $setting "<nil>") -}}
-{{- hasPrefix "https://" (include "chorus.publicUrl" .) -}}
+{{- hasPrefix "https://" (include "chorus.publicUrl" . | lower) -}}
 {{- else -}}
 {{- fail "cookieSecure must be empty, true, or false" -}}
 {{- end -}}

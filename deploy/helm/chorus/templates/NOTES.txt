@@ -1,4 +1,4 @@
-{{- if not .Values.ingress.enabled }}
+{{- if and (not .Values.ingress.enabled) (not .Values.publicUrl) }}
 Start a port forward in another terminal:
 
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "chorus.fullname" . }} 8637:{{ .Values.service.port }}
