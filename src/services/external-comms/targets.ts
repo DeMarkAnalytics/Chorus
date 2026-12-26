@@ -56,8 +56,7 @@ export function defaultDmTarget(
 }
 
 /** The workspace the deployment binds a provider to apart from the saved row: its own binding, else the company of the
- * default DM entity (env or saved). Ownership checks use it, also for a provider whose saved settings cannot be read:
- * see `bindingSettings`. */
+ * default DM entity (env or saved). Ownership checks use it, also when the saved settings cannot be read (`bindingSettings`). */
 export async function boundCompany(extension: ExternalProviderModule, db: Db = prisma): Promise<string | undefined> {
   const settings = bindingSettings(extension);
   return settings.companyUuid || (await defaultDmTarget(extension, db, settings))?.companyUuid;
