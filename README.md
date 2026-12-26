@@ -81,6 +81,23 @@ Chorus starts with an embedded PostgreSQL (PGlite), runs migrations, and opens a
 
 To turn your local machine into an agent runtime that picks up assigned tasks, run `chorus daemon` → **[Daemon operations](https://doc.chorus-ai.dev/guides/daemon-operations/)** · **[Remote control](https://doc.chorus-ai.dev/guides/remote-control/)**.
 
+### Rotate an agent API key
+
+Run `chorus agents rotate-key` from a process that has the current `CHORUS_URL`
+and `CHORUS_API_KEY`. The command first looks for the matching key in the daemon
+configuration (`~/.chorus/daemon.json` by default), respecting
+`CHORUS_AGENT_PROFILE` when set. If there is no matching daemon entry, it looks
+for a unique match in the Codex and TRAE CLI `.env` files, respecting
+`CODEX_HOME` and `TRAE_HOME`. To select a particular dotenv file, run
+`chorus agents rotate-key --env-file /path/to/.env`.
+
+On success, the command replaces the key in the selected file with mode `0600`
+and prints the file path and the UTC time when the old key stops working. If
+other clients read separately stored copies, update those copies from the new
+file during the grace window. Restart the daemon and any running clients that
+use the old key before the cutoff. Processes still running after the cutoff
+must restart with the updated credentials before they can authenticate again.
+
 ### Upgrade the CLI and plugins
 
 ```bash

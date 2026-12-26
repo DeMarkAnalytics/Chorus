@@ -1,5 +1,11 @@
 // Use the isolated PostgreSQL database configured by the repository's test workflow.
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseEnv, promisify } from "node:util";
 import { NextRequest } from "next/server";
 import pg from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -91,6 +97,86 @@ describe.skipIf(!url)("agent key rotation on PostgreSQL", () => {
     const data = raw.startsWith("{") ? raw : raw.split("\n").find(line => line.startsWith("data: "))?.slice(6);
     return JSON.parse(data ?? "{}").result;
   }
+
+  it.each(["daemon", "dotenv"])("persists rotation from the CLI and authenticates a new process via %s", async (source) => {
+    const dir = await mkdtemp(join(tmpdir(), "chorus-rotate-e2e-"));
+    const run = promisify(execFile);
+    const server = createServer(async (req, res) => {
+      if (req.method !== "POST" || req.url !== "/api/mcp") {
+        res.writeHead(405).end();
+        return;
+      }
+      try {
+        const body = [];
+        for await (const chunk of req) body.push(chunk);
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(req.headers)) {
+          if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+        }
+        const response = await POST(new NextRequest("http://localhost/api/mcp", {
+          method: "POST",
+          headers,
+          body: Buffer.concat(body).toString(),
+        }));
+        res.writeHead(response.status, Object.fromEntries(response.headers));
+        res.end(Buffer.from(await response.arrayBuffer()));
+      } catch {
+        res.writeHead(500).end();
+      }
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject).listen(0, "127.0.0.1", resolve);
+      });
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("Expected a TCP address");
+      const localUrl = `http://127.0.0.1:${address.port}`;
+      const configPath = join(dir, "daemon.json");
+      const dotenvPath = join(dir, ".env");
+      const targetPath = source === "daemon" ? configPath : dotenvPath;
+      const dotenv = (key: string) => `CHORUS_URL=${localUrl}\nCHORUS_API_KEY=${key}\nUNCHANGED=value\n`;
+      const opts = {
+        timeout: 10_000,
+        env: { NODE_ENV: "test" as const, HOME: dir, CHORUS_DAEMON_CONFIG_PATH: configPath },
+      };
+
+      if (source === "daemon") {
+        await writeFile(configPath, JSON.stringify({ agents: [{ agentUuid, url: localUrl, apiKey: oldKey }] }));
+      } else {
+        const invalidKey = generateApiKey().key;
+        const original = dotenv(invalidKey);
+        await writeFile(dotenvPath, original);
+        await expect(run(process.execPath, ["chorus.mjs", "agents", "rotate-key", "--env-file", dotenvPath], {
+          ...opts,
+          env: { ...opts.env, CHORUS_URL: localUrl, CHORUS_API_KEY: invalidKey },
+        })).rejects.toMatchObject({ code: 1, stdout: "" });
+        expect(await readFile(dotenvPath, "utf8")).toBe(original);
+        await writeFile(dotenvPath, dotenv(oldKey));
+      }
+
+      const args = source === "daemon" ? [] : ["--env-file", dotenvPath];
+      const rotation = await run(process.execPath, ["chorus.mjs", "agents", "rotate-key", ...args], {
+        ...opts,
+        env: { ...opts.env, CHORUS_URL: localUrl, CHORUS_API_KEY: oldKey },
+      });
+      const previous = await db.apiKey.findUniqueOrThrow({ where: { uuid: oldKeyUuid } });
+      expect(rotation.stdout).toBe(`${await realpath(targetPath)}\n${previous.graceUntil?.toISOString()}\n`);
+      expect(rotation.stderr).toBe("");
+      expect((await stat(targetPath)).mode & 0o777).toBe(0o600);
+      const raw = await readFile(targetPath, "utf8");
+      const newKey = source === "daemon" ? JSON.parse(raw).agents[0].apiKey : parseEnv(raw).CHORUS_API_KEY;
+      expect(typeof newKey).toBe("string");
+      expect(newKey).not.toBe(oldKey);
+      const freshArgs = source === "daemon" ? [] : [`--env-file=${dotenvPath}`];
+      const fresh = await run(process.execPath, [...freshArgs, "chorus.mjs", "mcp", "whoami"], opts);
+      expect(fresh.stdout.trim()).toBe(agentUuid);
+      expect(fresh.stderr).not.toContain(newKey);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 45_000);
 
   it("rotates the bearer key over MCP and returns the secret only on success", async () => {
     const response = await callRotation(oldKey);

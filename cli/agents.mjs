@@ -55,7 +55,7 @@ function originOf(url) {
   }
 }
 
-/** Group help for `chorus agents` (list / add / remove). */
+/** Group help for `chorus agents`. */
 export function agentsHelpText(version = "") {
   const v = version ? ` v${version}` : "";
   return `\
@@ -73,6 +73,8 @@ USAGE
                                     through verbatim; synced as a Chorus session unless
                                     --no-sync (see \`chorus agents run --help\`)
   chorus agents remove <name|uuid>  Remove a configured agent from ~/.chorus/daemon.json
+  chorus agents rotate-key         Rotate the current key and update its credential file
+                                    (see 'chorus agents rotate-key --help')
 
 Each listed UUID or name is a valid value for \`chorus mcp --agent <name|uuid>\` or the
 CHORUS_AGENT_PROFILE environment variable. The API key is never printed.
@@ -315,12 +317,13 @@ export function removeAgent(argv = [], opts = {}) {
 }
 
 /**
- * Run `chorus agents [list|add|remove] …`. Dispatches the sub-verb:
+ * Dispatch the `chorus agents` subcommand.
  *   (none) / `list`   → list configured agents
  *   `add [flags]`     → runInit (the flow formerly reached via `chorus init`)
  *   `remove <n|uuid>` → removeAgent
+ *   `rotate-key`     → rotateAgentKey
  * A group-level `--help`/`-h` prints the group usage. Never boots the server.
- * Returns an exit code (or a Promise thereof for `add`).
+ * Returns an exit code or a Promise thereof.
  * @param {string[]} argv  argv AFTER the `agents` word.
  * @param {object} [opts]
  * @returns {number | Promise<number>}
@@ -351,6 +354,9 @@ export function runAgents(argv = [], opts = {}) {
   }
   if (first === "remove") {
     return removeAgent(argv.slice(1), opts);
+  }
+  if (first === "rotate-key") {
+    return import("./agent-key-rotation.mjs").then(({ rotateAgentKey }) => rotateAgentKey(argv.slice(1), opts));
   }
   // An unknown positional sub-verb (not `list`, not a flag) is a usage error.
   if (first !== undefined && first !== "list" && !first.startsWith("-")) {
