@@ -46,3 +46,8 @@ Small icons in the same grey change with their text. The gray dots in the activi
 
 ![Task panel (extra), Dark](taskpanel-dark.png)
 
+## Card of a blocked task
+
+Added with the pull request. The "before" pictures show the old styles, set in the browser on the new build. The numbers are for the assignee line.
+
+![Card of a blocked task, before and after](blocked-card.png)
