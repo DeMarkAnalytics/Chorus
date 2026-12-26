@@ -21,7 +21,6 @@ import {
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = `idea-move-race-${process.pid}`;
 
-
 describe.skipIf(!databaseUrl)("an idea move while something else happens", { timeout: 30_000 }, () => {
   let backend: Awaited<ReturnType<typeof startPostgresDatabase>>;
   let db: PrismaClient;

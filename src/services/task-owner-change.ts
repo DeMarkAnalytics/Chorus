@@ -4,6 +4,7 @@
 // an assignment of an assigned task to someone else, and a release all call this, in the transaction that changes
 // the owner and after it has locked the task row.
 
+import { ApiError } from "@/lib/api-handler";
 import { didUpdate } from "@/lib/conditional-update";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { moveNoticeRoutes } from "@/services/external-comms/notice-thread";
@@ -21,6 +22,16 @@ type OwnedTask = { companyUuid: string; uuid: string };
 interface OwnerChangeResult {
   rounds: number;
   requestUuids: string[];
+}
+
+/**
+ * Keeps an agent that gets a task or raises a request from being deleted before the commit, and refuses one that is gone.
+ * Take it before any idea or task lock, as the deletion does; only a schedule run locks its project first.
+ */
+export async function lockLiveAgent(tx: Pick<ExtendedTransactionClient, "$queryRaw">, companyUuid: string, agentUuid: string): Promise<void> {
+  const agents = await tx.$queryRaw<unknown[]>`
+    SELECT "uuid" FROM "Agent" WHERE "uuid" = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR KEY SHARE`;
+  if (agents.length === 0) throw new ApiError("NOT_FOUND", "Agent not found", 404);
 }
 
 /** The open question rounds on the task that the owner asked. Rounds asked by anyone else stay as they are. */

@@ -1364,7 +1364,7 @@ export async function moveIdea(
       WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
         AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
-    // A claim locks only the task, so without this it could change an assignee after the check below.
+    // A claim takes no project or idea lock, so without this it could change an assignee after the check below.
     await tx.$queryRaw`SELECT "uuid" FROM "Task"
       WHERE "companyUuid" = ${companyUuid} AND ("proposalUuid" = ANY(${proposalUuids}::text[])
         OR ("projectUuid" = ${fromProjectUuid} AND "ideaUuid" = ANY(${movedIdeaUuids}::text[])))

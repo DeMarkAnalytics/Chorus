@@ -21,14 +21,13 @@ import {
   assertAssigneeProjectAccess,
   formatTaskResponse,
   liveAssigneeOf,
-  lockAssigneeAgent,
   lockIdeasOfTask,
   recordTaskExecution,
   resolveAssigneeFields,
   type LiveAssignee,
   type TaskResponse,
 } from "@/services/task.service";
-import { approvalRequestsOf, moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
+import { approvalRequestsOf, lockLiveAgent, moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { eventBus } from "@/lib/event-bus";
 import type { AuthContext } from "@/types/auth";
 import { MAX_HANDOFF_REASON_LENGTH } from "@/lib/task-handoff";
@@ -212,7 +211,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
       : buildMentionMarker(agent.name, "agent", agentUuid, instance?.host, instance?.cwd);
 
   const { task, comment, publishers } = await prisma.$transaction(async (tx) => {
-    await lockAssigneeAgent(tx, companyUuid, agentUuid);
+    await lockLiveAgent(tx, companyUuid, agentUuid);
     const current = await lockInProgressTask(tx, companyUuid, taskUuid, "handed off");
     const previous = await liveAssigneeOf(current, tx);
     if (previous?.type === "agent" && previous.uuid === agentUuid) {

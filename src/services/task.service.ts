@@ -16,7 +16,7 @@ import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
-import { moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
+import { lockLiveAgent, moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
@@ -345,16 +345,6 @@ type AssigneeColumns = { companyUuid: string; assigneeType: string | null; assig
 export async function liveAssigneeOf(task: AssigneeColumns, client: AssigneeLookupClient = prisma): Promise<LiveAssignee | null> {
   if (!task.assigneeType || !task.assigneeUuid) return null;
   return resolveLiveAssignee(task.companyUuid, { type: task.assigneeType, uuid: task.assigneeUuid }, client);
-}
-
-/**
- * Keeps the agent that a task goes to from being deleted until the assignment commits, and refuses one that is already
- * gone. Take it before any project, idea or task lock: the deletion locks the agent, then its ideas, then its tasks.
- */
-export async function lockAssigneeAgent(tx: Pick<ResearchDb, "$queryRaw">, companyUuid: string, agentUuid: string): Promise<void> {
-  const agents = await tx.$queryRaw<unknown[]>`
-    SELECT "uuid" FROM "Agent" WHERE "uuid" = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR KEY SHARE`;
-  if (agents.length === 0) throw new ApiError("NOT_FOUND", "Agent not found", 404);
 }
 
 // Reject an assignment unless the ASSIGNEE (not the caller) has `editor`
@@ -1386,7 +1376,7 @@ export async function claimTaskInTx(db: ResearchDb, {
   runtimeCwd,
 }: TaskClaimParams) {
   try {
-    if (assigneeType === "agent") await lockAssigneeAgent(db, companyUuid, assigneeUuid);
+    if (assigneeType === "agent") await lockLiveAgent(db, companyUuid, assigneeUuid);
     // Apply an optional durable instance override pin (validates company
     // ownership; may promote the row to assigneeType="agent_instance"). With no
     // override the assignee fields are written as-is — re-assigning without an

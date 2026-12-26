@@ -56,15 +56,16 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
   const newTask = async (status: string, owner: object = {}, over: { ideaUuid?: string } = {}) => (await db.task.create({ data: {
     companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Build", status, createdByUuid: w.person.actorUuid, ...owner, ...over,
   } })).uuid;
+  const askFor = (taskUuid: string, agent: AgentAuthContext) => createRequest({
+    companyUuid: w.companyUuid, actor: { type: "agent", uuid: agent.actorUuid }, targetType: "task", targetUuid: taskUuid,
+    question: "Merge it?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }],
+  });
   /** An open question round and an open approval request that the agent has on the task. */
   const askBoth = async (taskUuid: string, agent: AgentAuthContext) => {
     const round = await db.questionRound.create({ data: {
       companyUuid: w.companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber: 1, createdByType: "agent", createdByUuid: agent.actorUuid,
     } });
-    const { request } = await createRequest({
-      companyUuid: w.companyUuid, actor: { type: "agent", uuid: agent.actorUuid }, targetType: "task", targetUuid: taskUuid,
-      question: "Merge it?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }],
-    });
+    const { request } = await askFor(taskUuid, agent);
     return { round: round.uuid, request: request.uuid };
   };
   const asked = async ({ round, request }: { round: string; request: string }) => Promise.all([
@@ -117,6 +118,17 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       for (const each of ofHomer) expect(await asked(each)).toMatchObject(openFor(homer));
     });
 
+    it.each(["the request", "the deletion"])("while it raises a request, %s first: none is left open", async (first) => {
+      const taskUuid = await newTask("in_progress", ownedBy(homer));
+      const raise = () => askFor(taskUuid, homer);
+      const created = first === "the request"
+        ? (await overlap(raise, { after: isOperation("ApprovalRequest", "create") }, remove(homer)))[0]
+        : (await overlap(remove(homer), { after: isOperation("Task", "update") }, raise))[1];
+      expect(created).toMatchObject(first === "the request" ? OK : NO_AGENT);
+      expect(await db.agent.count({ where: { uuid: homer.actorUuid } })).toBe(0);
+      expect(await db.approvalRequest.count({ where: { targetUuid: taskUuid, status: "open" } })).toBe(0);
+    });
+
     it.each(["the hand-off", "the deletion"])("while its task is handed to another agent, %s first", async (first) => {
       const ideaUuid = await w.newIdea();
       await db.idea.update({ where: { uuid: ideaUuid }, data: ownedBy(homer) });
@@ -134,6 +146,27 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
         expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeUuid: null });
         expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
       }
+    });
+  });
+
+  describe("the lock order: an assignment that waits for the deletion holds nothing that the deletion needs", () => {
+    it("when the agent's own task is pinned to another instance", async () => {
+      const taskUuid = await newTask("assigned", ownedBy(homer));
+      const pin = claim(taskUuid, homer, await instanceOf(homer));
+      const [deleted, pinned] = await overlap(remove(homer), { after: isOperation("Task", "findMany") }, pin);
+      expect(deleted).toEqual(OK);
+      expect(pinned).toMatchObject(NO_AGENT);
+      expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeUuid: null });
+    });
+
+    it("when a task under the agent's idea is handed to it", async () => {
+      const ideaUuid = await w.newIdea();
+      await db.idea.update({ where: { uuid: ideaUuid }, data: ownedBy(homer) });
+      const taskUuid = await newTask("in_progress", ownedBy(riker), { ideaUuid });
+      const [deleted, handedOff] = await overlap(remove(homer), { after: isOperation("Task", "findMany") }, handOff(taskUuid, homer));
+      expect(deleted).toEqual(OK);
+      expect(handedOff).toMatchObject(NO_AGENT);
+      expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).toMatchObject({ assigneeUuid: null });
     });
   });
 

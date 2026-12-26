@@ -33,6 +33,7 @@ import { isWorkspaceAdmin } from "./design-plugins/permissions";
 import { enqueueApprovalNotices } from "./external-comms/user-notices-enqueue";
 import { createNotificationInCommit, type CommitNotification } from "./notification.service";
 import { canActorAccessProject, getProjectAccess } from "./project-access.service";
+import { lockLiveAgent } from "./task-owner-change";
 
 const requestLogger = logger.child({ module: "approval-request" });
 
@@ -350,6 +351,7 @@ export async function createRequest(
   ]);
 
   const { request, publish } = await prisma.$transaction(async (tx) => {
+    await lockLiveAgent(tx, companyUuid, actor.uuid);
     // Serializes creates on one item, so the duplicate check and the limit hold.
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`approval-request:${targetType}:${targetUuid}`}, 0))`;
     requireAvailable(await lockTarget(tx, companyUuid, params, projectUuid), targetType);
