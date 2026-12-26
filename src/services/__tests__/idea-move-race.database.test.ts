@@ -1,6 +1,6 @@
 // moveIdea against calls that link a task to the idea, delete one of the two projects, or move another idea back.
 // Needs several real connections, which the in-memory database cannot give.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
@@ -11,12 +11,13 @@ import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 import { moveIdea } from "@/services/idea.service";
 import { deleteProject } from "@/services/project.service";
 import { createTask, createTaskBatch, updateTask } from "@/services/task.service";
-import { countLockWaits, createWorld, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import {
+  countLockWaits, createWorld, isOperation, pauseAtQuery, startPostgresDatabase, type PausePoint, type QueryCall, type World,
+} from "../design-plugins/__tests__/design-database-kit";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = `idea-move-race-${process.pid}`;
 
-type Call = { model?: string; operation: string; sql: string };
 type Result = { value?: unknown; error?: unknown };
 
 describe.skipIf(!databaseUrl)("an idea move while something else happens", { timeout: 30_000 }, () => {
@@ -32,7 +33,6 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     db = backend.db;
   }, 60_000);
   afterAll(async () => { await backend?.stop(); }, 60_000);
-  afterEach(() => { state.db = db; });
   beforeEach(async () => {
     state.db = db;
     w = await createWorld(db);
@@ -44,37 +44,23 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
   const settle = (call: Promise<unknown>): Promise<Result> => call.then((value) => ({ value }), (error: unknown) => ({ error }));
 
   /** Pauses `first` at a query, starts `second`, and lets `first` go on once `second` has ended or waits for a lock. */
-  const overlap = async (
-    first: () => Promise<unknown>,
-    at: { before?: (call: Call) => boolean; after?: (call: Call) => boolean },
-    second: () => Promise<unknown>,
-  ) => {
-    const reached = Promise.withResolvers<void>();
-    const resume = Promise.withResolvers<void>();
-    let paused = false;
-    const pause = async () => { paused = true; reached.resolve(); await resume.promise; };
-    state.db = db.$extends({ query: { $allOperations: async ({ model, operation, args, query }) => {
-      const call = { model, operation, sql: model ? "" : String((args as unknown as { sql?: string }).sql ?? "") };
-      if (!paused && at.before?.(call)) await pause();
-      const result = await query(args);
-      if (!paused && at.after?.(call)) await pause();
-      return result;
-    } } });
+  const overlap = async (first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>) => {
+    const { client, reached, resume } = pauseAtQuery(db, at);
+    state.db = client;
     const firstResult = settle(first());
     try {
-      await Promise.race([reached.promise, firstResult.then((result) => { throw new Error("The first call did not reach its pause", { cause: result.error }); })]);
+      await Promise.race([reached, firstResult.then((result) => { throw new Error("The first call did not reach its pause", { cause: result.error }); })]);
       state.db = db;
       let ended = false;
       const secondResult = settle(second()).finally(() => { ended = true; });
       await vi.waitFor(async () => expect(ended || await countLockWaits(db, APP) > 0).toBe(true), { timeout: 5_000 });
-      resume.resolve();
+      resume();
       return await Promise.all([firstResult, secondResult]);
     } finally {
-      resume.resolve();
+      resume();
     }
   };
-  const operation = (model: string, name: string) => (call: Call) => call.model === model && call.operation === name;
-  const lockOf = (table: string) => ({ sql }: Call) => new RegExp(`FROM "${table}"[\\s\\S]*FOR UPDATE`).test(sql);
+  const lockOf = (table: string) => ({ sql }: QueryCall) => new RegExp(`FROM "${table}"[\\s\\S]*FOR UPDATE`).test(sql);
   const projectLock = lockOf("Project");
 
   const OK = { value: expect.anything() };
@@ -88,13 +74,13 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
   const input = () => ({ companyUuid: w.companyUuid, projectUuid: source, ideaUuid, title: "Quick", createdByUuid: w.person.actorUuid });
 
   describe.each([
-    { how: "linked", write: "update", run: async () => link(await newTask()) },
-    { how: "created with the link", write: "create", run: async () => () => createTask(input()) },
-    { how: "created with the link in a batch", write: "create",
+    { how: "linked", at: { after: isOperation("Task", "update") }, run: async () => link(await newTask()) },
+    { how: "created with the link", at: { before: isOperation("Task", "create") }, run: async () => () => createTask(input()) },
+    { how: "created with the link in a batch", at: { before: isOperation("Task", "create") },
       run: async () => () => createTaskBatch([{ ...input(), acceptanceCriteriaItems: [{ description: "works" }] }]) },
-  ])("a quick task is $how", ({ how, write, run }) => {
+  ])("a quick task is $how", ({ at, run }) => {
     it("before the move: it follows the idea, and its start fixes the branch choice", async () => {
-      const results = await overlap(await run(), how === "linked" ? { after: operation("Task", write) } : { before: operation("Task", write) }, move());
+      const results = await overlap(await run(), at, move());
       expect(results).toEqual([OK, OK]);
       const [task] = await db.task.findMany({ where: { companyUuid: w.companyUuid } });
       expect(task).toMatchObject({ ideaUuid, projectUuid: target });
@@ -104,7 +90,7 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     });
 
     it("after the move has read the tasks: the link is refused", async () => {
-      const [moved, linked] = await overlap(move(), { after: operation("Task", "findMany") }, await run());
+      const [moved, linked] = await overlap(move(), { after: isOperation("Task", "findMany") }, await run());
       expect(moved).toEqual(OK);
       expect(linked).toMatchObject({ error: { status: 400 } });
       expect(await projectOf("idea", ideaUuid)).toBe(target);
@@ -114,7 +100,7 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
 
   it("refuses the move when a task linked meanwhile has an assignee without access to the target", async () => {
     const taskUuid = await newTask({ assigneeType: "user", assigneeUuid: w.outsider.actorUuid });
-    const [linked, moved] = await overlap(link(taskUuid), { after: operation("Task", "update") }, move());
+    const [linked, moved] = await overlap(link(taskUuid), { after: isOperation("Task", "update") }, move());
     expect(linked).toEqual(OK);
     expect(moved).toMatchObject({ error: { status: 403, details: { blockedAssignees: [{ entities: [{ type: "task", uuid: taskUuid }] }] } } });
     expect([await projectOf("idea", ideaUuid), await projectOf("task", taskUuid)]).toEqual([source, source]);
@@ -132,15 +118,15 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
 
     it.each([
       ["locked its proposals", lockOf("Proposal")],
-      ["written its ideas", operation("Idea", "updateMany")],
-      ["written its tasks", operation("Task", "updateMany")],
+      ["written its ideas", isOperation("Idea", "updateMany")],
+      ["written its tasks", isOperation("Task", "updateMany")],
     ])("the old one, after the move has %s", async (_step, after) => {
       expect(await overlap(move(), { after }, remove(source))).toEqual([OK, OK]);
       expect(await places()).toEqual([target, target, target]);
     });
 
     it.each([
-      ["before", { after: projectLock }], ["after", { after: operation("Project", "delete") }],
+      ["before", { after: projectLock }], ["after", { after: isOperation("Project", "delete") }],
     ])("the old one, with the move started %s its rows are deleted", async (_when, at) => {
       const [deleted, moved] = await overlap(remove(source), at, move());
       expect(deleted).toEqual(OK);
@@ -149,7 +135,7 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     });
 
     it("the new one, after the move has written", async () => {
-      expect(await overlap(move(), { after: operation("Idea", "updateMany") }, remove(target))).toEqual([OK, OK]);
+      expect(await overlap(move(), { after: isOperation("Idea", "updateMany") }, remove(target))).toEqual([OK, OK]);
       expect(await places()).toEqual([undefined, undefined, undefined]);
     });
 
@@ -162,13 +148,10 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
   });
 
   it.each(["there", "back"])("moves two ideas in opposite directions, the one %s first", async (first) => {
-    const other = await w.newIdea();
-    await db.idea.update({ where: { uuid: other }, data: { projectUuid: target } });
-    const [there, back] = [move(), move(other, source)];
-    const results = first === "there"
-      ? await overlap(there, { after: projectLock }, back)
-      : await overlap(back, { after: projectLock }, there);
-    expect(results).toEqual([OK, OK]);
+    const other = await w.newIdea({ projectUuid: target });
+    const moves = [move(), move(other, source)];
+    if (first === "back") moves.reverse();
+    expect(await overlap(moves[0], { after: projectLock }, moves[1])).toEqual([OK, OK]);
     expect([await projectOf("idea", ideaUuid), await projectOf("idea", other)]).toEqual([target, source]);
   });
 });
