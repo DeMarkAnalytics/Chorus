@@ -24,7 +24,7 @@ grew and 170 times it shrank. Per frame it counts:
 - `seatOver` of `seatFrames`: a walker on the seat it is reaching or leaving, where the seat does not hide the agent
   settled in it, with the seat drawn after it.
 
-`soak-before.txt` is the output on `aa051342` (the base), `soak-after.txt` on `74e2b166`. To repeat: copy the file
+`soak-before.txt` is the output on `aa051342` (the base), `soak-after.txt` on `3536aef4`. To repeat: copy the file
 to `src/lib/iso/__tests__/soak.scratch.test.ts` and run
 `SOAK_HOURS=4 npx vitest run src/lib/iso/__tests__/soak.scratch.test.ts`.
 
