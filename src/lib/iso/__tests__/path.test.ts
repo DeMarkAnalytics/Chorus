@@ -176,3 +176,69 @@ describe("iso/path", () => {
     expect(new Set(MOVES.map((m) => m.facing)).size).toBe(8);
   });
 });
+
+describe("iso/path with a toll on tiles", () => {
+  const toll = (cost: number, ...held: [number, number][]) => (tx: number, ty: number) => (held.some(([x, y]) => x === tx && y === ty) ? cost : 0);
+
+  it("goes around a tile with a toll where the floor has a way around", () => {
+    const nav = room(5, 3);
+    expect(tiles(findPath(nav, { tx: 0, ty: 1 }, { tx: 4, ty: 1 }))).toContainEqual([2, 1]);
+    const around = nonNull(findPath(nav, { tx: 0, ty: 1 }, { tx: 4, ty: 1 }, toll(1000, [2, 1])));
+    expect(tiles(around)).not.toContainEqual([2, 1]);
+    expect(around.at(-1)).toMatchObject({ tx: 4, ty: 1 });
+    // Every step is still one move on open floor.
+    let at = { tx: 0, ty: 1 };
+    for (const step of around) {
+      expect(Math.max(Math.abs(step.tx - at.tx), Math.abs(step.ty - at.ty))).toBe(1);
+      at = step;
+    }
+  });
+
+  it("goes through it where there is no other way: a path always exists", () => {
+    const corridor = room(5, 1);
+    expect(tiles(findPath(corridor, { tx: 0, ty: 0 }, { tx: 4, ty: 0 }, toll(1000, [2, 0])))).toEqual([[1, 0], [2, 0], [3, 0], [4, 0]]);
+    // A doorway in a wall of blocked tiles, and both of two doorways.
+    const door = room(5, 3, [[2, 0], [2, 2]]);
+    expect(tiles(findPath(door, { tx: 0, ty: 1 }, { tx: 4, ty: 1 }, toll(1000, [2, 1])))).toContainEqual([2, 1]);
+    const doors = room(5, 3, [[2, 1]]);
+    const through = nonNull(findPath(doors, { tx: 0, ty: 1 }, { tx: 4, ty: 1 }, toll(1000, [2, 0], [2, 2])));
+    expect(through.filter((s) => s.tx === 2)).toHaveLength(1);
+    expect(through.at(-1)).toMatchObject({ tx: 4, ty: 1 });
+  });
+
+  it("takes the cheaper of the toll and the way around", () => {
+    // A wall with a doorway at (3, 1), and a second way round its far end: eight steps longer.
+    const nav = room(7, 6, [[3, 0], [3, 2], [3, 3], [3, 4]]);
+    const from = { tx: 2, ty: 1 };
+    const to = { tx: 4, ty: 1 };
+    const direct = nonNull(findPath(nav, from, to));
+    expect(tiles(direct)).toEqual([[3, 1], [4, 1]]);
+    expect(tiles(findPath(nav, from, to, toll(2, [3, 1])))).toEqual(tiles(direct));
+    const round = nonNull(findPath(nav, from, to, toll(50, [3, 1])));
+    expect(tiles(round)).not.toContainEqual([3, 1]);
+    expect(tiles(round)).toContainEqual([3, 5]);
+  });
+
+  it("asks no toll for the tile the path ends on, so a place that costs to cross is found as fast as any other", () => {
+    const nav = room(12, 12);
+    const from = { tx: 0, ty: 5 };
+    const to = { tx: 11, ty: 5 };
+    const asked: string[] = [];
+    const path = findPath(nav, from, to, (tx, ty) => {
+      asked.push(`${tx},${ty}`);
+      return tx === to.tx && ty === to.ty ? 1000 : 0;
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked).not.toContain("11,5");
+    expect(path).toEqual(findPath(nav, from, to));
+    // The search goes straight there: it does not first try the rest of the floor, as it would if the last step cost 1000.
+    expect(new Set(asked).size).toBeLessThan(60);
+    // A toll on the tile it starts on changes nothing either: a path never steps back onto it.
+    expect(findPath(nav, from, to, (tx, ty) => (tx === from.tx && ty === from.ty ? 1000 : 0))).toEqual(path);
+  });
+
+  it("is the same path as without a toll when no tile on any way has one", () => {
+    const nav = room(6, 6, [[2, 2], [3, 2]]);
+    expect(findPath(nav, { tx: 0, ty: 0 }, { tx: 5, ty: 5 }, () => 0)).toEqual(findPath(nav, { tx: 0, ty: 0 }, { tx: 5, ty: 5 }));
+  });
+});

@@ -78,6 +78,24 @@ describe("iso/depth", () => {
     expect(ids(sortDrawables([plant, rug]))).toEqual(["rug", "plant"]);
   });
 
+  it("orders a point marked as one by the centres inside a footprint, and by the footprint outside it", () => {
+    // A chair drawn towards the back of where it stands, and a walker on the tile behind it. With its own footprint
+    // the walker overlaps the chair and, being the smaller, would be drawn over it.
+    const chair = { id: "chair", gx: 6, gy: 7.05, w: 1, d: 1 };
+    const walker = { id: "walker", gx: 6.4, gy: 6.5, w: 0.5, d: 0.5 };
+    expect(drawVerdict(walker, chair)).toBe(1);
+    expect(drawVerdict({ ...walker, point: true }, chair)).toBe(-1);
+    expect(drawVerdict(chair, { ...walker, point: true })).toBe(1);
+    // Inside the chair's footprint the centres decide: further away than the chair's centre, then nearer.
+    const inside = { ...walker, gx: 5.9, gy: 6.9, point: true as const };
+    expect(drawVerdict(inside, chair)).toBe(0);
+    expect(ids(sortDrawables([chair, inside]))).toEqual(["walker", "chair"]);
+    expect(ids(sortDrawables([chair, { ...inside, gy: 7.3 }]))).toEqual(["chair", "walker"]);
+    // Height still decides before that, and the stated rule before everything.
+    expect(drawVerdict({ ...inside, gz: 1 }, chair)).toBe(1);
+    expect(drawVerdict({ ...inside, gy: 7.3, under: "chair" }, chair)).toBe(-1);
+  });
+
   it("is independent of input order", () => {
     const list: Drawable[] = [
       { id: "desk", gx: 5, gy: 5, w: 4, d: 1 },

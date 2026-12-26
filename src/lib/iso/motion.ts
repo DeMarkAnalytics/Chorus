@@ -2,7 +2,7 @@
 
 import type { ClipId } from "@/lib/iso/characters";
 import { tileCentre } from "@/lib/iso/layout";
-import { findPath, headingFromGrid, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
+import { findPath, headingFromGrid, tileKey, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
 
 export interface MotionTarget {
   key: string;
@@ -19,7 +19,8 @@ export interface MotionTarget {
   sit?: number;
   // The clip while settled, when the place decides it and not the agent's activity (a watcher at a whiteboard stands).
   clip?: ClipId;
-  // The prop drawn over the settled agent: a seat with its back to the viewer.
+  // The prop drawn over the settled agent: a seat with its back to the viewer, or the desk in front of a chair that
+  // faces the viewer.
   under?: string;
   // The prop that also stays in front of the agent on the walk leg into and out of the place: a desk between its
   // chair and the viewer. A seat with its back to the viewer is not one: the walker steps out in front of it.
@@ -53,7 +54,8 @@ interface Point {
   gz: number;
   // Facing of the move that arrives here.
   facing: Facing8;
-  tile?: Tile;
+  // The tile this point is on. The first point of a walk is where the agent was, anywhere on its tile.
+  tile: Tile;
   // The first and last points only: the prop that stays in front of the agent on the leg from or to its place.
   under?: string;
 }
@@ -104,16 +106,54 @@ function toWalk(points: Point[], start: number): Walk {
   return { start, points, along };
 }
 
+// Whether a walk has yet to cross one of `tiles`: after the tile step it is on, and before its last tile.
+function crosses(walk: Walk, leg: number, tiles: ReadonlyMap<number, number>): boolean {
+  for (let i = leg + 1; i < walk.points.length - 1; i++) if (tiles.has(tileKey(walk.points[i].tile.tx, walk.points[i].tile.ty))) return true;
+  return false;
+}
+
+// What the tiles after `from` cost a walk, as `findPath` counts it: the steps, and the toll of every tile but the last.
+function wayCost(from: Tile, tiles: readonly Tile[], held: ReadonlyMap<number, number>): number {
+  let cost = 0;
+  let at = from;
+  tiles.forEach((tile, i) => {
+    cost += (tile.tx !== at.tx && tile.ty !== at.ty ? Math.SQRT2 : 1) + (i < tiles.length - 1 ? (held.get(tileKey(tile.tx, tile.ty)) ?? 0) : 0);
+    at = tile;
+  });
+  return cost;
+}
+
+/**
+ * What a walk pays, in tiles, to cross a tile that is another agent's place (FR-12): more than any way around in a
+ * room, so a walk only crosses such a tile when the room has no way around it. A place whose agent is still on its
+ * way there costs less than one whose agent has settled: where every way has a toll, the walk crosses the place
+ * nobody is in yet.
+ */
+export const HELD_TILE_COST = 1000;
+export const CLAIMED_TILE_COST = 100;
+
 /** Keeps each agent's position between frames: settled in its place, or partway along a walk. */
 export class IsoMotion {
   private states = new Map<string, State>();
   private nav?: NavGrid;
 
-  /** Set the agents' places. New agents appear settled; a moved place starts a walk from where the agent is now. */
+  /**
+   * Set the agents' places. New agents appear settled; a moved place starts a walk from where the agent is now. A walk
+   * under way is planned again while the rest of its path crosses another agent's place, and takes the new way when
+   * that is cheaper: around a place taken since it set off, or along a way that has opened.
+   */
   update(targets: readonly MotionTarget[], nav: NavGrid, now: number, reducedMotion: boolean): void {
     const navChanged = nav !== this.nav;
     this.nav = nav;
     const next = new Map<string, State>();
+    // What the tile of each agent's place costs a walk to cross, by whether the agent is there yet. An agent's own
+    // place is in it too: a walk's last tile is free in `findPath`, and it has left its old one.
+    const held = new Map<number, number>();
+    for (const target of targets) {
+      const state = this.states.get(target.key);
+      const there = !state || (!state.walk && state.tile.tx === target.tx && state.tile.ty === target.ty);
+      held.set(tileKey(target.tx, target.ty), there ? HELD_TILE_COST : CLAIMED_TILE_COST);
+    }
     for (const target of targets) {
       const state = this.states.get(target.key);
       if (!state) {
@@ -127,7 +167,8 @@ export class IsoMotion {
       const cover = state.walk ? state.cover : state.target.walkUnder;
       state.target = target;
       if (reducedMotion) this.snap(state);
-      else if (moved || (navChanged && state.walk)) this.replan(state, nav, now, cover);
+      else if (moved || (state.walk && navChanged)) this.replan(state, nav, now, held, cover);
+      else if (state.walk && crosses(state.walk, state.leg, held)) this.replan(state, nav, now, held, cover, true);
       next.set(target.key, state);
     }
     this.states = next;
@@ -136,6 +177,30 @@ export class IsoMotion {
   get walking(): boolean {
     for (const s of this.states.values()) if (s.walk) return true;
     return false;
+  }
+
+  /**
+   * The tiles an agent has yet to leave, as of the last `poses`: the one it is settled on, or the one it is walking
+   * off and the rest of its walk. Undefined for an agent that is not in the scene.
+   */
+  route(key: string): { settled: boolean; tiles: readonly Tile[] } | undefined {
+    const state = this.states.get(key);
+    if (!state) return undefined;
+    if (!state.walk) return { settled: true, tiles: [state.tile] };
+    return { settled: false, tiles: state.walk.points.slice(state.leg - 1).map((p) => p.tile) };
+  }
+
+  /** True when every agent stands on, and has yet to cross, only tiles of `walkable`. */
+  within(walkable: ReadonlySet<number>): boolean {
+    const has = ({ tx, ty }: Tile) => walkable.has(tileKey(tx, ty));
+    for (const { tile, walk, leg } of this.states.values()) {
+      if (!walk) {
+        if (!has(tile)) return false;
+      } else {
+        for (let i = leg - 1; i < walk.points.length; i++) if (!has(walk.points[i].tile)) return false;
+      }
+    }
+    return true;
   }
 
   /** Every agent's pose at `now`; finished walks end here. */
@@ -194,21 +259,28 @@ export class IsoMotion {
 
   // Walk to the target from the agent's current position, finishing the tile step it is on first. The walk runs
   // between tile centres on the floor; its first leg leaves the old place and its last leg ends in the new one.
-  private replan(state: State, nav: NavGrid, now: number, cover?: string): void {
+  // With `better`, a walk under way goes on as it is unless the new way costs less than the rest of the old one.
+  private replan(state: State, nav: NavGrid, now: number, held: ReadonlyMap<number, number>, cover?: string, better = false): void {
     const { target } = state;
-    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, under: cover };
+    // Mid-walk it is between the last point it passed and the next: it has not left the tile behind it yet.
+    const on = state.walk ? state.walk.points[state.leg - 1].tile : state.tile;
+    const here: Point = { gx: state.gx, gy: state.gy, gz: state.gz, facing: state.heading, tile: on, under: cover };
     // The agent has not moved: a second change of place before the next frame starts from the same cover.
     state.cover = cover;
     const points: Point[] = [here];
     let from = state.tile;
     const ahead = state.walk?.points[state.leg];
-    if (ahead?.tile) {
+    if (ahead) {
       // The tile's centre, not the point itself: the last point of a walk is the old place, off the centre.
       from = ahead.tile;
       points.push({ ...tileCentre(from.tx, from.ty), gz: 0, facing: ahead.facing, tile: from });
     }
-    const path = findPath(nav, from, { tx: target.tx, ty: target.ty });
+    const path = findPath(nav, from, { tx: target.tx, ty: target.ty }, (tx, ty) => held.get(tileKey(tx, ty)) ?? 0);
     if (!path) return this.snap(state);
+    if (better && state.walk) {
+      const rest = state.walk.points.slice(state.leg + 1).map((p) => p.tile);
+      if (wayCost(from, path, held) > wayCost(from, rest, held) - 1e-9) return;
+    }
     for (const step of path) {
       const tile = { tx: step.tx, ty: step.ty };
       points.push({ ...tileCentre(step.tx, step.ty), gz: 0, facing: step.facing, tile });

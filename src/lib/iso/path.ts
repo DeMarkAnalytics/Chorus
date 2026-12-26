@@ -25,6 +25,7 @@ export interface WallEdge extends Tile {
 
 // One number per tile (tx, ty in 0..65535), so sets and maps avoid building strings.
 export const tileKey = (tx: number, ty: number): number => tx * 65536 + ty;
+export const tileOfKey = (key: number): Tile => ({ tx: Math.floor(key / 65536), ty: key % 65536 });
 
 export interface NavGrid {
   isWalkable(tx: number, ty: number): boolean;
@@ -50,8 +51,8 @@ function orthogonalOpen(nav: NavGrid, ax: number, ay: number, bx: number, by: nu
   return nav.isWalkable(bx, by) && !nav.wallBetween(ax, ay, bx, by);
 }
 
-// A diagonal needs both of its two-step orthogonal routes open, so a path never cuts a wall or furniture corner.
-function canMove(nav: NavGrid, ax: number, ay: number, dx: number, dy: number): boolean {
+/** Whether one step from (ax, ay) by (dx, dy) is open. A diagonal needs both of its two-step orthogonal routes open, so a path never cuts a wall or furniture corner. */
+export function canMove(nav: NavGrid, ax: number, ay: number, dx: number, dy: number): boolean {
   if (dx === 0 || dy === 0) return orthogonalOpen(nav, ax, ay, ax + dx, ay + dy);
   return (
     orthogonalOpen(nav, ax, ay, ax + dx, ay) &&
@@ -97,10 +98,12 @@ interface Node {
 const before = (a: Node, b: Node) => a.f < b.f || (a.f === b.f && (a.g > b.g || (a.g === b.g && a.order < b.order)));
 
 /**
- * Shortest 8-connected tile path from `from` to `to`, excluding the start tile.
+ * Cheapest 8-connected tile path from `from` to `to`, excluding the start tile.
  * Empty when already there; null when either end is not walkable or no route exists.
+ * `toll` is what stepping onto a tile costs on top of the step, in tiles and never below zero: a path goes around a
+ * tile with a toll when that is cheaper, and through it when there is no other way. `to` itself is free.
  */
-export function findPath(nav: NavGrid, from: Tile, to: Tile): PathStep[] | null {
+export function findPath(nav: NavGrid, from: Tile, to: Tile, toll?: (tx: number, ty: number) => number): PathStep[] | null {
   if (!nav.isWalkable(from.tx, from.ty) || !nav.isWalkable(to.tx, to.ty)) return null;
   if (from.tx === to.tx && from.ty === to.ty) return [];
 
@@ -133,7 +136,8 @@ export function findPath(nav: NavGrid, from: Tile, to: Tile): PathStep[] | null 
       if (!canMove(nav, node.tx, node.ty, dx, dy)) continue;
       const nx = node.tx + dx;
       const ny = node.ty + dy;
-      const g = node.g + (dx !== 0 && dy !== 0 ? Math.SQRT2 : 1);
+      const due = toll && (nx !== to.tx || ny !== to.ty) ? toll(nx, ny) : 0;
+      const g = node.g + (dx !== 0 && dy !== 0 ? Math.SQRT2 : 1) + due;
       const nKey = tileKey(nx, ny);
       if (g >= (best.get(nKey) ?? Infinity)) continue;
       best.set(nKey, g);

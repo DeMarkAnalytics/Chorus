@@ -239,6 +239,18 @@ describe("stops in the Pending list", { timeout: 20_000 }, () => {
     });
   });
 
+  it("reads newer runs only back to the oldest stop that can still be listed", async () => {
+    await newRun({ entityUuid: await newTask({ status: "done" }), updatedAt: at(2) });
+    await newRun({ entityUuid: await newTask({ assigneeUuid: other.actorUuid, assignedAt: at(4) }), updatedAt: at(3) });
+    await failedTurn(await newSession(`task:${await newTask({ status: "closed" })}`), { endedAt: at(4) });
+    const stopped = await newRun();
+    const query = vi.spyOn(db.daemonExecution, "findMany");
+    expect(await keys()).toEqual([runKey(stopped)]);
+    const newerRuns = query.mock.calls.map(([args]) => args!.where!).filter((where) => where.updatedAt);
+    query.mockRestore();
+    expect(newerRuns).toMatchObject([{ updatedAt: { gt: at(STOP) }, OR: [{ entityUuid: { in: [taskUuid] } }, {}, {}] }]);
+  });
+
   describe("a failed turn whose run isn't interrupted", () => {
     it("shows the error text", async () => {
       const turn = await failedTurn(await newSession(ideaUuid));
@@ -289,6 +301,18 @@ describe("stops in the Pending list", { timeout: 20_000 }, () => {
       expect(await keys()).toEqual([turnKey(task), turnKey(reviewed), turnKey(others)].sort());
       await elsewhere(newer);
       expect(await keys()).toEqual([turnKey(others)]);
+    });
+
+    it("about a task or proposal leaves when that item is finished, not when only another one is", async () => {
+      const [done, closed] = [await newTask({ status: "done" }), await newTask({ status: "closed" })];
+      const [approved, draft] = [await w.newProposal([ideaUuid], { status: "approved" }), await w.newProposal([ideaUuid], { status: "draft" })];
+      const finished = [`task:${done}`, `review:task:${closed}`, `review:proposal:${approved}`];
+      for (const conversation of finished) await failedTurn(await newSession(conversation));
+      const kept = [];
+      for (const conversation of [`task:${taskUuid}`, `review:task:${await newTask({ status: "to_verify" })}`, `review:proposal:${draft}`]) {
+        kept.push(turnKey(await failedTurn(await newSession(conversation))));
+      }
+      expect(await keys({ types: ["exec_failed_turn"] })).toEqual(kept.sort());
     });
 
     it("about an idea leaves for a newer run on any task of the idea", async () => {

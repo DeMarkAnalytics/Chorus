@@ -4,6 +4,9 @@
 import { normalizeWakeError } from "@/lib/daemon-wake-error";
 import { executionSessionId, parseSessionAnchor } from "@/lib/session-anchor";
 
+/** `interruptedReason` that the server sets on the `resume` turn of a wake that the agent never started. */
+export const WAKE_NOT_STARTED = "wake_not_started";
+
 /** A run and its failed turn are reported separately, so one crash has two times. */
 export const SAME_STOP_WINDOW_MS = 2 * 60_000;
 
@@ -56,7 +59,7 @@ const changedWithStop = (run: Pick<AgentRun, "updatedAt">, stop: Date): boolean 
   Math.abs(run.updatedAt.getTime() - stop.getTime()) <= SAME_REPORT_MS;
 
 /** The task, proposal or idea a conversation is about; null when it was started by hand. */
-export function conversationTarget(session: FailedTurn["session"]): { kind: "idea" | "entity"; entityType: string; entityUuid: string } | null {
+export function conversationTarget(session: Pick<FailedTurn["session"], "sessionId" | "directIdeaUuid">): { kind: "idea" | "entity"; entityType: string; entityUuid: string } | null {
   const anchor = parseSessionAnchor(session.sessionId, session.directIdeaUuid);
   if (anchor.kind === "adhoc") return null;
   if (anchor.kind === "idea") return { kind: "idea", entityType: "idea", entityUuid: anchor.sessionId };
@@ -127,4 +130,32 @@ export function isGivenAway(
   if (item.assigneeType !== "agent_instance") return item.assigneeType !== "agent" || item.assigneeUuid !== agentUuid;
   const assignee = agentOfInstance.get(item.assigneeUuid);
   return assignee !== undefined && assignee !== agentUuid;
+}
+
+/** Where the wake of a stop goes. */
+export interface WakeTarget {
+  agentUuid: string;
+  connectionUuid: string | null;
+  /** `DaemonSession.sessionId` of the conversation that stopped. */
+  conversation: string;
+  entityType: string;
+  entityUuid: string;
+  /** Null for a failed turn. */
+  runUuid: string | null;
+  /** A failed turn of a conversation that was started in a terminal. */
+  adhoc: boolean;
+}
+
+export const runWakeTarget = (run: AgentRun): WakeTarget => ({
+  agentUuid: run.agentUuid, connectionUuid: run.connectionUuid,
+  conversation: run.sessionId || run.directIdeaUuid || run.entityUuid,
+  entityType: run.entityType, entityUuid: run.entityUuid, runUuid: run.uuid, adhoc: false,
+});
+
+export function turnWakeTarget({ session }: Pick<FailedTurn, "session">): WakeTarget {
+  const target = conversationTarget(session);
+  return {
+    agentUuid: session.agentUuid, connectionUuid: session.originConnectionUuid, conversation: session.sessionId,
+    entityType: target?.entityType ?? "", entityUuid: target?.entityUuid ?? "", runUuid: null, adhoc: target === null,
+  };
 }
