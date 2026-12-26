@@ -99,7 +99,7 @@ A wake SHALL be sent at most once, however many clicks and scheduler polls happe
 - **THEN** the wake is cancelled and nothing is sent
 
 ### Requirement: A wake that did not work returns
-The system SHALL bring an item back, with the reason and a wake action, when the agent did not take up the wake: not within 5 minutes, or not within 1 hour when the connection dropped while the wake was queued, whether or not it is back. A daemon that restarted has lost its queue, so the 5 minutes SHALL apply then. While the daemon reports the wake as queued behind other work, the item SHALL stay out of the list. A run that the wake had set to `running` SHALL go back to `interrupted`. The system SHALL NOT send the wake again by itself.
+The system SHALL bring an item back, with the reason and a wake action, when the agent did not take up the wake: not within 5 minutes, or not within 1 hour when the daemon had queued it and the connection dropped then, whether or not it is back. The 5 minutes SHALL apply again once the daemon reports its runs without the wake, or has restarted and so lost its queue. While the daemon reports the wake as queued behind other work, the item SHALL stay out of the list. A run that the wake had set to `running` SHALL go back to `interrupted`. The system SHALL NOT send the wake again by itself.
 
 When a woken run fails, its turn has the error and SHALL be a new item. When a wake that was given back starts after all, in the same daemon process, connection, conversation and item, its report SHALL use the turn of that wake, and the item SHALL leave the list.
 

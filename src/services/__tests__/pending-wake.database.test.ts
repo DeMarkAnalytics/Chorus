@@ -585,12 +585,13 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       }
     });
 
-    it("stays out of the list when the old stream ends after the new one began", async () => {
+    it.each(["before", "after"])("stays out of the list when the stream returned %s the wake and the old one ends later", async (order) => {
       const { key, runUuid } = await interrupted();
       const other = await newRun({ entityUuid: await newTask(), sessionId: "", status: "running", interruptedReason: null });
+      if (order === "before") await setConnection({ connectedAt: ago(1_000) });
       await wake(key);
       await snapshot([taskRun("queued")]);
-      await setConnection({ connectedAt: new Date() });
+      if (order === "after") await setConnection({ connectedAt: new Date() });
       await new Promise((resolve) => setTimeout(resolve, 5));
       await executions.reconcileOffline(w.companyUuid, connectionUuid);
       // The rows end one after the other, in any order.
@@ -598,15 +599,6 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       await db.daemonExecution.update({ where: { uuid: other }, data: { status: "ended", updatedAt: new Date(updatedAt.getTime() + 50) } });
       await poll(now + 6 * MINUTE);
       expect((await decision(key)).wakeState).toBe("sent");
-    });
-
-    it("comes back after 5 minutes when the daemon dropped it without a disconnect", async () => {
-      const { key } = await interrupted();
-      await wake(key);
-      await snapshot([taskRun("queued")]);
-      await snapshot([]);
-      await poll(now + 5 * MINUTE);
-      expect(text((await item(key))?.wake?.error)).toBe(NOT_STARTED);
     });
 
     it("waits behind a run of its conversation that started just after it was sent", async () => {

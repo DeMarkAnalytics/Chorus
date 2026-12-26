@@ -333,7 +333,7 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
       select: { entityType: true, entityUuid: true, status: true, startedAt: true, updatedAt: true },
     }),
     prisma.daemonConnection.findFirst({
-      where: { companyUuid, uuid: connectionUuid }, select: { status: true, lastSeenAt: true, startedAt: true, connectedAt: true },
+      where: { companyUuid, uuid: connectionUuid }, select: { status: true, lastSeenAt: true, startedAt: true },
     }),
   ]);
 
@@ -355,21 +355,22 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
 /** Whether the daemon still has the wake in its queue, as far as its last reports tell. */
 async function isStillQueued(
   row: Pick<DaemonExecution, "status" | "startedAt" | "updatedAt">,
-  connection: Pick<DaemonConnection, "uuid" | "status" | "lastSeenAt" | "startedAt" | "connectedAt">,
+  connection: Pick<DaemonConnection, "uuid" | "status" | "lastSeenAt" | "startedAt">,
   sentAt: Date, now: Date,
 ): Promise<boolean> {
-  const { startedAt: processStart, lastSeenAt, connectedAt } = connection;
-  const online = isEffectivelyOnline(connection.status, lastSeenAt, now.getTime());
+  const { startedAt: processStart, lastSeenAt } = connection;
   const withinHour = (since: Date) => now.getTime() - since.getTime() < HOUR_MS;
   // A daemon that restarted has an empty queue.
-  if (row.status === "queued") return (!processStart || row.updatedAt >= processStart) && (online || withinHour(lastSeenAt));
+  if (row.status === "queued") {
+    return (!processStart || row.updatedAt >= processStart)
+      && (isEffectivelyOnline(connection.status, lastSeenAt, now.getTime()) || withinHour(lastSeenAt));
+  }
 
-  // A disconnect ends the row, also when the stream is already back. The same daemon keeps the wake, but reports
-  // its runs only when something changes.
+  // A disconnect ends the row, and the old stream can end long after the new one began. The same daemon keeps
+  // the wake, but reports its runs only when something changes.
   const { updatedAt: endedAt } = row;
-  const disconnected = !online || connectedAt > sentAt;
   if (row.status !== "ended" || row.startedAt || endedAt <= sentAt || !withinHour(endedAt)) return false;
-  if (!disconnected || !processStart || processStart >= sentAt) return false;
+  if (!processStart || processStart >= sentAt) return false;
   // A report without the wake ends its row first and then writes the runs it has. A disconnect ends all rows at once.
   const reported = await prisma.daemonExecution.findFirst({
     where: { connectionUuid: connection.uuid, OR: [
