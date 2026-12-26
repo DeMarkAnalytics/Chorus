@@ -1,0 +1,8 @@
+rows with the task: 1
+row text: Run interrupted | Wake check | Waiting < 1 min | Tidy the checkout summary | Pathfinder's run was interrupted (the agent crashed) | Error from the agent | stand-in agent: stopped in the middle of the turn (end-to-end check) | From Pathfinder | 1 stalled item | Evidence: | Execution | Wake | Open | Dismiss | Hides this item. The work and the agent stay as they are.
+sidebar badge before: 
+message: Wake sent to Pathfinder | It continues in the same conversation.
+rows with the task after wake: 0
+rows with the task after reload: 0
+sidebar badge after: 
+exit 0

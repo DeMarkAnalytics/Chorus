@@ -1,0 +1,244 @@
+[Chorus] credentials resolved from: flag
+[Chorus] authenticated as Pathfinder (483b3f4b-7b6a-4a35-a2fa-ea380e01edd3)
+Chorus daemon
+  Version: chorus v0.25.0-demark.5
+  Server: http://localhost:8764
+  Agent: Pathfinder (483b3f4b-7b6a-4a35-a2fa-ea380e01edd3)
+  Agent type: claude-code
+  Permission: YOLO ⚠  (full autonomy — Bash/write/any command)
+  Credentials: source: flag
+  Connection: connecting…
+  claude CLI: found: /home/dev/design-gen/pwake/fake-claude.mjs
+  Config: /tmp/pwake-e2e/home/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] ⚠ PERMISSION MODE: YOLO — the woken agent has FULL autonomy (Bash, file writes, any command) under this daemon's API key. Run only in a trusted/sandboxed environment. To restrict permissions, use --chorus-only (or CHORUS_CHORUS_ONLY=1).
+[Chorus] serving path: /tmp/pwake-e2e/home/work
+[Chorus] browse roots: /tmp/pwake-e2e/home (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8764/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (cwd=/tmp/pwake-e2e/home/work)
+[Chorus] control: deliver_turn for connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (turn 4e417a7b-7726-4212-82be-ca67f8908c01)
+[Chorus] lineage: task:81c23d20-8018-4ec1-8912-e9bda4590580 → root none, direct none (no_proposal)
+[Chorus] ▶ wake: mentioned → task:81c23d20-8018-4ec1-8912-e9bda4590580
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session 13757129-4f95-5184-a9e3-f717a2b0ec86 (Chorus anchor 81c23d20-8018-4ec1-8912-e9bda4590580) — take over with: claude --resume 13757129-4f95-5184-a9e3-f717a2b0ec86
+[Chorus] execution-state uploaded (1 active)
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 81c23d20-8018-4ec1-8912-e9bda4590580 → running
+[Chorus] claude stderr: stand-in agent: stopped in the middle of the turn (end-to-end check)
+[Chorus] claude exited with code 1
+[Chorus] wake for entity:task:81c23d20-8018-4ec1-8912-e9bda4590580 exited non-zero (1)
+[Chorus] advanced turn for session 81c23d20-8018-4ec1-8912-e9bda4590580 → interrupted
+[Chorus] reported task:81c23d20-8018-4ec1-8912-e9bda4590580 interrupted (reason=crash)
+[Chorus] ! wake done: task:81c23d20-8018-4ec1-8912-e9bda4590580 (exit=1, 145ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: resuming task:81c23d20-8018-4ec1-8912-e9bda4590580 (re-dispatch wake, reason=crash)
+[Chorus] ▶ wake: resource_resumed → task:81c23d20-8018-4ec1-8912-e9bda4590580
+[Chorus] resuming session 13757129-4f95-5184-a9e3-f717a2b0ec86 (Chorus anchor 81c23d20-8018-4ec1-8912-e9bda4590580) — take over with: claude --resume 13757129-4f95-5184-a9e3-f717a2b0ec86
+[Chorus] legacy wake admission for entity:task:81c23d20-8018-4ec1-8912-e9bda4590580: exact turn identity unavailable
+[Chorus] advanced turn for session 81c23d20-8018-4ec1-8912-e9bda4590580 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session 81c23d20-8018-4ec1-8912-e9bda4590580
+[Chorus] advanced turn for session 81c23d20-8018-4ec1-8912-e9bda4590580 → ended
+[Chorus] ✓ wake done: task:81c23d20-8018-4ec1-8912-e9bda4590580 (exit=0, 83ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (turn 3021e6f6-0704-426c-b515-2b0d781f16c1)
+[Chorus] lineage: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → root none, direct none (no_proposal)
+[Chorus] ▶ wake: mentioned → task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session e91096bf-bac1-5844-bce2-75cdd7d94ddc (Chorus anchor 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527) — take over with: claude --resume e91096bf-bac1-5844-bce2-75cdd7d94ddc
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] claude stderr: stand-in agent: stopped in the middle of the turn (end-to-end check)
+[Chorus] claude exited with code 1
+[Chorus] wake for entity:task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 exited non-zero (1)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → interrupted
+[Chorus] reported task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 interrupted (reason=crash)
+[Chorus] ! wake done: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (exit=1, 78ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: resuming task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (re-dispatch wake, reason=crash)
+[Chorus] ▶ wake: resource_resumed → task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] resuming session e91096bf-bac1-5844-bce2-75cdd7d94ddc (Chorus anchor 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527) — take over with: claude --resume e91096bf-bac1-5844-bce2-75cdd7d94ddc
+[Chorus] legacy wake admission for entity:task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527: exact turn identity unavailable
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → ended
+[Chorus] ✓ wake done: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (exit=0, 100ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (turn 15824684-758c-48e8-995f-53aac28b9f9c)
+[Chorus] ▶ wake: mentioned → task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] resuming session e91096bf-bac1-5844-bce2-75cdd7d94ddc (Chorus anchor 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527) — take over with: claude --resume e91096bf-bac1-5844-bce2-75cdd7d94ddc
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] claude stderr: stand-in agent: stopped in the middle of the turn (end-to-end check)
+[Chorus] claude exited with code 1
+[Chorus] wake for entity:task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 exited non-zero (1)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → interrupted
+[Chorus] reported task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 interrupted (reason=crash)
+[Chorus] ! wake done: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (exit=1, 312ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed
+[Chorus] credentials resolved from: flag
+[Chorus] authenticated as Pathfinder (483b3f4b-7b6a-4a35-a2fa-ea380e01edd3)
+Chorus daemon
+  Version: chorus v0.25.0-demark.5
+  Server: http://localhost:8764
+  Agent: Pathfinder (483b3f4b-7b6a-4a35-a2fa-ea380e01edd3)
+  Agent type: claude-code
+  Permission: YOLO ⚠  (full autonomy — Bash/write/any command)
+  Credentials: source: flag
+  Connection: connecting…
+  claude CLI: found: /home/dev/design-gen/pwake/fake-claude.mjs
+  Config: /tmp/pwake-e2e/home/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] ⚠ PERMISSION MODE: YOLO — the woken agent has FULL autonomy (Bash, file writes, any command) under this daemon's API key. Run only in a trusted/sandboxed environment. To restrict permissions, use --chorus-only (or CHORUS_CHORUS_ONLY=1).
+[Chorus] serving path: /tmp/pwake-e2e/home/work
+[Chorus] browse roots: /tmp/pwake-e2e/home (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8764/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (cwd=/tmp/pwake-e2e/home/work)
+[Chorus] control: resuming task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (re-dispatch wake, reason=crash)
+[Chorus] lineage: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → root none, direct none (no_proposal)
+[Chorus] ▶ wake: resource_resumed → task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] resuming session e91096bf-bac1-5844-bce2-75cdd7d94ddc (Chorus anchor 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527) — take over with: claude --resume e91096bf-bac1-5844-bce2-75cdd7d94ddc
+[Chorus] legacy wake admission for entity:task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527: exact turn identity unavailable
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → ended
+[Chorus] ✓ wake done: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (exit=0, 134ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (turn 6989ee9d-a601-4873-bbd9-ceab68e2ccbf)
+[Chorus] ▶ wake: mentioned → task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] resuming session e91096bf-bac1-5844-bce2-75cdd7d94ddc (Chorus anchor 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527) — take over with: claude --resume e91096bf-bac1-5844-bce2-75cdd7d94ddc
+[Chorus] execution-state uploaded (1 active)
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → running
+[Chorus] claude stderr: stand-in agent: stopped in the middle of the turn (end-to-end check)
+[Chorus] claude exited with code 1
+[Chorus] wake for entity:task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 exited non-zero (1)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → interrupted
+[Chorus] reported task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 interrupted (reason=crash)
+[Chorus] ! wake done: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (exit=1, 411ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed
+[Chorus] credentials resolved from: flag
+[Chorus] authenticated as Pathfinder (483b3f4b-7b6a-4a35-a2fa-ea380e01edd3)
+Chorus daemon
+  Version: chorus v0.25.0-demark.5
+  Server: http://localhost:8764
+  Agent: Pathfinder (483b3f4b-7b6a-4a35-a2fa-ea380e01edd3)
+  Agent type: claude-code
+  Permission: YOLO ⚠  (full autonomy — Bash/write/any command)
+  Credentials: source: flag
+  Connection: connecting…
+  claude CLI: found: /home/dev/design-gen/pwake/fake-claude.mjs
+  Config: /tmp/pwake-e2e/home/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] ⚠ PERMISSION MODE: YOLO — the woken agent has FULL autonomy (Bash, file writes, any command) under this daemon's API key. Run only in a trusted/sandboxed environment. To restrict permissions, use --chorus-only (or CHORUS_CHORUS_ONLY=1).
+[Chorus] serving path: /tmp/pwake-e2e/home/work
+[Chorus] browse roots: /tmp/pwake-e2e/home (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8764/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (cwd=/tmp/pwake-e2e/home/work)
+[Chorus] control: resuming task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (re-dispatch wake, reason=crash)
+[Chorus] lineage: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → root none, direct none (no_proposal)
+[Chorus] ▶ wake: resource_resumed → task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] resuming session e91096bf-bac1-5844-bce2-75cdd7d94ddc (Chorus anchor 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527) — take over with: claude --resume e91096bf-bac1-5844-bce2-75cdd7d94ddc
+[Chorus] legacy wake admission for entity:task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527: exact turn identity unavailable
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → ended
+[Chorus] ✓ wake done: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (exit=0, 197ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (turn 08a8451f-61a4-4528-9da5-d1cad088519f)
+[Chorus] lineage: task:81c23d20-8018-4ec1-8912-e9bda4590580 → root none, direct none (no_proposal)
+[Chorus] ▶ wake: mentioned → task:81c23d20-8018-4ec1-8912-e9bda4590580
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] resuming session 13757129-4f95-5184-a9e3-f717a2b0ec86 (Chorus anchor 81c23d20-8018-4ec1-8912-e9bda4590580) — take over with: claude --resume 13757129-4f95-5184-a9e3-f717a2b0ec86
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 81c23d20-8018-4ec1-8912-e9bda4590580 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] claude stderr: stand-in agent: stopped in the middle of the turn (end-to-end check)
+[Chorus] claude exited with code 1
+[Chorus] wake for entity:task:81c23d20-8018-4ec1-8912-e9bda4590580 exited non-zero (1)
+[Chorus] advanced turn for session 81c23d20-8018-4ec1-8912-e9bda4590580 → interrupted
+[Chorus] reported task:81c23d20-8018-4ec1-8912-e9bda4590580 interrupted (reason=crash)
+[Chorus] ! wake done: task:81c23d20-8018-4ec1-8912-e9bda4590580 (exit=1, 305ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: resuming task:81c23d20-8018-4ec1-8912-e9bda4590580 (re-dispatch wake, reason=crash)
+[Chorus] ▶ wake: resource_resumed → task:81c23d20-8018-4ec1-8912-e9bda4590580
+[Chorus] resuming session 13757129-4f95-5184-a9e3-f717a2b0ec86 (Chorus anchor 81c23d20-8018-4ec1-8912-e9bda4590580) — take over with: claude --resume 13757129-4f95-5184-a9e3-f717a2b0ec86
+[Chorus] legacy wake admission for entity:task:81c23d20-8018-4ec1-8912-e9bda4590580: exact turn identity unavailable
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 81c23d20-8018-4ec1-8912-e9bda4590580 → running
+[Chorus] transcript uploaded (1 msg) for session 81c23d20-8018-4ec1-8912-e9bda4590580
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 81c23d20-8018-4ec1-8912-e9bda4590580 → ended
+[Chorus] ✓ wake done: task:81c23d20-8018-4ec1-8912-e9bda4590580 (exit=0, 247ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (turn d7ad36a0-cc3a-4f48-a203-307c251a014f)
+[Chorus] ▶ wake: mentioned → task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] resuming session e91096bf-bac1-5844-bce2-75cdd7d94ddc (Chorus anchor 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527) — take over with: claude --resume e91096bf-bac1-5844-bce2-75cdd7d94ddc
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] claude stderr: stand-in agent: stopped in the middle of the turn (end-to-end check)
+[Chorus] claude exited with code 1
+[Chorus] wake for entity:task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 exited non-zero (1)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → interrupted
+[Chorus] reported task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 interrupted (reason=crash)
+[Chorus] ! wake done: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (exit=1, 403ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed
+[Chorus] credentials resolved from: flag
+[Chorus] authenticated as Pathfinder (483b3f4b-7b6a-4a35-a2fa-ea380e01edd3)
+Chorus daemon
+  Version: chorus v0.25.0-demark.5
+  Server: http://localhost:8764
+  Agent: Pathfinder (483b3f4b-7b6a-4a35-a2fa-ea380e01edd3)
+  Agent type: claude-code
+  Permission: YOLO ⚠  (full autonomy — Bash/write/any command)
+  Credentials: source: flag
+  Connection: connecting…
+  claude CLI: found: /home/dev/design-gen/pwake/fake-claude.mjs
+  Config: /tmp/pwake-e2e/home/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] ⚠ PERMISSION MODE: YOLO — the woken agent has FULL autonomy (Bash, file writes, any command) under this daemon's API key. Run only in a trusted/sandboxed environment. To restrict permissions, use --chorus-only (or CHORUS_CHORUS_ONLY=1).
+[Chorus] serving path: /tmp/pwake-e2e/home/work
+[Chorus] browse roots: /tmp/pwake-e2e/home (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8764/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 13ea6f6a-f817-4050-a12d-1252eaebc7de (cwd=/tmp/pwake-e2e/home/work)
+[Chorus] control: resuming task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (re-dispatch wake, reason=crash)
+[Chorus] lineage: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → root none, direct none (no_proposal)
+[Chorus] ▶ wake: resource_resumed → task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] resuming session e91096bf-bac1-5844-bce2-75cdd7d94ddc (Chorus anchor 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527) — take over with: claude --resume e91096bf-bac1-5844-bce2-75cdd7d94ddc
+[Chorus] legacy wake admission for entity:task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527: exact turn identity unavailable
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527
+[Chorus] advanced turn for session 0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 → ended
+[Chorus] ✓ wake done: task:0a0f8f5f-1962-462b-aefd-9fb5e3ce8527 (exit=0, 179ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed
