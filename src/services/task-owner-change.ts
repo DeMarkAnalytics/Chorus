@@ -1,6 +1,6 @@
 // src/services/task-owner-change.ts
-// The new owner's agent lock, taken before any idea or task lock, and what the old owner still has open on the task.
-// Move or withdraw that in the transaction that changes the owner, after it has locked the task row.
+// The lock that keeps an agent from being deleted, taken before any idea or task lock, and what a task's old owner has
+// open on it. Move or withdraw that in the transaction that changes the owner, after it has locked the task row.
 
 import { ApiError } from "@/lib/api-handler";
 import { didUpdate } from "@/lib/conditional-update";
