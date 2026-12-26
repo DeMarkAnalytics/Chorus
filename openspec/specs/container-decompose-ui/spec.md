@@ -55,7 +55,7 @@ The create-idea flow SHALL offer, when an online daemon connection exists, a "he
 
 ### Requirement: The decompose instruction SHALL direct the agent to propose child ideas as a reviewable round before creating them
 
-The dispatched decompose instruction SHALL direct the woken agent to (1) edit the container's title/content from the user's description, (2) clarify decomposition scope via a lightweight elaboration, (3) propose the candidate child ideas as a structured elaboration round for the user to review/edit/confirm — using **one elaboration question per proposed child** (elaboration questions are single-select and a round is capped at 15 questions, so a multi-select round MUST NOT be used and a single round proposes at most 15 candidates), and (4) create the confirmed children only after confirmation, each via `chorus_pm_create_idea` with `parentUuid` set to the container. Children MUST be created in the `open` state and MUST NOT be auto-elaborated on creation. The container's own status MUST remain `elaborated` (creating children MUST NOT advance or alter the container's status). The re-wake that triggers child creation MUST reuse the existing `elaboration_answered` action (which maps to the elaboration trigger and re-wakes the container's idea-anchored session); no new wake/notification action type SHALL be introduced. This agent behavior SHALL be documented in the idea skill across all present skill surfaces.
+The dispatched decompose instruction SHALL direct the woken agent to (1) edit the container's title/content from the user's description, (2) clarify decomposition scope via a lightweight elaboration, (3) propose the candidate child ideas as a structured elaboration round for the user to review/edit/confirm — using **one elaboration question per proposed child** (elaboration questions are single-select and a round is capped at 15 questions, so a multi-select round MUST NOT be used and a single round proposes at most 15 candidates), (4) create the confirmed children only after confirmation, each via `chorus_pm_create_idea` with `parentUuid` set to the container, and (5) then resolve the container's elaboration with `chorus_pm_validate_elaboration`, if it is not resolved yet and no further child round is needed. Children MUST be created in the `open` state and MUST NOT be auto-elaborated on creation. Creating children MUST NOT advance or alter the container's own status; the resolve of step (5) is what moves the container to `elaborated`. The instruction MUST say that the answers a person gave to the child round are the confirmation for that resolve, and MUST point at "Theme decompose" in the idea skill for who answered. The re-wake that triggers child creation MUST reuse the existing `elaboration_answered` action (which maps to the elaboration trigger and re-wakes the container's idea-anchored session); no new wake/notification action type SHALL be introduced. This agent behavior SHALL be documented in the idea skill across all present skill surfaces.
 
 #### Scenario: Agent proposes children as a round, not immediate creation
 
@@ -67,10 +67,17 @@ The dispatched decompose instruction SHALL direct the woken agent to (1) edit th
 
 #### Scenario: Container status is unchanged by decomposition
 
-- **GIVEN** a container idea whose elaboration has resolved (status `elaborated`)
+- **GIVEN** a container idea, whether its elaboration is still open (status `elaborating`) or already resolved (status `elaborated`)
 - **WHEN** the agent creates the confirmed child ideas under it
-- **THEN** the container's own status MUST remain `elaborated`
+- **THEN** the container's own status MUST be the same as before the children were created
 - **AND** the container's progress MUST surface only via the existing read-only child-completion rollup
+
+#### Scenario: The container's elaboration is resolved after its children are created
+
+- **GIVEN** the agent has created the confirmed child ideas and the container's elaboration is not resolved yet
+- **WHEN** no further child round is needed
+- **THEN** the instruction MUST direct the agent to resolve the container's elaboration with `chorus_pm_validate_elaboration`
+- **AND** that resolve, not the creation of the children, MUST be what moves the container to `elaborated`
 
 #### Scenario: Confirm re-wake reuses the existing elaboration action
 

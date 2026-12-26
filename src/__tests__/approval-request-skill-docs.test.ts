@@ -446,9 +446,17 @@ describe("approval requests in the idea skill's confirmations", () => {
       }
     }
     expect(gateway.sort()).toEqual(["agy", "claude", "codex", "hermes", "kiro", "standalone"]);
+    // The tools reference says the same of the gateway resolve and the gateway skip.
+    const reference = read("docs/MCP_TOOLS.md");
+    expect(reference).toContain(
+      'agent to write the proposal (for a theme, to carry on with its child ideas: see "Theme decompose" in the idea skill)',
+    );
+    expect(reference).toContain("agent to write the proposal, or for a theme to carry on with its child ideas (parity");
+    expect(reference).not.toMatch(/agent to write the proposal (—|\(parity)/);
     // Hermes sends every answered wake to item 5; a theme's answered child round takes the decompose flow.
     expect(read(skill(hermes, "idea"))).toContain(
-      'continue with item 5; for a theme\'s answered child round, follow "Theme decompose" in place of item 5.',
+      "continue with item 5. The human answering in the UI submits the answers, so skip item 4 in that case. " +
+        'For a theme\'s answered child round, follow "Theme decompose" in place of item 5.',
     );
   });
 

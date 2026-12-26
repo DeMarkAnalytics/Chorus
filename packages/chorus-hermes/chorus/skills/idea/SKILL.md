@@ -407,7 +407,7 @@ End the turn; the answer wakes you. Do not also @mention the person. Before you 
    })
    ```
 
-   Do not poll. When the gateway wakes you (elaboration answered), read the answers with `chorus_get_elaboration` and continue with item 5; for a theme's answered child round, follow "Theme decompose" in place of item 5. The human answering in the UI submits the answers, so skip item 4 in that case.
+   Do not poll. When the gateway wakes you (elaboration answered), read the answers with `chorus_get_elaboration` and continue with item 5. The human answering in the UI submits the answers, so skip item 4 in that case. For a theme's answered child round, follow "Theme decompose" in place of item 5.
 
 4. **Submit answers** (interactive mode, from the chat replies):
    ```
