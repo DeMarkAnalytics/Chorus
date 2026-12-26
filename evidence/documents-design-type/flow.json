@@ -1,0 +1,292 @@
+[
+ {
+  "name": "\"All\" opens first: documents and design cards by date, and the numbers",
+  "ok": true,
+  "detail": "{\"url\":\"documents\",\"filters\":\"All (10),PRD (2),Spec (2),Design (4),Note (1),Report (1)\",\"chosen\":\"All (10)\",\"cards\":[\"PRD: Order export\",\"*Order export: CSV and PDF downloads\",\"Spec: CSV export format\",\"Checkout visual design\",\"*Spec: CSV export format\",\"PRD: Saved filters\",\"Spec: Filter storage\",\"Notes from the pricing review\",\"Order export: test report\"],\"designCards\":2,\"groups\":0,\"tabs\":0,\"newDocument\":true}"
+ },
+ {
+  "name": "Clicking \"Design\" puts the filter in the address and shows the written document, then the groups",
+  "ok": true,
+  "detail": "{\"url\":\"documents?type=design\",\"filters\":\"All (10),PRD (2),Spec (2),Design (4),Note (1),Report (1)\",\"chosen\":\"Design (4)\",\"cards\":[\"Checkout visual design\"],\"designCards\":0,\"groups\":2,\"tabs\":0,\"newDocument\":true}"
+ },
+ {
+  "name": "\"Design\" is still chosen after a reload",
+  "ok": true,
+  "detail": "{\"url\":\"documents?type=design\",\"filters\":\"All (10),PRD (2),Spec (2),Design (4),Note (1),Report (1)\",\"chosen\":\"Design (4)\",\"cards\":[\"Checkout visual design\"],\"designCards\":0,\"groups\":2,\"tabs\":0,\"newDocument\":true}"
+ },
+ {
+  "name": "Back opens \"All\" again",
+  "ok": true,
+  "detail": "{\"url\":\"documents\",\"filters\":\"All (10),PRD (2),Spec (2),Design (4),Note (1),Report (1)\",\"chosen\":\"All (10)\",\"cards\":[\"PRD: Order export\",\"*Order export: CSV and PDF downloads\",\"Spec: CSV export format\",\"Checkout visual design\",\"*Spec: CSV export format\",\"PRD: Saved filters\",\"Spec: Filter storage\",\"Notes from the pricing review\",\"Order export: test report\"],\"designCards\":2,\"groups\":0,\"tabs\":0,\"newDocument\":true}"
+ },
+ {
+  "name": "Forward opens \"Design\"",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "A design card opens \"Design\" at its group",
+  "ok": true,
+  "detail": "documents?type=design#designs-document:id8 {\"top\":16,\"bottom\":708,\"window\":700,\"title\":\"Spec: CSV export format\"}"
+ },
+ {
+  "name": "After a reload the page is at that group again",
+  "ok": true,
+  "detail": "{\"top\":16,\"bottom\":708,\"window\":700,\"title\":\"Spec: CSV export format\"}"
+ },
+ {
+  "name": "The shared address opens at that group",
+  "ok": true,
+  "detail": "{\"top\":16,\"bottom\":708,\"window\":700,\"title\":\"Spec: CSV export format\"}"
+ },
+ {
+  "name": "Back to that address is left to the browser: the page does not scroll a second time by itself",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Back from the group opens \"All\"",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "The proposal's card opens the proposal's group",
+  "ok": true,
+  "detail": "{\"top\":16,\"bottom\":1268,\"window\":700,\"title\":\"Order export: CSV and PDF downloads\"}"
+ },
+ {
+  "name": "A proposal group's title opens the proposal",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "\"Also on document\" opens the document",
+  "ok": true,
+  "detail": "Checkout visual design"
+ },
+ {
+  "name": "Another filter shows its documents only, with the same numbers",
+  "ok": true,
+  "detail": "{\"url\":\"documents?type=prd\",\"filters\":\"All (10),PRD (2),Spec (2),Design (4),Note (1),Report (1)\",\"chosen\":\"PRD (2)\",\"cards\":[\"PRD: Order export\",\"PRD: Saved filters\"],\"designCards\":0,\"groups\":0,\"tabs\":0,\"newDocument\":true}"
+ },
+ {
+  "name": "The filter buttons keep their addresses",
+  "ok": true,
+  "detail": "{\"url\":\"documents?type=spec\",\"filters\":\"All (10),PRD (2),Spec (2),Design (4),Note (1),Report (1)\",\"chosen\":\"Spec (2)\",\"cards\":[\"Spec: CSV export format\",\"Spec: Filter storage\"],\"designCards\":0,\"groups\":0,\"tabs\":0,\"newDocument\":true}"
+ },
+ {
+  "name": "An address of the old Designs tab opens \"All\", and there are no tabs",
+  "ok": true,
+  "detail": "\"All (10)\""
+ },
+ {
+  "name": "A project without designs is the page it was",
+  "ok": true,
+  "detail": "All (7),PRD (2),Spec (2),Design (1),Note (1),Report (1)"
+ },
+ {
+  "name": "The Tab key reaches a design card, which is one link with a focus ring",
+  "ok": true,
+  "detail": "{\"card\":true,\"tag\":\"A\",\"name\":\"ProposalOrder export: CSV and PDF downloads2 designs · Added 2026-12-24 15:20Design\",\"ring\":true,\"inner\":0}"
+ },
+ {
+  "name": "Focus alone opens nothing",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Enter opens the focused design card",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "The filters work with Tab and Enter, one stop each",
+  "ok": true,
+  "detail": "Design (4)"
+ },
+ {
+  "name": "\"All\" with 612 designs: one card per proposal or document, the line, the full numbers, and no request to the design API",
+  "ok": true,
+  "detail": "All (619),PRD (2),Spec (2),Design (613),Note (1),Report (1); 38 design cards; 0 requests"
+ },
+ {
+  "name": "Opening \"Design\" asks the design API for stored pictures only",
+  "ok": true,
+  "detail": "other requests: []; picture requests: 3"
+ },
+ {
+  "name": "Only the pictures near the visible part are loaded",
+  "ok": true,
+  "detail": "{\"pictures\":62,\"lazy\":62,\"loaded\":3,\"cards\":500,\"iframes\":0,\"line\":\"Showing the 500 newest of 612 designs.\"}"
+ },
+ {
+  "name": "612 designs: 500 previews, and the line says so",
+  "ok": true,
+  "detail": "Showing the 500 newest of 612 designs."
+ },
+ {
+  "name": "The other pictures load when they are scrolled to",
+  "ok": true,
+  "detail": "62 of 62 loaded; 62 picture requests"
+ },
+ {
+  "name": "Still no other request after scrolling",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "A card far down the list opens its group on the long page",
+  "ok": true,
+  "detail": "{\"top\":16,\"bottom\":7411,\"window\":900,\"title\":\"Older proposal 26\"}"
+ },
+ {
+  "name": "\"Open in editor\" asks for a session only when it is pressed",
+  "ok": true,
+  "detail": "0 before, 1 after"
+ },
+ {
+  "name": "When the designs can't be read \"All\" still shows the documents, with the line and no number on \"All\" and \"Design\"",
+  "ok": true,
+  "detail": "All,PRD (2),Spec (2),Design,Note (1),Report (1)"
+ },
+ {
+  "name": "Retry while they still can't be read keeps the line",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "\"Design\" shows the line and its written document",
+  "ok": true,
+  "detail": "{\"url\":\"documents?type=design\",\"filters\":\"All,PRD (2),Spec (2),Design,Note (1),Report (1)\",\"chosen\":\"Design\",\"cards\":[\"Checkout visual design\"],\"designCards\":0,\"groups\":0,\"tabs\":0,\"newDocument\":true}"
+ },
+ {
+  "name": "Another filter has no line",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Retry loads the designs once they can be read, without leaving the address",
+  "ok": true,
+  "detail": "All (10),PRD (2),Spec (2),Design (4),Note (1),Report (1)"
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en main",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en main?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en long",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en long?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en states?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en many",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh main",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh main?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh long",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh long?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh states?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh many",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja main",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja main?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja long",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja long?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja states?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja many",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko main",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko main?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko long",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko long?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko states?type=design",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko many",
+  "ok": true,
+  "detail": ""
+ }
+]
