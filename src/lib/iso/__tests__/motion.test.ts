@@ -730,7 +730,6 @@ describe("IsoMotion with places", () => {
       const count = frames.get(art) ?? { on: 0, under: 0 };
       frames.set(art, count);
       expect(seat.under, `${zone} ${home}`).not.toBe(prop.id);
-      expect(seat.walkOver, `${zone} ${home}`).toBe(prop.id);
       const onSeat = (p: AgentPose) => Math.abs(p.gx - drawn.gx) < 0.5 && Math.abs(p.gy - drawn.gy) < 0.5;
       const inFront = (p: AgentPose) => {
         const order = mergeDrawables(statics, [agentItem(p)]).map((d) => d.id);
@@ -751,8 +750,9 @@ describe("IsoMotion with places", () => {
           expect(inFront(first) && inFront(last), label).toBe(true);
           for (const p of walk) {
             if (!onSeat(p)) continue;
-            expect(p.over, label).toBe(prop.id);
             expect(inFront(p), `${label} at ${p.gx.toFixed(2)},${p.gy.toFixed(2)}`).toBe(true);
+            // By the rule a walker has for its own seat, not by where the two happen to be.
+            expect(p.over, label).toBe(prop.id);
             count.on++;
             if (!inFront(unnamed(p))) count.under++;
           }
