@@ -153,10 +153,17 @@ describe("ChorusEventRouter.dispatch", () => {
     expect(prompt).toContain("open another round with chorus_pm_start_elaboration");
     // Only a theme's answered child round goes to the decompose flow, named before the two outcomes.
     expect(prompt).toContain(
-      "If this is a theme whose answered round proposed its child ideas, do this in place of the two outcomes below: " +
+      "A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. " +
+      "If this is a theme and the answered round proposed its child ideas (each question of that round is one candidate child " +
+      "to accept or decline), do this in place of the two outcomes below: " +
       'create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration if it is still open ' +
-      "and no further child round is needed. Those answers are the confirmation, so raise no request, and a theme gets no proposal. " +
+      "and no further child round is needed. Those answers are the confirmation, so raise no request. " +
       "Otherwise either:\n- Gaps remain: ",
+    );
+    // A theme round that proposed no children takes the two outcomes, and the second one must not end in a proposal for it.
+    expect(prompt).toContain(
+      'Then, for a theme, propose the child ideas it still needs as "Theme decompose" in the idea skill says; ' +
+      "for any other idea, proceed to proposal creation. For this confirmation",
     );
     // The general mention guidance follows in the same wake; the confirmation itself is not an @mention.
     expect(prompt).toContain("For this confirmation the request takes the place of an @mention.");
