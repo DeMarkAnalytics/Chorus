@@ -384,6 +384,12 @@
     "approvalRequested": "{actor} 请求做出决定",
     "approvalAnswered": "{actor} 回复了审批请求",
     "approvalWithdrawn": "{actor} 撤回了审批请求",
+    "branchRecorded": "{actor} 记录了分支或拉取请求",
+    "branchRecordChanged": "{actor} 修改了分支记录",
+    "branchRecordRemoved": "{actor} 移除了分支记录",
+    "repositoryRemoved": "{actor} 移除了仓库",
+    "pullRequestMerged": "一个拉取请求已合并",
+    "pullRequestClosed": "一个拉取请求已关闭，未合并",
     "genericAction": "{actor} 执行了 {action}",
     "entityIdea": "想法",
     "entityProposal": "提案",
@@ -404,6 +410,12 @@
     "actionRevoked": "已撤回",
     "actionDesignWaived": "已标记为不需要设计",
     "actionDesignWaiverRemoved": "已撤销“不需要设计”",
+    "actionBranchRecorded": "记录了分支",
+    "actionBranchRecordChanged": "修改了分支记录",
+    "actionBranchRecordRemoved": "移除了分支记录",
+    "actionRepositoryRemoved": "移除了仓库",
+    "actionPullRequestMerged": "发现拉取请求已合并",
+    "actionPullRequestClosed": "发现拉取请求已关闭",
     "designWaiverReason": "理由：{reason}",
     "actionDesignSnapshotFailed": "设计快照失败",
     "designSnapshotFailures": "未生成快照：{designs}",
@@ -1094,6 +1106,25 @@
     }
   },
   "proposals": {
+    "repositories": {
+      "title": "仓库",
+      "inputLabel": "仓库",
+      "placeholder": "owner/name 或链接",
+      "add": "添加",
+      "remove": "移除 {repo}",
+      "help": "此提案会更改的仓库。批准后会复制到想法中。",
+      "helpDocument": "此提案会更改的仓库。",
+      "readOnly": "只有提案处于草稿状态时才能更改此列表。",
+      "empty": "未列出仓库。如果提案不更改任何仓库，可以留空。",
+      "emptyReadOnly": "未列出仓库。",
+      "saveFailed": "无法保存列表。请重试。",
+      "errors": {
+        "unknown_host": "只能列出 {hosts} 上的仓库。",
+        "invalid": "请以 owner/name 或链接的形式输入仓库。",
+        "duplicate": "此仓库已在列表中。",
+        "too_many": "一个提案最多可列出 {max} 个仓库。"
+      }
+    },
     "pageTitle": "提案",
     "subtitle": "审核和批准 AI 生成的提案",
     "all": "全部",
@@ -1235,6 +1266,7 @@
     "E-DEP-CYCLE": "任务草稿存在循环依赖：{cycle}",
     "W-IMPL": "没有任务标记为实现工作。提交前请确认已有任务涵盖实现工作。",
     "I-KIND": "尚无任务声明 kind，无法检查实现工作的覆盖情况。请将每个任务的 kind 设为 implementation、verification、docs 或 other。",
+    "I-REPOSITORIES": "未列出仓库。请在“仓库”下列出此提案会更改的仓库。如果提案不更改任何仓库，可以留空。",
     "E-UI-MARK": "想法“{title}”尚未说明是否包含 UI。请在该想法上设置“包含 UI”。",
     "E-DESIGN-MISSING": "{ideas, select, one {想法“{title}”包含 UI} many {想法“{title}”和另外 {more} 个想法包含 UI} other {此提案包含 UI}}，但没有关联设计画框。请在“设计稿”中关联画框、页面或组件。仅关联整个文件不算。",
     "E-DESIGN-CAPTURE": "画框“{title}”还没有已捕获的图片。请在“设计稿”中刷新。",
@@ -1287,6 +1319,95 @@
     "description": "您有尚未发送的文字。如果打开此链接，这些文字将会丢失。",
     "stay": "留在此页",
     "openLink": "打开链接"
+  },
+  "branches": {
+    "title": "分支和 PR",
+    "loading": "正在加载分支和 PR…",
+    "loadFailed": "无法加载分支和 PR。Chorus 会在一分钟后重试。",
+    "emptyIdea": "此想法还没有记录分支或 PR。",
+    "emptyTask": "此任务还没有记录分支或 PR。",
+    "goesToIdeaBranch": "此任务还没有记录分支或 PR。其工作将进入想法的分支：",
+    "copyBranch": "复制分支名称",
+    "branchCopied": "已复制分支名称",
+    "copyFailed": "无法复制分支名称。",
+    "noBranch": "还没有分支。",
+    "noPullRequest": "还没有 PR",
+    "pullRequestName": "PR #{number}",
+    "current": "当前",
+    "add": "添加分支或 PR",
+    "addAction": "添加",
+    "editTitle": "编辑分支或 PR",
+    "edit": "编辑 {name}",
+    "remove": "移除 {name}",
+    "openRepository": "在 {host} 上打开 {repo}",
+    "tasks": "任务：<names>{titles}</names>",
+    "reportedBy": "由 {name} 报告",
+    "reported": "已报告",
+    "justNow": "刚刚",
+    "minutesAgo": "{count} 分钟前",
+    "hoursAgo": "{count} 小时前",
+    "status": {
+      "draft": "草稿",
+      "open": "开放",
+      "approved": "已批准",
+      "merged": "已合并",
+      "closed": "已关闭"
+    },
+    "problems": {
+      "not_connected": "{host} 未连接。下方的{count, plural, other {状态}}可能已过时。",
+      "auth": "无法读取 {host}，因为它拒绝了令牌。管理员可以在“设置 → 集成”中替换令牌。下方的{count, plural, other {状态}}可能已过时。",
+      "rate_limited": "目前无法读取 {host}。Chorus 稍后会重试。下方的{count, plural, other {状态}}可能已过时。",
+      "no_access": "{host} 无法读取此仓库。下方的{count, plural, other {状态}}可能已过时。",
+      "timeout": "{host} 未及时响应。Chorus 会在几分钟后重试。",
+      "upstream": "{host} 返回了错误。Chorus 会在几分钟后重试。"
+    },
+    "repository": "仓库",
+    "repositoryHelp": "所有者和名称，或 {host} 上的仓库链接。",
+    "repositoryFixed": "要使用其他仓库，请移除此记录并添加新记录。",
+    "branch": "分支",
+    "pullRequestLink": "拉取请求链接",
+    "pullRequestHelp": "还没有 PR 时请留空。",
+    "otherPullRequestHelp": "换成其他拉取请求后，Chorus 会清除有关旧拉取请求的所有信息。",
+    "statusLabel": "状态",
+    "statusHelp": "填写拉取请求链接时需要选择。Chorus 能读取该 PR 后，会改为显示 {host} 上的状态。",
+    "removeTitle": "移除此记录？",
+    "removePullRequestText": "{repo} 中此分支上的 PR #{number} 将不再显示在此想法及其任务中。{host} 上不会有任何更改。",
+    "removeBranchText": "{repo} 中的此分支将不再显示在此想法及其任务中。{host} 上不会有任何更改。",
+    "removeRepositoryTitle": "移除此仓库？",
+    "removeRepositoryText": "{repo} 将不再显示在此想法中。{host} 上不会有任何更改。",
+    "removeAction": "移除",
+    "errors": {
+      "not_saved": "无法保存更改。请重试。",
+      "gone": "此记录或想法已不存在。",
+      "unknown_host": {
+        "summary": "只能记录 {host} 上的仓库。",
+        "field": "这不是 {host} 上的仓库。"
+      },
+      "invalid": {
+        "summary": "这不是仓库。",
+        "field": "请以 owner/name 或链接的形式输入。"
+      },
+      "branch_invalid": {
+        "summary": "无法记录此分支名称。",
+        "field": "这不是有效的 git 分支名称。"
+      },
+      "branch_taken": {
+        "summary": "此分支已有一条没有 PR 的记录。",
+        "field": "请改为编辑或移除那条记录。"
+      },
+      "not_a_pull_request": {
+        "summary": "只能记录 {host} 上的拉取请求。",
+        "field": "此链接不是 {host} 上的拉取请求。"
+      },
+      "other_repository": {
+        "summary": "此拉取请求在 {found} 中，而不在 {expected} 中。",
+        "field": "拉取请求必须在 {expected} 中。"
+      },
+      "pull_request_taken": {
+        "summary": "此拉取请求已有记录。",
+        "field": "请改为编辑或移除那条记录。"
+      }
+    }
   },
   "references": {
     "citationLoading": "正在加载证据…",
@@ -2291,6 +2412,29 @@
       },
       "fixed": "此想法的工作开始时已固定。",
       "startedMeanwhile": "此想法的工作已经开始，功能分支的选择不能再更改。",
+      "name": {
+        "label": "分支名称",
+        "edit": "编辑分支名称",
+        "suggested": "此名称由 Chorus 建议。在有人更改之前，它会跟随想法的标题。",
+        "setBy": {
+          "agent": "此名称由 Agent 设置。你可以更改。",
+          "person": "此名称由人设置。Agent 不能更改。"
+        },
+        "setByReadOnly": {
+          "agent": "此名称由 Agent 设置。",
+          "person": "此名称由人设置。"
+        },
+        "fixed": "此想法的工作已经开始，因此名称已固定。",
+        "fixedByRecord": "已经记录了分支，因此名称已固定。",
+        "useSuggestion": "使用建议的名称",
+        "errors": {
+          "characters": "分支名称只能包含英文字母、数字、. _ - 和 /",
+          "invalid": "这不是有效的 git 分支名称。",
+          "notSaved": "无法保存更改。请重试。"
+        },
+        "startedMeanwhile": "此想法的工作已经开始，分支名称不能再更改。",
+        "recordedMeanwhile": "此想法已经记录了分支，分支名称不能再更改。"
+      },
       "saving": "保存中..."
     },
     "lineage": {
@@ -3429,9 +3573,9 @@
   "integrations": {
     "title": "集成",
     "navLabel": "集成",
-    "subtitle": "配置外部通信提供方。由环境变量设置的字段在此为只读。",
+    "subtitle": "将 Chorus 连接到消息服务和 Git 托管平台。由环境变量设置的字段在此为只读。",
     "manage": "管理集成",
-    "manageDesc": "将 Chorus 连接到消息服务。仅工作区管理员可见。",
+    "manageDesc": "将 Chorus 连接到消息服务和 Git 托管平台。仅工作区管理员可见。",
     "breadcrumbSettings": "Chorus / 设置",
     "backToSettings": "返回设置",
     "denied": "只有工作区管理员可以查看和更改集成。如需访问，请联系工作区管理员。",
@@ -3556,6 +3700,52 @@
         "unreachable": "无法连接 Slack 以验证令牌",
         "userMappedTwice": "每个用户只能映射到一个 Slack ID",
         "userInactive": "用户 {user} 不是此工作区的活跃用户"
+      }
+    },
+    "messaging": "消息服务",
+    "gitHosts": {
+      "title": "Git 托管平台",
+      "help": "显示拉取请求的真实状态。Chorus 只从 Git 托管平台读取数据。",
+      "description": "拉取请求的状态",
+      "formHelp": "整个工作区共用一个只读访问令牌",
+      "loadFailed": "无法加载 Git 托管平台设置，请重试。",
+      "connected": "已连接",
+      "notConnected": "未连接",
+      "problem": "需要处理",
+      "connectedAs": "连接账号",
+      "lastRead": "上次成功读取",
+      "expires": "令牌到期时间",
+      "token": "访问令牌",
+      "newToken": "新的访问令牌",
+      "connect": "连接",
+      "checking": "正在检查…",
+      "replace": "替换令牌",
+      "disconnect": "断开连接",
+      "disconnecting": "正在断开…",
+      "disconnectTitle": "断开与 {name} 的连接？",
+      "disconnectBody": "Chorus 会删除已保存的令牌，并停止从 {name} 读取数据。之后想法将显示智能体报告的状态。",
+      "saved": "{name} 已连接",
+      "disconnected": "{name} 已断开连接",
+      "unchanged": "连接没有变化。",
+      "problemTitle": "Chorus 无法从 {name} 读取数据",
+      "problems": {
+        "auth": "{name} 拒绝了该令牌。令牌可能已过期或被撤销。请替换令牌。",
+        "rate_limited": "已达到 {name} 的速率限制。Chorus 稍后会重试。",
+        "timeout": "{name} 未及时响应。Chorus 稍后会重试。",
+        "upstream": "{name} 返回了意外的响应。Chorus 稍后会重试。",
+        "token_unreadable": "无法解密已保存的令牌，因为 CHORUS_SECRETS_KEY 缺失或已更改。请恢复该密钥，或替换令牌。"
+      },
+      "errors": {
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY 未设置或不是有效密钥，因此 Chorus 无法保存令牌。请在服务器上设置该密钥并重启。",
+        "TOKEN_REQUIRED": "请输入令牌。",
+        "TOKEN_REJECTED": "{name} 拒绝了该令牌。请确认已完整复制，并且令牌没有过期。",
+        "RATE_LIMITED": "已达到 {name} 的速率限制，无法检查令牌。请稍后重试。",
+        "TIMEOUT": "{name} 未及时响应，无法检查令牌。请重试。",
+        "UPSTREAM": "{name} 无法检查该令牌。请重试。"
+      },
+      "github": {
+        "tokenHelp": "在 GitHub 上创建细粒度个人访问令牌（fine-grained token）。选择仓库，并只授予一项权限：Pull requests，只读。组织可能需要先批准该令牌。",
+        "tokenFormat": "请使用以 github_pat_ 开头的细粒度令牌。能够读取私有仓库的经典令牌同时也能写入这些仓库。"
       }
     },
     "teams": {

@@ -29,6 +29,7 @@ import { isHiddenTaskLink } from "@/lib/task-links";
 import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 import * as proposalService from "@/services/proposal.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
+import { listIdeaBranches, listTaskBranches } from "@/services/idea-branches/view.service";
 import { REFERENCE_TYPES } from "@/services/reference-artifact.service";
 import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
@@ -421,7 +422,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   server.registerTool(
     "chorus_get_task",
     {
-      description: "Get detailed information and context for a single Task",
+      description: "Get detailed information and context for a single Task. Includes `branches[]` — the branches and pull requests recorded for it, each with its status, and who or what reported that and when.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -434,16 +435,17 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // Inline reference read path (q6=a): surface the task's linked reference
       // artifacts so an authoring/review agent sees the evidence on the same
       // call. Additive + backward-compatible; no separate reference-read tool.
-      const [references, questionRounds] = await Promise.all([
+      const [references, questionRounds, branches] = await Promise.all([
         referenceArtifactService.listReferences({
           companyUuid: auth.companyUuid,
           targetType: "task",
           targetUuid: task.uuid,
         }),
         questionRoundSummary("task", task.uuid),
+        listTaskBranches(auth.companyUuid, task.uuid),
       ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...task, references, questionRounds }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...task, references, questionRounds, branches }, null, 2) }],
       };
     }
   );
@@ -767,7 +769,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   server.registerTool(
     "chorus_get_idea",
     {
-      description: "Get detailed information for a single Idea. Includes `derivedStatus` / `badgeHint` (server-computed lifecycle status: union of approved-proposal and directly linked Quick Tasks; themes roll up from children), `featureBranch` (whether the idea has its own feature branch: read `enabled`; `fixed` means work has started), and `reports[]` — full content of the idea's completion reports, newest first.",
+      description: "Get detailed information for a single Idea. Includes `derivedStatus` / `badgeHint` (server-computed lifecycle status: union of approved-proposal and directly linked Quick Tasks; themes roll up from children), `featureBranch` (whether the idea has its own feature branch: read `enabled`; `fixed` means work has started), `featureBranchName` (the branch its work goes to: `name`, `source` and `fixed`; null while `featureBranch.enabled` is false), `reports[]` — full content of the idea's completion reports, newest first, and `repositories[]` — the recorded branches and pull requests, each with its status, and who or what reported that and when.",
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID"),
       }),
@@ -783,13 +785,16 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // Inline reference read path (q6=a): surface the idea's linked reference
       // artifacts so an authoring/review agent sees the evidence on the same
       // call. Additive + backward-compatible; mirrors get_task / get_proposal.
-      const references = await referenceArtifactService.listReferences({
-        companyUuid: auth.companyUuid,
-        targetType: "idea",
-        targetUuid: idea.uuid,
-      });
+      const [references, repositories] = await Promise.all([
+        referenceArtifactService.listReferences({
+          companyUuid: auth.companyUuid,
+          targetType: "idea",
+          targetUuid: idea.uuid,
+        }),
+        listIdeaBranches(auth.companyUuid, idea.uuid),
+      ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...idea, references }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...idea, references, repositories }, null, 2) }],
       };
     }
   );
@@ -799,7 +804,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     "chorus_get_proposal",
     {
       description:
-        "Get a single Proposal, sliced into one section to avoid oversized payloads. Start with the default `basic` view to see what exists, then drill into a heavier section using the same `proposalUuid`.",
+        "Get a single Proposal and the `repositories[]` it changes, sliced into one section to avoid oversized payloads. Start with the default `basic` view to see what exists, then drill into a heavier section using the same `proposalUuid`.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         section: z

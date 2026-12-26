@@ -56,6 +56,7 @@ vi.mock("@/components/ui/agent-avatar", () => ({ AgentAvatar: () => null }));
 vi.mock("../actions", () => ({
   getProposalDraftsAction: vi.fn(), addDocumentDraftAction: vi.fn(), updateDocumentDraftAction: vi.fn(),
   removeDocumentDraftAction: vi.fn(), updateTaskDraftAction: vi.fn(),
+  getProposalRepositoriesAction: vi.fn(), changeProposalRepositoryAction: vi.fn(),
 }));
 vi.mock("../task-draft-detail-panel", () => ({ TaskDraftDetailPanel: () => null }));
 vi.mock("@/components/export-dropdown", () => ({ ExportDropdown: () => null }));
@@ -94,6 +95,7 @@ async function page({ status = "draft", start = { open: false, count: 0 }, viewe
     uuid: PROPOSAL, title: "Export wizard", description: "What it does", status, inputType: "idea", inputUuids: [],
     documentDrafts: [{ uuid: "d1", type: "prd", title: "PRD", content: "text" }],
     taskDrafts: [{ uuid: "t1", title: "Build it", priority: "medium" }],
+    repositories: [{ hostId: "github", repo: "acme/web", url: "https://github.com/acme/web" }],
     createdBy: null, createdByType: "user", review, designWaiver, createdAt: "2026-06-20T00:00:00.000Z", updatedAt: "2026-06-20T00:00:00.000Z",
   });
   mocks.start.mockResolvedValue({ readAt: 1, ...start });
@@ -119,6 +121,16 @@ beforeEach(() => {
   }), { status: 200 }));
 });
 afterEach(cleanup);
+
+describe("proposal page: the Repositories card", () => {
+  it.each(["editor", "viewer"] as const)("shows the list of a pending proposal, without a way to change it (%s)", async (viewer) => {
+    render(await page({ status: "pending", viewer }));
+    const card = within(cardOf("Repositories") as HTMLElement);
+    expect(card.getByRole("link", { name: "acme/web" })).toHaveAttribute("href", "https://github.com/acme/web");
+    expect(card.queryByRole("button")).toBeNull();
+    expect(card.queryByRole("textbox")).toBeNull();
+  });
+});
 
 describe("proposal page: the Designs section", () => {
   describe.each(STATUSES)("status %s", (status) => {

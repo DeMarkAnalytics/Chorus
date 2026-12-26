@@ -384,6 +384,12 @@
     "approvalRequested": "{actor} asked for a decision",
     "approvalAnswered": "{actor} answered an approval request",
     "approvalWithdrawn": "{actor} withdrew an approval request",
+    "branchRecorded": "{actor} recorded a branch or pull request",
+    "branchRecordChanged": "{actor} changed a branch record",
+    "branchRecordRemoved": "{actor} removed a branch record",
+    "repositoryRemoved": "{actor} removed a repository",
+    "pullRequestMerged": "A pull request was merged",
+    "pullRequestClosed": "A pull request was closed without merging",
     "genericAction": "{actor} performed {action}",
     "entityIdea": "Idea",
     "entityProposal": "Proposal",
@@ -404,6 +410,12 @@
     "actionRevoked": "revoked",
     "actionDesignWaived": "said no design is needed for",
     "actionDesignWaiverRemoved": "requires a design again for",
+    "actionBranchRecorded": "recorded a branch for",
+    "actionBranchRecordChanged": "changed a branch record of",
+    "actionBranchRecordRemoved": "removed a branch record from",
+    "actionRepositoryRemoved": "removed a repository from",
+    "actionPullRequestMerged": "noted a merged pull request of",
+    "actionPullRequestClosed": "noted a closed pull request of",
     "designWaiverReason": "Reason: {reason}",
     "actionDesignSnapshotFailed": "had a design snapshot fail on",
     "designSnapshotFailures": "No snapshot: {designs}",
@@ -1094,6 +1106,25 @@
     }
   },
   "proposals": {
+    "repositories": {
+      "title": "Repositories",
+      "inputLabel": "Repository",
+      "placeholder": "owner/name or a link",
+      "add": "Add",
+      "remove": "Remove {repo}",
+      "help": "The repositories this proposal changes. Approval copies them to the idea.",
+      "helpDocument": "The repositories this proposal changes.",
+      "readOnly": "The list can change only while the proposal is a draft.",
+      "empty": "No repositories listed. A proposal that changes no repository can leave this empty.",
+      "emptyReadOnly": "No repositories listed.",
+      "saveFailed": "The list could not be saved. Try again.",
+      "errors": {
+        "unknown_host": "Only repositories on {hosts} can be listed.",
+        "invalid": "Enter a repository as owner/name, or its link.",
+        "duplicate": "This repository is in the list already.",
+        "too_many": "A proposal can list up to {max} repositories."
+      }
+    },
     "pageTitle": "Proposals",
     "subtitle": "Review and approve AI-generated proposals",
     "all": "All",
@@ -1235,6 +1266,7 @@
     "E-DEP-CYCLE": "Task drafts form a dependency cycle: {cycle}",
     "W-IMPL": "No task is marked as implementation work. Confirm that implementation is covered by an existing task before submitting.",
     "I-KIND": "No task has a declared kind; implementation coverage cannot be checked. Set each task's kind to implementation, verification, docs, or other.",
+    "I-REPOSITORIES": "No repositories are listed. List the ones this proposal changes under Repositories. A proposal that changes no repository can leave this empty.",
     "E-UI-MARK": "Idea \"{title}\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea.",
     "E-DESIGN-MISSING": "{ideas, select, one {Idea \"{title}\" includes UI} many {Idea \"{title}\" and {more} more include UI} other {This proposal includes UI}}, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count.",
     "E-DESIGN-CAPTURE": "Frame \"{title}\" has no captured image yet. Refresh it under Designs.",
@@ -1287,6 +1319,95 @@
     "description": "You have text that is not sent. If you open this link, the text will be lost.",
     "stay": "Stay",
     "openLink": "Open link"
+  },
+  "branches": {
+    "title": "Branches and PRs",
+    "loading": "Loading branches and PRs…",
+    "loadFailed": "Branches and PRs could not be loaded. Chorus tries again in a minute.",
+    "emptyIdea": "No branch or PR is recorded for this idea yet.",
+    "emptyTask": "No branch or PR is recorded for this task yet.",
+    "goesToIdeaBranch": "No branch or PR is recorded for this task yet. Its work goes to the idea's branch:",
+    "copyBranch": "Copy branch name",
+    "branchCopied": "Branch name copied",
+    "copyFailed": "The branch name could not be copied.",
+    "noBranch": "No branch yet.",
+    "noPullRequest": "No PR yet",
+    "pullRequestName": "PR #{number}",
+    "current": "Current",
+    "add": "Add branch or PR",
+    "addAction": "Add",
+    "editTitle": "Edit branch or PR",
+    "edit": "Edit {name}",
+    "remove": "Remove {name}",
+    "openRepository": "Open {repo} on {host}",
+    "tasks": "Tasks: <names>{titles}</names>",
+    "reportedBy": "Reported by {name}",
+    "reported": "Reported",
+    "justNow": "just now",
+    "minutesAgo": "{count} min ago",
+    "hoursAgo": "{count} h ago",
+    "status": {
+      "draft": "Draft",
+      "open": "Open",
+      "approved": "Approved",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
+    "problems": {
+      "not_connected": "{host} is not connected. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "auth": "{host} can't be read, because it refused the token. An admin can replace it in Settings → Integrations. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "rate_limited": "{host} can't be read right now. Chorus tries again later. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "no_access": "{host} can't read this repository. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "timeout": "{host} didn't answer in time. Chorus tries again in a few minutes.",
+      "upstream": "{host} answered with an error. Chorus tries again in a few minutes."
+    },
+    "repository": "Repository",
+    "repositoryHelp": "Owner and name, or a link to the repository on {host}.",
+    "repositoryFixed": "To use another repository, remove this record and add a new one.",
+    "branch": "Branch",
+    "pullRequestLink": "Pull request link",
+    "pullRequestHelp": "Leave it empty when there is no PR yet.",
+    "otherPullRequestHelp": "A different pull request replaces everything Chorus knew about the old one.",
+    "statusLabel": "Status",
+    "statusHelp": "Needed with a pull request link. Chorus shows the status from {host} instead as soon as it can read the PR.",
+    "removeTitle": "Remove this record?",
+    "removePullRequestText": "PR #{number} on this branch in {repo} will no longer show on this idea and its tasks. Nothing changes on {host}.",
+    "removeBranchText": "This branch in {repo} will no longer show on this idea and its tasks. Nothing changes on {host}.",
+    "removeRepositoryTitle": "Remove this repository?",
+    "removeRepositoryText": "{repo} will no longer show on this idea. Nothing changes on {host}.",
+    "removeAction": "Remove",
+    "errors": {
+      "not_saved": "The change could not be saved. Try again.",
+      "gone": "This record or idea no longer exists.",
+      "unknown_host": {
+        "summary": "Only repositories on {host} can be recorded.",
+        "field": "This is not a repository on {host}."
+      },
+      "invalid": {
+        "summary": "This is not a repository.",
+        "field": "Enter it as owner/name, or as a link."
+      },
+      "branch_invalid": {
+        "summary": "This branch name can't be recorded.",
+        "field": "This is not a valid git branch name."
+      },
+      "branch_taken": {
+        "summary": "This branch already has a record without a PR.",
+        "field": "Edit or remove that record instead."
+      },
+      "not_a_pull_request": {
+        "summary": "Only pull requests on {host} can be recorded.",
+        "field": "This link is not a pull request on {host}."
+      },
+      "other_repository": {
+        "summary": "This pull request is in {found}, not in {expected}.",
+        "field": "The pull request has to be in {expected}."
+      },
+      "pull_request_taken": {
+        "summary": "This pull request already has a record.",
+        "field": "Edit or remove that record instead."
+      }
+    }
   },
   "references": {
     "citationLoading": "Loading evidence…",
@@ -2291,6 +2412,29 @@
       },
       "fixed": "Fixed when work on this idea started.",
       "startedMeanwhile": "Work on this idea has started, so its feature branch choice can't be changed any more.",
+      "name": {
+        "label": "Branch name",
+        "edit": "Edit branch name",
+        "suggested": "Chorus suggested this name. It follows the idea's title until someone changes it.",
+        "setBy": {
+          "agent": "An agent set this name. You can change it.",
+          "person": "A person set this name. Agents can't change it."
+        },
+        "setByReadOnly": {
+          "agent": "An agent set this name.",
+          "person": "A person set this name."
+        },
+        "fixed": "The name is fixed, because work on this idea has started.",
+        "fixedByRecord": "The name is fixed, because a branch was recorded.",
+        "useSuggestion": "Use the suggestion",
+        "errors": {
+          "characters": "A branch name may contain only letters, digits, . _ - and /",
+          "invalid": "This is not a valid git branch name.",
+          "notSaved": "The change could not be saved. Try again."
+        },
+        "startedMeanwhile": "Work on this idea has started, so its branch name can't be changed any more.",
+        "recordedMeanwhile": "A branch was recorded for this idea, so its branch name can't be changed any more."
+      },
       "saving": "Saving..."
     },
     "lineage": {
@@ -3429,9 +3573,9 @@
   "integrations": {
     "title": "Integrations",
     "navLabel": "Integrations",
-    "subtitle": "Configure external-communication providers. Fields set by environment variables are read-only here.",
+    "subtitle": "Connect Chorus to messaging services and Git hosts. Fields set by environment variables are read-only here.",
     "manage": "Manage integrations",
-    "manageDesc": "Connect Chorus to messaging services. Visible to workspace admins only.",
+    "manageDesc": "Connect Chorus to messaging services and Git hosts. Visible to workspace admins only.",
     "breadcrumbSettings": "Chorus / Settings",
     "backToSettings": "Back to Settings",
     "denied": "Only workspace admins can see and change integrations. Ask a workspace admin if you need access.",
@@ -3556,6 +3700,52 @@
         "unreachable": "Could not reach Slack to verify the tokens",
         "userMappedTwice": "Each user can map to only one Slack ID",
         "userInactive": "User {user} is not an active user in this workspace"
+      }
+    },
+    "messaging": "Messaging",
+    "gitHosts": {
+      "title": "Git hosts",
+      "help": "Show the real status of pull requests. Chorus only reads from a Git host.",
+      "description": "Status of pull requests",
+      "formHelp": "One read-only access token for the whole workspace",
+      "loadFailed": "Could not load the Git host settings. Try again.",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "problem": "Needs attention",
+      "connectedAs": "Connected as",
+      "lastRead": "Last successful read",
+      "expires": "Token expires",
+      "token": "Access token",
+      "newToken": "New access token",
+      "connect": "Connect",
+      "checking": "Checking…",
+      "replace": "Replace token",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting…",
+      "disconnectTitle": "Disconnect {name}?",
+      "disconnectBody": "Chorus deletes the stored token and stops reading from {name}. Ideas then show the status that agents reported.",
+      "saved": "{name} is connected",
+      "disconnected": "{name} is disconnected",
+      "unchanged": "The connection has not changed.",
+      "problemTitle": "Chorus can't read from {name}",
+      "problems": {
+        "auth": "{name} rejected the token. It may have expired or been revoked. Replace the token.",
+        "rate_limited": "{name}'s rate limit is reached. Chorus tries again later.",
+        "timeout": "{name} did not answer in time. Chorus tries again later.",
+        "upstream": "{name} gave an unexpected answer. Chorus tries again later.",
+        "token_unreadable": "The stored token can't be decrypted, because CHORUS_SECRETS_KEY is missing or has changed. Restore the key, or replace the token."
+      },
+      "errors": {
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus can't store a token. Set it on the server and restart.",
+        "TOKEN_REQUIRED": "Enter a token.",
+        "TOKEN_REJECTED": "{name} rejected the token. Check that you copied all of it and that it has not expired.",
+        "RATE_LIMITED": "{name}'s rate limit is reached, so the token could not be checked. Try again later.",
+        "TIMEOUT": "{name} did not answer in time, so the token could not be checked. Try again.",
+        "UPSTREAM": "{name} could not check the token. Try again."
+      },
+      "github": {
+        "tokenHelp": "On GitHub, create a fine-grained personal access token. Choose the repositories, and give it one permission: Pull requests, read-only. An organization may have to approve the token first.",
+        "tokenFormat": "Use a fine-grained token, which starts with github_pat_. A classic token that can read private repositories can also write to them."
       }
     },
     "teams": {

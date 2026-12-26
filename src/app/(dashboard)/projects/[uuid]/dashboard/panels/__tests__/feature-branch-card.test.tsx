@@ -20,7 +20,9 @@ const branch = (over: Partial<Branch> = {}): Branch => ({
 const fromTheme = { source: "theme", theme: { uuid: "theme-1", title: "Release <2>" } } as const;
 
 function renderCard(featureBranch: Partial<Branch> = {}, over: Partial<Props> = {}, messages: typeof en = en, locale = "en") {
-  const props: Props = { featureBranch: branch(featureBranch), canEdit: true, saving: undefined, onChange: vi.fn(), ...over };
+  const props: Props = {
+    featureBranch: branch(featureBranch), branchName: null, canEdit: true, saving: undefined, onChange: vi.fn(), onSaveName: vi.fn(async () => true), ...over,
+  };
   const onError = vi.fn();
   render(
     <NextIntlClientProvider locale={locale} messages={messages} onError={onError}>
@@ -142,5 +144,133 @@ describe("FeatureBranchCard", () => {
       expect(onError).not.toHaveBeenCalled();
       cleanup();
     }
+  });
+});
+
+describe("branch name", () => {
+  const nameText = text.name;
+  const named = (over: Partial<NonNullable<Props["branchName"]>> = {}) => ({ name: "idea/3f9c2a1b-csv", source: "suggested" as const, fixed: false, ...over });
+  const ON = { enabled: true };
+  const input = () => screen.getByRole("textbox", { name: nameText.label });
+  const button = (name: string) => screen.getByRole("button", { name });
+  const openForm = async (over: Partial<Props> = {}) => {
+    const { props } = renderCard(ON, { branchName: named(), ...over });
+    await userEvent.click(button(nameText.edit));
+    return props.onSaveName;
+  };
+  const retype = async (value: string) => {
+    await userEvent.clear(input());
+    await userEvent.type(input(), value);
+  };
+
+  it("shows none without a feature branch, and none on a theme", () => {
+    renderCard();
+    expect(screen.queryByText(nameText.label)).not.toBeInTheDocument();
+    cleanup();
+    renderCard({ enabled: true, childDefault: true, fixed: true }, { branchName: named({ fixed: true }) });
+    expect(screen.queryByText(nameText.label)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a suggestion", named(), true, nameText.suggested],
+    ["a person's name", named({ source: "person" }), true, nameText.setBy.person],
+    ["an agent's name", named({ source: "agent" }), true, nameText.setBy.agent],
+    ["a person's name to a viewer", named({ source: "person" }), false, nameText.setByReadOnly.person],
+    ["an agent's name to a viewer", named({ source: "agent" }), false, nameText.setByReadOnly.agent],
+    ["a name fixed by a start", named({ source: "agent", fixed: true }), true, nameText.fixed, true],
+    ["a name fixed by a recorded branch", named({ source: "agent", fixed: true }), true, nameText.fixedByRecord],
+  ])("shows %s", (_label, branchName, canEdit, line, workStarted = false) => {
+    renderCard({ ...ON, fixed: workStarted }, { branchName, canEdit });
+    expect(screen.getByText(branchName.name)).toBeInTheDocument();
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(button(en.branches.copyBranch)).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: nameText.edit })).toHaveLength(canEdit && !branchName.fixed ? 1 : 0);
+  });
+
+  it("copies the name", async () => {
+    const user = userEvent.setup();
+    renderCard(ON, { branchName: named() });
+    await user.click(button(en.branches.copyBranch));
+    expect(await navigator.clipboard.readText()).toBe("idea/3f9c2a1b-csv");
+  });
+
+  it("saves a changed name, and gives the focus back to the pencil", async () => {
+    const onSave = await openForm();
+    expect(input()).toHaveFocus();
+    expect(input()).toHaveValue("idea/3f9c2a1b-csv");
+    await retype(" feat/csv{Enter}");
+    expect(onSave).toHaveBeenCalledExactlyOnceWith("feat/csv");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(button(nameText.edit)).toHaveFocus();
+  });
+
+  it.each([["idea/3f9c2a1b bulk export!", nameText.errors.characters], ["a..b", nameText.errors.invalid]])("refuses %j without asking the server", async (value, message) => {
+    const onSave = await openForm();
+    await retype(value);
+    await userEvent.click(button(en.common.save));
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(input()).toHaveAccessibleDescription(message);
+    expect(input()).toHaveAttribute("aria-invalid", "true");
+    expect(input()).toHaveFocus();
+    expect(onSave).not.toHaveBeenCalled();
+    await userEvent.type(input(), "x");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each(["suggested", "agent"] as const)("saves an unchanged name (%s) as the person's own", async (source) => {
+    const onSave = await openForm({ branchName: named({ source }) });
+    await userEvent.click(button(en.common.save));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith("idea/3f9c2a1b-csv");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("Cancel and a person's unchanged name save nothing, and an empty name can't be saved", async () => {
+    const onSave = await openForm({ branchName: named({ source: "person" }) });
+    await userEvent.clear(input());
+    expect(button(en.common.save)).toBeDisabled();
+    await userEvent.type(input(), "x{Enter}");
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await userEvent.click(button(nameText.edit));
+    await retype("other");
+    await userEvent.click(button(en.common.cancel));
+    expect(button(nameText.edit)).toHaveFocus();
+    await userEvent.click(button(nameText.edit));
+    expect(input()).toHaveValue("idea/3f9c2a1b-csv");
+    await userEvent.click(button(en.common.save));
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back to the suggestion with null", async () => {
+    const onSave = await openForm({ branchName: named({ source: "person" }) });
+    await userEvent.click(button(nameText.useSuggestion));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(null);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("keeps what was typed when it was not saved", async () => {
+    await openForm({ onSaveName: vi.fn(async () => false) });
+    await retype("feat/csv{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent(nameText.errors.notSaved);
+    expect(input()).toHaveValue("feat/csv");
+  });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as [string, typeof en][])("has every text in %s", async (locale, messages) => {
+    const t = messages.ideaTracker.featureBranch.name;
+    renderCard(ON, { branchName: named() }, messages, locale);
+    expect(card()).toHaveTextContent(t.suggested);
+    cleanup();
+    renderCard(ON, { branchName: named({ fixed: true }) }, messages, locale);
+    expect(card()).toHaveTextContent(t.fixedByRecord);
+    cleanup();
+    const { onError } = renderCard(ON, { branchName: named(), onSaveName: vi.fn(async () => false) }, messages, locale);
+    await userEvent.click(button(t.edit));
+    for (const label of [messages.common.save, messages.common.cancel, t.useSuggestion]) expect(button(label)).toBeInTheDocument();
+    for (const [value, message] of [["a b", t.errors.characters], ["a..b", t.errors.invalid], ["ab", t.errors.notSaved]]) {
+      await userEvent.clear(screen.getByRole("textbox", { name: t.label }));
+      await userEvent.type(screen.getByRole("textbox", { name: t.label }), `${value}{Enter}`);
+      expect(screen.getByRole("alert")).toHaveTextContent(message);
+    }
+    expect(onError).not.toHaveBeenCalled();
   });
 });

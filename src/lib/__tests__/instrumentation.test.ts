@@ -13,6 +13,7 @@ const startTaskAssignmentRecovery = vi.fn();
 const startPendingDigestScheduler = vi.fn();
 const startExternalCommsConfigSync = vi.fn().mockResolvedValue(undefined);
 const startDesignPlugins = vi.fn();
+const startPullRequestRefresh = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
@@ -30,6 +31,7 @@ vi.mock("@/services/pending-digest.service", () => ({
 
 vi.mock("@/services/external-comms/config/sync", () => ({ startExternalCommsConfigSync }));
 vi.mock("@/services/design-plugins", () => ({ startDesignPlugins }));
+vi.mock("@/services/idea-branches/refresh", () => ({ startPullRequestRefresh }));
 
 const originalSlackFlag = process.env.EXTERNAL_COMMS_SLACK_ENABLED;
 const originalRuntime = process.env.NEXT_RUNTIME;
@@ -74,6 +76,7 @@ describe("instrumentation.register", () => {
     expect(startNotificationListener).toHaveBeenCalledTimes(1);
     expect(startScheduler).toHaveBeenCalledTimes(1);
     expect(startPendingDigestScheduler).toHaveBeenCalledTimes(1);
+    expect(startPullRequestRefresh).toHaveBeenCalledTimes(1);
     expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest"]);
   });
 
@@ -114,6 +117,7 @@ describe("instrumentation.register", () => {
     expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
     expect(startScheduler).not.toHaveBeenCalled();
     expect(startPendingDigestScheduler).not.toHaveBeenCalled();
+    expect(startPullRequestRefresh).not.toHaveBeenCalled();
   });
 
   it("does nothing when NEXT_RUNTIME is unset", async () => {

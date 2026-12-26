@@ -56,6 +56,13 @@ For multi-task execution, dispatch **one `subagent` per unblocked task** (whole 
 |------|---------|
 | `chorus_report_work` | Report progress or completion (writes comment + records activity, with optional status update) |
 
+**Branches and Pull Requests:**
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_record_branch` | Record the branch you work on, its pull request and the status |
+| `chorus_remove_branch_record` | Remove a wrong record |
+
 **Acceptance Criteria:**
 
 | Tool | Purpose |
@@ -241,6 +248,29 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 ```
 
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
+
+### Step 5.1: Record Your Branch and Pull Request
+
+People see the branches and pull requests of an idea and its tasks in Chorus, but only those that were recorded. When the task changes a repository, record yours:
+
+1. **When you create the branch:**
+   ```
+   chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>" })
+   ```
+2. **When you open the pull request,** add its link and its status:
+   ```
+   chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
+   ```
+3. **When its status changes,** report the new one. Without a link, this updates the newest pull request of the branch:
+   ```
+   chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", status: "merged" })
+   ```
+
+- `status` is `draft`, `open`, `approved`, `merged` or `closed`.
+- Record each repository that you change. Recording the same thing again updates its record, so a repeated call is safe.
+- Do this also when Chorus reads the status from GitHub itself: your report is shown whenever that is not possible.
+- `branches[]` of `chorus_get_task` shows what is recorded. Remove a wrong record with `chorus_remove_branch_record({ ideaUuid: "<idea-uuid>", branchUuid: "<uuid from branches[]>" })`. This never touches the branch or the pull request.
+- A task without an idea can't have a record, and an older server has no `chorus_record_branch`. In both cases, name the branch and the pull request only in your work report.
 
 ### Step 5.5: Ask the Requester Structured Questions (optional)
 
@@ -482,11 +512,13 @@ Session handling is MANUAL on dsh:
 1. chorus_create_session({ name: "<worker-name>" }) -> keep the sessionUuid
 2. chorus_session_checkin_task({ sessionUuid, taskUuid })
 3. chorus_update_task({ taskUuid, status: "in_progress", sessionUuid })
-4. implement, then chorus_report_work({ ..., sessionUuid })
-5. chorus_report_criteria_self_check({ taskUuid, criteria: [...] })
-6. chorus_session_checkout_task({ sessionUuid, taskUuid })
-7. chorus_submit_for_verify({ taskUuid, summary })
-8. chorus_close_session({ sessionUuid })
+4. implement. If the task changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes (no pullRequestUrl or status before there is a pull request):
+   chorus_record_branch({ taskUuid, repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
+5. chorus_report_work({ ..., sessionUuid })
+6. chorus_report_criteria_self_check({ taskUuid, criteria: [...] })
+7. chorus_session_checkout_task({ sessionUuid, taskUuid })
+8. chorus_submit_for_verify({ taskUuid, summary })
+9. chorus_close_session({ sessionUuid })
 ```
 
 The main agent still owns review + verification between waves.

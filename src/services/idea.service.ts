@@ -39,6 +39,9 @@ import {
   inputUuidsOf,
   type IdeaFeatureBranch,
 } from "@/services/idea-feature-branch.service";
+import {
+  assertFeatureBranchNameEditable, featureBranchNameData, featureBranchNameFields, featureBranchNameOf, type FeatureBranchName,
+} from "@/services/idea-branches/feature-branch-name";
 import { lockResearchProject } from "@/services/research-eligibility.service";
 
 // ===== Derived Status =====
@@ -164,6 +167,7 @@ export interface IdeaResponse {
   includesUiSetByType: string | null;
   // Emitted by getIdea only.
   featureBranch?: IdeaFeatureBranch | null;
+  featureBranchName?: FeatureBranchName | null;
   // Lineage (single-parent forest, weak read-only relation). parentUuid is the
   // stored edge; parent/children/descendantUuids are emitted by getIdea only.
   parentUuid?: string | null;
@@ -540,6 +544,7 @@ export async function getIdea(
   if (!idea) return null;
   const response = await formatIdeaResponse(idea, viewer);
   response.featureBranch = await getIdeaFeatureBranch(companyUuid, uuid);
+  response.featureBranchName = featureBranchNameOf(idea, response.featureBranch);
 
   // Lineage: stored edge + resolved parent + direct children (with derived
   // status) + this idea's transitive descendant set (for the set-parent picker).
@@ -687,9 +692,9 @@ export interface LoadedIdea {
 export async function updateIdea(
   uuid: string,
   companyUuid: string,
-  { includesUi, useFeatureBranch, ...data }: {
+  { includesUi, useFeatureBranch, featureBranchName, ...data }: {
     title?: string; content?: string | null; status?: string; isContainer?: boolean;
-    includesUi?: boolean | null; useFeatureBranch?: boolean | null;
+    includesUi?: boolean | null; useFeatureBranch?: boolean | null; featureBranchName?: string | null;
   },
   // Without `auth`, a folder in a new mention is ignored and a pinned assignee is returned as a plain agent.
   actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext },
@@ -708,21 +713,24 @@ export async function updateIdea(
   const markChanged = mark !== null && mark.includesUi !== includesUi;
 
   const byPerson = actorContext?.actorType === "user";
-  /** Checks the choice against the idea as it is stored now, and as this call leaves its theme flag. */
-  const readBranchChoice = async () => {
+  /** Checks the feature branch choice and name against the idea as it is stored now, and as this call leaves its theme flag. */
+  const readBranch = async () => {
     const stored = await prisma.idea.findFirst({
       where: { uuid, companyUuid },
-      select: { useFeatureBranch: true, useFeatureBranchSetByType: true, featureBranchAtStart: true, isContainer: true },
+      select: { useFeatureBranch: true, useFeatureBranchSetByType: true, featureBranchAtStart: true, isContainer: true, ...featureBranchNameFields },
     });
     if (!stored) return null;
     const idea = { ...stored, isContainer: data.isContainer ?? stored.isContainer };
     assertFeatureBranchEditable(idea, useFeatureBranch, actorContext?.actorType);
+    assertFeatureBranchNameEditable(idea, featureBranchName, actorContext?.actorType);
     return idea;
   };
-  const branch = useFeatureBranch === undefined ? null : await readBranchChoice();
+  const branch = useFeatureBranch === undefined && featureBranchName === undefined ? null : await readBranch();
   // A person who confirms an agent's choice takes it over, until work has started.
-  const writesBranch = branch !== null && (branch.useFeatureBranch !== useFeatureBranch
+  const writesBranch = useFeatureBranch !== undefined && branch !== null && (branch.useFeatureBranch !== useFeatureBranch
     || (byPerson && (branch.isContainer || branch.featureBranchAtStart === null)));
+  const writesName = featureBranchName !== undefined && branch !== null
+    && (branch.featureBranchName !== featureBranchName || (byPerson && !branch.featureBranchNameFixed));
 
   const update = {
     where: {
@@ -731,13 +739,15 @@ export async function updateIdea(
       ...(markChanged && actorContext?.actorType !== "user" && {
         OR: [{ includesUiSetByType: null }, { includesUiSetByType: { not: "user" } }],
       }),
-      // The same for the feature branch choice: a person or a start may have come first.
-      ...(writesBranch && { AND: [
-        ...(byPerson ? [] : [{ OR: [{ useFeatureBranchSetByType: null }, { useFeatureBranchSetByType: { not: "user" } }] }]),
-        ...(data.isContainer ? [] : [{ OR: [
+      // The same for the feature branch choice and name: a person or a start may have come first.
+      ...((writesBranch || writesName) && { AND: [
+        ...(writesBranch && !byPerson ? [{ OR: [{ useFeatureBranchSetByType: null }, { useFeatureBranchSetByType: { not: "user" } }] }] : []),
+        ...(writesBranch && !data.isContainer ? [{ OR: [
           { featureBranchAtStart: null },
           ...(data.isContainer === undefined ? [{ isContainer: true }] : []),
-        ] }]),
+        ] }] : []),
+        ...(writesName ? [{ featureBranchNameFixed: false }] : []),
+        ...(writesName && !byPerson ? [{ OR: [{ featureBranchNameSetByType: null }, { featureBranchNameSetByType: { not: "user" } }] }] : []),
       ] }),
     },
     data: {
@@ -745,7 +755,8 @@ export async function updateIdea(
       // A person confirming an agent's mark takes it over; an agent repeating a person's mark does not.
       ...(includesUi !== undefined && (markChanged || actorContext?.actorType === "user")
         && uiMarkData(includesUi, actorContext?.actorType)),
-      ...(writesBranch && featureBranchChoiceData(useFeatureBranch!, actorContext?.actorType)),
+      ...(writesBranch && featureBranchChoiceData(useFeatureBranch, actorContext?.actorType)),
+      ...(writesName && featureBranchNameData(featureBranchName, actorContext?.actorType)),
     },
     include: {
       project: { select: { uuid: true, name: true } },
@@ -764,7 +775,7 @@ export async function updateIdea(
   }) : prisma.idea.update(update)).catch(async (error: unknown) => {
     if (!isPrismaNotFound(error)) throw error;
     // Read again to refuse with the reason that applies now.
-    const changed = writesBranch && await readBranchChoice();
+    const changed = (writesBranch || writesName) && await readBranch();
     if (markChanged && !byPerson) throw uiMarkLocked();
     if (changed) throw new ApiError("CONFLICT", "Idea changed during update. Refresh and try again.", 409);
     throw error;

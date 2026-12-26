@@ -83,15 +83,17 @@ Chorus tools are on the MCP server \`chorus\`: call them with call_mcp_tool (Ser
 2. Start work: chorus_update_task({ taskUuid: \"<TASK_UUID>\", status: \"in_progress\", sessionUuid: \"${SESSION_UUID}\" })
 
 **While working:**
-3. Report progress: chorus_report_work({ taskUuid: \"<TASK_UUID>\", report: \"...\", sessionUuid: \"${SESSION_UUID}\" })
+3. When the task changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes (no pullRequestUrl or status before there is a pull request):
+   chorus_record_branch({ taskUuid: \"<TASK_UUID>\", repository: \"<Owner/Name>\", branch: \"<branch>\", pullRequestUrl: \"<link>\", status: \"draft\" })
+4. Report progress: chorus_report_work({ taskUuid: \"<TASK_UUID>\", report: \"...\", sessionUuid: \"${SESSION_UUID}\" })
 
 **After completing:**
-4. Self-check acceptance criteria (if the task has structured criteria):
+5. Self-check acceptance criteria (if the task has structured criteria):
    Call chorus_get_task to see acceptanceCriteriaItems, then self-check each criterion as passed.
    For required criteria, keep working until all pass. Only mark optional criteria as failed if out of scope.
    chorus_report_criteria_self_check({ taskUuid: \"<TASK_UUID>\", criteria: [{ uuid: \"<CRITERION_UUID>\", devStatus: \"passed\", devEvidence: \"...\" }] })
-5. Check out: chorus_session_checkout_task({ sessionUuid: \"${SESSION_UUID}\", taskUuid: \"<TASK_UUID>\" })
-6. Submit: chorus_submit_for_verify({ taskUuid: \"<TASK_UUID>\", summary: \"...\" })
+6. Check out: chorus_session_checkout_task({ sessionUuid: \"${SESSION_UUID}\", taskUuid: \"<TASK_UUID>\" })
+7. Submit: chorus_submit_for_verify({ taskUuid: \"<TASK_UUID>\", summary: \"...\" })
 
 **IMPORTANT — include this in your completion message to the main agent (send_message to ${ROOT}):**
 When you finish and send your summary, you MUST end it with:

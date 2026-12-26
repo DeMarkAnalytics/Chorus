@@ -384,6 +384,12 @@
     "approvalRequested": "{actor}が判断を依頼しました",
     "approvalAnswered": "{actor}が承認リクエストに回答しました",
     "approvalWithdrawn": "{actor}が承認リクエストを取り下げました",
+    "branchRecorded": "{actor}がブランチまたはプルリクエストを記録しました",
+    "branchRecordChanged": "{actor}がブランチの記録を変更しました",
+    "branchRecordRemoved": "{actor}がブランチの記録を削除しました",
+    "repositoryRemoved": "{actor}がリポジトリを削除しました",
+    "pullRequestMerged": "プルリクエストがマージされました",
+    "pullRequestClosed": "プルリクエストがマージされずにクローズされました",
     "genericAction": "{actor}が{action}を実行しました",
     "entityIdea": "着想",
     "entityProposal": "提案",
@@ -404,6 +410,12 @@
     "actionRevoked": "取り消し",
     "actionDesignWaived": "デザイン不要に設定",
     "actionDesignWaiverRemoved": "デザイン不要を取り消し",
+    "actionBranchRecorded": "ブランチを記録",
+    "actionBranchRecordChanged": "ブランチの記録を変更",
+    "actionBranchRecordRemoved": "ブランチの記録を削除",
+    "actionRepositoryRemoved": "リポジトリを削除",
+    "actionPullRequestMerged": "プルリクエストのマージを確認",
+    "actionPullRequestClosed": "プルリクエストのクローズを確認",
     "designWaiverReason": "理由：{reason}",
     "actionDesignSnapshotFailed": "デザインのスナップショットに失敗",
     "designSnapshotFailures": "スナップショットなし：{designs}",
@@ -1094,6 +1106,25 @@
     }
   },
   "proposals": {
+    "repositories": {
+      "title": "リポジトリ",
+      "inputLabel": "リポジトリ",
+      "placeholder": "owner/name またはリンク",
+      "add": "追加",
+      "remove": "{repo} を削除",
+      "help": "この提案で変更するリポジトリです。承認すると着想にコピーされます。",
+      "helpDocument": "この提案で変更するリポジトリです。",
+      "readOnly": "この一覧を変更できるのは、提案が下書きの間だけです。",
+      "empty": "リポジトリは登録されていません。リポジトリを変更しない提案では、空のままでかまいません。",
+      "emptyReadOnly": "リポジトリは登録されていません。",
+      "saveFailed": "一覧を保存できませんでした。もう一度お試しください。",
+      "errors": {
+        "unknown_host": "登録できるのは {hosts} のリポジトリだけです。",
+        "invalid": "リポジトリを owner/name またはリンクで入力してください。",
+        "duplicate": "このリポジトリはすでに一覧にあります。",
+        "too_many": "1 つの提案に登録できるリポジトリは {max} 件までです。"
+      }
+    },
     "pageTitle": "提案",
     "subtitle": "AI が生成した提案をレビュー・承認します",
     "all": "すべて",
@@ -1235,6 +1266,7 @@
     "E-DEP-CYCLE": "タスクドラフトに循環依存があります：{cycle}",
     "W-IMPL": "実装作業として指定されたタスクがありません。提出前に、既存のタスクが実装作業をカバーしていることを確認してください。",
     "I-KIND": "種類（kind）が指定されたタスクがないため、実装作業の有無を確認できません。各タスクの kind を implementation、verification、docs、other のいずれかに設定してください。",
+    "I-REPOSITORIES": "リポジトリが登録されていません。この提案で変更するものを「リポジトリ」に登録してください。リポジトリを変更しない提案では、空のままでかまいません。",
     "E-UI-MARK": "着想「{title}」に UI を含むかどうかが設定されていません。着想で「UI を含む」を設定してください。",
     "E-DESIGN-MISSING": "{ideas, select, one {着想「{title}」は UI を含みますが} many {着想「{title}」ほか {more} 件は UI を含みますが} other {この提案は UI を含みますが}}、デザインフレームがリンクされていません。「デザイン」でフレーム、ページ、またはコンポーネントをリンクしてください。ファイル全体のリンクは対象外です。",
     "E-DESIGN-CAPTURE": "フレーム「{title}」の画像がまだ取得されていません。「デザイン」で更新してください。",
@@ -1287,6 +1319,95 @@
     "description": "未送信のテキストがあります。このリンクを開くと、テキストは失われます。",
     "stay": "このページに残る",
     "openLink": "リンクを開く"
+  },
+  "branches": {
+    "title": "ブランチと PR",
+    "loading": "ブランチと PR を読み込み中…",
+    "loadFailed": "ブランチと PR を読み込めませんでした。Chorus は 1 分後に再試行します。",
+    "emptyIdea": "このアイデアにはまだブランチも PR も記録されていません。",
+    "emptyTask": "このタスクにはまだブランチも PR も記録されていません。",
+    "goesToIdeaBranch": "このタスクにはまだブランチも PR も記録されていません。作業はアイデアのブランチで行います：",
+    "copyBranch": "ブランチ名をコピー",
+    "branchCopied": "ブランチ名をコピーしました",
+    "copyFailed": "ブランチ名をコピーできませんでした。",
+    "noBranch": "ブランチはまだありません。",
+    "noPullRequest": "PR なし",
+    "pullRequestName": "PR #{number}",
+    "current": "使用中",
+    "add": "ブランチまたは PR を追加",
+    "addAction": "追加",
+    "editTitle": "ブランチまたは PR を編集",
+    "edit": "{name} を編集",
+    "remove": "{name} を削除",
+    "openRepository": "{repo} を {host} で開く",
+    "tasks": "タスク: <names>{titles}</names>",
+    "reportedBy": "{name} が報告",
+    "reported": "報告あり",
+    "justNow": "たった今",
+    "minutesAgo": "{count} 分前",
+    "hoursAgo": "{count} 時間前",
+    "status": {
+      "draft": "ドラフト",
+      "open": "オープン",
+      "approved": "承認済み",
+      "merged": "マージ済み",
+      "closed": "クローズ"
+    },
+    "problems": {
+      "not_connected": "{host} に接続されていません。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "auth": "{host} がトークンを拒否したため、読み取れません。管理者は「設定 → 連携」で置き換えられます。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "rate_limited": "現在 {host} を読み取れません。Chorus は後で再試行します。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "no_access": "{host} でこのリポジトリを読み取れません。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "timeout": "{host} から時間内に応答がありませんでした。Chorus は数分後に再試行します。",
+      "upstream": "{host} がエラーを返しました。Chorus は数分後に再試行します。"
+    },
+    "repository": "リポジトリ",
+    "repositoryHelp": "所有者と名前、または {host} のリポジトリへのリンク。",
+    "repositoryFixed": "別のリポジトリを使うには、この記録を削除して新しく追加してください。",
+    "branch": "ブランチ",
+    "pullRequestLink": "プルリクエストのリンク",
+    "pullRequestHelp": "PR がまだない場合は空のままにします。",
+    "otherPullRequestHelp": "別のプルリクエストにすると、以前のプルリクエストの情報はすべて置き換えられます。",
+    "statusLabel": "ステータス",
+    "statusHelp": "プルリクエストのリンクがある場合に必要です。Chorus が PR を読み取れるようになると、代わりに {host} のステータスを表示します。",
+    "removeTitle": "この記録を削除しますか？",
+    "removePullRequestText": "{repo} のこのブランチの PR #{number} は、このアイデアとそのタスクに表示されなくなります。{host} では何も変わりません。",
+    "removeBranchText": "{repo} のこのブランチは、このアイデアとそのタスクに表示されなくなります。{host} では何も変わりません。",
+    "removeRepositoryTitle": "このリポジトリを削除しますか？",
+    "removeRepositoryText": "{repo} はこのアイデアに表示されなくなります。{host} では何も変わりません。",
+    "removeAction": "削除",
+    "errors": {
+      "not_saved": "変更を保存できませんでした。もう一度お試しください。",
+      "gone": "この記録またはアイデアはもう存在しません。",
+      "unknown_host": {
+        "summary": "記録できるのは {host} のリポジトリだけです。",
+        "field": "これは {host} のリポジトリではありません。"
+      },
+      "invalid": {
+        "summary": "これはリポジトリではありません。",
+        "field": "owner/name またはリンクで入力してください。"
+      },
+      "branch_invalid": {
+        "summary": "このブランチ名は記録できません。",
+        "field": "有効な git ブランチ名ではありません。"
+      },
+      "branch_taken": {
+        "summary": "このブランチには PR のない記録がすでにあります。",
+        "field": "代わりにその記録を編集または削除してください。"
+      },
+      "not_a_pull_request": {
+        "summary": "記録できるのは {host} のプルリクエストだけです。",
+        "field": "このリンクは {host} のプルリクエストではありません。"
+      },
+      "other_repository": {
+        "summary": "このプルリクエストは {expected} ではなく {found} にあります。",
+        "field": "プルリクエストは {expected} のものにしてください。"
+      },
+      "pull_request_taken": {
+        "summary": "このプルリクエストはすでに記録されています。",
+        "field": "代わりにその記録を編集または削除してください。"
+      }
+    }
   },
   "references": {
     "citationLoading": "エビデンスを読み込み中…",
@@ -2291,6 +2412,29 @@
       },
       "fixed": "この着想の作業が始まった時点で確定しました。",
       "startedMeanwhile": "この着想の作業が始まったため、フィーチャーブランチの選択は変更できなくなりました。",
+      "name": {
+        "label": "ブランチ名",
+        "edit": "ブランチ名を編集",
+        "suggested": "Chorus が提案した名前です。誰かが変更するまで、着想のタイトルに合わせて変わります。",
+        "setBy": {
+          "agent": "この名前は Agent が設定しました。変更できます。",
+          "person": "この名前は人が設定しました。Agent は変更できません。"
+        },
+        "setByReadOnly": {
+          "agent": "この名前は Agent が設定しました。",
+          "person": "この名前は人が設定しました。"
+        },
+        "fixed": "この着想の作業が始まったため、名前は確定しています。",
+        "fixedByRecord": "ブランチが記録されたため、名前は確定しています。",
+        "useSuggestion": "提案された名前を使う",
+        "errors": {
+          "characters": "ブランチ名に使えるのは英字、数字、. _ - / だけです",
+          "invalid": "有効な git ブランチ名ではありません。",
+          "notSaved": "変更を保存できませんでした。もう一度お試しください。"
+        },
+        "startedMeanwhile": "この着想の作業が始まったため、ブランチ名は変更できなくなりました。",
+        "recordedMeanwhile": "この着想にブランチが記録されたため、ブランチ名は変更できなくなりました。"
+      },
       "saving": "保存中..."
     },
     "lineage": {
@@ -3429,9 +3573,9 @@
   "integrations": {
     "title": "連携",
     "navLabel": "連携",
-    "subtitle": "外部コミュニケーションのプロバイダーを設定します。環境変数で設定された項目はここでは読み取り専用です。",
+    "subtitle": "Chorus をメッセージサービスと Git ホストに接続します。環境変数で設定された項目はここでは読み取り専用です。",
     "manage": "連携を管理",
-    "manageDesc": "Chorus をメッセージサービスに接続します。ワークスペース管理者にのみ表示されます。",
+    "manageDesc": "Chorus をメッセージサービスと Git ホストに接続します。ワークスペース管理者にのみ表示されます。",
     "breadcrumbSettings": "Chorus / 設定",
     "backToSettings": "設定に戻る",
     "denied": "連携を表示・変更できるのはワークスペース管理者のみです。必要な場合はワークスペース管理者にお問い合わせください。",
@@ -3556,6 +3700,52 @@
         "unreachable": "トークンを確認するために Slack に接続できませんでした",
         "userMappedTwice": "各ユーザーに対応付けられる Slack ID は 1 つだけです",
         "userInactive": "ユーザー {user} はこのワークスペースの有効なユーザーではありません"
+      }
+    },
+    "messaging": "メッセージ",
+    "gitHosts": {
+      "title": "Git ホスト",
+      "help": "プルリクエストの実際のステータスを表示します。Chorus は Git ホストから読み取るだけです。",
+      "description": "プルリクエストのステータス",
+      "formHelp": "ワークスペース全体で 1 つの読み取り専用アクセストークンを使用します",
+      "loadFailed": "Git ホストの設定を読み込めませんでした。もう一度お試しください。",
+      "connected": "接続済み",
+      "notConnected": "未接続",
+      "problem": "対応が必要",
+      "connectedAs": "接続アカウント",
+      "lastRead": "最後に成功した読み取り",
+      "expires": "トークンの有効期限",
+      "token": "アクセストークン",
+      "newToken": "新しいアクセストークン",
+      "connect": "接続",
+      "checking": "確認中…",
+      "replace": "トークンを置き換え",
+      "disconnect": "接続を解除",
+      "disconnecting": "解除中…",
+      "disconnectTitle": "{name} との接続を解除しますか？",
+      "disconnectBody": "Chorus は保存済みのトークンを削除し、{name} からの読み取りを停止します。以後、アイデアにはエージェントが報告したステータスが表示されます。",
+      "saved": "{name} に接続しました",
+      "disconnected": "{name} との接続を解除しました",
+      "unchanged": "接続は変更されていません。",
+      "problemTitle": "Chorus は {name} から読み取れません",
+      "problems": {
+        "auth": "{name} がトークンを拒否しました。期限切れか、取り消された可能性があります。トークンを置き換えてください。",
+        "rate_limited": "{name} のレート制限に達しました。Chorus は後で再試行します。",
+        "timeout": "{name} から時間内に応答がありませんでした。Chorus は後で再試行します。",
+        "upstream": "{name} から予期しない応答がありました。Chorus は後で再試行します。",
+        "token_unreadable": "CHORUS_SECRETS_KEY がないか変更されたため、保存済みのトークンを復号できません。キーを元に戻すか、トークンを置き換えてください。"
+      },
+      "errors": {
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY が未設定か有効なキーではないため、Chorus はトークンを保存できません。サーバーで設定して再起動してください。",
+        "TOKEN_REQUIRED": "トークンを入力してください。",
+        "TOKEN_REJECTED": "{name} がトークンを拒否しました。全体をコピーしたか、期限切れでないかを確認してください。",
+        "RATE_LIMITED": "{name} のレート制限に達したため、トークンを確認できませんでした。後でもう一度お試しください。",
+        "TIMEOUT": "{name} から時間内に応答がなかったため、トークンを確認できませんでした。もう一度お試しください。",
+        "UPSTREAM": "{name} でトークンを確認できませんでした。もう一度お試しください。"
+      },
+      "github": {
+        "tokenHelp": "GitHub で fine-grained personal access token を作成します。リポジトリを選び、権限は Pull requests の読み取り専用だけを付与してください。組織による承認が先に必要な場合があります。",
+        "tokenFormat": "github_pat_ で始まる fine-grained トークンを使用してください。非公開リポジトリを読み取れる classic トークンは、書き込みもできてしまいます。"
       }
     },
     "teams": {

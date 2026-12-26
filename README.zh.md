@@ -127,6 +127,8 @@ Kanban 看板随 Agent 工作进度自动更新，任务卡片在 To Do → In P
 
 在 **Settings → Agents → Create API Key** 创建 API Key。Key 以 `cho_` 开头，仅在创建时显示一次。
 
+要在想法和任务上显示 PR 的真实状态，请由工作区管理员连接 GitHub：[docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)（英文）。
+
 ---
 
 ## 技术栈

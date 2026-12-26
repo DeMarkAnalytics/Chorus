@@ -55,6 +55,7 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_pm_update_task_draft` | `proposal:write` |
 | `chorus_pm_remove_document_draft` | `proposal:write` |
 | `chorus_pm_remove_task_draft` | `proposal:write` |
+| `chorus_pm_set_proposal_repositories` | `proposal:write` |
 | `chorus_pm_reject_proposal` | `proposal:write` |
 | `chorus_pm_revoke_proposal` | `proposal:write` |
 | `chorus_pm_assign_task` | `proposal:write` |
@@ -70,6 +71,8 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_submit_for_verify` | `task:write` |
 | `chorus_report_criteria_self_check` | `task:write` |
 | `chorus_report_work` | `task:write` |
+| `chorus_record_branch` | `task:write` |
+| `chorus_remove_branch_record` | `task:write` |
 | `chorus_admin_create_project` | `project:write` |
 | `chorus_admin_create_project_group` | `project:write` |
 | `chorus_admin_update_project_group` | `project:write` |
@@ -461,7 +464,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 |-----------|------|----------|-------------|
 | ideaUuid | string | Yes | Idea UUID |
 
-**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person. A pinned `assignee` (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent.
+**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person. A pinned `assignee` (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent. `repositories[]` holds the recorded branches and pull requests: each repository has `uuid`, `hostId`, `repo`, `url` and `branches[]`, where each record is a [branch record](#chorus_record_branch) with the `tasks` (`uuid`, `title`, `status`) it is linked to.
 
 `featureBranch` says whether the idea has its own feature branch:
 
@@ -476,6 +479,16 @@ Product and development empty/ineligible and offline cases retain manual handlin
 | fixed | boolean | Work on the idea has started, so `enabled` no longer changes |
 
 The value is fixed in the transaction that starts the idea's first task: a task of its proposal, or a Quick Task linked to it. Linking a Quick Task that started earlier also fixes it. A design task does not. Lists of ideas do not return `featureBranch`.
+
+`featureBranchName` is the branch that the work of the idea goes to. It is `null` while `featureBranch.enabled` is `false`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| name | string | The branch name |
+| source | `"suggested"` \| `"person"` \| `"agent"` | Who gave the name. A suggested name is `idea/`, the first 8 characters of the idea's UUID and the words of its title, up to 60 characters. It follows the title until it is fixed. An agent cannot change or clear a person's name |
+| fixed | boolean | The name no longer changes, because work on the idea has started or its first branch was recorded |
+
+Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 
 > Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
 
@@ -538,7 +551,7 @@ The value is fixed in the transaction that starts the idea's first task: a task 
 
 **Usage**: Start with `basic` to see what exists cheaply, then drill into `documents` or `tasks` using the same `proposalUuid`.
 
-**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
+**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field), `repositories[]` (`{ hostId, repo, url }`, the repositories the proposal changes) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
 
 ### chorus_list_tasks
 
@@ -578,6 +591,7 @@ The value is fixed in the transaction that starts the idea's first task: a task 
 - `isDesign`: `true` for a design task of a proposal
 - `dependsOn` / `dependedBy`: Linked tasks, each with `uuid`, `title` and `status`. A linked task in a project you can't access is `{ "hidden": true }`
 - `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
+- `branches`: The [branch records](#chorus_record_branch) linked to this task, oldest first, each with its `repository`. Only records of the task's current Idea, in the task's own project
 
 ### chorus_get_activity
 
@@ -1679,6 +1693,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | documentDrafts | array | No | List of document drafts |
 | taskDrafts | array | No | List of task drafts |
 | references | array | No | Reference artifacts to attach to the new proposal inline: `[{ type, url, title, notes? }]`. Fail-soft per item — a bad ref is skipped and reported in `referenceErrors`, not created. |
+| repositories | string[] | No | The repositories the proposal changes, as in [`chorus_pm_set_proposal_repositories`](#chorus_pm_set_proposal_repositories). If one is refused, no proposal is created. |
 
 **Theme guard**: When `inputType = "idea"`, the request is rejected if **any** input idea has `isContainer = true` (single or mixed input set), and no proposal row is written. Themes are grouping nodes, not deliverables — derive a child idea (`chorus_pm_create_idea` with `parentUuid`) and create the proposal on the child. Enforced at the service layer (`createProposal`), the single choke point for all creation paths.
 
@@ -1951,6 +1966,24 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 **Output**: Updated Proposal JSON
 
+### chorus_pm_set_proposal_repositories
+
+**Description**: Set the repositories a draft Proposal changes, so that the approver sees them on the proposal page. The call replaces the whole list, and an empty list clears it.
+
+**Required Permission**: `proposal:write`
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| proposalUuid | string | Yes | Proposal UUID (must be a draft) |
+| repositories | string[] | Yes | Up to 20 repositories, each as `Owner/Name` or its link |
+
+A repository named twice (upper and lower case are the same) or on an unknown Git host is refused, and the list stays as it was.
+
+Approval copies the list to the Idea the proposal is based on. A repository the Idea has already keeps its origin. Revoking the approval removes the repositories it added that have no recorded branch. `chorus_pm_validate_proposal` gives the information issue `I-REPOSITORIES` for a proposal with tasks and an empty list; it never blocks submitting.
+
+**Output**: `{ proposalUuid, repositories: [{ hostId, repo, url }] }`
+
 ### chorus_pm_assign_task
 
 **Description**: Assign a task to an agent that has `task:write` permission (task must be in open or assigned status). When the task was assigned to someone else, the open question rounds that owner opened and the open approval requests it raised on the task move to the new agent, as in `chorus_pm_handoff_task`; rounds and requests of anyone else stay as they are, and assigning the task again to the agent that has it changes none. Optionally pin the task to a specific **AgentInstance** by passing its `instanceUuid` — the durable `(agent, host, cwd)` identity surfaced by the presence/daemon tools.
@@ -2116,7 +2149,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 
 ### chorus_edit_idea
 
-**Description**: Edit an existing Idea's `title`, `content` (description), lineage `parentUuid`, theme flag, UI mark, and/or feature branch choice. Provide at least one field. Title/content edits record an `edited` activity attributed to the caller and signal presence on the idea. `parentUuid` reparents under another same-project Idea (routed through the cycle-checked set-parent path) — pass `null` to detach to top-level, or omit to leave the parent unchanged. Does NOT change status (status is a side-effect of claim/elaborate).
+**Description**: Edit an existing Idea's `title`, `content` (description), lineage `parentUuid`, theme flag, UI mark, feature branch choice, and/or the name of that branch. Provide at least one field. Title/content edits record an `edited` activity attributed to the caller and signal presence on the idea. `parentUuid` reparents under another same-project Idea (routed through the cycle-checked set-parent path) — pass `null` to detach to top-level, or omit to leave the parent unchanged. Does NOT change status (status is a side-effect of claim/elaborate).
 
 **Required Permission**: `idea:write`
 
@@ -2130,8 +2163,9 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Freely reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. |
 | includesUi | boolean \| null | No | Whether the idea adds or changes UI; `null` clears it; omit to leave unchanged. Refused when a person set a different value. |
 | useFeatureBranch | boolean \| null | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. `null` uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and, except on a theme, after work on the idea has started. The stored value is always accepted. |
+| featureBranchName | string \| null | No | Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, at most 200 characters, and valid for git. `null` goes back to the suggested name; omit to leave unchanged. A name given while `featureBranch.enabled` is `false` is stored, and used once it is `true`. Refused when a person set the name, and after work on the idea has started or its first branch was recorded. The stored value is always accepted. |
 
-A refusal of `includesUi` or `useFeatureBranch` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
+A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
 
 **Output**: Updated Idea JSON (`{ uuid, title, parentUuid }`)
 
@@ -2306,6 +2340,55 @@ Three distinct edit modes can be combined in a single call:
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
 **Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
+
+### chorus_record_branch
+
+**Description**: Record the branch you work on, and its pull request once you open one. Records belong to an Idea: a Task's record is stored on the Task's direct Idea and linked to the Task. Call it when you create the branch, when you open the pull request, and when its status changes.
+
+**Required Permission**: `task:write`, and Editor on the project
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| taskUuid | string | One of the two | Task UUID. Refused when the Task has no Idea in its own project |
+| ideaUuid | string | One of the two | Idea UUID, for a branch without a Task |
+| repository | string | Yes | `Owner/Name`, or a link to the repository |
+| branch | string | Yes | Branch name, valid for git, up to 200 characters |
+| pullRequestUrl | string | No | Link to the pull request, in the same repository. Needs `status` |
+| status | enum | No | `draft` \| `open` \| `approved` \| `merged` \| `closed` |
+
+**Behavior**: Recording the same thing again updates one record.
+
+| Given | Existing record | Result |
+|---|---|---|
+| `pullRequestUrl` | Same pull request | Updated |
+| `pullRequestUrl` | Same branch without a pull request | The pull request is filled in |
+| `pullRequestUrl` | Otherwise | New record |
+| `status` only | Newest record of the branch has a pull request | Its status is updated |
+| `status` only | Newest record of the branch has no pull request, or there is none | Refused: give the link too |
+| Neither | Finished (merged or closed) record linked to this Task, and no current one | Returned unchanged |
+| Neither | Current record of the branch | Linked to the Task |
+| Neither | None, or only finished ones | New record |
+
+**Output**: The branch record:
+- `uuid`, `branch`, `branchUrl`, `createdAt`, `repository` (`uuid`, `hostId`, `repo`, `url`)
+- `pullRequest`: `null`, or `number`, `url`, `headSha`, `additions`, `deletions`, `changedFiles`, `mergedAt` and `canMerge`. What only the Git host knows is `null` until it was read
+- `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed). With a [connection to the Git host](./CONNECT_GITHUB.md), Chorus reads the status after each recording and then every 3 minutes until the pull request is merged or closed. The tool returns before that first read
+- `finished`: Whether the shown status is `merged` or `closed`
+
+### chorus_remove_branch_record
+
+**Description**: Remove a wrong record from an Idea. The branch and the pull request themselves are not touched.
+
+**Required Permission**: `task:write`, and Editor on the project
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| ideaUuid | string | Yes | Idea UUID |
+| branchUuid | string | Yes | Record UUID |
+
+**Output**: `{ "removed": "<branchUuid>" }`
 
 ---
 

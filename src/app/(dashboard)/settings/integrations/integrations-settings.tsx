@@ -1,17 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { CircleCheck, Mail, MessagesSquare, ShieldAlert, type LucideIcon } from "lucide-react";
+import { CircleCheck, Mail, MessagesSquare, ShieldAlert } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { useWorkspaceUsersAccess } from "@/components/workspace-users-navigation";
+import { GitHostSettings, type GitHostEntry } from "@/components/integrations/git-host-settings";
+import { ProviderCard } from "@/components/integrations/provider-card";
 import { ProviderConfigForm } from "@/components/integrations/provider-config-form";
 import { providerIcon } from "@/components/integrations/provider-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 import type { ProviderConfigView } from "@/services/external-comms/config/service";
 
 export interface ProviderEntry { id: string; displayName: string }
@@ -50,25 +50,6 @@ function ConnectionBadge({ view }: { view: ProviderConfigView }) {
   return <Badge className="bg-amber-50 text-[11px] text-amber-700 dark:bg-[#2E2310] dark:text-[#F2C26B]">{t("connection.disconnected")}</Badge>;
 }
 
-function ProviderCard({ icon: Icon, name, description, selected = false, children }: {
-  icon: LucideIcon; name: string; description: string; selected?: boolean; children?: ReactNode;
-}) {
-  return (
-    <li>
-      <Card className={cn("h-full gap-3.5 rounded-xl p-4 shadow-none", selected && "border-primary ring-1 ring-primary")}>
-        <div className="flex items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary"><Icon className="size-[18px]" aria-hidden="true" /></span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-foreground">{name}</p>
-            <p className="text-xs text-muted-foreground">{description}</p>
-          </div>
-        </div>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs font-medium">{children}</div>
-      </Card>
-    </li>
-  );
-}
-
 /** Shown as not available until a provider with the same ID is registered. */
 const PLANNED_PROVIDERS = [{ id: "teams", icon: MessagesSquare }, { id: "email", icon: Mail }] as const;
 
@@ -81,7 +62,7 @@ function MissingProviderCard({ id, icon }: (typeof PLANNED_PROVIDERS)[number]) {
   );
 }
 
-export function IntegrationsSettings({ providers }: { providers: ProviderEntry[] }) {
+export function IntegrationsSettings({ providers, gitHosts }: { providers: ProviderEntry[]; gitHosts: GitHostEntry[] }) {
   const t = useTranslations("integrations");
   const { access, retry } = useWorkspaceUsersAccess();
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -135,7 +116,7 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
   const view = selected && views[selected.id];
   const failed = access === "error" || load.state === "failed";
   return (
-    <div className="max-w-5xl space-y-6 p-4 md:px-8 md:py-6">
+    <div className="max-w-5xl space-y-6 p-4 pb-24 md:px-8 md:pb-24 md:pt-6">
       <p className="text-xs text-muted-foreground">
         <Link href="/settings" className="hover:text-foreground">{t("breadcrumbSettings")}</Link>{` / ${t("title")}`}
       </p>
@@ -152,18 +133,21 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
         <p role="status" className="py-8 text-center text-muted-foreground">{t("loading")}</p>
       ) : (
         <>
-          <ul className="grid gap-4 md:grid-cols-3">
-            {providers.map(({ id, displayName }) => {
-              const own = views[id];
-              return (
-                <ProviderCard key={id} icon={providerIcon(id)} name={displayName} description={t(`${id}.description`)} selected={id === selectedId}>
-                  {own && <><ConnectionBadge view={own} /><a href="#integration-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a></>}
-                </ProviderCard>
-              );
-            })}
-            {PLANNED_PROVIDERS.filter(planned => !providers.some(({ id }) => id === planned.id))
-              .map(planned => <MissingProviderCard key={planned.id} {...planned} />)}
-          </ul>
+          <div className="space-y-4">
+            <h2 className="text-base font-semibold text-foreground">{t("messaging")}</h2>
+            <ul className="grid gap-4 md:grid-cols-3">
+              {providers.map(({ id, displayName }) => {
+                const own = views[id];
+                return (
+                  <ProviderCard key={id} icon={providerIcon(id)} name={displayName} description={t(`${id}.description`)} selected={id === selectedId}>
+                    {own && <><ConnectionBadge view={own} /><a href="#integration-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a></>}
+                  </ProviderCard>
+                );
+              })}
+              {PLANNED_PROVIDERS.filter(planned => !providers.some(({ id }) => id === planned.id))
+                .map(planned => <MissingProviderCard key={planned.id} {...planned} />)}
+            </ul>
+          </div>
           {selected && <div id="integration-config" className="scroll-mt-4">
             {view ? <ProviderConfigForm key={selected.id} name={selected.displayName} view={view} onSaved={saved => updateView(selected.id, () => saved)} /> : (
               <p role="alert" className="flex items-start gap-2 rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
@@ -173,6 +157,7 @@ export function IntegrationsSettings({ providers }: { providers: ProviderEntry[]
           </div>}
         </>
       )}
+      {access === "allowed" && <GitHostSettings hosts={gitHosts} />}
     </div>
   );
 }

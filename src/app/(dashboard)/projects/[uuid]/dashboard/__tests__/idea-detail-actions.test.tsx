@@ -33,6 +33,7 @@ vi.mock("../panels/set-parent-dialog", () => ({ SetParentDialog: ({ open }: { op
 vi.mock("../new-idea-dialog", () => ({ NewIdeaDialog: ({ open }: { open: boolean }) => open ? <div role="dialog">Derive</div> : null }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({ AssignIdeaModal: () => null }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
+vi.mock("@/components/branches/branches-section", () => ({ BranchesSection: () => null }));
 vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 vi.mock("@/components/active-session-indicator", () => ({ ActiveSessionIndicator: () => null }));
 

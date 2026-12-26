@@ -15,7 +15,11 @@ import { eventBus } from "@/lib/event-bus";
 import { assertNoOpenRound } from "./question-round-gate";
 import { accessibleProjectUuids, requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
+import { lockResearchProject } from "@/services/research-eligibility.service";
 import { createDocumentFromProposal } from "./document.service";
+import {
+  copyRepositoriesToIdea, lockIdeaOfProposal, removeCopiedRepositories, storedRepositories, withRepositories, withoutRepository, type ProposalRepository,
+} from "./idea-branches/repositories";
 import { ApiError } from "@/lib/api-handler";
 import { isPrismaNotFound } from "@/lib/errors";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
@@ -176,6 +180,7 @@ export interface ProposalCreateParams {
   inputUuids: string[];  // UUID array
   documentDrafts?: DocumentDraftInput[];  // Optional: used by frontend, not exposed via MCP
   taskDrafts?: TaskDraftInput[];          // Optional: used by frontend, not exposed via MCP
+  repositories?: string[];                // Each as Owner/Name or a link
   createdByUuid: string;
   createdByType?: string;  // agent | user
 }
@@ -189,6 +194,8 @@ export interface ProposalResponse {
   inputUuids: string[];
   documentDrafts: DocumentDraft[] | null;
   taskDrafts: TaskDraft[] | null;
+  /** The repositories this proposal changes. Approval copies them to the idea. */
+  repositories: ProposalRepository[];
   status: string;
   project?: { uuid: string; name: string };
   createdBy: { type: string; uuid: string; name: string; avatarSeed?: string | null } | null;
@@ -277,6 +284,7 @@ async function formatProposalResponse(
     inputUuids: unknown;  // JSON field - array of UUID strings
     documentDrafts: unknown;
     taskDrafts: unknown;
+    repositories: unknown;
     status: string;
     createdByUuid: string;
     createdByType: string;
@@ -307,6 +315,7 @@ async function formatProposalResponse(
     inputUuids: proposal.inputUuids as string[],
     documentDrafts: proposal.documentDrafts as DocumentDraft[] | null,
     taskDrafts: proposal.taskDrafts as TaskDraft[] | null,
+    repositories: storedRepositories(proposal.repositories),
     status: proposal.status,
     createdBy,
     createdByType: proposal.createdByType,
@@ -594,6 +603,17 @@ export async function validateProposal(
 
   // --- Info Level ---
 
+  // I-REPOSITORIES: an approver should see which repositories the tasks change
+  if (taskDrafts.length > 0 && storedRepositories(proposal.repositories).length === 0) {
+    issues.push({
+      id: "I-REPOSITORIES",
+      level: "info",
+      message:
+        "No repositories are listed. List the ones this proposal changes with chorus_pm_set_proposal_repositories. " +
+        "A proposal that changes no repository can leave the list empty.",
+    });
+  }
+
   // I1: Every task draft should have priority set
   for (const draft of taskDrafts) {
     if (!draft.priority) {
@@ -739,6 +759,7 @@ export async function getProposalsByIdeaUuid(
       inputUuids: true,
       documentDrafts: true,
       taskDrafts: true,
+      repositories: true,
       status: true,
       createdByUuid: true,
       createdByType: true,
@@ -789,6 +810,7 @@ export async function listProposals({
         inputUuids: true,
         documentDrafts: true,
         taskDrafts: true,
+        repositories: true,
         status: true,
         createdByUuid: true,
         createdByType: true,
@@ -923,6 +945,7 @@ export async function createProposal(
   const taskDraftsWithUuids = params.taskDrafts?.map(ensureTaskDraftUuid);
   assertUniqueDraftUuids(documentDraftsWithUuids);
   assertUniqueDraftUuids(taskDraftsWithUuids);
+  const repositories = params.repositories && withRepositories([], params.repositories);
 
   const proposal = await prisma.proposal.create({
     data: {
@@ -934,6 +957,7 @@ export async function createProposal(
       inputUuids: params.inputUuids as unknown as Prisma.InputJsonValue,
       ...(documentDraftsWithUuids && { documentDrafts: documentDraftsWithUuids as unknown as Prisma.InputJsonValue }),
       ...(taskDraftsWithUuids && { taskDrafts: taskDraftsWithUuids as unknown as Prisma.InputJsonValue }),
+      ...(repositories && { repositories: repositories as unknown as Prisma.InputJsonValue }),
       status: "draft",
       createdByUuid: params.createdByUuid,
       createdByType: params.createdByType || "agent",
@@ -946,6 +970,7 @@ export async function createProposal(
       inputUuids: true,
       documentDrafts: true,
       taskDrafts: true,
+      repositories: true,
       status: true,
       createdByUuid: true,
       createdByType: true,
@@ -1026,6 +1051,26 @@ function pendingProposalConflict(error: unknown): never {
   throw new ApiError("CONFLICT", "Proposal is no longer pending review. Refresh and try again.", 409);
 }
 
+// Locks the project, then the proposal, as moving and deleting do. If the proposal moved meanwhile, it starts over with the new project.
+async function withProposalLock<T>(
+  { uuid, companyUuid, projectUuid }: { uuid: string; companyUuid: string; projectUuid: string },
+  change: (tx: ExtendedTransactionClient) => Promise<T>,
+): Promise<T> {
+  for (;;) {
+    const lockedProject = projectUuid;
+    const done = await prisma.$transaction(async (tx) => {
+      await lockResearchProject(tx, companyUuid, lockedProject);
+      const [row] = await tx.$queryRaw<{ projectUuid: string }[]>`SELECT "projectUuid" FROM "Proposal" WHERE "uuid" = ${uuid} FOR UPDATE`;
+      if (row && row.projectUuid !== lockedProject) {
+        projectUuid = row.projectUuid;
+        return null;
+      }
+      return { value: await change(tx) };
+    }, { timeout: 15000 });
+    if (done) return done.value;
+  }
+}
+
 export async function approveProposal(
   proposalUuid: string,
   companyUuid: string,
@@ -1043,7 +1088,7 @@ export async function approveProposal(
   }
 
   // Start transaction
-  const { updatedProposal, materializedTasks, materializedDocuments } = await prisma.$transaction(async (tx) => {
+  const { updatedProposal, materializedTasks, materializedDocuments, changedIdeaUuid } = await withProposalLock(proposal, async (tx) => {
     // 1. Update Proposal status. Callers check for pending before this lock, so the row must still be pending.
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, status: "pending" },
@@ -1067,6 +1112,9 @@ export async function approveProposal(
     const documentDrafts = updated.documentDrafts as DocumentDraft[] | null;
     const taskDrafts = updated.taskDrafts as TaskDraft[] | null;
     assertUniqueDraftUuids(taskDrafts ?? []);
+
+    // Before the tasks: every path locks the idea first.
+    const changedIdeaUuid = await copyRepositoriesToIdea(tx, updated, { type: reviewerType ?? "user", uuid: reviewedByUuid });
 
     const matTasks: NonNullable<ApprovalResult["materializedTasks"]> = [];
     const matDocs: Array<{ draftUuid: string; documentUuid: string; title: string }> = [];
@@ -1164,10 +1212,11 @@ export async function approveProposal(
       }
     }
 
-    return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs };
-  }, { timeout: 15000 });
+    return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs, changedIdeaUuid };
+  });
 
   eventBus.emitChange({ companyUuid: updatedProposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
   pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
 
   // Note: We do NOT auto-complete input Ideas here.
@@ -1224,7 +1273,7 @@ export async function revokeProposal(
     throw new Error("Only approved proposals can be revoked");
   }
 
-  const { projectUuid, closedTasks, deletedDocuments, activity } = await prisma.$transaction(async (tx) => {
+  const { projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid } = await withProposalLock(proposal, async (tx) => {
     // Like move and approval, lock the proposal before touching its tasks or documents.
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, companyUuid, status: "approved" },
@@ -1240,6 +1289,10 @@ export async function revokeProposal(
     });
 
     if (actor) await requireProjectAccess(actor, updated.projectUuid, "editor", tx);
+
+    // Idea before tasks, as recording a branch locks them.
+    const ideaUuid = await lockIdeaOfProposal(tx, updated);
+    const changedIdeaUuid = ideaUuid && await removeCopiedRepositories(tx, updated, ideaUuid) ? ideaUuid : null;
 
     // Read the cleanup set after locking the proposal. Lock tasks before reading
     // their status so tasks concurrently reopened are closed and reported too.
@@ -1302,10 +1355,11 @@ export async function revokeProposal(
       value: { reviewNote, closedTaskCount: closedTasks.length, deletedDocumentCount: deletedDocuments.length },
     });
 
-    return { projectUuid: updated.projectUuid, closedTasks, deletedDocuments, activity };
-  }, { timeout: 15000 });
+    return { projectUuid: updated.projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid };
+  });
 
   eventBus.emitChange({ companyUuid, projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
   activity?.publish();
 
   return { proposalUuid, projectUuid, closedTasks, deletedDocuments };
@@ -1506,6 +1560,31 @@ async function withLockedDraftProposal<T>(
     return mutate(tx, proposal);
   });
 }
+
+// Reads and writes the list under the lock, so two people who add one at once both keep theirs.
+async function changeRepositories(
+  proposalUuid: string,
+  companyUuid: string,
+  change: (current: ProposalRepository[]) => ProposalRepository[],
+): Promise<ProposalResponse> {
+  const updated = await withLockedDraftProposal(proposalUuid, companyUuid, (tx, proposal) => tx.proposal.update({
+    where: { uuid: proposalUuid },
+    data: { repositories: change(storedRepositories(proposal.repositories)) as unknown as Prisma.InputJsonValue },
+    include: { project: { select: { uuid: true, name: true } } },
+  }));
+  eventBus.emitChange({ companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  return formatProposalResponse(updated);
+}
+
+/** Replaces the list of repositories. Each is Owner/Name or a link. */
+export const setProposalRepositories = (proposalUuid: string, companyUuid: string, repositories: string[]) =>
+  changeRepositories(proposalUuid, companyUuid, () => withRepositories([], repositories));
+
+export const addProposalRepository = (proposalUuid: string, companyUuid: string, repository: string) =>
+  changeRepositories(proposalUuid, companyUuid, (current) => withRepositories(current, [repository]));
+
+export const removeProposalRepository = (proposalUuid: string, companyUuid: string, url: string) =>
+  changeRepositories(proposalUuid, companyUuid, (current) => withoutRepository(current, url));
 
 // Add document draft to Proposal
 export async function addDocumentDraft(

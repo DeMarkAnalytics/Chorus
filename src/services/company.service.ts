@@ -178,6 +178,8 @@ export async function deleteCompany(id: number) {
     await tx.activity.deleteMany({ where: { companyUuid } });
     await tx.comment.deleteMany({ where: { companyUuid } });
     await tx.proposal.deleteMany({ where: { companyUuid } });
+    // Ideas before tasks, as deleting an idea locks them.
+    await tx.$queryRaw`SELECT uuid FROM "Idea" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
     await tx.task.deleteMany({ where: { companyUuid } });
     await tx.document.deleteMany({ where: { companyUuid } });
     // IdeaLineage is Restrict: detach every parent link first, or Prisma raises P2014
@@ -192,6 +194,7 @@ export async function deleteCompany(id: number) {
     await tx.designLink.deleteMany({ where: { companyUuid } });
     await tx.designCredential.deleteMany({ where: { companyUuid } });
     await tx.designPluginConfig.deleteMany({ where: { companyUuid } });
+    await tx.gitHostConnection.deleteMany({ where: { companyUuid } });
     await tx.apiKey.deleteMany({ where: { companyUuid } });
     await tx.agent.deleteMany({ where: { companyUuid } });
     // After the agents: an in-flight sample write holds FOR SHARE on its agent until it commits.
