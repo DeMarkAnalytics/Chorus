@@ -423,7 +423,6 @@ describe("approval requests in the idea skill's confirmations", () => {
 
   it("never sends a theme to a proposal from the resolve step or the Next list", () => {
     // A theme gets no proposal, so each line that names the proposal as the step after the resolve names the theme case too.
-    const handoff: string[] = [];
     const gateway: string[] = [];
     for (const tree of trees) {
       const lines = read(skill(tree, "idea")).split("\n");
@@ -437,23 +436,15 @@ describe("approval requests in the idea skill's confirmations", () => {
       expect(next[0], tree.name).toMatch(
         / to create a Proposal with document and task drafts\. A theme gets no proposal: propose the child ideas it still needs instead \(see "Theme decompose"\)$/,
       );
-      // The verified wake, as the Next list and the gateway note of Step 6 describe it.
-      for (const line of lines.filter((candidate) => candidate.includes("to write the proposal"))) {
-        if (line.startsWith('- **Human "Verify Elaborate" handoff:**')) {
-          handoff.push(tree.name);
-          expect(line, tree.name).toContain(
-            "A theme gets no proposal: there the woken agent creates the accepted child ideas that do not exist yet " +
-            'and proposes the ones it still needs (see "Theme decompose").',
-          );
-        } else if (line.includes("**Assignee OR idea:admin gateway (N2):**")) {
-          gateway.push(tree.name);
-          expect(line, tree.name).toContain(
-            'agent to write the proposal (for a theme, to carry on with its child ideas: see "Theme decompose").',
-          );
-        }
+      // The gateway note of Step 6: an `idea:admin` agent can resolve a theme it is not assigned to, which sends the
+      // verified wake. The "Verify Elaborate" line of the Next list is about a button the idea panel disables for a theme.
+      for (const line of lines.filter((candidate) => candidate.includes("**Assignee OR idea:admin gateway (N2):**"))) {
+        gateway.push(tree.name);
+        expect(line, tree.name).toContain(
+          'agent to write the proposal (for a theme, to carry on with its child ideas: see "Theme decompose").',
+        );
       }
     }
-    expect(handoff.sort()).toEqual(["agy", "claude", "hermes", "kiro", "pi", "standalone"]);
     expect(gateway.sort()).toEqual(["agy", "claude", "codex", "hermes", "kiro", "standalone"]);
     // Hermes sends every answered wake to item 5; a theme's answered child round takes the decompose flow.
     expect(read(skill(hermes, "idea"))).toContain(
