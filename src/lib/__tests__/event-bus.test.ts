@@ -619,18 +619,20 @@ describe('eventBus', () => {
       ...mockRedis.mockSubscriber,
       status: 'reconnecting',
       subscribe: vi.fn(() => subscription.promise),
-      disconnect: vi.fn(() => subscription.reject(new Error('Connection is closed.'))),
+      disconnect: vi.fn(),
     };
     const publisher = {
       ...mockRedis.mockPublisher,
       status: 'reconnecting',
       connect: vi.fn().mockRejectedValue(new Error('Connection is closed.')),
     };
+    const { eventBus } = await import('../event-bus');
     mockRedis.isRedisEnabled.mockReturnValue(true);
     mockRedis.getRedisSubscriber.mockReturnValue(subscriber);
     mockRedis.getRedisPublisher.mockReturnValue(publisher);
 
-    const { eventBus } = await import('../event-bus');
+    const startupSettled = vi.fn();
+    const startup = eventBus.connect().then(startupSettled);
     await eventBus.disconnect();
 
     expect(subscriber.quit).not.toHaveBeenCalled();
@@ -638,6 +640,34 @@ describe('eventBus', () => {
     expect(subscriber.disconnect).toHaveBeenCalledOnce();
     expect(publisher.disconnect).toHaveBeenCalledOnce();
     expect(mockRedis.resetRedisPubSub).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(startupSettled).toHaveBeenCalledOnce(), { timeout: 250 });
+    await startup;
+  });
+
+  it('finishes concurrent disconnects before attaching a new message listener', async () => {
+    const shutdown = Promise.withResolvers<void>();
+    const subscriber = {
+      ...mockRedis.mockSubscriber,
+      quit: vi.fn().mockReturnValueOnce(shutdown.promise).mockResolvedValue(undefined),
+    };
+    mockRedis.isRedisEnabled.mockReturnValue(true);
+    mockRedis.getRedisSubscriber.mockReturnValue(subscriber);
+    mockRedis.getRedisPublisher.mockReturnValue(mockRedis.mockPublisher);
+
+    const { eventBus } = await import('../event-bus');
+    const firstDisconnect = eventBus.disconnect();
+    const secondDisconnect = eventBus.disconnect();
+    const reconnect = eventBus.connect();
+    try {
+      expect(subscriber.quit).toHaveBeenCalledOnce();
+      expect(subscriber.on).toHaveBeenCalledOnce();
+    } finally {
+      shutdown.resolve();
+      await Promise.all([firstDisconnect, secondDisconnect, reconnect]);
+    }
+
+    await eventBus.connect();
+    expect(subscriber.on).toHaveBeenCalledTimes(2);
   });
 
   describe('emitPresence', () => {

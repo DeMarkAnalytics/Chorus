@@ -124,7 +124,12 @@ async function closeRedisClient(client: Redis | null): Promise<void> {
 }
 
 class ChorusEventBus extends EventEmitter {
-  private _connected = false;
+  private _redisConnection: {
+    pub: Redis | null;
+    sub: Redis;
+    cancelStartup: () => void;
+  } | null = null;
+  private _disconnecting: Promise<unknown> | null = null;
   /** Unique per-process ID to deduplicate own messages from Redis */
   private readonly _instanceId = randomUUID();
   /** Throttle map: key → last emit timestamp (ms) */
@@ -136,18 +141,22 @@ class ChorusEventBus extends EventEmitter {
 
   /** Call once at startup to initialize Redis subscriptions */
   async connect(): Promise<void> {
-    if (this._connected || !isRedisEnabled()) return;
-    this._connected = true;
+    if (this._disconnecting) await this._disconnecting;
+    if (this._redisConnection || !isRedisEnabled()) return;
 
     const sub = getRedisSubscriber();
-    const pub = getRedisPublisher();
     if (!sub) return;
+    const pub = getRedisPublisher();
+    const shutdown = Promise.withResolvers<void>();
+    this._redisConnection = { sub, pub, cancelStartup: shutdown.resolve };
 
     sub.on("message", this._onRedisMessage);
     // ioredis logs publisher errors and retries even if the first connect rejects.
     const publisherReady = pub?.connect().catch(() => {});
     // SUBSCRIBE works with ElastiCache and stays queued through failed lazy connects.
-    await Promise.all([sub.subscribe(REDIS_CHANNEL), publisherReady]);
+    const startup = Promise.all([sub.subscribe(REDIS_CHANNEL), publisherReady]);
+    // During backoff ioredis can stop retrying without settling the queued command.
+    await Promise.race([startup, shutdown.promise]);
   }
 
   private readonly _onRedisMessage = (_channel: string, message: string) => {
@@ -241,13 +250,24 @@ class ChorusEventBus extends EventEmitter {
   }
 
   async disconnect(): Promise<void> {
-    const pub = getRedisPublisher();
-    const sub = getRedisSubscriber();
-    sub?.off("message", this._onRedisMessage);
+    if (this._disconnecting) {
+      await this._disconnecting;
+      return;
+    }
+    if (!this._redisConnection) return;
+
+    const { sub, pub, cancelStartup } = this._redisConnection;
+    cancelStartup();
+    sub.off("message", this._onRedisMessage);
     // Retire clients whose retry loop or subscription queue may have been interrupted.
     resetRedisPubSub();
-    await Promise.all([closeRedisClient(sub), closeRedisClient(pub)]);
-    this._connected = false;
+    this._disconnecting = Promise.all([closeRedisClient(sub), closeRedisClient(pub)]);
+    try {
+      await this._disconnecting;
+    } finally {
+      this._redisConnection = null;
+      this._disconnecting = null;
+    }
   }
 }
 
