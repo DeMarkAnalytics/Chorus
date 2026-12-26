@@ -31,7 +31,7 @@ const PRESET_LABEL_KEY: Record<PresetKey | "custom", string> = {
   custom: "agent.permissions.presetCustom",
 };
 
-const PRESET_HELP_KEY: Record<PresetKey | "custom", string> = {
+const PRESET_HELP_KEY: Record<PresetKey | "custom", string | undefined> = {
   admin_agent: "agent.permissions.help.admin",
   designer_agent: "agent.permissions.help.designer",
   pm_agent: "agent.permissions.help.pm",
@@ -46,6 +46,7 @@ const PRESET_CHOICES: readonly (PresetKey | "custom")[] = [
   "designer_agent",
   "custom",
 ];
+const UNKNOWN_OWNER_DESIGN_PERMISSIONS: readonly Permission[] = ["design:read"];
 
 type SelectedPreset = PresetKey | "custom";
 
@@ -58,8 +59,8 @@ export interface AgentPermissionPickerChange {
 export interface AgentPermissionPickerProps {
   preset: PresetKey | "custom" | null;
   permissions: Permission[];
-  /** The owner's design permissions. The agent can't use more, so the rest shows unchecked and disabled, but stays stored. */
-  ownerDesignPermissions: readonly Permission[];
+  /** Null while the owner's design permissions are unavailable. */
+  ownerDesignPermissions: readonly Permission[] | null;
   onChange: (next: AgentPermissionPickerChange) => void;
   readOnly?: boolean;
 }
@@ -77,12 +78,14 @@ export function AgentPermissionPicker({
 }: AgentPermissionPickerProps) {
   const t = useTranslations();
   const ownerLimitId = useId();
-  const canAdministerDesigns = ownerDesignPermissions.includes("design:admin");
-  const canEditDesigns = ownerDesignPermissions.includes("design:write");
+  const allowedDesign = ownerDesignPermissions ?? UNKNOWN_OWNER_DESIGN_PERMISSIONS;
   const presetHelp = { ...PRESET_HELP_KEY };
   let ownerLimitKey: string | undefined;
-  if (!canAdministerDesigns) {
-    if (canEditDesigns) {
+  if (!ownerDesignPermissions) {
+    presetHelp.admin_agent = undefined;
+    presetHelp.designer_agent = undefined;
+  } else if (!ownerDesignPermissions.includes("design:admin")) {
+    if (ownerDesignPermissions.includes("design:write")) {
       presetHelp.admin_agent = "agent.permissions.help.adminDesignWrite";
       ownerLimitKey = "agent.permissions.ownerLimit.designWrite";
     } else {
@@ -95,7 +98,7 @@ export function AgentPermissionPicker({
   const selectedPreset: SelectedPreset = preset ?? "custom";
   // What is stored, with the design levels it includes. `checked` is the part the owner can pass on.
   const granted = computeEffectivePermissions([], selectedPreset === "custom" ? permissions : ROLE_PRESETS[selectedPreset]);
-  const checked = limitDesignPermissions(granted, ownerDesignPermissions);
+  const checked = limitDesignPermissions(granted, allowedDesign);
 
   function handlePresetChange(value: string) {
     if (value === "custom") {
@@ -169,9 +172,11 @@ export function AgentPermissionPicker({
                     <span className="text-sm font-semibold">
                       {t(PRESET_LABEL_KEY[key])}
                     </span>
-                    <span className="text-muted-foreground text-xs">
-                      {t(presetHelp[key])}
-                    </span>
+                    {presetHelp[key] && (
+                      <span className="text-muted-foreground text-xs">
+                        {t(presetHelp[key])}
+                      </span>
+                    )}
                   </div>
                 </SelectItem>
               ))}
@@ -213,7 +218,7 @@ export function AgentPermissionPicker({
                 const p = perm(resource, action);
                 const inputId = `perm-${resource}-${action}`;
                 const disabled = readOnly ||
-                  (resource === "design" && !ownerDesignPermissions.includes(p));
+                  (resource === "design" && !allowedDesign.includes(p));
                 return (
                   <div
                     key={action}

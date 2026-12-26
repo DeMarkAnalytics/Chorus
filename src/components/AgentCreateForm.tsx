@@ -32,7 +32,7 @@ export interface AgentCreateFormProps {
     persona: string | null;
   }) => Promise<{ success: boolean; key?: string; agentUuid?: string; permissions?: string[]; error?: string }>;
   /** The signed-in user's design permissions, which limit the new agent's. */
-  ownerDesignPermissions: readonly Permission[];
+  ownerDesignPermissions: readonly Permission[] | null;
   /** Optional: called when the user closes/dismisses the form */
   onClose?: () => void;
   /**

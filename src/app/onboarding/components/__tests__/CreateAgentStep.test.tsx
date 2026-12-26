@@ -19,8 +19,20 @@ it("passes on the permissions the server says the new agent can use", async () =
   actions.createAgentAndKeyAction.mockResolvedValue({ success: true, key: "key", agentUuid: "a", permissions });
   const created = vi.fn();
   render(<CreateAgentStep onNext={vi.fn()} onAgentCreated={created} />);
-  expect(screen.getByRole("grid")).toHaveAccessibleDescription("agent.permissions.ownerLimit.viewOnly");
+  await waitFor(() => expect(screen.getByRole("grid")).toHaveAccessibleDescription("agent.permissions.ownerLimit.viewOnly"));
   await user.type(screen.getByPlaceholderText("settings.namePlaceholder"), "A");
   await user.click(screen.getByRole("button", { name: "submit" }));
   await waitFor(() => expect(created).toHaveBeenCalledWith(expect.objectContaining({ uuid: "a", permissions }), "key"));
+});
+
+it("shows the designer's limit only after their design permissions load", async () => {
+  let finishLookup!: (permissions: string[]) => void;
+  actions.getOwnDesignPermissionsAction.mockReturnValue(new Promise<string[]>((resolve) => {
+    finishLookup = resolve;
+  }));
+  render(<CreateAgentStep onNext={vi.fn()} onAgentCreated={vi.fn()} />);
+
+  expect(screen.getByRole("grid")).not.toHaveAccessibleDescription();
+  finishLookup(["design:read", "design:write"]);
+  await waitFor(() => expect(screen.getByRole("grid")).toHaveAccessibleDescription("agent.permissions.ownerLimit.designWrite"));
 });

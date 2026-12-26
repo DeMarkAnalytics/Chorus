@@ -55,7 +55,7 @@ function Harness({
   initial: { preset: AgentPermissionPickerProps["preset"]; permissions: Permission[] };
   onChange?: (c: AgentPermissionPickerChange) => void;
   readOnly?: boolean;
-  ownerDesignPermissions?: Permission[];
+  ownerDesignPermissions?: Permission[] | null;
 }) {
   const [state, setState] = useState<{
     preset: AgentPermissionPickerProps["preset"];
@@ -99,6 +99,23 @@ function checkedCount(): number {
 
 describe("AgentPermissionPicker", () => {
   const { help, ownerLimit } = en.agent.permissions;
+
+  it("keeps conservative design controls without claiming unconfirmed owner access", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "admin_agent", permissions: [] }} ownerDesignPermissions={null} />);
+    expect(screen.getByRole("grid")).not.toHaveAccessibleDescription();
+    expect(cellCheckbox("Design", "Read")).toBeChecked();
+    expect(cellCheckbox("Design", "Write")).toBeDisabled();
+    expect(cellCheckbox("Design", "Admin")).toBeDisabled();
+
+    await user.click(screen.getByRole("combobox"));
+    const menu = screen.getByRole("listbox");
+    expect(within(menu).getByRole("option", { name: "Admin" })).toBeVisible();
+    expect(within(menu).getByRole("option", { name: "Designer" })).toBeVisible();
+    for (const text of [help.admin, help.adminViewOnly, help.adminDesignWrite, help.designer, help.designerViewOnly]) {
+      expect(within(menu).queryByText(text)).not.toBeInTheDocument();
+    }
+  });
 
   it.each([
     { owner: "view-only owner", grants: ["design:read"], note: ownerLimit.viewOnly, admin: help.adminViewOnly, designer: help.designerViewOnly },
