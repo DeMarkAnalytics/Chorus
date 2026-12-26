@@ -303,6 +303,14 @@ describe("Documents page: the Documents and Designs tabs", () => {
       expect(designsTab()).toHaveTextContent(/^Designs0$/);
     });
 
+    it("shows the same card, not an empty list, when none of the links can be listed", async () => {
+      // Links whose proposal or document is gone are counted but left out of the list.
+      mocks.listDesigns.mockResolvedValue({ groups: [], shown: 0, total: 2 });
+      await visit({ search: { tab: "designs" } });
+      expect(designsTab()).toHaveTextContent(/^Designs2$/);
+      expect(screen.getByTestId("designs-empty")).toHaveTextContent("No designs are linked yet.");
+    });
+
     it("says that it shows the newest 500 when there are more, and keeps the full number on the tab", async () => {
       const many = Array.from({ length: 500 }, (_, index) => design(`m${index}`, `Frame ${611 - index}`, { proposalUuid: "prop-1", latestSnapshot: null }));
       mocks.listDesigns.mockResolvedValue({ shown: 500, total: 612, groups: [{ type: "proposal", uuid: "prop-1", title: "Order export", designs: many }] });

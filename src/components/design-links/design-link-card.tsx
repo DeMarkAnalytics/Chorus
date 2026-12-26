@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ExternalLink, Frame, ImageOff, Loader2, Pin, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -50,10 +50,21 @@ function embedSandbox(providerId: string, url: string, configuredOrigin?: string
   return "allow-scripts";
 }
 
+const neverChanges = () => () => {};
+// False on the server and while the browser takes over the server's HTML, true once the browser draws on its own.
+// A card of the panel is only ever drawn by the browser, so there it is always true.
+const useDrawnByBrowser = () => useSyncExternalStore(neverChanges, () => true, () => false);
+
 function SavedTime({ savedAt }: { savedAt: string | null }) {
   const t = useTranslations("designLinks");
   const locale = useLocale();
+  const drawnByBrowser = useDrawnByBrowser();
   if (!savedAt) return <span>{t("saveTimeUnknown")}</span>;
+  // The server does not know the reader's time zone, and its text must be the text of the browser's first draw.
+  // So the server's HTML holds the UTC time out of sight, which keeps the line's place, and the browser then writes the local time.
+  if (!drawnByBrowser) {
+    return <time dateTime={savedAt} className="invisible">{t("designSaved", { time: savedAt.slice(0, 16).replace("T", " ") })}</time>;
+  }
   const time = new Date(savedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
   return <time dateTime={savedAt}>{t("designSaved", { time })}</time>;
 }
@@ -150,7 +161,7 @@ export function DesignLinkCard(props: DesignLinkCardProps) {
       throw error;
     }
   });
-  const offerShare = canWrite && link.providerId === "openpencil" && session?.embedReason === "not_opened";
+  const offerShare = !viewOnly && canWrite && link.providerId === "openpencil" && session?.embedReason === "not_opened";
   const share = () => run("refresh", async () => {
     const next = await designApi.session(link.uuid, "share");
     if (next.embedPending) setReload((n) => n + 1);
@@ -174,7 +185,8 @@ export function DesignLinkCard(props: DesignLinkCardProps) {
     await onChanged();
   });
 
-  const embedUrl = session?.embedUrl ?? null;
+  // A view-only card never embeds, also if a session is ever kept for it.
+  const embedUrl = viewOnly ? null : session?.embedUrl ?? null;
   // The pinned image stands in only when the latest snapshot failed; a successful snapshot without an image shows the placeholder.
   const shown = link.latestSnapshot?.error ? link.pinnedSnapshot : link.latestSnapshot;
   const imageUrl = shown?.imageUrl ?? null;
@@ -261,7 +273,7 @@ export function DesignLinkCard(props: DesignLinkCardProps) {
               {t("addFrames")}
             </Button>
           )}
-          {/* View only: share, refresh and add frames are already off (no session, and VIEW_ONLY). Unlink is the one left to hide. */}
+          {/* View only: share, refresh and add frames are already off (`offerShare`, and VIEW_ONLY). Unlink is the one left to hide. */}
           {viewOnly ? null : confirmUnlink ? (
             <>
               <Button type="button" size="xs" variant="destructive" disabled={busy !== null} onClick={unlink}>

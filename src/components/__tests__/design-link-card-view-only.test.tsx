@@ -7,7 +7,9 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
-import { StrictMode } from "react";
+import { StrictMode, act } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../messages/en.json";
 
@@ -214,6 +216,43 @@ describe("DesignLinkCard, view only", () => {
       mount({ link: link({ latestSnapshot: snap({ imageReduced: true }) }) });
       expect(card().getByTestId("image-reduced-note")).toHaveTextContent(en.designLinks.imageReduced);
     });
+  });
+
+  // On this tab the server draws the card. It does not know the reader's time zone, so it must not write a local time.
+  it("is taken over from the server by a browser in another time zone without a mismatch, and then shows the reader's time", async () => {
+    const tree = (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <ul>
+          <DesignLinkCard viewOnly providerName="OpenPencil" canWrite link={link({ latestSnapshot: snap({ sourceSavedAt: "2026-12-24T23:12:00.000Z" }), pinnedSnapshot: pin() })} />
+        </ul>
+      </NextIntlClientProvider>
+    );
+    const zone = process.env.TZ;
+    const container = document.createElement("div");
+    document.body.append(container);
+    try {
+      process.env.TZ = "UTC";
+      container.innerHTML = renderToString(tree);
+      // The server's HTML keeps the line's place with the UTC time, out of sight.
+      expect(container.querySelectorAll("time.invisible")).toHaveLength(2);
+      expect(container).toHaveTextContent("Design saved 2026-12-24 23:12");
+      const picture = container.querySelector("img");
+
+      process.env.TZ = "Asia/Tokyo";
+      const mismatch = vi.fn();
+      const root = await act(async () => hydrateRoot(container, tree, { onRecoverableError: mismatch }));
+      expect(mismatch).not.toHaveBeenCalled();
+      // The server's elements were kept, not built again.
+      expect(container.querySelector("img")).toBe(picture);
+      expect(container).toHaveTextContent("Design saved Dec 25, 2026, 8:12 AM");
+      expect(container).toHaveTextContent("Design saved Dec 23, 2026, 1:40 AM");
+      expect(container.querySelector("time.invisible")).toBeNull();
+      await act(async () => root.unmount());
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+      container.remove();
+    }
   });
 
   it("leaves the card of the proposal and document pages as it was: its picture is not lazy and its buttons are all there", async () => {

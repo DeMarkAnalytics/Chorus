@@ -48,7 +48,8 @@ export function ProjectDesignsList({ projectUuid, designs, canWrite }: ProjectDe
       </TabMessage>
     );
   }
-  if (designs.total === 0) {
+  // Also when every link read lost its proposal or document: there is nothing to list.
+  if (designs.shown === 0) {
     return (
       <TabMessage icon={Palette} title={tLinks("emptyReadOnly")} testId="designs-empty">
         <p className="mt-2 max-w-xl text-sm text-muted-foreground">{t("emptyDesc")}</p>

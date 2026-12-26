@@ -29,7 +29,7 @@ export interface ProjectDesignGroup {
 export interface ProjectDesigns {
   /** The group with the newest link first; inside a group, the newest link first. */
   groups: ProjectDesignGroup[];
-  /** How many links were read for the list: all of them, or the newest `PROJECT_DESIGNS_LIMIT`. */
+  /** How many links the groups hold: all of them, or the newest `PROJECT_DESIGNS_LIMIT`. */
   shown: number;
   /** Every link of the project, also when the list stops at the limit. */
   total: number;
@@ -51,17 +51,24 @@ export async function countProjectDesigns(auth: AuthContext, projectUuid: string
 /**
  * Every design link of the project for the Designs tab, grouped by its proposal, otherwise by its document.
  * `listLinks({ projectUuid })` is not used: it sorts oldest first and stops at 500, so a large project would lose its newest designs.
+ * The result holds proposal and document titles. Only the Documents page reads it, for a signed-in person who can open the project;
+ * an API or an agent tool on top of it would have to check proposal and document read permission too.
  */
 export async function listProjectDesigns(auth: AuthContext, projectUuid: string): Promise<ProjectDesigns> {
   const where = await requireProjectDesignRead(auth, projectUuid);
   const rows = await prisma.designLink.findMany({ where, orderBy: [{ createdAt: "desc" }, { uuid: "desc" }], take: PROJECT_DESIGNS_LIMIT, select: LINK_SELECT });
 
-  const uuidsOf = (key: "proposalUuid" | "documentUuid") => [...new Set(rows.map((row) => row[key]).filter((uuid): uuid is string => !!uuid))];
+  // Titles are looked up in the same company and project, so a link can never show the title of something outside them.
+  const titlesWhere = (key: "proposalUuid" | "documentUuid") => {
+    const uuids = [...new Set(rows.map((row) => row[key]).filter((uuid): uuid is string => !!uuid))];
+    return uuids.length ? { ...where, uuid: { in: uuids } } : null;
+  };
+  const [proposalsWhere, documentsWhere] = [titlesWhere("proposalUuid"), titlesWhere("documentUuid")];
   const titleSelect = { uuid: true, title: true } as const;
   const [links, proposals, documents, counted] = await Promise.all([
     toLinkDtos(rows),
-    prisma.proposal.findMany({ where: { ...where, uuid: { in: uuidsOf("proposalUuid") } }, select: titleSelect }),
-    prisma.document.findMany({ where: { ...where, uuid: { in: uuidsOf("documentUuid") } }, select: titleSelect }),
+    proposalsWhere ? prisma.proposal.findMany({ where: proposalsWhere, select: titleSelect }) : [],
+    documentsWhere ? prisma.document.findMany({ where: documentsWhere, select: titleSelect }) : [],
     // Fewer rows than the limit are every link there is; only a full list needs the count.
     rows.length < PROJECT_DESIGNS_LIMIT ? rows.length : prisma.designLink.count({ where }),
   ]);
@@ -92,5 +99,5 @@ export async function listProjectDesigns(auth: AuthContext, projectUuid: string)
   // Deleting a proposal or a document deletes its links, so this should not happen.
   if (lost.length) log.warn({ projectUuid, linkUuids: lost }, "Design links whose proposal or document no longer exists were left out of the project's list");
 
-  return { groups: [...groups.values()], shown: rows.length, total: Math.max(counted, rows.length) };
+  return { groups: [...groups.values()], shown: rows.length - lost.length, total: Math.max(counted, rows.length) };
 }

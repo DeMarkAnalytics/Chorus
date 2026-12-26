@@ -41,6 +41,8 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
   const newDocument = (title: string, projectUuid?: string) => w.newDocument(title, projectUuid);
   const newProposal = (title: string) => w.newProposal([], { title });
   const newLink: World["newLink"] = (...args) => w.newLink(...args);
+  /** The warnings about links that were left out, whatever else was logged on the way. */
+  const lostWarnings = () => warn.mock.calls.map(([fields]) => fields).filter((fields) => fields?.linkUuids);
   /** A fresh auth object per call, like a request: project access is cached per auth object. */
   const list = (auth: AuthContext = w.person, projectUuid = w.projectUuid) => listProjectDesigns({ ...auth }, projectUuid);
   const count = (auth: AuthContext = w.person, projectUuid = w.projectUuid) => countProjectDesigns({ ...auth }, projectUuid);
@@ -201,11 +203,41 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     const designs = await list();
     expect(designs.groups).toHaveLength(1);
     expect(designs.groups[0].designs.map((design) => [design.link.uuid, design.alsoOnDocument])).toEqual([[halfLost, null], [kept, null]]);
-    // The number on the tab counts links, as the number on the proposal page does.
+    // The number on the tab counts links, as the number on the proposal page does. `shown` counts what is listed.
     expect(designs.total).toBe(4);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatchObject({ projectUuid: w.projectUuid });
-    expect([...warn.mock.calls[0][0].linkUuids].sort()).toEqual([lostProposal, lostDocument].sort());
+    expect(designs.shown).toBe(2);
+    expect(lostWarnings()).toHaveLength(1);
+    expect(lostWarnings()[0]).toMatchObject({ projectUuid: w.projectUuid });
+    expect([...lostWarnings()[0].linkUuids].sort()).toEqual([lostProposal, lostDocument].sort());
+  });
+
+  it("never gives the title of a proposal or document outside this project, also when a link of this project points at one", async () => {
+    const proposal = await newProposal("Order export");
+    // Another project of the same company, which the same person can open, and another company.
+    const otherProject = await w.newProject("other");
+    const otherDocument = await newDocument("Secret spec of another project", otherProject);
+    const otherProposal = await newProposal("Secret proposal of another project");
+    await db.proposal.update({ where: { uuid: otherProposal }, data: { projectUuid: otherProject } });
+    const other = await createWorld(db);
+    const foreignProposal = await other.newProposal([], { title: "Secret proposal of another company" });
+    const foreignDocument = await other.newDocument("Secret spec of another company");
+
+    // Broken rows: links of this project whose targets are somewhere else.
+    const lost = [
+      await newLink("Points at another project's document", { documentUuid: otherDocument }),
+      await newLink("Points at another project's proposal", { proposalUuid: otherProposal }),
+      await newLink("Points at another company's proposal", { proposalUuid: foreignProposal }),
+      await newLink("Points at another company's document", { documentUuid: foreignDocument }),
+    ];
+    await newLink("Own proposal, another project's document", { proposalUuid: proposal, documentUuid: otherDocument });
+    await newLink("Own proposal, another company's document", { proposalUuid: proposal, documentUuid: foreignDocument });
+
+    const designs = await list();
+    expect(shape(designs)).toEqual([["proposal: Order export", "Own proposal, another company's document", "Own proposal, another project's document"]]);
+    expect(designs.groups[0].designs.map((design) => design.alsoOnDocument)).toEqual([null, null]);
+    expect(JSON.stringify(designs)).not.toContain("Secret");
+    expect([designs.shown, designs.total]).toEqual([2, 6]);
+    expect([...lostWarnings()[0].linkUuids].sort()).toEqual([...lost].sort());
   });
 
   it("shows the ID of a design tool that is not registered", async () => {
