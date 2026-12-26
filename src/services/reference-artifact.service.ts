@@ -7,6 +7,7 @@
 // service captures a URL + optional notes ONLY: it performs NO network fetch,
 // download, or snapshot of the referenced content (q5: URL + notes capture only).
 
+import { ApiError } from "@/lib/api-handler";
 import { prisma } from "@/lib/prisma";
 import { resolveEntityProjectUuid } from "@/services/project-access.service";
 import { formatCreatedBy } from "@/lib/uuid-resolver";
@@ -162,7 +163,7 @@ async function formatReferenceResponse(
 // Validate the reference `type` is one of the four supported web-link types.
 function assertValidType(type: string): void {
   if (!(REFERENCE_TYPES as readonly string[]).includes(type)) {
-    throw new Error(`Invalid reference type: ${type}`);
+    throw new ApiError("BAD_REQUEST", `Invalid reference type: ${type}`, 400);
   }
 }
 
@@ -171,7 +172,7 @@ function assertValidType(type: string): void {
 function assertValidUrl(url: string): void {
   const trimmed = typeof url === "string" ? url.trim() : "";
   if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
-    throw new Error(`Invalid reference url: ${url}`);
+    throw new ApiError("BAD_REQUEST", `Invalid reference url: ${url}`, 400);
   }
 }
 
@@ -185,11 +186,11 @@ async function resolveTargetProjectUuid(
   targetUuid: string
 ): Promise<string> {
   if (!["proposal", "task", "idea"].includes(targetType)) {
-    throw new Error(`Unsupported reference targetType: ${targetType}`);
+    throw new ApiError("BAD_REQUEST", `Unsupported reference targetType: ${targetType}`, 400);
   }
   const projectUuid = await resolveEntityProjectUuid(companyUuid, targetType, targetUuid);
   if (!projectUuid) {
-    throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
+    throw new ApiError("NOT_FOUND", `Target ${targetType} with UUID ${targetUuid} not found`, 404);
   }
   return projectUuid;
 }
@@ -370,7 +371,7 @@ export async function updateReference(
     select: { uuid: true },
   });
   if (!existing) {
-    throw new Error(`Reference with UUID ${uuid} not found`);
+    throw new ApiError("NOT_FOUND", `Reference with UUID ${uuid} not found`, 404);
   }
 
   const data: {
@@ -404,7 +405,7 @@ export async function deleteReference(
     select: { uuid: true },
   });
   if (!existing) {
-    throw new Error(`Reference with UUID ${uuid} not found`);
+    throw new ApiError("NOT_FOUND", `Reference with UUID ${uuid} not found`, 404);
   }
 
   await prisma.referenceArtifact.delete({ where: { uuid } });
