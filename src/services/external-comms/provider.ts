@@ -8,7 +8,7 @@ export interface Conversation {
 
 /** In a direct message without threads, `thread` is the message that this one quotes. */
 export interface ExternalMessage extends Conversation {
-  /** The message ID. In one conversation, IDs must sort as text in the order they were sent, in any database
+  /** The message ID. In one channel, its threads included, IDs must sort as text in the order they were sent, in any database
    * collation: give numeric IDs a fixed length. */
   ts: string;
   originalAt: Date;
@@ -27,7 +27,7 @@ export interface ReadRequest extends Conversation {
   /** Only messages whose ID sorts after this one: a message ID, or a position from `positionAt`. Without it, the
    * whole conversation. Only a replay sets it. */
   after?: string;
-  /** The `cursor` of the page before. An agent can pass any text here. */
+  /** The `cursor` of the page before. An agent can pass any text here, so never use it as an address or to choose the conversation. */
   cursor?: string;
   /** How many messages the caller wants on a page. A replay leaves it to the provider. */
   limit?: number;

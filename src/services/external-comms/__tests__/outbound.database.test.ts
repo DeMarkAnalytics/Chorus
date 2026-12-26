@@ -495,7 +495,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
       .toMatchObject({ error: true, data: "This Slack thread is unavailable" });
   });
 
-  // `chorus_slack.py` in symbolik-devai matches these exact texts, so a change here needs one there.
+  // `chorus_slack.py` in symbolik-devai matches "Invalid channel: use ", "thread" and "mention", so a change here needs one there.
   it.each([
     ["post", { channel: "general", text: "status" }, "Invalid channel: use a Slack conversation ID such as C0123ABCD"],
     ["post", { channel, thread: "1765850000", text: "status" }, "Invalid thread: use a Slack message timestamp such as 1765850000.000001"],

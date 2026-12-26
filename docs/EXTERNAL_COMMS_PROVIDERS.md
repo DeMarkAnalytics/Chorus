@@ -58,19 +58,23 @@ to several enabled providers gets messages from the first one only. An answer to
 
 ### Message IDs
 
-- **Within one conversation, IDs sort as text in the order the messages were sent**, in any database collation. Core
+- **Within one channel, its threads included, IDs sort as text in the order the messages were sent**, in any database collation. Core
   compares them only as text. If the service's IDs do not sort that way, pad them, for example numbers to a fixed length, and
   remove the padding before calling the service.
-- An ID never changes, and is unique in its conversation.
+- An ID never changes, and is unique in its channel, threads included.
 - The agent tools accept IDs of up to 200 characters.
 - `messageTime(id)` gives the time of a message. `positionAt(date)` gives a position that sorts before every message sent from
   that time on. Core uses these two instead of arithmetic on IDs.
 - `thread` is the ID of the message that starts the thread. That first message has no `thread` itself.
 - **Report a thread under the channel it was started in**, also when the service makes each thread a channel of its own. `channel`
   is then the parent channel, and the adapter finds the service's thread channel from `channel` and `thread`. Core ignores a live
-  message that is neither a direct message nor in a thread, so a reply reported under the thread's own channel is lost. In such a
-  service, message IDs must be unique across the parent channel and all its threads, and `permalink` gets only the parent channel
-  and the message ID.
+  message that is neither a direct message nor in a thread, so a reply reported under the thread's own channel is lost.
+  - Return the parent channel everywhere else too: from `send`, `findRelayedMessage`, `read` and `readInbound`, and in
+    `ExternalThreadUnavailable`. Core matches all of them with the `channel` and `thread` it passed. `permalink` gets only the
+    parent channel and the message ID.
+  - **Check that the thread belongs to `channel`** before each read and send, and throw `ExternalThreadUnavailable` when it does
+    not. An agent chooses both IDs, and core checks access only for `channel`. Without this check, an agent could pass the ID of
+    someone else's direct message channel as `thread` and read it.
 - `idProblem(kind, id)` returns the expected format, in words that follow "use", when an ID has another one. The agent tools
   call it before anything is sent, and `text.body` applies the same check to mentions.
 
@@ -87,7 +91,7 @@ to several enabled providers gets messages from the first one only. An answer to
   `disconnect()` must also end an attempt to resume.
 - **`disconnected()` notifies people.** When the connection was healthy, every workspace admin gets "inbound is unhealthy", and
   "inbound recovered" once a new connection has lasted as long as the watchdog's short-session setting. More losses before that send
-  no further "unhealthy" notice.
+  no further "unhealthy" notice. Nobody is notified while neither an ops entity nor a default DM entity is set.
 - `disconnect()` can be called when nothing is connected.
 - `configure(values)` brings new credentials. Sends and reads use them at once, the live connection from the next `connect()`.
 - `health().lastInboundAt` is the time of the last event from the service. `chorus_external_health` reports its age.
@@ -116,8 +120,8 @@ Never return `false` as a guess. Every `ExternalMessage` also carries `directMes
 
   | Field | Meaning |
   |---|---|
-  | `after` | Return only messages whose ID sorts after this one. It is a message ID, a value from `positionAt` or the replay start from `commonSettings`, so a message with this ID need not exist. Only `readInbound` gets it. Without it, return the whole conversation. |
-  | `cursor` | The `cursor` that the page before returned, in the provider's own format. The last page returns none. A replay asks for page after page with the same other fields, and starts again when a cursor comes back twice. In `read` it comes from an agent, so it can be any text. |
+  | `after` | Return only messages whose ID sorts after this one. It is a message ID or a position, such as the replay start from `commonSettings`, so a message with this ID need not exist. Without it, return the whole conversation. `read` never gets it. `findRelayedMessage` has its own `after` with the same meaning, always from `positionAt`. |
+  | `cursor` | The `cursor` that the page before returned, in the provider's own format. The last page returns none. A replay asks for page after page with the same other fields, and starts again when a cursor comes back twice. In `read` it comes from an agent, so it can be any text. Never request it as an address, and never take the conversation from it. If the service returns the address of the next page, keep only its page token. |
   | `limit` | How many messages the caller wants on a page. `read` gets 1 to 50. `readInbound` gets none, so choose the page size there. |
 
 - `onInbound` delivers live messages. Confirm a message to the service only after the receiver has resolved, so that a message
@@ -126,7 +130,8 @@ Never return `false` as a guess. Every `ExternalMessage` also carries `directMes
   short pause. That is safe, because core stores each message once. Expect rejections for a few seconds after `connected()`, until
   core has recorded the connection. If it still rejects after that, close the connection and call `lifecycle.disconnected()`: the
   replay after the reconnect reads the message from the service. The replay covers the admin user's direct messages and the
-  threads that Chorus follows. A new direct message from someone else is lost if it was never stored.
+  threads that Chorus follows. A new direct message from someone else is lost if it was never stored. End these tries when the
+  connection ends, also through `disconnect()`, so that a late one cannot report the next connection as lost.
 
 ### How often core calls the provider
 
@@ -134,9 +139,9 @@ Core calls these methods again each time, so an adapter that always asks the ser
 
 | Method | Called |
 |---|---|
-| `openDirectMessage` | For each direct message to a person, and usually again for a retry. For most tool calls that name a direct message channel, to check that it belongs to the agent's owner. Core compares the two IDs, so return the same one each time. Once more when a server takes over the connection. Cache the channel of each user. |
+| `openDirectMessage` | For each `chorus_external_dm`, approval request and summary, also for a retry. For a relayed comment only until its channel is known. For most tool calls that name a direct message channel, to check that it belongs to the agent's owner. Core compares the two IDs, so return the same one each time. Once more when a server takes over the connection. Cache the channel of each user until `configure` brings new credentials, and don't cache a failure. |
 | `isDirectMessage` | For each agent tool call that names a channel. Without `directMessageThreads`, a second time for a post in a thread. |
-| `readInbound` | After each connect, for the admin user's direct messages and for every thread that was followed or active within the subscription window: one call per page, one after the other. Between connects only for single threads, never at a fixed interval. After `ReplayRateLimited`, core continues at the same page. There is nothing to cache. |
+| `readInbound` | After each connect, for the admin user's direct messages and for every thread that was followed or active within the subscription window: one call per page, one after the other. Between connects only for single threads, and for a conversation whose read failed. After `ReplayRateLimited`, core continues at the same page at the time you gave. After any other error, it starts that conversation again from the first page every 15 seconds until it succeeds. `ExternalThreadUnavailable` ends the replay of that thread. |
 | `permalink` | For every message on a page that an agent reads, all at once, and one failure fails that read. Also once for each post, each subscription and each incoming message. Build the address without a request if the service allows it. |
 
 ### Text
@@ -161,7 +166,8 @@ lose the line breaks. For such a service:
 
 1. Let every helper, and `errorMark`, put a private character such as `\uE001` before the markup it makes, and `\uE002` after it.
    Mark only the helper's own markup, never the `markup` or `label` it was given:
-   `bold: markup => mark("<b>") + markup + mark("</b>")`, and `literal: text => mark(escape(text))`.
+   `bold: markup => mark("<b>") + markup + mark("</b>")`, and `literal: text => mark(escape(text))`. Marks must not nest, so mark the
+   result of `body` once and use no marked helper inside it.
 2. Remove both characters from the input of `body`, `literal`, `literalWithoutLinks` and the address of `link`, so that nobody can
    pass off typed text as markup. Don't use the NUL character, which PostgreSQL can't store.
 3. In `send`, escape the text outside the marks, convert its line breaks, and remove the marks.
@@ -176,7 +182,7 @@ lose the line breaks. For such a service:
 | `directMessageThreads` | Direct messages have threads. | Every message starts its own conversation: it is sent without a `thread`. A relayed comment names its item and ends with a line that says to reply to this message. The provider reports a quoted reply with `thread` set to the quoted message, and `readInbound` for that `thread` returns the replies that quote it. A plain message goes to the default DM entity and approves nothing. |
 | `agentIdentity` | A message can show the agent's name and icon as its author. | The text starts with the agent's name in bold. |
 | `sendReceipts` | `findRelayedMessage` can tell whether an earlier send arrived, and `ownThreadRoute` what one of our messages was about. Both find the message by the `sendId` and `route` it was sent with. | Chorus does not repeat a send that may have arrived. It ends the job and logs it, so a message can be missing on the service but is never doubled, and the person still has the notification in Chorus. A certain rejection is still retried. Replies are routed only from the database record. |
-| `maxTextLength` | The longest text the service accepts, counted in its own markup. State the hard limit, not a style choice. Leave a small margin when `send` [escapes text](#text). | Messages from Chorus are shortened and link to the item. An agent's own text over the limit is refused before it is sent. The agent tools allow 4,000 characters or this limit, whichever is lower. |
+| `maxTextLength` | The longest text the service accepts, counted in its own markup. State the hard limit, not a style choice. | Messages from Chorus are shortened and link to the item. An agent's own text over the limit is refused before it is sent. The agent tools allow 4,000 characters or this limit, whichever is lower. |
 
 ## Known limits
 
