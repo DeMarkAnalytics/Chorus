@@ -37,7 +37,7 @@ flowchart BT
 
 Read the diagram from the bottom up. The chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
 
-Solid lines show the default installation. Dashed parts exist only when you turn them on: the web address (`ingress.enabled`) and the volume for `/app/data` (`persistence.enabled`). Without a web address, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
+Solid lines show the default installation. Dashed parts exist only when you turn them on: the web address (`ingress.enabled`) and the persistent volume for `/app/data` (`persistence.enabled`). Without that volume, Chorus loses the files in `/app/data` when its pod is replaced. By default, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
 
 ## Install and sign in
 
