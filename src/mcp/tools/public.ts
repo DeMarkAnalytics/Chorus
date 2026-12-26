@@ -1,3 +1,4 @@
+import { rotateAgentKey } from "@/services/api-key-rotation.service";
 import { capabilityReport, reportCapabilities } from "@/services/agent-capabilities.service";
 // src/mcp/tools/public.ts
 // Public MCP tools - available to all Agents (ARCHITECTURE.md §5.2)
@@ -67,8 +68,27 @@ import {
 export const PER_TASK_IDEA_UUID_ERROR =
   "ideaUuid is not supported inside tasks[]; set the top-level ideaUuid to link every task in the batch to the Idea (Quick Task mode, no proposalUuid)";
 
-export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
+export function registerPublicTools(server: McpServer, auth: AgentAuthContext, presentedKeyUuid?: string) {
   server = enforceToolClassification(server);
+  server.registerTool(
+    "chorus_rotate_api_key",
+    {
+      description: "Replace the API key authenticating this request. The response contains the new key once. The previous key stops working at expiresOldKeyAt and cannot rotate again.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      try {
+        const result = presentedKeyUuid && await rotateAgentKey(auth.companyUuid, auth.actorUuid, presentedKeyUuid);
+        if (result) {
+          return { content: [{ type: "text", text: JSON.stringify(result) }] };
+        }
+        return { content: [{ type: "text", text: "This API key is no longer eligible for rotation" }], isError: true };
+      } catch {
+        logger.error({ agentUuid: auth.actorUuid }, "API key rotation failed");
+        return { content: [{ type: "text", text: "API key rotation failed" }], isError: true };
+      }
+    },
+  );
   if (hasPlanLimitAccess(auth)) {
     server.registerTool(
       "chorus_get_agent_plan_limits",

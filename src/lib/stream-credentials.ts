@@ -10,6 +10,11 @@ export type StreamCredential =
 
 // Keep verified credential details internal, not in public auth/profile DTOs.
 const credentials = new WeakMap<object, StreamCredential>();
+
+export function apiKeyExpiry({ expiresAt, graceUntil }: { expiresAt: Date | null; graceUntil: Date | null }) {
+  if (!graceUntil) return expiresAt?.getTime();
+  return expiresAt ? Math.min(expiresAt.getTime(), graceUntil.getTime()) : graceUntil.getTime();
+}
 export function rememberStreamCredential(identity: object, credential: StreamCredential) {
   credentials.set(identity, credential);
   return identity;
@@ -22,14 +27,15 @@ export async function validateStreamCredential(auth: AuthContext, credential: St
   if (credential.expiresAt !== undefined && Date.now() >= credential.expiresAt) return false;
   if (credential.kind === "key") {
     const key = await prisma.apiKey.findUnique({ where: { uuid: credential.keyUuid }, include: { agent: true } });
-    if (!key || key.revokedAt || (key.expiresAt && key.expiresAt.getTime() <= Date.now()) ||
+    const expiresAt = key && apiKeyExpiry(key);
+    if (!key || key.revokedAt || (expiresAt != null && expiresAt <= Date.now()) ||
         key.agent.uuid !== auth.actorUuid || key.agent.companyUuid !== auth.companyUuid ||
         (key.agent.ownerUuid ?? undefined) !== auth.ownerUuid) return false;
     const owner = auth.ownerUuid ? await getUserAccountState(auth.companyUuid, auth.ownerUuid) : null;
     const effective = computeAgentPermissions({ ...key.agent, owner });
     if ((auth as AgentAuthContext).permissions.some(permission => !effective.has(permission))) return false;
     // Expiry may be shortened after this connection was established.
-    credential.expiresAt = key.expiresAt?.getTime();
+    credential.expiresAt = expiresAt ?? undefined;
     if (!auth.ownerUuid) return true;
     return !!owner && owner.companyUuid === auth.companyUuid && !owner.deletedAt && owner.status === "active" &&
       (owner.authType !== "local" || (owner.company.localAuthEnabled && !owner.company.oidcEnabled));

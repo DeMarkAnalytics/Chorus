@@ -613,6 +613,7 @@ describe("deleteCompany", () => {
       idea: { updateMany: vi.fn(), deleteMany: vi.fn() },
       project: { deleteMany: vi.fn() },
       apiKey: { deleteMany: vi.fn() },
+      apiKeyRotationAudit: { deleteMany: vi.fn() },
       agent: { deleteMany: vi.fn() },
       agentPlanLimitSample: { deleteMany: vi.fn() },
       approvalRequest: { deleteMany: vi.fn() },
@@ -641,6 +642,7 @@ describe("deleteCompany", () => {
     expect(txMock.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(txMock.designCredential.deleteMany.mock.invocationCallOrder[0]);
     expect(txMock.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(txMock.apiKey.deleteMany.mock.invocationCallOrder[0]);
     expect(txMock.agentPlanLimitSample.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
+    expect(txMock.apiKeyRotationAudit.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
     expect(txMock.approvalRequest.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
     expect(txMock.externalUserNotice.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
     expect(txMock.agentPlanLimitSample.deleteMany.mock.invocationCallOrder[0]).toBeGreaterThan(
@@ -679,6 +681,7 @@ describe("deleteCompany", () => {
       idea: { updateMany: vi.fn(), deleteMany: vi.fn() },
       project: deleteMany(),
       apiKey: deleteMany(),
+      apiKeyRotationAudit: deleteMany(),
       agent: deleteMany(),
       agentPlanLimitSample: deleteMany(),
       approvalRequest: deleteMany(),

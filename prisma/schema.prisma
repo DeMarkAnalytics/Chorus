@@ -33,6 +33,7 @@ model Company {
   agentTeams                 AgentTeam[]
   projectAgentTeams          ProjectAgentTeam[]
   apiKeys                    ApiKey[]
+  apiKeyRotationAudits       ApiKeyRotationAudit[]
   projects                   Project[]
   ideas                      Idea[]
   documents                  Document[]
@@ -255,10 +256,24 @@ model ApiKey {
   lastUsed    DateTime?
   expiresAt   DateTime?
   revokedAt   DateTime?
+  graceUntil  DateTime?
   createdAt   DateTime  @default(now())
 
   @@index([companyUuid])
   @@index([agentUuid])
+}
+
+// Audit UUIDs survive removal of the agent or its keys.
+model ApiKeyRotationAudit {
+  uuid        String   @id @default(uuid())
+  companyUuid String
+  company     Company  @relation(fields: [companyUuid], references: [uuid])
+  agentUuid   String
+  oldKeyUuid  String
+  newKeyUuid  String
+  createdAt   DateTime @default(now())
+
+  @@index([companyUuid, createdAt])
 }
 
 // Project Group (single-level grouping of projects)
