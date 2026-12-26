@@ -502,7 +502,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         expect(await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).toMatchObject({ status: "open", ideaUuid: null });
       });
 
-      // A claim locks the task alone, so it can overlap a call that already holds the project and the idea.
+      // A claim locks its agent and the task, so it can overlap a call that already holds the project and the idea.
       it("a claim of the task by another agent", async () => {
         const next = await adminAgent(w);
         const claim = (taskUuid: string) => () => claimTask({
@@ -531,19 +531,23 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         expect(await atStart(three.ideaUuid)).toBeNull();
       });
 
-      // The delete locks the agent and then the idea; the hand-off holds the idea and only reads the agent.
-      it("a delete of the agent that gets the task and owns the idea", async () => {
+      // The hand-off locks the agent that gets the task, not the one that loses it, so the two first meet at the idea.
+      it.each(["the hand-off", "the delete"])("a delete of the agent that hands over the task and owns the idea, %s first", async (first) => {
         const next = await adminAgent(w);
-        const handOff = (taskUuid: string) => () => handoffTask({
+        const { ideaUuid, taskUuid, begin, taskRow } = await setUp();
+        await begin();
+        await db.idea.update({ where: { uuid: ideaUuid }, data: { featureBranchAtStart: null } });
+        const calls = [() => handoffTask({
           companyUuid: w.companyUuid, taskUuid, agentUuid: next.actorUuid, reason: "Over to you", auth: w.person,
           actor: { type: "user", uuid: w.person.actorUuid },
-        });
-        const one = await setUp();
-        await one.begin();
-        await db.idea.update({ where: { uuid: one.ideaUuid }, data: { assigneeUuid: next.actorUuid, featureBranchAtStart: null } });
-        const results = await overlap(handOff(one.taskUuid), { after: ideaLock }, () => deleteAgent(w.person, next.actorUuid));
-        expect(results).toEqual([{ value: expect.anything() }, { value: expect.anything() }]);
-        expect(await atStart(one.ideaUuid)).toBe(true);
+        }), () => deleteAgent(w.person, agent.actorUuid)];
+        if (first === "the delete") calls.reverse();
+        const results = await overlap(calls[0], { after: ideaLock }, calls[1]);
+        const isHandedOff = first === "the hand-off";
+        expect(results).toMatchObject([{ value: expect.anything() }, isHandedOff ? { value: expect.anything() } : { error: { code: "TASK_NOT_IN_PROGRESS" } }]);
+        expect(await taskRow()).toMatchObject(isHandedOff ? { status: "assigned", assigneeUuid: next.actorUuid } : { status: "open", assigneeUuid: null });
+        expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } }))
+          .toMatchObject({ assigneeUuid: null, featureBranchAtStart: isHandedOff ? true : null });
       });
 
       it("a change of the choice", async () => {
