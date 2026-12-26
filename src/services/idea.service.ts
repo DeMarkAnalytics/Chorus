@@ -39,7 +39,7 @@ import {
   inputUuidsOf,
   type IdeaFeatureBranch,
 } from "@/services/idea-feature-branch.service";
-import { lockResearchProject } from "@/services/research-eligibility.service";
+import { lockProjects } from "@/services/project-group-mutation.service";
 
 // ===== Derived Status =====
 
@@ -1328,8 +1328,11 @@ export async function moveIdea(
   // those rows. Counts are returned so REST/MCP/UI can render a summary.
   let publishFixedIdeas = () => {};
   const moved = await prisma.$transaction(async (tx) => {
-    // Before every other lock, as a starting task takes it: a start in the target waits, or its result is seen below.
-    await lockResearchProject(tx, companyUuid, targetProjectUuid);
+    // Before every other lock: a start, a new link and a project delete take theirs first too.
+    await lockProjects(tx, companyUuid, [fromProjectUuid, targetProjectUuid]);
+    if (!await tx.project.findFirst({ where: { uuid: targetProjectUuid, companyUuid }, select: { uuid: true } })) {
+      throw new ApiError("NOT_FOUND", "Target project not found", 404);
+    }
     // Resolve the proposal set for EVERY moved idea via JSON inputUuids match.
     // inputUuids is a Json column, so the only indexable operator is
     // `array_contains` (single-value containment); we OR one clause per moved
@@ -1360,6 +1363,12 @@ export async function moveIdea(
     const proposalUuids = lockedProposals.map((p) => p.uuid);
     // An input that is in the target already can get its first started task from this move.
     const affectedIdeaUuids = [...new Set([...movedIdeaUuids, ...lockedProposals.flatMap(inputUuidsOf)])];
+
+    // Ideas before tasks, as every path locks them. Deleting an idea unlinks its tasks under this lock only.
+    await tx.$queryRaw`SELECT "uuid" FROM "Idea"
+      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
+        AND "uuid" = ANY(${affectedIdeaUuids}::text[])
+      ORDER BY "uuid" FOR UPDATE`;
 
     // Resolve Document UUIDs via proposalUuid (D2) — skipped when no proposals
     // are linked. Tasks = proposal tasks ∪ Quick Tasks linked to a moved Idea,
@@ -1393,11 +1402,6 @@ export async function moveIdea(
     // parent that is NOT moving (a parent is always an ancestor, never in the
     // moved set), so no cross-project lineage edge survives. Descendants keep
     // their parentUuid because their parents ARE in the moved set.
-    // The lock keeps the ideas in place, so the count below is right when two moves overlap.
-    await tx.$queryRaw`SELECT "uuid" FROM "Idea"
-      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
-        AND "uuid" = ANY(${affectedIdeaUuids}::text[])
-      ORDER BY "uuid" FOR UPDATE`;
     const ideaUpdate = await tx.idea.updateMany({
       where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: movedIdeaUuids } },
       data: { projectUuid: targetProjectUuid },

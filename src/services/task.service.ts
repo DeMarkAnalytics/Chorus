@@ -861,8 +861,10 @@ export async function assertValidTaskIdeaLink(
 }
 
 // Call publish after the enclosing transaction commits.
-export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "$queryRaw">, params: TaskCreateParams) {
+export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
   assertValidDesignTaskLink(params);
+  // A move of the idea waits for this lock, so the check holds until the task is saved.
+  if (params.ideaUuid) await lockResearchProject(db, params.companyUuid, params.projectUuid);
   await assertValidTaskIdeaLink(params.companyUuid, {
     projectUuid: params.projectUuid,
     proposalUuid: params.proposalUuid,
@@ -927,7 +929,7 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "
 
 export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
   assertTaskStoryPoints(params.storyPoints);
-  const { task, publish } = params.proposalUuid
+  const { task, publish } = params.proposalUuid || params.ideaUuid
     ? await prisma.$transaction((tx) => createTaskInTx(tx, params))
     : await createTaskInTx(prisma, params);
   publish();
@@ -1163,7 +1165,7 @@ async function applyTaskUpdate(
           ideaUuid: data.ideaUuid,
         }, tx);
       }
-      // moveIdea does not lock the project it moves out of. Keep the task in place throughout history attribution.
+      // Deleting its idea or proposal takes no project lock. Keep the task in place throughout history attribution.
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
         WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
       current = await tx.task.findUnique({ where: { uuid } });

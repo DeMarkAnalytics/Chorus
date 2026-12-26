@@ -430,7 +430,7 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
         expect(await atStart(elsewhere)).toBe(true);
       });
 
-      // Both lock the proposal first, and the move already holds its target project by then.
+      // Both lock the proposal first, and the move already holds its projects by then.
       it.each(["approve", "revoke"] as const)("a move of the idea and the %s of its proposal", async (action) => {
         const target = await w.newProject("target");
         const move = (uuid: string) => () => moveIdea(w.companyUuid, uuid, target, w.person.actorUuid);
