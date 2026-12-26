@@ -7,8 +7,8 @@ import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { featureBranchNameFields, featureBranchNameOf } from "@/services/idea-branches/feature-branch-name";
 import { isFinished, shownStatus } from "@/services/idea-branches/shown-status";
+import { directIdeasOfTasks } from "@/services/idea-branches/view.service";
 import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
-import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 
 // Type aliases, not interfaces: the value is stored as JSON in the wake context, which needs an index signature.
 export type RepositoryDelivery = {
@@ -55,21 +55,15 @@ type IdeaBranchOfTask = { ideaUuid: string; branch: string; taskBranch: string }
 
 /**
  * The idea's branch and the task's temporary branch, when the task's work goes to the idea's branch. null: it gets a pull request of its own.
- * The idea is the task's direct idea by the rule of `resolveDirectIdeaUuid`: its own link, else the first input idea of its proposal.
+ * The idea is the task's direct idea, found as the branch records find it: its own link, else the first input idea of its proposal.
  * An idea in another project than the task does not count: the reader of the task may not see that project, and a record there is refused.
  */
 export async function ideaBranchOfTask(companyUuid: string, taskUuid: string, db: DeliveryDb = prisma): Promise<IdeaBranchOfTask | null> {
   const task = await db.task.findFirst({
-    where: { uuid: taskUuid, companyUuid }, select: { projectUuid: true, ideaUuid: true, proposalUuid: true },
+    where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true },
   });
   if (!task) return null;
-  let ideaUuid = task.ideaUuid;
-  if (!ideaUuid && task.proposalUuid) {
-    const proposal = await db.proposal.findFirst({
-      where: { uuid: task.proposalUuid, companyUuid }, select: { inputType: true, inputUuids: true },
-    });
-    ideaUuid = proposal && directIdeaUuidOfProposal(proposal);
-  }
+  const ideaUuid = (await directIdeasOfTasks(db, companyUuid, [task])).get(task.uuid);
   if (!ideaUuid) return null;
   const branch = await branchOfIdea(db, companyUuid, ideaUuid, task.projectUuid);
   return branch === null ? null : { ideaUuid, branch, taskBranch: taskBranchName(taskUuid) };
