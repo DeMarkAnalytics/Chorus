@@ -14,7 +14,7 @@ export const conflict = (message: string, details?: { reason: string }) => new A
 // Names neither the idea nor its new project: the caller may have no access to it.
 export const changedMeanwhile = () => conflict("The idea or task changed at the same moment. Read it again, then try again.");
 
-/** Lock order on every path: project, idea, task. Deleting a project locks only the project, so that lock is always taken. */
+/** Lock order on every path: project, idea, task. Deleting a project starts with the same lock, so neither call can block the other halfway. */
 export async function lockIdea(tx: ExtendedTransactionClient, companyUuid: string, idea: Idea) {
   await lockResearchProject(tx, companyUuid, idea.projectUuid);
   const locked = await lockIdeasToFix(tx, { companyUuid, projectUuid: idea.projectUuid }, [idea.uuid], idea.uuid);
