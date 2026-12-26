@@ -123,7 +123,7 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       const raise = () => askFor(taskUuid, homer);
       const created = first === "the request"
         ? (await overlap(raise, { after: isOperation("ApprovalRequest", "create") }, remove(homer)))[0]
-        : (await overlap(remove(homer), { after: isOperation("Task", "update") }, raise))[1];
+        : (await overlap(remove(homer), { after: isOperation("Task", "findMany") }, raise))[1];
       expect(created).toMatchObject(first === "the request" ? OK : NO_AGENT);
       expect(await db.agent.count({ where: { uuid: homer.actorUuid } })).toBe(0);
       expect(await db.approvalRequest.count({ where: { targetUuid: taskUuid, status: "open" } })).toBe(0);
