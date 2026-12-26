@@ -130,8 +130,8 @@ describe("constants", () => {
 });
 
 // The one-row update that ends a row, unless it is no longer active.
-const endCall = (id: number) => ({
-  where: { id, status: { in: ["running", "queued"] } }, data: { status: "ended" }, select: { id: true },
+const endCall = (id: number, streamLostAt: unknown = null) => ({
+  where: { id, status: { in: ["running", "queued"] } }, data: { status: "ended", streamLostAt }, select: { id: true },
 });
 
 // ===== reconcileSnapshot =====
@@ -324,7 +324,7 @@ describe("reconcileOffline", () => {
       where: { companyUuid, connectionUuid, status: { in: ["running", "queued"] } },
       select: { id: true },
     });
-    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(1)], [endCall(2)], [endCall(3)]]);
+    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(1, expect.any(Date))], [endCall(2, expect.any(Date))], [endCall(3, expect.any(Date))]]);
     expect(count).toBe(2);
   });
 

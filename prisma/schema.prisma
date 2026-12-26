@@ -989,6 +989,8 @@ model DaemonExecution {
   // keyed by the same connection+entity the row already tracks.
   interruptedReason String? // null | user | crash
   startedAt         DateTime? // set when/once the row is running; null while queued
+  // A disconnect ended the row and the daemon hasn't reported since, so it can still have the run in its queue.
+  streamLostAt      DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

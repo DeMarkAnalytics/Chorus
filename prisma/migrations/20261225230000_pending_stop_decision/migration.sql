@@ -27,3 +27,5 @@ CREATE UNIQUE INDEX "PendingStopDecision_companyUuid_itemKey_itemVersion_key" ON
 CREATE INDEX "PendingStopDecision_wakeState_idx" ON "PendingStopDecision"("wakeState");
 CREATE INDEX "PendingStopDecision_agentUuid_idx" ON "PendingStopDecision"("agentUuid");
 CREATE INDEX "PendingStopDecision_resumeTurnUuid_idx" ON "PendingStopDecision"("resumeTurnUuid");
+
+ALTER TABLE "DaemonExecution" ADD COLUMN "streamLostAt" TIMESTAMP(3);

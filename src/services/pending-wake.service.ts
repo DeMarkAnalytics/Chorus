@@ -24,7 +24,6 @@ const HOUR_MS = 60 * MINUTE_MS;
 const AFTER_RESET_MS = 2 * MINUTE_MS;
 const START_LIMIT_MS = 5 * MINUTE_MS;
 const JOINED_AFTER_MS = MINUTE_MS;
-const SAME_DISCONNECT_MS = 5_000;
 const WAIT_LIMIT_MS = 7 * 24 * HOUR_MS;
 const SENDS_PER_POLL = 20;
 
@@ -330,7 +329,7 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
         // Other runs have no conversation key. Theirs is the Idea, or the item when it has no Idea.
         ...(lane ? {} : { OR: [{ directIdeaUuid: session.sessionId }, { entityUuid: session.sessionId }] }),
       },
-      select: { entityType: true, entityUuid: true, status: true, startedAt: true, updatedAt: true },
+      select: { entityType: true, entityUuid: true, status: true, startedAt: true, updatedAt: true, streamLostAt: true },
     }),
     prisma.daemonConnection.findFirst({
       where: { companyUuid, uuid: connectionUuid }, select: { status: true, lastSeenAt: true, startedAt: true },
@@ -339,7 +338,7 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
 
   // Its own row comes first: another run of the conversation can start while the wake waits behind it.
   const own = runs.find((row) => row.entityType === item?.entityType && row.entityUuid === item.entityUuid);
-  if (own && connection && await isStillQueued(own, { ...connection, uuid: connectionUuid }, sentAt, now)) return;
+  if (own && connection && isStillQueued(own, connection, sentAt, now)) return;
 
   // The daemon merged the wake with other work of the conversation, and reported only the other turn.
   const joined = runs.flatMap(({ startedAt }) =>
@@ -353,11 +352,11 @@ async function checkStarted(decision: PendingStopDecision, now: Date): Promise<v
 }
 
 /** Whether the daemon still has the wake in its queue, as far as its last reports tell. */
-async function isStillQueued(
-  row: Pick<DaemonExecution, "status" | "startedAt" | "updatedAt">,
-  connection: Pick<DaemonConnection, "uuid" | "status" | "lastSeenAt" | "startedAt">,
+function isStillQueued(
+  row: Pick<DaemonExecution, "status" | "startedAt" | "updatedAt" | "streamLostAt">,
+  connection: Pick<DaemonConnection, "status" | "lastSeenAt" | "startedAt">,
   sentAt: Date, now: Date,
-): Promise<boolean> {
+): boolean {
   const { startedAt: processStart, lastSeenAt } = connection;
   const withinHour = (since: Date) => now.getTime() - since.getTime() < HOUR_MS;
   // A daemon that restarted has an empty queue.
@@ -365,19 +364,8 @@ async function isStillQueued(
     return (!processStart || row.updatedAt >= processStart)
       && (isEffectivelyOnline(connection.status, lastSeenAt, now.getTime()) || withinHour(lastSeenAt));
   }
-
-  // A disconnect ends the row, and the old stream can end long after the new one began. The same daemon keeps
-  // the wake, but reports its runs only when something changes.
-  const { updatedAt: endedAt } = row;
-  if (row.status !== "ended" || row.startedAt || endedAt <= sentAt || !withinHour(endedAt)) return false;
-  if (!processStart || processStart >= sentAt) return false;
-  // A report without the wake ends its row first and then writes the runs it has. A disconnect ends all rows at once.
-  const reported = await prisma.daemonExecution.findFirst({
-    where: { connectionUuid: connection.uuid, OR: [
-      { status: { in: ["running", "queued"] }, updatedAt: { gte: endedAt } },
-      { status: "ended", updatedAt: { gt: new Date(endedAt.getTime() + SAME_DISCONNECT_MS) } },
-    ] },
-    select: { uuid: true },
-  });
-  return reported === null;
+  // A disconnect ends the row, but the same daemon keeps the wake and reports its runs only when something changes.
+  const { streamLostAt } = row;
+  return row.status === "ended" && !row.startedAt && !!streamLostAt && streamLostAt > sentAt && withinHour(streamLostAt)
+    && !!processStart && processStart < sentAt;
 }

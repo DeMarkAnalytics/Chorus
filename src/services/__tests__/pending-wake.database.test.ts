@@ -586,19 +586,49 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
     });
 
     it.each(["before", "after"])("stays out of the list when the stream returned %s the wake and the old one ends later", async (order) => {
-      const { key, runUuid } = await interrupted();
-      const other = await newRun({ entityUuid: await newTask(), sessionId: "", status: "running", interruptedReason: null });
+      const { key } = await interrupted();
       if (order === "before") await setConnection({ connectedAt: ago(1_000) });
       await wake(key);
       await snapshot([taskRun("queued")]);
       if (order === "after") await setConnection({ connectedAt: new Date() });
       await new Promise((resolve) => setTimeout(resolve, 5));
       await executions.reconcileOffline(w.companyUuid, connectionUuid);
-      // The rows end one after the other, in any order.
-      const { updatedAt } = await db.daemonExecution.findUniqueOrThrow({ where: { uuid: runUuid } });
-      await db.daemonExecution.update({ where: { uuid: other }, data: { status: "ended", updatedAt: new Date(updatedAt.getTime() + 50) } });
       await poll(now + 6 * MINUTE);
       expect((await decision(key)).wakeState).toBe("sent");
+    });
+
+    it.each([
+      ["without a disconnect", async () => {}],
+      ["after the stream returned", async () => { await executions.reconcileOffline(w.companyUuid, connectionUuid); await setConnection({ connectedAt: new Date() }); }],
+      ["before the old stream ended", async () => {}, async () => { await executions.reconcileOffline(w.companyUuid, connectionUuid); }],
+    ])("comes back after 5 minutes when the daemon reported an empty queue %s", async (_, before, after = async () => {}) => {
+      const { key } = await interrupted();
+      await wake(key);
+      await snapshot([taskRun("queued")]);
+      await before();
+      await snapshot([]);
+      await after();
+      await poll(now + 4 * MINUTE);
+      expect((await decision(key)).wakeState).toBe("sent");
+      await poll(now + 5 * MINUTE);
+      expect(text((await item(key))?.wake?.error)).toBe(NOT_STARTED);
+    });
+
+    it("comes back after 5 minutes when the stream dropped before the daemon had queued it", async () => {
+      const { key } = await interrupted();
+      await wake(key);
+      await executions.reconcileOffline(w.companyUuid, connectionUuid);
+      await setConnection({ connectedAt: new Date() });
+      await poll(now + 5 * MINUTE);
+      expect(text((await item(key))?.wake?.error)).toBe(NOT_STARTED);
+    });
+
+    it("comes back after 5 minutes when only an earlier run was queued during a disconnect", async () => {
+      const { key } = await failed();
+      await newRun({ status: "ended", interruptedReason: null, startedAt: null, streamLostAt: ago(MINUTE) });
+      await wake(key);
+      await poll(now + 5 * MINUTE);
+      expect(text((await item(key))?.wake?.error)).toBe(NOT_STARTED);
     });
 
     it("waits behind a run of its conversation that started just after it was sent", async () => {
