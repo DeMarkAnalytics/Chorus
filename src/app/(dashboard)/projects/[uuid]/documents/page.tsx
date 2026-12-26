@@ -74,8 +74,9 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
   return (
     <div className="p-4 md:p-8">
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div>
+      {/* The subtitle wraps first. Only when the title itself and the button don't fit in one row does the button move under it, so a narrow phone never scrolls sideways. */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex-1">
           <h1 className="text-2xl font-semibold text-foreground">{t("documents.title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("documents.subtitle")}</p>
         </div>

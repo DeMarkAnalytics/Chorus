@@ -50,7 +50,7 @@ export function ProjectDesignsList({ projectUuid, designs, canWrite }: ProjectDe
   if (designs.total === 0) {
     return (
       <TabMessage icon={Palette} title={t("empty")} testId="designs-empty">
-        <p className="mt-2 max-w-md text-sm text-muted-foreground">{t("emptyDesc")}</p>
+        <p className="mt-2 max-w-xl text-sm text-muted-foreground">{t("emptyDesc")}</p>
       </TabMessage>
     );
   }
