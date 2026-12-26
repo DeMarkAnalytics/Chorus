@@ -422,6 +422,52 @@ describe.each(backends)("branch records on $name", { timeout: 30_000 }, ({ start
     }
   });
 
+  it("a refusal that belongs to one field of the form carries its reason", async () => {
+    const reason = async (call: Promise<unknown>) => (await call.then(() => null, (error) => error)).details;
+    const { uuid } = await record({ pullRequestUrl: PR(1), status: "open" });
+    const other = await record({ branch: "feat/b" });
+    await record({ branch: "feat/c" });
+    const update = (input: object) => reason(records.updateBranchRecord(w.person, ideaUuid, other.uuid, input));
+    expect(await reason(record({ repository: "gitlab.com/acme/web" }))).toEqual({ reason: "unknown_host" });
+    expect(await reason(record({ repository: "web" }))).toEqual({ reason: "invalid" });
+    expect(await reason(record({ branch: "a..b" }))).toEqual({ reason: "branch_invalid" });
+    expect(await reason(record({ pullRequestUrl: "https://gitlab.com/acme/web/-/merge_requests/9", status: "open" }))).toEqual({ reason: "not_a_pull_request" });
+    expect(await reason(record({ pullRequestUrl: PR(7, "acme/API"), status: "open" }))).toEqual({ reason: "other_repository", found: "acme/API", expected: REPO });
+    expect(await update({ pullRequestUrl: PR(7, "acme/API"), status: "open" })).toEqual({ reason: "other_repository", found: "acme/API", expected: REPO });
+    expect(await update({ pullRequestUrl: PR(1), status: "open" })).toEqual({ reason: "pull_request_taken" });
+    expect(await update({ branch: "feat/c" })).toEqual({ reason: "branch_taken" });
+    // Not about one field.
+    expect(await reason(records.updateBranchRecord(w.person, ideaUuid, uuid, {}))).toBeUndefined();
+  });
+
+  it("the task route returns only the task's own records, by repository", async () => {
+    const { GET } = await import("@/app/api/tasks/[uuid]/branches/route");
+    const get = async (auth: AuthContext | null) => {
+      state.auth = auth;
+      return callRoute(GET, { uuid: taskUuid }, undefined, "GET");
+    };
+    expect(await get(w.person)).toMatchObject({ status: 200, body: { data: { ideaUuid: null, repositories: [] } } });
+    const mine = await record({ pullRequestUrl: PR(1), status: "merged" });
+    await record({ repository: "acme/api" });
+    await record({ branch: "feat/next" });
+    await record({ branch: "feat/other" }, { taskUuid: await newTask({ ideaUuid }) });
+    await record({ branch: "feat/idea" }, { ideaUuid });
+    const { data } = (await get(w.person)).body;
+    expect(data.ideaUuid).toBe(ideaUuid);
+    expect(data.repositories.map((entry: { repo: string; branches: { branch: string }[] }) => [entry.repo, entry.branches.map(({ branch }) => branch)]))
+      .toEqual([[REPO, ["feat/a", "feat/next"]], ["acme/api", ["feat/a"]]]);
+    expect(data.repositories[0].branches[0]).toMatchObject({ uuid: mine.uuid, pullRequest: { number: 1 }, finished: true });
+    expect(data.repositories[0].branches[0]).not.toHaveProperty("tasks");
+
+    expect((await get(null)).status).toBe(401);
+    expect((await get(w.outsider)).status).toBe(404);
+    expect((await get(await w.newAgent("Ideas", [], ["idea:read"]))).status).toBe(403);
+    expect((await get(await w.newAgent("Tasks", [], ["task:read"]))).status).toBe(200);
+    // The idea is now in a project that the caller may not see, so its UUID isn't given either.
+    await db.task.update({ where: { uuid: taskUuid }, data: { projectUuid: await w.newProject("other") } });
+    expect(await views.listTaskRepositories(w.companyUuid, taskUuid)).toEqual({ ideaUuid: null, repositories: [] });
+  });
+
   it("the routes list, record, correct and remove", async () => {
     const list = await import("@/app/api/ideas/[uuid]/branches/route");
     const one = await import("@/app/api/ideas/[uuid]/branches/[branchUuid]/route");

@@ -10,7 +10,7 @@ import type { AuthContext } from "@/types/auth";
 
 export type Idea = { uuid: string; projectUuid: string };
 
-export const conflict = (message: string) => new ApiError("CONFLICT", message, 409);
+export const conflict = (message: string, details?: { reason: string }) => new ApiError("CONFLICT", message, 409, details);
 // Names neither the idea nor its new project: the caller may have no access to it.
 export const changedMeanwhile = () => conflict("The idea or task changed at the same moment. Read it again, then try again.");
 

@@ -57,6 +57,9 @@ vi.mock("@/components/unified-comments", () => ({
   },
 }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => null }));
+vi.mock("@/components/branches/branches-section", () => ({
+  BranchesSection: ({ targetType, targetUuid }: { targetType: string; targetUuid: string }) => <div data-testid="branches" data-target={`${targetType}:${targetUuid}`} />,
+}));
 vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -116,6 +119,13 @@ describe("TaskDetailPanel tabs", () => {
     const approvals = screen.getByTestId("approval-requests");
     expect(approvals.getAttribute("data-target")).toBe("task:task-1");
     expect(approvals.closest("[role=tabpanel]")?.getAttribute("data-state")).toBe("active");
+  });
+
+  it("shows the task's branches and PRs on the Overview tab", () => {
+    renderPanel();
+    const branches = screen.getByTestId("branches");
+    expect(branches.getAttribute("data-target")).toBe("task:task-1");
+    expect(branches.closest("[role=tabpanel]")?.getAttribute("data-state")).toBe("active");
   });
 
   it("reaches comments in one click and shows the comment count", async () => {

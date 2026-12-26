@@ -63,6 +63,9 @@ vi.mock("@/contexts/realtime-context", () => ({
 vi.mock("@/components/elaboration-panel", () => ({ ElaborationPanel: () => <div data-testid="elaboration-panel" /> }));
 vi.mock("@/components/unified-comments", () => ({ UnifiedComments: () => <div /> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
+vi.mock("@/components/branches/branches-section", () => ({
+  BranchesSection: ({ targetType, targetUuid }: { targetType: string; targetUuid: string }) => <div data-testid="branches" data-target={`${targetType}:${targetUuid}`} />,
+}));
 vi.mock("@/components/approval-requests-section", () => import("@/__test-utils__/approval-requests-section"));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -136,6 +139,11 @@ it("shows the idea's approval requests", async () => {
   await waitFor(() => expect(getIdeaActivitiesActionMock).toHaveBeenCalled());
   expect(container.querySelector("[data-testid=approval-requests]")?.getAttribute("data-target")).toBe(`idea:${IDEA_UUID}`);
   unmount();
+});
+
+it("shows the idea's branches and PRs", async () => {
+  render(panel());
+  expect((await screen.findByTestId("branches")).getAttribute("data-target")).toBe(`idea:${IDEA_UUID}`);
 });
 
 describe("/ideas IdeaDetailPanel — saving the edit form", { timeout: 20_000 }, () => {

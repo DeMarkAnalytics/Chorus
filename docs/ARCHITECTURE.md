@@ -1027,6 +1027,7 @@ model Task {
 | PATCH | /api/tasks/:uuid | Update task (including status) | User, Agent (assignee) |
 | POST | /api/tasks/:uuid/claim | Claim Task | Developer Agent |
 | POST | /api/tasks/:uuid/release | Release claimed Task | Developer Agent |
+| GET | /api/tasks/:uuid/branches | The task's own branches and pull requests, by repository | User, agent with `task:read` |
 | POST | /api/tasks/:uuid/comments | Add comment | User, Agent |
 | **Proposals** |
 | GET | /api/projects/:uuid/proposals | Project proposal list | User, PM Agent |

@@ -1320,6 +1320,90 @@
     "stay": "留在此页",
     "openLink": "打开链接"
   },
+  "branches": {
+    "title": "分支和 PR",
+    "loading": "正在加载分支和 PR…",
+    "loadFailed": "无法加载分支和 PR。Chorus 会在一分钟后重试。",
+    "emptyIdea": "此想法还没有记录分支或 PR。",
+    "emptyTask": "此任务还没有记录分支或 PR。",
+    "noBranch": "还没有分支。",
+    "noPullRequest": "还没有 PR",
+    "current": "当前",
+    "add": "添加分支或 PR",
+    "addAction": "添加",
+    "editTitle": "编辑分支或 PR",
+    "edit": "编辑 {name}",
+    "remove": "移除 {name}",
+    "openRepository": "在 {host} 上打开 {repo}",
+    "tasks": "任务：<names>{titles}</names>",
+    "reportedBy": "由 {name} 报告",
+    "reported": "已报告",
+    "justNow": "刚刚",
+    "minutesAgo": "{count} 分钟前",
+    "hoursAgo": "{count} 小时前",
+    "status": {
+      "draft": "草稿",
+      "open": "开放",
+      "approved": "已批准",
+      "merged": "已合并",
+      "closed": "已关闭"
+    },
+    "problems": {
+      "not_connected": "{host} 未连接。下方的{count, plural, other {状态}}可能已过时。",
+      "auth": "无法读取 {host}，因为它拒绝了令牌。管理员可以在“设置 → 集成”中替换令牌。下方的{count, plural, other {状态}}可能已过时。",
+      "rate_limited": "目前无法读取 {host}。Chorus 稍后会重试。下方的{count, plural, other {状态}}可能已过时。",
+      "no_access": "{host} 无法读取此仓库。下方的{count, plural, other {状态}}可能已过时。",
+      "timeout": "{host} 未及时响应。Chorus 会在几分钟后重试。",
+      "upstream": "{host} 返回了错误。Chorus 会在几分钟后重试。"
+    },
+    "repository": "仓库",
+    "repositoryHelp": "所有者和名称，或 {host} 上的仓库链接。",
+    "repositoryFixed": "要使用其他仓库，请移除此记录并添加新记录。",
+    "branch": "分支",
+    "pullRequestLink": "拉取请求链接",
+    "pullRequestHelp": "还没有 PR 时请留空。",
+    "otherPullRequestHelp": "换成其他拉取请求后，Chorus 会清除有关旧拉取请求的所有信息。",
+    "statusLabel": "状态",
+    "statusHelp": "填写拉取请求链接时需要选择。Chorus 能读取该 PR 后，会改为显示 {host} 上的状态。",
+    "removeTitle": "移除此记录？",
+    "removePullRequestText": "{repo} 中此分支上的 PR #{number} 将不再显示在此想法及其任务中。{host} 上不会有任何更改。",
+    "removeBranchText": "{repo} 中的此分支将不再显示在此想法及其任务中。{host} 上不会有任何更改。",
+    "removeRepositoryTitle": "移除此仓库？",
+    "removeRepositoryText": "{repo} 将不再显示在此想法中。{host} 上不会有任何更改。",
+    "removeAction": "移除",
+    "errors": {
+      "not_saved": "无法保存更改。请重试。",
+      "gone": "此记录或想法已不存在。",
+      "unknown_host": {
+        "summary": "只能记录 {host} 上的仓库。",
+        "field": "这不是 {host} 上的仓库。"
+      },
+      "invalid": {
+        "summary": "这不是仓库。",
+        "field": "请以 owner/name 或链接的形式输入。"
+      },
+      "branch_invalid": {
+        "summary": "无法记录此分支名称。",
+        "field": "这不是有效的 git 分支名称。"
+      },
+      "branch_taken": {
+        "summary": "此分支已有一条没有 PR 的记录。",
+        "field": "请改为编辑或移除那条记录。"
+      },
+      "not_a_pull_request": {
+        "summary": "只能记录 {host} 上的拉取请求。",
+        "field": "此链接不是 {host} 上的拉取请求。"
+      },
+      "other_repository": {
+        "summary": "此拉取请求在 {found} 中，而不在 {expected} 中。",
+        "field": "拉取请求必须在 {expected} 中。"
+      },
+      "pull_request_taken": {
+        "summary": "此拉取请求已有记录。",
+        "field": "请改为编辑或移除那条记录。"
+      }
+    }
+  },
   "references": {
     "citationLoading": "正在加载证据…",
     "citationMissing": "证据不存在",

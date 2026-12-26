@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
-import { CircleAlert, ExternalLink, FolderGit2, Github, X, type LucideIcon } from "lucide-react";
+import { CircleAlert, ExternalLink, FolderGit2, X } from "lucide-react";
+import { gitHost } from "@/components/branches/git-hosts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,11 +13,10 @@ import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import type { ProposalRepository } from "@/services/idea-branches/repositories";
 import { changeProposalRepositoryAction, getProposalRepositoriesAction } from "./actions";
 
-const hostIcons: Record<string, LucideIcon> = { github: Github };
 const rowClass = "flex h-8 items-center gap-2 rounded-lg border border-border bg-background pl-2.5 text-xs font-medium text-foreground";
 
 function RepositoryName({ hostId, repo }: ProposalRepository) {
-  const Icon = hostIcons[hostId] ?? FolderGit2;
+  const Icon = gitHost(hostId).icon;
   return (
     <>
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />

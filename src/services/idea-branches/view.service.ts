@@ -126,14 +126,37 @@ export async function listIdeaBranches(companyUuid: string, ideaUuid: string): P
 
 /** The records of a task, oldest first: only those of its current idea, in its own project. The caller has checked access to the task. */
 export async function listTaskBranches(companyUuid: string, taskUuid: string): Promise<TaskBranchView[]> {
+  return (await taskRecords(companyUuid, taskUuid)).branches;
+}
+
+async function taskRecords(companyUuid: string, taskUuid: string): Promise<{ ideaUuid: string | null; branches: TaskBranchView[] }> {
   const task = await prisma.task.findFirst({
     where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true },
   });
   const ideaUuid = task && (await directIdeasOfTasks(prisma, companyUuid, [task])).get(task.uuid);
-  if (!ideaUuid) return [];
-  return branchViews(companyUuid, await prisma.ideaBranch.findMany({
+  if (!ideaUuid) return { ideaUuid: null, branches: [] };
+  const branches = await branchViews(companyUuid, await prisma.ideaBranch.findMany({
     where: { companyUuid, tasks: { some: { taskUuid } }, repository: { ideaUuid, idea: { projectUuid: task.projectUuid } } },
     orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
     include: { repository: true },
   }));
+  return { ideaUuid, branches };
+}
+
+export interface TaskRepositories {
+  /** The idea the records belong to; null without a record, because the idea can be in a project the caller can't see. */
+  ideaUuid: string | null;
+  repositories: (RepositoryRef & { branches: BranchView[] })[];
+}
+
+/** The records of a task by repository, for its page. The caller has checked access to the task. */
+export async function listTaskRepositories(companyUuid: string, taskUuid: string): Promise<TaskRepositories> {
+  const { ideaUuid, branches } = await taskRecords(companyUuid, taskUuid);
+  const repositories = new Map<string, TaskRepositories["repositories"][number]>();
+  for (const { repository, ...branch } of branches) {
+    const entry = repositories.get(repository.uuid) ?? { ...repository, branches: [] };
+    entry.branches.push(branch);
+    repositories.set(repository.uuid, entry);
+  }
+  return { ideaUuid: branches.length ? ideaUuid : null, repositories: [...repositories.values()] };
 }

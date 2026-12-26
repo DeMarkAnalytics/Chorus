@@ -44,6 +44,9 @@ vi.mock("../proposal-view", () => ({ ProposalView: () => <div /> }));
 vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <div data-testid="timeline" /> }));
 vi.mock("../reports-list", () => ({ ReportsList: () => <div /> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
+vi.mock("@/components/branches/branches-section", () => ({
+  BranchesSection: ({ targetType, targetUuid }: { targetType: string; targetUuid: string }) => <div data-testid="branches" data-target={`${targetType}:${targetUuid}`} />,
+}));
 vi.mock("../task-list-view", () => ({ TaskListView: () => <div /> }));
 vi.mock("../activity-comments-view", () => ({ ActivityCommentsView: () => <div /> }));
 vi.mock("../document-panel", () => ({ DocumentPanel: () => <div /> }));
@@ -113,6 +116,11 @@ describe("dashboard IdeaDetailPanel: feature branch", () => {
     const inCard = await card();
     expect(inCard.getByText(isContainer ? "On, from the project" : "Off, from the project")).toBeTruthy();
     expect(inCard.getByText(en.featureBranch.notFollowedYet)).toBeTruthy();
+  });
+
+  it("shows the idea's branches and PRs", async () => {
+    renderPanel();
+    expect((await screen.findByTestId("branches")).getAttribute("data-target")).toBe(`idea:${IDEA}`);
   });
 
   it("shows a change at once, saves only the choice, then shows what was stored", async () => {

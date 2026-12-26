@@ -1320,6 +1320,90 @@
     "stay": "머무르기",
     "openLink": "링크 열기"
   },
+  "branches": {
+    "title": "브랜치와 PR",
+    "loading": "브랜치와 PR을 불러오는 중…",
+    "loadFailed": "브랜치와 PR을 불러오지 못했습니다. Chorus가 1분 후에 다시 시도합니다.",
+    "emptyIdea": "이 아이디어에 아직 기록된 브랜치나 PR이 없습니다.",
+    "emptyTask": "이 작업에 아직 기록된 브랜치나 PR이 없습니다.",
+    "noBranch": "아직 브랜치가 없습니다.",
+    "noPullRequest": "아직 PR 없음",
+    "current": "사용 중",
+    "add": "브랜치 또는 PR 추가",
+    "addAction": "추가",
+    "editTitle": "브랜치 또는 PR 편집",
+    "edit": "{name} 편집",
+    "remove": "{name} 제거",
+    "openRepository": "{host}에서 {repo} 열기",
+    "tasks": "작업: <names>{titles}</names>",
+    "reportedBy": "{name} 보고",
+    "reported": "보고됨",
+    "justNow": "방금 전",
+    "minutesAgo": "{count}분 전",
+    "hoursAgo": "{count}시간 전",
+    "status": {
+      "draft": "초안",
+      "open": "열림",
+      "approved": "승인됨",
+      "merged": "병합됨",
+      "closed": "닫힘"
+    },
+    "problems": {
+      "not_connected": "{host}에 연결되어 있지 않습니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
+      "auth": "{host}에서 토큰을 거부하여 읽을 수 없습니다. 관리자가 설정 → 통합에서 토큰을 교체할 수 있습니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
+      "rate_limited": "지금은 {host}에서 읽을 수 없습니다. Chorus가 나중에 다시 시도합니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
+      "no_access": "{host}에서 이 저장소를 읽을 수 없습니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
+      "timeout": "{host}에서 제시간에 응답하지 않았습니다. Chorus가 몇 분 후에 다시 시도합니다.",
+      "upstream": "{host}에서 오류를 반환했습니다. Chorus가 몇 분 후에 다시 시도합니다."
+    },
+    "repository": "저장소",
+    "repositoryHelp": "소유자와 이름 또는 {host} 저장소 링크입니다.",
+    "repositoryFixed": "다른 저장소를 사용하려면 이 기록을 제거하고 새로 추가하세요.",
+    "branch": "브랜치",
+    "pullRequestLink": "풀 리퀘스트 링크",
+    "pullRequestHelp": "아직 PR이 없으면 비워 두세요.",
+    "otherPullRequestHelp": "다른 풀 리퀘스트로 바꾸면 이전 풀 리퀘스트에 대한 정보가 모두 대체됩니다.",
+    "statusLabel": "상태",
+    "statusHelp": "풀 리퀘스트 링크가 있으면 필요합니다. Chorus가 PR을 읽을 수 있게 되면 {host}의 상태를 대신 표시합니다.",
+    "removeTitle": "이 기록을 제거할까요?",
+    "removePullRequestText": "{repo}의 이 브랜치에 있는 PR #{number}은(는) 이 아이디어와 작업에 더 이상 표시되지 않습니다. {host}에서는 아무것도 바뀌지 않습니다.",
+    "removeBranchText": "{repo}의 이 브랜치는 이 아이디어와 작업에 더 이상 표시되지 않습니다. {host}에서는 아무것도 바뀌지 않습니다.",
+    "removeRepositoryTitle": "이 저장소를 제거할까요?",
+    "removeRepositoryText": "{repo}은(는) 이 아이디어에 더 이상 표시되지 않습니다. {host}에서는 아무것도 바뀌지 않습니다.",
+    "removeAction": "제거",
+    "errors": {
+      "not_saved": "변경 사항을 저장할 수 없습니다. 다시 시도하세요.",
+      "gone": "이 기록 또는 아이디어가 더 이상 존재하지 않습니다.",
+      "unknown_host": {
+        "summary": "{host}의 저장소만 기록할 수 있습니다.",
+        "field": "{host}의 저장소가 아닙니다."
+      },
+      "invalid": {
+        "summary": "저장소가 아닙니다.",
+        "field": "owner/name 또는 링크로 입력하세요."
+      },
+      "branch_invalid": {
+        "summary": "이 브랜치 이름은 기록할 수 없습니다.",
+        "field": "올바른 git 브랜치 이름이 아닙니다."
+      },
+      "branch_taken": {
+        "summary": "이 브랜치에는 PR 없는 기록이 이미 있습니다.",
+        "field": "대신 그 기록을 편집하거나 제거하세요."
+      },
+      "not_a_pull_request": {
+        "summary": "{host}의 풀 리퀘스트만 기록할 수 있습니다.",
+        "field": "이 링크는 {host}의 풀 리퀘스트가 아닙니다."
+      },
+      "other_repository": {
+        "summary": "이 풀 리퀘스트는 {expected}이(가) 아니라 {found}에 있습니다.",
+        "field": "풀 리퀘스트는 {expected}에 있어야 합니다."
+      },
+      "pull_request_taken": {
+        "summary": "이 풀 리퀘스트는 이미 기록되어 있습니다.",
+        "field": "대신 그 기록을 편집하거나 제거하세요."
+      }
+    }
+  },
   "references": {
     "citationLoading": "근거를 불러오는 중…",
     "citationMissing": "근거를 찾을 수 없습니다",

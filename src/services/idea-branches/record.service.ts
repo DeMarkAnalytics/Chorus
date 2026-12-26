@@ -11,7 +11,7 @@ import type { AuthContext } from "@/types/auth";
 import { isValidBranchName } from "./branch-name";
 import { changedMeanwhile, conflict, lockIdea, noteChange, withTasks, type Idea, type LinkedTasks } from "./change";
 import { startRefresh } from "./refresh";
-import { parseRepository } from "./repositories";
+import { parseRepository, type RepositoryRefusal } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
 import { branchViews, directIdeasOfTasks, type TaskBranchView } from "./view.service";
 
@@ -33,20 +33,27 @@ const updateRecordSchema = z.object({
   status: status.optional(),
 });
 
-const unprocessable = (message: string) => new ApiError("VALIDATION_ERROR", message, 422);
+/** `details.reason` of a refusal that belongs to one field of the form. The pages translate it. */
+export type RecordRefusal = Extract<RepositoryRefusal, "unknown_host" | "invalid">
+  | "branch_invalid" | "branch_taken" | "not_a_pull_request" | "other_repository" | "pull_request_taken";
+type RefusalDetails = { reason: RecordRefusal; found?: string; expected?: string };
+
+const unprocessable = (message: string, details?: RefusalDetails) => new ApiError("VALIDATION_ERROR", message, 422, details);
 const recordNotFound = () => new ApiError("NOT_FOUND", "Branch record not found", 404);
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (result.success) return result.data;
   const [{ path, message }] = result.error.issues;
-  throw unprocessable(path.length ? `${path.join(".")}: ${message}` : message);
+  throw unprocessable(path.length ? `${path.join(".")}: ${message}` : message, path[0] === "branch" ? { reason: "branch_invalid" } : undefined);
 }
 
-function parsePullRequest(host: GitHostProvider | undefined, repoKey: string, url: string) {
+function parsePullRequest(host: GitHostProvider | undefined, { repo, repoKey }: { repo: string; repoKey: string }, url: string) {
   const found = host?.parsePullRequestUrl(url);
-  if (!found) throw unprocessable(`pullRequestUrl is not a link to a pull request${host ? ` on ${host.displayName}` : ""}`);
-  if (found.repo.toLowerCase() !== repoKey) throw unprocessable("This pull request belongs to another repository");
+  if (!found) throw unprocessable(`pullRequestUrl is not a link to a pull request${host ? ` on ${host.displayName}` : ""}`, { reason: "not_a_pull_request" });
+  if (found.repo.toLowerCase() !== repoKey) {
+    throw unprocessable("This pull request belongs to another repository", { reason: "other_repository", found: found.repo, expected: repo });
+  }
   return { prNumber: found.number, prUrl: found.url };
 }
 
@@ -95,7 +102,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
   const { taskUuid } = target;
   const idea = await targetIdea(auth, target);
   const { host, repo, repoKey, url } = parseRepository(repositoryInput);
-  const pullRequest = pullRequestUrl === undefined ? null : parsePullRequest(host, repoKey, pullRequestUrl);
+  const pullRequest = pullRequestUrl === undefined ? null : parsePullRequest(host, { repo, repoKey }, pullRequestUrl);
   if (pullRequest && !status) throw unprocessable(STATUS_NEEDED);
 
   const { row, publish } = await prisma.$transaction(async (tx) => {
@@ -171,7 +178,7 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
     const { repository } = stored;
     const pullRequest = pullRequestUrl === undefined ? { prNumber: stored.prNumber, prUrl: stored.prUrl }
       : pullRequestUrl === null ? { prNumber: null, prUrl: null }
-        : parsePullRequest(getGitHost(repository.hostId), repository.repoKey, pullRequestUrl);
+        : parsePullRequest(getGitHost(repository.hostId), repository, pullRequestUrl);
     const { prNumber } = pullRequest;
     const isOther = prNumber !== stored.prNumber;
     if (isOther && prNumber !== null && !status) throw unprocessable(STATUS_NEEDED);
@@ -181,7 +188,8 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
     const taken = await tx.ideaBranch.findFirst({
       where: { repositoryUuid: repository.uuid, uuid: { not: branchUuid }, prNumber, ...(prNumber === null && { branch: name }) }, select: { uuid: true },
     });
-    if (taken) throw conflict(`This ${prNumber === null ? "branch" : "pull request"} already has a record`);
+    if (taken && prNumber === null) throw conflict("This branch already has a record", { reason: "branch_taken" });
+    if (taken) throw conflict("This pull request already has a record", { reason: "pull_request_taken" });
 
     const row = await tx.ideaBranch.update({
       where: { uuid: branchUuid },

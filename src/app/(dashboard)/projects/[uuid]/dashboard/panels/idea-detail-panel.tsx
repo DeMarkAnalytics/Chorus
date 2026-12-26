@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import type { TaskLink } from "@/services/task.service";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
-import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, Link as LinkIcon } from "lucide-react";
+import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, GitPullRequest, Link as LinkIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +49,7 @@ import type { IdeaResponse } from "@/services/idea.service";
 import type { ElaborationResponse } from "@/types/elaboration";
 import { canVerifyElaboration } from "@/lib/elaboration-verify";
 import { IdeaActionsMenu } from "./idea-actions-menu";
+import { BranchesSection } from "@/components/branches/branches-section";
 import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { ActiveSessionIndicator } from "@/components/active-session-indicator";
@@ -1121,6 +1122,14 @@ function IdeaDetailPanelContent({
                           canWrite
                           compact
                         />
+                      </div>
+
+                      <div className="mt-5 space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <GitPullRequest className="h-3.5 w-3.5 text-primary" />
+                          <span className="text-[12px] font-semibold text-foreground/80">{t("branches.title")}</span>
+                        </div>
+                        <BranchesSection targetType="idea" targetUuid={idea.uuid} />
                       </div>
                     </div>
                   )}

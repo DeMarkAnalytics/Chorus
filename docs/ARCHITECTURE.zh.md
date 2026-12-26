@@ -1027,6 +1027,7 @@ model Task {
 | PATCH | /api/tasks/:uuid | 更新任务（包括状态） | User, Agent（认领者） |
 | POST | /api/tasks/:uuid/claim | 认领 Task | Developer Agent |
 | POST | /api/tasks/:uuid/release | 放弃认领 Task | Developer Agent |
+| GET | /api/tasks/:uuid/branches | 此任务自己的分支和拉取请求，按仓库分组 | User、拥有 `task:read` 的 Agent |
 | POST | /api/tasks/:uuid/comments | 添加评论 | User, Agent |
 | **Proposals** |
 | GET | /api/projects/:uuid/proposals | 项目提议列表 | User, PM Agent |

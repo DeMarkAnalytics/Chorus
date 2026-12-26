@@ -49,6 +49,7 @@ import { getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAc
 import { clientLogger } from "@/lib/logger-client";
 import { StartDevelopmentButton } from "@/components/start-development-button";
 import { YoloButton } from "@/components/yolo-button";
+import { BranchesSection } from "@/components/branches/branches-section";
 import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
@@ -714,6 +715,15 @@ export function IdeaDetailPanel({
                       canWrite
                       compact
                     />
+                  </div>
+                </div>
+
+                <div className="mt-5">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
+                    {t("branches.title")}
+                  </label>
+                  <div className="mt-2">
+                    <BranchesSection targetType="idea" targetUuid={idea.uuid} />
                   </div>
                 </div>
 

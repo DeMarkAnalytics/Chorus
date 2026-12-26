@@ -1320,6 +1320,90 @@
     "stay": "このページに残る",
     "openLink": "リンクを開く"
   },
+  "branches": {
+    "title": "ブランチと PR",
+    "loading": "ブランチと PR を読み込み中…",
+    "loadFailed": "ブランチと PR を読み込めませんでした。Chorus は 1 分後に再試行します。",
+    "emptyIdea": "このアイデアにはまだブランチも PR も記録されていません。",
+    "emptyTask": "このタスクにはまだブランチも PR も記録されていません。",
+    "noBranch": "ブランチはまだありません。",
+    "noPullRequest": "PR なし",
+    "current": "使用中",
+    "add": "ブランチまたは PR を追加",
+    "addAction": "追加",
+    "editTitle": "ブランチまたは PR を編集",
+    "edit": "{name} を編集",
+    "remove": "{name} を削除",
+    "openRepository": "{repo} を {host} で開く",
+    "tasks": "タスク: <names>{titles}</names>",
+    "reportedBy": "{name} が報告",
+    "reported": "報告あり",
+    "justNow": "たった今",
+    "minutesAgo": "{count} 分前",
+    "hoursAgo": "{count} 時間前",
+    "status": {
+      "draft": "ドラフト",
+      "open": "オープン",
+      "approved": "承認済み",
+      "merged": "マージ済み",
+      "closed": "クローズ"
+    },
+    "problems": {
+      "not_connected": "{host} に接続されていません。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "auth": "{host} がトークンを拒否したため、読み取れません。管理者は「設定 → 連携」で置き換えられます。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "rate_limited": "現在 {host} を読み取れません。Chorus は後で再試行します。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "no_access": "{host} でこのリポジトリを読み取れません。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "timeout": "{host} から時間内に応答がありませんでした。Chorus は数分後に再試行します。",
+      "upstream": "{host} がエラーを返しました。Chorus は数分後に再試行します。"
+    },
+    "repository": "リポジトリ",
+    "repositoryHelp": "所有者と名前、または {host} のリポジトリへのリンク。",
+    "repositoryFixed": "別のリポジトリを使うには、この記録を削除して新しく追加してください。",
+    "branch": "ブランチ",
+    "pullRequestLink": "プルリクエストのリンク",
+    "pullRequestHelp": "PR がまだない場合は空のままにします。",
+    "otherPullRequestHelp": "別のプルリクエストにすると、以前のプルリクエストの情報はすべて置き換えられます。",
+    "statusLabel": "ステータス",
+    "statusHelp": "プルリクエストのリンクがある場合に必要です。Chorus が PR を読み取れるようになると、代わりに {host} のステータスを表示します。",
+    "removeTitle": "この記録を削除しますか？",
+    "removePullRequestText": "{repo} のこのブランチの PR #{number} は、このアイデアとそのタスクに表示されなくなります。{host} では何も変わりません。",
+    "removeBranchText": "{repo} のこのブランチは、このアイデアとそのタスクに表示されなくなります。{host} では何も変わりません。",
+    "removeRepositoryTitle": "このリポジトリを削除しますか？",
+    "removeRepositoryText": "{repo} はこのアイデアに表示されなくなります。{host} では何も変わりません。",
+    "removeAction": "削除",
+    "errors": {
+      "not_saved": "変更を保存できませんでした。もう一度お試しください。",
+      "gone": "この記録またはアイデアはもう存在しません。",
+      "unknown_host": {
+        "summary": "記録できるのは {host} のリポジトリだけです。",
+        "field": "これは {host} のリポジトリではありません。"
+      },
+      "invalid": {
+        "summary": "これはリポジトリではありません。",
+        "field": "owner/name またはリンクで入力してください。"
+      },
+      "branch_invalid": {
+        "summary": "このブランチ名は記録できません。",
+        "field": "有効な git ブランチ名ではありません。"
+      },
+      "branch_taken": {
+        "summary": "このブランチには PR のない記録がすでにあります。",
+        "field": "代わりにその記録を編集または削除してください。"
+      },
+      "not_a_pull_request": {
+        "summary": "記録できるのは {host} のプルリクエストだけです。",
+        "field": "このリンクは {host} のプルリクエストではありません。"
+      },
+      "other_repository": {
+        "summary": "このプルリクエストは {expected} ではなく {found} にあります。",
+        "field": "プルリクエストは {expected} のものにしてください。"
+      },
+      "pull_request_taken": {
+        "summary": "このプルリクエストはすでに記録されています。",
+        "field": "代わりにその記録を編集または削除してください。"
+      }
+    }
+  },
   "references": {
     "citationLoading": "エビデンスを読み込み中…",
     "citationMissing": "エビデンスが見つかりません",

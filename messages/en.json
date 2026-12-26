@@ -1320,6 +1320,90 @@
     "stay": "Stay",
     "openLink": "Open link"
   },
+  "branches": {
+    "title": "Branches and PRs",
+    "loading": "Loading branches and PRs…",
+    "loadFailed": "Branches and PRs could not be loaded. Chorus tries again in a minute.",
+    "emptyIdea": "No branch or PR is recorded for this idea yet.",
+    "emptyTask": "No branch or PR is recorded for this task yet.",
+    "noBranch": "No branch yet.",
+    "noPullRequest": "No PR yet",
+    "current": "Current",
+    "add": "Add branch or PR",
+    "addAction": "Add",
+    "editTitle": "Edit branch or PR",
+    "edit": "Edit {name}",
+    "remove": "Remove {name}",
+    "openRepository": "Open {repo} on {host}",
+    "tasks": "Tasks: <names>{titles}</names>",
+    "reportedBy": "Reported by {name}",
+    "reported": "Reported",
+    "justNow": "just now",
+    "minutesAgo": "{count} min ago",
+    "hoursAgo": "{count} h ago",
+    "status": {
+      "draft": "Draft",
+      "open": "Open",
+      "approved": "Approved",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
+    "problems": {
+      "not_connected": "{host} is not connected. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "auth": "{host} can't be read, because it refused the token. An admin can replace it in Settings → Integrations. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "rate_limited": "{host} can't be read right now. Chorus tries again later. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "no_access": "{host} can't read this repository. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "timeout": "{host} didn't answer in time. Chorus tries again in a few minutes.",
+      "upstream": "{host} answered with an error. Chorus tries again in a few minutes."
+    },
+    "repository": "Repository",
+    "repositoryHelp": "Owner and name, or a link to the repository on {host}.",
+    "repositoryFixed": "To use another repository, remove this record and add a new one.",
+    "branch": "Branch",
+    "pullRequestLink": "Pull request link",
+    "pullRequestHelp": "Leave it empty when there is no PR yet.",
+    "otherPullRequestHelp": "A different pull request replaces everything Chorus knew about the old one.",
+    "statusLabel": "Status",
+    "statusHelp": "Needed with a pull request link. Chorus shows the status from {host} instead as soon as it can read the PR.",
+    "removeTitle": "Remove this record?",
+    "removePullRequestText": "PR #{number} on this branch in {repo} will no longer show on this idea and its tasks. Nothing changes on {host}.",
+    "removeBranchText": "This branch in {repo} will no longer show on this idea and its tasks. Nothing changes on {host}.",
+    "removeRepositoryTitle": "Remove this repository?",
+    "removeRepositoryText": "{repo} will no longer show on this idea. Nothing changes on {host}.",
+    "removeAction": "Remove",
+    "errors": {
+      "not_saved": "The change could not be saved. Try again.",
+      "gone": "This record or idea no longer exists.",
+      "unknown_host": {
+        "summary": "Only repositories on {host} can be recorded.",
+        "field": "This is not a repository on {host}."
+      },
+      "invalid": {
+        "summary": "This is not a repository.",
+        "field": "Enter it as owner/name, or as a link."
+      },
+      "branch_invalid": {
+        "summary": "This branch name can't be recorded.",
+        "field": "This is not a valid git branch name."
+      },
+      "branch_taken": {
+        "summary": "This branch already has a record without a PR.",
+        "field": "Edit or remove that record instead."
+      },
+      "not_a_pull_request": {
+        "summary": "Only pull requests on {host} can be recorded.",
+        "field": "This link is not a pull request on {host}."
+      },
+      "other_repository": {
+        "summary": "This pull request is in {found}, not in {expected}.",
+        "field": "The pull request has to be in {expected}."
+      },
+      "pull_request_taken": {
+        "summary": "This pull request already has a record.",
+        "field": "Edit or remove that record instead."
+      }
+    }
+  },
   "references": {
     "citationLoading": "Loading evidence…",
     "citationMissing": "Evidence not found",

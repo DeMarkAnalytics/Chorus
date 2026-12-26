@@ -46,6 +46,7 @@ import type { TaskBlocker, TaskDependencyInfo, TaskLink } from "@/services/task.
 import { canReopenTask } from "@/services/task-completion";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
+import { BranchesSection } from "@/components/branches/branches-section";
 import { ReferencesSection } from "@/components/references-section";
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
@@ -1519,6 +1520,15 @@ export function TaskDetailPanel({
                             canWrite
                             compact
                           />
+                        </div>
+                      </div>
+
+                      <div className="mt-5">
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                          {t("branches.title")}
+                        </label>
+                        <div className="mt-2">
+                          <BranchesSection targetType="task" targetUuid={task.uuid} />
                         </div>
                       </div>
                     </motion.div>
