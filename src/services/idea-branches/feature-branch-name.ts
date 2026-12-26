@@ -37,6 +37,7 @@ export const FEATURE_BRANCH_NAME_FIXED = "feature_branch_name_fixed";
 const PROBLEMS = {
   characters: "A branch name may contain only letters, digits, . _ - and /",
   invalid: `This is not a valid git branch name of at most ${MAX_BRANCH_LENGTH} characters`,
+  reserved: "main, master, trunk, develop, release/… and chorus-task/… can't be an idea's branch",
 };
 
 /** What to store for a name. null goes back to the suggestion. */

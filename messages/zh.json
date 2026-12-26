@@ -2443,6 +2443,7 @@
         "errors": {
           "characters": "分支名称只能包含英文字母、数字、. _ - 和 /",
           "invalid": "这不是有效的 git 分支名称。",
+          "reserved": "main、master、trunk、develop、release/… 和 chorus-task/… 不能用作想法的分支。",
           "notSaved": "无法保存更改。请重试。"
         },
         "startedMeanwhile": "此想法的工作已经开始，分支名称不能再更改。",

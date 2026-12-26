@@ -26,8 +26,15 @@ export function suggestBranchName(ideaUuid: string, title: string): string {
   return name;
 }
 
-/** Why a name can't be an idea's branch. Stricter than for a recorded branch, because agents put it in shell commands. */
-export function ideaBranchNameProblem(name: string): "characters" | "invalid" | null {
+// Branches that people share, and the prefix of the tasks' temporary branches. A host can compare names without regard to case.
+const RESERVED = /^(?:main|master|trunk|develop|release\/.+|chorus-task\/.+)$/i;
+
+/**
+ * Why a name can't be an idea's branch. Stricter than for a recorded branch: agents put it in shell commands, and they push
+ * to it without asking, so it must never be a branch that people share.
+ */
+export function ideaBranchNameProblem(name: string): "characters" | "invalid" | "reserved" | null {
   if (/[^A-Za-z0-9._/-]/.test(name)) return "characters";
-  return isValidBranchName(name) ? null : "invalid";
+  if (!isValidBranchName(name)) return "invalid";
+  return RESERVED.test(name) ? "reserved" : null;
 }

@@ -270,6 +270,12 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
     expect(await save(1)).toEqual({ success: false, error: "Invalid arguments" });
     expect(await save("a b")).toEqual({ success: false, error: "featureBranchName: A branch name may contain only letters, digits, . _ - and /" });
     expect(await save("a..b")).toEqual({ success: false, error: expect.stringContaining("not a valid git branch name") });
+    // A branch that people share, and a task's temporary branch: refused for a person and for an agent, in every way in.
+    const reserved = "featureBranchName: main, master, trunk, develop, release/… and chorus-task/… can't be an idea's branch";
+    expect(await save("main")).toEqual({ success: false, error: reserved });
+    expect(await patch("Release/1.2")).toMatchObject({ status: 422, body: { error: { message: reserved } } });
+    expect(await tool({ featureBranchName: `chorus-task/${uuid}` })).toMatchObject({ isError: true, text: expect.stringContaining(reserved) });
+    expect(await shown()).toMatchObject({ name: "feat/rest", source: "person" });
     expect(await save(null)).toMatchObject({ success: true });
     expect(await tool({ featureBranchName: "feat/tool" })).toMatchObject({ isError: false });
     expect(await shown()).toMatchObject({ name: "feat/tool", source: "agent" });

@@ -2443,6 +2443,7 @@
         "errors": {
           "characters": "ブランチ名に使えるのは英字、数字、. _ - / だけです",
           "invalid": "有効な git ブランチ名ではありません。",
+          "reserved": "main、master、trunk、develop、release/…、chorus-task/… は着想のブランチにできません。",
           "notSaved": "変更を保存できませんでした。もう一度お試しください。"
         },
         "startedMeanwhile": "この着想の作業が始まったため、ブランチ名は変更できなくなりました。",
