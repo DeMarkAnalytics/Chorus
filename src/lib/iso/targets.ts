@@ -17,8 +17,9 @@ interface Spot extends IsoSpot {
 }
 
 // `prop` is the furniture the place belongs to. The agent settles where that is drawn, which for a desk chair is not
-// the middle of its tile, and is covered by what covers it: the seat itself when the agent faces away, else whatever
-// is drawn over the seat (the desk in front of a chair that faces the viewer).
+// the middle of its tile. `under` names what is drawn over the settled agent: the seat itself when it has its back
+// to the viewer, else whatever is drawn over the seat (the desk in front of a chair that faces the viewer).
+// `walkUnder` keeps that desk in front on the walk leg into and out of the chair as well.
 function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: IsoProp): MotionTarget {
   const t: MotionTarget = { key, tx: spot.tx, ty: spot.ty, facing: spot.facing };
   if (!place) return t;
@@ -35,6 +36,19 @@ function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: IsoProp): 
   if (!offset.hidden && prop?.under) t.walkUnder = prop.under;
   return t;
 }
+
+/**
+ * The target of an agent in the seat of `slot`. With `waiting` it waits there: it takes the place of a waiting agent
+ * in that furniture and plays the seated waiting clip, whatever the seat is for.
+ */
+export function seatTarget(key: string, slot: IsoSlot, prop: IsoProp | undefined, waiting = false): MotionTarget {
+  const t = target(key, slot, prop && placeFor(prop.kind, propArtId(prop), waiting), prop);
+  if (waiting) t.clip = "sit-wait";
+  return t;
+}
+
+/** The target of an agent standing on a tile, with no furniture. */
+export const spotTarget = (key: string, spot: IsoSpot): MotionTarget => target(key, spot);
 
 /** The standing places of a board's group that are not on one of its two writing tiles, of the whiteboard zone's `slots`. */
 export function watchSlots(board: IsoBoard, slots: readonly IsoSlot[]): IsoSlot[] {
@@ -100,9 +114,15 @@ export interface SceneTargets {
 /**
  * Every placed agent's target in `layout`: its slot's tile and facing, and the offset, clip and covering prop of the
  * place it settles in. An agent whose slot the layout does not have is left out. `crew` is the result's `crew` from
- * the last call for this scene.
+ * the last call for this scene. A waiting agent sits on its own stool, unless `waiting` has another target for it
+ * (see waiting.ts).
  */
-export function sceneTargets(agents: readonly PlacedAgent[], layout: IsoLayout, crew: BoardCrew = new Map()): SceneTargets {
+export function sceneTargets(
+  agents: readonly PlacedAgent[],
+  layout: IsoLayout,
+  crew: BoardCrew = new Map(),
+  waiting: ReadonlyMap<string, MotionTarget> = new Map(),
+): SceneTargets {
   const props = new Map(layout.props.map((p) => [p.id, p]));
   const targets: MotionTarget[] = [];
   const atBoard = new Map<IsoBoard, Member[]>();
@@ -116,7 +136,7 @@ export function sceneTargets(agents: readonly PlacedAgent[], layout: IsoLayout, 
       continue;
     }
     const prop = slot.prop === undefined ? undefined : props.get(slot.prop);
-    targets.push(target(agent.key, slot, prop && placeFor(prop.kind, propArtId(prop)), prop));
+    targets.push(waiting.get(agent.key) ?? seatTarget(agent.key, slot, prop, agent.zone === "waiting"));
   }
   const next = new Map<string, string>();
   for (const [board, members] of atBoard) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sortDrawables } from "@/lib/iso/depth";
-import { MAX_AGENTS, MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
+import { MAX_AGENTS, MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, slotsInUse, tileCentre } from "@/lib/iso/layout";
 import { assignHomeSlots } from "@/lib/pixel-scene-layout";
 import { MOVES, findPath, tileKey, type Facing8 } from "@/lib/iso/path";
 
@@ -17,6 +17,12 @@ const inRect = (r: { tx: number; ty: number; w: number; d: number }, tx: number,
 const keys = (n: number, prefix = "agent") => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 
 describe("iso/layout minCapacity", () => {
+  it("counts the slots in use as one past the highest home, even when fewer agents are online", () => {
+    expect(slotsInUse([])).toBe(0);
+    expect(slotsInUse([{ home: 0 }, { home: 1 }])).toBe(2);
+    expect(slotsInUse([{ home: 40 }])).toBe(41);
+  });
+
   it("never seats fewer slots than a caller already handed out, and never moves a slot", () => {
     const small = buildLayout(5);
     const held = buildLayout(5, 40);
@@ -319,7 +325,9 @@ describe("iso/layout slots", () => {
     // A bench's back side faces the camera across the desks; its front side faces away.
     expect(layout.zones.workstation.slots[0]).toMatchObject({ seated: true, facing: "sw" });
     expect(layout.zones.workstation.slots[4]).toMatchObject({ seated: true, facing: "ne" });
-    expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: false, facing: "sw" });
+    // Waiting agents sit on their stools, facing the rug between the two rows.
+    expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: true, facing: "sw" });
+    expect(layout.zones.waiting.slots[3]).toMatchObject({ seated: true, facing: "ne" });
   });
 
   it("seats every reader, because the reading clip is a seated one, and stands everyone at the boards and cabinets", () => {

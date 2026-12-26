@@ -1,7 +1,7 @@
 // Canvas drawing for the iso scene. Everything draws in CSS px; the caller scales the context by the device pixel ratio.
 
 import { drawContactShadow, floorAssetId, propArtId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
-import { FLAT_KINDS, propDrawable, type IsoLayout } from "@/lib/iso/layout";
+import { FLAT_KINDS, propDrawable, zoneAt, type IsoLayout } from "@/lib/iso/layout";
 import { AGENT_HEIGHT_M, PX_PER_M_HEIGHT, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
@@ -111,14 +111,13 @@ export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view
   const scale = sceneScale(view);
   const spriteDpr = sceneSpriteDpr(view, dpr);
   const zones = Object.values(layout.zones);
-  const zoneAt = (tx: number, ty: number) => zones.find((z) => tx >= z.tx && tx < z.tx + z.w && ty >= z.ty && ty < z.ty + z.d);
   const tiles = new Map<string, Sprite>();
   // Only the room's own floor: an L-shaped room leaves a corner of its bounds bare.
   for (const floor of layout.floors) {
     for (let ty = floor.ty; ty < floor.ty + floor.d; ty++) {
       for (let tx = floor.tx; tx < floor.tx + floor.w; tx++) {
         // Corridors are wood.
-        const zone = zoneAt(tx, ty);
+        const zone = zoneAt(zones, tx, ty);
         const id = floorAssetId(zone?.floor ?? "wood");
         let sprite = tiles.get(id);
         if (!sprite) tiles.set(id, (sprite = assets.props.get(id, 0, spriteDpr)));

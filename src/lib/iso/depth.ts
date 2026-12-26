@@ -11,8 +11,12 @@ export interface Drawable {
   // Footprint extent along gx and gy, centred on the base centre. Absent means a point.
   w?: number;
   d?: number;
-  // Id of a drawable that is drawn over this one whatever their footprints say: the seat of an agent that sits with
-  // its back to the viewer. Only this pair is affected; each still takes its order against everything else from its
+  // Sorted as a point at the base centre, whatever `w` and `d` say: a walking agent. It is no one's occupant, so
+  // inside another footprint it takes its order from the centres, like two drawables that leave the order open.
+  point?: true;
+  // Id of a drawable that is drawn over this one whatever their footprints say. An agent names its seat when the seat
+  // has its back to the viewer, or the desk its chair is pulled up to when the desk is the nearer of the two; a chair
+  // names that desk too. Only this pair is affected; each still takes its order against everything else from its
   // footprint.
   under?: string;
 }
@@ -26,6 +30,7 @@ interface Box {
   depth: number;
   area: number;
   id: string;
+  point: boolean;
   under?: string;
 }
 
@@ -35,7 +40,7 @@ export function halfExtent(d: Drawable): { hw: number; hd: number } {
 }
 
 function toBox(d: Drawable): Box {
-  const { hw, hd } = halfExtent(d);
+  const { hw, hd } = d.point ? { hw: 0, hd: 0 } : halfExtent(d);
   return {
     minX: d.gx - hw,
     maxX: d.gx + hw,
@@ -45,6 +50,7 @@ function toBox(d: Drawable): Box {
     depth: d.gx + d.gy,
     area: 4 * hw * hd,
     id: d.id,
+    point: d.point === true,
     under: d.under,
   };
 }
@@ -70,6 +76,8 @@ function drawOrder(a: Box, b: Box): -1 | 0 | 1 {
   // smaller than its seat) is in front. An occupant sunk into its seat keeps `gz` unset, or it would count as lower
   // and be drawn behind the seat in every direction.
   if (a.z !== b.z) return a.z < b.z ? -1 : 1;
+  // A walker inside a footprint is passing through, not sitting there: the centres decide.
+  if (a.point || b.point) return 0;
   return a.area === b.area ? 0 : a.area > b.area ? -1 : 1;
 }
 

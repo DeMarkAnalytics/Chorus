@@ -157,6 +157,76 @@ describe("IsoMotion", () => {
     expect(pose(m, 10_000)).toMatchObject({ gx: 9.5, gy: 0.5, walking: false });
   });
 
+  it("tells the tile a settled agent is on, and the tiles a walker has yet to leave", () => {
+    const m = new IsoMotion();
+    const from = slot("workstation", 4);
+    const to = slot("arcade", 4);
+    expect(m.route("a")).toBeUndefined();
+    m.update([from], nav, 0, false);
+    expect(m.route("a")).toEqual({ settled: true, tiles: [{ tx: from.tx, ty: from.ty }] });
+
+    m.update([to], nav, 0, false);
+    const whole = m.route("a")!;
+    expect(whole.settled).toBe(false);
+    expect(whole.tiles[0]).toEqual({ tx: from.tx, ty: from.ty });
+    expect(whole.tiles.at(-1)).toEqual({ tx: to.tx, ty: to.ty });
+    // Each step is to a neighbouring tile, or stays on the tile (the legs out of and into a place).
+    for (let i = 1; i < whole.tiles.length; i++) {
+      expect(Math.max(Math.abs(whole.tiles[i].tx - whole.tiles[i - 1].tx), Math.abs(whole.tiles[i].ty - whole.tiles[i - 1].ty))).toBeLessThanOrEqual(1);
+    }
+    // On the way, the first tile is always the one the agent is on or is just walking off, and the list only shrinks.
+    let left = whole.tiles.length;
+    for (let t = 16; pose(m, t).walking; t += 16) {
+      const p = pose(m, t);
+      const route = m.route("a")!;
+      expect(route.tiles.length).toBeLessThanOrEqual(left);
+      left = route.tiles.length;
+      expect(route.tiles.slice(0, 2).some((tile) => tile.tx === Math.floor(p.gx) && tile.ty === Math.floor(p.gy)), `at ${t} ms`).toBe(true);
+    }
+    expect(left).toBeLessThan(whole.tiles.length);
+    expect(m.route("a")).toEqual({ settled: true, tiles: [{ tx: to.tx, ty: to.ty }] });
+  });
+
+  it("still counts the tile a redirected walker is walking off", () => {
+    const m = new IsoMotion();
+    const from = slot("workstation", 4);
+    m.update([from], nav, 0, false);
+    m.update([slot("arcade", 4)], nav, 0, false);
+    // Half a second in, between two tile centres: turned round, it has not left the tile behind it.
+    pose(m, 500);
+    const [behind] = m.route("a")!.tiles;
+    m.update([from], nav, 500, false);
+    expect(m.route("a")!.tiles[0]).toEqual(behind);
+    expect(m.route("a")!.tiles.at(-1)).toEqual({ tx: from.tx, ty: from.ty });
+  });
+
+  it("says whether every agent is on, and bound across, only tiles of a given floor", () => {
+    const m = new IsoMotion();
+    const big = buildLayout(60);
+    const bigNav = navGridFromLayout(big);
+    const far = big.zones.workstation.slots.at(-1)!;
+    expect(layout.walkable.has(tileKey(far.tx, far.ty))).toBe(false);
+    expect(m.within(layout.walkable)).toBe(true);
+    m.update([{ key: "a", tx: far.tx, ty: far.ty, facing: far.facing }, { ...slot("library", 0), key: "b" }], bigNav, 0, false);
+    expect(m.within(big.walkable)).toBe(true);
+    expect(m.within(layout.walkable)).toBe(false);
+    // Sent to a slot of the small room: outside it until the walk has left the part only the big room has.
+    m.update([{ ...slot("workstation", 4), key: "a" }, { ...slot("library", 0), key: "b" }], bigNav, 0, false);
+    expect(m.within(layout.walkable)).toBe(false);
+    let inside = 0;
+    for (let t = 16; pose(m, t).walking; t += 16) {
+      const p = pose(m, t);
+      if (m.within(layout.walkable)) {
+        inside++;
+        expect(layout.walkable.has(tileKey(Math.floor(p.gx), Math.floor(p.gy))), `at ${t} ms`).toBe(true);
+      } else {
+        expect(inside, `back outside at ${t} ms`).toBe(0);
+      }
+    }
+    expect(inside).toBeGreaterThan(0);
+    expect(m.within(layout.walkable)).toBe(true);
+  });
+
   it("drops an agent that is no longer a target", () => {
     const m = new IsoMotion();
     m.update([slot("workstation", 4)], nav, 0, false);
@@ -171,6 +241,236 @@ describe("IsoMotion", () => {
     const desk = layout.props.find((p) => p.kind === "desk")!;
     m.update([{ key: "a", tx: desk.tx, ty: desk.ty, facing: "se" }], nav, 10, false);
     expect(pose(m, 10)).toMatchObject({ ...tileCentre(desk.tx, desk.ty), walking: false });
+  });
+});
+
+describe("IsoMotion and the places of other agents (FR-12)", () => {
+  const floor = (w: number, h: number) => {
+    const open = new Set<number>();
+    for (let tx = 0; tx < w; tx++) for (let ty = 0; ty < h; ty++) open.add(tileKey(tx, ty));
+    return createNavGrid(open, []);
+  };
+  const at = (key: string, tx: number, ty: number): MotionTarget => ({ key, tx, ty, facing: "se" });
+  const route = (m: IsoMotion, key: string) => m.route(key)!.tiles.map((t) => `${t.tx},${t.ty}`);
+  const of = (m: IsoMotion, key: string, now: number) => m.poses(now).find((p) => p.key === key)!;
+  // The nearest "a" comes to "b" until it has arrived, in tiles.
+  const nearest = (m: IsoMotion, from: number) => {
+    let least = Infinity;
+    for (let t = from; t < from + 20_000 && of(m, "a", t).walking; t += 16) {
+      const a = of(m, "a", t);
+      const b = of(m, "b", t);
+      least = Math.min(least, Math.hypot(a.gx - b.gx, a.gy - b.gy));
+    }
+    return least;
+  };
+
+  it("goes around the tile another agent is settled on, where the floor has a way around", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 4, 1)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 4, 1)], wide, 0, false);
+    expect(route(m, "a")).not.toContain("4,1");
+    // It passes on the next tile, cutting its corner at most: never nearer than a diagonal step passes a tile centre.
+    expect(nearest(m, 0)).toBeGreaterThan(0.7);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 1.5, walking: false });
+    // The same walk with nobody there goes straight through that tile.
+    const alone = new IsoMotion();
+    alone.update([at("a", 0, 1)], wide, 0, false);
+    alone.update([at("a", 8, 1)], wide, 0, false);
+    expect(route(alone, "a")).toContain("4,1");
+  });
+
+  it("goes around the place another agent is still on its way to", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 8, 2)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 4, 1)], wide, 0, false);
+    expect(m.route("b")!.settled).toBe(false);
+    expect(route(m, "a")).not.toContain("4,1");
+  });
+
+  it("goes through, and still arrives, where the floor has no way around", () => {
+    const m = new IsoMotion();
+    const narrow = floor(9, 1);
+    m.update([at("a", 0, 0), at("b", 4, 0)], narrow, 0, false);
+    m.update([at("a", 8, 0), at("b", 4, 0)], narrow, 0, false);
+    expect(route(m, "a")).toContain("4,0");
+    expect(nearest(m, 0)).toBeLessThan(0.1);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 0.5, walking: false });
+  });
+
+  it("walks off a tile that has become another agent's place, and onto its own place: neither costs it the walk", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 8, 1)], wide, 0, false);
+    // The two swap places: each starts on the tile the other is given, and ends on a tile that is a place.
+    m.update([at("a", 8, 1), at("b", 0, 1)], wide, 0, false);
+    for (const [key, from, to] of [["a", "0,1", "8,1"], ["b", "8,1", "0,1"]]) {
+      expect(m.route(key)!.settled, key).toBe(false);
+      expect(route(m, key)[0]).toBe(from);
+      expect(route(m, key).at(-1)).toBe(to);
+      expect(route(m, key).length).toBeGreaterThanOrEqual(9);
+    }
+    // They walk the whole way: a second in, each is three tiles from where it started.
+    expect(of(m, "a", 1000)).toMatchObject({ walking: true });
+    expect(of(m, "a", 1000).gx).toBeCloseTo(3.5, 1);
+    expect(of(m, "b", 1000).gx).toBeCloseTo(5.5, 1);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 1.5, walking: false });
+    expect(of(m, "b", 20_000)).toMatchObject({ gx: 0.5, gy: 1.5, walking: false });
+  });
+
+  it("plans a walk again, without a jump, when another agent takes a place on the rest of its path", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 6, 2)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 6, 2)], wide, 0, false);
+    expect(route(m, "a")).toContain("6,1");
+    const before = of(m, "a", 500);
+    m.update([at("a", 8, 1), at("b", 6, 1)], wide, 500, false);
+    expect(route(m, "a")).not.toContain("6,1");
+    const after = of(m, "a", 500);
+    expect(Math.hypot(after.gx - before.gx, after.gy - before.gy)).toBeLessThan(1e-9);
+    const soon = of(m, "a", 516);
+    expect(Math.hypot(soon.gx - before.gx, soon.gy - before.gy)).toBeLessThan((16 / 1000) * TILES_PER_SECOND * 1.5);
+    expect(nearest(m, 2_000)).toBeGreaterThan(0.7);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 1.5, walking: false });
+  });
+
+  it("finishes the tile step it is on when that tile is the one taken", () => {
+    const m = new IsoMotion();
+    const wide = floor(9, 3);
+    m.update([at("a", 0, 1), at("b", 8, 2)], wide, 0, false);
+    m.update([at("a", 8, 1), at("b", 8, 2)], wide, 0, false);
+    // Half a second in, it is between the centres of (1, 1) and (2, 1).
+    of(m, "a", 500);
+    expect(route(m, "a").slice(0, 2)).toEqual(["1,1", "2,1"]);
+    m.update([at("a", 8, 1), at("b", 2, 1)], wide, 500, false);
+    expect(route(m, "a").slice(0, 2)).toEqual(["1,1", "2,1"]);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 8.5, gy: 1.5, walking: false });
+  });
+
+  // A wall across a room with two doorways, at (3, 0) and (3, 2).
+  const twoDoors = () => {
+    const open = new Set<number>();
+    for (let tx = 0; tx < 7; tx++) for (let ty = 0; ty < 3; ty++) if (tx !== 3 || ty !== 1) open.add(tileKey(tx, ty));
+    return createNavGrid(open, []);
+  };
+
+  it("crosses the place an agent is still walking to, not a settled agent, where both ways have one", () => {
+    const m = new IsoMotion();
+    const doors = twoDoors();
+    m.update([at("a", 0, 0), at("b", 3, 0), at("c", 6, 2)], doors, 0, false);
+    // "c" sets off for the far doorway; the near one has "b" in it.
+    m.update([at("a", 6, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    expect(m.route("c")!.settled).toBe(false);
+    expect(route(m, "a")).toContain("3,2");
+    expect(route(m, "a")).not.toContain("3,0");
+    // With "c" settled in the far doorway too, the walk takes the near one: it is shorter, and no way is free.
+    const both = new IsoMotion();
+    both.update([at("a", 0, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    both.update([at("a", 6, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    expect(route(both, "a")).toContain("3,0");
+    expect(of(both, "a", 20_000)).toMatchObject({ gx: 6.5, gy: 0.5, walking: false });
+  });
+
+  it("goes on with its walk when the places are given out again and there is no better way", () => {
+    // A corridor one tile wide with "b" in the middle: the places are given out on every frame, unchanged.
+    const narrow = floor(9, 1);
+    const run = (again: boolean) => {
+      const m = new IsoMotion();
+      m.update([at("a", 0, 0), at("b", 4, 0)], narrow, 0, false);
+      m.update([at("a", 8, 0), at("b", 4, 0)], narrow, 0, false);
+      const steps = new Set<number>();
+      let t = 0;
+      for (; t < 10_000 && of(m, "a", t).walking; t += 16) {
+        steps.add(of(m, "a", t).step);
+        if (again) m.update([at("a", 8, 0), at("b", 4, 0)], narrow, t + 16, false);
+      }
+      return { arrived: t, steps: steps.size };
+    };
+    const once = run(false);
+    expect(once.arrived).toBeGreaterThan(2_600);
+    expect(once.arrived).toBeLessThan(2_800);
+    // The same walk, to the frame, and the step still alternates.
+    expect(run(true)).toEqual(once);
+    expect(once.steps).toBe(2);
+  });
+
+  it("does not plan a walk again that crosses nobody's place", () => {
+    // A floor with a way around "b": a frame after the places were given out again, the walk that was planned
+    // around "b" is where the untouched walk is.
+    const wide = floor(9, 3);
+    const around = (again: boolean) => {
+      const m = new IsoMotion();
+      m.update([at("a", 0, 1), at("b", 4, 1)], wide, 0, false);
+      m.update([at("a", 8, 1), at("b", 4, 1)], wide, 0, false);
+      of(m, "a", 300);
+      if (again) m.update([at("a", 8, 1), at("b", 4, 1)], wide, 316, false);
+      return { route: route(m, "a"), pose: of(m, "a", 316) };
+    };
+    expect(around(false).route).not.toContain("4,1");
+    expect(around(false).pose.walking).toBe(true);
+    expect(around(true)).toEqual(around(false));
+  });
+
+  it("counts an agent that has just appeared as settled, and one that is walking back to its place as on its way", () => {
+    // "b" appears in the near doorway in the update that sends "a" off; "c" is still on its way to the far one.
+    const fresh = new IsoMotion();
+    const doors = twoDoors();
+    fresh.update([at("a", 0, 0), at("c", 6, 2)], doors, 0, false);
+    fresh.update([at("a", 6, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    expect(route(fresh, "a")).toContain("3,2");
+    expect(route(fresh, "a")).not.toContain("3,0");
+
+    // "c" has left the far doorway and is two tiles off when it is sent back; "b" sits in the near one.
+    const back = new IsoMotion();
+    back.update([at("a", 0, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    back.update([at("a", 0, 0), at("b", 3, 0), at("c", 6, 2)], doors, 0, false);
+    expect(of(back, "c", 700).gx).toBeGreaterThan(5);
+    back.update([at("a", 6, 0), at("b", 3, 0), at("c", 3, 2)], doors, 700, false);
+    expect(back.route("c")!.settled).toBe(false);
+    expect(route(back, "a")).toContain("3,2");
+    expect(route(back, "a")).not.toContain("3,0");
+  });
+
+  it("takes a way that opens while it is on a walk through a settled agent", () => {
+    const m = new IsoMotion();
+    const doors = twoDoors();
+    m.update([at("a", 0, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    m.update([at("a", 6, 0), at("b", 3, 0), at("c", 3, 2)], doors, 0, false);
+    expect(route(m, "a")).toContain("3,0");
+    // A third of a second in, "c" leaves its doorway.
+    const before = of(m, "a", 300);
+    m.update([at("a", 6, 0), at("b", 3, 0), at("c", 6, 2)], doors, 300, false);
+    expect(route(m, "a")).not.toContain("3,0");
+    expect(route(m, "a")).toContain("3,2");
+    const after = of(m, "a", 300);
+    expect(Math.hypot(after.gx - before.gx, after.gy - before.gy)).toBeLessThan(1e-9);
+    expect(nearest(m, 300)).toBeGreaterThan(0.7);
+    expect(of(m, "a", 20_000)).toMatchObject({ gx: 6.5, gy: 0.5, walking: false });
+  });
+
+  it("uses the other way into the waiting area when an agent sits in one, and walks past one when agents sit in both", () => {
+    const stools = layout.zones.waiting.slots;
+    const tile = (i: number) => `${stools[i].tx},${stools[i].ty}`;
+    const start = layout.zones.workstation.slots[0];
+    const inside = stools[4];
+    const walk = (sitting: number[]) => {
+      const m = new IsoMotion();
+      const others = sitting.map((i) => at(`s${i}`, stools[i].tx, stools[i].ty));
+      m.update([at("a", start.tx, start.ty), ...others], nav, 0, false);
+      m.update([at("a", inside.tx, inside.ty), ...others], nav, 0, false);
+      const tiles = route(m, "a");
+      expect(of(m, "a", 60_000)).toMatchObject({ ...tileCentre(inside.tx, inside.ty), walking: false });
+      return tiles;
+    };
+    expect(walk([0])).not.toContain(tile(0));
+    expect(walk([0])).toContain(tile(2));
+    expect(walk([2])).not.toContain(tile(2));
+    expect(walk([2])).toContain(tile(0));
+    // The tiles of stools 0 and 2 are the only ways in: with both taken the walk crosses one of them, and arrives.
+    const both = walk([0, 2]);
+    expect([tile(0), tile(2)].filter((t) => both.includes(t))).toHaveLength(1);
   });
 });
 

@@ -95,6 +95,9 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
 export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: AgentActivity, atlas = false): AgentItem {
   const item: AgentItem = { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
   if (pose.gz) item.lift = pose.gz;
+  // A walker's footprint would reach over the edge of the tile it walks on, into a chair drawn off its own tile, and
+  // the walker would then be drawn over a chair it passes behind.
+  if (pose.walking) item.point = true;
   if (pose.under) item.under = pose.under;
   // Only the atlas has a seated body: the placeholder block is drawn at its full height, and is clicked there.
   if (pose.sit && atlas) item.sit = pose.sit;
