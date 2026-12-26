@@ -381,8 +381,9 @@ function buildPromptBody(n) {
         `proposal. If this is a theme and the answered round proposed its child ideas (each question of that ` +
         `round is one candidate child to accept or decline), do this in place of the two outcomes below: ` +
         `create each accepted child as "Theme decompose" in the idea skill says, then resolve the elaboration ` +
-        `if it is still open and no further child round is needed. Those answers are the confirmation, so ` +
-        `raise no request. Otherwise either:\n` +
+        `if it is still open and no further child round is needed. Answers that a person gave are the ` +
+        `confirmation, so raise no request for them; "Theme decompose" says how to tell who answered. ` +
+        `Otherwise either:\n` +
         `- Gaps remain: open another round with chorus_pm_start_elaboration.\n` +
         `- The answers cover everything: confirm your understanding with the answerer before you resolve. ` +
         `Follow "Review answers and confirm with the owner" in the idea skill (an approval request, ` +
@@ -396,10 +397,14 @@ function buildPromptBody(n) {
       // request to answer questions — the elaboration is DONE and the idea is now
       // `elaborated`. The agent's job on this wake is to WRITE THE PROPOSAL via the
       // existing proposal flow, anchored to the idea's same session that ran elaboration.
+      // A theme gets no proposal (the server refuses one), so it is sent to its child ideas.
       return (
         `[Chorus] Elaboration for idea '${title}' was VERIFIED by a human ` +
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). The idea is now elaborated — do NOT ` +
-        `answer elaboration questions. Proceed to WRITE THE PROPOSAL: gather context with chorus_get_idea and ` +
+        `answer elaboration questions. A theme is an idea that chorus_get_idea shows with isContainer: true, ` +
+        `and it gets no proposal. If this is a theme, follow "Theme decompose" in the idea skill instead: ` +
+        `create the accepted child ideas that do not exist yet, and propose the child ideas it still needs. ` +
+        `For any other idea, proceed to WRITE THE PROPOSAL: gather context with chorus_get_idea and ` +
         `chorus_get_elaboration, then author the proposal via the existing proposal flow ` +
         `(chorus_pm_create_proposal / the proposal skill).\n${mentionGuidance(n, "idea")}`
       );
@@ -469,7 +474,8 @@ function buildPromptBody(n) {
       // elaborated Idea" for the elaborated-backfill case). Do NOT emit a claim
       // instruction here (a prompt test asserts the literal never appears). Instead tell
       // the already-assigned agent to review and advance from the idea's CURRENT stage,
-      // stopping at the human proposal/verify gates. Names the assigner via n.actorName /
+      // stopping at the human proposal/verify gates. A theme gets no proposal, so an
+      // elaborated theme is sent to its child ideas. Names the assigner via n.actorName /
       // n.actorType (already on the notification — no server change). Mirrored in the
       // OpenClaw twin handleIdeaClaimed (event-router.ts) — KEEP THE TWO WORDINGS IN SYNC.
       return (
@@ -477,6 +483,9 @@ function buildPromptBody(n) {
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). You are now the assignee — no need ` +
         `to claim it. Use chorus_get_idea to review it, then advance it from its CURRENT stage: if it is ` +
         `still elaborating, run or continue elaboration; if it is already elaborated, author the proposal. ` +
+        `A theme is an idea that chorus_get_idea shows with isContainer: true, and it gets no proposal. If ` +
+        `this is a theme that is already elaborated, follow "Theme decompose" in the idea skill instead: ` +
+        `create the accepted child ideas that do not exist yet, and propose the child ideas it still needs. ` +
         `Stop at the human proposal/verify gates and never merge automatically.\n${mentionGuidance(n, "idea")}`
       );
     case "task_reopened":
