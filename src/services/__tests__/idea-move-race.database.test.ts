@@ -7,6 +7,7 @@ vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 
+import { deleteAgent } from "@/services/agent.service";
 import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 import { deleteIdea, moveIdea } from "@/services/idea.service";
 import { getProjectGroupMovePreview, moveProjectPosition, moveProjectToGroup } from "@/services/project-group.service";
@@ -128,7 +129,22 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     expect(await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).toMatchObject({ ideaUuid: null, projectUuid: source });
   });
 
+  it("moves the idea while the agent that has its tasks is deleted", async () => {
+    const agent = await w.newAgent("Builder", ["developer_agent"]);
+    const tasks: string[] = [];
+    for (let i = 0; i < 2; i++) tasks.push(await newTask({ ideaUuid, assigneeType: "agent", assigneeUuid: agent.actorUuid }));
+    // The task with the higher uuid comes first in the table, so an unsorted read would return it first.
+    const [low, high] = ["00000000", "ffffffff"].map((start, i) => start + tasks[1 - i].slice(8));
+    await db.task.update({ where: { uuid: tasks[0] }, data: { uuid: high, status: "assigned" } });
+    await db.task.update({ where: { uuid: tasks[1] }, data: { uuid: low, status: "assigned" } });
+    const results = await overlap(() => deleteAgent(w.person, agent.actorUuid), { after: isOperation("Task", "update") }, move());
+    expect(results).toEqual([OK, OK]);
+    expect(await db.task.findMany({ where: { ideaUuid } })).toMatchObject([low, high].map(() => ({ projectUuid: target, assigneeUuid: null })));
+  });
+
   it("leaves no link to an idea that is deleted while the task is created", async () => {
+    // Its branch choice is fixed already, so only the link needs the idea lock.
+    await db.idea.update({ where: { uuid: ideaUuid }, data: { featureBranchAtStart: false } });
     const [created] = await overlap(() => createTask(input()), { before: isOperation("Task", "create") }, () => deleteIdea(ideaUuid));
     expect(created).toEqual(OK);
     expect(await db.task.findMany({ where: { companyUuid: w.companyUuid } })).toMatchObject([{ ideaUuid: null }]);
