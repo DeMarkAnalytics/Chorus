@@ -1283,7 +1283,6 @@
     "deleteFailedNotFound": "この文書はすでに存在しません。",
     "tabsLabel": "文書とデザイン",
     "designsTab": {
-      "empty": "リンクされたデザインはまだありません。",
       "emptyDesc": "デザインは提案または文書でリンクします。リンクするとここに表示されます。",
       "loadFailed": "デザインを読み込めませんでした。",
       "showingNewest": "{total} 件のデザインのうち、新しい {shown} 件を表示しています。",

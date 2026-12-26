@@ -9,10 +9,13 @@ import { Button } from "@/components/ui/button";
 import { designApi, type DesignLinkDto, type DesignPreviewData } from "./api";
 import { useDesignErrorText } from "./use-design-error";
 
-interface PanelCardProps {
+interface CardBaseProps {
   link: DesignLinkDto;
   providerName: string;
   canWrite: boolean;
+}
+
+interface PanelOptions {
   canSnapshot: boolean;
   // The provider can embed and open live sessions: only then is a session fetched on load.
   embeddable: boolean;
@@ -21,25 +24,19 @@ interface PanelCardProps {
   onAddFrames?: () => void;
   // The panel is closed and shows the card only until its closing animation ends: the card asks for no preview or session and draws no new live preview.
   closed?: boolean;
-  viewOnly?: false;
 }
 
 // The Designs tab of the Documents page: the stored picture and, with `canWrite`, "Open in editor". Nothing else.
-interface ViewOnlyCardProps {
-  link: DesignLinkDto;
-  providerName: string;
-  canWrite: boolean;
+interface ViewOnlyOptions {
   viewOnly: true;
   // A line under the tool and kind, such as the document a proposal's design is also on.
   detail?: ReactNode;
 }
 
-type DesignLinkCardProps = PanelCardProps | ViewOnlyCardProps;
+type DesignLinkCardProps = CardBaseProps & ((PanelOptions & { viewOnly?: false }) | ViewOnlyOptions);
 
 // A view-only card has none of the panel's options. With `embeddable` off it asks for no session or preview when it appears.
-const VIEW_ONLY: Pick<PanelCardProps, "canSnapshot" | "embeddable" | "onChanged" | "onAddFrames" | "closed"> = {
-  canSnapshot: false, embeddable: false, onChanged: () => {},
-};
+const VIEW_ONLY: PanelOptions = { canSnapshot: false, embeddable: false, onChanged: () => {} };
 
 const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal_submit: "triggerSubmit", proposal_approve: "triggerApprove" };
 

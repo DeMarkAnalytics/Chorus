@@ -21,16 +21,6 @@ import { ProjectDesignsList } from "./project-designs-list";
 
 const log = logger.child({ module: "documents-page" });
 
-/** A failed read of the designs never breaks the page: it is logged, and the tab shows no number or offers "Retry". */
-async function designsOrNull<T>(read: Promise<T>, projectUuid: string): Promise<T | null> {
-  try {
-    return await read;
-  } catch (error) {
-    log.warn({ err: error, projectUuid }, "Could not read the project's designs for the Documents page");
-    return null;
-  }
-}
-
 interface PageProps {
   params: Promise<{ uuid: string }>;
   searchParams: Promise<{ type?: string; tab?: string }>;
@@ -48,6 +38,11 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
   const canReadDesigns = hasDesignPermission(auth, "read");
   const tab: DocumentsPageTab = canReadDesigns && tabParam === "designs" ? "designs" : "documents";
 
+  // A failed read of the designs never breaks the page: it is logged, and the tab shows no number or offers "Retry".
+  const unread = (error: unknown) => {
+    log.warn({ err: error, projectUuid }, "Could not read the project's designs for the Documents page");
+    return null;
+  };
   // Each tab reads only what it draws, and the number for the other tab's label.
   const [{ documents: allDocuments, total: documentCount }, designs, designCount] = await Promise.all([
     listDocuments({
@@ -56,8 +51,8 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
       skip: 0,
       take: tab === "documents" ? 1000 : 0,
     }),
-    tab === "designs" ? designsOrNull(listProjectDesigns(auth, projectUuid), projectUuid) : null,
-    canReadDesigns && tab === "documents" ? designsOrNull(countProjectDesigns(auth, projectUuid), projectUuid) : null,
+    tab === "designs" ? listProjectDesigns(auth, projectUuid).catch(unread) : null,
+    canReadDesigns && tab === "documents" ? countProjectDesigns(auth, projectUuid).catch(unread) : null,
   ]);
 
   // Calculate count per type
@@ -91,7 +86,7 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
             open={tab}
             label={t("documents.tabsLabel")}
             documents={{ name: t("documents.title"), count: documentCount }}
-            designs={{ name: t("designLinks.title"), count: tab === "designs" ? designs?.total ?? null : designCount }}
+            designs={{ name: t("designLinks.title"), count: designs?.total ?? designCount }}
           />
         </div>
       )}
@@ -100,41 +95,41 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
         <ProjectDesignsList projectUuid={projectUuid} designs={designs} canWrite={canWriteDesign(auth, accessLevel !== "viewer")} />
       ) : (
         <>
-      {/* Filter Tabs */}
-      <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border pb-4">
-        <Link href={`/projects/${projectUuid}/documents`}>
-          <Button variant={filter === "all" ? "default" : "ghost"} size="sm">
-            {t("documents.all")} ({allDocuments.length})
-          </Button>
-        </Link>
-        {Object.entries(docTypeConfig).map(([type, config]) => {
-          const count = typeCounts[type] || 0;
-          if (count === 0) return null;
-          return (
-            <Link key={type} href={`/projects/${projectUuid}/documents?type=${type}`}>
-              <Button variant={filter === type ? "default" : "ghost"} size="sm">
-                {t(config.labelKey)} ({count})
+          {/* Filter Tabs */}
+          <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border pb-4">
+            <Link href={`/projects/${projectUuid}/documents`}>
+              <Button variant={filter === "all" ? "default" : "ghost"} size="sm">
+                {t("documents.all")} ({allDocuments.length})
               </Button>
             </Link>
-          );
-        })}
-      </div>
+            {Object.entries(docTypeConfig).map(([type, config]) => {
+              const count = typeCounts[type] || 0;
+              if (count === 0) return null;
+              return (
+                <Link key={type} href={`/projects/${projectUuid}/documents?type=${type}`}>
+                  <Button variant={filter === type ? "default" : "ghost"} size="sm">
+                    {t(config.labelKey)} ({count})
+                  </Button>
+                </Link>
+              );
+            })}
+          </div>
 
-      {/* Documents Grid */}
-      {filteredDocuments.length === 0 ? (
-        <AnimatedEmptyState>
-          <Card className="flex flex-col items-center justify-center p-12 text-center border-border">
-            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#E8F5E9] dark:bg-[#14281a]">
-              <FilePlus className="h-8 w-8 text-[#5A9E6F] dark:text-[#6FD19A]" />
-            </div>
-            <h3 className="mb-2 text-lg font-medium text-foreground">{t("documents.noDocuments")}</h3>
-            <p className="mb-6 max-w-sm text-sm text-muted-foreground">{t("documents.noDocumentsDesc")}</p>
-            <CreateDocumentDialog projectUuid={projectUuid} />
-          </Card>
-        </AnimatedEmptyState>
-      ) : (
-        <DocumentGrid documents={filteredDocuments} projectUuid={projectUuid} />
-      )}
+          {/* Documents Grid */}
+          {filteredDocuments.length === 0 ? (
+            <AnimatedEmptyState>
+              <Card className="flex flex-col items-center justify-center p-12 text-center border-border">
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#E8F5E9] dark:bg-[#14281a]">
+                  <FilePlus className="h-8 w-8 text-[#5A9E6F] dark:text-[#6FD19A]" />
+                </div>
+                <h3 className="mb-2 text-lg font-medium text-foreground">{t("documents.noDocuments")}</h3>
+                <p className="mb-6 max-w-sm text-sm text-muted-foreground">{t("documents.noDocumentsDesc")}</p>
+                <CreateDocumentDialog projectUuid={projectUuid} />
+              </Card>
+            </AnimatedEmptyState>
+          ) : (
+            <DocumentGrid documents={filteredDocuments} projectUuid={projectUuid} />
+          )}
         </>
       )}
     </div>

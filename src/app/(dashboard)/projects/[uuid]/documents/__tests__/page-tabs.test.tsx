@@ -26,15 +26,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next-intl/server", () => ({ getTranslations: async () => mocks.translator.t }));
-vi.mock("next/link", () => ({
-  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
-}));
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("../../access-guard", () => ({ requireProjectPageAccess: mocks.pageAccess }));
 vi.mock("@/lib/logger", () => ({ default: { child: () => ({ warn: mocks.warn }) } }));
 vi.mock("@/services/document.service", () => ({ listDocuments: mocks.listDocuments }));
-vi.mock("@/services/design-plugins/project-designs.service", () => ({
-  PROJECT_DESIGNS_LIMIT: 500, listProjectDesigns: mocks.listDesigns, countProjectDesigns: mocks.countDesigns,
-}));
+vi.mock("@/services/design-plugins/project-designs.service", () => ({ listProjectDesigns: mocks.listDesigns, countProjectDesigns: mocks.countDesigns }));
 vi.mock("../create-document-dialog", () => ({ CreateDocumentDialog: () => <button type="button">New Document</button> }));
 vi.mock("../document-grid", () => ({
   DocumentGrid: ({ documents }: { documents: { uuid: string; title: string }[] }) => (
@@ -47,6 +43,7 @@ vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: moc
 vi.mock("@/lib/auth-client", () => ({ authFetch: mocks.authFetch }));
 vi.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
 
+import { linkPush } from "@/__test-utils__/next-link";
 import DocumentsPage from "../page";
 
 const PROJECT = "00000000-0000-4000-8000-0000000000aa";
@@ -73,6 +70,7 @@ const design = (uuid: string, title: string, over: Record<string, unknown> = {},
 });
 /** Two groups: a proposal with two designs, one of them also on a document, and a document with one. */
 const DESIGNS = {
+  shown: 3,
   total: 3,
   groups: [
     { type: "proposal", uuid: "prop-1", title: "Order export: CSV and PDF downloads", designs: [
@@ -288,7 +286,7 @@ describe("Documents page: the Documents and Designs tabs", () => {
     });
 
     it("shows with the number 0 and says where designs are linked when the project has none", async () => {
-      mocks.listDesigns.mockResolvedValue({ groups: [], total: 0 });
+      mocks.listDesigns.mockResolvedValue({ groups: [], shown: 0, total: 0 });
       await visit({ search: { tab: "designs" } });
       expect(designsTab()).toHaveAttribute("aria-current", "page");
       expect(designsTab()).toHaveTextContent(/^Designs0$/);
@@ -307,7 +305,7 @@ describe("Documents page: the Documents and Designs tabs", () => {
 
     it("says that it shows the newest 500 when there are more, and keeps the full number on the tab", async () => {
       const many = Array.from({ length: 500 }, (_, index) => design(`m${index}`, `Frame ${611 - index}`, { proposalUuid: "prop-1", latestSnapshot: null }));
-      mocks.listDesigns.mockResolvedValue({ total: 612, groups: [{ type: "proposal", uuid: "prop-1", title: "Order export", designs: many }] });
+      mocks.listDesigns.mockResolvedValue({ shown: 500, total: 612, groups: [{ type: "proposal", uuid: "prop-1", title: "Order export", designs: many }] });
       await visit({ search: { tab: "designs" } });
       expect(designsTab()).toHaveTextContent(/^Designs612$/);
       const line = screen.getByTestId("designs-newest-only");
@@ -319,7 +317,7 @@ describe("Documents page: the Documents and Designs tabs", () => {
     });
 
     it("has no such line for 500 designs or fewer", async () => {
-      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, total: 500 });
+      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, shown: 500, total: 500 });
       await visit({ search: { tab: "designs" } });
       expect(screen.queryByTestId("designs-newest-only")).not.toBeInTheDocument();
       expect(designsTab()).toHaveTextContent(/^Designs500$/);
@@ -408,12 +406,8 @@ describe("Documents page: the Documents and Designs tabs", () => {
     it("take the focus with the Tab key and open with Enter, and focus alone opens nothing", async () => {
       const user = userEvent.setup();
       await visit();
-      // A link opens when it is clicked, by the mouse or by Enter. jsdom does not navigate, so the clicks are counted.
-      const opened: string[] = [];
-      nav().addEventListener("click", (event) => {
-        event.preventDefault();
-        opened.push((event.target as HTMLElement).closest("a")!.getAttribute("href")!);
-      });
+      // A link opens when it is clicked, by the mouse or by Enter. jsdom does not navigate, so the stand-in link records it.
+      const opened = () => linkPush.mock.calls.map(([href]) => href);
 
       screen.getByRole("button", { name: "New Document" }).focus();
       await user.tab();
@@ -426,20 +420,20 @@ describe("Documents page: the Documents and Designs tabs", () => {
       await user.tab({ shift: true });
       expect(documentsTab()).toHaveFocus();
       await user.tab();
-      expect(opened).toEqual([]);
+      expect(opened()).toEqual([]);
       expect(mocks.listDesigns).not.toHaveBeenCalled();
 
       await user.keyboard("{Enter}");
-      expect(opened).toEqual([`${BASE}?tab=designs`]);
+      expect(opened()).toEqual([`${BASE}?tab=designs`]);
       await user.tab({ shift: true });
       await user.keyboard("{Enter}");
-      expect(opened).toEqual([`${BASE}?tab=designs`, BASE]);
+      expect(opened()).toEqual([`${BASE}?tab=designs`, BASE]);
     });
   });
 
   describe.each(["zh", "ja", "ko"] as const)("in %s", (locale) => {
     it("has its own text for the tabs, the groups, the note and the line for more than 500", async () => {
-      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, total: 612 });
+      mocks.listDesigns.mockResolvedValue({ ...DESIGNS, shown: 500, total: 612 });
       const text = messages[locale].documents;
       const { container } = await visit({ search: { tab: "designs" }, locale });
       expect(screen.getByRole("navigation", { name: text.tabsLabel })).toBeInTheDocument();
@@ -456,9 +450,9 @@ describe("Documents page: the Documents and Designs tabs", () => {
 
     it("has its own text for no designs and for designs that can't be read", async () => {
       const text = messages[locale].documents.designsTab;
-      mocks.listDesigns.mockResolvedValue({ groups: [], total: 0 });
+      mocks.listDesigns.mockResolvedValue({ groups: [], shown: 0, total: 0 });
       await visit({ search: { tab: "designs" }, locale });
-      expect(screen.getByTestId("designs-empty")).toHaveTextContent(text.empty + text.emptyDesc);
+      expect(screen.getByTestId("designs-empty")).toHaveTextContent(messages[locale].designLinks.emptyReadOnly + text.emptyDesc);
       cleanup();
       mocks.listDesigns.mockRejectedValue(new Error("database is away"));
       await visit({ search: { tab: "designs" }, locale });

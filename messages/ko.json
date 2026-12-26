@@ -1283,7 +1283,6 @@
     "deleteFailedNotFound": "이 문서는 더 이상 존재하지 않습니다.",
     "tabsLabel": "문서 및 디자인",
     "designsTab": {
-      "empty": "연결된 디자인이 아직 없습니다.",
       "emptyDesc": "디자인은 제안이나 문서에서 연결합니다. 연결하면 여기에 표시됩니다.",
       "loadFailed": "디자인을 불러오지 못했습니다.",
       "showingNewest": "디자인 {total}개 중 최신 {shown}개를 표시합니다.",

@@ -1283,7 +1283,6 @@
     "deleteFailedNotFound": "该文档已不存在。",
     "tabsLabel": "文档和设计稿",
     "designsTab": {
-      "empty": "尚未关联设计稿。",
       "emptyDesc": "设计稿在提案或文档上关联，关联后会显示在这里。",
       "loadFailed": "无法加载设计稿。",
       "showingNewest": "显示 {total} 个设计稿中最新的 {shown} 个。",

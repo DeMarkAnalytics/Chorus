@@ -2,11 +2,10 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
-import { LINK_SELECT, type LinkRow } from "./link-row";
-import { toLinkDto, type DesignLinkDto } from "./link.service";
+import { LINK_SELECT } from "./link-row";
+import { toLinkDtos, type DesignLinkDto } from "./link.service";
 import { requireDesignPermission } from "./permissions";
 import { getDesignProvider } from "./registry";
-import { snapshotSummariesFor } from "./snapshot.service";
 
 const log = logger.child({ module: "design-plugins" });
 
@@ -30,6 +29,8 @@ export interface ProjectDesignGroup {
 export interface ProjectDesigns {
   /** The group with the newest link first; inside a group, the newest link first. */
   groups: ProjectDesignGroup[];
+  /** How many links were read for the list: all of them, or the newest `PROJECT_DESIGNS_LIMIT`. */
+  shown: number;
   /** Every link of the project, also when the list stops at the limit. */
   total: number;
 }
@@ -53,47 +54,43 @@ export async function countProjectDesigns(auth: AuthContext, projectUuid: string
  */
 export async function listProjectDesigns(auth: AuthContext, projectUuid: string): Promise<ProjectDesigns> {
   const where = await requireProjectDesignRead(auth, projectUuid);
-  const [rows, total] = await Promise.all([
-    prisma.designLink.findMany({ where, orderBy: [{ createdAt: "desc" }, { uuid: "desc" }], take: PROJECT_DESIGNS_LIMIT, select: LINK_SELECT }),
-    prisma.designLink.count({ where }),
-  ]);
+  const rows = await prisma.designLink.findMany({ where, orderBy: [{ createdAt: "desc" }, { uuid: "desc" }], take: PROJECT_DESIGNS_LIMIT, select: LINK_SELECT });
 
   const uuidsOf = (key: "proposalUuid" | "documentUuid") => [...new Set(rows.map((row) => row[key]).filter((uuid): uuid is string => !!uuid))];
   const titleSelect = { uuid: true, title: true } as const;
-  const [proposals, documents, { latest, pinned }] = await Promise.all([
+  const [links, proposals, documents, counted] = await Promise.all([
+    toLinkDtos(rows),
     prisma.proposal.findMany({ where: { ...where, uuid: { in: uuidsOf("proposalUuid") } }, select: titleSelect }),
     prisma.document.findMany({ where: { ...where, uuid: { in: uuidsOf("documentUuid") } }, select: titleSelect }),
-    snapshotSummariesFor(rows.map((row) => row.uuid)),
+    // Fewer rows than the limit are every link there is; only a full list needs the count.
+    rows.length < PROJECT_DESIGNS_LIMIT ? rows.length : prisma.designLink.count({ where }),
   ]);
-  const proposalTitles = new Map(proposals.map((proposal) => [proposal.uuid, proposal.title]));
-  const documentTitles = new Map(documents.map((document) => [document.uuid, document.title]));
+  const proposalsByUuid = new Map(proposals.map((proposal) => [proposal.uuid, proposal]));
+  const documentsByUuid = new Map(documents.map((document) => [document.uuid, document]));
 
   const groups = new Map<string, ProjectDesignGroup>();
   const lost: string[] = [];
-  const add = (row: LinkRow, type: ProjectDesignGroup["type"], uuid: string, title: string, alsoOnDocument: ProjectDesign["alsoOnDocument"]) => {
-    const key = `${type}:${uuid}`;
+  rows.forEach((row, index) => {
+    const document = row.documentUuid ? documentsByUuid.get(row.documentUuid) : undefined;
+    // A link of a proposal is listed under that proposal only, never under its document instead.
+    const type = row.proposalUuid ? "proposal" : "document";
+    const owner = row.proposalUuid ? proposalsByUuid.get(row.proposalUuid) : document;
+    if (!owner) {
+      lost.push(row.uuid);
+      return;
+    }
+    const key = `${type}:${owner.uuid}`;
     // Rows arrive newest first, so a group is created by its newest link and the groups keep that order.
-    const group = groups.get(key) ?? { type, uuid, title, designs: [] };
+    const group = groups.get(key) ?? { type, uuid: owner.uuid, title: owner.title, designs: [] };
     groups.set(key, group);
     group.designs.push({
-      link: toLinkDto(row, latest.get(row.uuid), pinned.get(row.uuid)),
+      link: links[index],
       providerName: getDesignProvider(row.providerId)?.displayName ?? row.providerId,
-      alsoOnDocument,
+      alsoOnDocument: type === "proposal" && document ? document : null,
     });
-  };
-  for (const row of rows) {
-    const documentTitle = row.documentUuid ? documentTitles.get(row.documentUuid) : undefined;
-    const proposalTitle = row.proposalUuid ? proposalTitles.get(row.proposalUuid) : undefined;
-    if (row.proposalUuid && proposalTitle !== undefined) {
-      add(row, "proposal", row.proposalUuid, proposalTitle, row.documentUuid && documentTitle !== undefined ? { uuid: row.documentUuid, title: documentTitle } : null);
-    } else if (!row.proposalUuid && row.documentUuid && documentTitle !== undefined) {
-      add(row, "document", row.documentUuid, documentTitle, null);
-    } else {
-      lost.push(row.uuid);
-    }
-  }
+  });
   // Deleting a proposal or a document deletes its links, so this should not happen.
   if (lost.length) log.warn({ projectUuid, linkUuids: lost }, "Design links whose proposal or document no longer exists were left out of the project's list");
 
-  return { groups: [...groups.values()], total: Math.max(total, rows.length) };
+  return { groups: [...groups.values()], shown: rows.length, total: Math.max(counted, rows.length) };
 }

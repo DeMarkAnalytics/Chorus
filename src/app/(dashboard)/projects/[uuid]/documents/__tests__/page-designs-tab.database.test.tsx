@@ -18,18 +18,12 @@ const state = vi.hoisted(() => ({ db: null as unknown, visitor: null as unknown,
 state.authFetch = vi.fn();
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => createTranslator({ locale: "en", messages: en }) }));
-vi.mock("next/link", () => ({
-  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
-}));
-// The signed-in person, with the level the real access check gives them. A project they can't open is a 404.
-vi.mock("../../access-guard", () => ({
-  requireProjectPageAccess: async (projectUuid: string) => {
-    const { getProjectAccess } = await import("@/services/project-access.service");
-    const auth = { ...(state.visitor as UserAuthContext) };
-    const { project, level } = await getProjectAccess(auth, projectUuid);
-    if (!project || level === "none") throw new Error("NEXT_NOT_FOUND");
-    return { auth, project, accessLevel: level };
-  },
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
+// The real access guard runs. Only the sign-in is stubbed: a fresh auth object per render, like a request.
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => ({ ...(state.visitor as UserAuthContext) }) }));
+vi.mock("next/navigation", () => ({
+  notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
+  redirect: (to: string) => { throw new Error(`NEXT_REDIRECT ${to}`); },
 }));
 vi.mock("../create-document-dialog", () => ({ CreateDocumentDialog: () => <button type="button">New Document</button> }));
 vi.mock("../document-grid", () => ({
@@ -50,7 +44,6 @@ describe("Documents page on a real database: the Designs tab", () => {
   let db: PrismaClient;
   let stop: (() => Promise<void>) | undefined;
   let w: World;
-  let minute = 0;
 
   beforeAll(async () => {
     ({ db, stop } = await startDatabase());
@@ -63,22 +56,12 @@ describe("Documents page on a real database: the Designs tab", () => {
     w = await createWorld(db);
     state.visitor = w.person;
     state.authFetch = vi.fn().mockRejectedValue(new Error("no request is expected"));
-    minute = 0;
   });
   afterEach(cleanup);
 
-  const newDocument = async (title: string, projectUuid = w.projectUuid) =>
-    (await db.document.create({ data: { companyUuid: w.companyUuid, projectUuid, type: "spec", title, createdByUuid: w.person.actorUuid } })).uuid;
-  const newProposal = async (title: string) => {
-    const uuid = await w.newProposal([]);
-    await db.proposal.update({ where: { uuid }, data: { title } });
-    return uuid;
-  };
-  const newLink = async (title: string, target: { proposalUuid?: string; documentUuid?: string }, over: Record<string, unknown> = {}) =>
-    (await db.designLink.create({ data: {
-      companyUuid: w.companyUuid, projectUuid: w.projectUuid, providerId: "fake", externalId: title, kind: "frame", title,
-      createdByUuid: w.person.actorUuid, createdAt: new Date(Date.UTC(2026, 11, 1, 0, minute++)), ...target, ...over,
-    } })).uuid;
+  const newDocument = (title: string, projectUuid?: string) => w.newDocument(title, projectUuid);
+  const newProposal = (title: string) => w.newProposal([], { title });
+  const newLink: World["newLink"] = (...args) => w.newLink(...args);
 
   const visit = async (search: { tab?: string; type?: string } = { tab: "designs" }, projectUuid = w.projectUuid) => render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
@@ -147,13 +130,8 @@ describe("Documents page on a real database: the Designs tab", () => {
     const [old, recent] = [await newProposal("Old proposal"), await newProposal("Recent proposal")];
     const document = await newDocument("Spec in the middle");
     const total = 612;
-    const rows = Array.from({ length: total }, (_, index) => ({
-      companyUuid: w.companyUuid, projectUuid: w.projectUuid, providerId: "fake", externalId: `f${index}`, kind: "frame", title: `Frame ${index}`,
-      createdByUuid: w.person.actorUuid, createdAt: new Date(Date.UTC(2026, 10, 1, 0, 0, index)),
-      // The oldest 112 belong to the old proposal, so its group falls off the list.
-      ...(index < total - 500 ? { proposalUuid: old } : index % 2 ? { proposalUuid: recent } : { documentUuid: document }),
-    }));
-    await db.designLink.createMany({ data: rows });
+    // The oldest 112 belong to the old proposal, so its group falls off the list.
+    await w.newFrameLinks(total, (index) => (index < total - 500 ? { proposalUuid: old } : index % 2 ? { proposalUuid: recent } : { documentUuid: document }));
 
     await visit();
     expect(tab(/^Designs/)).toHaveTextContent(/^Designs612$/);
@@ -165,7 +143,7 @@ describe("Documents page on a real database: the Designs tab", () => {
     const titles = screen.getAllByTestId("design-link").map((card) => card.querySelector("p")!.textContent);
     expect(titles).toHaveLength(500);
     // Exactly frames 112 to 611, the newest at the top of the first group.
-    expect([...titles].sort()).toEqual(rows.slice(total - 500).map((row) => row.title).sort());
+    expect([...titles].sort()).toEqual(Array.from({ length: 500 }, (_, index) => `Frame ${index + total - 500}`).sort());
     expect(shown().map(([heading, first]) => [heading, first])).toEqual([["ProposalRecent proposal", "Frame 611"], ["DocumentSpec in the middle", "Frame 610"]]);
     expect(within(groups[0]).getByText("250 designs")).toBeInTheDocument();
     expect(within(groups[1]).getByText("250 designs")).toBeInTheDocument();

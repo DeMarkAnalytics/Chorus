@@ -7,12 +7,12 @@ import { CircleAlert, FileText, GitPullRequest, Info, Palette, type LucideIcon }
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { DesignLinkCard } from "@/components/design-links/design-link-card";
-import { PROJECT_DESIGNS_LIMIT, type ProjectDesignGroup, type ProjectDesigns } from "@/services/design-plugins/project-designs.service";
+import type { ProjectDesignGroup, ProjectDesigns } from "@/services/design-plugins/project-designs.service";
 import { ReloadDesignsButton } from "./reload-designs-button";
 
-const GROUP_KIND: Record<ProjectDesignGroup["type"], { icon: LucideIcon; labelKey: "proposal" | "document"; path: string }> = {
-  proposal: { icon: GitPullRequest, labelKey: "proposal", path: "proposals" },
-  document: { icon: FileText, labelKey: "document", path: "documents" },
+const GROUP_KIND: Record<ProjectDesignGroup["type"], { icon: LucideIcon; path: string }> = {
+  proposal: { icon: GitPullRequest, path: "proposals" },
+  document: { icon: FileText, path: "documents" },
 };
 
 const LINK_CLASS = "font-medium text-primary underline-offset-4 hover:underline";
@@ -39,6 +39,7 @@ interface ProjectDesignsListProps {
 
 export function ProjectDesignsList({ projectUuid, designs, canWrite }: ProjectDesignsListProps) {
   const t = useTranslations("documents.designsTab");
+  const tLinks = useTranslations("designLinks");
 
   if (!designs) {
     return (
@@ -49,7 +50,7 @@ export function ProjectDesignsList({ projectUuid, designs, canWrite }: ProjectDe
   }
   if (designs.total === 0) {
     return (
-      <TabMessage icon={Palette} title={t("empty")} testId="designs-empty">
+      <TabMessage icon={Palette} title={tLinks("emptyReadOnly")} testId="designs-empty">
         <p className="mt-2 max-w-xl text-sm text-muted-foreground">{t("emptyDesc")}</p>
       </TabMessage>
     );
@@ -57,21 +58,21 @@ export function ProjectDesignsList({ projectUuid, designs, canWrite }: ProjectDe
 
   return (
     <div className="space-y-4">
-      {designs.total > PROJECT_DESIGNS_LIMIT && (
+      {designs.total > designs.shown && (
         <p className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="designs-newest-only">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          {t("showingNewest", { shown: PROJECT_DESIGNS_LIMIT, total: designs.total })}
+          {t("showingNewest", { shown: designs.shown, total: designs.total })}
         </p>
       )}
       {designs.groups.map((group) => {
-        const { icon: Icon, labelKey, path } = GROUP_KIND[group.type];
+        const { icon: Icon, path } = GROUP_KIND[group.type];
         return (
           <Card key={`${group.type}:${group.uuid}`} className="gap-0 overflow-hidden border-border py-0" data-testid="design-group">
             <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
               <div className="flex min-w-0 items-start gap-3">
                 <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 <h2 className="min-w-0 text-sm">
-                  <span className="block text-xs font-medium text-muted-foreground">{t(labelKey)}</span>
+                  <span className="block text-xs font-medium text-muted-foreground">{t(group.type)}</span>
                   <Link href={`/projects/${projectUuid}/${path}/${group.uuid}`} className={`${LINK_CLASS} wrap-anywhere`}>{group.title}</Link>
                 </h2>
               </div>

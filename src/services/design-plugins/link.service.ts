@@ -35,8 +35,7 @@ export interface DesignLinkDto {
   pinnedSnapshot: DesignSnapshotDto | null;
 }
 
-/** The row-to-DTO step, shared with the project-wide list of the Documents page. */
-export function toLinkDto(row: LinkRow, latest?: DesignSnapshotDto, pinned?: DesignSnapshotDto): DesignLinkDto {
+function toDto(row: LinkRow, latest?: DesignSnapshotDto, pinned?: DesignSnapshotDto): DesignLinkDto {
   return {
     uuid: row.uuid, projectUuid: row.projectUuid, proposalUuid: row.proposalUuid, documentUuid: row.documentUuid,
     providerId: row.providerId, externalId: row.externalId, kind: row.kind, url: row.url, title: row.title,
@@ -99,7 +98,7 @@ async function store(auth: AuthContext, scope: Awaited<ReturnType<typeof resolve
       select: LINK_SELECT,
     });
   });
-  return { ok: true, link: toLinkDto(row) };
+  return { ok: true, link: toDto(row) };
 }
 
 // Links an existing asset: the provider resolves a pasted URL or id. Linking the same asset twice returns the existing link.
@@ -185,6 +184,11 @@ export async function listLinks(auth: AuthContext, scope: DesignLinkScope): Prom
     where = targetWhere(auth, target);
   }
   const rows = await prisma.designLink.findMany({ where, orderBy: { createdAt: "asc" }, take: 500, select: LINK_SELECT });
+  return toLinkDtos(rows);
+}
+
+/** Rows as DTOs with their snapshot summaries, in the order given. Shared with the project-wide list of the Documents page. */
+export async function toLinkDtos(rows: LinkRow[]): Promise<DesignLinkDto[]> {
   const { latest, pinned } = await snapshotSummariesFor(rows.map((r) => r.uuid));
-  return rows.map((row) => toLinkDto(row, latest.get(row.uuid), pinned.get(row.uuid)));
+  return rows.map((row) => toDto(row, latest.get(row.uuid), pinned.get(row.uuid)));
 }

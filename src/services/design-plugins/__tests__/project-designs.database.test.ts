@@ -25,7 +25,6 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
   let db: PrismaClient;
   let stop: (() => Promise<void>) | undefined;
   let w: World;
-  let minute = 0;
 
   beforeAll(async () => {
     ({ db, stop } = await startDatabase());
@@ -37,22 +36,11 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     warn.mockClear();
     fakeProvider();
     w = await createWorld(db);
-    minute = 0;
   });
 
-  const newDocument = async (title: string, projectUuid = w.projectUuid, companyUuid = w.companyUuid) =>
-    (await db.document.create({ data: { companyUuid, projectUuid, type: "spec", title, createdByUuid: w.person.actorUuid } })).uuid;
-  const newProposal = async (title: string) => {
-    const uuid = await w.newProposal([]);
-    await db.proposal.update({ where: { uuid }, data: { title } });
-    return uuid;
-  };
-  /** A link stored one minute after the one before it, so "newest" is never a tie unless a test asks for one. */
-  const newLink = async (title: string, target: { proposalUuid?: string; documentUuid?: string }, over: Record<string, unknown> = {}) =>
-    (await db.designLink.create({ data: {
-      companyUuid: w.companyUuid, projectUuid: w.projectUuid, providerId: "fake", externalId: title, kind: "frame", title,
-      createdByUuid: w.person.actorUuid, createdAt: new Date(Date.UTC(2026, 11, 1, 0, minute++)), ...target, ...over,
-    } })).uuid;
+  const newDocument = (title: string, projectUuid?: string) => w.newDocument(title, projectUuid);
+  const newProposal = (title: string) => w.newProposal([], { title });
+  const newLink: World["newLink"] = (...args) => w.newLink(...args);
   /** A fresh auth object per call, like a request: project access is cached per auth object. */
   const list = (auth: AuthContext = w.person, projectUuid = w.projectUuid) => listProjectDesigns({ ...auth }, projectUuid);
   const count = (auth: AuthContext = w.person, projectUuid = w.projectUuid) => countProjectDesigns({ ...auth }, projectUuid);
@@ -61,7 +49,7 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     designs.groups.map((group) => [`${group.type}: ${group.title}`, ...group.designs.map((design) => design.link.title)]);
 
   it("has no groups and the number 0 for a project without designs", async () => {
-    expect(await list()).toEqual({ groups: [], total: 0 });
+    expect(await list()).toEqual({ groups: [], shown: 0, total: 0 });
     expect(await count()).toBe(0);
   });
 
@@ -179,22 +167,17 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
     const [old, recent] = [await newProposal("Old proposal"), await newProposal("Recent proposal")];
     const document = await newDocument("Spec in the middle");
     const extra = 112;
-    const at = (index: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, index));
     // The oldest 112 links belong to the old proposal: all of them fall off the list.
-    const rows = Array.from({ length: PROJECT_DESIGNS_LIMIT + extra }, (_, index) => ({
-      companyUuid: w.companyUuid, projectUuid: w.projectUuid, providerId: "fake", externalId: `f${index}`, kind: "frame", title: `Frame ${index}`,
-      createdByUuid: w.person.actorUuid, createdAt: at(index),
-      ...(index < extra ? { proposalUuid: old } : index % 2 ? { proposalUuid: recent } : { documentUuid: document }),
-    }));
-    await db.designLink.createMany({ data: rows });
+    await w.newFrameLinks(PROJECT_DESIGNS_LIMIT + extra, (index) => (index < extra ? { proposalUuid: old } : index % 2 ? { proposalUuid: recent } : { documentUuid: document }));
 
     const designs = await list();
     expect(designs.total).toBe(PROJECT_DESIGNS_LIMIT + extra);
+    expect(designs.shown).toBe(PROJECT_DESIGNS_LIMIT);
     expect(await count()).toBe(PROJECT_DESIGNS_LIMIT + extra);
     const shown = designs.groups.flatMap((group) => group.designs.map((design) => design.link.title));
     expect(shown).toHaveLength(PROJECT_DESIGNS_LIMIT);
     // Exactly the newest 500: frames 112 to 611, and none of the old proposal's.
-    expect([...shown].sort()).toEqual(rows.slice(extra).map((row) => row.title).sort());
+    expect([...shown].sort()).toEqual(Array.from({ length: PROJECT_DESIGNS_LIMIT }, (_, index) => `Frame ${index + extra}`).sort());
     expect(designs.groups.map((group) => group.title)).toEqual(["Recent proposal", "Spec in the middle"]);
     for (const group of designs.groups) {
       const times = group.designs.map((design) => design.link.createdAt);
@@ -204,7 +187,7 @@ describe("designs of a project, for the Designs tab of the Documents page", () =
 
     // What the links API and the agent tool give for the project is unchanged: the oldest 500, oldest first.
     const api = await links.listLinks({ ...w.person }, { projectUuid: w.projectUuid });
-    expect(api.map((link) => link.title)).toEqual(rows.slice(0, 500).map((row) => row.title));
+    expect(api.map((link) => link.title)).toEqual(Array.from({ length: 500 }, (_, index) => `Frame ${index}`));
   }, 60_000);
 
   it("leaves out a link whose proposal or document no longer exists, and logs it", async () => {

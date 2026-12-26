@@ -1283,7 +1283,6 @@
     "deleteFailedNotFound": "This document no longer exists.",
     "tabsLabel": "Documents and designs",
     "designsTab": {
-      "empty": "No designs are linked yet.",
       "emptyDesc": "Designs are linked on a proposal or a document. They show up here once they are linked.",
       "loadFailed": "The designs could not be loaded.",
       "showingNewest": "Showing the {shown} newest of {total} designs.",
