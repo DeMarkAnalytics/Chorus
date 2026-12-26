@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  createContext, useContext, useEffect, useId, useMemo, useState,
+  createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState,
   type ComponentProps, type ElementType,
 } from "react";
 import {
@@ -17,6 +17,7 @@ import { ReferenceCitation } from "@/components/reference-citation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createCitationStore, type CitationStore } from "@/lib/reference-citation-store";
 import { referenceUuid } from "@/lib/reference-citations";
+import { copyText } from "@/lib/copy-text";
 import { splitFrontmatter } from "@/lib/frontmatter";
 import { cn } from "@/lib/utils";
 import {
@@ -199,6 +200,19 @@ export function MarkdownContent({
   guardOutside = false,
 }: MarkdownContentProps) {
   const isDark = useDarkClass();
+  const common = useTranslations("common");
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copyAttempt = useRef(0);
+  const copyToClipboard = useCallback(async (text: string, html?: string) => {
+    const attempt = ++copyAttempt.current;
+    setCopyFailed(false);
+    try {
+      await copyText(text, html);
+    } catch (error) {
+      if (attempt === copyAttempt.current) setCopyFailed(true);
+      throw error;
+    }
+  }, []);
   const [citations] = useState(createCitationStore);
   useEffect(() => {
     window.addEventListener("focus", citations.refreshAll);
@@ -243,6 +257,7 @@ export function MarkdownContent({
           key={isDark ? "dark" : "light"}
           plugins={plugins}
           controls={streamdownControls}
+          copyToClipboard={copyToClipboard}
           mermaid={mermaidOptions}
           components={components}
           allowedTags={allowedTags}
@@ -252,6 +267,7 @@ export function MarkdownContent({
         >
           {body}
         </Streamdown>
+        {copyFailed && <p role="alert" className="mt-2 text-sm text-destructive">{common("copyFailed")}</p>}
       </TooltipProvider>
       </GuardOutsideContext.Provider>
       </CustomLinkContext.Provider>
