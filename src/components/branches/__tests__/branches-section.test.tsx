@@ -131,6 +131,13 @@ describe("what it shows", () => {
       expect(within(screen.getByRole("note")).getByText(text)).toBeInTheDocument();
     });
 
+  it("says the most important of several connection problems, and none of them on a row", async () => {
+    const records = (["rate_limited", "auth"] as const).map((problem, index) => record(problem, index + 1, github("open", { problem })));
+    await show([repository("acme/web", records)]);
+    expect(screen.getByRole("note")).toHaveTextContent(/^GitHub can't be read, because it refused the token/);
+    expect(rows("acme/web").map((row) => row.textContent)).toEqual(["rate_limitedOpenPR #1CurrentGitHub · 2 min ago", "authOpenPR #2CurrentGitHub · 2 min ago"]);
+  });
+
   it("shows no notice when nothing has a problem", async () => {
     await show([repository("acme/web", [record("a", 1, github("merged")), record("b", null, NONE)])]);
     expect(screen.queryByRole("note")).toBeNull();
