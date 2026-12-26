@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -18,6 +19,7 @@ it("passes on the permissions the server says the new agent can use", async () =
   actions.createAgentAndKeyAction.mockResolvedValue({ success: true, key: "key", agentUuid: "a", permissions });
   const created = vi.fn();
   render(<CreateAgentStep onNext={vi.fn()} onAgentCreated={created} />);
+  expect(screen.getByRole("grid")).toHaveAccessibleDescription("agent.permissions.ownerLimit.viewOnly");
   await user.type(screen.getByPlaceholderText("settings.namePlaceholder"), "A");
   await user.click(screen.getByRole("button", { name: "submit" }));
   await waitFor(() => expect(created).toHaveBeenCalledWith(expect.objectContaining({ uuid: "a", permissions }), "key"));

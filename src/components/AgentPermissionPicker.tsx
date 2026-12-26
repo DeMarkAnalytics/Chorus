@@ -1,6 +1,8 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useId } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -74,6 +76,21 @@ export function AgentPermissionPicker({
   readOnly = false,
 }: AgentPermissionPickerProps) {
   const t = useTranslations();
+  const ownerLimitId = useId();
+  const canAdministerDesigns = ownerDesignPermissions.includes("design:admin");
+  const canEditDesigns = ownerDesignPermissions.includes("design:write");
+  const presetHelp = { ...PRESET_HELP_KEY };
+  let ownerLimitKey: string | undefined;
+  if (!canAdministerDesigns) {
+    if (canEditDesigns) {
+      presetHelp.admin_agent = "agent.permissions.help.adminDesignWrite";
+      ownerLimitKey = "agent.permissions.ownerLimit.designWrite";
+    } else {
+      presetHelp.admin_agent = "agent.permissions.help.adminViewOnly";
+      presetHelp.designer_agent = "agent.permissions.help.designerViewOnly";
+      ownerLimitKey = "agent.permissions.ownerLimit.viewOnly";
+    }
+  }
 
   const selectedPreset: SelectedPreset = preset ?? "custom";
   // What is stored, with the design levels it includes. `checked` is the part the owner can pass on.
@@ -122,8 +139,8 @@ export function AgentPermissionPicker({
           {t("agent.permissions.description")}
         </p>
       </div>
-      <div className="space-y-4">
-        <div className="space-y-2">
+      <div>
+        <div className="mb-4 space-y-2">
           <Label htmlFor="agent-permission-preset">
             {t("agent.permissions.presetLabel")}
           </Label>
@@ -153,7 +170,7 @@ export function AgentPermissionPicker({
                       {t(PRESET_LABEL_KEY[key])}
                     </span>
                     <span className="text-muted-foreground text-xs">
-                      {t(PRESET_HELP_KEY[key])}
+                      {t(presetHelp[key])}
                     </span>
                   </div>
                 </SelectItem>
@@ -165,6 +182,7 @@ export function AgentPermissionPicker({
         <div
           role="grid"
           aria-label={t("agent.permissions.title")}
+          aria-describedby={ownerLimitKey ? ownerLimitId : undefined}
           className="overflow-hidden rounded-md border"
         >
           <div
@@ -220,6 +238,12 @@ export function AgentPermissionPicker({
             </div>
           ))}
         </div>
+        {ownerLimitKey && (
+          <p id={ownerLimitId} className="mt-2 flex items-start gap-2 text-xs text-muted-foreground">
+            <Info className="size-3.5 shrink-0" aria-hidden="true" />
+            {t(ownerLimitKey)}
+          </p>
+        )}
       </div>
     </div>
   );
