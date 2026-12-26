@@ -3288,6 +3288,12 @@
     },
     "stale": "该事项在你打开后已发生变化，列表已刷新，请重新确认。",
     "actionFailed": "操作失败，请重试。",
+    "refusal": {
+      "unauthorized": "未授权",
+      "forbidden": "你需要该项目的编辑权限",
+      "unsupported": "此事项无法唤醒或忽略",
+      "unavailable": "无法在此处唤醒该 Agent"
+    },
     "scope": {
       "documents": "{count} 个文档草稿",
       "tasks": "{count} 个任务草稿",

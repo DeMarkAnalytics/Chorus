@@ -1075,7 +1075,7 @@ async function buildList(
   });
   const stops = [...stoppedRuns.map((e) => e.updatedAt), ...stoppedTurns.map(turnStoppedAt)];
   const ideaTurns = stoppedTurns.filter(({ session }) => conversationTarget(session)?.kind === "idea");
-  const [laterRuns, continuedIdeaSessions] = await Promise.all([
+  const [laterRuns, continuedIdeaSessions, wokenTurns] = await Promise.all([
     stops.length > 0
       ? prisma.daemonExecution.findMany({
           where: {
@@ -1101,15 +1101,29 @@ async function buildList(
             OR: ideaTurns.map((failed) => {
               const { agentUuid, sessionId } = failed.session;
               const stop = turnStoppedAt(failed);
-              const newer = [{ startedAt: { gt: stop } }, { status: "pending", createdAt: { gt: stop } }];
+              // A wake that the agent hasn't taken up is no work yet: it would cancel a wake kept for this conversation.
+              const newer = [
+                { startedAt: { gt: stop } }, { status: "pending", trigger: { not: "resume" }, createdAt: { gt: stop } },
+              ];
               return { agentUuid, directIdeaUuid: sessionId, turns: { some: { uuid: { not: failed.uuid }, OR: newer } } };
             }),
           },
           select: { agentUuid: true, directIdeaUuid: true },
         })
       : Promise.resolve([]),
+    // The same holds for the run of such a wake, which is `running` from the moment the wake is sent.
+    ideaTurns.length > 0
+      ? prisma.daemonSessionTurn.findMany({
+          where: {
+            status: "pending", trigger: "resume", executionUuid: { not: null },
+            session: { companyUuid, directIdeaUuid: { in: ideaTurns.map(({ session }) => session.sessionId) } },
+          },
+          select: { executionUuid: true },
+        })
+      : Promise.resolve([]),
   ]);
   const continuedIdeas = new Set(continuedIdeaSessions.map((s) => `${s.agentUuid}:${s.directIdeaUuid}`));
+  const wokenRuns = new Set(wokenTurns.flatMap((turn) => turn.executionUuid ?? []));
 
   const openRuns: typeof executions = [];
   for (const e of stoppedRuns) {
@@ -1147,7 +1161,7 @@ async function buildList(
     const href = ideaHref(idea.projectUuid, idea.uuid);
     const at = turnStoppedAt(turn);
     const target = conversationTarget(session);
-    if (laterRuns.some((run) => runContinuesTurn(run, turn))) continue;
+    if (laterRuns.some((run) => runContinuesTurn(run, turn, wokenRuns))) continue;
     if (target?.kind === "idea" && continuedIdeas.has(`${session.agentUuid}:${target.entityUuid}`)) continue;
     const errorText = wakeErrorText(turn.wakeError);
     drafts.push({

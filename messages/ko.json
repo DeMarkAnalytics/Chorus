@@ -3288,6 +3288,12 @@
     },
     "stale": "이 항목은 연 이후에 변경되었습니다. 목록을 새로 고쳤으니 다시 확인해 주세요.",
     "actionFailed": "작업에 실패했습니다. 다시 시도해 주세요.",
+    "refusal": {
+      "unauthorized": "인증되지 않았습니다",
+      "forbidden": "프로젝트 편집 권한이 필요합니다",
+      "unsupported": "이 항목은 깨우거나 숨길 수 없습니다",
+      "unavailable": "여기서는 이 에이전트를 깨울 수 없습니다"
+    },
     "scope": {
       "documents": "문서 초안 {count}개",
       "tasks": "작업 초안 {count}개",

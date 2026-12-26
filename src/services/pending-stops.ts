@@ -73,8 +73,11 @@ export function runContinuesRun(run: AgentRun, stopped: AgentRun): boolean {
     && isNewerRun(run, stopped.updatedAt);
 }
 
-/** A run that continues the conversation of a failed turn. The turn's own run counts once it was resumed. */
-export function runContinuesTurn(run: AgentRun, turn: FailedTurn): boolean {
+/**
+ * A run that continues the conversation of a failed turn. The turn's own run counts once it was resumed.
+ * `wokenRuns`: the runs whose `resume` turn the agent hasn't started.
+ */
+export function runContinuesTurn(run: AgentRun, turn: FailedTurn, wokenRuns: ReadonlySet<string>): boolean {
   const stop = turnStoppedAt(turn);
   if (run.agentUuid !== turn.session.agentUuid || !isNewerRun(run, stop)) return false;
   // A wake that failed during setup ends its run without interrupting it.
@@ -82,6 +85,8 @@ export function runContinuesTurn(run: AgentRun, turn: FailedTurn): boolean {
   if (run.uuid === turn.executionUuid) return true;
   const target = conversationTarget(turn.session);
   if (!target) return false;
+  // A wake elsewhere in the idea is no work on it yet: it would cancel a wake kept for this conversation.
+  if (target.kind === "idea" && wokenRuns.has(run.uuid)) return false;
   if (target.kind === "idea" && run.directIdeaUuid === target.entityUuid) return true;
   return run.entityType === target.entityType && run.entityUuid === target.entityUuid;
 }
