@@ -31,8 +31,8 @@ Notes
 ## Places sheet (`iso:places`)
 
 `places-sheet.mjs` draws every place an agent settles in: each desk chair, library seat and stool design in each
-direction the layout turns it, a bank of arcade cabinets with its three players and a whiteboard with two writers and
-a watcher. It reads the committed sprites and runs the scene's own code from `src/lib/iso` (layout, the place table in
+direction the layout turns it, each library seat a second time with a waiting agent in it, a bank of arcade cabinets
+with its three players and a whiteboard with two writers and a watcher. It reads the committed sprites and runs the scene's own code from `src/lib/iso` (layout, the place table in
 `places.ts`, the depth order, the projection), loaded through Vite, so a change to an offset or to the depth rule shows
 on the next run. Furniture and bodies only: no floor, walls, shadows or tints. Run it after changing `PLACES`, a seat
 model or a seated clip, and post the sheet on the PR. The labels are rendered text, so the bytes differ per machine:
@@ -53,7 +53,13 @@ Everything it does is set by `assets/characters/render.config.json`:
   its sprite. SW, W and NW are the runtime's horizontal flips of SE, E and NE.
 - **clips**: per clip, the GLB, and one loop to sample: `frames` evenly over `[start, start + period)`. The loop windows
   were picked where the pose at the end best matches the start (smallest mean joint-angle difference); `fps` is
-  `frames / period`, so playback runs at the clip's real speed.
+  `frames / period`, so playback runs at the clip's real speed. A window may run past the end of a source clip that
+  loops (`sit-wait` does): the time wraps. `shift` (`[x, z]` in metres, optional) moves a clip whose body is not over
+  the rig's rest position, such as a seated preset that sits down behind where it stood. It is recorded with the
+  sampling in `characters.json`.
+- **frame count**: the atlas holds 198 frames of this size inside `maxAtlasPx`, which is 39 per view. The seven clips
+  use all 39 (8 + 4 + 5 + 3 + 8 + 8 + 3). A new clip or a longer one needs frames from another clip, a smaller frame
+  (`--measure` shows the poses need 222 × 351 px of the 224 × 354) or a second atlas.
 - **encode**: the base atlas is a palette PNG (libimagequant `quality` 80, no dither); the mask alpha is snapped to
   `maskLevels` steps. This is what keeps base + mask under the 1.5 MB budget (NFR-2) without cutting frames or scale.
 - **maxAtlasPx** caps both atlas sides (4096, the safe texture size for low-end GPUs).

@@ -42,7 +42,7 @@ window.chars = {
     return { renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown' };
   },
 
-  // job: { glbUrl, frame: {w,h,anchorY}, views: [{name, deg}], times: number[] }
+  // job: { glbUrl, frame: {w,h,anchorY}, views: [{name, deg}], times: number[], shift: [x, z] }
   //   -> { centre: [x, z], frames: [{ view, i, width, height, base: Uint8Array, mask: Uint8Array }] }
   async renderClip(job) {
     const canvas = document.createElement('canvas');
@@ -55,7 +55,8 @@ window.chars = {
     // Centre on the rest pose's x/z (the same rig in every clip), so all clips share one foot anchor; feet stay on y = 0.
     const rest = new Box3().setFromObject(gltf.scene);
     const c = rest.getCenter(new Vector3());
-    gltf.scene.position.set(-c.x, 0, -c.z);
+    // `shift` then moves a clip whose body is not over that anchor: a seated preset that sits down behind where it stood.
+    gltf.scene.position.set(-c.x + job.shift[0], 0, -c.z + job.shift[1]);
     const holder = new Group();
     holder.add(gltf.scene);
     scene.add(holder);
@@ -67,14 +68,15 @@ window.chars = {
       return [m, maskMaterial(m.material.map)];
     }));
     const mixer = new AnimationMixer(gltf.scene);
-    const action = mixer.clipAction(gltf.animations[0]);
+    const clip = gltf.animations[0];
+    const action = mixer.clipAction(clip);
     action.play();
     const pipeline = makePipeline(renderer, scene, 1, job.frame);
     const frames = [];
     for (const view of job.views) {
       holder.rotation.y = (view.deg * Math.PI) / 180;
       job.times.forEach((t, i) => {
-        action.time = t;
+        action.time = t % clip.duration; // a window may run past the end of a looping source clip
         mixer.update(0);
         for (const m of meshes) m.material = base.get(m);
         const b = pipeline.render();

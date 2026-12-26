@@ -25,7 +25,7 @@ const REPO_ROOT = resolve(HERE, '../..');
 const require = createRequire(import.meta.url);
 export const DEFAULT_CONFIG = join(REPO_ROOT, 'assets/characters/render.config.json');
 export const VIEWS = ['S', 'SE', 'E', 'NE', 'N'];
-export const CLIPS = ['walk', 'idle-wait', 'type', 'read', 'write', 'play'];
+export const CLIPS = ['walk', 'idle-wait', 'type', 'read', 'write', 'play', 'sit-wait'];
 export const BUDGET_BYTES = 1_500_000; // NFR-2: base + mask atlas at most 1.5 MB (decimal)
 const MEASURE_FRAME = { w: 480, h: 560, anchorY: 480 };
 
@@ -48,6 +48,7 @@ export function validateConfig(cfg) {
     if (!(c.start >= 0)) errs.push(`clips.${name}.start must be >= 0 s`);
     if (!(c.period > 0)) errs.push(`clips.${name}.period must be > 0 s`);
     if (!(Number.isInteger(c.frames) && c.frames >= 1 && c.frames <= 16)) errs.push(`clips.${name}.frames must be 1-16`);
+    if (c.shift !== undefined && !(Array.isArray(c.shift) && c.shift.length === 2 && c.shift.every(Number.isFinite))) errs.push(`clips.${name}.shift must be [x, z] in metres`);
   }
   return errs;
 }
@@ -116,7 +117,7 @@ export function buildJson(cfg, cells, grid, glbHashes) {
       camera: { elevation: CAMERA.elevationDeg, yaw: CAMERA.yawDeg, pxPerMetre: CAMERA.pxPerMetre, dpr: 1 },
       viewYawDeg: cfg.views,
       encode: cfg.encode,
-      sampling: Object.fromEntries(Object.entries(cfg.clips).map(([n, c]) => [n, { file: c.file, glbSha256: glbHashes[c.file], start: c.start, period: c.period, frames: c.frames }])),
+      sampling: Object.fromEntries(Object.entries(cfg.clips).map(([n, c]) => [n, { file: c.file, glbSha256: glbHashes[c.file], start: c.start, period: c.period, frames: c.frames, ...(c.shift ? { shift: c.shift } : {}) }])),
     },
   };
 }
@@ -157,7 +158,7 @@ export async function renderCharacters({ configPath = DEFAULT_CONFIG, outDir, me
     const bounds = {};
     const centres = new Set();
     for (const [clip, c] of Object.entries(cfg.clips)) {
-      const r = await page.evaluate((job) => window.chars.renderClip(job), { glbUrl: `/glb/${c.file}`, frame, views, times: sampleTimes(c) });
+      const r = await page.evaluate((job) => window.chars.renderClip(job), { glbUrl: `/glb/${c.file}`, frame, views, times: sampleTimes(c), shift: c.shift ?? [0, 0] });
       centres.add(r.centre.join(','));
       for (const f of r.frames) {
         const base = Uint8Array.from(f.base);
