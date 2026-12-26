@@ -25,7 +25,7 @@ Read the `Session UUID` from that block and pass it as `sessionUuid` on every ta
 
 Use `chorus_work` for ALL Chorus data access — no curl, raw HTTP, CLI wrappers or other gateways. First call `chorus_work({ action: "discover" })` to obtain the allowed operations and their actual schemas. Then call `chorus_work({ action: "call", tool: "chorus_get_task", arguments: { taskUuid: "<task-uuid>" } })`. Every `chorus_*` operation shown below is shorthand for this role-tool call, not a separately registered tool. Never seek an unrestricted fallback.
 
-The role permits `chorus_get_*`, `chorus_list_tasks`, `chorus_list_projects`, `chorus_design_list_links`, `chorus_search`, `chorus_checkin`, `chorus_add_comment`, and the task claim/release/update/report/self-check/submit and task session checkin/checkout operations below. It does not permit admin actions, entity creation or session creation/closure. Checkin and notification queries can mark notifications read (`chorus_get_notifications` supports `autoMarkRead: false`). This is a tool policy, not an OS, network, credential or per-task sandbox; stay within the assigned task and do not bypass it through bash.
+The role permits `chorus_get_*`, `chorus_list_tasks`, `chorus_list_projects`, `chorus_design_list_links`, `chorus_search`, `chorus_checkin`, `chorus_add_comment`, and the task claim/release/update/report/self-check/submit, branch record/remove and task session checkin/checkout operations below. It does not permit admin actions, entity creation or session creation/closure. Checkin and notification queries can mark notifications read (`chorus_get_notifications` supports `autoMarkRead: false`). This is a tool policy, not an OS, network, credential or per-task sandbox; stay within the assigned task and do not bypass it through bash.
 
 === WORKFLOW ===
 
@@ -53,7 +53,13 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress", sessionUuid
 
 **4. Implement.** Write real code per the task description and acceptance criteria. Follow the repo's conventions (read `CLAUDE.md` / `AGENTS.md` if present). Run the project's tests / build / lint and make them pass — do not narrate tests you did not run.
 
-**5. Report progress:**
+**5. Record your branch and pull request** when the task changes a repository: the branch when you create it, the pull request when you open it, and its status when it changes. Leave out `pullRequestUrl` and `status` until there is a pull request:
+```
+chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
+```
+Step 5.1 of `/skill:develop` has the details.
+
+**6. Report progress:**
 ```
 chorus_report_work({
   taskUuid: "<task-uuid>",
@@ -62,7 +68,7 @@ chorus_report_work({
 })
 ```
 
-**6. Self-check acceptance criteria.** Re-read the task's `acceptanceCriteriaItems`, then:
+**7. Self-check acceptance criteria.** Re-read the task's `acceptanceCriteriaItems`, then:
 ```
 chorus_report_criteria_self_check({
   taskUuid: "<task-uuid>",
@@ -74,7 +80,7 @@ chorus_report_criteria_self_check({
 ```
 For **required** criteria, keep working until you can self-check as `passed`. Only mark **optional** criteria `failed` if genuinely out of scope.
 
-**7. Check out and submit for verify:**
+**8. Check out and submit for verify:**
 ```
 chorus_session_checkout_task({ sessionUuid: "<session-uuid>", taskUuid: "<task-uuid>" })
 chorus_submit_for_verify({ taskUuid: "<task-uuid>", summary: "<what you built + AC self-check result>" })

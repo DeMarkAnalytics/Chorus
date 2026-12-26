@@ -14,6 +14,8 @@ const WORKER_TOOLS = new Set([
   "chorus_release_task",
   "chorus_update_task",
   "chorus_report_work",
+  "chorus_record_branch",
+  "chorus_remove_branch_record",
   "chorus_report_criteria_self_check",
   "chorus_submit_for_verify",
   "chorus_session_checkin_task",

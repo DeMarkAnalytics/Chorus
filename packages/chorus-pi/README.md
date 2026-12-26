@@ -203,7 +203,8 @@ Reviewers allow `chorus_get_*`, `chorus_list_tasks`, `chorus_list_projects`,
 `chorus_design_list_links`, `chorus_search`, `chorus_checkin`, and
 `chorus_add_comment`. Workers additionally
 allow `chorus_claim_task`, `chorus_release_task`, `chorus_update_task`,
-`chorus_report_work`, `chorus_report_criteria_self_check`,
+`chorus_report_work`, `chorus_record_branch`, `chorus_remove_branch_record`,
+`chorus_report_criteria_self_check`,
 `chorus_submit_for_verify`, `chorus_session_checkin_task`, and
 `chorus_session_checkout_task`. Admin actions, entity creation, and session
 creation/closure remain outside both roles. Forbidden calls fail before network

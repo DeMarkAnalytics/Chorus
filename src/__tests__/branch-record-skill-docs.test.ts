@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { TOOL_PERMISSIONS } from "@/mcp/tools/permission-map";
+import { sessionWorkflow } from "../../packages/chorus-pi/lib/lib";
+import { isRoleToolAllowed } from "../../packages/chorus-pi/lib/role-policy";
 import { joinAgySkill } from "./helpers/agy-skill";
 
 // Agents record their branch and pull request only when the skill they read tells them to, so every shipped tree has the same steps.
@@ -43,6 +45,38 @@ describe("branch and pull request steps in the shipped skills", () => {
     for (const file of Object.values(trees)) {
       expect(read(file("develop"))).toMatch(/^\| `chorus_record_branch` \|.*\n\| `chorus_remove_branch_record` \|/m);
       expect(read(file("proposal"))).toMatch(/^\| `chorus_pm_set_proposal_repositories` \|/m);
+    }
+  });
+
+  it("every overview with a permission table names the tools at their permission", () => {
+    const overviews = [
+      ...["claude", "codex", "openclaw", "hermes", "pi"].map((name) => trees[name as "claude"]("chorus")),
+      "public/skill/chorus/SKILL.md",
+      "public/agy-plugin/skills/chorus/CONTINUED.md",
+      "public/kiro-plugin/.kiro/steering/chorus.md",
+    ];
+    for (const file of overviews) {
+      const text = readFileSync(path.join(root, file), "utf8");
+      expect(text, file).toMatch(/^\| `chorus_claim_task`.*`chorus_record_branch` \/ `chorus_remove_branch_record` \| `task:write` \|/m);
+      expect(text, file).toMatch(/^\| `chorus_pm_create_proposal`.*`chorus_pm_set_proposal_repositories`.*\| `proposal:write` \|/m);
+    }
+  });
+
+  it("the steps that a plugin gives its workers include the recording", () => {
+    const claude = readFileSync(path.join(root, "public/chorus-plugin/bin/on-subagent-start.sh"), "utf8");
+    const agy = readFileSync(path.join(root, "public/agy-plugin/scripts/on-session-start.sh"), "utf8");
+    const worker = readFileSync(path.join(root, "packages/chorus-pi/agents/chorus-worker.md"), "utf8");
+    for (const text of [claude, agy, sessionWorkflow("s"), worker]) {
+      const call = text.indexOf("chorus_record_branch({ ");
+      expect(call).toBeGreaterThan(text.indexOf("chorus_update_task({ "));
+      expect(call).toBeLessThan(text.indexOf("chorus_report_work({"));
+    }
+  });
+
+  it("a Pi worker may use the recording tools, and a reviewer may not", () => {
+    for (const tool of ["chorus_record_branch", "chorus_remove_branch_record"]) {
+      expect(isRoleToolAllowed("worker", tool)).toBe(true);
+      expect(isRoleToolAllowed("reviewer", tool)).toBe(false);
     }
   });
 

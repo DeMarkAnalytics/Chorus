@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 export const reviewOperations = ["chorus_get_task", "chorus_get_future_fixture", "chorus_list_tasks",
   "chorus_list_projects", "chorus_search", "chorus_checkin", "chorus_add_comment"];
 export const workOperations = ["chorus_claim_task", "chorus_release_task", "chorus_update_task",
-  "chorus_report_work", "chorus_report_criteria_self_check", "chorus_submit_for_verify",
+  "chorus_report_work", "chorus_record_branch", "chorus_remove_branch_record", "chorus_report_criteria_self_check", "chorus_submit_for_verify",
   "chorus_session_checkin_task", "chorus_session_checkout_task"];
 export const forbiddenOperations = ["chorus_admin_approve_proposal", "chorus_admin_verify_task",
   "chorus_mark_acceptance_criteria", "chorus_pm_create_idea", "chorus_create_session",
