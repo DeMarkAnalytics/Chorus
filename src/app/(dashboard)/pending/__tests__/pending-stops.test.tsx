@@ -538,6 +538,37 @@ describe("Wake", () => {
     expect(announcement()).toBe("");
   });
 
+  it.each([
+    ["says the wake is sent when that list has dropped the row", [turn], "Wake sent to Atlas", ""],
+    ["says the wake is waiting when that list keeps the row", [{ ...waiting, key: run.key, entity: run.entity }, turn], undefined,
+      "Waiting for the agent to come online Chorus sends the wake when Atlas is back online."],
+  ])("waits for the list of a later action that is still on its way, and %s", async (_name, newerList, sent, heard) => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    actions.dismissFromPending.mockResolvedValue({ success: true });
+    const mine = held<unknown>();
+    const newer = held<unknown>();
+    mockAuthFetch.mockReturnValueOnce(mine.promise).mockReturnValueOnce(newer.promise);
+    renderList([run, turn, offline]);
+    fireEvent.click(row(run).getByTestId("pending-action-wake"));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+    fireEvent.click(row(offline).getByTestId("pending-action-dismiss"));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
+    toast.success.mockClear();
+
+    // Its own reload comes back first and is too old. Nothing is said yet, and the row stays busy.
+    await act(async () => mine.finish(listReply([{ ...waiting, key: run.key, entity: run.entity }, turn, offline])));
+    expect(keys()).toEqual([run.key, turn.key]);
+    expect(row(run).getByTestId("pending-action-wake").getAttribute("aria-busy")).toBe("true");
+    expect(announcement()).toBe("");
+    expect(toast.success).not.toHaveBeenCalled();
+
+    await act(async () => newer.finish(listReply(newerList)));
+    expect(keys()).toEqual(newerList.map((i) => i.key));
+    expect(toast.success.mock.calls.map((call) => call[0])).toEqual(sent ? [sent] : []);
+    expect(announcement()).toBe(heard);
+    expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+  });
+
   it("drops the row and says the wake is sent when the agent is online and takes it next", async () => {
     actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
     mockAuthFetch.mockResolvedValue(listReply([turn]));
@@ -720,6 +751,72 @@ describe("keyboard focus after a row leaves", () => {
     expect(document.activeElement).toBe(row(run).getByText(run.entity.title).closest("a"));
     await dismissWithKeyboard(run, 0);
     expect(document.activeElement).toBe(screen.getByTestId("pending-tab-all"));
+  });
+
+  it("goes on when a woken row leaves with the reloaded list", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    mockAuthFetch.mockResolvedValue(listReply([turn]));
+    renderList([run, turn]);
+    const wake = row(run).getByTestId("pending-action-wake");
+    act(() => wake.focus());
+    fireEvent.click(wake);
+    await waitFor(() => expect(lastToast("success")?.[0]).toBe("Wake sent to Atlas"));
+    expect(document.activeElement).toBe(row(turn).getByText(turn.entity.title).closest("a"));
+  });
+
+  it.each([
+    ["Wake", run, "pending-action-wake", "wakeFromPending"],
+    ["Cancel wake", waiting, "pending-action-cancel_wake", "cancelWakeFromPending"],
+    ["Dismiss", offline, "pending-action-dismiss", "dismissFromPending"],
+  ] as const)("goes on when the row of a changed item leaves after %s", async (_name, item, testId, action) => {
+    actions[action].mockResolvedValue({ success: false, code: "stale" });
+    mockAuthFetch.mockResolvedValue(listReply([turn]));
+    renderList([item, turn]);
+    const button = row(item).getByTestId(testId);
+    act(() => button.focus());
+    fireEvent.click(button);
+    await waitFor(() => expect(keys()).toEqual([turn.key]));
+    expect(document.activeElement).toBe(row(turn).getByText(turn.entity.title).closest("a"));
+  });
+
+  it("stays on the button when the changed item is still in the list, also when the row leaves later", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: false, code: "stale" });
+    const changed = { ...run, version: "2026-12-25T11:00:00.000Z" };
+    mockAuthFetch.mockResolvedValueOnce(listReply([changed, turn])).mockResolvedValue(listReply([turn]));
+    const { rerender } = renderList([run, turn]);
+    const wake = row(run).getByTestId("pending-action-wake");
+    act(() => wake.focus());
+    fireEvent.click(wake);
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(en.pending.stale));
+    await waitFor(() => expect(wake.getAttribute("aria-busy")).toBeNull());
+    expect(document.activeElement).toBe(wake);
+
+    // The focus is taken out of the list, and then a notification reloads it without the row.
+    act(() => wake.blur());
+    pendingCount.generation = 1;
+    rerender(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <PendingList initialItems={[run, turn]} />
+      </NextIntlClientProvider>,
+    );
+    await waitFor(() => expect(keys()).toEqual([turn.key]));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("stays where it was moved to while the list was loading", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, error: null } });
+    const reload = held<unknown>();
+    mockAuthFetch.mockReturnValue(reload.promise);
+    renderList([run, turn]);
+    const wake = row(run).getByTestId("pending-action-wake");
+    act(() => wake.focus());
+    fireEvent.click(wake);
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+    const elsewhere = screen.getByTestId("pending-tab-execution");
+    act(() => elsewhere.focus());
+    await act(async () => reload.finish(listReply([turn])));
+    expect(keys()).toEqual([turn.key]);
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("stays where it is when the focus was not in the row", async () => {

@@ -11,7 +11,7 @@
 // A stopped-agent row has Wake, "Wake at reset" or "Cancel wake", and Dismiss. They need no
 // confirmation: the row leaves at once, and a message offers "Undo" where there is one.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -138,16 +138,11 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
 
   // An older reply can still hold a row acted on since. There is one list, so one key.
   const order = useReplyOrder("pending");
-  // The list on the screen, for code that runs after a reload.
-  const shownItems = useRef(items);
-  useLayoutEffect(() => {
-    shownItems.current = items;
-  }, [items]);
   /**
    * Resolves to the list it has shown. "outdated": a newer list is shown already, or is on its
    * way after another action. "failed": no list came.
    */
-  const reload = useCallback(async (): Promise<PendingItem[] | "outdated" | "failed"> => {
+  const fetchList = useCallback(async (): Promise<PendingItem[] | "outdated" | "failed"> => {
     const mine = order.start();
     try {
       const res = await authFetch("/api/pending");
@@ -164,6 +159,9 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     }
     return "failed";
   }, [order]);
+  // The newest reload, for an action that has to know what the newest list holds.
+  const lastReload = useRef<ReturnType<typeof fetchList> | null>(null);
+  const reload = useCallback(() => (lastReload.current = fetchList()), [fetchList]);
 
   // Re-fetch whenever the shell sees a notification SSE event (skip first render:
   // the server already provided the initial list).
@@ -203,23 +201,31 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const listRef = useRef<HTMLDivElement>(null);
   // What a screen reader hears when a row changes in place, as no message is shown then.
   const [announcement, setAnnouncement] = useState("");
-  // The row that takes the keyboard focus of a row that left: its key, or "" for the tabs.
-  const focusNext = useRef<string | null>(null);
+  const shownRows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])];
+  // Once the row `from` has left, its keyboard focus goes to the row `to`, or to the tabs for "".
+  const focusNext = useRef<{ from: string; to: string } | null>(null);
   useEffect(() => {
-    const key = focusNext.current;
-    if (key === null) return;
+    const next = focusNext.current;
+    const rows = shownRows();
+    if (!next || rows.some((el) => el.dataset.key === next.from)) return;
     focusNext.current = null;
-    const row = key ? [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].find((el) => el.dataset.key === key) : null;
-    const target = row?.querySelector<HTMLElement>("a[href], button:not([disabled])")
+    // A focus that was moved elsewhere in the meantime stays where it is.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const target = rows.find((el) => next.to && el.dataset.key === next.to)?.querySelector<HTMLElement>("a[href], button:not([disabled])")
       ?? listRef.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
     target?.focus();
   });
+  /** Call while the row is still shown, before a change that can take it out. */
+  const passFocusOn = (item: PendingItem) => {
+    const rows = shownRows();
+    const at = rows.findIndex((el) => el.dataset.key === item.key);
+    const inRow = at >= 0 && rows[at].contains(document.activeElement);
+    focusNext.current = inRow ? { from: item.key, to: (rows[at + 1] ?? rows[at - 1])?.dataset.key ?? "" } : null;
+  };
 
   /** Takes a row out at once. A reload that started earlier still holds it, so it no longer counts. */
   const leave = (item: PendingItem) => {
-    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])];
-    const at = rows.findIndex((el) => el.dataset.key === item.key);
-    if (at >= 0 && rows[at].contains(document.activeElement)) focusNext.current = (rows[at + 1] ?? rows[at - 1])?.dataset.key ?? "";
+    passFocusOn(item);
     order.outdateRunning();
     setItems((prev) => prev.filter((i) => i.key !== item.key));
   };
@@ -236,13 +242,33 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     void reload();
     refreshCount();
   };
-  const refuse = (result: { code?: "stale"; error?: string }) => {
-    if (result.code === "stale") {
-      toast.warning(t("pending.stale"));
-      settle();
-    } else {
-      toast.error(result.error || t("pending.actionFailed"));
+  /**
+   * Reloads after an action that leaves it to the list whether the row stays. Resolves to whether
+   * the newest list has the row, or to "failed" without a list. A row that left passes its focus on.
+   */
+  const reloadFor = async (item: PendingItem): Promise<boolean | "failed"> => {
+    passFocusOn(item);
+    let asked = reload();
+    refreshCount();
+    let list = await asked;
+    // Another action can outdate this reload. Its own reload is newer, so that list decides.
+    while (list === "outdated" && lastReload.current && lastReload.current !== asked) {
+      asked = lastReload.current;
+      list = await asked;
     }
+    const listed = Array.isArray(list) ? list.some((i) => i.key === item.key) : "failed";
+    if (listed && focusNext.current?.from === item.key) focusNext.current = null;
+    return listed;
+  };
+  /** `row` is the row of the refused action, when it is in the list. */
+  const refuse = async (result: { code?: "stale"; error?: string }, row?: PendingItem) => {
+    if (result.code !== "stale") {
+      toast.error(result.error || t("pending.actionFailed"));
+      return;
+    }
+    toast.warning(t("pending.stale"));
+    if (row) await reloadFor(row);
+    else settle();
   };
   /** "Undo" brings the row back where it was, without a message. A screen reader hears it. */
   const undo = async (item: PendingItem, index: number, action: typeof undoDismissFromPending) => {
@@ -265,7 +291,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     try {
       if (kind === "dismiss") {
         const result = await dismissFromPending(item.key, item.version);
-        if (!result.success) return refuse(result);
+        if (!result.success) return refuse(result, item);
         leave(item);
         toast.success(t("pending.toast.dismissed"), {
           description: t(item.wake?.state === "waiting" ? "pending.toast.dismissedWakeStopped" : "pending.toast.dismissedBody"),
@@ -277,14 +303,14 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
 
       if (kind === "cancel_wake") {
         const result = await cancelWakeFromPending(item.key, item.version);
-        if (!result.success) return refuse(result);
+        if (!result.success) return refuse(result, item);
         showAs({ ...item, wake: item.wake && { ...item.wake, state: null, wakeAt: null }, actions: ["wake", ...without("cancel_wake")] });
         setAnnouncement(t("pending.announce.wakeCancelled"));
         return settle();
       }
 
       const result = await wakeFromPending(item.key, item.version);
-      if (!result.success) return refuse(result);
+      if (!result.success) return refuse(result, item);
       const { state, wakeAt, error } = result.wake;
       if (state === "failed") {
         // The row stays, with the reason.
@@ -312,15 +338,12 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
         // Kept until the agent can take it. The list says whether the row stays: it does for an offline agent.
         const waitingRow: PendingItem = { ...item, wake: item.wake && { ...item.wake, state: "waiting", error: null }, actions: ["cancel_wake", ...without("wake")] };
         order.outdateRunning();
-        const list = await reload();
-        refreshCount();
-        if (list === "failed") {
+        const listed = await reloadFor(item);
+        if (listed === "failed") {
           // No list came: show the row as kept, and ask again.
           showAs(waitingRow);
           void reload();
         }
-        // After "outdated" the newer list decides, so nothing is put back into it.
-        const listed = list === "failed" || (list === "outdated" ? shownItems.current : list).some((i) => i.key === item.key);
         if (listed) {
           setAnnouncement(`${t("pending.wakeNotice.waitingTitle")} ${t("pending.wakeNotice.waitingBody", { agentName })}`);
           return;
