@@ -1,0 +1,4 @@
+ingress:
+  enabled: true
+  host: chorus.example.com
+  tlsSecretName: chorus-tls
