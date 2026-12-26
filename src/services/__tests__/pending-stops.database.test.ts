@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { AgentAuthContext } from "@/types/auth";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { createWorld, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import { WAKE_NOT_STARTED } from "../pending-stops";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -335,6 +336,53 @@ describe("stops in the Pending list", { timeout: 20_000 }, () => {
       expect(await keys()).toEqual([turnKey(turn)]);
       await newTurn(session, 4, { status: "pending", createdAt: at(11), startedAt: null, endedAt: null });
       expect(await keys()).toEqual([]);
+    });
+
+    it("about an idea stays while a wake in another conversation of the idea has not started", async () => {
+      const turn = await failedTurn(await newSession(ideaUuid));
+      const session = await newSession(`task:${taskUuid}`);
+      const wake = await newTurn(session, 1, { trigger: "resume", status: "pending", createdAt: at(11), startedAt: null, endedAt: null });
+      expect(await keys()).toEqual([turnKey(turn)]);
+      // Closed as never started: still no work.
+      await db.daemonSessionTurn.update({ where: { uuid: wake }, data: { status: "interrupted", interruptedReason: WAKE_NOT_STARTED, endedAt: at(16) } });
+      expect(await keys()).toEqual([turnKey(turn)]);
+      await db.daemonSessionTurn.update({ where: { uuid: wake }, data: { status: "running", interruptedReason: null, startedAt: at(12), endedAt: null } });
+      expect(await keys()).toEqual([]);
+    });
+
+    it("about an idea stays while the run of a wake in another conversation of the idea has not started", async () => {
+      const turn = await failedTurn(await newSession(ideaUuid));
+      const review = await failedTurn(await newSession(`review:task:${taskUuid}`));
+      expect(await keys()).toEqual([turnKey(turn), turnKey(review)].sort());
+      // The wake of an interrupted run sets the run to `running` when it is sent.
+      const run = await elsewhere({ status: "running", startedAt: at(12), updatedAt: at(12) });
+      const wake = await newTurn(await newSession(`task:${taskUuid}`), 1, {
+        trigger: "resume", status: "pending", executionUuid: run, createdAt: at(12), startedAt: null, endedAt: null,
+      });
+      // For the conversation about the task itself, the run counts as before.
+      expect(await keys()).toEqual([turnKey(turn)]);
+      // In the daemon's queue: still not started.
+      await db.daemonExecution.update({ where: { uuid: run }, data: { status: "queued", startedAt: null, updatedAt: at(13) } });
+      expect(await keys()).toEqual([turnKey(turn)]);
+      // Another run on the idea has no such turn, so it counts.
+      const other = await elsewhere({ entityUuid: await newTask(), status: "queued", startedAt: null, updatedAt: at(13) });
+      expect(await keys()).toEqual([]);
+      await db.daemonExecution.delete({ where: { uuid: other } });
+      await db.daemonSessionTurn.update({ where: { uuid: wake }, data: { status: "running", startedAt: at(14) } });
+      await db.daemonExecution.update({ where: { uuid: run }, data: { status: "running", startedAt: at(14), updatedAt: at(14) } });
+      expect(await keys()).toEqual([]);
+    });
+
+    it("about an idea leaves for its own run, also while a wake of that run has not started", async () => {
+      const run = await elsewhere({ entityType: "idea", entityUuid: ideaUuid, status: "running", startedAt: at(12), updatedAt: at(12) });
+      const turn = await failedTurn(await newSession(ideaUuid), { executionUuid: run });
+      await newTurn(await newSession(`task:${taskUuid}`), 1, {
+        trigger: "resume", status: "pending", executionUuid: run, createdAt: at(12), startedAt: null, endedAt: null,
+      });
+      expect(await keys()).toEqual([]);
+      // The run is what took the item out.
+      await db.daemonExecution.update({ where: { uuid: run }, data: { startedAt: at(1) } });
+      expect(await keys()).toEqual([turnKey(turn)]);
     });
 
     it("leaves when its task or idea was given away after the stop, not before", async () => {

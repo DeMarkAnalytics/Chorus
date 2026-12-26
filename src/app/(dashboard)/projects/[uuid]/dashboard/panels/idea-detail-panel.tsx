@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import type { TaskLink } from "@/services/task.service";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
-import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, Link as LinkIcon } from "lucide-react";
+import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, GitPullRequest, Link as LinkIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +49,7 @@ import type { IdeaResponse } from "@/services/idea.service";
 import type { ElaborationResponse } from "@/types/elaboration";
 import { canVerifyElaboration } from "@/lib/elaboration-verify";
 import { IdeaActionsMenu } from "./idea-actions-menu";
+import { BranchesSection } from "@/components/branches/branches-section";
 import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { ActiveSessionIndicator } from "@/components/active-session-indicator";
@@ -732,6 +733,16 @@ function IdeaDetailPanelContent({
     toast.error(t(started ? "ideaTracker.featureBranch.startedMeanwhile" : "ideas.updateFailed"));
   };
 
+  const handleBranchNameSave = async (next: string | null) => {
+    const result = await updateIdeaAction({ ideaUuid, projectUuid, featureBranchName: next }).catch(() => null);
+    const stored = result?.success || (result && "reason" in result) ? await fetchIdea() : undefined;
+    // The card shows the fixed name then, without the form that could say why.
+    if (!result?.success && stored?.featureBranchName?.fixed) {
+      toast.error(t(`ideaTracker.featureBranch.name.${stored.featureBranch?.fixed ? "startedMeanwhile" : "recordedMeanwhile"}`));
+    }
+    return result?.success === true;
+  };
+
   const status = idea?.derivedStatus || "todo";
   const isContainer = idea?.isContainer === true;
   const canAssign = idea !== null && canEdit;
@@ -1011,9 +1022,11 @@ function IdeaDetailPanelContent({
                       {idea.featureBranch && (
                         <FeatureBranchCard
                           featureBranch={idea.featureBranch}
+                          branchName={idea.featureBranchName ?? null}
                           canEdit={canEdit}
                           saving={savingBranchChoice}
                           onChange={handleFeatureBranchChange}
+                          onSaveName={handleBranchNameSave}
                         />
                       )}
                       <OverviewTimeline
@@ -1121,6 +1134,14 @@ function IdeaDetailPanelContent({
                           canWrite
                           compact
                         />
+                      </div>
+
+                      <div className="mt-5 space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <GitPullRequest className="h-3.5 w-3.5 text-primary" />
+                          <span className="text-[12px] font-semibold text-foreground/80">{t("branches.title")}</span>
+                        </div>
+                        <BranchesSection targetType="idea" targetUuid={idea.uuid} />
                       </div>
                     </div>
                   )}

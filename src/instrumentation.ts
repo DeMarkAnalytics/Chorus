@@ -16,6 +16,8 @@ export async function register() {
     startPendingDigestScheduler();
     const { startDesignPlugins } = await import("./services/design-plugins");
     startDesignPlugins();
+    const { startPullRequestRefresh } = await import("./services/idea-branches/refresh");
+    startPullRequestRefresh();
     // Always run: stored settings (Settings → Integrations) can enable a provider without the env flag.
     const { startExternalCommsConfigSync } = await import("./services/external-comms/config/sync");
     void startExternalCommsConfigSync().catch(() => {});

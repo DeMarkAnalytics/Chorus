@@ -48,6 +48,7 @@ export const TOOL_PERMISSIONS = {
   chorus_pm_update_task_draft: "proposal:write",
   chorus_pm_remove_document_draft: "proposal:write",
   chorus_pm_remove_task_draft: "proposal:write",
+  chorus_pm_set_proposal_repositories: "proposal:write",
   chorus_pm_reject_proposal: "proposal:write",
   chorus_pm_revoke_proposal: "proposal:write",
   // Document writes
@@ -75,6 +76,8 @@ export const TOOL_PERMISSIONS = {
   chorus_submit_for_verify: "task:write",
   chorus_report_criteria_self_check: "task:write",
   chorus_report_work: "task:write",
+  chorus_record_branch: "task:write",
+  chorus_remove_branch_record: "task:write",
 
   // ===== admin.ts =====
   // Project write (includes Project and ProjectGroup mutations per §2.3)

@@ -9,7 +9,7 @@ import workProvider from "../lib/child-work.js";
 import { isRoleToolAllowed, type ChorusRole } from "../lib/role-policy.js";
 import { executeRoleTool, ROLE_TOOL_SCHEMA, type RoleToolInput } from "../lib/role-tools.js";
 
-const workerOnly = ["chorus_claim_task", "chorus_release_task", "chorus_update_task", "chorus_report_work",
+const workerOnly = ["chorus_claim_task", "chorus_release_task", "chorus_update_task", "chorus_report_work", "chorus_record_branch", "chorus_remove_branch_record",
   "chorus_report_criteria_self_check", "chorus_submit_for_verify", "chorus_session_checkin_task", "chorus_session_checkout_task"];
 const queries = ["chorus_get_task", "chorus_get_future_resource", "chorus_get_notifications", "chorus_list_tasks",
   "chorus_list_projects", "chorus_design_list_links", "chorus_search", "chorus_checkin", "chorus_add_comment"];
@@ -35,7 +35,7 @@ function fixture() {
   return { calls, schemas, config: { url: "http://localhost:9999", apiKey: "cho_role_fixture", fetch: fetcher } };
 }
 
-test("role policy permits broad queries and exactly eight worker additions", () => {
+test("role policy permits broad queries and exactly ten worker additions", () => {
   for (const role of ["reviewer", "worker"] as const) {
     for (const name of queries) expect(isRoleToolAllowed(role, name)).toBe(true);
     for (const name of forbidden) expect(isRoleToolAllowed(role, name)).toBe(false);

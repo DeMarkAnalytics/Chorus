@@ -43,6 +43,7 @@ vi.mock("@/services/reference-artifact.service", () => ({ listReferences: async 
 vi.mock("@/services/comment.service", () => ({ batchCommentCounts: async () => ({}) }));
 vi.mock("../../../dashboard/panels/utils", () => ({ normalizeNewlines: (text: string) => text }));
 vi.mock("../source-ideas-card", () => ({ SourceIdeasCard: (props: unknown) => { mocks.sourceIdeasCard(props); return null; } }));
+vi.mock("../repositories-card", () => ({ RepositoriesCard: () => null }));
 vi.mock("../proposal-actions", () => ({ ProposalActions: () => null }));
 vi.mock("../proposal-editor", () => ({ ProposalEditor: () => null }));
 vi.mock("../proposal-validation-checklist", () => ({ ProposalValidationChecklist: () => null }));

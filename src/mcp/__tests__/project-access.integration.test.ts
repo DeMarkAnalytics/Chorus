@@ -174,6 +174,7 @@ vi.mock("@/services/idea-team.service", async (importOriginal) => ({ ...await im
 vi.mock("@/services/activity.service", () => fixture.services.activity);
 vi.mock("@/services/comment.service", () => fixture.services.comment);
 vi.mock("@/services/reference-artifact.service", () => fixture.services.reference);
+vi.mock("@/services/idea-branches/view.service", () => ({ listIdeaBranches: vi.fn(async () => []), listTaskBranches: vi.fn(async () => []) }));
 vi.mock("@/services/session.service", () => fixture.services.session);
 vi.mock("@/services/project-group.service", () => fixture.services.group);
 vi.mock("@/services/assignment.service", () => fixture.services.assignment);

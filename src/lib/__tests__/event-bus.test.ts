@@ -8,31 +8,37 @@ const mockRedis = vi.hoisted(() => {
     connect: vi.fn().mockResolvedValue(undefined),
     publish: vi.fn().mockResolvedValue(1),
     quit: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn(),
   };
 
   const mockSubscriber = {
-    connect: vi.fn().mockResolvedValue(undefined),
+    status: 'ready',
     subscribe: vi.fn().mockResolvedValue(undefined),
     on: vi.fn(),
+    off: vi.fn(),
     quit: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn(),
   };
 
   return {
     isRedisEnabled: vi.fn().mockReturnValue(false),
     getRedisPublisher: vi.fn().mockReturnValue(null),
     getRedisSubscriber: vi.fn().mockReturnValue(null),
+    resetRedisPubSub: vi.fn(),
     mockPublisher,
     mockSubscriber,
   };
 });
 
 vi.mock('@/lib/redis', () => mockRedis);
+vi.mock('@/lib/logger', () => ({ default: { child: () => ({ error: vi.fn() }) } }));
 
 // Import after mocking
 import type { RealtimeEvent, PresenceEvent } from '../event-bus';
 
 describe('eventBus', () => {
   beforeEach(() => {
+    vi.stubGlobal('chorusEventBus', undefined);
     vi.clearAllMocks();
     // Reset Redis enabled state
     mockRedis.isRedisEnabled.mockReturnValue(false);
@@ -41,7 +47,7 @@ describe('eventBus', () => {
   });
 
   afterEach(() => {
-    // Clean up event listeners
+    vi.unstubAllGlobals();
     vi.resetModules();
   });
 
@@ -203,9 +209,49 @@ describe('eventBus', () => {
     const { eventBus } = await import('../event-bus');
     await eventBus.connect();
 
-    expect(mockRedis.mockSubscriber.connect).toHaveBeenCalled();
     expect(mockRedis.mockPublisher.connect).toHaveBeenCalled();
     expect(mockRedis.mockSubscriber.subscribe).toHaveBeenCalledWith('chorus:events');
+  });
+
+  it('delivers events locally during a startup outage and relays them after Redis recovers', async () => {
+    const subscription = Promise.withResolvers<void>();
+    const subscriber = Object.assign(new EventEmitter(), {
+      connect: vi.fn().mockRejectedValue(new Error('Connection is closed.')),
+      subscribe: vi.fn(() => subscription.promise),
+    });
+    const publisher = {
+      status: 'wait',
+      connect: vi.fn().mockRejectedValue(new Error('Connection is closed.')),
+      publish: vi.fn().mockResolvedValue(1),
+    };
+    mockRedis.isRedisEnabled.mockReturnValue(true);
+    mockRedis.getRedisSubscriber.mockReturnValue(subscriber);
+    mockRedis.getRedisPublisher.mockReturnValue(publisher);
+
+    const { eventBus } = await import('../event-bus');
+    const listener = vi.fn();
+    eventBus.on('change', listener);
+    try {
+      eventBus.emit('change', { task: 'local-during-outage' });
+      expect(listener).toHaveBeenCalledWith({ task: 'local-during-outage' });
+      expect(publisher.publish).not.toHaveBeenCalled();
+      expect(subscriber.subscribe).toHaveBeenCalledWith('chorus:events');
+      expect(publisher.connect).toHaveBeenCalledOnce();
+
+      publisher.status = 'ready';
+      subscription.resolve();
+      subscriber.emit('message', 'chorus:events', JSON.stringify({
+        _origin: 'another-instance',
+        channel: 'change',
+        data: { task: 'remote-after-recovery' },
+      }));
+      expect(listener).toHaveBeenLastCalledWith({ task: 'remote-after-recovery', _remote: true });
+
+      eventBus.emit('change', { task: 'local-after-recovery' });
+      expect(publisher.publish).toHaveBeenCalledWith('chorus:events', expect.stringContaining('local-after-recovery'));
+    } finally {
+      eventBus.off('change', listener);
+    }
   });
 
   it('publishes to Redis when enabled and ready', async () => {
@@ -567,6 +613,63 @@ describe('eventBus', () => {
     await expect(eventBus.disconnect()).resolves.not.toThrow();
   });
 
+  it('closes both clients without queuing QUIT during a startup outage', async () => {
+    const subscription = Promise.withResolvers<void>();
+    const subscriber = {
+      ...mockRedis.mockSubscriber,
+      status: 'reconnecting',
+      subscribe: vi.fn(() => subscription.promise),
+      disconnect: vi.fn(),
+    };
+    const publisher = {
+      ...mockRedis.mockPublisher,
+      status: 'reconnecting',
+      connect: vi.fn().mockRejectedValue(new Error('Connection is closed.')),
+    };
+    const { eventBus } = await import('../event-bus');
+    mockRedis.isRedisEnabled.mockReturnValue(true);
+    mockRedis.getRedisSubscriber.mockReturnValue(subscriber);
+    mockRedis.getRedisPublisher.mockReturnValue(publisher);
+
+    const startupSettled = vi.fn();
+    const startup = eventBus.connect().then(startupSettled);
+    await eventBus.disconnect();
+
+    expect(subscriber.quit).not.toHaveBeenCalled();
+    expect(publisher.quit).not.toHaveBeenCalled();
+    expect(subscriber.disconnect).toHaveBeenCalledOnce();
+    expect(publisher.disconnect).toHaveBeenCalledOnce();
+    expect(mockRedis.resetRedisPubSub).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(startupSettled).toHaveBeenCalledOnce(), { timeout: 250 });
+    await startup;
+  });
+
+  it('finishes concurrent disconnects before attaching a new message listener', async () => {
+    const shutdown = Promise.withResolvers<void>();
+    const subscriber = {
+      ...mockRedis.mockSubscriber,
+      quit: vi.fn().mockReturnValueOnce(shutdown.promise).mockResolvedValue(undefined),
+    };
+    mockRedis.isRedisEnabled.mockReturnValue(true);
+    mockRedis.getRedisSubscriber.mockReturnValue(subscriber);
+    mockRedis.getRedisPublisher.mockReturnValue(mockRedis.mockPublisher);
+
+    const { eventBus } = await import('../event-bus');
+    const firstDisconnect = eventBus.disconnect();
+    const secondDisconnect = eventBus.disconnect();
+    const reconnect = eventBus.connect();
+    try {
+      expect(subscriber.quit).toHaveBeenCalledOnce();
+      expect(subscriber.on).toHaveBeenCalledOnce();
+    } finally {
+      shutdown.resolve();
+      await Promise.all([firstDisconnect, secondDisconnect, reconnect]);
+    }
+
+    await eventBus.connect();
+    expect(subscriber.on).toHaveBeenCalledTimes(2);
+  });
+
   describe('emitPresence', () => {
     // Use unique IDs per test to avoid throttle map pollution from the singleton
     let testId = 0;
@@ -689,7 +792,7 @@ describe('eventBus', () => {
     await eventBus.connect();
 
     // Should only connect once
-    expect(mockRedis.mockSubscriber.connect).toHaveBeenCalledTimes(1);
+    expect(mockRedis.mockSubscriber.subscribe).toHaveBeenCalledTimes(1);
     expect(mockRedis.mockPublisher.connect).toHaveBeenCalledTimes(1);
   });
 });

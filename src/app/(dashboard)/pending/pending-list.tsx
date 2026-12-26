@@ -1,15 +1,7 @@
 "use client";
 
-// Client list for the global Pending page (openspec add-pending-actions-view D10).
-// Filters: project Select + type-group Tabs. Each row shows type, title link,
-// reason, actor, waiting duration, impact chips, evidence links and the actions
-// the viewer may perform (the service already filtered `actions` by the
-// project editor role, D5b). Mutating actions open a confirm dialog with the
-// approval / acceptance scope (D7) and submit the version the user saw (D6).
-// An approval request shows its question, background and links with one button
-// per answer (ApprovalRequestCard); pressing one opens ApprovalAnswerDialog.
-// A stopped-agent row has Wake, "Wake at reset" or "Cancel wake", and Dismiss. They need no
-// confirmation: the row leaves at once, and a message offers "Undo" where there is one.
+// The list of the global Pending page: filters, and one row per item with the actions the viewer may perform.
+// Approve, reject, verify and reopen ask in a dialog first; the actions on a stopped agent run at once.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -58,6 +50,7 @@ import {
   dismissFromPending,
   undoDismissFromPending,
   type PendingActionResult,
+  type StopRefusalCode,
 } from "./actions";
 
 export type PendingTab = "all" | "approvals" | "elaboration" | "execution";
@@ -71,6 +64,13 @@ const TAB_TYPES: Record<Exclude<PendingTab, "all">, PendingItemType[]> = {
 };
 const TABS: PendingTab[] = ["all", "approvals", "elaboration", "execution"];
 const ALL_PROJECTS = "__all__";
+/** Why the server did nothing for a stop action. A changed item has its own message and a reload. */
+const REFUSAL_TEXT: Record<Exclude<StopRefusalCode, "stale">, string> = {
+  unauthorized: "pending.refusal.unauthorized",
+  forbidden: "pending.refusal.forbidden",
+  unsupported: "pending.refusal.unsupported",
+  unavailable: "pending.refusal.unavailable",
+};
 /** A message with "Undo" stays long enough to reach its button with the keyboard. */
 const UNDO_TOAST_MS = 8000;
 
@@ -140,11 +140,14 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const order = useReplyOrder("pending");
   // The newest list a reload has shown, and how many were shown.
   const shownList = useRef({ count: 0, items: initialItems });
+  // The lists that came by themselves: an event asked for them, and no action on a stopped agent was running when they came.
+  const eventLists = useRef(new WeakSet<PendingItem[]>());
+  const runningStopActions = useRef(0);
   /**
    * Resolves to the list it has shown. "outdated": a newer list is shown already, or is on its
    * way after another action. "failed": no list came.
    */
-  const fetchList = useCallback(async (): Promise<PendingItem[] | "outdated" | "failed"> => {
+  const fetchList = useCallback(async (byEvent: boolean): Promise<PendingItem[] | "outdated" | "failed"> => {
     const mine = order.start();
     try {
       const res = await authFetch("/api/pending");
@@ -152,6 +155,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
       const data = await res.json();
       if (data?.success && Array.isArray(data.data?.items)) {
         if (!order.accept(mine)) return "outdated";
+        if (byEvent && runningStopActions.current === 0) eventLists.current.add(data.data.items);
         shownList.current = { count: shownList.current.count + 1, items: data.data.items };
         setItems(data.data.items);
         setNow(Date.now());
@@ -164,14 +168,14 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   }, [order]);
   // The newest reload, for an action that waits until no newer list is on its way.
   const lastReload = useRef<ReturnType<typeof fetchList> | null>(null);
-  const reload = useCallback(() => (lastReload.current = fetchList()), [fetchList]);
+  const reload = useCallback((byEvent = false) => (lastReload.current = fetchList(byEvent)), [fetchList]);
 
   // Re-fetch whenever the shell sees a notification SSE event (skip first render:
   // the server already provided the initial list).
   const firstGeneration = useRef(generation);
   useEffect(() => {
     if (generation === firstGeneration.current) return;
-    void reload();
+    void reload(true);
   }, [generation, reload]);
 
   // Keep waiting durations fresh.
@@ -226,7 +230,8 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     const row = next.to.map((key) => shown.get(key)).find(Boolean);
     const target = row?.querySelector<HTMLElement>("a[href], button:not([disabled])")
       ?? listRef.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
-    target?.focus();
+    // After the reader's own action the row is brought into view. A list that came by itself must not move the page.
+    target?.focus({ preventScroll: eventLists.current.has(items) });
   });
   /** Call while the row is still shown, before a change that can take it out. */
   const passFocusOn = (item: PendingItem) => {
@@ -272,9 +277,9 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     return shownList.current.count > before ? shownList.current.items.some((i) => i.key === item.key) : "failed";
   };
   /** `row` is the row of the refused action, when it is in the list. */
-  const refuse = async (result: { code?: "stale"; error?: string }, row?: PendingItem) => {
-    if (result.code !== "stale") {
-      toast.error(result.error || t("pending.actionFailed"));
+  const refuse = async ({ code }: { code: StopRefusalCode }, row?: PendingItem) => {
+    if (code !== "stale") {
+      toast.error(t(REFUSAL_TEXT[code] ?? "pending.actionFailed"));
       return;
     }
     toast.warning(t("pending.stale"));
@@ -294,7 +299,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
     }
   };
 
-  const runStopAction = async (item: PendingItem, kind: StopActionKind): Promise<void> => {
+  const actOnStop = async (item: PendingItem, kind: StopActionKind): Promise<void> => {
     const agentName = item.actor?.name || t("pending.theAgent");
     const index = items.findIndex((i) => i.key === item.key);
     const without = (action: PendingActionKind) => item.actions.filter((a) => a !== action);
@@ -322,7 +327,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
 
       const result = await wakeFromPending(item.key, item.version);
       if (!result.success) return refuse(result, item);
-      const { state, wakeAt, error } = result.wake;
+      const { state, limitResetsAt, error } = result.wake;
       if (state === "failed") {
         // The row stays, with the reason.
         showAs({ ...item, wake: item.wake && { ...item.wake, state: "failed", error } });
@@ -335,11 +340,11 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
         toast.warning(t("pending.stale"));
         return settle();
       }
-      if (state === "waiting" && wakeAt) {
-        // Kept until the reset. The row is hidden until then.
+      if (state === "waiting" && limitResetsAt) {
+        // Kept until the reset that the server just read. The row is hidden until then.
         leave(item);
         toast.success(t("pending.toast.wakeAtReset", { agentName }), {
-          description: t("pending.toast.wakeAtResetBody", { time: resetTime(item.wake?.limitResetsAt ?? wakeAt) }),
+          description: t("pending.toast.wakeAtResetBody", { time: resetTime(limitResetsAt) }),
           duration: UNDO_TOAST_MS,
           action: { label: t("pending.toast.undo"), onClick: () => void undo(item, index, cancelWakeFromPending) },
         });
@@ -364,6 +369,15 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
       toast.success(t("pending.toast.wakeSent", { agentName }), { description: t("pending.toast.wakeSentBody") });
     } catch {
       toast.error(t("pending.actionFailed"));
+    }
+  };
+  /** A list that comes while the action runs, its reloads included, is not one that came by itself. */
+  const runStopAction = async (item: PendingItem, kind: StopActionKind): Promise<void> => {
+    runningStopActions.current += 1;
+    try {
+      await actOnStop(item, kind);
+    } finally {
+      runningStopActions.current -= 1;
     }
   };
 

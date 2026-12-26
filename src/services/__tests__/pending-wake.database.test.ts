@@ -284,6 +284,65 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       expect((await decision(a.key)).wakeState).toBe("started");
     });
 
+    describe.each([
+      ["a failed wake", () => failed()],
+      ["an interrupted run", () => interrupted()],
+    ] as const)("two kept wakes of one agent in one idea: %s in a task conversation, and a failed wake in the idea conversation", (kind, taskStop) => {
+      const both = async (first: "task" | "idea") => {
+        const stops = { task: await taskStop(), idea: await failed(ideaUuid) };
+        const { resetsAt } = await newLimit("five_hour");
+        await wake(stops[first].key);
+        await wake(stops[first === "task" ? "idea" : "task"].key, now + 1);
+        return { stops, due: resetsAt!.getTime() + 2 * MINUTE };
+      };
+
+      it.each(["task", "idea"] as const)("sends both at the reset when the wake of the %s conversation goes first", async (first) => {
+        const { stops, due } = await both(first);
+        await poll(due);
+        expect(commands.map((command) => command.entityType)).toEqual(first === "task" ? ["task", "idea"] : ["idea", "task"]);
+        for (const stop of [stops.task, stops.idea]) {
+          expect((await decision(stop.key)).wakeState).toBe("sent");
+          expect(await resumeTurns(stop.sessionUuid)).toMatchObject([{ status: "pending" }]);
+        }
+        expect(await list(due)).toEqual([]);
+      });
+
+      it("cancels the idea's wake once the turn of the task's wake has started, not before", async () => {
+        const { stops, due } = await both("task");
+        await db.pendingStopDecision.update({ where: { uuid: (await decision(stops.idea.key)).uuid }, data: { wakeAt: new Date(due + MINUTE) } });
+        await poll(due);
+        expect(commands.map((command) => command.entityType)).toEqual(["task"]);
+        const idea = () => pending.findPendingStop(w.person, stops.idea.key, new Date(due));
+        // Not started yet: the idea's item is still there for its own wake.
+        expect(await idea()).not.toBeNull();
+        if (kind === "an interrupted run") {
+          // The daemon has the woken run in its queue: still not started.
+          await snapshot([taskRun("queued")]);
+          expect(await db.daemonExecution.findFirstOrThrow({ where: { entityUuid: taskUuid } })).toMatchObject({ status: "queued" });
+          expect(await idea()).not.toBeNull();
+        }
+        await report("running");
+        expect(await idea()).toBeNull();
+        await poll(due + MINUTE);
+        expect(commands).toHaveLength(1);
+        expect((await decision(stops.idea.key)).wakeState).toBe("cancelled");
+      });
+    });
+
+    it.each([["with", true], ["without", false]] as const)("never brings back the failed turn of a woken run of the idea conversation, %s a stored link to the run", async (_, linked) => {
+      const idea = { entityType: "idea", entityUuid: ideaUuid, sessionId: "" };
+      const { key, runUuid, sessionUuid } = await interrupted({ sessionId: ideaUuid, run: idea });
+      const turn = `exec_failed_turn:${await newTurn(sessionUuid, linked ? { executionUuid: runUuid } : {})}`;
+      const shown = async () => ({ keys: (await list()).map((entry) => entry.key), turn: await pending.findPendingStop(w.person, turn, new Date(now)) });
+      // The run stands for the stop.
+      expect(await shown()).toEqual({ keys: [key], turn: null });
+      expect(await wake(key)).toMatchObject({ wake: { state: "sent" } });
+      expect(await resumeTurns(sessionUuid)).toMatchObject([{ status: "pending", startedAt: null, executionUuid: runUuid }]);
+      expect(await shown()).toEqual({ keys: [], turn: null });
+      await snapshot([{ ...idea, entityType: "idea" as const, directIdeaUuid: ideaUuid, status: "queued", startedAt: null }]);
+      expect(await shown()).toEqual({ keys: [], turn: null });
+    });
+
     it("sends at most 20 per poll, and never lets blocked wakes fill it", async () => {
       await goOffline();
       const keys: string[] = [];
@@ -307,7 +366,9 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       const { resetsAt } = await newLimit("five_hour");
       expect((await item(key))?.wake?.limitResetsAt).toBe(resetsAt!.toISOString());
       const wakeAt = new Date(resetsAt!.getTime() + 2 * MINUTE);
-      expect(await wake(key)).toEqual({ ok: true, wake: { state: "waiting", wakeAt: wakeAt.toISOString(), error: null } });
+      expect(await wake(key)).toEqual({
+        ok: true, wake: { state: "waiting", wakeAt: wakeAt.toISOString(), limitResetsAt: resetsAt!.toISOString(), error: null },
+      });
       expect(await list()).toEqual([]);
       await poll(wakeAt.getTime() - 1);
       expect(commands).toEqual([]);
@@ -323,6 +384,28 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       await poll(now + HOUR + 2 * MINUTE);
       expect(commands).toEqual([]);
       expect(await decision(key)).toMatchObject({ wakeState: "waiting", wakeAt: new Date(now + 3 * HOUR + 2 * MINUTE) });
+    });
+
+    it("returns the reset it waits for, also when the reset moved after the list was loaded", async () => {
+      const { key } = await interrupted();
+      await newLimit("five_hour");
+      const loaded = await item(key);
+      const moved = new Date(now + 3 * HOUR);
+      await newLimit("five_hour", { resetsAt: moved, observedAt: ago(0) });
+      const result = await actions.wakeFromPending(key, loaded!.version);
+      expect(result).toMatchObject({ success: true, wake: { state: "waiting", limitResetsAt: moved.toISOString() } });
+      expect(loaded!.wake!.limitResetsAt).not.toBe(moved.toISOString());
+      // The wake itself goes 2 minutes later.
+      expect((await decision(key)).wakeAt).toEqual(new Date(moved.getTime() + 2 * MINUTE));
+    });
+
+    it("returns no reset for a wake that is sent, or waits for an offline agent", async () => {
+      const { key } = await interrupted();
+      expect(await wake(key)).toMatchObject({ wake: { state: "sent", wakeAt: null, limitResetsAt: null } });
+      const second = await newTask();
+      const other = await interrupted({ sessionId: `task:${second}`, run: { entityUuid: second, sessionId: `task:${second}` } });
+      await goOffline();
+      expect(await wake(other.key)).toMatchObject({ wake: { state: "waiting", wakeAt: null, limitResetsAt: null } });
     });
 
     it("knows a weekly limit from a reading older than 24 hours, and the later of two windows", async () => {
@@ -793,7 +876,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       expect(await list()).toEqual([]);
       await setConnection({ lastSeenAt: new Date(now + MINUTE) });
       expect(await item(key)).toBeDefined();
-      expect(await actions.wakeFromPending(key, (await item(key))!.version)).toMatchObject({ success: false, error: expect.any(String) });
+      expect(await actions.wakeFromPending(key, (await item(key))!.version)).toMatchObject({ success: false, code: "unsupported" });
     });
   });
 
@@ -806,7 +889,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid, role: "admin" } });
       for (const action of all) expect(await action(key, seen)).toEqual({ success: false, code: "stale" });
       state.auth = agent;
-      for (const action of all) expect(await action(key, seen)).toEqual({ success: false, error: "Unauthorized" });
+      for (const action of all) expect(await action(key, seen)).toEqual({ success: false, code: "unauthorized" });
       state.auth = w.person;
       await db.daemonExecution.update({ where: { uuid: runUuid }, data: { updatedAt: ago(0) } });
       for (const action of all) expect(await action(key, seen)).toEqual({ success: false, code: "stale" });
@@ -817,7 +900,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
     it("refuses every other type of item", async () => {
       for (const type of pending.PENDING_ITEM_TYPES.filter((name) => !pending.PENDING_TYPE_GROUPS.execution.includes(name))) {
         for (const action of [actions.wakeFromPending, actions.cancelWakeFromPending, actions.dismissFromPending, actions.undoDismissFromPending]) {
-          expect(await action(`${type}:${taskUuid}`, new Date(now).toISOString())).toEqual({ success: false, error: "This item can't be woken or dismissed" });
+          expect(await action(`${type}:${taskUuid}`, new Date(now).toISOString())).toEqual({ success: false, code: "unsupported" });
         }
       }
       expect(await db.pendingStopDecision.count()).toBe(0);
@@ -828,7 +911,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       await setRole("viewer");
       const shown = await item(key);
       expect(shown!.actions).toEqual(["open_session", "open", "dismiss"]);
-      expect(await actions.wakeFromPending(key, shown!.version)).toEqual({ success: false, error: "You need edit access to the project" });
+      expect(await actions.wakeFromPending(key, shown!.version)).toEqual({ success: false, code: "forbidden" });
       expect(await actions.dismissFromPending(key, shown!.version)).toEqual({ success: true });
       expect(commands).toEqual([]);
     });
@@ -845,7 +928,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       const shown = await item(key);
       expect(shown!.actions).toEqual(["open_session", "open", "dismiss"]);
       expect(text(shown!.wake!.unavailableReason)).toBe(reason);
-      expect(await actions.wakeFromPending(key, shown!.version)).toEqual({ success: false, error: "This agent can't be woken from here" });
+      expect(await actions.wakeFromPending(key, shown!.version)).toEqual({ success: false, code: "unavailable" });
     });
 
     it.each([

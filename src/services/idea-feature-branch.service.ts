@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import { prisma } from "@/lib/prisma";
+import { fixFeatureBranchName } from "@/services/idea-branches/feature-branch-name";
 import { findStartedTasks, type ResearchDb } from "@/services/research-eligibility.service";
 import type { AuthContext } from "@/types/auth";
 
@@ -148,7 +149,7 @@ export async function lockIdeasToFix(
 }
 
 /**
- * Stores the choice in use on each of these ideas that has none stored yet. Call inside the transaction that starts
+ * Stores the choice and the branch name in use on each of these ideas that has no choice stored yet. Call inside the transaction that starts
  * the work, holding the project lock, and call the result after the commit.
  */
 export async function fixIdeaFeatureBranches(
@@ -162,6 +163,7 @@ export async function fixIdeaFeatureBranches(
     if (!branch) continue;
     // Raw, so that `updatedAt` stays: a start is not an edit of the idea.
     await tx.$executeRaw`UPDATE "Idea" SET "featureBranchAtStart" = ${branch.enabled} WHERE "uuid" = ${uuid}`;
+    await fixFeatureBranchName(tx, uuid);
     fixed.push(uuid);
   }
   return () => {
