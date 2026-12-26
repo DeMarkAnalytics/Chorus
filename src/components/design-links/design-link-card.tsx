@@ -259,37 +259,37 @@ export function DesignLinkCard(props: DesignLinkCardProps) {
           {/* View only: "Open in editor" is the one button. A button added below stays off the Designs tab. */}
           {!viewOnly && (
             <>
-            {offerShare && (
-              <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={share}>
-                {t("sharePreview")}
-              </Button>
-            )}
-            {(canSnapshot || embeddable) && (
-              <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={refresh}>
-                {busy === "refresh" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-                {t("refresh")}
-              </Button>
-            )}
-            {onAddFrames && (
-              <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={onAddFrames}>
-                <Frame />
-                {t("addFrames")}
-              </Button>
-            )}
-            {confirmUnlink ? (
-              <>
-                <Button type="button" size="xs" variant="destructive" disabled={busy !== null} onClick={unlink}>
-                  {busy === "unlink" ? <Loader2 className="animate-spin" /> : <Unlink />}
-                  {t("confirmUnlink")}
+              {offerShare && (
+                <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={share}>
+                  {t("sharePreview")}
                 </Button>
-                <Button type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => setConfirmUnlink(false)}>{t("cancel")}</Button>
-              </>
-            ) : (
-              <Button type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => setConfirmUnlink(true)}>
-                <Unlink />
-                {t("unlink")}
-              </Button>
-            )}
+              )}
+              {(canSnapshot || embeddable) && (
+                <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={refresh}>
+                  {busy === "refresh" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                  {t("refresh")}
+                </Button>
+              )}
+              {onAddFrames && (
+                <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={onAddFrames}>
+                  <Frame />
+                  {t("addFrames")}
+                </Button>
+              )}
+              {confirmUnlink ? (
+                <>
+                  <Button type="button" size="xs" variant="destructive" disabled={busy !== null} onClick={unlink}>
+                    {busy === "unlink" ? <Loader2 className="animate-spin" /> : <Unlink />}
+                    {t("confirmUnlink")}
+                  </Button>
+                  <Button type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => setConfirmUnlink(false)}>{t("cancel")}</Button>
+                </>
+              ) : (
+                <Button type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => setConfirmUnlink(true)}>
+                  <Unlink />
+                  {t("unlink")}
+                </Button>
+              )}
             </>
           )}
         </div>

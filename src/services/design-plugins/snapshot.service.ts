@@ -76,7 +76,7 @@ export function toSnapshotDto(row: SnapshotMetaRow): DesignSnapshotDto {
 }
 
 // Latest row per link (an error row counts), and latest successful pinned row per link.
-// The database picks each row and returns one uuid per link. Prisma's own `distinct` reads every snapshot of the links and
+// The database picks each row and returns at most one uuid per link. Prisma's own `distinct` reads every snapshot of the links and
 // picks in memory, and a DISTINCT ON query sorts them all. The latest pick is one probe of the (linkUuid, createdAt) index
 // per link, so it does not grow with a link's snapshot history. The pinned pick has no index of its own: the database may
 // read all of a link's snapshots to find its newest successful pin.
