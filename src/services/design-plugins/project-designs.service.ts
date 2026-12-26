@@ -16,11 +16,11 @@ export const PROJECT_DESIGNS_LIMIT = 500;
 export interface ProjectDesign {
   link: DesignLinkDto;
   providerName: string;
-  /** Set for a link that belongs to a proposal and a document: it is listed under the proposal and names the document. */
+  /** The document to show alongside a proposal-owned design when both owners are in this project. */
   alsoOnDocument: { uuid: string; title: string } | null;
 }
 
-/** A proposal or a document that has designs. A link of a proposal and a document belongs to the proposal. */
+/** An in-project proposal or document that has designs. */
 interface ProjectDesignOwner {
   type: "proposal" | "document";
   uuid: string;
@@ -70,7 +70,7 @@ type OwnedRow = { uuid: string; proposalUuid: string | null; documentUuid: strin
 const NEWEST_LINKS = { orderBy: [{ createdAt: "desc" }, { uuid: "desc" }], take: PROJECT_DESIGNS_LIMIT } satisfies Prisma.DesignLinkFindManyArgs;
 
 /**
- * Puts the newest links, as read with NEWEST_LINKS, under their proposal, otherwise under their document, and counts every link.
+ * Groups the newest links under their in-project proposal or document, in that order, and counts every link.
  * Shared by both lists, so each card of the page has its group and both show the same numbers.
  */
 async function groupNewestLinks<Row extends OwnedRow>(where: Scope, rows: Row[]) {
@@ -94,9 +94,9 @@ async function groupNewestLinks<Row extends OwnedRow>(where: Scope, rows: Row[])
   const lost: string[] = [];
   for (const row of rows) {
     const document = row.documentUuid ? documentsByUuid.get(row.documentUuid) : undefined;
-    // A link of a proposal is listed under that proposal only, never under its document instead.
-    const type = row.proposalUuid ? "proposal" : "document";
-    const owner = row.proposalUuid ? proposalsByUuid.get(row.proposalUuid) : document;
+    const proposal = row.proposalUuid ? proposalsByUuid.get(row.proposalUuid) : undefined;
+    const type = proposal ? "proposal" : "document";
+    const owner = proposal ?? document;
     if (!owner) {
       lost.push(row.uuid);
       continue;
@@ -107,14 +107,13 @@ async function groupNewestLinks<Row extends OwnedRow>(where: Scope, rows: Row[])
     groups.set(key, group);
     group.links.push({ row, alsoOnDocument: type === "proposal" && document ? document : null });
   }
-  // Deleting a proposal or a document deletes its links, so this should not happen.
-  if (lost.length) log.warn({ projectUuid: where.projectUuid, linkUuids: lost }, "Design links whose proposal or document no longer exists were left out of the project's list");
+  if (lost.length) log.warn({ projectUuid: where.projectUuid, linkUuids: lost }, "Design links with no proposal or document in this project were left out of the project's list");
 
   return { groups: [...groups.values()], total: Math.max(counted, rows.length), newestOnly: counted > rows.length };
 }
 
 /**
- * The newest design links of the project (at most `PROJECT_DESIGNS_LIMIT`) for the "Design" filter of the Documents page, grouped by its proposal, otherwise by its document.
+ * The newest design links (at most `PROJECT_DESIGNS_LIMIT`) for the Documents page's "Design" filter, grouped by their in-project proposal or document.
  * The result holds proposal and document titles. Only the Documents page reads it, for a signed-in person who can open the project;
  * an API or an agent tool on top of it would have to check proposal and document read permission too.
  */

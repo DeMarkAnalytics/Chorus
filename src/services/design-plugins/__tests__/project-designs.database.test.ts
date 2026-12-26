@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../../generated/prisma/client";
 import type { AuthContext } from "@/types/auth";
+import { moveIdea } from "@/services/idea.service";
 
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -131,6 +132,36 @@ describe("designs of a project, for the Documents page", () => {
       .toEqual([["document", ["shared-file"]], ["proposal", ["shared-file"]]]);
     expect(designs.total).toBe(2);
     expect((await sources()).sources.map((source) => [source.type, source.count]).sort()).toEqual([["document", 1], ["proposal", 1]]);
+  });
+
+  it("lists a moved design under its document when its linked proposal stays behind", async () => {
+    const proposal = await newProposal("Source-only proposal");
+    const idea = await w.newIdea();
+    const documentProposal = await w.newProposal([idea], { status: "approved" });
+    const document = await newDocument("Address form spec");
+    await db.document.update({ where: { uuid: document }, data: { proposalUuid: documentProposal } });
+    const linked = await links.linkDesign(await adminAgent(w), {
+      proposalUuid: proposal, documentUuid: document, providerId: "fake", urlOrId: "address-form",
+    });
+    if (!linked.ok) throw new Error(linked.message);
+    const destination = await w.newProject("destination");
+
+    await moveIdea(w.companyUuid, idea, destination, w.person.actorUuid);
+
+    const movedLink = { ...linked.link, projectUuid: destination };
+    const designs = await list(w.person, destination);
+    expect(designs).toEqual({
+      groups: [{
+        type: "document",
+        uuid: document,
+        title: "Address form spec",
+        designs: [{ link: movedLink, providerName: "Fake design provider", alsoOnDocument: null }],
+      }],
+      total: 1,
+      newestOnly: false,
+    });
+    expect(lostWarnings()).toEqual([]);
+    expect(await links.listLinks({ ...w.person }, { proposalUuid: proposal })).toEqual([movedLink]);
   });
 
   it("has every link of this project and none of another project or another company", async () => {
