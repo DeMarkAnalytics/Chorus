@@ -40,9 +40,13 @@ export async function createProposalAction(
 
   try {
     // Validate required fields
-    if (!data.title || data.title.trim() === "") {
+    const title: unknown = data.title ?? "";
+    if (typeof title !== "string") return { success: false, error: "Title must be a string" };
+    if (title.trim() === "") {
       return { success: false, error: "Title is required" };
     }
+    const description: unknown = data.description ?? null;
+    if (description !== null && typeof description !== "string") return { success: false, error: "Description must be a string" };
     if (!data.inputUuids || data.inputUuids.length === 0) {
       return { success: false, error: "Input sources are required" };
     }
@@ -69,8 +73,8 @@ export async function createProposalAction(
     const proposal = await createProposal({
       companyUuid: auth.companyUuid,
       projectUuid,
-      title: data.title.trim(),
-      description: data.description?.trim() || null,
+      title: title.trim(),
+      description: description?.trim() || null,
       inputType: data.inputType,
       inputUuids: data.inputUuids,
       documentDrafts: data.documentDrafts,
