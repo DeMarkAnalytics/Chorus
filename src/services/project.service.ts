@@ -19,7 +19,7 @@ import {
 import type { AuthContext } from "@/types/auth";
 import { ApiError } from "@/lib/api-handler";
 import { requireGroupOperation } from "@/services/project-group-access.service";
-import { lockGroups } from "@/services/project-group-mutation.service";
+import { lockGroups, lockProjectContents } from "@/services/project-group-mutation.service";
 import { lockProjectAccess } from "@/services/project-access-preview.service";
 
 export interface ProjectListParams {
@@ -317,6 +317,7 @@ export async function deleteProject(companyUuid: string, uuid: string, auth?: Au
   await prisma.$transaction(async (tx) => {
     await lockProjectManagement(tx, companyUuid, uuid, auth);
     const locked = await tx.project.findFirst({ where: { companyUuid, uuid }, select: { groupUuid: true } });
+    await lockProjectContents(tx, companyUuid, [project.uuid]);
     await detachIdeaLineageForProjects(tx, companyUuid, [project.uuid]);
     await tx.project.delete({ where: { uuid: project.uuid } });
     // No project FK, so links go after the project: the delete waits out an in-flight link insert (Chorus PR #71).

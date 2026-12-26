@@ -149,13 +149,16 @@ describe.each([["a group", "g"], ["Ungrouped", null]] as const)("moveProjectPosi
 });
 
 describe("moveProjectPosition locking and audit", () => {
-  it("locks the group, not its projects, and audits the move in the group stream", async () => {
-    seed("g", "a", "b");
-    await move("editor", "b", null);
-    expect(fixture.locks).toEqual([{ table: "group", uuid: "g", companyUuid: "c" }]);
+  it("locks the group, then its projects in uuid order, and audits the move in the group stream", async () => {
+    seed("g", "b", "a");
+    await move("editor", "a", null);
+    expect(fixture.locks).toEqual([
+      { table: "group", uuid: "g", companyUuid: "c" },
+      ...["a", "b"].map((uuid) => ({ table: "project", uuid, companyUuid: "c" })),
+    ]);
     expect(fixture.state.comment).toEqual([expect.objectContaining({
       targetType: "project_group", targetUuid: "g", authorUuid: "editor",
-      content: JSON.stringify({ action: "project_reordered", projectUuid: "b", afterProjectUuid: null }),
+      content: JSON.stringify({ action: "project_reordered", projectUuid: "a", afterProjectUuid: null }),
     })]);
   });
   it("locks every ungrouped project, hidden ones included, in uuid order, and no other company's", async () => {
