@@ -1,0 +1,1127 @@
+[
+ {
+  "name": "desktop-light-documents-tab",
+  "dark": false,
+  "viewport": "1152x760",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs3"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-light-designs-tab",
+  "dark": false,
+  "viewport": "1152x1960",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs3 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 2,
+  "designs": 3,
+  "pictures": 3,
+  "lazyPictures": 3,
+  "loadedPictures": 3,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "mobile390-light-documents-tab",
+  "dark": false,
+  "viewport": "390x1900",
+  "sidewaysScroll": false,
+  "widest": 554,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs3"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "mobile390-light-designs-tab",
+  "dark": false,
+  "viewport": "390x1560",
+  "sidewaysScroll": false,
+  "widest": 390,
+  "tabs": [
+   "Documents7",
+   "Designs3 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 2,
+  "designs": 3,
+  "pictures": 3,
+  "lazyPictures": 3,
+  "loadedPictures": 3,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "mobile320-light-designs-tab",
+  "dark": false,
+  "viewport": "320x1480",
+  "sidewaysScroll": false,
+  "widest": 320,
+  "tabs": [
+   "Documents7",
+   "Designs3 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 2,
+  "designs": 3,
+  "pictures": 3,
+  "lazyPictures": 3,
+  "loadedPictures": 3,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "mobile320-light-documents-tab",
+  "dark": false,
+  "viewport": "320x1900",
+  "sidewaysScroll": false,
+  "widest": 554,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs3"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-light-no-designs",
+  "dark": false,
+  "viewport": "1152x560",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs0 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-light-more-than-500",
+  "dark": false,
+  "viewport": "1152x1500",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs612 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 38,
+  "designs": 500,
+  "pictures": 62,
+  "lazyPictures": 62,
+  "loadedPictures": 4,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 4
+ },
+ {
+  "name": "desktop-light-states",
+  "dark": false,
+  "viewport": "1152x3900",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs6 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 5,
+  "designs": 6,
+  "pictures": 4,
+  "lazyPictures": 4,
+  "loadedPictures": 4,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 4
+ },
+ {
+  "name": "mobile320-light-long-titles",
+  "dark": false,
+  "viewport": "320x900",
+  "sidewaysScroll": false,
+  "widest": 320,
+  "tabs": [
+   "Documents7",
+   "Designs1 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 1,
+  "designs": 1,
+  "pictures": 1,
+  "lazyPictures": 1,
+  "loadedPictures": 1,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 1
+ },
+ {
+  "name": "desktop-light-keyboard-focus",
+  "dark": false,
+  "viewport": "1152x420",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs3"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "Designs3",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-light-without-open-in-editor",
+  "dark": false,
+  "viewport": "1152x3900",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs6 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 5,
+  "designs": 6,
+  "pictures": 4,
+  "lazyPictures": 4,
+  "loadedPictures": 4,
+  "buttons": [],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 4
+ },
+ {
+  "name": "desktop-light-cant-be-read",
+  "dark": false,
+  "viewport": "1152x560",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "Retry"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-light-number-cant-be-read",
+  "dark": false,
+  "viewport": "1152x760",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "mobile390-light-cant-be-read",
+  "dark": false,
+  "viewport": "390x700",
+  "sidewaysScroll": false,
+  "widest": 390,
+  "tabs": [
+   "Documents7",
+   "Designs [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "Retry"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-dark-documents-tab",
+  "dark": true,
+  "viewport": "1152x760",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs3"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-dark-designs-tab",
+  "dark": true,
+  "viewport": "1152x1960",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs3 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 2,
+  "designs": 3,
+  "pictures": 3,
+  "lazyPictures": 3,
+  "loadedPictures": 3,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "mobile390-dark-documents-tab",
+  "dark": true,
+  "viewport": "390x1900",
+  "sidewaysScroll": false,
+  "widest": 554,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs3"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "mobile390-dark-designs-tab",
+  "dark": true,
+  "viewport": "390x1560",
+  "sidewaysScroll": false,
+  "widest": 390,
+  "tabs": [
+   "Documents7",
+   "Designs3 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 2,
+  "designs": 3,
+  "pictures": 3,
+  "lazyPictures": 3,
+  "loadedPictures": 3,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "mobile320-dark-designs-tab",
+  "dark": true,
+  "viewport": "320x1480",
+  "sidewaysScroll": false,
+  "widest": 320,
+  "tabs": [
+   "Documents7",
+   "Designs3 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 2,
+  "designs": 3,
+  "pictures": 3,
+  "lazyPictures": 3,
+  "loadedPictures": 3,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "mobile320-dark-documents-tab",
+  "dark": true,
+  "viewport": "320x1900",
+  "sidewaysScroll": false,
+  "widest": 554,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs3"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-dark-no-designs",
+  "dark": true,
+  "viewport": "1152x560",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs0 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-dark-more-than-500",
+  "dark": true,
+  "viewport": "1152x1500",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs612 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 38,
+  "designs": 500,
+  "pictures": 62,
+  "lazyPictures": 62,
+  "loadedPictures": 4,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 4
+ },
+ {
+  "name": "desktop-dark-states",
+  "dark": true,
+  "viewport": "1152x3900",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs6 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 5,
+  "designs": 6,
+  "pictures": 4,
+  "lazyPictures": 4,
+  "loadedPictures": 4,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 4
+ },
+ {
+  "name": "mobile320-dark-long-titles",
+  "dark": true,
+  "viewport": "320x900",
+  "sidewaysScroll": false,
+  "widest": 320,
+  "tabs": [
+   "Documents7",
+   "Designs1 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 1,
+  "designs": 1,
+  "pictures": 1,
+  "lazyPictures": 1,
+  "loadedPictures": 1,
+  "buttons": [
+   "Open in editor"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 1
+ },
+ {
+  "name": "desktop-dark-keyboard-focus",
+  "dark": true,
+  "viewport": "1152x420",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs3"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "Designs3",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-dark-without-open-in-editor",
+  "dark": true,
+  "viewport": "1152x3900",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs6 [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 5,
+  "designs": 6,
+  "pictures": 4,
+  "lazyPictures": 4,
+  "loadedPictures": 4,
+  "buttons": [],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 4
+ },
+ {
+  "name": "desktop-dark-cant-be-read",
+  "dark": true,
+  "viewport": "1152x560",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7",
+   "Designs [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "Retry"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-dark-number-cant-be-read",
+  "dark": true,
+  "viewport": "1152x760",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "Documents7 [current]",
+   "Designs"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "New Document",
+   "All (7)",
+   "PRD (2)",
+   "Spec (2)",
+   "Design (1)",
+   "Note (1)",
+   "Report (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "mobile390-dark-cant-be-read",
+  "dark": true,
+  "viewport": "390x700",
+  "sidewaysScroll": false,
+  "widest": 390,
+  "tabs": [
+   "Documents7",
+   "Designs [current]"
+  ],
+  "navLabel": "Documents and designs",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "Retry"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "mobile320-light-zh-designs-tab",
+  "dark": false,
+  "viewport": "320x900",
+  "sidewaysScroll": false,
+  "widest": 320,
+  "tabs": [
+   "文档7",
+   "设计稿1 [current]"
+  ],
+  "navLabel": "文档和设计稿",
+  "groups": 1,
+  "designs": 1,
+  "pictures": 1,
+  "lazyPictures": 1,
+  "loadedPictures": 1,
+  "buttons": [
+   "在编辑器中打开"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 1
+ },
+ {
+  "name": "mobile320-light-zh-documents-tab",
+  "dark": false,
+  "viewport": "320x700",
+  "sidewaysScroll": false,
+  "widest": 599,
+  "tabs": [
+   "文档7 [current]",
+   "设计稿3"
+  ],
+  "navLabel": "文档和设计稿",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "新文档",
+   "全部 (7)",
+   "PRD (2)",
+   "技术规格 (2)",
+   "设计文档 (1)",
+   "笔记 (1)",
+   "总结报告 (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-light-zh-more-than-500",
+  "dark": false,
+  "viewport": "1152x700",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "文档7",
+   "设计稿612 [current]"
+  ],
+  "navLabel": "文档和设计稿",
+  "groups": 38,
+  "designs": 500,
+  "pictures": 62,
+  "lazyPictures": 62,
+  "loadedPictures": 3,
+  "buttons": [
+   "在编辑器中打开"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "desktop-light-zh-no-designs",
+  "dark": false,
+  "viewport": "1152x560",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "文档7",
+   "设计稿0 [current]"
+  ],
+  "navLabel": "文档和设计稿",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "mobile320-light-ja-designs-tab",
+  "dark": false,
+  "viewport": "320x900",
+  "sidewaysScroll": false,
+  "widest": 320,
+  "tabs": [
+   "文書7",
+   "デザイン1 [current]"
+  ],
+  "navLabel": "文書とデザイン",
+  "groups": 1,
+  "designs": 1,
+  "pictures": 1,
+  "lazyPictures": 1,
+  "loadedPictures": 1,
+  "buttons": [
+   "エディターで開く"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 1
+ },
+ {
+  "name": "mobile320-light-ja-documents-tab",
+  "dark": false,
+  "viewport": "320x700",
+  "sidewaysScroll": false,
+  "widest": 559,
+  "tabs": [
+   "文書7 [current]",
+   "デザイン3"
+  ],
+  "navLabel": "文書とデザイン",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "新規文書",
+   "すべて (7)",
+   "PRD (2)",
+   "仕様 (2)",
+   "設計 (1)",
+   "メモ (1)",
+   "レポート (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-light-ja-more-than-500",
+  "dark": false,
+  "viewport": "1152x700",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "文書7",
+   "デザイン612 [current]"
+  ],
+  "navLabel": "文書とデザイン",
+  "groups": 38,
+  "designs": 500,
+  "pictures": 62,
+  "lazyPictures": 62,
+  "loadedPictures": 3,
+  "buttons": [
+   "エディターで開く"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "desktop-light-ja-no-designs",
+  "dark": false,
+  "viewport": "1152x560",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "文書7",
+   "デザイン0 [current]"
+  ],
+  "navLabel": "文書とデザイン",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "mobile320-light-ko-designs-tab",
+  "dark": false,
+  "viewport": "320x900",
+  "sidewaysScroll": false,
+  "widest": 320,
+  "tabs": [
+   "문서7",
+   "디자인1 [current]"
+  ],
+  "navLabel": "문서 및 디자인",
+  "groups": 1,
+  "designs": 1,
+  "pictures": 1,
+  "lazyPictures": 1,
+  "loadedPictures": 1,
+  "buttons": [
+   "편집기에서 열기"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 1
+ },
+ {
+  "name": "mobile320-light-ko-documents-tab",
+  "dark": false,
+  "viewport": "320x700",
+  "sidewaysScroll": false,
+  "widest": 557,
+  "tabs": [
+   "문서7 [current]",
+   "디자인3"
+  ],
+  "navLabel": "문서 및 디자인",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [
+   "새 문서",
+   "전체 (7)",
+   "PRD (2)",
+   "명세서 (2)",
+   "디자인 (1)",
+   "메모 (1)",
+   "리포트 (1)",
+   ""
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ },
+ {
+  "name": "desktop-light-ko-more-than-500",
+  "dark": false,
+  "viewport": "1152x700",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "문서7",
+   "디자인612 [current]"
+  ],
+  "navLabel": "문서 및 디자인",
+  "groups": 38,
+  "designs": 500,
+  "pictures": 62,
+  "lazyPictures": 62,
+  "loadedPictures": 3,
+  "buttons": [
+   "편집기에서 열기"
+  ],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [
+   "GET /api/design/snapshots/:id/image"
+  ],
+  "imageRequests": 3
+ },
+ {
+  "name": "desktop-light-ko-no-designs",
+  "dark": false,
+  "viewport": "1152x560",
+  "sidewaysScroll": false,
+  "widest": 1152,
+  "tabs": [
+   "문서7",
+   "디자인0 [current]"
+  ],
+  "navLabel": "문서 및 디자인",
+  "groups": 0,
+  "designs": 0,
+  "pictures": 0,
+  "lazyPictures": 0,
+  "loadedPictures": 0,
+  "buttons": [],
+  "iframes": 0,
+  "focused": "((a,b,c,d,e,f,g,h)=>{let i=doc",
+  "designRequests": [],
+  "imageRequests": 0
+ }
+]

@@ -1,0 +1,237 @@
+[
+ {
+  "name": "Documents opens first, with both numbers",
+  "ok": true,
+  "detail": "{\"url\":\"documents\",\"current\":[\"Documents7\"],\"tabs\":[\"Documents7\",\"Designs3\"],\"groups\":0,\"grid\":7,\"newDocument\":true,\"filter\":[\"All (7)\",\"PRD (2)\",\"Spec (2)\",\"Design (1)\",\"Note (1)\",\"Report (1)\"],\"focused\":null}"
+ },
+ {
+  "name": "Clicking Designs puts the tab in the address",
+  "ok": true,
+  "detail": "{\"url\":\"documents?tab=designs\",\"current\":[\"Designs3\"],\"tabs\":[\"Documents7\",\"Designs3\"],\"groups\":2,\"grid\":1,\"newDocument\":false,\"filter\":[],\"focused\":\"Designs3\"}"
+ },
+ {
+  "name": "Designs is still open after a reload",
+  "ok": true,
+  "detail": "{\"url\":\"documents?tab=designs\",\"current\":[\"Designs3\"],\"tabs\":[\"Documents7\",\"Designs3\"],\"groups\":2,\"grid\":1,\"newDocument\":false,\"filter\":[],\"focused\":null}"
+ },
+ {
+  "name": "Clicking Documents goes to the address without ?tab=",
+  "ok": true,
+  "detail": "{\"url\":\"documents\",\"current\":[\"Documents7\"],\"tabs\":[\"Documents7\",\"Designs3\"],\"groups\":0,\"grid\":7,\"newDocument\":true,\"filter\":[\"All (7)\",\"PRD (2)\",\"Spec (2)\",\"Design (1)\",\"Note (1)\",\"Report (1)\"],\"focused\":null}"
+ },
+ {
+  "name": "Back opens Designs again",
+  "ok": true,
+  "detail": "{\"url\":\"documents?tab=designs\",\"current\":[\"Designs3\"],\"tabs\":[\"Documents7\",\"Designs3\"],\"groups\":2,\"grid\":1,\"newDocument\":false,\"filter\":[],\"focused\":null}"
+ },
+ {
+  "name": "Back again opens Documents",
+  "ok": true,
+  "detail": "{\"url\":\"documents\",\"current\":[\"Documents7\"],\"tabs\":[\"Documents7\",\"Designs3\"],\"groups\":0,\"grid\":7,\"newDocument\":true,\"filter\":[\"All (7)\",\"PRD (2)\",\"Spec (2)\",\"Design (1)\",\"Note (1)\",\"Report (1)\"],\"focused\":null}"
+ },
+ {
+  "name": "Forward opens Designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "\"Also on document\" opens the document",
+  "ok": true,
+  "detail": "Checkout visual design -> documents/50345244-b714-4331-b00d-0c0a439e7995"
+ },
+ {
+  "name": "A proposal group's title opens the proposal",
+  "ok": true,
+  "detail": "Saved filters for the orders list -> proposals/a9fc17d5-9a7b-45b4-81be-07291a83998a"
+ },
+ {
+  "name": "A document group's title opens the document",
+  "ok": true,
+  "detail": "Spec: Filter storage"
+ },
+ {
+  "name": "An address with a type filter still filters",
+  "ok": true,
+  "detail": "{\"url\":\"documents?type=prd\",\"current\":[\"Documents7\"],\"tabs\":[\"Documents7\",\"Designs3\"],\"groups\":0,\"grid\":2,\"newDocument\":true,\"filter\":[\"All (7)\",\"PRD (2)\",\"Spec (2)\",\"Design (1)\",\"Note (1)\",\"Report (1)\"],\"focused\":null}"
+ },
+ {
+  "name": "The filter buttons keep their addresses",
+  "ok": true,
+  "detail": "{\"url\":\"documents?type=spec\",\"current\":[\"Documents7\"],\"tabs\":[\"Documents7\",\"Designs3\"],\"groups\":0,\"grid\":2,\"newDocument\":true,\"filter\":[\"All (7)\",\"PRD (2)\",\"Spec (2)\",\"Design (1)\",\"Note (1)\",\"Report (1)\"],\"focused\":null}"
+ },
+ {
+  "name": "The address ?tab=nothing opens Documents",
+  "ok": true,
+  "detail": "[\"Documents7\"]"
+ },
+ {
+  "name": "The address ?tab=documents opens Documents",
+  "ok": true,
+  "detail": "[\"Documents7\"]"
+ },
+ {
+  "name": "The address ?tab=Designs opens Documents",
+  "ok": true,
+  "detail": "[\"Documents7\"]"
+ },
+ {
+  "name": "The address ?tab= opens Documents",
+  "ok": true,
+  "detail": "[\"Documents7\"]"
+ },
+ {
+  "name": "A project without designs shows the tab with 0",
+  "ok": true,
+  "detail": "[\"Documents7\",\"Designs0\"]"
+ },
+ {
+  "name": "The Tab key moves from Documents to Designs",
+  "ok": true,
+  "detail": "Designs3"
+ },
+ {
+  "name": "Focus and arrow keys open nothing",
+  "ok": true,
+  "detail": "documents Designs3"
+ },
+ {
+  "name": "Shift+Tab moves back to Documents",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Enter opens the focused tab",
+  "ok": true,
+  "detail": "[\"Designs3\"]"
+ },
+ {
+  "name": "The tabs are links in a labelled nav",
+  "ok": true,
+  "detail": "{\"tag\":\"NAV\",\"label\":\"Documents and designs\",\"roles\":[],\"links\":2}"
+ },
+ {
+  "name": "Opening the tab asks the design API for stored pictures only",
+  "ok": true,
+  "detail": "other requests: []; picture requests: 3"
+ },
+ {
+  "name": "Only the pictures near the visible part are loaded",
+  "ok": true,
+  "detail": "{\"pictures\":62,\"lazy\":62,\"loaded\":3,\"cards\":500,\"iframes\":0,\"line\":\"Showing the 500 newest of 612 designs.\"}"
+ },
+ {
+  "name": "612 designs: 500 are listed, and the line and the tab say so",
+  "ok": true,
+  "detail": "Showing the 500 newest of 612 designs."
+ },
+ {
+  "name": "The other pictures load when they are scrolled to",
+  "ok": true,
+  "detail": "62 of 62 loaded; 62 picture requests"
+ },
+ {
+  "name": "Still no other request after scrolling",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "When the designs can't be read the page still opens, and the tab has no number",
+  "ok": true,
+  "detail": "[\"Documents7\",\"Designs\"]"
+ },
+ {
+  "name": "Retry while they still can't be read keeps the message",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "The Documents tab works meanwhile, and Designs has no number",
+  "ok": true,
+  "detail": "[\"Documents7\",\"Designs\"]"
+ },
+ {
+  "name": "Retry loads the designs once they can be read, without leaving the address",
+  "ok": true,
+  "detail": "[\"Documents7\",\"Designs3\"]"
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en main",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en long?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en states?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: en empty?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh main",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh long?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh states?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: zh empty?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja main",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja long?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja states?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ja empty?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko main",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko long?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko states?tab=designs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "No sideways scroll, 320 to 1300px: ko empty?tab=designs",
+  "ok": true,
+  "detail": ""
+ }
+]
