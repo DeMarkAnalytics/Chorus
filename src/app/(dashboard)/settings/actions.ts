@@ -65,7 +65,8 @@ export async function getApiKeysAction(): Promise<{
   }
 
   try {
-    const { apiKeys } = await listApiKeys(auth.companyUuid, 0, 100, { ownerUuid: auth.actorUuid });
+    // The page renders agent cards. Grace predecessors would consume cards in the limited result.
+    const { apiKeys } = await listApiKeys(auth.companyUuid, 0, 100, { ownerUuid: auth.actorUuid }, { includeGrace: false });
 
     const data = apiKeys.map((key) => {
       const roles = key.agent?.roles || [];
@@ -75,7 +76,7 @@ export async function getApiKeysAction(): Promise<{
         keyPrefix: key.keyPrefix,
         name: key.agent?.name || key.name,
         lastUsed: null,
-        expiresAt: (key.graceUntil ?? key.expiresAt)?.toISOString() ?? null,
+        expiresAt: key.expiresAt?.toISOString() || null,
         createdAt: key.createdAt.toISOString(),
         roles,
         permissions,

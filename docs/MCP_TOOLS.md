@@ -265,7 +265,7 @@ Replaces the API key authenticating the request. Available to any authenticated 
 
 The success response contains a single text item with JSON fields `apiKey` (the new credential, returned once) and `expiresOldKeyAt` (an ISO 8601 timestamp). The old key works for up to five minutes, capped at its original expiration. During grace it cannot rotate again. A subsequent rotation immediately revokes any older key still in grace for the same agent. Keep the new key out of logs and task reports.
 
-Management lists show the grace deadline as the old key's effective expiration and exclude rotated keys after that deadline. Administrative revocation still targets the specified key UUID. When investigating a leaked key, its rotation audit provides the replacement UUID for a separate revocation.
+The REST API-key list and agent details show the grace deadline as the old key's effective expiration and exclude rotated keys after that deadline. Settings omits grace predecessors from agent cards. Administrative revocation targets the specified key UUID. An operator with database access can look up the replacement UUID in `ApiKeyRotationAudit` for a separate revocation.
 
 ### chorus_report_capabilities
 

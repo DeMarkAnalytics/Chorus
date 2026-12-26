@@ -7,14 +7,20 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PrismaClient } from "../../generated/prisma/client";
 import { POST } from "@/app/api/mcp/route";
 import { generateApiKey, hashApiKey, validateApiKey } from "@/lib/api-key";
-import { validateStreamCredential } from "@/lib/stream-credentials";
-import { listApiKeys } from "../agent.service";
+import { getAuthContext } from "@/lib/auth";
+import { createSseAuthGate } from "@/lib/sse-auth";
+import { streamCredential, validateStreamCredential } from "@/lib/stream-credentials";
+import { listApiKeys, syncApiKeyNames } from "../agent.service";
+import { isOperation, overlapCalls } from "../design-plugins/__tests__/design-database-kit";
 import { rotateAgentKey } from "../api-key-rotation.service";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 const broadcast = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/account-access-events", () => ({ publishAccountAccessChanged: broadcast }));
+vi.mock("@/lib/account-access-events", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/lib/account-access-events")>();
+  return { publishAccountAccessChanged: broadcast.mockImplementation(actual.publishAccountAccessChanged) };
+});
 const logs = vi.hoisted(() => ({
   debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(),
 }));
@@ -23,6 +29,7 @@ vi.mock("@/lib/logger", () => ({ default: { ...logs, child: () => logs } }));
 const url = process.env.RESEARCH_DATABASE_URL;
 
 describe.skipIf(!url)("agent key rotation on PostgreSQL", () => {
+  const appName = `api-key-rotation-${randomUUID()}`;
   let db: PrismaClient;
   let pool: pg.Pool;
   let companyUuid: string;
@@ -31,7 +38,7 @@ describe.skipIf(!url)("agent key rotation on PostgreSQL", () => {
   let oldKey: string;
 
   beforeAll(() => {
-    pool = new pg.Pool({ connectionString: url });
+    pool = new pg.Pool({ connectionString: url, application_name: appName });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     state.db = db;
   });
@@ -127,6 +134,69 @@ describe.skipIf(!url)("agent key rotation on PostgreSQL", () => {
     const listed = await listApiKeys(companyUuid, 0, 1, { uuid: agentUuid });
     expect(listed.total).toBe(1);
     expect(listed.apiKeys[0].uuid).not.toBe(oldKeyUuid);
+  });
+
+  it("keeps grace keys out of the Settings page limit while retaining them in the REST inventory", async () => {
+    const otherAgent = await db.agent.create({ data: { companyUuid, name: "Other agent", roles: [] } });
+    const { hash, prefix } = generateApiKey();
+    await db.apiKey.create({
+      data: { companyUuid, agentUuid: otherAgent.uuid, keyHash: hash, keyPrefix: prefix, createdAt: new Date(0) },
+    });
+    expect(await rotateAgentKey(companyUuid, agentUuid, oldKeyUuid)).not.toBeNull();
+
+    const settings = await listApiKeys(companyUuid, 0, 2, {}, { includeGrace: false });
+    expect(settings.total).toBe(2);
+    expect(settings.apiKeys.map(row => row.agentUuid)).toEqual([agentUuid, otherAgent.uuid]);
+    expect((await listApiKeys(companyUuid, 0, 3, {})).apiKeys.map(row => row.uuid)).toContain(oldKeyUuid);
+  });
+
+  it("renames the replacement when name sync overlaps rotation", async () => {
+    const actorUuid = randomUUID();
+    const auth = { type: "user" as const, companyUuid, actorUuid, localAuthEnabled: true };
+    await db.agent.update({ where: { uuid: agentUuid }, data: { name: "New name", ownerUuid: actorUuid } });
+
+    const [rotation, rename] = await overlapCalls(
+      db, appName, client => { state.db = client; },
+      () => rotateAgentKey(companyUuid, agentUuid, oldKeyUuid),
+      { before: isOperation("ApiKey", "create") },
+      () => syncApiKeyNames(auth, agentUuid, "New name"),
+    );
+    expect(rotation.error).toBeUndefined();
+    expect(rename.error).toBeUndefined();
+    expect(rotation.value).not.toBeNull();
+    const replacement = await db.apiKey.findFirstOrThrow({ where: { agentUuid, graceUntil: null } });
+    expect(replacement.name).toBe("New name");
+  });
+
+  it("refreshes an open stream on rotation and closes it when the grace key is revoked", async () => {
+    const request = new NextRequest("http://localhost/api/events", {
+      headers: { authorization: `Bearer ${oldKey}` },
+    });
+    const auth = await getAuthContext(request, { trackUsage: false });
+    expect(auth?.type).toBe("agent");
+    const credential = streamCredential(auth!);
+    expect(credential).toMatchObject({ kind: "key", keyUuid: oldKeyUuid, expiresAt: undefined });
+    const enqueue = vi.fn();
+    const controller = { enqueue, close: vi.fn(), error: vi.fn(), desiredSize: 1 };
+    const gate = createSseAuthGate(request, auth!, controller, vi.fn());
+
+    try {
+      await gate.send("before rotation");
+      expect(enqueue).toHaveBeenCalledTimes(1);
+
+      const rotation = (await rotateAgentKey(companyUuid, agentUuid, oldKeyUuid))!;
+      await gate.send("during grace");
+      expect(credential?.expiresAt).toBe(Date.parse(rotation.expiresOldKeyAt));
+      expect(enqueue).toHaveBeenCalledTimes(2);
+
+      const replacement = await authenticate(rotation.apiKey);
+      expect(await rotateAgentKey(companyUuid, agentUuid, replacement.apiKey!.uuid)).not.toBeNull();
+      await gate.send("after revocation");
+      expect(gate.closed).toBe(true);
+      expect(enqueue).toHaveBeenCalledTimes(2);
+    } finally {
+      gate.close();
+    }
   });
 
   it("revokes the oldest grace key on a second rotation", async () => {
