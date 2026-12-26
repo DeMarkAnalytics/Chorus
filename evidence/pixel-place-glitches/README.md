@@ -1,7 +1,7 @@
 # Pixel View: walks into a seat that faces the viewer (not for merge)
 
 Frames of the last steps of a walk into a seat, drawn with the committed sprites and the scene's own layout, motion
-and depth order at `de5c28c6`. In each picture the top row draws the walker as a plain point (the order before the
+and depth order at `de5c28c6`. The later commits of the branch do not change these three walks. In each picture the top row draws the walker as a plain point (the order before the
 fix) and the bottom row draws it as the scene does now. A frame labelled "SEAT OVER AGENT" has the seat drawn after
 the agent.
 
@@ -24,7 +24,7 @@ grew and 170 times it shrank. Per frame it counts:
 - `seatOver` of `seatFrames`: a walker on the seat it is reaching or leaving, where the seat does not hide the agent
   settled in it, with the seat drawn after it.
 
-`soak-before.txt` is the output on `aa051342` (the base), `soak-after.txt` on `de5c28c6`. To repeat: copy the file
+`soak-before.txt` is the output on `aa051342` (the base), `soak-after.txt` on `74e2b166`. To repeat: copy the file
 to `src/lib/iso/__tests__/soak.scratch.test.ts` and run
 `SOAK_HOURS=4 npx vitest run src/lib/iso/__tests__/soak.scratch.test.ts`.
 
