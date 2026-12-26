@@ -400,7 +400,8 @@ describe("approval requests in the idea skill's confirmations", () => {
       "The answers to the child round are the confirmation for that resolve, so raise no approval request for it. " +
       "This is an exception to the approval request of Step 5, item 5. " +
       "Only answers that a person gave confirm the child round: in `chorus_get_elaboration`, the answer's `answeredBy.type` is `user`. " +
-      "Where it is `agent`, the answer confirms nothing: ask the person with the approval request of Step 5, item 5, " +
+      "Where it is `agent`, the answer confirms nothing, even when the agent submitted what a person said in the session: " +
+      "ask the person with the approval request of Step 5, item 5, " +
       "and create that child, or resolve, only after they confirm.\n";
     for (const tree of trees) {
       const text = slice(skill(tree, "idea"), { start: "#### Theme decompose (", end: "\n---\n" }, "Theme decompose section");
