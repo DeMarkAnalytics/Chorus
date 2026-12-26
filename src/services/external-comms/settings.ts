@@ -73,9 +73,8 @@ export function currentSettings(extension: ExternalProviderModule): CommonSettin
   return readCommonSettings(extension, currentValues(extension));
 }
 
-/** The settings that say which workspace the deployment binds the provider to. Saved values that make the provider's settings
- * code throw must not decide who may correct them, so the deployment's own values (env and defaults) answer then.
- * When those cannot be read either, this throws as `currentSettings` does. */
+/** The settings that say which workspace the deployment binds the provider to. When saved values make the provider's settings
+ * code throw, the deployment's own values (env and defaults) answer, so that such values cannot decide who may correct them. */
 export function bindingSettings(extension: ExternalProviderModule): CommonSettings {
   try {
     return currentSettings(extension);

@@ -222,7 +222,7 @@ describe("a provider whose saved settings make its settings code throw", () => {
   it.each([
     ["the saved row names the owner", undefined],
     ["the deployment binds the provider to the owner", OWNER],
-  ])("refuses an admin of another workspace as before, when %s", async (_case, binding) => {
+  ])("refuses an admin of another workspace as for a working provider, when %s", async (_case, binding) => {
     vi.stubEnv("RELAY_COMPANY_UUID", binding);
     save(OWNER, { quietWindow: "soon" });
     const before = JSON.stringify(mocks.rows.get("relay"));
