@@ -14,7 +14,7 @@ vi.mock("@/services/agent-queue.service", () => ({
 import { GET } from "@/app/api/agents/[uuid]/queue/route";
 
 const companyUuid = "company-1";
-const ADMIN = "2edc1c42-0ec8-4952-9cca-ff5db4010a41";
+const ADMIN = "00000000-0000-4000-8000-000000000001";
 const admin = { type: "user", companyUuid, actorUuid: ADMIN };
 const queue = {
   generatedAt: "2026-01-01T00:00:00.000Z",
