@@ -31,6 +31,34 @@ print_diagnostics() {
     -e 't again' "$@" >&2
 }
 
+print_schema_diagnostics() {
+  jq -r '.resources[]?.msg // empty' "$tmp/schema.json" >"$tmp/schema-messages.log" 2>/dev/null || true
+  # At this stage we have the rendered manifest, so use the actual generated
+  # values to redact messages without stripping field names of the same length.
+  python3 - "$tmp/rendered.yaml" "$tmp/schema-messages.log" "$tmp/schema.log" >&2 <<'PYTHON'
+import base64
+import re
+import sys
+from pathlib import Path
+
+manifest = Path(sys.argv[1]).read_text()
+encoded = re.findall(
+    r"""(?m)^[ 	]*(?:postgres-password|default-password|nextauth-secret):[ 	]*["']?([A-Za-z0-9+/]+={1,2})["']?[ 	]*$""",
+    manifest,
+)
+credentials = set(encoded)
+for value in encoded:
+    try:
+        credentials.add(base64.b64decode(value, validate=True).decode())
+    except ValueError:
+        pass
+pattern = "|".join(map(re.escape, sorted(credentials, key=len, reverse=True)))
+for path in sys.argv[2:]:
+    message = Path(path).read_text()
+    sys.stdout.write(re.sub(pattern, "[redacted]", message) if pattern else message)
+PYTHON
+}
+
 if ! "$helm" lint --strict "$chart" >"$tmp/helm.log" 2>&1; then
   echo 'FAIL Helm strict lint'
   print_diagnostics "$tmp/helm.log"
@@ -51,16 +79,14 @@ validate() {
     if jq -e '.summary.invalid > 0 or any(.resources[]?; .status == "INVALID")' \
         "$tmp/schema.json" >/dev/null 2>&1; then
       echo "FAIL strict schema: $variant / Kubernetes $version (invalid object)"
-      jq -r '.resources[]?.msg // empty' "$tmp/schema.json" >"$tmp/schema-messages.log"
-      print_diagnostics "$tmp/schema-messages.log" "$tmp/schema.log"
+      print_schema_diagnostics
       return 1
     fi
     if ! jq -e 'any(.resources[]?; (.status == "ERROR" or .status == "statusError") and
         (.msg | test("could not find schema|could not download|failed downloading"; "i")))' \
         "$tmp/schema.json" >/dev/null 2>&1; then
       echo "FAIL strict schema: $variant / Kubernetes $version (validator error)"
-      jq -r '.resources[]?.msg // empty' "$tmp/schema.json" >"$tmp/schema-messages.log" 2>/dev/null || true
-      print_diagnostics "$tmp/schema-messages.log" "$tmp/schema.log"
+      print_schema_diagnostics
       return 1
     fi
     if (( attempt < 6 )); then
@@ -69,8 +95,7 @@ validate() {
     fi
   done
   echo "FAIL schema download: $variant / Kubernetes $version (unavailable after 6 attempts)"
-  jq -r '.resources[]?.msg // empty' "$tmp/schema.json" >"$tmp/schema-messages.log"
-  print_diagnostics "$tmp/schema-messages.log" "$tmp/schema.log"
+  print_schema_diagnostics
   return 1
 }
 

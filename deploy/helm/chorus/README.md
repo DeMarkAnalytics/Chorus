@@ -70,7 +70,7 @@ To enable the super admin, set `superAdmin.email` and `superAdmin.existingSecret
 helm uninstall chorus -n chorus --wait --timeout 10m
 ```
 
-Uninstalling leaves the PostgreSQL volume, the generated auth Secret, and the optional `/app/data` volume. To reuse them, install again with the same release name and namespace, using the same settings file if you used one. If the release used an older long name and the chart reports retained resources under that name, follow the backup and restore steps under Upgrade before reinstalling. If the database volume exists and the generated database password is missing, restore the backed-up Secret with its Helm labels and annotations, or supply the original password in your own Secret through `auth.existingSecret`.
+Uninstalling leaves the PostgreSQL volume, the generated auth Secret, and the optional `/app/data` volume. To reuse them, install again with the same release name and namespace, using the same settings file if you used one. If the chart reports a name change or retained resources for an older long-name release, check the old claims before setting `allowShortenedName`. When the old claims still contain data, follow the backup and restore steps under Upgrade before reinstalling. If the database volume exists and the generated database password is missing, restore the backed-up Secret with its Helm labels and annotations, or supply the original password in your own Secret through `auth.existingSecret`.
 
 To start with an empty database after that error, delete only the database PVC and any remaining auth Secret named in the error. This is the database-only reset.
 

@@ -271,7 +271,7 @@ class ClusterTest:
     def exercise(self):
         upgrade = self.options.mode in {"upgrade", "retention"}
         first = self.options.previous if upgrade else self.options.chart
-        self.install(first, "wait for initial install readiness", check_notes=self.options.mode == "retention")
+        self.install(first, "wait for initial install readiness", check_notes=self.options.mode != "upgrade")
         state = self.prepare(upgrade)
         if not upgrade:
             return
@@ -304,7 +304,7 @@ class ClusterTest:
         require("uninstall retained database claim and Secret",
                 bool(uid) and self.k("get", *claim, *claim_uid).stdout == uid
                 and self.hashes(self.read_secret()) == state[0])
-        self.install(self.options.chart, "wait for reinstall readiness")
+        self.install(self.options.chart, "wait for reinstall readiness", check_notes=True)
         require("reinstall retained database claim",
                 self.k("get", *claim, *claim_uid).stdout == uid)
         if not self.verify_state("after reinstall", *state):
