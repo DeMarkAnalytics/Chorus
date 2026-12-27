@@ -324,6 +324,18 @@ describe("stored review verdicts", () => {
       expect((await status(item)).state).toBe("self_pass_only");
     });
 
+    it("uses recorded verdict order when a later FAIL has an older timestamp", async () => {
+      await team();
+      const item = await proposal();
+      await post(item, reviewer);
+      const fail = await post(item, reviewer, "VERDICT: FAIL");
+      const earlier = new Date("2026-01-01T00:00:00Z");
+      await db.comment.update({ where: { uuid: fail.uuid }, data: { createdAt: earlier } });
+      await db.reviewVerdict.update({ where: { commentUuid: fail.uuid }, data: { createdAt: earlier } });
+
+      expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
+    });
+
     it("uses a versionless historical proposal verdict only if it follows the latest submission", async () => {
       await team();
       const item = await proposal();
@@ -371,7 +383,7 @@ describe("stored review verdicts", () => {
       } });
     }
 
-    it("checks access to both projects when applying a Team from cross-project lineage", async () => {
+    it("uses reviewer access rather than caller access to the Team's project", async () => {
       await team();
       await manageIdea();
       const item = await proposal();
@@ -384,7 +396,7 @@ describe("stored review verdicts", () => {
         companyUuid: world.companyUuid, projectUuid: destination, ownerUuid: world.outsider.actorUuid, templateName: "Destination Team",
       } });
       await db.proposal.update({ where: { uuid: item.targetUuid }, data: { projectUuid: destination } });
-      expect(await getReviewStatus(world.outsider, item)).toEqual({ applies: false, state: "no_current_pass" });
+      expect(await getReviewStatus(world.outsider, item)).toEqual({ applies: true, state: "no_current_pass" });
       expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
       const sourceOwnerMembership = { projectUuid: destination, userUuid: world.person.actorUuid };
       await db.projectMember.updateMany({ where: sourceOwnerMembership, data: { role: "viewer" } });

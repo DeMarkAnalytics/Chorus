@@ -1353,7 +1353,7 @@ async function applyTaskUpdate(
         const { companyUuid, projectUuid } = current;
         const target = { companyUuid, targetType: "task", targetUuid: uuid } as const;
         reviewWarning = await getReviewWarningInTx(tx, target, {
-          auth: verificationAuth, projectUuid, taskIdeaUuid: current.proposalUuid ? undefined : data.ideaUuid,
+          projectUuid, taskIdeaUuid: current.proposalUuid ? undefined : data.ideaUuid,
         });
         if (reviewWarning || recordVerification) {
           ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {

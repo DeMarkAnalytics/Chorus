@@ -1100,7 +1100,7 @@ export async function approveProposal(
     const agentApproval = reviewerAuth?.type === "agent";
     const reviewWarning = agentApproval
       ? await getReviewWarningInTx(
-          tx, { companyUuid, targetType: "proposal", targetUuid: proposalUuid }, { auth: reviewerAuth, projectUuid },
+          tx, { companyUuid, targetType: "proposal", targetUuid: proposalUuid }, { projectUuid },
         )
       : undefined;
 
@@ -1542,10 +1542,8 @@ export async function submitProposal(
   eventBus.emitChange({ companyUuid: updated.companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: updated.uuid, action: "updated" });
   pinForProposalInBackground(updated.uuid, "proposal_submit", actorContext);
 
-  // Lifecycle event: drives the `proposal_submitted` notification to the
-  // Proposal's user handlers (which also refreshes their Pending badge) and, in
-  // projects with a bound Team, the Idea Team handoff to the orchestrator
-  // (notifyIdeaTeamHandoff checks for a Team itself).
+  // Publish after commit so dashboard notifications and Team handoff can read
+  // the submitted proposal and its activity together.
   submission?.publish();
 
   return formatProposalResponse(updated);
