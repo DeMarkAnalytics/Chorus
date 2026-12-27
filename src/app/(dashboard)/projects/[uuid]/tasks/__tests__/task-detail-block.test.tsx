@@ -297,10 +297,26 @@ describe("the flag in the task panel", () => {
     }
   });
 
-  it("shows no endless spinner when the activities can't be read", async () => {
+  it("shows neither an endless spinner nor another task's lines when the activities can't be read", async () => {
+    mocks.activities.mockResolvedValue({ activities: [{ uuid: "e-1", action: "blocked", value: null, actorType: "user", actorUuid: "u-2", actorName: "Trillian", createdAt: block.since }] });
+    const { rerender } = render(panel({}));
+    const line = en.activity.taskBlocked.replace("{actor}", "Trillian");
+    expect(await screen.findByText(line)).toBeTruthy();
     mocks.activities.mockRejectedValue(new Error("Failed to fetch"));
-    render(panel({}));
+    rerender(panel({ uuid: "task-2" }));
     expect(await screen.findByText(en.common.noActivity)).toBeTruthy();
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it("leaves the focus alone when the reader moved on during a save", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    mocks.save.mockReturnValue(answer.promise);
+    render(<><input aria-label="Elsewhere" />{panel({ block })}</>);
+    await userEvent.click(button(texts.unblock)!);
+    await userEvent.click(screen.getByLabelText("Elsewhere"));
+    await act(async () => { answer.resolve({ success: true, data: null }); });
+    expect(button(texts.mark)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("Elsewhere"));
   });
 
   it("reads the flag again after a live event, and keeps it when that read fails", async () => {

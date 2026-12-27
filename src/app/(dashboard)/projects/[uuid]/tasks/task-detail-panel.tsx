@@ -502,7 +502,10 @@ export function TaskDetailPanel({
   const canReopen = task !== null && canReopenTask(task.status);
 
   // Setting, changing or clearing the block adds an activity, so read the list again then.
-  useEffect(() => { setIsLoadingActivities(true); }, [taskUuid]);
+  useEffect(() => {
+    setActivities([]);
+    setIsLoadingActivities(true);
+  }, [taskUuid]);
   useEffect(() => {
     if (!taskUuid) return;
     let cancelled = false;

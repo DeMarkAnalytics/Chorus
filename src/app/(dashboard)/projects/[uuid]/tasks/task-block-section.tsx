@@ -26,13 +26,13 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
   // Saving replaces the whole flag, so a form that started from an older one warns first.
   const blockKey = JSON.stringify(block);
   const [formKey, setFormKey] = useState(blockKey);
-  // Closing the form or clearing the flag removes the focused button, so the focus moves to the one that takes its place.
+  // Closing the form or clearing the flag can remove the focused button. The one in its place then takes the focus.
   const actionRef = useRef<HTMLButtonElement>(null);
   const moveFocus = useRef(false);
   useEffect(() => {
     if (formOpen || !moveFocus.current) return;
     moveFocus.current = false;
-    actionRef.current?.focus();
+    if (document.activeElement === document.body) actionRef.current?.focus();
   }, [formOpen, blockKey]);
 
   const openForm = () => {
