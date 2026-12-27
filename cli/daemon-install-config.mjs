@@ -23,7 +23,7 @@
 
 import { homedir } from "node:os";
 import { resolveCredentials, loginFilePath } from "./credentials.mjs";
-import { updateDaemonConfig, appendAgentConfig, withDaemonConfigWrite, prompt as defaultPrompt } from "./login.mjs";
+import { updateDaemonConfig, appendAgentConfig, daemonCredentialWriteOptions, withDaemonConfigWrite, prompt as defaultPrompt } from "./login.mjs";
 import { validateAndFetchIdentity } from "./chorus-client.mjs";
 import { normalizeCwd, cleanCwdList } from "./daemon-config.mjs";
 import { KNOWN_AGENTS, DEFAULT_AGENT } from "./daemon-agent.mjs";
@@ -31,6 +31,7 @@ import { AGENT_MENU, promptAgentBackend } from "./agent-backend-prompt.mjs";
 import { agentNotFoundWarningLine } from "./daemon-banner.mjs";
 import { findAgentCli } from "./agent-cli-probe.mjs";
 import { readFileSync } from "node:fs";
+import { onCredentialWriteRejected } from "./credential-file-lock.mjs";
 
 /** A non-empty trimmed string, or undefined. */
 function nonEmpty(value) {
@@ -49,20 +50,14 @@ function readJsonSafe(path) {
   }
 }
 
-function diskCredentials(path) {
+function diskCredentialSelection(path) {
   const file = readJsonSafe(path);
   const readJson = (candidate) => candidate === path ? file : null;
-  const agents = Array.isArray(file?.agents) ? file.agents : [];
-  const references = JSON.stringify([file, ...agents].map((entry) => [
-    nonEmpty(entry?.url), nonEmpty(entry?.apiKey),
-  ]));
-  let selected;
   try {
-    selected = resolveCredentials({}, { env: {}, loginPath: path, readJson });
+    return resolveCredentials({}, { env: {}, loginPath: path, readJson });
   } catch {
-    // A file without a usable pair can still have credential fields to compare.
+    return null;
   }
-  return { selected, references };
 }
 
 /**
@@ -104,6 +99,7 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
   const ask = opts.prompt ?? defaultPrompt;
   const log = opts.log ?? (() => {});
   const errLog = opts.errLog ?? (() => {});
+  const writeOptions = opts.writeConfig ? undefined : daemonCredentialWriteOptions(loginPath);
 
   let url;
   let apiKey;
@@ -137,7 +133,6 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
 
   // 2. ALWAYS validate against the server before writing anything (Q2/Q9) — even
   //    in skip mode. A bad/expired key fails the install instead of at boot.
-  const previous = opts.writeConfig ? null : diskCredentials(loginPath);
   let identity;
   try {
     identity = await validate({ url, apiKey });
@@ -150,13 +145,14 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
   // 3. Persist into the 0600 login file so the clean boot env can read it. The
   //    field-merge writer preserves cwds / yoloAckAt / sigintTimeoutMs.
   const writeConfig = opts.writeConfig ?? ((partial) =>
-    withDaemonConfigWrite({ path: loginPath }, (path, write) => {
+    withDaemonConfigWrite(writeOptions, (path, write) => {
       // Validation can succeed with an older key while a concurrent rotation is in grace.
-      const current = diskCredentials(path);
-      const changed = current.references !== previous?.references;
-      const staleDiskSelection = source === "login-file" &&
-        (current.selected?.url !== url || current.selected?.apiKey !== apiKey);
-      if (changed || staleDiskSelection) throw new Error("Stored credentials changed during validation.");
+      if (source === "login-file") {
+        const selected = diskCredentialSelection(path);
+        if (selected?.url !== url || selected?.apiKey !== apiKey) {
+          throw new Error("Stored credentials changed during validation.");
+        }
+      }
       return write(partial);
     }));
   try {
@@ -174,11 +170,11 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
   // never runs on a non-TTY / --yes / skip run. Hand-editing daemon.json remains
   // fully supported regardless.
   if (isTTY && !skip && flags.add === true) {
-    const appendAgent = opts.appendAgent ?? appendAgentConfig;
     // Bound the loop so a stuck/looping prompt can never spin forever.
     for (let added = 0; added < 32; added += 1) {
       const more = nonEmpty(await ask("Add another agent? [y/N]: "));
       if (!more || !/^y(es)?$/i.test(more)) break;
+      const appendOptions = opts.appendAgent ? undefined : daemonCredentialWriteOptions(loginPath);
       const u = nonEmpty(await ask("  Chorus URL: "));
       const k = nonEmpty(await ask("  Chorus API key (cho_...): ", { mask: true }));
       if (!u || !k) {
@@ -201,7 +197,14 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
       if (!at) at = await promptAgentBackend({ ask, log, isTTY });
       const agentObj = { url: u, apiKey: k, agentUuid: id.uuid, agentName: id.name };
       if (at) agentObj.agentType = at;
-      const res = appendAgent(agentObj);
+      const res = onCredentialWriteRejected(
+        () => opts.appendAgent ? opts.appendAgent(agentObj) : appendAgentConfig(agentObj, appendOptions),
+        (message) => {
+          errLog(`[Chorus] ${message} The additional agent was not saved.`);
+          return null;
+        },
+      );
+      if (!res) continue;
       if (!res.ok) {
         errLog(`[Chorus] agent ${id.name} (${id.uuid}) is already configured — skipping.`);
         continue;

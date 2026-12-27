@@ -3,12 +3,21 @@ import { basename, dirname, join } from "node:path";
 
 export const credentialLockMessage = "Credential file is locked by an active or interrupted update.";
 
-export function onCredentialFileLocked(action, onLocked) {
+export function checkCredentialReferences(expected, current) {
+  if (expected !== undefined && expected !== current) {
+    throw Object.assign(new Error("Stored credentials changed. Re-read the current key and retry."), {
+      code: "CHORUS_CREDENTIAL_CHANGED",
+    });
+  }
+}
+
+export function onCredentialWriteRejected(action, onRejected) {
   try {
     return action();
   } catch (error) {
-    if (error?.code !== "CHORUS_CREDENTIAL_LOCKED") throw error;
-    return onLocked();
+    if (error?.code === "CHORUS_CREDENTIAL_LOCKED") return onRejected(credentialLockMessage);
+    if (error?.code === "CHORUS_CREDENTIAL_CHANGED") return onRejected(error.message);
+    throw error;
   }
 }
 

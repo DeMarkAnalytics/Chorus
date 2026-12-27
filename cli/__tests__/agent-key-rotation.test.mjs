@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rotateAgentKey } from "../agent-key-rotation.mjs";
 import { removeAgent } from "../agents.mjs";
 import { acquireCredentialFileLock } from "../credential-file-lock.mjs";
+import { resolveCredentials } from "../credentials.mjs";
 import { resolveInstallCredentials } from "../daemon-install-config.mjs";
-import { upsertDotenvFile } from "../init/steps/credential-seed.mjs";
+import { seedCredentials, upsertDotenvFile } from "../init/steps/credential-seed.mjs";
 import { appendAgentConfig, runLogin, updateAgentSettings, updateDaemonConfig } from "../login.mjs";
 
 const oldKey = "cho_" + "a".repeat(43);
@@ -214,6 +215,78 @@ describe("chorus agents rotate-key", () => {
     expect(JSON.parse(readFileSync(loginPath, "utf8"))).toEqual({ ...original, apiKey: replacement });
   });
 
+  it.each([false, true])("preserves a rotation completed during login with add=%s", async (add) => {
+    writeFileSync(loginPath, JSON.stringify({ url, apiKey: oldKey }));
+    vi.stubEnv("CHORUS_DAEMON_CONFIG_PATH", loginPath);
+    try {
+      const errLog = vi.fn();
+      expect(await runLogin({ url, apiKey: oldKey, agent: "codex", add }, {
+        validate: async () => {
+          expect(await run()).toBe(0);
+          return { uuid: "agent", name: "Agent" };
+        },
+        log: vi.fn(), errLog,
+      })).toBe(1);
+      expect(errLog).toHaveBeenCalledWith(expect.stringMatching(/credentials changed/i));
+      expect(JSON.parse(readFileSync(loginPath, "utf8"))).toEqual({ url, apiKey: replacement });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("preserves a rotation completed while seeding an agent", async () => {
+    writeFileSync(loginPath, JSON.stringify({ url, apiKey: oldKey }));
+    vi.stubEnv("CHORUS_DAEMON_CONFIG_PATH", loginPath);
+    try {
+      const outcomes = await seedCredentials({
+        selection: ["codex"], env, io: { isTTY: false },
+        resolveInstallCwds: async () => [],
+        validateCredentials: async () => {
+          expect(await run()).toBe(0);
+          return { uuid: "agent", name: "Agent" };
+        },
+        writeCodexEnv: vi.fn(),
+      });
+      expect(outcomes).toEqual([expect.objectContaining({
+        action: "failed", detail: expect.stringMatching(/credentials changed/i),
+      })]);
+      expect(JSON.parse(readFileSync(loginPath, "utf8"))).toEqual({ url, apiKey: replacement });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("rotates the flat daemon credential alongside independently keyed profiles", async () => {
+    const agents = [{ agentName: "other", apiKey: "cho_other", url }];
+    writeFileSync(loginPath, JSON.stringify({ url, apiKey: oldKey, agents }));
+    expect(await run()).toBe(0);
+    expect(JSON.parse(readFileSync(loginPath, "utf8"))).toEqual({ url, apiKey: replacement, agents });
+  });
+
+  it("preserves an explicit dotenv rotation completed while seeding Codex", async () => {
+    mkdirSync(env.CODEX_HOME);
+    const envPath = join(env.CODEX_HOME, ".env");
+    writeFileSync(envPath, `CHORUS_URL=${url}\nCHORUS_API_KEY=${oldKey}\n`);
+    vi.stubEnv("CHORUS_DAEMON_CONFIG_PATH", loginPath);
+    try {
+      const outcomes = await seedCredentials({
+        selection: ["codex"], env, io: { isTTY: false },
+        resolveInstallCwds: async () => ({ cwds: [] }),
+        validateCredentials: async () => {
+          expect(await run("--env-file", envPath)).toBe(0);
+          return { uuid: "agent", name: "Agent" };
+        },
+      });
+      expect(outcomes).toEqual([expect.objectContaining({
+        action: "failed", detail: expect.stringMatching(/credentials changed/i),
+      })]);
+      expect(readFileSync(envPath, "utf8")).toContain(`CHORUS_API_KEY=${replacement}\n`);
+      expect(() => readFileSync(loginPath, "utf8")).toThrow(expect.objectContaining({ code: "ENOENT" }));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("serializes explicit dotenv rotation with the existing dotenv writer", async () => {
     const envPath = join(root, ".env");
     const original = `CHORUS_API_KEY=${oldKey}\n`;
@@ -298,6 +371,39 @@ describe("chorus agents rotate-key", () => {
     });
   });
 
+  it("detects a change to the daemon key during early install credential resolution", async () => {
+    writeFileSync(loginPath, JSON.stringify({ url, apiKey: oldKey }));
+    const install = await resolveInstallCredentials({}, { CHORUS_URL: url, CHORUS_API_KEY: oldKey }, {
+      loginPath,
+      resolve: (flags, options) => {
+        const creds = resolveCredentials(flags, options);
+        writeFileSync(loginPath, JSON.stringify({ url, apiKey: replacement }));
+        return creds;
+      },
+      validate: async () => ({ uuid: "agent", name: "Agent" }),
+    });
+    expect(install.ok).toBe(false);
+    expect(JSON.parse(readFileSync(loginPath, "utf8")).apiKey).toBe(replacement);
+  });
+
+  it("preserves a rotation while daemon install validates an additional agent", async () => {
+    const otherKey = "cho_" + "c".repeat(43);
+    const answers = ["yes", url, oldKey, "no"];
+    writeFileSync(loginPath, JSON.stringify({ url, apiKey: otherKey, agents: [{ url, apiKey: oldKey }] }));
+    const errLog = vi.fn();
+    const result = await resolveInstallCredentials({ add: true, agent: "codex" }, {}, {
+      isTTY: true, loginPath, errLog,
+      prompt: async () => answers.shift(),
+      validate: async ({ apiKey }) => {
+        if (apiKey === oldKey) expect(await run()).toBe(0);
+        return { uuid: "agent", name: "Agent" };
+      },
+    });
+    expect(result.ok).toBe(true);
+    expect(errLog).toHaveBeenCalledWith(expect.stringMatching(/credentials changed/i));
+    expect(JSON.parse(readFileSync(loginPath, "utf8")).agents).toEqual([{ url, apiKey: replacement }]);
+  });
+
   it("preserves dotenv quoting, unrelated settings and CRLF in an explicit file", async () => {
     const envFile = join(root, ".env");
     const content = `CHORUS_URL=${url}\r\nexport CHORUS_API_KEY = '${oldKey}' # active\r\n OTHER=value\r\n`;
@@ -310,6 +416,15 @@ describe("chorus agents rotate-key", () => {
   });
 
   it("discovers a unique matching Codex-family dotenv when the daemon has no match", async () => {
+    mkdirSync(env.CODEX_HOME);
+    const envFile = join(env.CODEX_HOME, ".env");
+    writeFileSync(envFile, `CHORUS_API_KEY=${oldKey}\n`);
+    expect(await run()).toBe(0);
+    expect(readFileSync(envFile, "utf8")).toBe(`CHORUS_API_KEY=${replacement}\n`);
+  });
+
+  it("discovers matching dotenv when the daemon config path names a directory", async () => {
+    mkdirSync(loginPath);
     mkdirSync(env.CODEX_HOME);
     const envFile = join(env.CODEX_HOME, ".env");
     writeFileSync(envFile, `CHORUS_API_KEY=${oldKey}\n`);
