@@ -53,7 +53,7 @@ describe.skipIf(!databaseUrl)("a delete that overlaps a call on the same rows", 
   beforeEach(async () => {
     state.db = db;
     state.logged.length = 0;
-    attempts = vi.spyOn(db, "$transaction");
+    attempts = vi.spyOn(db, "$transaction").mockClear();
     w = await createWorld(db);
     homer = await w.newAgent("Homer", ["developer_agent"]);
   });
@@ -61,6 +61,7 @@ describe.skipIf(!databaseUrl)("a delete that overlaps a call on the same rows", 
   const overlap = (first: () => Promise<unknown>, at: PausePoint, second: () => Promise<unknown>) =>
     overlapCalls(db, APP, (client) => { state.db = client; }, first, at, second);
   const removeProject = () => deleteProject(w.companyUuid, w.projectUuid, w.person);
+  const removeCompany = async () => deleteCompany((await db.company.findUniqueOrThrow({ where: { uuid: w.companyUuid } })).id);
   /** How many transactions of the second call PostgreSQL ended as a deadlock victim. A hand-off runs again after one, so its result does not show it. */
   const deadlocksOfSecond = async () => (await Promise.allSettled(attempts.mock.results.map((attempt) => attempt.value)))
     .filter((ended) => ended.status === "rejected" && /40P01|deadlock detected/.test(JSON.stringify(ended.reason?.meta ?? ended.reason?.message))).length;
@@ -68,7 +69,7 @@ describe.skipIf(!databaseUrl)("a delete that overlaps a call on the same rows", 
     companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Build", createdByUuid: w.person.actorUuid, ...over,
   } })).uuid;
 
-  describe("of a project, and the delivery of a task assignment in it", () => {
+  describe.each(["project", "company"] as const)("of a %s, and the delivery of a task assignment in it", (what) => {
     let taskUuid: string;
     beforeEach(async () => {
       taskUuid = await newTask();
@@ -80,21 +81,29 @@ describe.skipIf(!databaseUrl)("a delete that overlaps a call on the same rows", 
     });
     const deliveries = (where: { deliveredAt?: null } = {}) => db.taskAssignmentDelivery.count({ where: { ...where, activity: { companyUuid: w.companyUuid } } });
     const deliver = async () => { await recoverTaskAssignments(); return "done"; };
+    const remove = () => (what === "project" ? removeProject() : removeCompany());
+    const told = () => db.notification.count({ where: { companyUuid: w.companyUuid, action: "task_assigned", recipientUuid: homer.actorUuid } });
 
-    it("the delivery first: the agent is told, then the project goes", async () => {
-      const results = await overlap(deliver, { after: firstLock }, removeProject);
+    it.each([
+      ["its first lock", { after: firstLock }], ["the lock on its own row", { after: lockOf("TaskAssignmentDelivery") }],
+    ])("the delivery first, after %s: both go through", async (_step, at) => {
+      const results = await overlap(deliver, at, remove);
       expect(results).toEqual([OK, OK]);
       expect(state.logged).toEqual([]);
-      expect(await db.notification.findMany({ where: { companyUuid: w.companyUuid } })).toMatchObject([{ action: "task_assigned", recipientUuid: homer.actorUuid }]);
+      // A company delete that the task lock does not hold up takes the delivery row first, and the delivery then leaves
+      // it alone. In every other case the agent is told. A notification has no link to its project or company.
+      const takenFirst = what === "company" && at.after === firstLock;
+      expect(await told()).toBe(takenFirst ? 0 : 1);
       expect(await db.task.count({ where: { uuid: taskUuid } })).toBe(0);
       expect(await deliveries()).toBe(0);
     });
 
-    it("the delete first: nothing is delivered", async () => {
-      const results = await overlap(removeProject, { after: lockOf("Task") }, deliver);
+    it("the delete first, after it holds the task or the delivery row: nothing is delivered", async () => {
+      const at = what === "project" ? { after: lockOf("Task") } : { after: isOperation("Activity", "deleteMany") };
+      const results = await overlap(remove, at, deliver);
       expect(results).toEqual([OK, OK]);
       expect(state.logged).toEqual([]);
-      expect(await db.notification.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
+      expect(await told()).toBe(0);
       expect(await deliveries()).toBe(0);
     });
   });
@@ -157,13 +166,10 @@ describe.skipIf(!databaseUrl)("a delete that overlaps a call on the same rows", 
 
   describe("of a company, and the delete of one of its ideas", () => {
     let ideaUuid: string;
-    let removeCompany: () => Promise<unknown>;
     beforeEach(async () => {
       ideaUuid = await w.newIdea();
       await newTask({ ideaUuid });
       await w.newProposal([ideaUuid]);
-      const { id } = await db.company.findUniqueOrThrow({ where: { uuid: w.companyUuid } });
-      removeCompany = () => deleteCompany(id);
     });
     const removeIdea = () => deleteIdea(ideaUuid);
     const left = async () => [await db.idea.count({ where: { companyUuid: w.companyUuid } }), await db.task.count({ where: { companyUuid: w.companyUuid } })];
@@ -175,13 +181,14 @@ describe.skipIf(!databaseUrl)("a delete that overlaps a call on the same rows", 
       expect(await left()).toEqual([0, 0]);
     });
 
+    const NO_IDEA = { error: expect.objectContaining({ code: "P2025" }) };
     it.each([
-      ["locked the projects", { after: lockOf("Project") }], ["locked the ideas", { after: lockOf("Idea") }], ["locked the tasks", { after: lockOf("Task") }],
-    ])("the company delete first, after it has %s: nothing is left", async (_step, at) => {
-      const [removed, idea] = await overlap(removeCompany, at, removeIdea);
-      expect(removed).toEqual(OK);
-      // The idea delete either ran before the company delete reached the idea, or finds no idea afterwards.
-      expect(idea).toEqual(expect.objectContaining(("error" in (idea as object)) ? { error: expect.objectContaining({ code: "P2025" }) } : OK));
+      // The idea is still free here, so its delete runs to the end before the company delete goes on.
+      ["locked the projects", { after: lockOf("Project") }, OK],
+      ["locked the ideas", { after: lockOf("Idea") }, NO_IDEA],
+      ["deleted the tasks", { after: isOperation("Task", "deleteMany") }, NO_IDEA],
+    ])("the company delete first, after it has %s: nothing is left", async (_step, at, ideaDelete) => {
+      expect(await overlap(removeCompany, at, removeIdea)).toEqual([OK, ideaDelete]);
       expect(await left()).toEqual([0, 0]);
     });
   });

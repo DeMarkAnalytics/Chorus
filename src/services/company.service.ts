@@ -175,15 +175,11 @@ export async function deleteCompany(id: number) {
     await tx.$queryRaw`SELECT uuid FROM "Agent" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
     // A task or criteria change locks its project, then its task. Wait for those here, before any of their rows is deleted.
     await tx.$queryRaw`SELECT uuid FROM "Project" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
-    // Then the proposals, ideas and tasks, as a delete of a project locks them, before any row is deleted. Deleting an
-    // idea locks the idea before its tasks, and the delivery of a task assignment locks the task before its own row,
-    // which goes with the activities here.
-    await tx.$queryRaw`SELECT uuid FROM "Proposal" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
-    await tx.$queryRaw`SELECT uuid FROM "Idea" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
-    await tx.$queryRaw`SELECT uuid FROM "Task" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
     await tx.activity.deleteMany({ where: { companyUuid } });
     await tx.comment.deleteMany({ where: { companyUuid } });
     await tx.proposal.deleteMany({ where: { companyUuid } });
+    // Ideas before tasks, as deleting an idea locks them.
+    await tx.$queryRaw`SELECT uuid FROM "Idea" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
     await tx.task.deleteMany({ where: { companyUuid } });
     await tx.document.deleteMany({ where: { companyUuid } });
     // IdeaLineage is Restrict: detach every parent link first, or Prisma raises P2014
