@@ -1,3 +1,4 @@
+import { CLEAR_TASK_BLOCK } from "../task-block-fields";
 /**
  * proposal.service.test.ts — Unit tests for proposal.service with Prisma mocking.
  *
@@ -1619,7 +1620,7 @@ describe("closeProposal", () => {
     );
     expect(mockPrisma.task.updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
       where: { companyUuid: COMPANY_UUID, proposalUuid: "proposal-uuid", isDesign: true, status: { notIn: ["done", "closed"] } },
-      data: { status: "closed", completedAt: expect.any(Date) },
+      data: { status: "closed", completedAt: expect.any(Date), ...CLEAR_TASK_BLOCK },
     }));
     expect(mockEventBus.emitChange).toHaveBeenCalledWith(
       expect.objectContaining({ entityType: "task", entityUuid: "design-task", action: "updated" })
@@ -1677,7 +1678,7 @@ describe("revokeProposal", () => {
       }],
       [{
         where: { ...scope, status: { notIn: ["done", "closed"] } },
-        data: { status: "closed", completedAt: expect.any(Date) },
+        data: { status: "closed", completedAt: expect.any(Date), ...CLEAR_TASK_BLOCK },
       }],
     ]);
     expect(txMock.document.deleteMany).toHaveBeenCalledWith({

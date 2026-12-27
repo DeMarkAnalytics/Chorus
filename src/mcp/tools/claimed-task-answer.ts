@@ -18,6 +18,10 @@ export function claimedTaskAnswer(fullTask: TaskResponse | null, wording: { proc
 
   // Build blocking hints
   const hints: string[] = [];
+  if (fullTask?.block) {
+    compact.block = fullTask.block;
+    hints.push("This task is blocked. The assignee will be woken when the block is cleared.");
+  }
   if (fullTask?.dependsOn?.length) {
     const unresolved = visibleUnresolvedLinks(fullTask.dependsOn);
     if (unresolved.length > 0) {

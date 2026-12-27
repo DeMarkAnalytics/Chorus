@@ -18,6 +18,7 @@ import { TaskDetailPanel } from "./task-detail-panel";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { isAgentAssignee } from "@/lib/assignee-identity";
+import { priorityColors } from "@/lib/priority-colors";
 import { motion } from "framer-motion";
 import { buildTaskScopeQuery, parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
@@ -83,13 +84,6 @@ const statusFilters = [
   { id: "to_verify", labelKey: "toVerify", statuses: ["to_verify"] },
   { id: "done", labelKey: "done", statuses: ["done", "closed"] },
 ];
-
-// Priority color configuration
-const priorityColors: Record<string, string> = {
-  high: "bg-red-100 text-red-700",
-  medium: "bg-yellow-100 text-yellow-700",
-  low: "bg-blue-100 text-blue-700",
-};
 
 /**
  * The list holds at most 1,000 tasks. Reads a selected task it does not hold,

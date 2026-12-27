@@ -54,7 +54,7 @@ describe("agent navigation", () => {
   );
 
   it.each([
-    ["sessions", "sessions"], ["limits", "limits"], [["sessions", "limits"], "sessions"],
+    ["queue", "queue"], ["sessions", "sessions"], ["limits", "limits"], [["sessions", "limits"], "sessions"],
     ["capabilities", "capabilities"], ["usage", "capabilities"], [undefined, "capabilities"],
   ])("reads tab %s as %s", (tab, expected) => {
     expect(getAgentTab({ tab })).toBe(expected);

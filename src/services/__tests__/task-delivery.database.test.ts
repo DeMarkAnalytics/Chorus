@@ -407,6 +407,17 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expect(content).not.toContain(HANDOFF_AS_BEFORE);
     });
 
+    it("names the temporary branch and tells the new owner to wait when the task is blocked", async () => {
+      await db.task.update({
+        where: { uuid: taskUuid },
+        data: { blockedAt: new Date(), blockedReason: "Waiting for access" },
+      });
+      const content = await handOff();
+      expect(content).toContain(`for unfinished work on this task's temporary branch \`${taskBranchName(taskUuid)}\`.`);
+      expect(content).toContain("This task is blocked, and you will receive a message when the block clears.");
+      expect(content).not.toContain("set the task to in_progress");
+    });
+
     it("is unchanged for a task that gets a pull request of its own", async () => {
       await choose(ideaUuid, false);
       const withoutIdea = await newTask(ownedBy(homer));

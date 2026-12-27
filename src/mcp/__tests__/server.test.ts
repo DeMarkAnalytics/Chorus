@@ -314,10 +314,10 @@ describe("MCP tool permission wiring", () => {
   });
 
   describe("backward-compat: developer_agent preset (AC4)", () => {
-    it.each(["developer", "developer_agent"])("%s with nothing stored sees the 0.6.x developer tool set plus the design reads", (role) => {
+    it.each(["developer", "developer_agent"])("%s with nothing stored sees the 0.6.x developer tool set plus manual blocking and design reads", (role) => {
       const registered = registeredFor([...computeEffectivePermissions([role], [])]);
       expect(registered).toContain("chorus_design_list_links");
-      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, ...DESIGN_READ_TOOLS]));
+      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block", ...DESIGN_READ_TOOLS]));
     });
 
     it("designer_agent can claim, report and submit tasks and use every design tool, but not write proposals", () => {
@@ -412,6 +412,7 @@ describe("MCP tool permission wiring", () => {
         // Hand-off and release of an in-progress task: proposal:write and task:admin.
         "chorus_pm_handoff_task",
         "chorus_admin_release_task",
+        "chorus_set_task_block",
         // Design plugins: design:read / design:write gated.
         ...DESIGN_READ_TOOLS,
         ...DESIGN_WRITE_TOOLS,
@@ -426,9 +427,9 @@ describe("MCP tool permission wiring", () => {
       expect(registered.size).toBe(0);
     });
 
-    it("adding task:write exposes exactly the 5 developer.ts tools", () => {
+    it("adding task:write exposes the developer tools and manual blocking", () => {
       const registered = registeredFor(["task:read", "task:write"]);
-      expect(registered).toEqual(new Set(OLD_DEVELOPER_TOOLS));
+      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block"]));
     });
   });
 
