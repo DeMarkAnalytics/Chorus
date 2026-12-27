@@ -279,6 +279,10 @@ updated database, so a few actions can fail. Plan about 10 database connections
 per copy, plus one more copy during an upgrade. With one copy, an upgrade stops
 Chorus before it starts the new version.
 
+The number of copies stays fixed until you change it. The chart does not scale
+automatically. Bundled PostgreSQL and Redis always run as one copy each. If they
+must survive the loss of a machine, use external services.
+
 To go back, set `replicaCount: 1` and upgrade. Passwords and data stay the same,
 and Chorus is briefly unavailable.
 
@@ -312,9 +316,20 @@ connectivity and then replace the affected Pod.
 kubectl -n "$NAMESPACE" delete pod "$POD"
 ```
 
-The health endpoint checks the database. To check live updates, sign in through
-two different Chorus Pods and confirm a project change made through one appears
-in the other without refreshing.
+The health endpoint checks the database and does not show this problem. To check
+live updates, set `POD_A` and `POD_B` to two copies and open a port forward to
+each, in two terminals.
+
+```sh
+kubectl -n "$NAMESPACE" port-forward "pod/$POD_A" 8637:http
+kubectl -n "$NAMESPACE" port-forward "pod/$POD_B" 8638:http
+```
+
+Open the same project at <http://localhost:8637> and <http://localhost:8638>
+and sign in. Create an idea in one window. It must appear in the other without
+a refresh. Repeat this in the other direction. For a few seconds after a copy
+starts, the other copies can miss live updates from it, so try again before you
+look for a fault.
 
 ### Image and resources
 

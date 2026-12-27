@@ -197,6 +197,10 @@ the already updated database, so a few actions can fail. Plan about 10 database
 connections per copy, plus one more copy during an upgrade. With one copy, an
 upgrade stops Chorus before it starts the new version.
 
+The number of copies stays fixed until you change it. The chart does not scale
+automatically. Bundled PostgreSQL and Redis always run as one copy each. If they
+must survive the loss of a machine, use external services.
+
 To go back, set `replicaCount: 1` and upgrade. Passwords and data stay the same,
 and Chorus is briefly unavailable.
 
@@ -207,7 +211,9 @@ log for connection, authentication or certificate errors. If a running copy
 logs `Redis connect failed` or persistent `Redis error` messages, restore
 connectivity and replace that Pod. To confirm recovery, open Chorus through
 two different Pods and check that a project change made on one appears live
-on the other. The health endpoint checks the database.
+on the other. For a few seconds after a copy starts, the other copies can miss
+live updates from it, so try again before you look for a fault. The health
+endpoint checks the database and does not show this problem.
 
 ## Uninstall or delete the data
 
@@ -296,6 +302,17 @@ also be run from the Actions tab. Other workflows can call it.
   live updates, also after a Redis outage, health calls during an upgrade from
   the previous Chorus version, and that the daily digest arrives once. It stops
   itself after 30 minutes.
+
+One more test runs only by hand, because it needs a Chorus image with recurring
+tasks. **recurring** starts two copies and two schedules that run every minute.
+It checks that every run happens exactly once, also after each copy was deleted,
+and that no log shows a failed run. It takes about 15 minutes. Load the image
+into the kind cluster first. The test never downloads it.
+
+```bash
+kind load docker-image chorus-local:test
+HELM=helm4 deploy/helm/test/cluster.sh recurring --image chorus-local:test
+```
 
 From a fresh clone checked out on the branch you want to test, install Bash,
 Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later with PyYAML 6.0.3, Node.js 22, OpenSSL, and kubectl.

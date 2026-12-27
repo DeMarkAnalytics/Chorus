@@ -262,6 +262,9 @@ persistence:
 少数操作可能失败。请为每个实例预留约 10 个数据库连接，升级期间再多预留一个实例的连接数。
 只有一个实例时，升级会先停止 Chorus，再启动新版本。
 
+实例数量固定，只有修改配置才会改变，Chart 不提供自动扩缩容。内置 PostgreSQL 和 Redis
+始终各运行一个实例。如果它们需要在机器故障时保持可用，请使用外部服务。
+
 如需恢复为单个实例，将 `replicaCount` 设为 `1` 并升级。密码和数据保持不变，Chorus 会短暂不可用。
 
 已有的 `ReadWriteOnce` PVC 无法就地更改访问模式。切换到共享存储时，先暂停写入并备份应用文件，
@@ -289,8 +292,17 @@ kubectl -n "$NAMESPACE" logs "$POD" -c chorus
 kubectl -n "$NAMESPACE" delete pod "$POD"
 ```
 
-健康检查端点检查的是数据库。要验证实时更新，请通过两个不同的 Chorus Pod 登录，
-确认在一个实例上所做的项目变更无需刷新就能出现在另一个实例中。
+健康检查端点检查的是数据库，不会反映此问题。要验证实时更新，将 `POD_A` 和 `POD_B`
+设为两个实例的 Pod 名称，并在两个终端中分别打开端口转发。
+
+```sh
+kubectl -n "$NAMESPACE" port-forward "pod/$POD_A" 8637:http
+kubectl -n "$NAMESPACE" port-forward "pod/$POD_B" 8638:http
+```
+
+在 <http://localhost:8637> 和 <http://localhost:8638> 登录并打开同一个项目。
+在一个窗口中创建一个想法，它应当无需刷新就出现在另一个窗口中。再从另一个方向重复一次。
+实例启动后的几秒内，其他实例可能收不到它发出的实时更新，因此请先重试，再排查故障。
 
 ### 镜像和资源
 
