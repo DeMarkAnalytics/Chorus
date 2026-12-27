@@ -1,0 +1,35 @@
+
+default flags
+DPR 1, full size 1920 x 1080; host load 20.7; page errors: 0
+SAME  0 whole scene: 1886 x 1002 px; 0 pixels differ (0.000%), 0 of them by 1, 0 by more than 8, largest 0 of 255; pictures made 3 / 3, refused 0 / 0; selected nobody / nobody; 6e431f1036126f52
+WITHIN  1 zoomed 1.44 times at the middle: 1886 x 1002 px; 2650 pixels differ (0.140%), 1927 of them by 1, 20 by more than 8, largest 16 of 255; pictures made 80 / 3, refused 0 / 3; selected nobody / nobody; aa3252b68748364d
+WITHIN  2 zoomed 3 times over the desks: agents behind desks, close together: 1886 x 1002 px; 3308 pixels differ (0.175%), 2580 of them by 1, 13 by more than 8, largest 12 of 255; pictures made 140 / 3, refused 0 / 8; selected nobody / nobody; bf49203c1da47028
+WITHIN  3 dragged left and up: 1886 x 1002 px; 3624 pixels differ (0.192%), 2694 of them by 1, 26 by more than 8, largest 20 of 255; pictures made 149 / 3, refused 0 / 16; selected nobody / nobody; 67c1929f44a3726e
+WITHIN  4 dragged back part of the way: 1886 x 1002 px; 3598 pixels differ (0.190%), 2676 of them by 1, 21 by more than 8, largest 16 of 255; pictures made 151 / 3, refused 0 / 24; selected nobody / nobody; d7af90e859044989
+WITHIN  5 at the zoom limit: 1886 x 1002 px; 2265 pixels differ (0.120%), 1850 of them by 1, 3 by more than 8, largest 12 of 255; pictures made 211 / 3, refused 0 / 36; selected nobody / nobody; 043fb020e1abf7c5
+WITHIN  6 dragged at the limit: 1886 x 1002 px; 2271 pixels differ (0.120%), 1880 of them by 1, 0 by more than 8, largest 8 of 255; pictures made 231 / 3, refused 0 / 44; selected nobody / nobody; 58bb6f40f3d445ae
+WITHIN  7 dragged far, to other furniture: 1886 x 1002 px; 2154 pixels differ (0.114%), 1780 of them by 1, 2 by more than 8, largest 11 of 255; pictures made 242 / 3, refused 0 / 52; selected nobody / nobody; d2fe74fd6311e18e
+WITHIN  8 zoomed out three notches: 1886 x 1002 px; 3306 pixels differ (0.175%), 2374 of them by 1, 15 by more than 8, largest 14 of 255; pictures made 317 / 3, refused 0 / 56; selected nobody / nobody; b07cc9488bd89715
+WITHIN  9 Sable picked: ring, details open, scene moved for the panel: 1886 x 1002 px; 3331 pixels differ (0.176%), 2379 of them by 1, 24 by more than 8, largest 34 of 255; pictures made 318 / 3, refused 0 / 57; selected Sable / Sable; 98ac28f2d9413092
+WITHIN  10 zoomed in again with the panel open: 1886 x 1002 px; 2455 pixels differ (0.130%), 1985 of them by 1, 2 by more than 8, largest 11 of 255; pictures made 378 / 3, refused 0 / 61; selected Sable / Sable; 81f23e8e65bc4afe
+WITHIN  11 Orion picked: 1886 x 1002 px; 2455 pixels differ (0.130%), 1985 of them by 1, 2 by more than 8, largest 11 of 255; pictures made 380 / 3, refused 0 / 62; selected Orion / Orion; 96b2912936800697
+WITHIN  12 zoomed out with a selection: 1886 x 1002 px; 3791 pixels differ (0.201%), 2656 of them by 1, 57 by more than 8, largest 18 of 255; pictures made 444 / 3, refused 0 / 65; selected Orion / Orion; b5d663cb1792c7bf
+
+default flags
+DPR 2, full size 1920 x 1080; host load 34.8; page errors: 0
+SAME  0 whole scene: 3772 x 2004 px; 0 pixels differ (0.000%), 0 of them by 1, 0 by more than 8, largest 0 of 255; pictures made 3 / 3, refused 0 / 0; selected nobody / nobody; 4ffb7b6b78655765
+WITHIN  1 zoomed 1.44 times at the middle: 3772 x 2004 px; 6550 pixels differ (0.087%), 4668 of them by 1, 92 by more than 8, largest 17 of 255; pictures made 85 / 3, refused 0 / 4; selected nobody / nobody; a0e528d30b5d3812
+WITHIN  2 zoomed 3 times over the desks: agents behind desks, close together: 3772 x 2004 px; 6123 pixels differ (0.081%), 5149 of them by 1, 12 by more than 8, largest 11 of 255; pictures made 155 / 3, refused 0 / 12; selected nobody / nobody; 69a529af6818b0f8
+WITHIN  3 dragged left and up: 3772 x 2004 px; 6489 pixels differ (0.086%), 5353 of them by 1, 17 by more than 8, largest 11 of 255; pictures made 164 / 3, refused 0 / 20; selected nobody / nobody; f40933d934f46d80
+WITHIN  4 dragged back part of the way: 3772 x 2004 px; 5944 pixels differ (0.079%), 4850 of them by 1, 15 by more than 8, largest 11 of 255; pictures made 166 / 3, refused 0 / 28; selected nobody / nobody; a9818a6fc9f6da66
+WITHIN  5 at the zoom limit: 3772 x 2004 px; 4447 pixels differ (0.059%), 3711 of them by 1, 2 by more than 8, largest 9 of 255; pictures made 226 / 3, refused 0 / 42; selected nobody / nobody; 7f9be6807a78a300
+WITHIN  6 dragged at the limit: 3772 x 2004 px; 4366 pixels differ (0.058%), 3592 of them by 1, 2 by more than 8, largest 9 of 255; pictures made 246 / 3, refused 0 / 50; selected nobody / nobody; bb5546ce49beaad6
+WITHIN  7 dragged far, to other furniture: 3772 x 2004 px; 4218 pixels differ (0.056%), 3458 of them by 1, 4 by more than 8, largest 9 of 255; pictures made 257 / 3, refused 0 / 58; selected nobody / nobody; bffe5a7a28acb428
+DIFFERENT  8 zoomed out three notches: 3772 x 2004 px; 1652008 pixels differ (21.855%), 918703 of them by 1, 258615 by more than 8, largest 150 of 255; pictures made 284 / 3, refused 0 / 64; selected nobody / nobody; 7d7ce4faa0cf8650
+WITHIN  9 Sable picked: ring, details open, scene moved for the panel: 3772 x 2004 px; 6666 pixels differ (0.088%), 5132 of them by 1, 175 by more than 8, largest 16 of 255; pictures made 336 / 3, refused 0 / 65; selected Sable / Sable; 93386c9475aba321
+DIFFERENT  10 zoomed in again with the panel open: 3772 x 2004 px; 1114056 pixels differ (14.738%), 643305 of them by 1, 135314 by more than 8, largest 138 of 255; pictures made 372 / 3, refused 0 / 71; selected Sable / Sable; 54ed8044a332762a
+WITHIN  11 Orion picked: 3772 x 2004 px; 4718 pixels differ (0.062%), 3913 of them by 1, 3 by more than 8, largest 9 of 255; pictures made 401 / 3, refused 0 / 72; selected Orion / Orion; 512db29354a29e89
+DIFFERENT  12 zoomed out with a selection: 3772 x 2004 px; 1368161 pixels differ (18.100%), 783236 of them by 1, 209868 by more than 8, largest 172 of 255; pictures made 429 / 3, refused 0 / 77; selected Orion / Orion; fe8561c0a161f26a
+
+3 step(s) outside the limit
+exit 1

@@ -204,6 +204,60 @@ await run("drag", async () => {
   check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
 });
 
+// Decision of 2026-12-27: where the scene cannot move on either axis, no drag starts and the press selects as before.
+await run("whole", async () => {
+  const { page, dialog, ref, log } = await open({ reducedMotion: "reduce" });
+  const W = ref.box.w, H = ref.box.h;
+  const c0 = await cam(page, ref);
+  await clearEvents(page);
+  await drag(page, [W * 0.5, H * 0.5], [40, 25], { button: "right", up: false });
+  const midR = await cam(page, ref, { settle: 150 });
+  const cursorR = (await state(page)).cursor;
+  await page.mouse.up({ button: "right" });
+  await page.waitForTimeout(300);
+  const menu = await events(page, "contextmenu");
+  check('with the whole scene showing, a right press that moves 47 px moves nothing and shows no "grabbing" cursor', midR.a === c0.a && midR.bx === c0.bx && midR.by === c0.by && cursorR !== "grabbing", `cursor ${cursorR}; camera ${j([midR.a, midR.bx, midR.by])} from ${j([c0.a, c0.bx, c0.by])}`);
+  check("and the browser's menu stays closed: every menu event is cancelled, and nobody is selected", menu.length >= 1 && menu.every((e) => e.prevented) && (await selected(dialog)).length === 0, j(menu));
+  // An agent that stands still in two looks.
+  const stillIn = async () => {
+    const f0 = await frame(page);
+    await page.waitForTimeout(600);
+    const f = await frame(page);
+    const c = camera(ref, f);
+    const height = 50 * c.a * (ref.box.h / 686);
+    const same = (s) => f0.shadows.some((q) => Math.abs(q[0] - s[0]) < 0.6 && Math.abs(q[1] - s[1]) < 0.6);
+    return { c, height, list: agentsIn(f, c).filter((s) => s[0] > 220 && s[0] < W - 120 && s[1] - height > 60 && s[1] < H - 40 && same(s)) };
+  };
+  const one = await stillIn();
+  check("an agent is in view for the press", one.list.length > 0, `${one.list.length}`);
+  const a = one.list[0];
+  await drag(page, [a[0], a[1] - one.height * 0.45], [5, 3], { up: false, steps: 3 });
+  const mid = await cam(page, ref, { settle: 150 });
+  const cursor = (await state(page)).cursor;
+  await page.mouse.up();
+  await page.waitForTimeout(900);
+  const names = await selected(dialog);
+  check('a left press on an agent that moves 5.8 px selects the agent: nothing is dragged, and the cursor is not "grabbing"', names.length >= 1 && mid.a === c0.a && mid.bx === c0.bx && mid.by === c0.by && cursor !== "grabbing", `selected ${j(names)}; cursor ${cursor}`);
+  // Full size: the details are open now and cover the right part of the scene, so the scene can move, and the same
+  // press is a drag. Normal size: the details are below the scene and cover nothing, so the press still selects.
+  const two = await stillIn();
+  const b = two.list.filter((s) => s[0] < W * 0.5 && s[1] < H * 0.55 && Math.hypot(s[0] - a[0], s[1] - a[1]) > 80)[0];
+  check("another agent is in view for the second press", Boolean(b), `${two.list.length}`);
+  if (b) {
+    const before = await cam(page, ref);
+    await drag(page, [b[0], b[1] - two.height * 0.45], [5, 3], { up: false, steps: 3 });
+    const mid2 = await cam(page, ref, { settle: 150 });
+    const cursor2 = (await state(page)).cursor;
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    const names2 = await selected(dialog);
+    const detail = `selected ${j(names2)}, before ${j(names)}; cursor ${cursor2}; moved ${(mid2.bx - before.bx).toFixed(2)},${(mid2.by - before.by).toFixed(2)}`;
+    if (size === "full") check('once the details cover part of the scene it can move: the same press on another agent is a drag, shows "grabbing" and selects nobody new', j(names2) === j(names) && cursor2 === "grabbing" && mid2.a === before.a, detail);
+    else check('with the details below the scene nothing can move: the same press on another agent selects that agent, with no "grabbing" cursor', names2.length >= 1 && j(names2) !== j(names) && cursor2 !== "grabbing" && mid2.bx === before.bx && mid2.by === before.by, detail);
+  }
+  check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
+});
+
 await run("menu", async () => {
   const { page, dialog, ref } = await open();
   const W = ref.box.w, H = ref.box.h;
@@ -577,7 +631,10 @@ await run("pick", async () => {
   await page.evaluate(() => { document.querySelector('[data-slot="dialog-content"]').scrollTop = 0; });
   const fNow = await frame(page);
   const cNow = camera(ref, fNow);
-  const other = known.map((n) => [n, cNow.a * where[n][0] + cNow.bx, cNow.a * where[n][1] + cNow.by]).filter(([n, x, y]) => n !== rightName && x > 150 && x < W - (fNow.box.w - W) - 60 && y > 120 && y < H - 30);
+  // Not a waiting agent: it walks its round, so it may have left the place that was looked up for it.
+  const other = known.map((n) => [n, cNow.a * where[n][0] + cNow.bx, cNow.a * where[n][1] + cNow.by])
+    .filter(([n]) => !["Orion", "Nova", "Hazel", "Indigo"].includes(n))
+    .filter(([n, x, y]) => n !== rightName && x > 150 && x < W - (fNow.box.w - W) - 60 && y > 120 && y < H - 30);
   if (other.length) {
     const [name, x, y] = other[0];
     // Put it at the left edge, half outside.

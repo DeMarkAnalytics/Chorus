@@ -1,0 +1,202 @@
+[
+ {
+  "dpr": 1,
+  "case": "whole scene to 3 times (6 notches)",
+  "runs": [
+   {
+    "ms": 270,
+    "softFrames": 5,
+    "pieces": 40,
+    "load": 2.8
+   },
+   {
+    "ms": 265,
+    "softFrames": 4,
+    "pieces": 40,
+    "load": 3.1
+   },
+   {
+    "ms": 233,
+    "softFrames": 4,
+    "pieces": 40,
+    "load": 2.4
+   }
+  ],
+  "medianMs": 265
+ },
+ {
+  "dpr": 1,
+  "case": "3 times to the zoom limit (12 notches)",
+  "runs": [
+   {
+    "ms": 0,
+    "softFrames": 0,
+    "pieces": 40,
+    "load": 2.9
+   },
+   {
+    "ms": 0,
+    "softFrames": 0,
+    "pieces": 40,
+    "load": 2.8
+   },
+   {
+    "ms": 0,
+    "softFrames": 0,
+    "pieces": 40,
+    "load": 2.3
+   }
+  ],
+  "medianMs": 0
+ },
+ {
+  "dpr": 1,
+  "case": "one notch out from the limit",
+  "runs": [
+   {
+    "ms": 244,
+    "softFrames": 4,
+    "pieces": 40,
+    "load": 2.8
+   },
+   {
+    "ms": 290,
+    "softFrames": 4,
+    "pieces": 40,
+    "load": 2.7
+   },
+   {
+    "ms": 220,
+    "softFrames": 3,
+    "pieces": 40,
+    "load": 2.3
+   }
+  ],
+  "medianMs": 244
+ },
+ {
+  "dpr": 1,
+  "case": "the limit back to 3 times",
+  "runs": [
+   {
+    "ms": 207,
+    "softFrames": 4,
+    "pieces": 45,
+    "load": 2.8
+   },
+   {
+    "ms": 207,
+    "softFrames": 4,
+    "pieces": 45,
+    "load": 2.5
+   },
+   {
+    "ms": 227,
+    "softFrames": 4,
+    "pieces": 45,
+    "load": 2.3
+   }
+  ],
+  "medianMs": 207
+ },
+ {
+  "dpr": 2,
+  "case": "whole scene to 3 times (6 notches)",
+  "runs": [
+   {
+    "ms": 1050,
+    "softFrames": 13,
+    "pieces": 40,
+    "load": 2.1
+   },
+   {
+    "ms": 682,
+    "softFrames": 11,
+    "pieces": 40,
+    "load": 2.2
+   },
+   {
+    "ms": 674,
+    "softFrames": 10,
+    "pieces": 40,
+    "load": 2.4
+   }
+  ],
+  "medianMs": 682
+ },
+ {
+  "dpr": 2,
+  "case": "3 times to the zoom limit (12 notches)",
+  "runs": [
+   {
+    "ms": 1,
+    "softFrames": 0,
+    "pieces": 40,
+    "load": 2.3
+   },
+   {
+    "ms": 1,
+    "softFrames": 0,
+    "pieces": 40,
+    "load": 1.9
+   },
+   {
+    "ms": 0,
+    "softFrames": 0,
+    "pieces": 40,
+    "load": 2.4
+   }
+  ],
+  "medianMs": 1
+ },
+ {
+  "dpr": 2,
+  "case": "one notch out from the limit",
+  "runs": [
+   {
+    "ms": 817,
+    "softFrames": 11,
+    "pieces": 40,
+    "load": 2.3
+   },
+   {
+    "ms": 827,
+    "softFrames": 11,
+    "pieces": 40,
+    "load": 1.9
+   },
+   {
+    "ms": 816,
+    "softFrames": 11,
+    "pieces": 40,
+    "load": 2.3
+   }
+  ],
+  "medianMs": 817
+ },
+ {
+  "dpr": 2,
+  "case": "the limit back to 3 times",
+  "runs": [
+   {
+    "ms": 532,
+    "softFrames": 12,
+    "pieces": 45,
+    "load": 2
+   },
+   {
+    "ms": 577,
+    "softFrames": 12,
+    "pieces": 45,
+    "load": 2.6
+   },
+   {
+    "ms": 524,
+    "softFrames": 12,
+    "pieces": 45,
+    "load": 2.2
+   }
+  ],
+  "medianMs": 532
+ }
+]

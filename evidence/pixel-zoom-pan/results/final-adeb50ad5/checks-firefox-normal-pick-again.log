@@ -1,0 +1,15 @@
+PASS [firefox normal pick] most agents can be told apart by a click with the whole scene showing — 20: Fig, Clover, Wren, Atlas, Piper, Quill, Sable, Rook, Juniper, Basil, Vesper, Lumen, Tamsin, Indigo, Marlow, Onyx, Nova, Orion, Ember, Hazel
+PASS [firefox normal pick] picking an agent outside the view in the list (Ember) brings it into view at the same zoom — camera {"a":3.5832,"bx":-323.78,"by":-795.29,"hit":5,"of":5,"labels":true} → {"a":3.5832,"bx":-2355.78,"by":-988.29,"hit":5,"of":5,"labels":true}; ring [1217.97,664.79,41.53,"#ffd54a"]; panel 0
+PASS [firefox normal pick] the scene moved just enough: the agent is near the edge it came in from — ring at x 1217.97 of 1260
+PASS [firefox normal pick] picking it again while it is in view moves nothing — {"a":3.5832,"bx":-2355.78,"by":-988.29,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-2355.78,"by":-988.29,"hit":5,"of":5,"labels":true}
+PASS [firefox normal pick] opening the list with a click and closing it with Esc does not move the scene (before mouse) — out of view true; list open 1; -1221.78 -1221.78 -1221.78
+PASS [firefox normal pick] picking the selected agent again in the list by mouse brings it back into view — ring [1217.97,664.79,41.53,"#ffd54a"]
+PASS [firefox normal pick] opening the list with a click and closing it with Esc does not move the scene (before Enter) — out of view true; list open 1; -1221.78 -1221.78 -1221.78
+PASS [firefox normal pick] picking the selected agent again in the list by Enter brings it back into view — ring [1217.97,664.79,41.53,"#ffd54a"]
+PASS [firefox normal pick] opening the list with a click and closing it with Esc does not move the scene (before Space) — out of view true; list open 1; -1221.78 -1221.78 -1221.78
+PASS [firefox normal pick] picking the selected agent again in the list by Space brings it back into view — ring [1217.97,664.79,41.53,"#ffd54a"]
+PASS [firefox normal pick] a click on an agent half outside the view (Onyx) selects it and brings it into view — at x 32; selected ["Onyx"]; ring [41.72,457.17,41.53,"#ffd54a"]
+PASS [firefox normal pick] no console errors or warnings — []
+
+12 of 12 passed (firefox, normal)
+exit 0

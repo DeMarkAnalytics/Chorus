@@ -4,23 +4,87 @@ Not for merge. Scripts, raw results and pictures for the pull request of branch 
 
 The scripts drive a local production build with Playwright (Chromium 156 headless with SwiftShader, and Firefox). They log in with the local default user, whose name and password they read from the worktree's `.env` when they run.
 
-## Frame rates (PRD NFR-3)
+## Final runs on `adeb50ad5`
 
-`scripts/fps.mjs`, results in `results/fps-final-a.json` and `.log`. Full size at 1920 × 1080, 20 agents, three runs of 10 s per case, medians. A case begins only when the 1-minute host load is under 5.5.
+`adeb50ad5` is the last commit of the branch that changes code. Everything in `results/final-adeb50ad5/` was run against a production build of it on 2026-12-27. The other files in `results/` are earlier runs, on the commits named below.
+
+### Frame rates (PRD NFR-3)
+
+`scripts/fps.mjs`, results in `fps-final-b-dpr1.log`, `fps-final-b-dpr2.log` and `fps-final-b-dpr2.json`. Full size at 1920 × 1080, 20 agents, three runs of 10 s per case, medians. A case begins only when the 1-minute host load is under 5.5.
+
+| DPR | Walking, whole scene | Zooming in and out | Dragging round an ellipse at the zoom limit | Dragging across the room at the zoom limit | Host load at the start of the runs |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 60.0 FPS | 56.5 FPS (94%) | 59.7 FPS (100%) | 60.0 FPS (100%) | 3.3 to 5.3 |
+| 2 | 32.0 FPS | 29.8 FPS (93%) | 52.0 FPS (163%) | 56.5 FPS (177%) | 2.6 to 3.6 |
+
+- **One session per DPR.** The DPR 1 session ran from 17:01Z to 17:09Z. Then other jobs raised the host load from 4.9 to 28 during the first DPR 2 case (walking: 13.5 FPS, the last result line of `fps-final-b-dpr1.log`, before the error from the stop), and I stopped that session. So DPR 1 has a log and no result file. The DPR 2 session ran from 17:29Z to 17:32Z.
+- **After that stop** the script got a rule: a case during which the load rises above 8 is printed, not counted, and run again. No case of the DPR 2 session was discarded.
+- **Dragging across the room** is a case added on 2026-12-27. The ellipse stays within the kept squares after its first round, so it mostly copies. This one draws new squares all the way.
+
+### Time until the room is sharp
+
+`scripts/sharp.mjs`, results in `sharp.log` and `sharp.json`: from the last wheel step to the first frame that copies every square unscaled. Medians of three runs, host load 1.9 to 3.1:
+
+| Zoom | DPR 1 | DPR 2 |
+| --- | --- | --- |
+| From the whole scene to 3 times (6 wheel steps) | 265 ms | 682 ms |
+| One wheel step out from the zoom limit | 244 ms | 817 ms |
+| Six wheel steps out from the zoom limit, to 1.24 times the whole scene | 207 ms | 532 ms |
+
+- **Two labels in `sharp.log` need a note.** "the limit back to 3 times" is the third row: six steps out from the limit end at 1.24 times the whole scene, not at 3 times. The script now names it correctly.
+- **"3 times to the zoom limit (12 notches)" reads 0 ms and measures nothing.** In full size the limit is 3.72 times the whole scene, so the zoom reaches it on the second step. The other ten steps change nothing, and the room is sharp before the last of them.
+
+### Memory
+
+`scripts/memdrag.mjs`, results in `memdrag-dpr1-20.json`, `memdrag-dpr2-20.json` and `memdrag-dpr2-60.json`: the highest values while the scene is dragged across the whole room at the zoom limit. At DPR 2 the pieces reach 75 MiB (limit 77) with 20 and with 60 agents. The highest total without the floor bitmap is 133.9 MiB with 20 agents and 152.1 MiB with 60. With 60 agents, 15 agents were in view at once in this run (13 in the earlier one), so the areas take 58.2 MiB instead of 52.4.
+
+### Is the picture right?
+
+The method and the limit are described below. On `adeb50ad5`:
+
+| Run | Result file | Result |
+| --- | --- | --- |
+| 12 zoomed positions at rest and the whole scene, DPR 1 and 2 | `proof-full.log` | all 26 steps inside the limit; 0.11% to 0.20% of the pixels differ at DPR 1 (largest 34) and 0.06% to 0.09% at DPR 2 (largest 17); the whole scene is identical |
+| An agent walks out of the desks and back, clips playing, DPR 1 and 2 | `walk-clips-desks.log` | 120 looks inside the limit; largest 11 |
+| Two agents side by side at a whiteboard, one walks away and back, 2D sprites, DPR 1 and 2 | `walk-flat-whiteboard.log` | 120 looks inside the limit; largest 11 |
+| The same with reduced motion (the agent is moved at once), DPR 1 and 2 | `walk-jump-whiteboard.log` | 20 looks inside the limit; largest 14 |
+| The same with clips playing, DPR 1 and 2 | `walk-clips-whiteboard.log` | 120 looks inside the limit; largest 14 |
+
+Two earlier runs were not valid, and both scripts were changed for it. Their logs are in `results/final-adeb50ad5/earlier/`:
+
+- **`walkproof-clips-whiteboard-dpr2-room-expired.log`:** 27 of 60 looks were outside the limit. The run took over 15 minutes on a loaded host. A reported activity counts for 15 minutes, so the agents' reports ran out and several agents walked off in one session only: the two sessions showed different rooms. `walkproof.mjs` and `proof.mjs` now renew the reports before every look, and a look that comes more than 12 minutes after a renewal does not count.
+- **`proof-fixed-wait-f9d9aa1a7.log`:** 3 of 26 steps were outside the limit, all at DPR 2 right after a zoom. The script took its picture 1.2 s after each step, and on a host with a load of 35 the sharp squares were not finished by then (27 pictures made at the shot, 52 more by the next step). `proof.mjs` now waits until no new picture has been made for 0.8 s, 20 s at most, and prints the wait. With that, the same steps pass, after waits of up to 5.1 s under that load.
+
+### Checks in the built app
+
+`scripts/checks.mjs` and `scripts/checks2.mjs`, one log per engine and size:
+
+| Engine and size | Requirement checks | Touch, furniture sets, same as before |
+| --- | --- | --- |
+| Chromium, normal | 100 of 100 (`checks-chromium-normal.log`) | 39 of 39 (`checks2-chromium.log`) |
+| Chromium, full | 106 of 106 (`checks-chromium-full.log`) | |
+| Firefox, normal | 99 of 100 (`checks-firefox-normal.log`) | 30 of 30 (`checks2-firefox.log`) |
+| Firefox, full | 106 of 106 (`checks-firefox-full.log`) | |
+
+The one miss was a fault of the check: it clicked where a waiting agent had stood, and the agent had walked on. The check now takes an agent that does not walk. `checks-firefox-normal-pick-again.log` is the repeat of that section: 12 of 12.
+
+## Earlier runs
+
+### Frame rates on `1b7bbf56`
+
+`results/fps-final-a.json` and `.log`, with three cases:
 
 | DPR | Walking, whole scene | Zooming in and out | Dragging at the zoom limit |
 | --- | --- | --- | --- |
 | 1 | 60.0 FPS | 57.8 FPS (96%) | 60.0 FPS (100%) |
 | 2 | 31.6 FPS | 29.7 FPS (94%) | 55.3 FPS (175%) |
 
-Build: commit `1b7bbf56`. The commits after it change tests, a comment, the key cap in a tooltip and documents.
-
-## Memory
+### Memory
 
 - `scripts/mem.mjs`: the kept bitmaps in a few states (`results/mem-dpr1-full.json`, `mem-dpr2-full.json`).
 - `scripts/memdrag.mjs`: the highest values while the scene is dragged across the whole room at the zoom limit (`results/memdrag-dpr1-20.json`, `memdrag-dpr2-20.json`, `memdrag-dpr2-60.json`). At DPR 2 the pieces reach 75 MiB (limit 77) with 20 and with 60 agents.
 
-## Is the picture right?
+## Is the picture right? The method, and the earlier runs
 
 `scripts/proof.mjs` and `scripts/walkproof.mjs` compare the scene drawn from its kept pictures with the same scene drawn directly, in two sessions of one build. The second session gives no 2D context to a canvas that is not in the page, so the scene draws directly.
 
@@ -64,6 +128,7 @@ Limit: at most 0.5% of the pixels differ, at most 0.01% by more than 8 of 255, n
 | `mem.mjs`, `memdrag.mjs` | Memory of the kept bitmaps |
 | `proof.mjs`, `proof2.mjs`, `walkproof.mjs`, `diff.mjs`, `mutant.patch` | The picture comparisons and the faults |
 | `sharp.mjs` | Time from the last wheel step until the room is sharp |
+| `walkchain.sh` | The four walk proofs in turn |
 | `shots.mjs`, `compose.mjs`, `look.mjs` | Screenshots and the comparisons with the frames |
 | `walkdbg.mjs`, `pickloop.mjs` | Whether a selection makes an agent walk; picks in a loop |
 | `seed.sql`, `seed.mjs` | The 20 invented agents |

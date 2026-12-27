@@ -1,0 +1,10 @@
+DPR 1, whole scene to 3 times (6 notches): sharp 270 ms (40 pieces, load 2.8), 265 ms (40 pieces, load 3.1), 233 ms (40 pieces, load 2.4); median 265 ms
+DPR 1, 3 times to the zoom limit (12 notches): sharp 0 ms (40 pieces, load 2.9), 0 ms (40 pieces, load 2.8), 0 ms (40 pieces, load 2.3); median 0 ms
+DPR 1, one notch out from the limit: sharp 244 ms (40 pieces, load 2.8), 290 ms (40 pieces, load 2.7), 220 ms (40 pieces, load 2.3); median 244 ms
+DPR 1, the limit back to 3 times: sharp 207 ms (45 pieces, load 2.8), 207 ms (45 pieces, load 2.5), 227 ms (45 pieces, load 2.3); median 207 ms
+DPR 2, whole scene to 3 times (6 notches): sharp 1050 ms (40 pieces, load 2.1), 682 ms (40 pieces, load 2.2), 674 ms (40 pieces, load 2.4); median 682 ms
+DPR 2, 3 times to the zoom limit (12 notches): sharp 1 ms (40 pieces, load 2.3), 1 ms (40 pieces, load 1.9), 0 ms (40 pieces, load 2.4); median 1 ms
+DPR 2, one notch out from the limit: sharp 817 ms (40 pieces, load 2.3), 827 ms (40 pieces, load 1.9), 816 ms (40 pieces, load 2.3); median 817 ms
+DPR 2, the limit back to 3 times: sharp 532 ms (45 pieces, load 2), 577 ms (45 pieces, load 2.6), 524 ms (45 pieces, load 2.2); median 532 ms
+exit 0
+17:35:26Z

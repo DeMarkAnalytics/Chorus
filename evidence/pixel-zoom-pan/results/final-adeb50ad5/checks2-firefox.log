@@ -1,0 +1,33 @@
+PASS [firefox touch] on a tablet without a mouse (1024 x 768, coarse pointers only) the zoom buttons are hidden — 0 buttons; {"phone":false,"anyFine":false,"fine":false,"coarse":true}
+PASS [firefox touch] on a tablet without a mouse (1024 x 768, coarse pointers only) a tap on an agent selects it — ["Vesper"]
+PASS [firefox touch] on a tablet without a mouse (1024 x 768, coarse pointers only) picking agents from the list does not move the scene — zoomed 4.2998 times; six agents picked; last selected ["Piper"]
+PASS [firefox touch] on a tablet without a mouse (1024 x 768, coarse pointers only): no console errors or warnings — []
+PASS [firefox touch] on a phone-size window with a mouse (390 x 844) the zoom buttons are hidden — 0 buttons; {"phone":true,"anyFine":true,"fine":true,"coarse":false}
+PASS [firefox touch] on a phone-size window with a mouse (390 x 844) a tap on an agent selects it — ["Vesper","Rook"]
+PASS [firefox touch] on a phone-size window with a mouse (390 x 844) picking agents from the list does not move the scene — zoomed 4.2999 times; six agents picked; last selected ["Piper"]
+PASS [firefox touch] on a phone-size window with a mouse (390 x 844): no console errors or warnings — []
+PASS [firefox assets] with the whole scene showing only the first furniture set is requested (DPR 2, full size) — 92 pictures of the first set, 0 of the sharper one
+PASS [firefox assets] a zoom that passes through to the limit and back requests nothing — 0 sharper pictures requested; 10 frames in, 10 frames out
+PASS [firefox assets] a zoom that rests at the limit requests the sharper set, and not before the zoom has been still (150 ms in the code; 100 ms or more after the last wheel step sent) — 92 pictures; the first 232 ms after the last wheel step
+PASS [firefox assets] it is not requested again by later zooming — 92 then 92
+PASS [firefox assets] no console errors or warnings — []
+PASS [firefox assets] a picture of the sharper set that fails keeps the isometric view — failed arcade-a/0@2x.png; flat view 0, canvas 1, notice 0; 56 pictures drawn in the last frame
+PASS [firefox assets] and it is logged, as a debug line — ["Iso sprite /iso/props/arcade-a/0@2x.png failed to load; keeping the scale already drawn"]
+PASS [firefox assets] the failed set is not requested again — 92 then 92
+PASS [firefox assets] a picture of the first set that fails still switches to the flat view — failed arcade-a/0@1x.png; flat view 1
+PASS [firefox same] normal size, 1440 x 900: the canvas has the same pixels as before — 1260 x 686 px, sha256 of the pixels 9ddc795d66670e3b and 9ddc795d66670e3b
+PASS [firefox same] normal size, 1440 x 900: the canvas is in the same place in the window — [18,62,1260,686] and [18,62,1260,686]
+PASS [firefox same] normal size, 1440 x 900: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; 667fda42a422ba5f and 667fda42a422ba5f
+PASS [firefox same] full size, 1920 x 1080: the canvas has the same pixels as before — 1886 x 1002 px, sha256 of the pixels 616eea2c88b7ccbf and 616eea2c88b7ccbf
+PASS [firefox same] full size, 1920 x 1080: the canvas is in the same place in the window — [17,61,1886,1002] and [17,61,1886,1002]
+PASS [firefox same] full size, 1920 x 1080: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; b1ed95bdc7c5f272 and b1ed95bdc7c5f272
+PASS [firefox same] full size, 1920 x 1080, DPR 2: the canvas has the same pixels as before — 3772 x 2004 px, sha256 of the pixels f3aa1c9e1226a584 and f3aa1c9e1226a584
+PASS [firefox same] full size, 1920 x 1080, DPR 2: the canvas is in the same place in the window — [17,61,1886,1002] and [17,61,1886,1002]
+PASS [firefox same] full size, 1920 x 1080, DPR 2: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; 6274093c69b39771 and 6274093c69b39771
+PASS [firefox same] normal size, dark: the canvas has the same pixels as before — 1260 x 686 px, sha256 of the pixels 9ddc795d66670e3b and 9ddc795d66670e3b
+PASS [firefox same] normal size, dark: the canvas is in the same place in the window — [18,62,1260,686] and [18,62,1260,686]
+PASS [firefox same] normal size, dark: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; 667fda42a422ba5f and 667fda42a422ba5f
+PASS [firefox same] the flat 2D view (on) looks the same as before, has no zoom buttons, and the first focus is where it was — screenshot sha256 5360e9f19af2d498 and 5360e9f19af2d498; focus "Workspace scope" and "Workspace scope"
+
+30 of 30 passed (firefox)
+exit 0

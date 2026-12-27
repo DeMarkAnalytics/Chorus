@@ -34,8 +34,15 @@ function setRoom(room) {
   touch();
 }
 
+// A reported activity counts for 15 minutes (REPORTED_ACTIVITY_TTL_MS). On a loaded host a session takes longer than
+// that, and the agents whose activity ran out would walk off in one session and not in the other. So the time of every
+// report is renewed before each look, and a look more than 12 minutes after the last renewal does not count.
+const keepRoom = () => sql(`UPDATE "AgentSession" SET "reportedActivityAt"=now(), "lastActiveAt"=now() WHERE "reportedActivity" IS NOT NULL;`);
+const ROOM_HOLDS_MS = 12 * 60_000;
+
 async function session(dpr, direct) {
   setRoom(NOBODY_WAITS);
+  let renewed = Date.now();
   const { browser, ctx } = await launch({ dpr, viewport, size, reducedMotion: MODE === "jump" ? "reduce" : "no-preference" });
   if (MODE === "flat") await ctx.route("**/iso/characters/**", (r) => r.abort());
   await ctx.addInitScript((direct) => {
@@ -84,10 +91,13 @@ async function session(dpr, direct) {
   // on in between. A small drag out and back, with the clock standing still, makes both draw at this very moment.
   const align = async () => { const [x, y] = at(0.5, 0.93); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y, { steps: 2 }); await page.waitForTimeout(80); await page.mouse.move(x, y, { steps: 2 }); await page.mouse.up(); };
   const shot = async (name) => {
+    const late = Date.now() - renewed > ROOM_HOLDS_MS;
+    keepRoom();
+    renewed = Date.now();
     await align();
     await page.waitForTimeout(150);
     const r = await canvas.evaluate((c) => ({ data: c.toDataURL("image/png"), w: c.width, h: c.height, made: { ...window.__made }, areas: window.__areas.now, t: window.__t }));
-    shots.push({ name, ...r });
+    shots.push({ name, late, ...r });
   };
   // The roster comes with a server action every 30 s: after a change, wait for the next one, and for the scene to take it.
   const nextRoster = async () => {
@@ -104,6 +114,7 @@ async function session(dpr, direct) {
   await advance(400);
   await shot(`0 ${walker} in place, before the walk`);
   const walk = async (activity, label) => {
+    keepRoom();
     sql(`UPDATE "AgentSession" s SET "reportedActivity"='${activity}', "reportedActivityAt"=now(), "updatedAt"=now() FROM "Agent" a WHERE a.uuid=s."agentUuid" AND a.name='${walker}';`);
     await nextRoster();
     for (let i = 1; i <= LOOKS; i++) {
@@ -153,7 +164,7 @@ for (const dpr of dprs) {
     const d = a.data === b.data ? { n: 0, share: 0, max: 0, one: 0, over8: 0, sameSize: true } : await diff(a.data, b.data);
     const pixels = a.w * a.h;
     // The first session made pictures, the second none since the zoom, and both stand at the same time.
-    const used = a.made.pictures > 0 && b.made.refused > 0 && a.t === b.t && a.made.refused === 0;
+    const used = a.made.pictures > 0 && b.made.refused > 0 && a.t === b.t && a.made.refused === 0 && !a.late && !b.late;
     const ok = used && d.sameSize && d.share <= LIMIT.share && d.over8 / pixels <= LIMIT.over8 && d.max <= LIMIT.max;
     if (!ok) failed++;
     // Where the walker is: its area, and the areas of sitting agents that it reaches into.
@@ -169,7 +180,7 @@ for (const dpr of dprs) {
     before = { own, others };
     const where = i === 0 ? `${a.areas.length} areas in view` : own ? `walker's area at ${own[0]},${own[1]} reaches into ${inOthers} sitting agent's area(s)${leftNow ? `, has just left ${leftNow}` : ""}` : `walker at rest or out of view (${a.areas.length} areas)`;
     if (i % 4 === 0 || !ok || leftNow) { writeFileSync(`${DIR}/dpr${dpr}-${String(i).padStart(2, "0")}-pictures.png`, Buffer.from(a.data.split(",")[1], "base64")); if (!ok) writeFileSync(`${DIR}/dpr${dpr}-${String(i).padStart(2, "0")}-direct.png`, Buffer.from(b.data.split(",")[1], "base64")); }
-    console.log(`${!ok ? "DIFFERENT" : d.n ? "WITHIN" : "SAME"}  ${a.name}: ${d.n} pixels differ (${(d.share * 100).toFixed(3)}%), ${d.over8} by more than 8, largest ${d.max} of 255; ${where}; time ${a.t} / ${b.t}; pictures made ${a.made.pictures} / refused ${b.made.refused}`);
+    console.log(`${!ok ? "DIFFERENT" : d.n ? "WITHIN" : "SAME"}  ${a.name}: ${d.n} pixels differ (${(d.share * 100).toFixed(3)}%), ${d.over8} by more than 8, largest ${d.max} of 255; ${where}; time ${a.t} / ${b.t}${a.late || b.late ? "; ROOM NOT RENEWED IN TIME, the look does not count" : ""}; pictures made ${a.made.pictures} / refused ${b.made.refused}`);
     report.push({ dpr, look: a.name, ok, px: [a.w, a.h], differing: d.n, share: d.share, byMoreThan8: d.over8, largest: d.max, time: a.t, walkerArea: own, reachesInto: inOthers, justLeft: leftNow, areas: a.areas.length });
   }
   console.log(`DPR ${dpr}: the walker's area moved in ${seen.moved} looks, reached into a sitting agent's area in ${seen.inside} of them, and had just left one ${seen.left} time(s)`);

@@ -49,9 +49,21 @@ async function session(dpr, direct) {
   const at = (fx, fy) => [b.x + b.width * fx, b.y + b.height * fy];
   const shots = [];
   const shot = async (name) => {
+    // A reported activity counts for 15 minutes: renewed at every step, so a slow run on a loaded host keeps its room.
+    touch();
+    // At rest: at least 1.2 s after the step, and then until no new picture was made for 0.8 s (20 s at most). The
+    // sharp pictures of a new scale are made over several frames, and on a loaded host that takes longer than 1.2 s.
+    // A build that never ends still shows: the shot is taken at 20 s and compared like any other.
+    const began = Date.now();
     await page.waitForTimeout(1200);
+    for (let last = -1, since = Date.now(); Date.now() - began < 20000; ) {
+      const n = await page.evaluate(() => window.__made.pictures);
+      if (n !== last) { last = n; since = Date.now(); } else if (Date.now() - since >= 800) break;
+      await page.waitForTimeout(100);
+    }
+    const waited = Date.now() - began;
     const r = await canvas.evaluate((c) => ({ data: c.toDataURL("image/png"), w: c.width, h: c.height, made: { ...window.__made } }));
-    shots.push({ name, ...r, hash: sha(r.data), selected: (await selected(dialog).catch(() => [])).join(",") });
+    shots.push({ name, ...r, waited, hash: sha(r.data), selected: (await selected(dialog).catch(() => [])).join(",") });
   };
   const wheel = async (fx, fy, notches) => { await page.mouse.move(...at(fx, fy)); for (let i = 0; i < Math.abs(notches); i++) { await page.mouse.wheel(0, notches < 0 ? -100 : 100); await page.waitForTimeout(30); } };
   const drag = async (fx, fy, dx, dy) => { const [x, y] = at(fx, fy); await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 8; i++) { await page.mouse.move(x + (dx * i) / 8, y + (dy * i) / 8); await page.waitForTimeout(20); } await page.mouse.up(); };
@@ -127,8 +139,8 @@ for (const dpr of dprs) {
     if (!ok) failed++;
     if (process.env.PROOF_MUTANT && !ok) { writeFileSync(`out/proof/mutant${process.env.PROOF_TAG ?? ""}-dpr${dpr}-${i}-pictures.png`, Buffer.from(a.data.split(",")[1], "base64")); writeFileSync(`out/proof/mutant${process.env.PROOF_TAG ?? ""}-dpr${dpr}-${i}-direct.png`, Buffer.from(b.data.split(",")[1], "base64")); }
     if (d.n && !process.env.PROOF_MUTANT) { writeFileSync(`out/proof/dpr${dpr}-${i}-pictures.png`, Buffer.from(a.data.split(",")[1], "base64")); writeFileSync(`out/proof/dpr${dpr}-${i}-direct.png`, Buffer.from(b.data.split(",")[1], "base64")); }
-    console.log(`${!ok ? "DIFFERENT" : d.n ? "WITHIN" : "SAME"}  ${a.name}: ${a.w} x ${a.h} px; ${d.n} pixels differ (${(d.share * 100).toFixed(3)}%), ${d.one} of them by 1, ${d.over8} by more than 8, largest ${d.max} of 255; pictures made ${a.made.pictures} / ${b.made.pictures}, refused ${a.made.refused} / ${b.made.refused}; selected ${a.selected || "nobody"} / ${b.selected || "nobody"}; ${a.hash}`);
-    report.push({ dpr, size, step: a.name, ok, px: [a.w, a.h], differing: d.n, share: d.share, byOne: d.one, byMoreThan8: d.over8, largest: d.max, selected: a.selected, hash: a.hash, picturesMade: a.made.pictures, refusedInDirect: b.made.refused });
+    console.log(`${!ok ? "DIFFERENT" : d.n ? "WITHIN" : "SAME"}  ${a.name}: ${a.w} x ${a.h} px; ${d.n} pixels differ (${(d.share * 100).toFixed(3)}%), ${d.one} of them by 1, ${d.over8} by more than 8, largest ${d.max} of 255; pictures made ${a.made.pictures} / ${b.made.pictures}, refused ${a.made.refused} / ${b.made.refused}; selected ${a.selected || "nobody"} / ${b.selected || "nobody"}; waited ${a.waited} / ${b.waited} ms; ${a.hash}`);
+    report.push({ dpr, size, step: a.name, ok, px: [a.w, a.h], differing: d.n, share: d.share, byOne: d.one, byMoreThan8: d.over8, largest: d.max, selected: a.selected, hash: a.hash, waitedMs: a.waited, picturesMade: a.made.pictures, refusedInDirect: b.made.refused });
   }
   if (process.env.PROOF_MUTANT) writeFileSync(`out/proof/mutant${process.env.PROOF_TAG ?? ""}-dpr${dpr}-2-desks.png`, Buffer.from(kept.shots[2].data.split(",")[1], "base64"));
   else {

@@ -37,14 +37,16 @@ for (const dpr of dprs) {
     return page.evaluate(() => { const m = window.__sharp; const i = m.frames.findIndex((f) => f.t > m.wheelAt && f.unscaled > 0 && f.stretched === 0); return i < 0 ? null : { ms: Math.round(m.frames[i].t - m.wheelAt), softFrames: i, pieces: m.frames[i].unscaled }; });
   };
   await page.mouse.move(b.x + b.width * 0.45, b.y + b.height * 0.5);
-  const cases = { "whole scene to 3 times (6 notches)": [], "3 times to the zoom limit (12 notches)": [], "one notch out from the limit": [], "the limit back to 3 times": [] };
+  const cases = { "whole scene to 3 times (6 notches)": [], "3 times to the zoom limit (12 notches)": [], "one notch out from the limit": [], "six notches out from the limit": [] };
   for (let r = 0; r < repeats; r++) {
+    // A repeat begins only when the 1-minute load is under 5.5 (10 minutes at most), like the frame rates.
+    for (let waited = 0; os.loadavg()[0] > Number(process.env.FPS_LOAD_GATE ?? 5.5) && waited < 600; waited += 5) await page.waitForTimeout(5000);
     const load = +os.loadavg()[0].toFixed(1);
     await wheel(-6); cases["whole scene to 3 times (6 notches)"].push({ ...(await sharpAfter()), load });
     await wheel(-12); cases["3 times to the zoom limit (12 notches)"].push({ ...(await sharpAfter()), load: +os.loadavg()[0].toFixed(1) });
     await wheel(1); cases["one notch out from the limit"].push({ ...(await sharpAfter()), load: +os.loadavg()[0].toFixed(1) });
     await wheel(-1); await page.waitForTimeout(3000);
-    await wheel(6); cases["the limit back to 3 times"].push({ ...(await sharpAfter()), load: +os.loadavg()[0].toFixed(1) });
+    await wheel(6); cases["six notches out from the limit"].push({ ...(await sharpAfter()), load: +os.loadavg()[0].toFixed(1) });
     await wheel(40); await page.waitForTimeout(3000);
   }
   for (const [name, runs] of Object.entries(cases)) {

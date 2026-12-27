@@ -1,0 +1,17 @@
+build adeb50ad5
+== proof-full start 16:55:13 load 29.39
+== proof-full exit 0 16:59:12
+== walk-clips-desks start 17:11:21 load 38.47
+== walk-clips-desks exit 1 17:29:35
+== walk-flat-whiteboard start 18:12:51 load 22.66
+== walk-flat-whiteboard exit 0 18:26:02
+== walk-jump-whiteboard start 18:26:02 load 8.04
+== walk-jump-whiteboard exit 0 18:31:22
+== walk-clips-whiteboard start 18:31:22 load 4.43
+== walk-clips-whiteboard exit 0 18:45:24
+== chain done 18:45:24
+== walk-clips-desks (again) start 18:45:32 load 3.96
+== walk-clips-desks exit 0 19:03:51
+== memdrag-2-20 exit 0 19:04:50
+== memdrag-2-60 exit 0 19:06:08
+== memdrag-1-20 exit 0 19:07:03

@@ -1,0 +1,260 @@
+{
+ "cores": 32,
+ "sessions": [
+  {
+   "dpr": 2,
+   "env": {
+    "dpr": 2,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "canvasPx": {
+    "w": 3772,
+    "h": 2004
+   },
+   "rows": [
+    {
+     "dpr": 2,
+     "repeat": 1,
+     "case": "walking",
+     "loadBefore": 3,
+     "loadAfter": 2.6,
+     "waitedS": 0,
+     "fps": 32,
+     "frameMs": {
+      "p50": 33.3,
+      "p95": 33.4,
+      "max": 50.1
+     },
+     "drawsPerSecond": 32.1,
+     "callbackMs": {
+      "p50": 21.1,
+      "p95": 27.9
+     },
+     "load1": 2.9
+    },
+    {
+     "dpr": 2,
+     "repeat": 1,
+     "case": "zooming",
+     "loadBefore": 2.6,
+     "loadAfter": 2.7,
+     "waitedS": 0,
+     "fps": 29.4,
+     "frameMs": {
+      "p50": 33.3,
+      "p95": 50.1,
+      "max": 133.2
+     },
+     "drawsPerSecond": 29.5,
+     "callbackMs": {
+      "p50": 19.6,
+      "p95": 34.7
+     },
+     "load1": 2.7
+    },
+    {
+     "dpr": 2,
+     "repeat": 1,
+     "case": "dragging",
+     "loadBefore": 2.7,
+     "loadAfter": 3.6,
+     "waitedS": 0,
+     "fps": 36.4,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 66.6,
+      "max": 300.1
+     },
+     "drawsPerSecond": 371.9,
+     "callbackMs": {
+      "p50": 13.1,
+      "p95": 50.4
+     },
+     "load1": 3.3
+    },
+    {
+     "dpr": 2,
+     "repeat": 1,
+     "case": "sweeping",
+     "loadBefore": 3.6,
+     "loadAfter": 3.3,
+     "waitedS": 0,
+     "fps": 54.5,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 33.3,
+      "max": 149.9
+     },
+     "drawsPerSecond": 541.6,
+     "callbackMs": {
+      "p50": 8.1,
+      "p95": 26.1
+     },
+     "load1": 3.5
+    },
+    {
+     "dpr": 2,
+     "repeat": 2,
+     "case": "walking",
+     "loadBefore": 3.3,
+     "loadAfter": 3,
+     "waitedS": 0,
+     "fps": 30.3,
+     "frameMs": {
+      "p50": 33.3,
+      "p95": 33.4,
+      "max": 50.1
+     },
+     "drawsPerSecond": 30.4,
+     "callbackMs": {
+      "p50": 21.7,
+      "p95": 28
+     },
+     "load1": 3.1
+    },
+    {
+     "dpr": 2,
+     "repeat": 2,
+     "case": "zooming",
+     "loadBefore": 3,
+     "loadAfter": 2.8,
+     "waitedS": 0,
+     "fps": 29.8,
+     "frameMs": {
+      "p50": 33.3,
+      "p95": 50.1,
+      "max": 66.7
+     },
+     "drawsPerSecond": 29.9,
+     "callbackMs": {
+      "p50": 19.5,
+      "p95": 34.8
+     },
+     "load1": 2.9
+    },
+    {
+     "dpr": 2,
+     "repeat": 2,
+     "case": "dragging",
+     "loadBefore": 2.8,
+     "loadAfter": 2.6,
+     "waitedS": 0,
+     "fps": 52,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 33.3,
+      "max": 116.7
+     },
+     "drawsPerSecond": 530.7,
+     "callbackMs": {
+      "p50": 9.4,
+      "p95": 31.8
+     },
+     "load1": 2.8
+    },
+    {
+     "dpr": 2,
+     "repeat": 2,
+     "case": "sweeping",
+     "loadBefore": 2.6,
+     "loadAfter": 2.6,
+     "waitedS": 0,
+     "fps": 56.5,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 116.7
+     },
+     "drawsPerSecond": 526.1,
+     "callbackMs": {
+      "p50": 7.5,
+      "p95": 23.2
+     },
+     "load1": 2.6
+    },
+    {
+     "dpr": 2,
+     "repeat": 3,
+     "case": "walking",
+     "loadBefore": 2.6,
+     "loadAfter": 3,
+     "waitedS": 0,
+     "fps": 32,
+     "frameMs": {
+      "p50": 33.3,
+      "p95": 33.4,
+      "max": 50
+     },
+     "drawsPerSecond": 32.1,
+     "callbackMs": {
+      "p50": 19.8,
+      "p95": 28.2
+     },
+     "load1": 2.9
+    },
+    {
+     "dpr": 2,
+     "repeat": 3,
+     "case": "zooming",
+     "loadBefore": 3,
+     "loadAfter": 3.5,
+     "waitedS": 0,
+     "fps": 30,
+     "frameMs": {
+      "p50": 33.3,
+      "p95": 50,
+      "max": 66.7
+     },
+     "drawsPerSecond": 30.1,
+     "callbackMs": {
+      "p50": 19.5,
+      "p95": 34.7
+     },
+     "load1": 3.3
+    },
+    {
+     "dpr": 2,
+     "repeat": 3,
+     "case": "dragging",
+     "loadBefore": 3.5,
+     "loadAfter": 3.4,
+     "waitedS": 0,
+     "fps": 55.5,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 33.3,
+      "max": 100
+     },
+     "drawsPerSecond": 567.1,
+     "callbackMs": {
+      "p50": 7.5,
+      "p95": 29.5
+     },
+     "load1": 3.6
+    },
+    {
+     "dpr": 2,
+     "repeat": 3,
+     "case": "sweeping",
+     "loadBefore": 3.4,
+     "loadAfter": 3.3,
+     "waitedS": 0,
+     "fps": 56.9,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 116.7
+     },
+     "drawsPerSecond": 555.1,
+     "callbackMs": {
+      "p50": 7,
+      "p95": 21.4
+     },
+     "load1": 3.3
+    }
+   ],
+   "discarded": []
+  }
+ ]
+}

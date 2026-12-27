@@ -1,0 +1,66 @@
+{
+ "dpr": 2,
+ "agents": "20 agents",
+ "hostLoad": 3.7,
+ "canvas": [
+  3772,
+  2004
+ ],
+ "gc": true,
+ "legs": 36,
+ "rows": 5,
+ "wholeScene": {
+  "full": [
+   1,
+   28.8
+  ],
+  "pieces": 0,
+  "other": [
+   0,
+   0
+  ]
+ },
+ "atRestAtLimit": {
+  "full": [
+   2,
+   57.7
+  ],
+  "pieces": [
+   40,
+   40
+  ],
+  "other": [
+   18,
+   31.1
+  ]
+ },
+ "highestWhileDragging": {
+  "pieces": [
+   75,
+   75
+  ],
+  "agentAreasAndOther": [
+   18,
+   31.1
+  ],
+  "full": [
+   2,
+   57.7
+  ],
+  "piecesAreasAndFullTogether": 162.7
+ },
+ "afterTheDrag": {
+  "pieces": [
+   70,
+   70
+  ],
+  "other": [
+   0,
+   0
+  ]
+ },
+ "pieceMiB": 1,
+ "pageErrors": 0
+}
+agents left: 20
+exit 0

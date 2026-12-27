@@ -111,20 +111,60 @@ async function session(dpr) {
       await page.waitForTimeout(1500);
       return r;
     },
+    // At the zoom limit, a pressed pointer that moves 24 px on every frame along a line, 1000 px to each side and back.
+    // The circle above stays within the pieces that are kept around the view, so after its first round it only copies.
+    // This one goes past them: every 256 px a column of pieces comes into view and is drawn, and those left far
+    // behind are let go and drawn again on the way back.
+    sweeping: async () => {
+      await page.evaluate(() => {
+        const m = window.__fps; m.n = 0;
+        const box = document.querySelector('[data-slot="pixel-scene"]');
+        const c = document.querySelector('[data-testid="pixel-canvas"]');
+        const r = box.getBoundingClientRect();
+        const cx = r.left + r.width * 0.45, cy = r.top + r.height * 0.5;
+        for (let i = 0; i < 40; i++) box.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: cx, clientY: cy, bubbles: true, cancelable: true }));
+        // A triangle wave: 0 -> 1000 -> -1000 -> 0, 24 px a frame.
+        const span = 1000, step = 24, period = (4 * span) / step;
+        const wave = (n) => { const t = ((n % period) + period) % period, q = period / 4; return t < q ? t * step : t < 3 * q ? (2 * q - t) * step : (t - 4 * q) * step; };
+        const at = (n) => ({ pointerId: 7, pointerType: "mouse", button: 0, buttons: 1, clientX: cx + wave(n), clientY: cy, bubbles: true });
+        c.dispatchEvent(new PointerEvent("pointerdown", at(0)));
+        m.input = (n) => c.dispatchEvent(new PointerEvent("pointermove", at(n)));
+      });
+      await page.waitForTimeout(500);
+      const r = await measure(10_000);
+      await stopInput();
+      await page.waitForTimeout(1500);
+      return r;
+    },
   };
-  const rows = [];
-  for (let repeat = 1; repeat <= Number(repeatsArg); repeat++) for (const name of ["walking", "zooming", "dragging"]) {
+  const rows = [], discarded = [];
+  for (let repeat = 1; repeat <= Number(repeatsArg); repeat++) for (const name of (process.env.FPS_CASES ?? "walking,zooming,dragging,sweeping").split(",")) {
     // Another container's work on this host changes the result by a third or more: each case waits for a quiet host.
     const gate = Number(process.env.FPS_LOAD_GATE ?? 5.5);
     let waited = 0;
-    while (os.loadavg()[0] > gate && waited < 600) { await page.waitForTimeout(5000); waited += 5; }
-    const loadBefore = Number(os.loadavg()[0].toFixed(1));
-    const r = await cases[name]();
-    rows.push({ dpr, repeat, case: name, loadBefore, waitedS: waited, ...r });
+    while (os.loadavg()[0] > gate && waited < Number(process.env.FPS_GATE_WAIT_S ?? 600)) { await page.waitForTimeout(5000); waited += 5; }
+    let loadBefore = Number(os.loadavg()[0].toFixed(1));
+    // A reported activity counts for 15 minutes, and the waits for a quiet host can take longer than that.
+    touch();
+    let r = await cases[name]();
+    // A case during which the load rose past the gate by more than 2.5 is not counted: it is printed with its rate,
+    // kept in the result file under "discarded", and run again after the wait. The rule looks at the load only.
+    for (let tries = 0; os.loadavg()[0] > gate + 2.5 && tries < 6; tries++) {
+      const after = Number(os.loadavg()[0].toFixed(1));
+      console.log(`dpr ${dpr} repeat ${repeat} ${name}: DISCARDED, load ${loadBefore} before and ${after} after; it gave ${r.fps} fps`);
+      discarded.push({ dpr, repeat, case: name, loadBefore, loadAfter: after, fps: r.fps });
+      let again = 0;
+      while (os.loadavg()[0] > gate && again < Number(process.env.FPS_GATE_WAIT_S ?? 600)) { await page.waitForTimeout(5000); again += 5; }
+      waited += again;
+      loadBefore = Number(os.loadavg()[0].toFixed(1));
+      touch();
+      r = await cases[name]();
+    }
+    rows.push({ dpr, repeat, case: name, loadBefore, loadAfter: Number(os.loadavg()[0].toFixed(1)), waitedS: waited, ...r });
     console.log(`dpr ${dpr} repeat ${repeat} ${name}: ${r.fps} fps, draws ${r.drawsPerSecond}/s, frame p50 ${r.frameMs.p50} p95 ${r.frameMs.p95} ms, callback p50 ${r.callbackMs.p50} p95 ${r.callbackMs.p95} ms, load ${loadBefore} before, ${r.load1} during${waited ? `, waited ${waited} s` : ""}`);
   }
   await browser.close();
-  return { dpr, env, canvasPx, rows };
+  return { dpr, env, canvasPx, rows, discarded };
 }
 
 const out = [];
@@ -133,7 +173,7 @@ for (const dpr of dprArg.split(",").map(Number)) {
   out.push(s);
   const med = (name) => median(s.rows.filter((r) => r.case === name).map((r) => r.fps));
   const w = med("walking");
-  console.log(`dpr ${dpr} canvas ${s.canvasPx.w}x${s.canvasPx.h}: medians walking ${w}, zooming ${med("zooming")} (${((med("zooming") / w) * 100).toFixed(0)}%), dragging ${med("dragging")} (${((med("dragging") / w) * 100).toFixed(0)}%); ${s.env.renderer}`);
+  console.log(`dpr ${dpr} canvas ${s.canvasPx.w}x${s.canvasPx.h}: medians walking ${w}, zooming ${med("zooming")} (${((med("zooming") / w) * 100).toFixed(0)}%), dragging ${med("dragging")} (${((med("dragging") / w) * 100).toFixed(0)}%), dragging across the room ${med("sweeping")} (${((med("sweeping") / w) * 100).toFixed(0)}%); ${s.env.renderer}`);
 }
 mkdirSync("out", { recursive: true });
 writeFileSync(`out/fps-${tag}.json`, JSON.stringify({ cores: os.cpus().length, sessions: out }, null, 1));
