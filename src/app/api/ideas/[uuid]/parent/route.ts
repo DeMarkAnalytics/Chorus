@@ -2,8 +2,9 @@
 // Set or clear an Idea's lineage parent (single-parent forest, weak relation).
 
 import { NextRequest } from "next/server";
-import { withErrorHandler, parseBody } from "@/lib/api-handler";
+import { ApiError, withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
+import { getRequestLogger } from "@/lib/request-context";
 import { getAuthContext, checkAgentPermission } from "@/lib/auth";
 import { setIdeaParent } from "@/services/idea.service";
 import { requireEntityAccess, ProjectNotFoundError } from "@/services/project-access.service";
@@ -54,10 +55,9 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       });
       return success(updated);
     } catch (error) {
-      // Cycle / same-project / not-found validation surfaces as a 400.
-      return errors.badRequest(
-        error instanceof Error ? error.message : "Failed to set idea parent",
-      );
+      if (error instanceof ApiError) return errors.badRequest(error.message);
+      getRequestLogger().error({ err: error }, "Failed to set idea parent");
+      return errors.internal();
     }
   }
 );

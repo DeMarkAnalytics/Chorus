@@ -1,4 +1,20 @@
-{{- $name := printf "%s-postgresql" (include "chorus.fullname" .) }}
+{{- $fullname := include "chorus.fullname" . }}
+{{- /* Older charts used a longer fullname for every retained resource. */}}
+{{- $legacy := printf "%s-chorus" (.Release.Name | trunc 43 | trimAll "-") }}
+{{- if contains "chorus" .Release.Name }}
+{{- $legacy = .Release.Name | trunc 50 | trimAll "-" }}
+{{- end }}
+{{- if ne $legacy $fullname }}
+{{- if and .Values.auth.existingSecret (ne (toString .Values.allowShortenedName) "true") }}
+{{- fail "This release name changes the names of retained resources. Use a shorter release name, or set allowShortenedName=true after confirming no existing data uses the old names." }}
+{{- end }}
+{{- if or (lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "data-%s-postgresql-0" $legacy))
+          (lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "%s-app-data" $legacy))
+          (and (not .Values.auth.existingSecret) (lookup "v1" "Secret" .Release.Namespace (printf "%s-auth" $legacy))) }}
+{{- fail (printf "Retained resources for the old Chorus name %s exist. Back up the database, any app data, and the auth Secret before migrating to a new release." $legacy) }}
+{{- end }}
+{{- end }}
+{{- $name := printf "%s-postgresql" $fullname }}
 {{- $labels := dict "root" . "component" "postgresql" }}
 apiVersion: v1
 kind: Service

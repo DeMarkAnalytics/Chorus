@@ -524,20 +524,28 @@ export async function createTaskAction(input: CreateTaskInput) {
   if (!input || !areOptionalIds(input.ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, input.projectUuid, "editor");
   if (denied) return denied;
+  const title = input.title ?? "";
+  if (typeof title !== "string") return { success: false, error: "Title must be a string" };
+  if (title.trim() === "") return { success: false, error: "Title is required" };
+  const priority = input.priority === undefined ? "medium" : input.priority;
+  if (!["low", "medium", "high"].includes(priority)) {
+    return { success: false, error: "Priority must be low, medium, or high" };
+  }
   const ideaUuid = normalizeIdeaUuid(input.ideaUuid) ?? null;
 
   try {
     const params = {
       companyUuid: auth.companyUuid,
       projectUuid: input.projectUuid,
-      title: input.title,
+      title: title.trim(),
       description: input.description || null,
-      priority: input.priority || "medium",
+      priority,
       storyPoints: input.storyPoints,
       ...(input.isDeploy !== undefined && { isDeploy: input.isDeploy }),
       acceptanceCriteria: input.acceptanceCriteria,
       ideaUuid,
       createdByUuid: auth.actorUuid,
+      viewer: auth,
     };
     if (!areAcceptanceCriteriaItems(input.acceptanceCriteriaItems)) return { success: false, error: ACCEPTANCE_CRITERIA_SHAPE_MESSAGE };
     // A person may create a task without criteria; criteria they did enter are saved with it.

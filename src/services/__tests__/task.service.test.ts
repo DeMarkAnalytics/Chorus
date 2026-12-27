@@ -111,6 +111,7 @@ vi.mock("@/services/activity.service", () => mockActivityService);
 // the access matrix itself is covered in task-assignment-access.test.ts.
 const mockProjectAccess = vi.hoisted(() => ({
   canActorAccessProject: vi.fn().mockResolvedValue(true),
+  computeProjectAccess: vi.fn().mockResolvedValue({ level: "viewer" }),
 }));
 vi.mock("@/services/project-access.service", () => mockProjectAccess);
 
@@ -2108,14 +2109,14 @@ describe("assertValidTaskIdeaLink", () => {
   const IDEA = "idea-linked";
 
   it("accepts a null / undefined ideaUuid without reading the idea", async () => {
-    await expect(assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: null })).resolves.toBeUndefined();
-    await expect(assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, proposalUuid: "p" })).resolves.toBeUndefined();
+    await expect(assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: null }, viewer)).resolves.toBeUndefined();
+    await expect(assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, proposalUuid: "p" }, viewer)).resolves.toBeUndefined();
     expect(mockPrisma.idea.findFirst).not.toHaveBeenCalled();
   });
 
   it("rejects a proposal task", async () => {
     await expect(
-      assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, proposalUuid: "prop", ideaUuid: IDEA }),
+      assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, proposalUuid: "prop", ideaUuid: IDEA }, viewer),
     ).rejects.toMatchObject({ status: 400, message: "A task linked to a proposal cannot also link to an idea directly" });
     expect(mockPrisma.idea.findFirst).not.toHaveBeenCalled();
   });
@@ -2123,7 +2124,7 @@ describe("assertValidTaskIdeaLink", () => {
   it("rejects a missing or cross-company idea (company-scoped lookup)", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(null);
     await expect(
-      assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: IDEA }),
+      assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: IDEA }, viewer),
     ).rejects.toMatchObject({ status: 404, message: "Idea not found" });
     expect(mockPrisma.idea.findFirst).toHaveBeenCalledWith({
       where: { uuid: IDEA, companyUuid: COMPANY_UUID },
@@ -2134,14 +2135,14 @@ describe("assertValidTaskIdeaLink", () => {
   it("rejects a cross-project idea", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: "other-project", isContainer: false });
     await expect(
-      assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: IDEA }),
+      assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: IDEA }, viewer),
     ).rejects.toMatchObject({ status: 400, message: "Idea must be in the same project as the task" });
   });
 
   it("rejects a theme (container) idea", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: PROJECT_UUID, isContainer: true });
     await expect(
-      assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: IDEA }),
+      assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: IDEA }, viewer),
     ).rejects.toMatchObject({ status: 400, message: "Theme ideas cannot have tasks; link a child idea" });
   });
 
@@ -2150,7 +2151,7 @@ describe("assertValidTaskIdeaLink", () => {
     async (status) => {
       mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: PROJECT_UUID, isContainer: false, status });
       await expect(
-        assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: IDEA }),
+        assertValidTaskIdeaLink(COMPANY_UUID, { projectUuid: PROJECT_UUID, ideaUuid: IDEA }, viewer),
       ).resolves.toBeUndefined();
       // Status is not part of the check: the select never reads it.
       expect(mockPrisma.idea.findFirst.mock.calls[0][0].select).not.toHaveProperty("status");
@@ -2166,6 +2167,7 @@ describe("createTask — direct Idea link", () => {
     const result = await createTask({
       companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, title: "Quick", ideaUuid: "idea-1",
       createdByUuid: authContexts.user.actorUuid,
+      viewer,
     });
 
     expect(mockPrisma.idea.findFirst).toHaveBeenCalledWith(expect.objectContaining({
@@ -2190,10 +2192,12 @@ describe("createTask — direct Idea link", () => {
     await expect(createTask({
       companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, title: "Quick", ideaUuid: "theme",
       createdByUuid: authContexts.user.actorUuid,
+      viewer,
     })).rejects.toMatchObject({ status: 400 });
     await expect(createTask({
       companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, title: "Mixed", ideaUuid: "idea-1", proposalUuid: "prop",
       createdByUuid: authContexts.user.actorUuid,
+      viewer,
     })).rejects.toMatchObject({ status: 400 });
     expect(mockPrisma.task.create).not.toHaveBeenCalled();
   });
@@ -2341,12 +2345,14 @@ describe("updateTask — an edit form's save", () => {
 });
 
 describe("updateTask — direct Idea link", () => {
+  const actor = { actorType: viewer.type, actorUuid: viewer.actorUuid, auth: viewer };
+
   it("validates against the current row's project and persists the new link", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ proposalUuid: null }));
     mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: PROJECT_UUID, isContainer: false });
     mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations({ ideaUuid: "idea-1" }));
 
-    const result = await updateTask(TASK_UUID, { ideaUuid: "idea-1" });
+    const result = await updateTask(TASK_UUID, { ideaUuid: "idea-1" }, actor);
 
     expect(mockPrisma.idea.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { uuid: "idea-1", companyUuid: COMPANY_UUID },
@@ -2357,14 +2363,14 @@ describe("updateTask — direct Idea link", () => {
 
   it("rejects linking a proposal task (uses the current row's proposalUuid)", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ proposalUuid: "prop" }));
-    await expect(updateTask(TASK_UUID, { ideaUuid: "idea-1" })).rejects.toMatchObject({ status: 400 });
+    await expect(updateTask(TASK_UUID, { ideaUuid: "idea-1" }, actor)).rejects.toMatchObject({ status: 400 });
     expect(mockPrisma.task.update).not.toHaveBeenCalled();
   });
 
   it("rejects a cross-project idea on update", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(rawTask());
     mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: "elsewhere", isContainer: false });
-    await expect(updateTask(TASK_UUID, { ideaUuid: "idea-1" })).rejects.toMatchObject({ status: 400 });
+    await expect(updateTask(TASK_UUID, { ideaUuid: "idea-1" }, actor)).rejects.toMatchObject({ status: 400 });
     expect(mockPrisma.task.update).not.toHaveBeenCalled();
   });
 
@@ -2416,7 +2422,9 @@ describe("preserveIdeaExecution — linked Quick Tasks", () => {
     mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-2" }]);
     mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations({ status: "in_progress", ideaUuid: "idea-2" }));
 
-    await updateTask(TASK_UUID, { status: "in_progress", ideaUuid: "idea-2" });
+    await updateTask(TASK_UUID, { status: "in_progress", ideaUuid: "idea-2" }, {
+      actorType: viewer.type, actorUuid: viewer.actorUuid, auth: viewer,
+    });
 
     expect(mockPrisma.activity.createMany.mock.calls[0][0].data[0]).toMatchObject({
       targetUuid: "idea-2", value: { taskUuid: TASK_UUID, ideaUuid: "idea-2" },

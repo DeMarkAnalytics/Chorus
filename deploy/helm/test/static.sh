@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+set +x
+set -euo pipefail
+
+test_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+chart=${1:-"$test_dir/../chorus"}
+helm=${HELM:-helm}
+kubeconform=${KUBECONFORM:-kubeconform}
+cache=${KUBECONFORM_CACHE:-"${XDG_CACHE_HOME:-$HOME/.cache}/chorus-kubeconform"}
+# Oldest and newest supported minors with images in kind v0.33.0.
+versions=(1.35.8 1.37.0)
+schema_revision=d1c4696e4196b30341bd6831f1eaead0585ce936
+schema_path='{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json'
+schema_sources=(
+  "https://cdn.jsdelivr.net/gh/yannh/kubernetes-json-schema@$schema_revision"
+  "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/$schema_revision"
+)
+long_release=chorus-abcdefghijklmnopqrsuvwxyz-abcdefghijklmnopqrs
+
+umask 077
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir -p -- "$cache"
+
+print_diagnostics() {
+  # Offline chart renders generate 32- and 64-character credentials. Scrub
+  # those and their base64 forms in case an error quotes rendered data.
+  sed -E -e ':again' \
+    -e 's#(^|[^[:alnum:]])([[:alnum:]]{32}|[[:alnum:]]{64})([^[:alnum:]]|$)#\1[redacted]\3#g' \
+    -e 's#(^|[^[:alnum:]+/])([[:alnum:]+/]{43}=|[[:alnum:]+/]{86}==)([^[:alnum:]+/=]|$)#\1[redacted]\3#g' \
+    -e 't again' "$@" >&2
+}
+
+print_schema_diagnostics() {
+  jq -r '.resources[]?.msg // empty' "$tmp/schema.json" >"$tmp/schema-messages.log" 2>/dev/null || true
+  # At this stage we have the rendered manifest, so use the actual generated
+  # values to redact messages without stripping field names of the same length.
+  python3 - "$tmp/rendered.yaml" "$tmp/schema-messages.log" "$tmp/schema.log" >&2 <<'PYTHON'
+import base64
+import re
+import sys
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:
+    sys.exit("Install PyYAML to display redacted schema diagnostics.")
+
+credentials = set()
+try:
+    for document in yaml.load_all(Path(sys.argv[1]).read_text(), Loader=yaml.BaseLoader):
+        if document is None:
+            continue
+        if not isinstance(document, dict):
+            raise ValueError("Expected a Kubernetes object")
+        if document.get("kind") != "Secret":
+            continue
+        for value in document.get("data", {}).values():
+            credentials.add(value)
+            decoded = base64.b64decode(value, validate=True)
+            try:
+                credentials.add(decoded.decode())
+            except UnicodeDecodeError:
+                pass
+        credentials.update(document.get("stringData", {}).values())
+except (AttributeError, TypeError, ValueError, yaml.YAMLError):
+    sys.exit("Schema details withheld because the rendered manifest could not be safely redacted.")
+
+credentials.discard("")
+pattern = "|".join(map(re.escape, sorted(credentials, key=len, reverse=True)))
+for path in sys.argv[2:]:
+    message = Path(path).read_text()
+    sys.stdout.write(re.sub(pattern, "[redacted]", message) if pattern else message)
+PYTHON
+}
+
+if ! "$helm" lint --strict "$chart" >"$tmp/helm.log" 2>&1; then
+  echo 'FAIL Helm strict lint'
+  print_diagnostics "$tmp/helm.log"
+  exit 1
+fi
+echo 'PASS Helm strict lint'
+
+validate() {
+  local variant=$1 version=$2 attempt source
+  for attempt in 1 2 3 4 5 6; do
+    source=${schema_sources[$(((attempt - 1) % 2))]}
+    if "$kubeconform" -strict -summary -output json -cache "$cache" \
+        -schema-location "$source/$schema_path" -kubernetes-version "$version" "$tmp/rendered.yaml" >"$tmp/schema.json" 2>"$tmp/schema.log" &&
+        jq -e '.summary | .valid > 0 and .skipped == 0' "$tmp/schema.json" >/dev/null; then
+      echo "PASS strict schema: $variant / Kubernetes $version"
+      return
+    fi
+    if jq -e '.summary.invalid > 0 or any(.resources[]?; .status == "INVALID")' \
+        "$tmp/schema.json" >/dev/null 2>&1; then
+      echo "FAIL strict schema: $variant / Kubernetes $version (invalid object)"
+      print_schema_diagnostics
+      return 1
+    fi
+    if ! jq -e 'any(.resources[]?; (.status == "ERROR" or .status == "statusError") and
+        (.msg | test("could not find schema|could not download|failed downloading"; "i")))' \
+        "$tmp/schema.json" >/dev/null 2>&1; then
+      echo "FAIL strict schema: $variant / Kubernetes $version (validator error)"
+      print_schema_diagnostics
+      return 1
+    fi
+    if (( attempt < 6 )); then
+      echo "RETRY schema download: $variant / Kubernetes $version ($attempt/6)"
+      sleep "$((2 ** attempt))"
+    fi
+  done
+  echo "FAIL schema download: $variant / Kubernetes $version (unavailable after 6 attempts)"
+  print_schema_diagnostics
+  return 1
+}
+
+render() {
+  local variant=$1 release=$2 version
+  shift 2
+  for version in "${versions[@]}"; do
+    if ! "$helm" template "$release" "$chart" --kube-version "$version" "$@" \
+        >"$tmp/rendered.yaml" 2>"$tmp/helm.log"; then
+      echo "FAIL Helm render: $variant / Kubernetes $version"
+      print_diagnostics "$tmp/helm.log"
+      return 1
+    fi
+    echo "PASS Helm render: $variant / Kubernetes $version"
+    validate "$variant" "$version"
+    if [[ $variant == longest-release* ]]; then
+      if ! awk '/^kind: StatefulSet$/ { statefulset = 1; next }
+        statefulset && /^  name: / { found = (length($2) <= 52); exit }
+        END { exit !found }' "$tmp/rendered.yaml"; then
+        echo "FAIL PostgreSQL StatefulSet name limit: $variant"
+        return 1
+      fi
+      echo "PASS PostgreSQL StatefulSet name limit: $variant"
+    fi
+  done
+}
+
+reject() {
+  local expected=$1 release=$2
+  shift 2
+  if "$helm" template "$release" "$chart" "$@" >"$tmp/rendered.yaml" 2>"$tmp/helm.log" ||
+      ! grep -Fq -- "$expected" "$tmp/helm.log"; then
+    echo "FAIL chart guard: $expected"
+    print_diagnostics "$tmp/helm.log"
+    return 1
+  fi
+  echo "PASS chart guard: $expected"
+}
+
+render default chorus
+for values in "$test_dir"/values/*.yaml; do
+  render "$(basename "$values" .yaml)" chorus -f "$values"
+done
+render longest-release "$long_release"
+render longest-release-with-suffix "otherx${long_release:6}"
+render longest-release-existing-secret "$long_release" \
+  --set auth.existingSecret=chorus-credentials,allowShortenedName=true
+reject 'set allowShortenedName=true' "$long_release" --set auth.existingSecret=chorus-credentials
+reject 'set allowShortenedName=true' "$long_release" \
+  --set auth.existingSecret=chorus-credentials --set-string allowShortenedName=false
+reject 'ingress.host is required when ingress.enabled is true' chorus --set ingress.enabled=true
+reject 'superAdmin.existingSecret is required when superAdmin.email is set' chorus \
+  --set superAdmin.email=super-admin@example.com
+reject 'cookieSecure must be empty, true, or false' chorus --set-string cookieSecure=invalid
+reject 'extraEnv cannot redefine DEFAULT_PASSWORD' chorus --set 'extraEnv[0].name=DEFAULT_PASSWORD'
+reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \
+  --set 'extraEnv[0].name=FEATURE_FLAG,extraEnv[1].name=FEATURE_FLAG'
+reject 'The release name must start with a lowercase letter' 1chorus
