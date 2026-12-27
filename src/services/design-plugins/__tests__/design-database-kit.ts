@@ -20,15 +20,17 @@ export async function migrationSql(): Promise<{ name: string; sql: string }[]> {
   return Promise.all(names.map(async (name) => ({ name, sql: await readFile(join("prisma/migrations", name, "migration.sql"), "utf8") })));
 }
 
-/** The real Prisma engine on an in-memory PostgreSQL with every migration applied. */
-export async function startDatabase() {
+/** The real Prisma engine on an in-memory PostgreSQL with every migration applied. `onQuery` runs for each query. */
+export async function startDatabase(onQuery?: () => void) {
   const database = new PGlite();
   for (const { sql } of await migrationSql()) await database.exec(sql);
   const directory = await mkdtemp(join(tmpdir(), "chorus-design-db-"));
   const server = new PGLiteSocketServer({ db: database, path: join(directory, ".s.PGSQL.5432") });
   await server.start();
   const pool = new pg.Pool({ host: directory, port: 5432, database: "postgres", user: "postgres", max: 1 });
-  const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+  const client = new PrismaClient({ adapter: new PrismaPg(pool), log: [{ emit: "event", level: "query" }] });
+  if (onQuery) client.$on("query", onQuery);
+  const db: PrismaClient = client;
   const stop = async () => {
     await db.$disconnect();
     await pool.end();

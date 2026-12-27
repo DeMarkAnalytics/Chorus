@@ -22,8 +22,9 @@
 
 import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
-import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
+import { isEffectivelyOnline, STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
 import {
   conversationNameFromInstruction,
   getFirstInstructionBySessionUuid,
@@ -595,6 +596,30 @@ async function filterRowsByLiveConnection(
     (r) =>
       r.status === INTERRUPTED_EXECUTION_STATUS || liveConnectionUuids.has(r.connectionUuid),
   );
+}
+
+/** The running and queued runs that match `where` and whose connection is live. */
+export async function findLiveRuns(
+  companyUuid: string,
+  where: Prisma.DaemonExecutionWhereInput,
+  now: Date = new Date(),
+) {
+  // Connections first, to use the (connectionUuid, status) index: ended runs are never deleted.
+  const connections = await prisma.daemonConnection.findMany({
+    where: { companyUuid, status: "online" },
+    select: { uuid: true, status: true, lastSeenAt: true },
+  });
+  const live = connections.filter((c) => isEffectivelyOnline(c.status, c.lastSeenAt, now.getTime())).map((c) => c.uuid);
+  return prisma.daemonExecution.findMany({
+    where: { AND: where, companyUuid, connectionUuid: { in: live }, status: { in: [...ACTIVE_EXECUTION_STATUSES] } },
+    select: {
+      entityType: true,
+      entityUuid: true,
+      sessionId: true,
+      status: true,
+      agent: { select: { uuid: true, name: true } },
+    },
+  });
 }
 
 /**
