@@ -62,12 +62,16 @@ if $first && [[ $version == *-* ]]; then
   fail '--first requires a stable chart version. Remove the pre-release suffix.'
 fi
 
+latest_read_denied=false
 if error=$("$helm" show chart "$address" "${transport[@]}" 2>&1 >/dev/null); then
   echo "PASS Found a published version of $address"
   bootstrap=false
 elif registry_no_published_version_from_latest "$error"; then
   $first || fail 'No published version is readable. Use --first only for the initial publication.'
   bootstrap=true
+  if registry_read_denied "$error"; then
+    latest_read_denied=true
+  fi
 else
   fail "Cannot check the newest published version: $error"
 fi
@@ -76,7 +80,9 @@ if error=$("$helm" show chart "$address" --version "$version" "${transport[@]}" 
   echo "::notice::$address version $version already exists. Nothing published."
   exit 0
 elif ! registry_version_missing "$error" &&
-    { ! $bootstrap || ! registry_no_published_version "$error"; }; then
+    { ! $bootstrap ||
+      { registry_read_denied "$error" && ! $latest_read_denied; } ||
+      ! registry_no_published_version "$error"; }; then
   fail "Cannot check whether version $version exists: $error"
 fi
 

@@ -27,11 +27,16 @@ registry_no_published_version() {
     [[ $error =~ (^|:\ )(name\ unknown|denied)(:|$) ]]
 }
 
+registry_read_denied() {
+  local error=$1
+  registry_http_status "$error" 403 || [[ $error =~ (^|:\ )denied(:|$) ]]
+}
+
 # A denied manifest can belong to an existing version. Only a denial of
 # the tag listing can look like an unpublished chart during bootstrap.
 registry_no_published_version_from_latest() {
   local error=$1
-  if registry_http_status "$error" 403 || [[ $error =~ (^|:\ )denied(:|$) ]]; then
+  if registry_read_denied "$error"; then
     [[ $error =~ /tags/list([?\"[:space:]]|:|$) ]] || return 1
     [[ ! $error =~ /manifests/ ]] || return 1
   fi
