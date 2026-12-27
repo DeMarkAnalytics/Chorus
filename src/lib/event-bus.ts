@@ -99,8 +99,10 @@ export interface ControlEvent {
  * Keyed per connection (NOT per agent) so an interrupt reaches only the one daemon
  * stream holding the subprocess, never every connection of the agent.
  */
+const CONTROL_EVENT_PREFIX = "control:";
+
 export function controlEventName(connectionUuid: string): string {
-  return `control:${connectionUuid}`;
+  return `${CONTROL_EVENT_PREFIX}${connectionUuid}`;
 }
 
 // Single Redis channel for all events (ElastiCache Serverless doesn't support PSUBSCRIBE)
@@ -136,7 +138,7 @@ function isKeptUntilPublisherReady(channel: string, data: unknown): boolean {
     return true;
   }
   if (channel.startsWith("notification:")) return true;
-  if (channel.startsWith("control:")) {
+  if (channel.startsWith(CONTROL_EVENT_PREFIX)) {
     return (data as { command?: unknown } | null | undefined)?.command === "deliver_turn";
   }
   return false;
@@ -221,8 +223,8 @@ class ChorusEventBus extends EventEmitter {
     });
   }
 
-  private _dropKeptEvents(count: number) {
-    this._keptEvents.splice(0, count);
+  private _dropOldestKeptEvent() {
+    this._keptEvents.shift();
     if (this._keptEventsDropWarned) return;
     this._keptEventsDropWarned = true;
     ebLogger.warn(
@@ -232,17 +234,15 @@ class ChorusEventBus extends EventEmitter {
   }
 
   private _dropExpiredKeptEvents(now: number) {
-    const firstFresh = this._keptEvents.findIndex((kept) => now - kept.at <= KEPT_EVENTS_MAX_AGE_MS);
-    const expired = firstFresh === -1 ? this._keptEvents.length : firstFresh;
-    if (expired > 0) this._dropKeptEvents(expired);
+    while (this._keptEvents.length > 0 && now - this._keptEvents[0].at > KEPT_EVENTS_MAX_AGE_MS) {
+      this._dropOldestKeptEvent();
+    }
   }
 
   private _keepEvent(message: string) {
     const now = Date.now();
     this._dropExpiredKeptEvents(now);
-    if (this._keptEvents.length >= KEPT_EVENTS_MAX) {
-      this._dropKeptEvents(this._keptEvents.length - KEPT_EVENTS_MAX + 1);
-    }
+    if (this._keptEvents.length >= KEPT_EVENTS_MAX) this._dropOldestKeptEvent();
     this._keptEvents.push({ message, at: now });
   }
 
@@ -258,28 +258,24 @@ class ChorusEventBus extends EventEmitter {
     this._keptEventsDropWarned = false;
   }
 
+  private _serialize(channel: string, data: unknown): string {
+    const envelope: RedisEnvelope = { _origin: this._instanceId, channel, data };
+    return JSON.stringify(envelope);
+  }
+
   // Override emit to publish to Redis when available
   emit(event: string | symbol, ...args: unknown[]): boolean {
     if (typeof event === "string" && isRedisEnabled()) {
       const pub = getRedisPublisher();
-      const ready = pub?.status === "ready";
-      // Events are only kept for the publisher that connect() listens to.
-      const keep = !ready && !!pub && pub === this._redisConnection?.pub && isKeptUntilPublisherReady(event, args[0]);
-      if (pub && (ready || keep)) {
-        const envelope: RedisEnvelope = {
-          _origin: this._instanceId,
-          channel: event,
-          data: args[0],
-        };
-        const message = JSON.stringify(envelope);
-        if (ready) {
-          // ioredis sets the status one tick before its "ready" event, so kept
-          // events may still be waiting here. They go first to keep the order.
-          this._sendKeptEvents(pub);
-          this._publish(pub, message);
-        } else {
-          this._keepEvent(message);
-        }
+      if (pub?.status === "ready") {
+        const message = this._serialize(event, args[0]);
+        // ioredis sets the status one tick before its "ready" event, so kept
+        // events may still be waiting here. They go first to keep the order.
+        this._sendKeptEvents(pub);
+        this._publish(pub, message);
+      } else if (pub && pub === this._redisConnection?.pub && isKeptUntilPublisherReady(event, args[0])) {
+        // Events are only kept for the publisher that connect() listens to.
+        this._keepEvent(this._serialize(event, args[0]));
       }
     }
     // Always emit locally for same-process consumers
