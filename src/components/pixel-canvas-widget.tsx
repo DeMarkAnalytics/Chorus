@@ -48,6 +48,8 @@ import { usePixelActivity } from "@/contexts/pixel-activity-context";
 
 const PIXEL_RECHECK_MS = 30_000;
 const EVENT_REFRESH_MS = 1_000;
+// How long the list of agents keeps a typed name before it starts a new search (the list library's own second).
+const LIST_SEARCH_MS = 1_000;
 // What the view shows: a scope, or the project that an opening still has to decide on.
 type Viewing = { scope: WorkspaceScope } | { deciding: string };
 
@@ -446,6 +448,10 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // The list reports only a changed value, and picking the selected agent again must bring it into view as well. So
   // the items watch for their own choice, by the same events the list selects on: the release of a mouse button, a
   // click of any other pointer, and Enter or Space. Esc closes the list and reaches none of them.
+  //
+  // One Space is not a choice: the list searches for a name as it is typed, and for a second after a typed character
+  // a Space belongs to that name. `typedAtRef` is when the last such character came.
+  const typedAtRef = useRef(-Infinity);
   const listPointerRef = useRef("touch");
   const notePointer = (event: ReactPointerEvent) => {
     listPointerRef.current = event.pointerType;
@@ -475,7 +481,12 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
             }}
             onKeyDown={(event) => {
               if (isImeComposing(event)) return;
-              if (event.key === "Enter" || event.key === " ") pickAgain(agent.key);
+              const now = performance.now();
+              const typing = now - typedAtRef.current < LIST_SEARCH_MS;
+              if (event.key === "Enter" || (event.key === " " && !typing)) {
+                typedAtRef.current = -Infinity;
+                pickAgain(agent.key);
+              } else if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) typedAtRef.current = now;
             }}
           >
             {agent.name}

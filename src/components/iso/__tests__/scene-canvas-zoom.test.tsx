@@ -1007,6 +1007,76 @@ describe("dragging", () => {
     }
   });
 
+  it("ends a left drag when the left button comes up with the right one still down, and that click selects nobody", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const v = zoomIn();
+    pointer("pointerDown", 400, 300);
+    pointer("pointerMove", 430, 300);
+    // The right button goes down during the drag: a move with both buttons, and no second pointerdown.
+    pointer("pointerMove", 440, 300, { button: 2, buttons: 3 });
+    tick();
+    const dragged = panBy(v, box, 40, 0);
+    expectDrawn(dragged);
+    // The left button comes up over an agent: a move with the right button only, no pointerup, and then the click.
+    const at = settledAt(layout, "workstation", 0);
+    const feet = gridToScreen(at.gx, at.gy, 0, lastView().camera);
+    pointer("pointerMove", 440, 300, { button: 0, buttons: 2 });
+    expect(canvas().style.cursor).not.toBe("grabbing");
+    fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    // The scene no longer follows the pointer, and the right button's release ends nothing more.
+    pointer("pointerMove", 600, 300, { button: -1, buttons: 2 });
+    pointer("pointerUp", 600, 300, { button: 2 });
+    tick();
+    expectDrawn(dragged);
+    // The next click selects again.
+    fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
+    expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+  });
+
+  it("goes on with a right drag when the left button is clicked during it, and that click selects nobody", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const v = zoomIn();
+    pointer("pointerDown", 400, 300, { button: 2 });
+    pointer("pointerMove", 430, 300, { button: 2 });
+    tick();
+    expectDrawn(panBy(v, box, 30, 0));
+    // A left click over an agent in the middle of it: two moves and a click, no pointerdown and no pointerup.
+    const at = settledAt(layout, "workstation", 0);
+    const feet = gridToScreen(at.gx, at.gy, 0, lastView().camera);
+    pointer("pointerMove", 430, 300, { button: 0, buttons: 3 });
+    pointer("pointerMove", 430, 300, { button: 0, buttons: 2 });
+    fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    expect(canvas().style.cursor).toBe("grabbing");
+    // The drag is still on.
+    pointer("pointerMove", 450, 300, { button: 2 });
+    tick();
+    expectDrawn(panBy(v, box, 50, 0));
+    pointer("pointerUp", 450, 300, { button: 2 });
+    expect(fireEvent.contextMenu(canvas())).toBe(false);
+  });
+
+  it("goes by the buttons the press reports, and by the button where it reports none", () => {
+    mount();
+    const v = zoomIn();
+    // A press that reports the right button with the left button's bit keeps dragging while that bit is set.
+    pointer("pointerDown", 400, 300, { button: 2, buttons: 1 });
+    pointer("pointerMove", 430, 300, { button: 2, buttons: 1 });
+    pointer("pointerUp", 430, 300, { button: 2 });
+    tick();
+    const first = panBy(v, box, 30, 0);
+    expectDrawn(first);
+    // A press that reports no buttons at all is taken as its button.
+    pointer("pointerDown", 400, 300, { buttons: 0 });
+    pointer("pointerMove", 420, 300);
+    pointer("pointerUp", 420, 300);
+    tick();
+    expectDrawn(panBy(first, box, 20, 0));
+  });
+
   it("ends when a move comes with the button no longer held, and holds back no later menu", () => {
     for (const button of [0, 2]) {
       const view = mount();

@@ -229,6 +229,21 @@ describe("Pixel View picked agent", () => {
     expect(again(() => fireEvent.keyDown(option("q"), { key: " " }))).toBe(true);
     expect(again(() => fireEvent.keyDown(option("q"), { key: "ArrowDown" }))).toBe(false);
     expect(again(() => fireEvent.keyDown(option("q"), { key: "Escape" }))).toBe(false);
+    // A Space within a second of a typed character belongs to a name the list searches for: the list selects
+    // nothing then, and neither does this. Enter still chooses, and so does a Space once the search is over.
+    fireEvent.keyDown(option("q"), { key: "v" });
+    vi.advanceTimersByTime(400);
+    expect(again(() => fireEvent.keyDown(option("q"), { key: " " }))).toBe(false);
+    vi.advanceTimersByTime(999);
+    expect(again(() => fireEvent.keyDown(option("q"), { key: " " }))).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(again(() => fireEvent.keyDown(option("q"), { key: " " }))).toBe(true);
+    fireEvent.keyDown(option("q"), { key: "v" });
+    expect(again(() => fireEvent.keyDown(option("q"), { key: "Enter" }))).toBe(true);
+    expect(again(() => fireEvent.keyDown(option("q"), { key: " " }))).toBe(true);
+    // A shortcut is not typing.
+    fireEvent.keyDown(option("q"), { key: "v", ctrlKey: true });
+    expect(again(() => fireEvent.keyDown(option("q"), { key: " " }))).toBe(true);
     // Enter that confirms a word of an input method is not a choice.
     expect(again(() => fireEvent.keyDown(option("q"), { key: "Enter", isComposing: true }))).toBe(false);
     expect(again(() => fireEvent.keyDown(option("q"), { key: "Enter", keyCode: 229 }))).toBe(false);

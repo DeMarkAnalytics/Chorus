@@ -379,8 +379,9 @@ export function SceneCanvas({
   }, [viewBox]);
 
   // A press of the left or right button that moves DRAG_START_PX or more drags the scene. The drag counts from the
-  // pointer at (x, y) with the scene at `from`; (lastX, lastY) is where the pointer was last seen.
-  const dragRef = useRef<{ id: number; button: number; x: number; y: number; lastX: number; lastY: number; from: Viewport; moved: boolean } | null>(null);
+  // pointer at (x, y) with the scene at `from`; (lastX, lastY) is where the pointer was last seen. `held` is the
+  // press as `buttons` reports it, which says on every later move whether that button is still down.
+  const dragRef = useRef<{ id: number; button: number; held: number; x: number; y: number; lastX: number; lastY: number; from: Viewport; moved: boolean } | null>(null);
 
   // Goes to a new state: in a slide from where the scene is drawn now, or at once. `byDrag` is the drag's own move.
   const moveTo = useCallback(
@@ -1014,7 +1015,7 @@ export function SceneCanvas({
     skipClickRef.current = false;
     // Touch is left alone for now: a tap still selects through the click.
     if (event.pointerType === "touch" || (event.button !== 0 && event.button !== 2)) return;
-    dragRef.current = { id: event.pointerId, button: event.button, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, from: viewportAt(performance.now()), moved: false };
+    dragRef.current = { id: event.pointerId, button: event.button, held: event.buttons || (event.button === 2 ? 2 : 1), x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, from: viewportAt(performance.now()), moved: false };
     // The drag goes on when the pointer leaves the scene.
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -1030,10 +1031,11 @@ export function SceneCanvas({
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
-    // Every button came up and no event said so (the release went to a menu of the browser, or to another window):
-    // the drag is over, and the scene does not follow a pointer with no button held.
-    if (event.buttons === 0) {
-      endDrag(event, false);
+    // The drag's button came up and no pointerup said so. With another button still down the release arrives as a
+    // move, and the click of that release comes after it. With no button left, the release went to a menu of the
+    // browser or to another window. Either way the drag is over: the scene follows no pointer whose button is up.
+    if ((event.buttons & drag.held) === 0) {
+      endDrag(event, event.buttons !== 0);
       return;
     }
     drag.lastX = event.clientX;
@@ -1138,6 +1140,8 @@ export function SceneCanvas({
             skipClickRef.current = false;
             return;
           }
+          // Another button clicked in the middle of a drag: the drag goes on, and selects nobody.
+          if (dragRef.current?.moved) return;
           const keys = hits(event);
           if (keys.length > 0) onAgentsSelect?.(keys);
         }}
