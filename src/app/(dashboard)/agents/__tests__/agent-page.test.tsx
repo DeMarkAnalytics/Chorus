@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   limits: vi.fn(),
   capabilities: vi.fn(),
   dashboard: vi.fn(),
+  queue: vi.fn(),
   log: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -25,6 +26,7 @@ vi.mock("@/lib/agent-dashboard-access", () => ({ canViewAgentDashboard: mocks.al
 vi.mock("@/lib/logger", () => ({ default: { error: mocks.log } }));
 vi.mock("@/services/agent-capabilities.service", () => ({ readCapabilities: mocks.capabilities }));
 vi.mock("@/services/agent-dashboard.service", () => ({ getAgentDashboard: mocks.dashboard }));
+vi.mock("@/services/agent-queue.service", () => ({ getAgentQueue: mocks.queue }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("../[uuid]/actions", () => ({ sessionLimits: mocks.limits }));
 
@@ -55,6 +57,20 @@ function limitsFor({ source, ...limit }: typeof builtin) {
     new Date(generatedAt),
   );
 }
+
+const queue = {
+  generatedAt,
+  agent: { uuid: "agent", name: "Example agent" },
+  now: [],
+  inProgress: [],
+  nextUp: [{
+    taskUuid: "waiting", title: "Waiting task", status: "assigned", priority: "high", projectUuid: "project",
+    projectName: "Example project", ideaUuid: null, ideaTitle: null, assignedAt: null, pinnedTo: null, queued: false,
+    blockers: [], ready: true,
+  }],
+  totals: { now: 0, inProgress: 0, nextUp: 1 },
+  leftOut: 0,
+};
 
 function dashboardWith(effective: typeof builtin) {
   return {
@@ -94,6 +110,7 @@ beforeEach(() => {
   });
   mocks.capabilities.mockResolvedValue({ status: "not reported", reportedAt: null, items: null });
   mocks.dashboard.mockResolvedValue(dashboardWith(builtin));
+  mocks.queue.mockResolvedValue(queue);
 });
 
 afterEach(() => {
@@ -143,7 +160,7 @@ describe("Agent detail", () => {
     expect(graphs).toHaveTextContent("State (worst window)");
     expect(graphs).toHaveTextContent("5-hourOK60%Resets in 2 hours");
     expect(graphs).toHaveTextContent("WeeklyNo reading");
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Capabilities", "Sessions", "Session limits"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Capabilities", "Queue", "Sessions", "Session limits"]);
   });
 
   it("opens Sessions from the URL and writes it on a tab change", async () => {
@@ -158,6 +175,58 @@ describe("Agent detail", () => {
     expect(window.location.search).toBe("?from=agents");
     await user.click(sessions);
     expect(window.location.search).toBe("?from=agents&tab=sessions");
+  });
+
+  it("opens Queue from the URL with this agent's queue", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/agents/agent?from=agents&tab=queue");
+    await openPage({ from: "agents", tab: "queue" });
+
+    const tab = screen.getByRole("tab", { name: "Queue" });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(mocks.queue).toHaveBeenCalledWith(auth, "agent");
+    expect(screen.getByRole("link", { name: "Waiting task" })).toHaveAttribute("href", "/projects/project/tasks/waiting");
+    await user.click(screen.getByRole("tab", { name: "Capabilities" }));
+    expect(window.location.search).toBe("?from=agents");
+    await user.click(tab);
+    expect(window.location.search).toBe("?from=agents&tab=queue");
+  });
+
+  it.each(["rejects", "finds no agent"])("shows the error text when the queue read %s, and keeps the rest", async (failure) => {
+    const user = userEvent.setup();
+    const error = new Error("queue lookup failed");
+    if (failure === "rejects") mocks.queue.mockRejectedValue(error);
+    else mocks.queue.mockResolvedValue(null);
+    window.history.replaceState(null, "", "/agents/agent?tab=queue");
+    await openPage({ tab: "queue" });
+
+    expect(screen.getByText(/^The queue couldn't be read/)).toBeVisible();
+    expect(screen.getByText("Example owner")).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Sessions" }));
+    expect(screen.getByRole("link", { name: "Example task" })).toBeVisible();
+    if (failure === "rejects") expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ err: error }), expect.any(String));
+  });
+
+  it("keeps the Queue tab when only the summary can't be read", async () => {
+    mocks.dashboard.mockRejectedValue(new Error("summary lookup failed"));
+    window.history.replaceState(null, "", "/agents/agent?tab=queue");
+    await openPage({ tab: "queue" });
+    expect(screen.getByRole("link", { name: "Waiting task" })).toBeVisible();
+  });
+
+  it("scrolls the row of tabs, not the page, to the selected tab", async () => {
+    const at = (left: number, right: number) => ({ left, right }) as DOMRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.getAttribute("role") === "tablist") return at(16, 304);
+      return this.textContent === "Session limits" ? at(280, 380) : at(0, 90);
+    });
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/agents/agent?tab=limits");
+    await openPage({ tab: "limits" });
+    const list = screen.getByRole("tablist");
+    expect(list.scrollLeft).toBe(76);
+    await user.click(screen.getByRole("tab", { name: "Capabilities" }));
+    expect(list.scrollLeft).toBe(60);
   });
 
   it("opens Capabilities for an unknown tab", async () => {
@@ -256,10 +325,10 @@ describe("Agent detail", () => {
     await user.clear(input);
     await user.type(input, "55");
     await user.click(limits);
-    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
     expect(capabilities).toHaveAttribute("aria-selected", "true");
     expect(window.location.search).toBe("?from=settings");
-    await user.keyboard("{ArrowRight}{ArrowRight}");
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(limits).toHaveAttribute("aria-selected", "true");
     expect(window.location.search).toBe("?from=settings&tab=limits");
     expect(input).toHaveValue(55);
@@ -272,12 +341,13 @@ describe("Agent detail", () => {
     expect(screen.getByRole("tab", { name: "Session limits" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("keeps the name and limits and never fetches dashboard data for other viewers", async () => {
+  it.each(["sessions", "queue"])("keeps the name and limits and never fetches dashboard data for other viewers (tab=%s)", async (tab) => {
     mocks.allowed.mockResolvedValue(false);
-    window.history.replaceState(null, "", "/agents/agent?tab=sessions");
-    await openPage({ from: "agents", tab: "sessions" });
+    window.history.replaceState(null, "", `/agents/agent?tab=${tab}`);
+    await openPage({ from: "agents", tab });
 
     expect(mocks.dashboard).not.toHaveBeenCalled();
+    expect(mocks.queue).not.toHaveBeenCalled();
     expect(mocks.capabilities).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Example agent" })).toBeVisible();
     expect(screen.getByLabelText("Weekly slow (%)")).toBeVisible();
@@ -288,7 +358,7 @@ describe("Agent detail", () => {
     expect(screen.queryByText("Example task")).toBeNull();
     // What the server hands to the client component, and so to the browser.
     const element = await AgentPage({ params: Promise.resolve({ uuid: "agent" }) });
-    expect(element.props).toMatchObject({ summary: null, capabilities: null });
+    expect(element.props).toMatchObject({ summary: null, capabilities: null, queue: false });
     expect(screen.getByRole("link", { name: "Back to Settings" })).toHaveAttribute("href", "/settings");
   });
 
