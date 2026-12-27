@@ -15,6 +15,7 @@ export function redisErrorForLog(err: unknown): unknown {
 }
 
 function copyForLog(err: unknown, seen: WeakSet<object>): unknown {
+  // A value that is not an object has no fields to hide.
   if (typeof err !== "object" || err === null) return err;
   if (seen.has(err)) return undefined;
   seen.add(err);
@@ -23,9 +24,15 @@ function copyForLog(err: unknown, seen: WeakSet<object>): unknown {
   // The same prototype, so the logger still prints the error's own type (ReplyError, ...).
   const copy: object = Object.create(Object.getPrototypeOf(err));
   // defineProperty, not assignment: a getter on the prototype must not make this throw
-  // inside an "error" handler.
+  // inside an "error" handler. A field stays as visible as it was (an Error hides its
+  // message, stack, errors and cause from enumeration), so the copy prints like the original.
   const keep = (field: string, value: unknown) =>
-    Object.defineProperty(copy, field, { value, enumerable: true, writable: true, configurable: true });
+    Object.defineProperty(copy, field, {
+      value,
+      enumerable: Object.getOwnPropertyDescriptor(err, field)?.enumerable ?? true,
+      writable: true,
+      configurable: true,
+    });
 
   for (const field of KEPT_FIELDS) {
     const value = source[field];

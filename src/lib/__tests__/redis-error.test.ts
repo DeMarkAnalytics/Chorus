@@ -84,6 +84,15 @@ describe("redisErrorForLog", () => {
       { type: "ReplyError", command: { name: "auth" } },
       { type: "Error", message: "connect ECONNREFUSED ::1:6379" },
     ]);
+    // As for the original, the logger prints the inner errors once.
+    expect(err).not.toHaveProperty("errors");
+  });
+
+  it("prints like the original error, apart from what it drops", () => {
+    const original = refusedSignIn();
+    const expected = logLine(original).err;
+    expected.command = { name: "auth" };
+    expect(logLine(redisErrorForLog(original)).err).toEqual(expected);
   });
 
   it("cleans the cause of an error", () => {
