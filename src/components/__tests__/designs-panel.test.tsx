@@ -184,11 +184,13 @@ describe("DesignsPanel", () => {
         .mockImplementation(() => ok({ embedUrl: "https://pencil.example/embed/share/example#view", embedOrigin: "https://pencil.example" }));
       const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" }, { snapshot: [] })], session });
       const { container } = mount();
+      let returnedFromEditor = false;
       const observer = new MutationObserver(() => {
         // Simulate returning from the editor when the save hint first appears.
         if (!within(container).queryByText(/save once to see a preview/)) return;
         observer.disconnect();
         fireEvent.focus(window);
+        returnedFromEditor = true;
       });
       observer.observe(container, { childList: true, subtree: true });
       try {
@@ -196,6 +198,8 @@ describe("DesignsPanel", () => {
       } finally {
         observer.disconnect();
       }
+      expect(returnedFromEditor).toBe(true);
+      expect(session).toHaveBeenCalledTimes(2);
       await user.click(screen.getByRole("button", { name: "Refresh" }));
       await waitFor(() => expect(session).toHaveBeenCalledTimes(3));
       expect(writes().every(([, path]) => path.endsWith("/session"))).toBe(true);
