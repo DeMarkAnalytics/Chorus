@@ -159,7 +159,7 @@ auth:
 将完整地址写入 `private/database-url`，文件末尾不要加换行。加密连接请使用
 `postgresql://user:password@postgres.example.com:5432/chorus?sslmode=require&sslaccept=strict`。
 两个参数都要保留：使用 `sslmode=verify-full` 时，启动阶段的数据库迁移不会校验证书，还可能退回到未加密的连接。
-运行中的 Chorus 在两种写法下都会校验证书。它的日志可能在安全警告中建议使用 `sslmode=verify-full`，此处请不要采纳。
+运行中的 Chorus 在两种写法下都会校验证书。它的日志可能显示安全警告并建议使用其他设置。请保持此处的地址写法，因为那些设置都会关闭其中一处校验。
 对凭据中的保留字符做百分号编码。使用直连或会话模式的连接池。
 
 ```sh
