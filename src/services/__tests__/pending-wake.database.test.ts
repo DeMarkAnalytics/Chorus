@@ -92,10 +92,11 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
     return uuid;
   };
   const setConnection = (data: Prisma.DaemonConnectionUncheckedUpdateInput) => db.daemonConnection.update({ where: { uuid: connectionUuid }, data });
-  /** The cleanup of a stream that closed: the current one, or an earlier one that registered at `connectedAt`. */
-  const streamEnds = async (connectedAt?: Date) => executions.reconcileOffline(w.companyUuid, {
-    uuid: connectionUuid, connectedAt: connectedAt ?? (await db.daemonConnection.findUniqueOrThrow({ where: { uuid: connectionUuid } })).connectedAt,
-  });
+  /** The handle of the stream that is connected now. */
+  const currentStream = () => db.daemonConnection.findUniqueOrThrow({ where: { uuid: connectionUuid }, select: { uuid: true, connectedAt: true } });
+  /** The cleanup of a stream that closed: the current one, or an earlier one. */
+  const streamEnds = async (stream?: Awaited<ReturnType<typeof currentStream>>) =>
+    executions.reconcileOffline(w.companyUuid, stream ?? await currentStream());
   const goOffline = () => setConnection({ status: "offline", lastSeenAt: ago(0) });
   const goOnline = () => setConnection({ status: "online", lastSeenAt: new Date(now + 30 * DAY) });
   const newSession = async (sessionId: string, data: Partial<Prisma.DaemonSessionUncheckedCreateInput> = {}) => (await db.daemonSession.create({ data: {
@@ -674,7 +675,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
 
     it.each(["before", "after"])("stays out of the list when the stream returned %s the wake and the old one ends later", async (order) => {
       const { key, runUuid } = await interrupted();
-      const { connectedAt: oldStream } = await db.daemonConnection.findUniqueOrThrow({ where: { uuid: connectionUuid } });
+      const oldStream = await currentStream();
       if (order === "before") await setConnection({ connectedAt: ago(1_000) });
       await wake(key);
       await snapshot([taskRun("queued")]);

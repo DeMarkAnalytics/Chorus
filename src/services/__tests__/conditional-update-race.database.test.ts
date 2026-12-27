@@ -490,10 +490,7 @@ describe.each(backends)("conditional updates on $name", { timeout: 20_000 }, ({ 
       const service = await import("../daemon-execution.service");
       const { registerConnection } = await import("../daemon-connection.service");
       const stream = await newStream();
-      const entityUuid = randomUUID();
-      await db.daemonExecution.create({ data: {
-        companyUuid: w.companyUuid, agentUuid, connectionUuid: stream.uuid, entityType: "task", entityUuid, status: "running",
-      } });
+      const { entityUuid } = await newRun(stream.uuid, "running");
       const reconnect = async () => {
         const handle = await registerConnection(w.companyUuid, agentUuid, { clientType: "claude_code", host: "box", cwd: "/repo" });
         await service.reconcileSnapshot(w.companyUuid, agentUuid, stream.uuid, [{ entityType: "task", entityUuid, status: "running" }]);

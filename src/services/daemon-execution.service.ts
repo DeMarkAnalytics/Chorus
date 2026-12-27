@@ -496,7 +496,7 @@ async function endActiveExecutions(
   return ended;
 }
 
-// ===== Offline reconcile (disconnect / stale path) =====
+// ===== Offline reconcile (stream closed) =====
 
 /**
  * Ends the `running`/`queued` rows of a connection because its stream closed, and marks them with
@@ -506,7 +506,8 @@ async function endActiveExecutions(
  * it a new `connectedAt`, and the server can notice the end of the old stream only after that. The
  * runs then belong to the newer stream, so nothing changes. The check and the writes are one
  * transaction that holds a lock on the connection's row: a reconnect that arrives in between waits
- * for the commit, and the daemon reports its runs again once it is registered.
+ * for the commit. That is the order of a normal disconnect: a client that sends its runs again when
+ * it is registered (the CLI daemon) brings them back then, any other with its next report.
  *
  * Like the connection registry's write functions, this is fire-and-forget from the SSE abort
  * handler: it swallows + logs its own errors so a failing reconcile can never throw into stream
