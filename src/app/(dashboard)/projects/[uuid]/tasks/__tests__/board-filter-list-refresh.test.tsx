@@ -8,8 +8,10 @@ import userEvent from "@testing-library/user-event";
 const mocks = vi.hoisted(() => ({
   isMobile: false,
   refresh: vi.fn(),
+  subscribe: vi.fn(),
   replace: vi.fn(),
   fetchBoard: vi.fn(),
+  fetchTasks: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ refresh: mocks.refresh, replace: mocks.replace, push: vi.fn() }));
 
@@ -32,7 +34,7 @@ vi.mock("next/navigation", async () => {
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => router }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mocks.isMobile }));
 vi.mock("@/hooks/use-open-question-targets", () => ({ useOpenQuestionTargets: () => new Set() }));
-vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {} }));
+vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: mocks.subscribe }));
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("@/components/ui/presence-indicator", () => ({
   PresenceIndicator: ({ children }: { children: React.ReactNode }) => children,
@@ -41,6 +43,7 @@ vi.mock("../actions", () => ({
   moveTaskToColumnAction: vi.fn(),
   forceMoveTaskToColumnAction: vi.fn(),
   fetchBoardTasksAction: mocks.fetchBoard,
+  fetchTasksAction: mocks.fetchTasks,
 }));
 vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: vi.fn(async () => ({ success: false })) }));
 vi.mock("../[taskUuid]/source-actions", () => ({ getTaskIdeaSourceAction: vi.fn(async () => null) }));
@@ -161,5 +164,48 @@ describe("list view after a board filter change", () => {
     await narrow(rerender);
     expect(screen.getByText("Old title")).toBeTruthy();
     expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("list view after a live task update", () => {
+  function emitTaskUpdate() {
+    const [entityType, onEvent] = mocks.subscribe.mock.lastCall!;
+    expect(entityType).toBe("task");
+    act(() => onEvent({ projectUuid: "p", entityUuid: before.uuid, action: "updated" }));
+  }
+
+  it("applies the latest read across a panel URL change and discards the older result", async () => {
+    mocks.isMobile = true;
+    let finishFirstRead!: (value: { success: true; data: (typeof before)[] }) => void;
+    let finishLatestRead!: typeof finishFirstRead;
+    mocks.fetchTasks
+      .mockImplementationOnce(() => new Promise((resolve) => { finishFirstRead = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishLatestRead = resolve; }));
+    render(view(before));
+
+    emitTaskUpdate();
+    emitTaskUpdate();
+    expect(mocks.fetchTasks).toHaveBeenCalledTimes(2);
+
+    await userEvent.click(screen.getByText("Old title"));
+    expect(window.location.search).toContain("panel=t1");
+    await act(async () => finishLatestRead({ success: true, data: [after] }));
+    await act(async () => finishFirstRead({ success: true, data: [before] }));
+
+    expect(screen.getByText("New title")).toBeTruthy();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it("reads the list on return when a task changed while the DAG was open", async () => {
+    mocks.isMobile = true;
+    mocks.fetchTasks.mockResolvedValueOnce({ success: true, data: [after] });
+    render(view(before));
+    await userEvent.click(screen.getByRole("button", { name: "tasks.dagView" }));
+    emitTaskUpdate();
+    expect(mocks.fetchTasks).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "tasks.listView" }));
+    expect(await screen.findByText("New title")).toBeTruthy();
+    expect(mocks.fetchTasks).toHaveBeenCalledOnce();
   });
 });

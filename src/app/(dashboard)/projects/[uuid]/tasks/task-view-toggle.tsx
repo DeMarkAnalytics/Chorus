@@ -15,6 +15,7 @@ import { visibleUnresolvedLinks } from "@/lib/task-links";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import type { BoardTasks, TaskLink, TaskResponse } from "@/services/task.service";
 import { clientLogger } from "@/lib/logger-client";
+import { fetchTasksAction } from "./actions";
 import { KanbanBoard } from "./kanban-board";
 import { DagView } from "./dag-view";
 import { TaskDetailPanel } from "./task-detail-panel";
@@ -141,10 +142,6 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const router = useRouter();
   const pathname = usePathname();
 
-  useRealtimeEntityTypeEvent("task", () => {
-    if (view === "list") router.refresh();
-  });
-
   // Parse the task scope (proposalUuids and/or the idea's linked Quick Tasks)
   // from the URL for filtering
   const proposalParam = searchParams.get(PROPOSAL_UUIDS_PARAM);
@@ -230,12 +227,35 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const [dagRefreshKey, setDagRefreshKey] = useState(0);
   const [activeFilter, setActiveFilter] = useState("all");
 
+  const [listRevision, setListRevision] = useState(0);
+  const readListRevision = useRef(0);
+  const [liveList, setLiveList] = useState<{ projectUuid: string; source: Task[]; tasks: Task[] }>();
+  useRealtimeEntityTypeEvent("task", () => setListRevision((revision) => revision + 1));
+
+  // Read the list independently of route refreshes, which a panel URL change
+  // can discard. Only the latest read can replace the displayed tasks.
+  useEffect(() => {
+    if (view !== "list" || listRevision === readListRevision.current) return;
+    let superseded = false;
+    fetchTasksAction(projectUuid).then((result) => {
+      if (superseded || !result.success) return;
+      readListRevision.current = listRevision;
+      setLiveList({ projectUuid, source: initialTasks, tasks: result.data });
+    }).catch((error) => {
+      if (!superseded) clientLogger.error("Failed to refresh task list:", error);
+    });
+    return () => { superseded = true; };
+  }, [view, projectUuid, initialTasks, listRevision]);
+
+  const listedTasks = view === "list" && liveList?.projectUuid === projectUuid && liveList.source === initialTasks
+    ? liveList.tasks : initialTasks;
+
   const listedTask = useMemo(
-    () => (selectedTaskUuid ? initialTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
-    [selectedTaskUuid, initialTasks]
+    () => (selectedTaskUuid ? listedTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
+    [selectedTaskUuid, listedTasks]
   );
   // The board reads a selected task it does not hold itself, so only the other views read here.
-  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks, dismissUnavailableTask);
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, listedTasks, dismissUnavailableTask);
   const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {
@@ -244,9 +264,9 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
 
   // Apply both proposal filter and status filter
   const proposalFilteredTasks = useMemo(() => {
-    if (!scopeFilter) return initialTasks;
-    return initialTasks.filter(task => taskMatchesScope(task, scopeFilter));
-  }, [initialTasks, scopeFilter]);
+    if (!scopeFilter) return listedTasks;
+    return listedTasks.filter(task => taskMatchesScope(task, scopeFilter));
+  }, [listedTasks, scopeFilter]);
 
   const filteredTasks = useMemo(() => {
     const filter = statusFilters.find(f => f.id === activeFilter);

@@ -7,6 +7,7 @@ import en from "../../../../../../../messages/en.json";
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   openPanel: vi.fn(),
+  fetchTasks: vi.fn(),
   subscribe: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
@@ -21,6 +22,7 @@ vi.mock("@/hooks/use-panel-url", () => ({
 }));
 vi.mock("@/hooks/use-open-question-targets", () => ({ useOpenQuestionTargets: () => new Set() }));
 vi.mock("@/components/proposal-filter", () => ({ ProposalFilter: () => null }));
+vi.mock("../actions", () => ({ fetchTasksAction: mocks.fetchTasks }));
 vi.mock("../kanban-board", () => ({ KanbanBoard: () => null }));
 vi.mock("../dag-view", () => ({ DagView: () => null }));
 vi.mock("../task-detail-panel", () => ({ TaskDetailPanel: () => null }));
@@ -89,16 +91,16 @@ it("shows the manual reason, visible unfinished tasks, both, or neither in each 
   expect(mocks.openPanel).toHaveBeenCalledWith("signs");
 });
 
-it("refreshes the open list when the flag is set, changed, or cleared", () => {
-  const { rerender } = render(list([task]));
+it("refreshes the open list when the flag is set, changed, or cleared", async () => {
+  render(list([task]));
   for (const change of [block, { ...block, reason: "Waiting for new ink" }, null]) {
     const [entityType, onEvent] = mocks.subscribe.mock.lastCall!;
     expect(entityType).toBe("task");
-    mocks.refresh.mockImplementationOnce(() => rerender(list([{ ...task, block: change }])));
-    act(() => onEvent({ projectUuid: "p", entityUuid: task.uuid, action: "updated" }));
+    mocks.fetchTasks.mockResolvedValueOnce({ success: true, data: [{ ...task, block: change }] });
+    await act(async () => onEvent({ projectUuid: "p", entityUuid: task.uuid, action: "updated" }));
 
     const reason = row(task.title).queryByText(/^Blocked:/);
     expect(reason?.textContent ?? null).toBe(change ? `Blocked: ${change.reason}` : null);
   }
-  expect(mocks.refresh).toHaveBeenCalledTimes(3);
+  expect(mocks.fetchTasks).toHaveBeenCalledTimes(3);
 });
