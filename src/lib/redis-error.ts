@@ -20,12 +20,12 @@ function copyForLog(err: unknown, seen: WeakSet<object>): unknown {
   if (seen.has(err)) return undefined;
   seen.add(err);
 
-  const source = err as Record<string, unknown>;
   // The same prototype, so the logger still prints the error's own type (ReplyError, ...).
   const copy: object = Object.create(Object.getPrototypeOf(err));
-  // defineProperty, not assignment: a getter on the prototype must not make this throw
-  // inside an "error" handler. A field stays as visible as it was (an Error hides its
-  // message, stack, errors and cause from enumeration), so the copy prints like the original.
+  // This runs inside an "error" handler, so it must not throw: fields are read through
+  // `read` and written with defineProperty, which no getter or setter can break. A field
+  // stays as visible as it was (an Error hides its message, stack, errors and cause from
+  // enumeration), so the copy prints like the original.
   const keep = (field: string, value: unknown) =>
     Object.defineProperty(copy, field, {
       value,
@@ -35,13 +35,25 @@ function copyForLog(err: unknown, seen: WeakSet<object>): unknown {
     });
 
   for (const field of KEPT_FIELDS) {
-    const value = source[field];
+    const value = read(err, field);
     if (typeof value === "string" || typeof value === "number") keep(field, value);
   }
-  const command = source.command as { name?: unknown } | null | undefined;
-  if (typeof command?.name === "string") keep("command", { name: command.name });
+  const commandName = read(read(err, "command"), "name");
+  if (typeof commandName === "string") keep("command", { name: commandName });
   // A connect that tried several addresses reports one error for each.
-  if (Array.isArray(source.errors)) keep("errors", source.errors.map((inner) => copyForLog(inner, seen)));
-  if (source.cause !== undefined) keep("cause", copyForLog(source.cause, seen));
+  const errors = read(err, "errors");
+  if (Array.isArray(errors)) keep("errors", errors.map((inner) => copyForLog(inner, seen)));
+  const cause = read(err, "cause");
+  if (cause !== undefined) keep("cause", copyForLog(cause, seen));
   return copy;
+}
+
+/** A field of `source`, or undefined when there is none or its getter throws. */
+function read(source: unknown, field: string): unknown {
+  if (typeof source !== "object" || source === null) return undefined;
+  try {
+    return (source as Record<string, unknown>)[field];
+  } catch {
+    return undefined;
+  }
 }

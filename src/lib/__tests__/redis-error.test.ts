@@ -99,6 +99,7 @@ describe("redisErrorForLog", () => {
     const original = new Error("Redis is not usable", { cause: refusedSignIn() });
     const { text, err } = logLine(redisErrorForLog(original));
     expect(text).not.toContain(PASSWORD);
+    // The logger joins the message of an error with the messages of its causes.
     expect(err.message).toBe("Redis is not usable: WRONGPASS invalid username-password pair or user is disabled.");
   });
 
@@ -118,6 +119,19 @@ describe("redisErrorForLog", () => {
     }
     const { err } = logLine(redisErrorForLog(new WithGetter("boom")));
     expect(err).toMatchObject({ type: "WithGetter", message: "boom", code: "FROM_GETTER" });
+  });
+
+  it("leaves out a field whose getter throws, and keeps the rest", () => {
+    const broken = () => {
+      throw new Error("getter failed");
+    };
+    const original = Object.assign(new Error("boom"), { errno: -111 });
+    for (const field of ["code", "command", "errors", "cause"]) Object.defineProperty(original, field, { get: broken, enumerable: true });
+    expect(redisErrorForLog(original)).toMatchObject({ message: "boom", errno: -111 });
+    expect(Object.keys(redisErrorForLog(original) as object)).toEqual(["errno"]);
+
+    const brokenName = Object.assign(new Error("boom"), { command: Object.defineProperty({}, "name", { get: broken }) });
+    expect(redisErrorForLog(brokenName)).not.toHaveProperty("command");
   });
 
   it("returns a value that is not an object as it is", () => {
