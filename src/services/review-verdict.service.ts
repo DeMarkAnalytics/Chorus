@@ -176,9 +176,15 @@ export async function recordVerdictInTx(
   const requestedVersion = request ? objectValue(request.value).reviewedVersion : undefined;
   let reviewedVersion = currentVersion;
   if (request) {
-    // Older activities lack a version. Only a task has durable submission history.
-    reviewedVersion = typeof requestedVersion === "string" || requestedVersion === null ? requestedVersion
-      : target.targetType === "task" ? await taskReviewVersion(db, target, request.deliveredAt) : null;
+    if (target.targetType === "proposal" && typeof requestedVersion !== "string") {
+      // Proposal versions are hashes. A request UUID cannot match one, and
+      // keeps this fresh reply out of the historical null-version fallback.
+      reviewedVersion = request.uuid;
+    } else if (typeof requestedVersion === "string" || requestedVersion === null) {
+      reviewedVersion = requestedVersion;
+    } else if (target.targetType === "task") {
+      reviewedVersion = await taskReviewVersion(db, target, request.deliveredAt);
+    }
   }
   return db.reviewVerdict.create({
     data: {

@@ -298,6 +298,21 @@ describe("stored review verdicts", () => {
       expect((await status(item)).state).toBe("independent_pass");
     });
 
+    it("does not apply fresh verdicts from legacy requests without a proposal version", async () => {
+      await team();
+      const item = await proposal();
+      const oldPass = await request(item, null, 0);
+      const oldFail = await request(item, null, 1);
+      await db.proposal.update({ where: { uuid: item.targetUuid }, data: { description: "Changed work" } });
+      await submitProposal(item.targetUuid, world.companyUuid, { actorType: "agent", actorUuid: author.actorUuid });
+
+      await post(item, reviewer, "VERDICT: PASS", oldPass);
+      expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
+      await post(item, world.person);
+      await post(item, reviewer, "VERDICT: FAIL", oldFail);
+      expect(await status(item)).toEqual({ applies: true, state: "independent_pass" });
+    });
+
     it("uses the current version on an implicit FAIL and allows a later self PASS", async () => {
       await team();
       const item = await proposal();
