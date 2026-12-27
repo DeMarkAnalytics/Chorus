@@ -2291,7 +2291,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_claim_task
 
-**Description**: Claim a Task (open → assigned). A task that is assigned to someone else can be claimed too: the open question rounds that owner opened and the open approval requests it raised on the task then move to you, as in `chorus_pm_assign_task`.
+**Description**: Claim a Task (open → assigned). A task in `assigned` status that is already yours, directly or through a pin to one of your places, stays as it is: its pin, its folder and its assigned time are kept, and no new "assigned" activity is recorded. A task that is assigned to someone else can be claimed too: the open question rounds that owner opened and the open approval requests it raised on the task then move to you, as in `chorus_pm_assign_task`.
 
 **Required Permission**: `task:write`
 
