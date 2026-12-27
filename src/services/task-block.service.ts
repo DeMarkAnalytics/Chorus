@@ -5,7 +5,7 @@ import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { formatSessionAnchor } from "@/lib/session-anchor";
-import { TASK_BLOCK_REASON_MAX, type TaskBlock } from "@/lib/task-block";
+import { TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockRefusal } from "@/lib/task-block";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { hasPermission, isAgent } from "@/lib/auth";
 import type { AuthContext } from "@/types/auth";
@@ -26,6 +26,12 @@ type Actor = { type: string; uuid: string };
 type BlockChange<T> = { value: T; publish?: () => void };
 
 class TaskChanged extends Error {}
+
+export class TaskBlockRefused extends ApiError {
+  constructor(public reason: TaskBlockRefusal, code: string, message: string, status: number) {
+    super(code, message, status);
+  }
+}
 
 function dateValue(date: Date | null) {
   return date?.getTime() ?? null;
@@ -160,13 +166,13 @@ export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: u
       const current = await lockTask(tx, auth.companyUuid, taskUuid);
       if (!current || current.projectUuid !== projectUuid) throw taskNotFound();
       if (FINISHED_TASK_STATUSES.includes(current.status)) {
-        throw new ApiError("CONFLICT", "A finished task cannot be marked as blocked.", 409);
+        throw new TaskBlockRefused("finished", "CONFLICT", "A finished task cannot be marked as blocked.", 409);
       }
       if (!sameBlock(task, current) || (notify && current.title !== task.title)) {
         throw new TaskChanged();
       }
       if (until && !(until.getTime() > Date.now())) {
-        throw new ApiError("BAD_REQUEST", "The end time must be in the future.", 400);
+        throw new TaskBlockRefused("endTimePast", "BAD_REQUEST", "The end time must be in the future.", 400);
       }
       if (waitingOn) {
         const [live, allowed] = await Promise.all([
@@ -177,7 +183,7 @@ export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: u
           canActorAccessProject(task.companyUuid, waitingOn, task.projectUuid, "viewer", tx),
         ]);
         if (!live || !allowed) {
-          throw new ApiError("BAD_REQUEST", "The recipient must be a person or agent who can view this project.", 400);
+          throw new TaskBlockRefused("recipientWithoutAccess", "BAD_REQUEST", "The recipient must be a person or agent who can view this project.", 400);
         }
       }
       if (current.blockedAt && current.blockedReason === reason && !recipientChanged && dateValue(current.blockedUntil) === dateValue(until)) {

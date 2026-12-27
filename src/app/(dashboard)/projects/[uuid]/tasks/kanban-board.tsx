@@ -320,7 +320,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       // Only an active board in the original scope can present a move dialog.
       const canShowMoveDialog = mounted.current && currentRefetch.current === refetchTasks;
 
-      // Check if blocked by dependencies
+      // A manual block or unfinished dependencies refuse a start.
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
         if (!canShowMoveDialog) return;
         setBlockedMove({ taskUuid, title: task.title, blockers: result2.blockers, block: result2.block });

@@ -1125,7 +1125,10 @@
       "remove": "Remove {name}",
       "endTime": "End time",
       "endTimeHint": "In your time zone. The task is unblocked at this time.",
-      "endTimePast": "Choose a time in the future."
+      "endTimePast": "Choose a time in the future.",
+      "finished": "A finished task can't be blocked.",
+      "recipientWithoutAccess": "This person or agent can't see this project. Choose someone else.",
+      "changedMeanwhile": "The flag changed while this form was open. Cancel to see it, or save again to replace it."
     },
     "dependencyBlocked": "Dependencies Not Resolved",
     "blockerList": "Blocking Tasks",

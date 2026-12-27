@@ -393,29 +393,35 @@ export function TaskDetailPanel({
   const loadedBlock = { key: loadedBlockKey, taskUuid: task?.uuid, block: task?.block ?? null };
   const [blockState, setBlockState] = useState(loadedBlock);
   if (blockState.key !== loadedBlockKey) setBlockState(loadedBlock);
-  const updateBlock = (taskUuid: string, next: TaskBlock | null) => {
+  const updateBlock = useCallback((taskUuid: string, next: TaskBlock | null) => {
     setBlockState((previous) => previous.taskUuid === taskUuid && JSON.stringify(previous.block) !== JSON.stringify(next)
       ? { ...previous, block: next } : previous);
-  };
+  }, []);
+  const taskUuid = task?.uuid;
   const isFinished = task !== null && FINISHED_TASK_STATUSES.includes(task.status);
   const block = isFinished ? null : blockState.block;
   const blockKey = JSON.stringify(block);
 
-  // Not every host reads its task again after a live event. An event can also stand for several tasks.
+  // The list and DAG views pass the task as the page loaded it, so read its block on opening and after live events.
   const blockRead = useRef<AbortController>(null);
-  useEffect(() => () => blockRead.current?.abort(), [task?.uuid]);
-  useRealtimeEntityTypeEvent("task", async () => {
-    if (!task || isFinished) return;
+  const readBlock = useCallback(async () => {
+    if (!taskUuid || isFinished) return;
     blockRead.current?.abort();
     const controller = new AbortController();
     blockRead.current = controller;
     try {
-      const current = await readProjectTask(task.uuid, projectUuid, controller.signal);
-      if (!controller.signal.aborted && typeof current !== "string") updateBlock(task.uuid, current.block);
+      const current = await readProjectTask(taskUuid, projectUuid, controller.signal);
+      if (!controller.signal.aborted && typeof current !== "string") updateBlock(taskUuid, current.block);
     } catch (error) {
       if (!controller.signal.aborted) clientLogger.error("Failed to read the task's block:", error);
     }
-  });
+  }, [taskUuid, isFinished, projectUuid, updateBlock]);
+  useEffect(() => {
+    readBlock();
+    return () => blockRead.current?.abort();
+  }, [readBlock]);
+  // An event can stand for several tasks, so its own task doesn't matter.
+  useRealtimeEntityTypeEvent("task", readBlock);
 
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
@@ -496,7 +502,6 @@ export function TaskDetailPanel({
   const canReopen = task !== null && canReopenTask(task.status);
 
   // Setting, changing or clearing the block adds an activity, so read the list again then.
-  const taskUuid = task?.uuid;
   useEffect(() => { setIsLoadingActivities(true); }, [taskUuid]);
   useEffect(() => {
     if (!taskUuid) return;
@@ -504,8 +509,9 @@ export function TaskDetailPanel({
     getTaskActivitiesAction(taskUuid).then((result) => {
       if (cancelled) return;
       setActivities(result.activities);
-      setIsLoadingActivities(false);
-    }).catch((error) => clientLogger.error("Failed to load task activities:", error));
+    }).catch((error) => clientLogger.error("Failed to load task activities:", error)).finally(() => {
+      if (!cancelled) setIsLoadingActivities(false);
+    });
     return () => { cancelled = true; };
   }, [taskUuid, blockKey]);
 

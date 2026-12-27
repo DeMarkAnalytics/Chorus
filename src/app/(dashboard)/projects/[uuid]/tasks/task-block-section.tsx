@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,21 +23,44 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const showForm = (open: boolean) => {
+  // Saving replaces the whole flag, so a form that started from an older one warns first.
+  const blockKey = JSON.stringify(block);
+  const [formKey, setFormKey] = useState(blockKey);
+  // Closing the form or clearing the flag removes the focused button, so the focus moves to the one that takes its place.
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+  useEffect(() => {
+    if (formOpen || !moveFocus.current) return;
+    moveFocus.current = false;
+    actionRef.current?.focus();
+  }, [formOpen, blockKey]);
+
+  const openForm = () => {
     setError(null);
-    setFormOpen(open);
+    setFormKey(blockKey);
+    setFormOpen(true);
+  };
+  const closeForm = () => {
+    moveFocus.current = true;
+    setError(null);
+    setFormOpen(false);
   };
 
   const save = async (input: TaskBlockInput | null) => {
+    if (input && formKey !== blockKey) {
+      setFormKey(blockKey);
+      setError(t("tasks.block.changedMeanwhile"));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const result = await setTaskBlockAction(taskUuid, input);
       if (!result.success) {
-        setError(result.error);
+        setError(result.reason ? t(`tasks.block.${result.reason}`) : result.error);
         return;
       }
-      setFormOpen(false);
+      closeForm();
       onChange(result.data);
     } catch (failure) {
       clientLogger.error("Failed to save the task block:", failure);
@@ -53,7 +76,7 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
   if (!block && !editing) {
     return (
       <div className="mt-5">
-        <Button variant="outline" size="sm" className="h-8 gap-1.5 border-border text-xs text-foreground" onClick={() => showForm(true)}>
+        <Button ref={actionRef} variant="outline" size="sm" className="h-8 gap-1.5 border-border text-xs text-foreground" onClick={openForm}>
           <Ban className="h-3.5 w-3.5 text-muted-foreground" />
           {t("tasks.block.mark")}
         </Button>
@@ -70,7 +93,7 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
         </h3>
         {block && canEdit && !editing && (
           <div className="flex shrink-0 gap-2">
-            <Button variant="outline" size="sm" className="h-7 border-border px-2.5 text-xs text-foreground" disabled={saving} onClick={() => showForm(true)}>
+            <Button ref={actionRef} variant="outline" size="sm" className="h-7 border-border px-2.5 text-xs text-foreground" disabled={saving} onClick={openForm}>
               {t("tasks.block.change")}
             </Button>
             <Button variant="outline" size="sm" className="h-7 border-border px-2.5 text-xs text-foreground" disabled={saving} onClick={() => save(null)}>
@@ -88,7 +111,7 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
           block={block}
           saving={saving}
           onSave={save}
-          onCancel={() => showForm(false)}
+          onCancel={closeForm}
         />
       ) : block && (
         <div className={`mt-2 rounded-lg p-3 ${BLOCKED_SURFACE}`}>

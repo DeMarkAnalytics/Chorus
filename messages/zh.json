@@ -1125,7 +1125,10 @@
       "remove": "移除 {name}",
       "endTime": "结束时间",
       "endTimeHint": "使用你的时区。到达此时间后，任务会解除阻塞。",
-      "endTimePast": "请选择将来的时间。"
+      "endTimePast": "请选择将来的时间。",
+      "finished": "已完成的任务无法标记为阻塞。",
+      "recipientWithoutAccess": "此人或智能体无法查看此项目。请选择其他人。",
+      "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。"
     },
     "dependencyBlocked": "依赖未完成",
     "blockerList": "阻塞任务",

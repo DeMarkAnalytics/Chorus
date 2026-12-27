@@ -4,6 +4,9 @@ export const TASK_BLOCK_REASON_MAX = 500;
 export const BLOCKED_TEXT = "text-[#B33C00] dark:text-[#F0A050]";
 export const BLOCKED_SURFACE = "bg-[#FFF3E0] dark:bg-[#3a2a12]";
 
+/** Why the server refuses a block, as the key of its text in `tasks.block`. */
+export type TaskBlockRefusal = "finished" | "endTimePast" | "recipientWithoutAccess";
+
 export interface TaskBlockActor {
   type: "user" | "agent";
   uuid: string;

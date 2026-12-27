@@ -76,7 +76,7 @@ function formatRelativeOrNull(date: Date, t: Awaited<ReturnType<typeof getTransl
   return null;
 }
 
-// The line under the sentence: the reason of a design waiver, the designs without a snapshot, or the title.
+// The line under the sentence: the reason of a design waiver or a block, the designs without a snapshot, or the title.
 function activityDetail(activity: ActivityWithActor, t: Awaited<ReturnType<typeof getTranslations>>): string | null {
   if (!activity.value || typeof activity.value !== "object") return null;
   const value = activity.value as { title?: unknown; reason?: unknown; failures?: unknown; repo?: unknown; branch?: unknown; pullRequest?: unknown };

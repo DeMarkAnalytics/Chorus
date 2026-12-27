@@ -10,6 +10,8 @@ import ja from "../../../../../../../messages/ja.json";
 import ko from "../../../../../../../messages/ko.json";
 import zh from "../../../../../../../messages/zh.json";
 
+// A machine in UTC would hide a mix-up of local time and UTC.
+vi.hoisted(() => { process.env.TZ = "America/New_York"; });
 const mocks = vi.hoisted(() => ({
   save: vi.fn(), activities: vi.fn(), refresh: vi.fn(), fetch: vi.fn(), canEdit: true,
   taskEvent: null as null | (() => Promise<void>),
@@ -72,6 +74,7 @@ const panel = (task: Partial<typeof baseTask>, messages = en, locale = "en") => 
 const section = (name = texts.title) => within(screen.getByRole("region", { name }));
 const button = (name: string) => screen.queryByRole("button", { name });
 const respond = (data: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => ({ success: ok, data }) });
+const blockAnswer = (value: TaskBlock | null) => respond({ ...baseTask, project: { uuid: "project-1" }, block: value });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -149,7 +152,7 @@ describe("the flag in the task panel", () => {
     fireEvent.change(form.getByLabelText(new RegExp(texts.endTime)), { target: { value: "2099-01-05T09:30" } });
     await userEvent.click(form.getByRole("button", { name: texts.mark }));
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", {
-      reason: "The new logo is missing", waitingOn: { type: "agent", uuid: "a-1" }, until: new Date(2099, 0, 5, 9, 30).toISOString(),
+      reason: "The new logo is missing", waitingOn: { type: "agent", uuid: "a-1" }, until: "2099-01-05T14:30:00.000Z",
     });
     expect(await screen.findByRole("region", { name: texts.title })).toBeTruthy();
     expect(section().getByText(block.reason)).toBeTruthy();
@@ -194,6 +197,37 @@ describe("the flag in the task panel", () => {
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", { reason: "The logo needs a dark version", waitingOn: null, until: block.until });
     expect(await section().findByText("The logo needs a dark version")).toBeTruthy();
     expect(section().queryByText("Marvin")).toBeNull();
+    expect(document.activeElement).toBe(button(texts.change));
+  });
+
+  it("removes a saved end time, and refuses one that is typed only in part", async () => {
+    mocks.save.mockResolvedValue({ success: true, data: { ...block, until: null } });
+    render(panel({ block }));
+    await userEvent.click(button(texts.change)!);
+    const endTime = section().getByLabelText(new RegExp(texts.endTime)) as HTMLInputElement;
+    fireEvent.change(endTime, { target: { value: "" } });
+    const validity = vi.spyOn(endTime, "validity", "get").mockReturnValue({ badInput: true } as ValidityState);
+    await userEvent.click(button(en.common.save)!);
+    expect(section().getByText(texts.endTimePast)).toBeTruthy();
+    expect(document.activeElement).toBe(endTime);
+    expect(mocks.save).not.toHaveBeenCalled();
+    validity.mockRestore();
+    await userEvent.click(button(en.common.save)!);
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", expect.objectContaining({ until: null }));
+  });
+
+  it("warns once before a save replaces a flag that someone changed meanwhile", async () => {
+    mocks.save.mockResolvedValue({ success: true, data: block });
+    render(panel({ block }));
+    await userEvent.click(button(texts.change)!);
+    mocks.fetch.mockResolvedValue(blockAnswer({ ...block, reason: "The printer is broken" }));
+    await act(async () => { await mocks.taskEvent!(); });
+    await userEvent.click(button(en.common.save)!);
+    expect(section().getByRole("alert").textContent).toBe(texts.changedMeanwhile);
+    expect(mocks.save).not.toHaveBeenCalled();
+    await userEvent.click(button(en.common.save)!);
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(await section().findByText(block.reason)).toBeTruthy();
   });
 
   it("clears the flag without asking", async () => {
@@ -203,6 +237,19 @@ describe("the flag in the task panel", () => {
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", null);
     expect(await screen.findByRole("button", { name: texts.mark })).toBeTruthy();
     expect(screen.queryByText(texts.title)).toBeNull();
+    expect(document.activeElement).toBe(button(texts.mark));
+  });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("says why the server refuses, in %s", async (locale, raw) => {
+    const messages = raw as typeof en;
+    const own = messages.tasks.block;
+    render(panel({ block }, messages, locale));
+    await userEvent.click(button(own.change)!);
+    for (const reason of ["finished", "endTimePast", "recipientWithoutAccess"] as const) {
+      mocks.save.mockResolvedValue({ success: false, error: "Server text", reason });
+      await userEvent.click(button(messages.common.save)!);
+      expect((await section(own.title).findByRole("alert")).textContent).toBe(own[reason]);
+    }
   });
 
   it.each([
@@ -217,7 +264,7 @@ describe("the flag in the task panel", () => {
     expect((await section(texts.mark).findByRole("alert")).textContent).toBe(message);
     expect((section(texts.mark).getByRole("textbox", { name: texts.reason }) as HTMLTextAreaElement).value).toBe("Waiting for paint");
     await userEvent.click(button(en.common.cancel)!);
-    expect(button(texts.mark)).toBeTruthy();
+    expect(document.activeElement).toBe(button(texts.mark));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -241,9 +288,24 @@ describe("the flag in the task panel", () => {
     expect(screen.queryByText(texts.noMatch)).toBeNull();
   });
 
+  it("reads the flag on every opening, because the list can hold an older task", async () => {
+    mocks.fetch.mockResolvedValue(blockAnswer(block));
+    for (let opening = 0; opening < 2; opening++) {
+      const { unmount } = render(panel({ block: null }));
+      expect(await screen.findByRole("region", { name: texts.title })).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("shows no endless spinner when the activities can't be read", async () => {
+    mocks.activities.mockRejectedValue(new Error("Failed to fetch"));
+    render(panel({}));
+    expect(await screen.findByText(en.common.noActivity)).toBeTruthy();
+  });
+
   it("reads the flag again after a live event, and keeps it when that read fails", async () => {
     render(panel({}));
-    const answer = (value: TaskBlock | null) => respond({ ...baseTask, project: { uuid: "project-1" }, block: value });
+    const answer = blockAnswer;
     mocks.fetch.mockResolvedValue(answer(block));
     await act(async () => { await mocks.taskEvent!(); });
     expect(mocks.fetch).toHaveBeenLastCalledWith("/api/tasks/task-1", expect.any(Object));

@@ -82,8 +82,11 @@ describe("blocked cards on the board", () => {
     expect((await screen.findByRole("tooltip")).textContent).toBe(REASON);
   });
 
-  it("drops the line when a live event brings the task without the flag", async () => {
-    renderBoard(en, "en", { ...task, block });
+  it("shows and drops the line when a live event brings the task with or without the flag", async () => {
+    renderBoard(en, "en", { ...task, block: null });
+    mocks.fetchBoard.mockResolvedValue({ success: true, data: board({ ...task, block }) });
+    await act(async () => { await mocks.refetch!(); });
+    expect(screen.getByText(line(`Blocked: ${REASON}`))).toBeTruthy();
     mocks.fetchBoard.mockResolvedValue({ success: true, data: board({ ...task, block: null }) });
     await act(async () => { await mocks.refetch!(); });
     expect(screen.getByText("Office page")).toBeTruthy();

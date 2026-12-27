@@ -1125,7 +1125,10 @@
       "remove": "{name} 제거",
       "endTime": "종료 시간",
       "endTimeHint": "내 시간대 기준입니다. 이 시간에 작업 차단이 해제됩니다.",
-      "endTimePast": "미래의 시간을 선택하세요."
+      "endTimePast": "미래의 시간을 선택하세요.",
+      "finished": "완료된 작업은 차단할 수 없습니다.",
+      "recipientWithoutAccess": "이 사람 또는 에이전트는 이 프로젝트를 볼 수 없습니다. 다른 대상을 선택하세요.",
+      "changedMeanwhile": "이 양식이 열려 있는 동안 차단 내용이 변경되었습니다. 확인하려면 취소하고, 바꾸려면 다시 저장하세요."
     },
     "dependencyBlocked": "의존성이 해결되지 않음",
     "blockerList": "차단 중인 작업",
