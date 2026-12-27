@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
@@ -15,7 +15,7 @@ import { PixelFlatScene, type FlatZoneLabels } from "@/components/pixel-flat-sce
 import { usePixelViewPreference } from "@/contexts/pixel-view-preference-context";
 import { selectPixelViewMode, type PixelFallbackReason } from "@/lib/pixel-view-mode";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
-import { PIXEL_VIEW_PHONE_QUERY, PIXEL_VIEW_SIZE_KEY, PIXEL_VIEW_SIZES } from "@/lib/pixel-view-size";
+import { PIXEL_VIEW_FINE_POINTER_QUERY, PIXEL_VIEW_PHONE_QUERY, PIXEL_VIEW_SIZE_KEY, PIXEL_VIEW_SIZES } from "@/lib/pixel-view-size";
 import { cn } from "@/lib/utils";
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -65,18 +65,30 @@ async function newest<T>(requests: Requests, call: () => Promise<T>): Promise<T 
   return seq === requests.seq ? result : STALE;
 }
 
-// True while the browser is phone-size: the view then always fills it, whatever size is remembered.
-function usePhoneWindow(): boolean {
-  const [phone, setPhone] = useState(false);
+// Whether a media query matches, kept up to date. False until it is read after mount, and without `matchMedia`.
+function useMediaQuery(media: string): boolean {
+  const [matches, setMatches] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia?.(PIXEL_VIEW_PHONE_QUERY);
+    const query = window.matchMedia?.(media);
     if (!query) return undefined;
-    const onChange = () => setPhone(query.matches);
+    const onChange = () => setMatches(query.matches);
     onChange();
     query.addEventListener?.("change", onChange);
     return () => query.removeEventListener?.("change", onChange);
-  }, []);
-  return phone;
+  }, [media]);
+  return matches;
+}
+
+// True while the browser is phone-size: the view then always fills it, whatever size is remembered.
+const usePhoneWindow = (): boolean => useMediaQuery(PIXEL_VIEW_PHONE_QUERY);
+
+// The one condition for moving the scene on its own: a window that is not phone-size, on a device with a mouse or a
+// trackpad. Where it is false the zoom buttons are hidden, the details panel covers nothing as far as the scene knows,
+// and a selection does not move the scene, so touch works as before: zooming in would leave a finger no way to move
+// the scene. The touch build removes this condition.
+function useMovableScene(phone: boolean): boolean {
+  const finePointer = useMediaQuery(PIXEL_VIEW_FINE_POINTER_QUERY);
+  return !phone && finePointer;
 }
 
 // Where focus should go when the view closes: the element that had it on open, then the control that opened the
@@ -215,6 +227,15 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // Whether the window covers the page. A phone-size browser always does, and leaves the remembered size alone.
   const full = phone || size === "full";
   const toggleSize = () => setSize(size === "full" ? "normal" : "full");
+  const movable = useMovableScene(phone);
+  const zoomLabels = useMemo(() => ({ zoomIn: t("zoomIn"), zoomOut: t("zoomOut"), wholeScene: t("wholeScene") }), [t]);
+  // The scene box, which takes the zoom keys, while the isometric scene is mounted.
+  const sceneBoxRef = useRef<HTMLDivElement>(null);
+  // The agent the scene is asked to bring into view. A new object asks again, also for the same agent.
+  const [revealRequest, setRevealRequest] = useState<{ key: string } | null>(null);
+  const revealAgent = useCallback((key: string) => {
+    if (movable) setRevealRequest({ key });
+  }, [movable]);
   const inspectRef = useRef<HTMLButtonElement>(null);
   // At normal size the details sit under a scene that can fill the window, so a selection would open them out of
   // sight. Scroll the window just far enough to show them; the scene keeps its size.
@@ -223,7 +244,9 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const selectAgents = useCallback((keys: string[]) => {
     revealDetailsRef.current = keys.length > 0 ? keys : null;
     setSelectedKeys(keys);
-  }, []);
+    // The scene moves just enough to show the first one, should it be outside the view or under the details panel.
+    if (keys.length > 0) revealAgent(keys[0]);
+  }, [revealAgent]);
   // Only a selection the person makes scrolls: not a refresh that drops an agent, and not a switch of size.
   // It waits for the render that shows that selection, since an earlier render's effect can run first.
   useEffect(() => {
@@ -274,6 +297,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setPlaced([]);
     setSelectedKeys([]);
     setOverflowCount(0);
+    setRevealRequest(null);
   }, []);
 
   // A scope switch discards the previous scope's details, and its seats once the view shows a different scope.
@@ -418,24 +442,87 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     returnFocusRef.current = [];
     setOpen(false);
   };
+  // The list reports only a changed value, and picking the selected agent again must bring it into view as well. So
+  // the items watch for their own choice, by the same events the list selects on: the release of a mouse button, a
+  // click of any other pointer, and Enter or Space. Esc closes the list and reaches none of them.
+  const listPointerRef = useRef("touch");
+  const pickAgain = (key: string) => {
+    if (key === selectedKeys[0]) revealAgent(key);
+  };
   const inspect = placed.length > 0 && (
     <Select value={selectedKeys[0] ?? ""} onValueChange={(next) => selectAgents([next])}>
       <SelectTrigger ref={inspectRef} aria-label={t("inspectAgent")} className="max-w-full" size="sm">
         <SelectValue placeholder={t("inspectAgent")} />
       </SelectTrigger>
       <SelectContent>
-        {placed.map((agent) => <SelectItem key={agent.key} value={agent.key}>{agent.name}</SelectItem>)}
+        {placed.map((agent) => (
+          <SelectItem
+            key={agent.key}
+            value={agent.key}
+            onPointerDown={(event) => {
+              listPointerRef.current = event.pointerType;
+            }}
+            onPointerMove={(event) => {
+              listPointerRef.current = event.pointerType;
+            }}
+            onPointerUp={(event) => {
+              // The list opens with the selected item under the pointer, so the click that opens it can end on that
+              // item. The list marks that release as handled and selects nothing; neither does this.
+              if (!event.defaultPrevented && listPointerRef.current === "mouse") pickAgain(agent.key);
+            }}
+            onClick={() => {
+              if (listPointerRef.current !== "mouse") pickAgain(agent.key);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") pickAgain(agent.key);
+            }}
+          >
+            {agent.name}
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
   const panelOpen = full && selectedAgents.length > 0;
+  // How much of the scene the details panel covers on the right, measured: the scene may then move left until its
+  // right edge meets the panel. Along the bottom of a narrow window the panel is as wide as the scene and covers
+  // nothing on the right; that case is left to the touch build.
+  const sceneAreaRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const [coveredRight, setCoveredRight] = useState(0);
+  const coversScene = panelOpen && movable && mode !== "flat";
+  // Before the browser paints, and before the scene's next frame brings the selected agent into view.
+  useLayoutEffect(() => {
+    if (!coversScene) {
+      setCoveredRight(0);
+      return undefined;
+    }
+    const measure = () => {
+      const panel = panelRef.current;
+      const area = sceneAreaRef.current;
+      setCoveredRight(panel && area && panel.offsetWidth < area.clientWidth ? panel.offsetWidth : 0);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    if (panelRef.current) observer.observe(panelRef.current);
+    if (sceneAreaRef.current) observer.observe(sceneAreaRef.current);
+    return () => observer.disconnect();
+  }, [coversScene]);
+  const covered = useMemo(() => ({ right: coveredRight, bottom: 0 }), [coveredRight]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         data-size={full ? "full" : "normal"}
-        onOpenAutoFocus={() => {
+        onOpenAutoFocus={(event) => {
           returnFocusRef.current = focusReturnTargets(document.activeElement);
+          // The isometric scene takes the first focus instead of the scope list, so its keys work at once. The flat
+          // view has no such keys, and keeps the first focus where it was.
+          const box = sceneBoxRef.current;
+          if (!box) return;
+          event.preventDefault();
+          box.focus({ preventScroll: true });
         }}
         onCloseAutoFocus={(event) => {
           const target = returnFocusRef.current.find((el) => el.isConnected);
@@ -526,8 +613,15 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
             </div>
           )}
           <div
+            ref={sceneAreaRef}
             data-testid="pixel-scene-area"
-            className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-lg border border-border", full && "flex-1")}
+            className={cn(
+              "relative flex min-h-0 flex-col overflow-hidden rounded-lg border border-border",
+              // The scene box inside takes the keyboard focus, but a ring on it would be cut off here: the app's usual
+              // ring goes around this border instead, while the box (and not one of its buttons) has the focus.
+              "has-[[data-slot=pixel-scene]:focus-visible]:border-ring has-[[data-slot=pixel-scene]:focus-visible]:ring-[3px] has-[[data-slot=pixel-scene]:focus-visible]:ring-ring/50",
+              full && "flex-1",
+            )}
           >
             {mode === "flat" ? (
               // Cards taller than the space scroll here. Beside an open panel they reflow, so none sits under it.
@@ -552,12 +646,19 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
                   onAgentsSelect={selectAgents}
                   selectedKeys={selectedKeys}
                   onFallback={fallBack}
+                  viewKey={key}
+                  covered={covered}
+                  reveal={revealRequest}
+                  sceneLabel={t("scene")}
+                  zoomLabels={movable ? zoomLabels : null}
+                  boxRef={sceneBoxRef}
                 />
               </SceneErrorBoundary>
             )}
             {panelOpen && (
               // Over the scene, not beside it: the scene keeps its size. On the right, or along the bottom of a narrow window.
               <aside
+                ref={panelRef}
                 aria-label={t("details")}
                 className="absolute inset-x-0 bottom-0 z-10 flex max-h-[45dvh] flex-col border-t border-border bg-background shadow-lg sm:inset-y-0 sm:start-auto sm:end-0 sm:max-h-none sm:w-80 sm:border-s sm:border-t-0"
               >
