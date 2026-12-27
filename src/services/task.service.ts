@@ -1962,7 +1962,7 @@ export async function listAcceptanceCriteriaStatus(
   });
 }
 
-/** Refuses done while a required criterion has not passed; a task without criteria may finish. Call it under the task lock. */
+/** Call under the task lock. Proposal tasks need a criterion, and all required criteria must have passed. */
 export async function assertRequiredCriteriaPassed(
   companyUuid: string,
   taskUuid: string,
@@ -1970,10 +1970,13 @@ export async function assertRequiredCriteriaPassed(
 ): Promise<void> {
   const task = await db.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
-    select: { acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" } } },
+    select: { proposalUuid: true, acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" } } },
   });
   if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
   const rows = task.acceptanceCriteriaItems;
+  if (task.proposalUuid && rows.length === 0) {
+    throw new ApiError("MISSING_ACCEPTANCE_CRITERIA", "Add at least one acceptance criterion before marking this proposal task as Done.", 400);
+  }
   const unresolved = rows.filter((r) => r.required && r.status !== "passed");
   if (unresolved.length === 0) return;
 

@@ -262,6 +262,7 @@ describe("design tasks and role presets", () => {
     it("waits for the approval, for an agent and for a person", async () => {
       const proposal = await w.newProposal([await w.newIdea()]);
       const design = await newTask(proposal);
+      await db.acceptanceCriterion.create({ data: { taskUuid: design, description: "Design reviewed", status: "passed" } });
       await setStatus(design, "to_verify");
       const refused = async () => {
         await expect(verify(design)).rejects.toThrow(REFUSED);
@@ -283,6 +284,7 @@ describe("design tasks and role presets", () => {
       await db.task.update({ where: { uuid: orphan }, data: { status: "to_verify", proposalUuid: null } });
       await expect(setStatus(orphan, "done")).rejects.toThrow(REFUSED);
       await setStatus(build, "to_verify");
+      await db.acceptanceCriterion.create({ data: { taskUuid: build, description: "Build verified", status: "passed" } });
       expect((await verify(build)).isError).toBe(false);
       expect((await task(build)).status).toBe("done");
     });
