@@ -206,13 +206,13 @@ export async function syncApiKeyNames(auth: UserAuthContext, agentUuid: string, 
   });
 }
 
-// Releases the agent's unfinished assignments, then deletes it with its keys and instances, in one
-// transaction. Returns null when the user may not manage the agent.
+// Releases the agent's unfinished assignments, deletes it with its keys and instances, and withdraws its open
+// approval requests, in one transaction. Returns null when the user may not manage the agent.
 export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
   const { companyUuid, actorUuid } = auth;
   const result = await prisma.$transaction(async (tx) => {
     // Take the agent lock before reading assignments: whoever gives the agent a task holds a shared lock on it
-    // until that commits. Lock order: agent, its ideas by uuid, its tasks by uuid, what it has open on them, other requests.
+    // until that commits. Lock order: agent, its ideas by uuid, its tasks by uuid, what it has open on them, its other requests.
     await tx.$queryRaw`
       SELECT uuid FROM "Agent"
       WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} AND "builtInKind" IS NULL

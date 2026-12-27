@@ -1,6 +1,7 @@
 // src/services/task-owner-change.ts
 // The lock that keeps an agent from being deleted, taken before any idea or task lock, and what a task's old owner has
 // open on it. Move or withdraw that in the transaction that changes the owner, after it has locked the task row.
+// The deletion of an agent also withdraws its requests on every other item.
 
 import { ApiError } from "@/lib/api-handler";
 import { didUpdate } from "@/lib/conditional-update";
@@ -73,9 +74,8 @@ export const approvalRequestsOf = (task: OwnedTask, agent: TaskOwner, status: "o
 });
 
 /**
- * The open approval requests on the task that the owner raised. Only an agent raises one. Every other change to
- * a request first takes a lock on the task that waits for this transaction, so the rows read here are the rows
- * the caller then changes.
+ * The open approval requests on the task that the owner raised. Only an agent raises one. The caller can change these
+ * rows: its lock on the task, or on the agent, makes every other change to them wait.
  */
 async function openApprovalRequestsOf(tx: ExtendedTransactionClient, task: OwnedTask, owner: TaskOwner): Promise<string[]> {
   if (owner.type !== "agent") return [];

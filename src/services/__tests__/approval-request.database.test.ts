@@ -1009,6 +1009,13 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       expect(await shown()).toEqual([[], [], []]);
     });
 
+    it("shows such a request to no one whose admin flag has no effect", async () => {
+      const signedInByOidc = await person("Oda Oidc", "admin", { authType: "oidc", workspaceAdmin: true });
+      await raise(address(viewer));
+      for (const { actorUuid } of [viewer, admin]) await db.user.update({ where: { uuid: actorUuid }, data: { status: "disabled" } });
+      for (const who of [signedInByOidc, admin]) expect((await pending(who)).items).toEqual([]);
+    });
+
     it("shows such a request once to an admin with requests of their own, and takes it back when a person returns", async () => {
       const own = (await raise(address(admin))).request;
       const orphan = (await raise({ ...address(viewer), question: "Second?" })).request;
