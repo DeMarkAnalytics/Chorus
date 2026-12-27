@@ -16,10 +16,58 @@ async function request(base, path, { payload, cookie } = {}) {
   return { response, body: await response.json() };
 }
 
+async function checkLiveUpdate(base, peer, cookie) {
+  const session = `user_session=${cookie}`;
+  const { body: project } = await request(base, '/api/projects', {
+    cookie: session,
+    payload: { name: `Helm live test ${randomUUID()}` },
+  });
+  if (!project.data?.uuid) throw new Error();
+  const projectPath = `/api/projects/${encodeURIComponent(project.data.uuid)}`;
+  const events = new URL('/api/events', peer);
+  events.searchParams.set('projectUuid', project.data.uuid);
+  const stream = await fetch(events, {
+    headers: { Cookie: session },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!stream.ok || !stream.headers.get('content-type')?.startsWith('text/event-stream')) {
+    throw new Error();
+  }
+  const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+  try {
+    let buffer = '';
+    let idea;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error();
+      buffer += value;
+      let boundary;
+      while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+        const frame = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        if (frame === ': connected' && !idea) {
+          const { body } = await request(base, `${projectPath}/ideas`, {
+            cookie: session,
+            payload: { title: `Helm live update ${randomUUID()}` },
+          });
+          idea = body.data?.uuid;
+          if (!idea) throw new Error();
+        } else if (idea && frame.startsWith('data: ')) {
+          const event = JSON.parse(frame.slice(6));
+          if (event.entityType === 'idea' && event.action === 'created'
+              && event.entityUuid === idea) return;
+        }
+      }
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+
 try {
   const [action, base] = process.argv.slice(2);
   // The driver sends credentials on stdin and captures the response privately.
-  const { email, password, cookie, uuid } = JSON.parse(readFileSync(0, 'utf8'));
+  const { email, password, cookie, uuid, peer } = JSON.parse(readFileSync(0, 'utf8'));
   switch (action) {
     case 'health': {
       const { response, body } = await request(base, '/api/health');
@@ -47,6 +95,9 @@ try {
       process.stdout.write(body.data.uuid);
       break;
     }
+    case 'live':
+      await checkLiveUpdate(base, peer, cookie);
+      break;
     case 'session': {
       const { body } = await request(base, '/api/auth/me', {
         cookie: `user_session=${cookie}`,

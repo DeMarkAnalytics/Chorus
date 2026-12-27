@@ -7,9 +7,8 @@
 ## 开始之前
 
 使用 Helm 3 或 4，以及 Kubernetes 1.35–1.37。让 `kubectl` 指向目标集群。
-集群需要能创建存储卷，并且需要有默认 StorageClass，或允许你在配置文件中指定一个。
-此 Chart 运行一个 Chorus 实例和 PostgreSQL 17。升级时会重启 Chorus。
-集群必须允许容器以 root 身份运行。
+默认安装运行一个 Chorus 实例和 PostgreSQL 17。使用内置数据库或持久化应用数据时，
+集群还需要存储卷供应器和 StorageClass。集群必须允许容器以 root 身份运行。
 
 <!-- Chart 安装的对象发生变化时，请更新此图。 -->
 ```mermaid
@@ -26,6 +25,7 @@ flowchart BT
       files[("/app/data<br/>存储卷")]
       secret["保存密码的<br/>Secret"]
       postgres["PostgreSQL<br/>一个实例"]
+      redis["Redis"]
       data[("数据库<br/>存储卷")]
     end
   end
@@ -34,20 +34,22 @@ flowchart BT
   ingress -.-> service
   service --> chorus
   chorus -->|"端口 5432"| postgres
+  chorus -.->|"6379"| redis
+  secret -.-> redis
   chorus -.-> files
   secret --> chorus
   secret --> postgres
   postgres --> data
   classDef optional stroke-dasharray: 5 5
-  class ingress,files optional
+  class ingress,files,redis optional
 ```
 
-从下往上看这张图。Chart 安装一个 Chorus 实例和一个自带的 PostgreSQL 实例。
+从下往上看这张图。Chart 默认安装一个 Chorus 实例和一个内置 PostgreSQL 实例。
 数据库将数据保存在存储卷中。Chorus 和数据库都从同一个 Secret 读取密码。
 浏览器用户和 agent 机器从集群外连接。这两者都需要自行准备。
 
 实线表示默认安装的连接。打开对应设置后，才会用到虚线标出的部分：
-访问地址（`ingress.enabled`）和 `/app/data` 的持久卷（`persistence.enabled`）。
+访问地址（`ingress.enabled`）、`/app/data` 的持久卷（`persistence.enabled`）和内置 Redis（`redis.enabled`）。
 没有这个卷时，替换 Chorus Pod 会丢失 `/app/data` 中的文件。默认通过端口转发访问 Chorus。
 设置 `auth.existingSecret` 后，Chart 使用你提供的 Secret，并跳过 Secret 的创建。
 
@@ -73,7 +75,7 @@ helm install chorus "$CHART" --version "$CHART_VERSION" -n "$NAMESPACE" --create
 ```
 
 保持 `persistence.enabled` 开启，以保留 Chorus 写入 `/app/data` 的文件。
-即使关闭应用数据存储，每次安装仍需要一个数据库卷。
+即使关闭应用数据存储，内置 PostgreSQL 仍需要数据库卷。
 
 ## 首次登录
 
@@ -150,6 +152,139 @@ auth:
   existingSecret: chorus-credentials
 ```
 
+### 外部 PostgreSQL
+
+如果首次安装就使用外部服务，请将 `CHART_VERSION` 设为 0.2.0 或更高版本。升级时将
+`NEW_VERSION` 设为 0.2.0 或更高版本。安装或升级前，先在 release 命名空间中创建 Secret。
+将完整地址写入 `private/database-url`，文件末尾不要加换行。加密连接可使用
+`postgresql://user:password@postgres.example.com:5432/chorus?sslmode=verify-full`。
+对凭据中的保留字符做百分号编码。使用直连或会话模式的连接池。
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-database \
+  --from-file=database-url=private/database-url
+```
+
+```yaml
+postgresql:
+  enabled: false
+externalDatabase:
+  existingSecret: chorus-database
+  key: database-url
+```
+
+按照[升级](#升级)一节应用配置。切换已有安装前，请先备份并准备好外部数据库。
+切换连接会保留内置数据库的 PVC 和凭据。数据库之间的数据迁移需由管理员完成。
+要恢复使用内置数据库，将 `postgresql.enabled` 设为 `true`，移除 `externalDatabase` 配置，
+然后在原命名空间中升级原 release。内置数据库保留的是切换前的数据。
+如果需要保留外部数据库中的变更，请在切回前迁移这些数据。
+
+不论切换方向，都要检查 `/api/health`。即使数据库迁移成功，运行中的 Chorus 仍可能连接失败。
+使用[首次登录](#首次登录)一节的端口转发时，下列请求应返回 HTTP 200，且响应包含
+`"database":"connected"`。
+
+```sh
+curl --fail --silent --show-error http://localhost:8637/api/health
+```
+
+### Redis
+
+选择一种 Redis 来源。下列配置会启用内置 Redis。
+
+```yaml
+redis:
+  enabled: true
+```
+
+内置 Redis 将实时更新和登录限流状态放在内存中，无需持久卷。Helm 会向现有的
+`chorus-auth` Secret 添加自动生成的 `redis-password`。如果设置了 `auth.existingSecret`，
+请在升级前自行添加此键，密码使用随机字母和数字。
+
+使用外部 Redis 时，保持 `redis.enabled: false`，将完整地址写入 `private/redis-url`，
+文件末尾不要加换行。加密连接可用 `rediss://:password@redis.example.com:6379`。
+如果 Redis 服务要求用户名，请在地址中填写。对凭据中的保留字符做百分号编码。
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-redis \
+  --from-file=redis-url=private/redis-url
+```
+
+```yaml
+redis:
+  enabled: false
+externalRedis:
+  existingSecret: chorus-redis
+  key: redis-url
+```
+
+### 私有证书颁发机构
+
+如果数据库或 Redis 服务器使用私有 CA，请准备包含受信任 CA 证书的 PEM 文件。
+连接地址必须与服务器证书匹配。Secret 中只放 CA 证书，私钥由颁发机构保管。
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-ca \
+  --from-file=ca.crt=private/ca.crt
+```
+
+```yaml
+caCertificates:
+  existingSecret: chorus-ca
+  key: ca.crt
+```
+
+此证书包为运行中的 Chorus 和 Redis 启动检查添加信任根。按上例在连接地址中启用 TLS。
+运行中的 Chorus 使用 `sslmode=verify-full` 校验数据库证书，使用 `rediss://` 校验 Redis 证书。
+修改所引用的 Secret 后，重启 Chorus，使其读取更新后的环境变量或证书包。
+
+```sh
+kubectl -n "$NAMESPACE" rollout restart deployment/chorus
+kubectl -n "$NAMESPACE" rollout status deployment/chorus --timeout=10m
+```
+
+### 运行多个 Chorus 实例
+
+将 `replicaCount` 设为大于 1 的值，并启用内置或外部 Redis。如果无需保留
+`/app/data` 的文件，保持 `persistence.enabled: false`。
+需要共享应用数据时，选择支持 `ReadWriteMany` 的 StorageClass，
+并设置 `persistence.accessMode: ReadWriteMany`。
+
+```yaml
+replicaCount: 2
+redis:
+  enabled: true
+persistence:
+  enabled: false
+```
+
+已有的 `ReadWriteOnce` PVC 无法就地更改访问模式。切换到共享存储时，先暂停写入并备份应用文件，
+再用 `replicaCount: 0` 升级，等待 Chorus Pod 全部停止。验证备份后，只删除应用数据 PVC
+（本例为 `chorus-app-data`），保留数据库 PVC。配置共享的 StorageClass 和访问模式后再次升级，
+继续保持 `replicaCount: 0`，并参照[备份与恢复](#备份与恢复)使用临时 Pod 恢复应用文件。
+最后将 `replicaCount` 设为所需值，再次升级。
+
+### 部分实例收不到实时更新
+
+启动时 Redis 不可用的话，新的 Chorus Pod 会停在 `wait-for-redis` 初始化容器。
+用 `kubectl get pods` 找到 Pod 名称，将 `POD` 设为要检查的实例，然后查看该容器的日志。
+若日志显示错误，请检查连接地址、凭据和证书包。
+
+```sh
+kubectl -n "$NAMESPACE" get pods -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus
+kubectl -n "$NAMESPACE" logs "$POD" -c wait-for-redis
+kubectl -n "$NAMESPACE" logs "$POD" -c chorus
+```
+
+如果 Chorus 日志中出现 `Redis connect failed`，
+或持续出现 `Redis error`，请先恢复 Redis 连接，再替换受影响的 Pod。
+
+```sh
+kubectl -n "$NAMESPACE" delete pod "$POD"
+```
+
+健康检查端点检查的是数据库。要验证实时更新，请通过两个不同的 Chorus Pod 登录，
+确认在一个实例上所做的项目变更无需刷新就能出现在另一个实例中。
+
 ### 镜像和资源
 
 需要使用其他镜像时，请明确指定镜像标签。下例使用 Chart 自带的 Chorus 版本。
@@ -177,7 +312,7 @@ resources:
 保留原有的 release 名称、命名空间和邮箱域名。将下例的版本号替换为要安装的已发布版本。
 
 ```sh
-NEW_VERSION=0.1.1
+NEW_VERSION=0.2.0
 helm upgrade chorus "$CHART" --version "$NEW_VERSION" -n "$NAMESPACE" -f chorus-values.yaml --wait --timeout 10m
 helm history chorus -n "$NAMESPACE"
 ```
@@ -201,12 +336,15 @@ Chorus 启动时可能执行数据库迁移，Helm 无法撤销这些迁移。
 
 ### 备份
 
+本节命令使用内置 PostgreSQL。若使用外部数据库，请按服务提供商的流程备份和恢复，
+并在恢复 Chorus 前准备独立的数据库。
+
 备份期间暂停对 Chorus 的写入，使数据库和应用文件对应同一状态。
 暂停用户、agent 和自动化任务的写入。将备份目录保存在私有位置。
 Secret 包含密码。更改 `nextauth-secret` 会使所有现有会话失效。
 
 示例假设 Chart 生成了 `chorus-auth`。如果使用自己的 Secret，请将 `AUTH_SECRET` 设为实际名称。
-另行保存配置需要的其他 Secret，例如镜像拉取凭据。
+另行保存配置需要的其他 Secret，例如镜像拉取凭据、外部服务地址和私有 CA 证书。
 备份时一并保存配置和已安装的 Chart 版本。如果已经升级，请先把 `CHART_VERSION`
 设为 `helm history` 显示的当前安装版本。
 
@@ -378,7 +516,7 @@ helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-va
 | 浏览器没有记住登录状态 | 打开 `publicUrl` 中配置的地址，或从 Ingress 推导出的地址。使用 HTTPS 和 Secure cookie。用端口转发访问本机 HTTP 时，保持 Ingress 关闭，并使用本机地址及非 Secure cookie。 |
 | 升级后丢失配置 | 每次升级都用 `-f` 传入同一个配置文件。检查新版是否更改了配置项名称。 |
 | 安装时提示找不到密码 Secret | 检查 Secret 名称、命名空间和必需键。如果数据库 PVC 已存在，先恢复其原有数据库密码，再启动 Chorus。 |
-| Argo CD 反复生成新凭据 | 创建含三个必需键的 Opaque Secret，并设置 `auth.existingSecret`。Argo CD 渲染模板时无法读取已生成的 Secret。 |
+| Argo CD 反复生成新凭据 | 创建包含当前配置所需键的 Opaque Secret，并设置 `auth.existingSecret`。Argo CD 渲染模板时无法读取已生成的 Secret。 |
 | 集群拒绝容器 | 在命名空间事件中查看是哪条策略拒绝了 Pod。此版本的 Chart 需要允许容器以 root 身份运行的策略。 |
 
 ```sh

@@ -1,3 +1,5 @@
+replicaCount: 1
+
 image:
   repository: chorusaidlc/chorus-app
   tag: "" # Defaults to the appVersion in Chart.yaml.
@@ -18,15 +20,34 @@ superAdmin:
 
 persistence:
   enabled: false # Keep /app/data across pod replacement and uninstall.
+  accessMode: ReadWriteOnce # Use ReadWriteMany for shared storage across replicas.
   size: 1Gi
   storageClass: "" # Empty uses the default StorageClass.
 
 postgresql:
+  enabled: true
   image: postgres:17-alpine # Stay on PostgreSQL 17. Version 18 uses a different data path.
   persistence:
     size: 8Gi
     storageClass: "" # Empty uses the default StorageClass.
   resources: {} # PostgreSQL container requests and limits.
+
+externalDatabase:
+  existingSecret: ""
+  key: database-url
+
+redis:
+  enabled: false
+  image: redis:7-alpine
+  resources: {}
+
+externalRedis:
+  existingSecret: ""
+  key: redis-url
+
+caCertificates:
+  existingSecret: ""
+  key: ca.crt
 
 service:
   type: ClusterIP

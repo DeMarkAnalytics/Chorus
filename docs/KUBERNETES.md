@@ -5,9 +5,9 @@
 ## Before you start
 
 Use Helm 3 or 4 and Kubernetes 1.35–1.37. You need `kubectl` pointed at your
-cluster, a volume provisioner, and a default StorageClass or one you can name
-in your settings. This chart runs one Chorus instance with PostgreSQL 17. It
-restarts Chorus during upgrades. The cluster must allow containers to run as
+cluster. The default installation runs one Chorus instance with PostgreSQL 17.
+If you use the bundled database or persistent app data, you also need a volume
+provisioner and a StorageClass. The cluster must allow containers to run as
 root.
 
 <!-- Update this diagram when the chart installs something else. -->
@@ -25,6 +25,7 @@ flowchart BT
       files[("Volume for<br/>/app/data")]
       secret["Secret<br/>with the passwords"]
       postgres["PostgreSQL<br/>one copy"]
+      redis["Redis"]
       data[("Database<br/>volume")]
     end
   end
@@ -33,17 +34,19 @@ flowchart BT
   ingress -.-> service
   service --> chorus
   chorus -->|"port 5432"| postgres
+  chorus -.->|"6379"| redis
+  secret -.-> redis
   chorus -.-> files
   secret --> chorus
   secret --> postgres
   postgres --> data
   classDef optional stroke-dasharray: 5 5
-  class ingress,files optional
+  class ingress,files,redis optional
 ```
 
-Read the diagram from the bottom up. The chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
+Read the diagram from the bottom up. By default, the chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
 
-Solid lines show the default installation. Dashed parts exist only when you turn them on: the web address (`ingress.enabled`) and the persistent volume for `/app/data` (`persistence.enabled`). Without that volume, Chorus loses the files in `/app/data` when its pod is replaced. By default, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
+Solid lines show the default installation. Dashed lines show the optional web address (`ingress.enabled`), persistent volume for `/app/data` (`persistence.enabled`), and bundled Redis (`redis.enabled`). Without that volume, Chorus loses the files in `/app/data` when its pod is replaced. By default, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
 
 ## Install
 
@@ -68,7 +71,7 @@ helm install chorus "$CHART" --version "$CHART_VERSION" -n "$NAMESPACE" --create
 ```
 
 Leave `persistence.enabled` on to keep the files Chorus writes to `/app/data`.
-Each install needs a database volume even when app data storage is off.
+Bundled PostgreSQL needs its own database volume even when app data storage is off.
 
 ## First sign-in
 
@@ -152,6 +155,157 @@ auth:
   existingSecret: chorus-credentials
 ```
 
+### External PostgreSQL
+
+For external services on a fresh install, set `CHART_VERSION` to 0.2.0 or
+later. On an upgrade, set `NEW_VERSION` to 0.2.0 or later. Create the Secret
+in the release namespace before upgrading or installing. Put the complete
+address in `private/database-url` without a trailing newline. For an
+encrypted connection use the form
+`postgresql://user:password@postgres.example.com:5432/chorus?sslmode=verify-full`.
+Percent-encode any reserved characters in the credentials. Use a direct
+connection or a session-mode pooler.
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-database \
+  --from-file=database-url=private/database-url
+```
+
+```yaml
+postgresql:
+  enabled: false
+externalDatabase:
+  existingSecret: chorus-database
+  key: database-url
+```
+
+Apply these settings with [Upgrade](#upgrade). When changing an existing
+installation, back it up and prepare the external database first. Switching
+connections preserves the bundled database claim and credentials. The
+operator handles data transfer between the databases. To use the bundled
+database again, set `postgresql.enabled: true`, remove the
+`externalDatabase` settings, and upgrade the same release in the same
+namespace. The bundled database contains the data from before the switch.
+Transfer any changes you need from the external database before switching back.
+
+Check `/api/health` after switching in either direction. A successful migration
+can be followed by a connection failure in the running app. With the port
+forward from [First sign-in](#first-sign-in) open, this request should return HTTP 200
+and report `"database":"connected"`.
+
+```sh
+curl --fail --silent --show-error http://localhost:8637/api/health
+```
+
+### Redis
+
+Choose one Redis source. Enable bundled Redis with the following setting.
+
+```yaml
+redis:
+  enabled: true
+```
+
+The bundled Redis stores live updates and sign-in rate limits in memory. It has
+no persistent volume. Helm adds a generated `redis-password` to the existing
+`chorus-auth` Secret. If you use `auth.existingSecret`, add that key yourself
+with a password made of random letters and digits before upgrading.
+
+For external Redis, leave `redis.enabled: false` and place the complete address
+in `private/redis-url` without a trailing newline. For encrypted connections
+use `rediss://:password@redis.example.com:6379`, or supply a username if your
+Redis service requires one. Percent-encode reserved characters in credentials.
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-redis \
+  --from-file=redis-url=private/redis-url
+```
+
+```yaml
+redis:
+  enabled: false
+externalRedis:
+  existingSecret: chorus-redis
+  key: redis-url
+```
+
+### Private certificate authority
+
+Use a PEM bundle of trusted CA certificates if your database or Redis server
+uses a private authority. The server address must match its certificate.
+Provide CA certificates only. Keep the private key with the issuing authority.
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-ca \
+  --from-file=ca.crt=private/ca.crt
+```
+
+```yaml
+caCertificates:
+  existingSecret: chorus-ca
+  key: ca.crt
+```
+
+The bundle adds trust roots for the running Chorus process and its Redis
+startup check. Enable TLS in the connection addresses as shown above. The
+running app checks the database certificate with `sslmode=verify-full` and
+the Redis certificate with `rediss://`. After changing a referenced Secret,
+restart Chorus so it reads the updated environment or certificate bundle.
+
+```sh
+kubectl -n "$NAMESPACE" rollout restart deployment/chorus
+kubectl -n "$NAMESPACE" rollout status deployment/chorus --timeout=10m
+```
+
+### Several Chorus copies
+
+Set `replicaCount` greater than 1 with bundled or external Redis enabled. Keep
+`persistence.enabled: false` if you have no files to retain in `/app/data`.
+For shared app data, choose a StorageClass that supports `ReadWriteMany`
+and set `persistence.accessMode: ReadWriteMany`.
+
+```yaml
+replicaCount: 2
+redis:
+  enabled: true
+persistence:
+  enabled: false
+```
+
+An existing `ReadWriteOnce` claim cannot change access modes in place. For a
+shared volume, pause writes and back up the app files, then upgrade with
+`replicaCount: 0` and wait for the Chorus Pods to stop. Delete only the app
+data claim (`chorus-app-data` in these examples) after verifying the backup.
+Keep the database claim. Upgrade with the shared StorageClass and access mode,
+keeping `replicaCount: 0`, and restore the app files with a temporary Pod as in
+[Backup and restore](#backup-and-restore). Set the desired `replicaCount` and
+upgrade again.
+
+### Live updates do not arrive on every copy
+
+When Redis is unavailable at startup, a new Chorus Pod waits in the
+`wait-for-redis` init container. Use the Pod name from `kubectl get pods` to
+inspect that container. Set `POD` to the copy you want to check. If the log
+reports an error, check the address, credentials, and certificate bundle.
+
+```sh
+kubectl -n "$NAMESPACE" get pods -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus
+kubectl -n "$NAMESPACE" logs "$POD" -c wait-for-redis
+kubectl -n "$NAMESPACE" logs "$POD" -c chorus
+```
+
+If Chorus logs
+`Redis connect failed` or persistent `Redis error` messages, restore Redis
+connectivity and then replace the affected Pod.
+
+```sh
+kubectl -n "$NAMESPACE" delete pod "$POD"
+```
+
+The health endpoint checks the database. To check live updates, sign in through
+two different Chorus Pods and confirm a project change made through one appears
+in the other without refreshing.
+
 ### Image and resources
 
 Set an explicit tag when you need a different image. The example shows the
@@ -182,7 +336,7 @@ backup. Use the same release name, namespace, and email domain. Replace the
 example version below with the published version you want.
 
 ```sh
-NEW_VERSION=0.1.1
+NEW_VERSION=0.2.0
 helm upgrade chorus "$CHART" --version "$NEW_VERSION" -n "$NAMESPACE" -f chorus-values.yaml --wait --timeout 10m
 helm history chorus -n "$NAMESPACE"
 ```
@@ -208,6 +362,10 @@ or the older app cannot use it, recover with the backup in a new namespace.
 
 ### Back up
 
+These commands use bundled PostgreSQL. For an external database, use your
+provider’s backup and restore procedures and prepare a separate database
+before restoring Chorus.
+
 Pause changes to Chorus while taking the backup so the database and the app
 files describe the same state. This includes writes from people, agents, and
 automated jobs. Keep the backup directory private. The Secret contains
@@ -215,7 +373,8 @@ passwords, and changing `nextauth-secret` ends all existing sessions.
 
 The examples assume the chart generated `chorus-auth`. If you use your own
 Secret, set `AUTH_SECRET` to that name. Keep any additional Secrets you need
-for your settings, such as image pull credentials, separately. Save the
+for your settings, such as image pull credentials, external service addresses,
+and private CA certificates, separately. Save the
 settings and installed chart version with the backup. If you have already
 upgraded, set `CHART_VERSION` to the installed version shown in `helm history`
 before running these commands.
@@ -402,7 +561,7 @@ helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-va
 | The browser forgets your sign-in | Open the URL configured in `publicUrl` or inferred from Ingress. Use HTTPS with Secure cookies. For the local HTTP port forward, leave Ingress off and use the local URL and non-Secure cookies. |
 | Settings disappear after an upgrade | Pass the same values file with `-f` at every upgrade. Check whether the new version changed any setting names. |
 | Install says the password Secret is missing | Check the Secret's name, namespace and required keys. If the database claim already exists, restore its original database password before starting Chorus. |
-| Argo CD keeps regenerating credentials | Create an Opaque Secret with the three keys and set `auth.existingSecret`. Argo CD renders templates without reading the live generated Secret. |
+| Argo CD keeps regenerating credentials | Create an Opaque Secret with the keys required by your settings and set `auth.existingSecret`. Argo CD renders templates without reading the live generated Secret. |
 | The cluster refuses the containers | Read the namespace events for the policy that rejected the Pod. This chart version requires a policy that permits running as root. |
 
 ```sh

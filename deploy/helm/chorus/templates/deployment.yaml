@@ -1,7 +1,13 @@
+{{- include "chorus.validateServices" . }}
 {{- $name := include "chorus.fullname" . }}
 {{- $auth := include "chorus.authSecret" . }}
 {{- $labels := dict "root" . "component" "chorus" }}
-{{- $reserved := list "POSTGRES_PASSWORD" "DATABASE_URL" "DB_HOST" "REDIS_URL" "NEXTAUTH_SECRET" "DEFAULT_PASSWORD" "DEFAULT_USER" "NEXTAUTH_URL" "COOKIE_SECURE" "HOSTNAME" "PORT" "SUPER_ADMIN_EMAIL" "SUPER_ADMIN_PASSWORD_HASH" }}
+{{- $reserved := list "POSTGRES_PASSWORD" "DATABASE_URL" "DB_HOST" "REDIS_URL" "REDIS_HOST" "REDIS_PASSWORD" "NEXTAUTH_SECRET" "DEFAULT_PASSWORD" "DEFAULT_USER" "NEXTAUTH_URL" "COOKIE_SECURE" "HOSTNAME" "PORT" "SUPER_ADMIN_EMAIL" "SUPER_ADMIN_PASSWORD_HASH" }}
+{{- if .Values.caCertificates.existingSecret }}
+  {{- $reserved = append $reserved "NODE_EXTRA_CA_CERTS" }}
+{{- end }}
+{{- $redis := or .Values.redis.enabled .Values.externalRedis.existingSecret }}
+{{- $image := printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) }}
 {{- range .Values.extraEnv }}
   {{- if has .name $reserved }}
     {{- fail (printf "extraEnv cannot redefine %s" .name) }}
@@ -15,7 +21,7 @@ metadata:
   labels:
     {{- include "chorus.labels" $labels | nindent 4 }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.replicaCount }}
   strategy:
     type: Recreate
   selector:
@@ -44,14 +50,36 @@ spec:
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if $redis }}
+      initContainers:
+        - name: wait-for-redis
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "/opt/chorus-redis/wait.cjs"]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          env:
+            {{- include "chorus.redisEnv" . | nindent 12 }}
+            {{- include "chorus.caEnv" . | nindent 12 }}
+          volumeMounts:
+            - name: redis-wait
+              mountPath: /opt/chorus-redis
+              readOnly: true
+            {{- include "chorus.caMount" . | nindent 12 }}
+      {{- end }}
       containers:
         - name: chorus
-          image: {{ printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) | quote }}
+          image: {{ $image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
               containerPort: 8637
           env:
+            {{- if .Values.postgresql.enabled }}
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -59,8 +87,15 @@ spec:
                   key: postgres-password
             - name: DATABASE_URL
               value: {{ printf "postgresql://chorus:$(POSTGRES_PASSWORD)@%s-postgresql:5432/chorus?sslmode=disable" $name | quote }}
-            - name: REDIS_URL
-              value: ""
+            {{- else }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.externalDatabase.existingSecret | quote }}
+                  key: {{ .Values.externalDatabase.key | quote }}
+            {{- end }}
+            {{- include "chorus.redisEnv" . | nindent 12 }}
+            {{- include "chorus.caEnv" . | nindent 12 }}
             - name: NEXTAUTH_SECRET
               valueFrom:
                 secretKeyRef:
@@ -112,7 +147,23 @@ spec:
           volumeMounts:
             - name: app-data
               mountPath: /app/data
+            {{- include "chorus.caMount" . | nindent 12 }}
       volumes:
+        {{- if $redis }}
+        - name: redis-wait
+          configMap:
+            name: {{ $name }}-redis-wait
+        {{- end }}
+        {{- with .Values.caCertificates }}
+        {{- if .existingSecret }}
+        - name: trusted-ca
+          secret:
+            secretName: {{ .existingSecret | quote }}
+            items:
+              - key: {{ .key | quote }}
+                path: ca.crt
+        {{- end }}
+        {{- end }}
         - name: app-data
           {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:

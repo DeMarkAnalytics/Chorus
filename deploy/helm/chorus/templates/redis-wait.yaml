@@ -1,0 +1,11 @@
+{{- if or .Values.redis.enabled .Values.externalRedis.existingSecret }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "chorus.fullname" . }}-redis-wait
+  labels:
+    {{- include "chorus.labels" (dict "root" . "component" "chorus") | nindent 4 }}
+data:
+  wait.cjs: |
+    {{- .Files.Get "files/wait-for-redis.cjs" | nindent 4 }}
+{{- end }}

@@ -190,6 +190,25 @@ reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \
   --set 'extraEnv[0].name=FEATURE_FLAG,extraEnv[1].name=FEATURE_FLAG'
 reject 'The release name must start with a lowercase letter' 1chorus
 
+needs_redis='replicaCount > 1 requires Redis. Enable redis.enabled, set externalRedis.existingSecret, or reduce replicaCount.'
+needs_shared_storage='Disable persistence, or use shared storage. For an existing claim, back up the files, stop Chorus with replicaCount=0, delete the claim, then upgrade with ReadWriteMany.'
+two_redis='Both Redis sources are configured. Set redis.enabled=false or clear externalRedis.existingSecret.'
+two_databases='Both database sources are configured. Set postgresql.enabled=false or clear externalDatabase.existingSecret.'
+no_database='No database is configured. Set postgresql.enabled=true or set externalDatabase.existingSecret.'
+reject "$needs_redis" chorus --set replicaCount=2
+reject "$needs_shared_storage" chorus --set replicaCount=2,redis.enabled=true,persistence.enabled=true
+reject "$two_redis" chorus --set redis.enabled=true,externalRedis.existingSecret=redis-url
+reject "$two_databases" chorus --set externalDatabase.existingSecret=database-url
+reject "$no_database" chorus --set postgresql.enabled=false
+reject "$needs_redis" chorus --set replicaCount=2,persistence.enabled=true,postgresql.enabled=false
+for expected in "$needs_shared_storage" "$no_database"; do
+  if ! grep -Fq -- "$expected" "$tmp/helm.log"; then
+    echo "FAIL combined chart guards: $expected"
+    exit 1
+  fi
+done
+echo 'PASS combined chart guards report all problems'
+
 # shellcheck source=deploy/helm/registry-errors.sh
 source "$test_dir/../registry-errors.sh"
 tags='GET "https://registry.example/v2/charts/chorus/tags/list"'

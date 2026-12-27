@@ -1,6 +1,6 @@
 # Chorus on Kubernetes
 
-This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent database volume. It supports Helm 3 and 4 and Kubernetes 1.35–1.37. You need a working volume provisioner and a default StorageClass, or you can choose a StorageClass in your settings file.
+By default this chart runs one Chorus instance with its own PostgreSQL 17. It supports Helm 3 and 4 and Kubernetes 1.35–1.37. Bundled PostgreSQL and optional persistent app data require a volume provisioner and a StorageClass.
 
 For a full installation, backup, and customization guide, see
 `docs/KUBERNETES.md` or `docs/KUBERNETES.zh.md` in the source repository.
@@ -22,6 +22,7 @@ flowchart BT
       files[("Volume for<br/>/app/data")]
       secret["Secret<br/>with the passwords"]
       postgres["PostgreSQL<br/>one copy"]
+      redis["Redis"]
       data[("Database<br/>volume")]
     end
   end
@@ -30,17 +31,19 @@ flowchart BT
   ingress -.-> service
   service --> chorus
   chorus -->|"port 5432"| postgres
+  chorus -.->|"6379"| redis
+  secret -.-> redis
   chorus -.-> files
   secret --> chorus
   secret --> postgres
   postgres --> data
   classDef optional stroke-dasharray: 5 5
-  class ingress,files optional
+  class ingress,files,redis optional
 ```
 
-Read the diagram from the bottom up. The chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
+Read the diagram from the bottom up. By default, the chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
 
-Solid lines show the default installation. Dashed parts exist only when you turn them on: the web address (`ingress.enabled`) and the persistent volume for `/app/data` (`persistence.enabled`). Without that volume, Chorus loses the files in `/app/data` when its pod is replaced. By default, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
+Solid lines show the default installation. Dashed lines show the optional web address (`ingress.enabled`), persistent volume for `/app/data` (`persistence.enabled`), and bundled Redis (`redis.enabled`). Without that volume, Chorus loses the files in `/app/data` when its pod is replaced. By default, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
 
 ## Install and sign in
 
@@ -74,13 +77,14 @@ The optional app data volume also keeps its original StorageClass. It can grow o
 
 ## Bring your own Secret
 
-Create an Opaque Secret in the release namespace containing these keys:
+Create an Opaque Secret in the release namespace with the keys your settings require.
 
 | Key | Value |
 | --- | --- |
-| `postgres-password` | A URL-safe password for PostgreSQL. Use only letters and digits so it can be used literally in the database URI. Use the original password for an existing database. |
+| `postgres-password` | Required for bundled PostgreSQL. Use only letters and digits so the password can appear literally in the database URL. Keep the original password for an existing database. |
 | `default-password` | The sign-in password for `auth.defaultUser`. |
 | `nextauth-secret` | A long random value used to sign sessions. Keep it stable across upgrades and reinstalls. |
+| `redis-password` | Required for bundled Redis. Use a random password made of letters and digits. |
 
 One way to create it is to put each value in a private file without a trailing newline, then run:
 
@@ -103,6 +107,97 @@ The pods read the Secret by name and its lifecycle remains yours. When Helm gene
 Argo CD and other tools that use `helm template` must set `auth.existingSecret`. Offline rendering cannot look up the live Secret and would otherwise generate new credentials on each render. For an existing database, supply its original password. Offline rendering cannot detect claims created under an older, longer resource name. If the chart would shorten the generated name, use a shorter release name for a new installation or set `allowShortenedName: true` after checking that no data still uses the old names. For an existing long-name release with old claims, back up and restore its data and credentials before syncing the new manifests.
 
 To enable the super admin, set `superAdmin.email` and `superAdmin.existingSecret`. Create that Secret in the same namespace with the key `super-admin-password-hash` containing the bcrypt hash of the administrator's password. Sign in at `/login/admin`.
+
+## External PostgreSQL
+
+Create a Secret in the release namespace that contains the complete connection
+address under `database-url`. For TLS use `sslmode=verify-full` in its query
+string and add the private CA if needed. Percent-encode reserved characters in
+credentials.
+
+```yaml
+postgresql:
+  enabled: false
+externalDatabase:
+  existingSecret: chorus-database
+  key: database-url
+```
+
+When switching from bundled PostgreSQL, first back up your installation and
+prepare the external database. The existing database claim and credentials
+stay available. The operator handles any data transfer. To return to the
+bundled database, restore `postgresql.enabled: true`, remove
+`externalDatabase`, and upgrade the same release. Verify `/api/health`
+returns HTTP 200 and reports the database connected after each switch.
+Startup migrations and the running app can handle the same address differently.
+
+## Redis
+
+For bundled Redis, set `redis.enabled: true`. It uses a single in-memory pod
+and adds `redis-password` to the generated auth Secret. Supply that key before
+upgrading if you set `auth.existingSecret`.
+
+For an existing Redis, create a Secret in the release namespace with the full
+address under `redis-url`. An encrypted address can use the form
+`rediss://:password@redis.example.com:6379`. Percent-encode reserved characters
+in credentials.
+
+```yaml
+redis:
+  enabled: false
+externalRedis:
+  existingSecret: chorus-redis
+  key: redis-url
+```
+
+## Private CA certificates
+
+Put the trusted CA certificate bundle in PEM format in a Secret in the
+release namespace. Use connection addresses that enable TLS and match the
+server names in the certificates.
+
+```yaml
+caCertificates:
+  existingSecret: chorus-ca
+  key: ca.crt
+```
+
+The bundle adds trust roots for Chorus and its Redis startup check. Restart
+the Chorus Deployment after changing the contents of a referenced Secret or
+CA bundle.
+
+```sh
+kubectl -n chorus rollout restart deployment/chorus
+kubectl -n chorus rollout status deployment/chorus --timeout=10m
+```
+
+## Several Chorus copies
+
+Set `replicaCount` above 1 with bundled or external Redis. Leave persistent
+`/app/data` disabled if you do not need to keep files there. For files shared
+by several copies, set `persistence.enabled: true` and
+`persistence.accessMode: ReadWriteMany` with a StorageClass that supports
+it. Existing claims cannot change access mode in place. Back up app files,
+stop Chorus with `replicaCount: 0`, and replace only the app data claim with a
+shared one. Restore the files before restarting Chorus. See the Kubernetes
+guide for the full procedure.
+
+```yaml
+replicaCount: 2
+redis:
+  enabled: true
+persistence:
+  enabled: false
+```
+
+### Live updates do not arrive on every copy
+
+If a copy is waiting to start, inspect its `wait-for-redis` init container
+log for connection, authentication or certificate errors. If a running copy
+logs `Redis connect failed` or persistent `Redis error` messages, restore
+connectivity and replace that Pod. To confirm recovery, open Chorus through
+two different Pods and check that a project change made on one appears live
+on the other. The health endpoint checks the database.
 
 ## Uninstall or delete the data
 
@@ -138,13 +233,25 @@ With another release name, replace `chorus` in those object names with the name 
 | `auth.existingSecret` | Generated Secret | Existing auth Secret name. |
 | `superAdmin.email` | Empty | Super admin email. Empty disables super admin. |
 | `superAdmin.existingSecret` | Empty | Required when a super admin email is set. |
+| `replicaCount` | `1` | Number of Chorus copies. Set to `0` to stop Chorus. |
 | `persistence.enabled` | `false` | Keep `/app/data` on a persistent volume. |
 | `persistence.size` | `1Gi` | Size of the app data volume. |
 | `persistence.storageClass` | Cluster default | StorageClass of the app data volume. |
+| `persistence.accessMode` | `ReadWriteOnce` | Use `ReadWriteMany` for shared app data with several Chorus copies. |
+| `postgresql.enabled` | `true` | Install bundled PostgreSQL. Disable to select an external database. |
 | `postgresql.image` | `postgres:17-alpine` | PostgreSQL 17 image. |
 | `postgresql.persistence.size` | `8Gi` | Initial size of the database volume. |
 | `postgresql.persistence.storageClass` | Cluster default | StorageClass of the database volume. |
 | `postgresql.resources` | `{}` | PostgreSQL requests and limits. |
+| `externalDatabase.existingSecret` | Empty | Secret holding the external PostgreSQL connection address. |
+| `externalDatabase.key` | `database-url` | Secret key for the PostgreSQL connection address. |
+| `redis.enabled` | `false` | Install bundled Redis. |
+| `redis.image` | `redis:7-alpine` | Image for bundled Redis. |
+| `redis.resources` | `{}` | Redis requests and limits. |
+| `externalRedis.existingSecret` | Empty | Secret holding the external Redis connection address. |
+| `externalRedis.key` | `redis-url` | Secret key for the Redis connection address. |
+| `caCertificates.existingSecret` | Empty | Secret containing a private CA certificate bundle. |
+| `caCertificates.key` | `ca.crt` | Secret key for the PEM bundle. |
 | `service.type` | `ClusterIP` | Kubernetes Service type. |
 | `service.port` | `8637` | Service port. |
 | `ingress.enabled` | `false` | Create an Ingress. |
@@ -158,7 +265,7 @@ With another release name, replace `chorus` in those object names with the name 
 | `affinity` | `{}` | Chorus pod affinity rules. |
 | `extraEnv` | `[]` | Additional Chorus environment entries. Use distinct names outside the chart's reserved variables. |
 
-This chart is for a single instance and bundled PostgreSQL. Chorus restarts during upgrades. The containers require a cluster policy that permits running as root. The default `/app/data` volume is cleared when the Chorus pod is replaced.
+The chart requires a cluster policy that permits running as root. The default `/app/data` volume is cleared when the Chorus pod is replaced.
 
 ## Chart tests
 
@@ -173,23 +280,27 @@ also be run from the Actions tab. Other workflows can call it.
 - **upgrade** installs the default branch's chart first. It checks that
   credentials, a session, and a saved project survive the upgrade and pod
   replacement.
+- **external** checks PostgreSQL and Redis over TLS with a private CA, health,
+  sign-in, and live updates across two Chorus Pods.
 
 From a fresh clone checked out on the branch you want to test, install Bash,
-Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later with PyYAML 6.0.3, Node.js 22, and kubectl.
+Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later with PyYAML 6.0.3, Node.js 22, OpenSSL, and kubectl.
 Make both Helm binaries available to the commands below and start a disposable
 kind cluster (GitHub uses kind 0.33.0 with Kubernetes 1.37.0). Point
-`KUBECONFIG` at that cluster. Both live tests create and remove their own
-namespace and use the chart's default public image.
+`KUBECONFIG` at that cluster. Each live test creates and removes its own
+namespace and uses the chart's default public image.
 
 ```bash
 HELM=helm3 deploy/helm/test/static.sh
 HELM=helm4 deploy/helm/test/static.sh
 HELM=helm4 deploy/helm/test/cluster.sh install
+HELM=helm4 deploy/helm/test/cluster.sh external
 
 baseline=$(mktemp -d)
 git fetch origin HEAD
 git worktree add --detach "$baseline" FETCH_HEAD
 HELM=helm4 deploy/helm/test/cluster.sh upgrade --from "$baseline/deploy/helm/chorus"
+HELM=helm4 deploy/helm/test/cluster.sh service-switch --from "$baseline/deploy/helm/chorus"
 git worktree remove "$baseline"
 ```
 

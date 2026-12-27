@@ -1,0 +1,78 @@
+{{- if .Values.redis.enabled }}
+{{- $name := printf "%s-redis" (include "chorus.fullname" .) }}
+{{- $labels := dict "root" . "component" "redis" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chorus.labels" $labels | nindent 4 }}
+spec:
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+  selector:
+    {{- include "chorus.selectorLabels" $labels | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chorus.labels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "chorus.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chorus.selectorLabels" $labels | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image | quote }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              # The password is part of the in-cluster Redis URL.
+              case "$REDIS_PASSWORD" in
+                ""|*[!a-zA-Z0-9._~-]*)
+                  echo "redis-password must contain only URL-unreserved characters." >&2
+                  exit 1
+                  ;;
+              esac
+              exec redis-server - <<CONFIG
+              save ""
+              appendonly no
+              requirepass "$REDIS_PASSWORD"
+              CONFIG
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "chorus.authSecret" . | quote }}
+                  key: redis-password
+          ports:
+            - name: redis
+              containerPort: 6379
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            tcpSocket:
+              port: redis
+          {{- with .Values.redis.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}
