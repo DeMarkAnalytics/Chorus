@@ -8,9 +8,9 @@ registry_http_status() {
 # The greedy prefix finds the last, innermost request in a chained error.
 registry_error_request_path() {
   local error=$1
-  local request='.*(GET|HEAD|Get|Head)[[:space:]]+"https?://[^/"[:space:]]+(/[^?"[:space:]]+)([?][^"]*)?"'
+  local request='.*[[:alpha:]]+[[:space:]]+"https?://[^/"[:space:]]+(/[^?"[:space:]]+)([?][^"]*)?"'
   if [[ $error =~ $request ]]; then
-    printf '%s\n' "${BASH_REMATCH[2]}"
+    printf '%s\n' "${BASH_REMATCH[1]}"
   fi
 }
 
