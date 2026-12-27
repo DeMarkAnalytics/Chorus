@@ -633,7 +633,7 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     ok(owner, MERGE_BASE);
     expect(git(owner.dir, "status", "--porcelain")).toBe("");
     expect(run(owner, "git commit --no-edit").status).not.toBe(0); // nothing is left to commit
-    expect(section).toContain("If git reports no conflict, the merge is finished already: leave out `git commit`.");
+    expect(section).toContain("git finishes the merge by itself: leave out `git commit`.");
     ok(owner, DELIVER);
     const merged = remoteRef(remote, `refs/heads/${BRANCH}`);
     expect(git(remote, "rev-list", "--parents", "-1", merged).split(" ")).toHaveLength(3);

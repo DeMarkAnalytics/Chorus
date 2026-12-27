@@ -613,9 +613,10 @@ If git refuses this push, another agent has just created the branch, which is fi
 chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>" })
 ```
 
-Then find out what exists for your task. Each of these three commands prints a commit, or nothing:
+Then find out what exists for your task. The first command lists the worktrees of your clone, each with the branch that it has. Each of the other three prints a commit, or nothing:
 
 ```bash
+git worktree list
 git rev-parse --verify --quiet "refs/heads/$TASK_BRANCH"
 git rev-parse --verify --quiet "refs/remotes/origin/$TASK_BRANCH"
 git rev-parse --verify --quiet "$SAVED"
@@ -699,7 +700,7 @@ git switch --detach "origin/$BRANCH"
 git merge "origin/$BASE"
 ```
 
-Fix the conflicts, `git add` the files, and finish the merge with `git commit --no-edit`. If git reports no conflict, the merge is finished already: leave out `git commit`. A commit that only merges the base branch in gets no `Chorus-Task` line. Run the project's tests, then push as in step 4 with `git push origin "HEAD:refs/heads/$BRANCH"`. If git refuses the push, run `git fetch origin` and begin this step again: the merge that you made is dropped, and you make it again on the new state. Afterwards go back to your task's branch, if you have one, with `git switch "$TASK_BRANCH"`.
+Fix the conflicts, `git add` the files, and finish the merge with `git commit --no-edit`. When there was no conflict to fix, as it can be when the idea's assigned agent merges before the final review, git finishes the merge by itself: leave out `git commit`. A commit that only merges the base branch in gets no `Chorus-Task` line. Run the project's tests, then push as in step 4 with `git push origin "HEAD:refs/heads/$BRANCH"`. If git refuses the push, run `git fetch origin` and begin this step again: the merge that you made is dropped, and you make it again on the new state. Afterwards go back to your task's branch, if you have one, with `git switch "$TASK_BRANCH"`.
 
 This puts the base branch into the idea's branch. It is not a merge of the pull request, which stays forbidden.
 

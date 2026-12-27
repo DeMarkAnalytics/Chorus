@@ -56,7 +56,10 @@ const rules = [
   // The steps
   "If git refuses this push, another agent has just created the branch, which is fine.",
   'chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>" })',
+  // The list of worktrees is the first command of the block, before the three that read the task's branch and the mark.
+  'git worktree list\ngit rev-parse --verify --quiet "refs/heads/$TASK_BRANCH"',
   "**`git worktree list` shows `[$TASK_BRANCH]` at a worktree that is not yours.** Another session on this machine started the task: stop and read the task.",
+  "When there was no conflict to fix, as it can be when the idea's assigned agent merges before the final review, git finishes the merge by itself: leave out `git commit`.",
   "Always start from the idea's branch, never from the base branch.",
   "If git refuses the push, another agent has taken over the task: stop, keep your commits, and read the task.",
   "If the two tasks want opposite things, run `git rebase --abort`, stop, and ask the idea's assigned agent.",
