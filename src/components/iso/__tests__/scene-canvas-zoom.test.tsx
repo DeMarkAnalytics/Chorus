@@ -1000,6 +1000,27 @@ describe("dragging", () => {
       tick();
       expectDrawn(panBy(moved, box, 20, 0));
       expect(canvas().style.cursor).not.toBe("grabbing");
+      // Chromium lets go of the capture when another button is clicked in the middle of a drag. The drag's own button
+      // is still down: the drag takes the pointer again and goes on.
+      const again = panBy(moved, box, 20, 0);
+      pointer("pointerDown", 400, 300, { pointerId: 7, button: 2 });
+      pointer("pointerMove", 420, 300, { pointerId: 7, button: 2 });
+      captured.length = 0;
+      fireEvent.lostPointerCapture(canvas(), { pointerId: 7, buttons: 2 });
+      expect(captured).toEqual([7]);
+      pointer("pointerMove", 450, 300, { pointerId: 7, button: 2 });
+      tick();
+      expectDrawn(panBy(again, box, 50, 0));
+      expect(canvas().style.cursor).toBe("grabbing");
+      // Where the pointer cannot be taken again, the drag is over.
+      proto.setPointerCapture = () => {
+        throw new DOMException("gone", "NotFoundError");
+      };
+      fireEvent.lostPointerCapture(canvas(), { pointerId: 7, buttons: 2 });
+      pointer("pointerMove", 500, 300, { pointerId: 7, button: 2 });
+      tick();
+      expectDrawn(panBy(again, box, 50, 0));
+      expect(canvas().style.cursor).not.toBe("grabbing");
     } finally {
       delete proto.setPointerCapture;
       delete proto.hasPointerCapture;

@@ -1009,6 +1009,17 @@ export function SceneCanvas({
     return limitsRef.current.canPanX || limitsRef.current.canPanY ? "grab" : "";
   };
 
+  // Takes the pointer for the canvas, so that a drag goes on when the pointer leaves the scene. False when the pointer
+  // is already gone: the drag then ends with the events that follow.
+  const capture = (event: PointerEvent<HTMLCanvasElement>): boolean => {
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     if (dragRef.current) return;
     // A left drag that ended outside the scene may have had no click to skip: no later press inherits it.
@@ -1016,12 +1027,7 @@ export function SceneCanvas({
     // Touch is left alone for now: a tap still selects through the click.
     if (event.pointerType === "touch" || (event.button !== 0 && event.button !== 2)) return;
     dragRef.current = { id: event.pointerId, button: event.button, held: event.buttons || (event.button === 2 ? 2 : 1), x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, from: viewportAt(performance.now()), moved: false };
-    // The drag goes on when the pointer leaves the scene.
-    try {
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-    } catch {
-      // The pointer is already gone: the drag ends with the events that follow.
-    }
+    capture(event);
     if (event.button === 2) {
       menuGuardRef.current?.off();
       menuGuardRef.current = guardContextMenu();
@@ -1134,7 +1140,13 @@ export function SceneCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endDrag(event, true)}
         onPointerCancel={(event) => endDrag(event, false)}
-        onLostPointerCapture={(event) => endDrag(event, false)}
+        onLostPointerCapture={(event) => {
+          // Chromium lets go of the pointer when another button is clicked in the middle of a drag. The drag's own
+          // button is still down then, so the drag takes the pointer again and goes on, as it does in Firefox.
+          const drag = dragRef.current;
+          if (drag && drag.id === event.pointerId && (event.buttons & drag.held) !== 0 && capture(event)) return;
+          endDrag(event, false);
+        }}
         onClick={(event) => {
           if (skipClickRef.current) {
             skipClickRef.current = false;
