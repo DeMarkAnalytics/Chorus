@@ -356,6 +356,17 @@ describe("dragging", () => {
     pointer("pointerUp", feet.sx, feet.sy - 20);
     fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 20 });
     expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+    // Nor a tap with a finger, which does not drag: on a laptop with a touch screen it can follow a mouse drag.
+    onAgentsSelect.mockClear();
+    pointer("pointerDown", 400, 300);
+    pointer("pointerMove", 430, 300);
+    pointer("pointerUp", 430, 300);
+    tick();
+    const moved = gridToScreen(at.gx, at.gy, 0, viewFor(panBy(v, box, 30, 0), box).camera);
+    pointer("pointerDown", moved.sx, moved.sy - 20, { pointerType: "touch" });
+    pointer("pointerUp", moved.sx, moved.sy - 20, { pointerType: "touch" });
+    fireEvent.click(canvas(), { clientX: moved.sx, clientY: moved.sy - 20 });
+    expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
   });
 
   it("ignores touch pointers and other buttons", () => {

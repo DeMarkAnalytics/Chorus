@@ -693,9 +693,11 @@ export function SceneCanvas({
   };
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    // Touch is left alone for now: a tap still selects through the click.
-    if (event.pointerType === "touch" || (event.button !== 0 && event.button !== 2) || dragRef.current) return;
+    if (dragRef.current) return;
+    // A left drag that ended outside the scene may have had no click to skip: no later press inherits it.
     skipClickRef.current = false;
+    // Touch is left alone for now: a tap still selects through the click.
+    if (event.pointerType === "touch" || (event.button !== 0 && event.button !== 2)) return;
     dragRef.current = { id: event.pointerId, button: event.button, x: event.clientX, y: event.clientY, from: viewportAt(performance.now()), moved: false };
     // The drag goes on when the pointer leaves the scene.
     try {
