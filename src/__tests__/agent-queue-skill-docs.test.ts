@@ -28,7 +28,7 @@ describe("agent queue in the skills", () => {
     "take the first `nextUp` entry with `ready: true`, `queued: false`, and `pinnedTo` either `null` or your own machine and folder",
     "If there is no such entry, say so and do not start a task.",
     "**To report what is next or what you wait on**, use the queue.",
-    "Skip the claim when the task is already assigned to you, as in your queue. Claiming it again removes its pin.",
+    "Skip the claim when the task has the status `assigned` and is yours. Claiming it again removes its pin.",
   ])("says: %s", (rule) => {
     expect(canonical).toContain(rule);
   });
@@ -36,5 +36,6 @@ describe("agent queue in the skills", () => {
   it.each(surfaces)("%s has the same steps and names the tool in its overview", (_name, develop, overview) => {
     expect(findAndClaim(develop)).toBe(canonical);
     expect(read(overview)).toContain("| `chorus_get_my_queue` |");
+    expect(read(overview)).toMatch(/^\*\*Affected tools\*\*: .*`chorus_get_my_queue`/m);
   });
 });

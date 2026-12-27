@@ -123,7 +123,7 @@ chorus_get_task({ taskUuid: "<task-uuid>" })  # Review first
 chorus_claim_task({ taskUuid: "<task-uuid>" })
 ```
 
-Skip the claim when the task is already assigned to you, as in your queue. Claiming it again removes its pin.
+Skip the claim when the task has the status `assigned` and is yours. Claiming it again removes its pin.
 
 Check: description, acceptance criteria, priority, story points, related proposal/documents.
 
