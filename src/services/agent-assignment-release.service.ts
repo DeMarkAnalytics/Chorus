@@ -166,6 +166,9 @@ export async function releaseAgentAssignments(
       actorType: "user",
       actorUuid,
       action: "released",
+      ...(entity.targetType === "task" && {
+        value: { previousAssigneeType: "agent", previousAssigneeUuid: agentUuid, notifyPreviousOwner: false },
+      }),
     });
     publishers.push(publish);
   }

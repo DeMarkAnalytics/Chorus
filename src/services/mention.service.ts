@@ -2,7 +2,7 @@
 // Mention Service Layer — parse @mentions, create Mention records, trigger notifications
 // Content format: @[DisplayName](user:uuid) or @[DisplayName](agent:uuid)
 
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import * as projectAccess from "@/services/project-access.service";
 import {
   getActorName,
@@ -270,6 +270,15 @@ export interface DescriptionMentionEdit {
   revision: number;
 }
 
+export interface ReviewAnchor {
+  agentUuid: string;
+  sessionAnchorHint: string;
+  recordWakeInTx?: (
+    db: ExtendedTransactionClient,
+    delivery: { turnUuid: string; sessionId: string; commentUuid: string },
+  ) => Promise<() => void>;
+}
+
 export interface CreateMentionsParams {
   companyUuid: string;
   sourceType: "comment" | "task" | "idea";
@@ -287,7 +296,7 @@ export interface CreateMentionsParams {
    * Structured review request (chorus_request_review): the review session anchor
    * applies ONLY to this agent's wake. Free comment text never selects a review anchor.
    */
-  reviewAnchor?: { agentUuid: string; sessionAnchorHint: string };
+  reviewAnchor?: ReviewAnchor;
 }
 
 export interface SearchMentionablesParams {
@@ -581,7 +590,11 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
 
   if (notifications.length === 0) return [];
   if (reviewAnchor) {
-    const delivered = await notificationService.createBatchWithTurns(notifications);
+    const record = reviewAnchor.recordWakeInTx;
+    const delivered = await notificationService.createBatchWithTurns(notifications, record && {
+      agentUuid: reviewAnchor.agentUuid,
+      record: (db, delivery) => record(db, { ...delivery, commentUuid: sourceUuid }),
+    });
     return delivered.map((entry) => ({
       recipientUuid: entry.notification.recipientUuid, turnUuid: entry.turnUuid, sessionId: entry.sessionId,
     }));

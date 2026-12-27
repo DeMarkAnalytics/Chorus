@@ -101,6 +101,12 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       await remove(homer)();
 
       for (const each of questions) expect(await asked(each)).toMatchObject(withdrawnFrom(homer));
+      for (const targetUuid of tasks) {
+        expect(await db.activity.findMany({ where: { targetUuid, action: "released" } })).toMatchObject([{
+          actorUuid: w.person.actorUuid,
+          value: { previousAssigneeType: "agent", previousAssigneeUuid: homer.actorUuid, notifyPreviousOwner: false },
+        }]);
+      }
       await claim(tasks[0], riker)();
       for (const next of ["in_progress", "to_verify"]) {
         await updateTask(tasks[0], { status: next }, { actorType: "agent", actorUuid: riker.actorUuid, auth: riker });
@@ -428,6 +434,17 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
   });
 
+  it("records the former human owner when REST PATCH releases an assigned task", async () => {
+    state.auth = w.person;
+    const taskUuid = await newTask("assigned", { assigneeType: "user", assigneeUuid: w.outsider.actorUuid });
+    expect(await callRoute(patchTask, { uuid: taskUuid }, { status: "open" }, "PATCH")).toMatchObject({ status: 200 });
+    expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeUuid: null });
+    expect(await db.activity.findMany({ where: { targetUuid: taskUuid, action: "released" } })).toMatchObject([{
+      actorUuid: w.person.actorUuid,
+      value: { previousAssigneeType: "user", previousAssigneeUuid: w.outsider.actorUuid, notifyPreviousOwner: false },
+    }]);
+  });
+
   const NEW_OWNER = expect.stringContaining("new owner");
   const overRest = {
     release: (taskUuid: string) => callRoute(releaseRoute, { uuid: taskUuid }),
@@ -471,6 +488,10 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       const instanceUuid = await instanceOf(homer);
       expect(await releaseAfter(taskUuid, claim(taskUuid, homer, instanceUuid))).toMatchObject(done);
       expect(await taskRow(taskUuid)).toMatchObject({ status: "open", assigneeUuid: null });
+      expect(await db.activity.findMany({ where: { targetUuid: taskUuid, action: "released" } })).toMatchObject([{
+        actorUuid: as().actorUuid,
+        value: { previousAssigneeType: "agent", previousAssigneeUuid: homer.actorUuid, notifyPreviousOwner: false },
+      }]);
     });
   });
 });

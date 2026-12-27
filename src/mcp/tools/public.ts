@@ -575,13 +575,16 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         targetType: z.enum(["idea", "proposal", "task", "document"]).describe("Target type"),
         targetUuid: z.string().describe("Target UUID"),
         content: z.string().describe("Comment content"),
+        reviewRequestUuid: z.uuid().optional().describe("Request ID from chorus_request_review when answering it with a verdict"),
         replyToCommentUuid: z.string().optional().describe("When you mention an admin who gets your messages on an external provider: answer in the conversation of this comment of theirs on the same item. Otherwise the current conversation is used."),
       }),
     },
-    async ({ targetType, targetUuid, content, replyToCommentUuid }) => {
+    async ({ targetType, targetUuid, content, replyToCommentUuid, reviewRequestUuid }) => {
       try {
         const comment = await commentService.createComment({
           replyToCommentUuid,
+          reviewRequestUuid,
+          mayBeVerdict: true,
           companyUuid: auth.companyUuid,
           targetType,
           targetUuid,
@@ -608,6 +611,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         return {
           content: [{ type: "text", text: JSON.stringify({
             uuid: comment.uuid, targetType, targetUuid, replyToCommentUuidUsed: comment.replyToCommentUuidUsed,
+            review: comment.review,
           }, null, 2) }],
         };
       } catch (error) {

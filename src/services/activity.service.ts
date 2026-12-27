@@ -23,6 +23,7 @@ export interface ActivityListParams {
 }
 
 export interface ActivityCreateParams {
+  uuid?: string;
   companyUuid: string;
   projectUuid: string;
   targetType: TargetType;
@@ -131,6 +132,7 @@ export async function listActivitiesWithActorNames(
 type ActivityDb = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
 
 function buildActivityWrite({
+  uuid,
   companyUuid,
   projectUuid,
   targetType,
@@ -145,6 +147,7 @@ function buildActivityWrite({
 }: ActivityCreateParams) {
   return {
     data: {
+      ...(uuid && { uuid }),
       companyUuid,
       projectUuid,
       targetType,

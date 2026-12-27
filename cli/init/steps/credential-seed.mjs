@@ -49,10 +49,18 @@ import { STEP_SCOPES, OUTCOME_ACTIONS } from "../contracts.mjs";
 import {
   prompt as defaultPrompt,
   appendAgentConfig as defaultAppendAgentConfig,
+  daemonCredentialWriteOptions,
   updateAgentSettings as defaultUpdateAgentSettings,
 } from "../../login.mjs";
 import { resolveInstallCwds as defaultResolveInstallCwds } from "../../daemon-install-config.mjs";
 import { validateAndFetchIdentity } from "../../chorus-client.mjs";
+import {
+  acquireCredentialFileLock,
+  checkCredentialReferences,
+  isCredentialLockPermissionError,
+  onCredentialWriteRejected,
+  withCredentialFileLock,
+} from "../../credential-file-lock.mjs";
 import { agentTypeForSelection, isWakeableAgentType } from "../agent-type-map.mjs";
 import { writePiMcpServer, resolvePiMcpConfigPath } from "../pi-mcp-config.mjs";
 import { probePiBackend } from "../pi-mcp-backend.mjs";
@@ -162,9 +170,13 @@ export function writeDshCredentialsEnv({ dshHome, url, apiKey, agentProfile }, d
  * @returns {string} the dotenv path written
  */
 export function upsertDotenvFile({ path: envPath, managed }, deps = {}) {
+  withCredentialFileLock(envPath, (path) => writeLockedDotenv(path, managed, deps), deps);
+  return envPath;
+}
+
+function writeLockedDotenv(envPath, managed, deps) {
   const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
   const write = deps.write ?? writeFileSync;
-  const mkdir = deps.mkdir ?? mkdirSync;
   const rename = deps.rename ?? renameSync;
 
   const managedKeys = Object.keys(managed);
@@ -176,6 +188,9 @@ export function upsertDotenvFile({ path: envPath, managed }, deps = {}) {
     existing = read(envPath);
   } catch {
     existing = ""; // no file yet — start fresh
+  }
+  if (deps.expectedCredentials !== undefined) {
+    checkCredentialReferences(deps.expectedCredentials, dotenvCredentialReferences(existing).expectedCredentials);
   }
 
   const lines = existing.length ? existing.split(/\r?\n/) : [];
@@ -203,12 +218,49 @@ export function upsertDotenvFile({ path: envPath, managed }, deps = {}) {
 
   const content = outLines.join("\n") + "\n";
 
-  mkdir(dirname(envPath), { recursive: true });
+  (deps.mkdir ?? mkdirSync)(dirname(envPath), { recursive: true });
   // Atomic write: temp file (0600) in the same dir, then rename over target.
   const tmp = `${envPath}.tmp`;
   write(tmp, content, { mode: 0o600 });
   rename(tmp, envPath);
-  return envPath;
+}
+
+function dotenvCredentialReferences(raw) {
+  const { CHORUS_URL, CHORUS_API_KEY } = parseEnv(raw);
+  return { apiKey: CHORUS_API_KEY, expectedCredentials: JSON.stringify([CHORUS_URL, CHORUS_API_KEY]) };
+}
+
+function dotenvCredentialSnapshot(path) {
+  let raw = "";
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch {
+    // Match the dotenv writer's handling of missing or unreadable files.
+  }
+  return { path, ...dotenvCredentialReferences(raw) };
+}
+
+function seedDotenvSnapshot(id, env, ctx) {
+  const family = codexFamilySelection(id);
+  if (family && !ctx.writeCodexEnv) return dotenvCredentialSnapshot(resolveCodexEnvPath(env, family));
+  if (isHermesSelection(id) && !ctx.writeHermesEnv) return dotenvCredentialSnapshot(resolveHermesEnvPath(env));
+  if (isDshSelection(id) && !ctx.writeDshEnv) return dotenvCredentialSnapshot(join(resolveDshHome(env), ".env"));
+}
+
+function withDotenvCredentialCheck(dotenv, append) {
+  let lock;
+  try {
+    lock = acquireCredentialFileLock(dotenv.path);
+  } catch (error) {
+    // A read-only dotenv must not prevent daemon seeding. Rotation also needs this lock.
+    if (!isCredentialLockPermissionError(error)) throw error;
+  }
+  try {
+    checkCredentialReferences(dotenv.expectedCredentials, dotenvCredentialSnapshot(dotenv.path).expectedCredentials);
+    return append();
+  } finally {
+    lock?.release();
+  }
 }
 
 /**
@@ -515,7 +567,6 @@ export async function seedCredentials(ctx) {
   const isTTY = !!io.isTTY;
   const flags = ctx.flags ?? {};
   const validate = ctx.validateCredentials ?? validateAndFetchIdentity;
-  const append = ctx.appendAgent ?? defaultAppendAgentConfig;
   const updateSettings = ctx.updateAgentSettings ?? defaultUpdateAgentSettings;
   const resolveCwds = ctx.resolveInstallCwds ?? defaultResolveInstallCwds;
   const ask = ctx.promptFn ?? defaultPrompt;
@@ -543,6 +594,9 @@ export async function seedCredentials(ctx) {
     skippedOutcomes.push(out(SKIPPED, "hermes: hermes CLI not detected on PATH — no credentials seeded"));
     if (selection.length === 0) return skippedOutcomes;
   }
+
+  const initialWriteOptions = ctx.appendAgent ? undefined : daemonCredentialWriteOptions();
+  const initialDotenv = seedDotenvSnapshot(selection[0], env, ctx);
 
   // The Chorus server URL is shared across all selected agents (one Chorus
   // instance). Resolve it once from flags/env, prompting a single time on a TTY.
@@ -580,6 +634,8 @@ export async function seedCredentials(ctx) {
   for (let i = 0; i < selection.length; i += 1) {
     const id = selection[i];
     const agentType = agentTypeForSelection(id);
+    const writeOptions = i === 0 || ctx.appendAgent ? initialWriteOptions : daemonCredentialWriteOptions();
+    const dotenv = i === 0 ? initialDotenv : seedDotenvSnapshot(id, env, ctx);
 
     // Key capture: the FIRST agent pre-fills from --api-key / CHORUS_API_KEY; every
     // agent prompts on a TTY. A later agent is NEVER handed an earlier agent's key.
@@ -641,7 +697,7 @@ export async function seedCredentials(ctx) {
     // (offline when the backend isn't daemon-wakeable), its OWN cwds, and the resolved
     // daemonWake (explicit boolean for wakeable backends; omitted for offline).
     // Merge-safe; dedups on key; only touches the newly-added entry.
-    const res = append({
+    const agentConfig = {
       url,
       apiKey,
       agentType,
@@ -649,7 +705,20 @@ export async function seedCredentials(ctx) {
       agentName: identity.name,
       ...(cwds.length ? { cwds } : {}),
       ...(daemonWake !== undefined ? { daemonWake } : {}),
-    });
+    };
+    const append = () => ctx.appendAgent ? ctx.appendAgent(agentConfig) : defaultAppendAgentConfig(agentConfig, writeOptions);
+    const res = onCredentialWriteRejected(
+      () => {
+        // If the validated key came from this dotenv, verify it before adding a daemon copy.
+        if (dotenv?.apiKey !== apiKey) return append();
+        return withDotenvCredentialCheck(dotenv, append);
+      },
+      (message) => {
+        outcomes.push(out(FAILED, `${id}: ${message}`));
+        return null;
+      },
+    );
+    if (!res) continue;
 
     // dsh-only: ALSO restore the retired dsh-credentials.sh channel by seeding
     // $DSH_HOME/.env, so the doc-mirror wrapper resolves creds when `chorus` is
@@ -664,7 +733,8 @@ export async function seedCredentials(ctx) {
     let profileInEnv = false;
     if (isDshSelection(id)) {
       try {
-        const envPath = writeDshEnv({ dshHome: resolveDshHome(env), url, apiKey, agentProfile: identity.uuid });
+        const args = { dshHome: resolveDshHome(env), url, apiKey, agentProfile: identity.uuid };
+        const envPath = dotenv ? writeDshEnv(args, dotenv) : writeDshEnv(args);
         dshNote = `; seeded CHORUS_URL/CHORUS_API_KEY/CHORUS_AGENT_PROFILE into ${envPath} (0600)`;
         profileInEnv = true;
       } catch (err) {
@@ -789,7 +859,8 @@ export async function seedCredentials(ctx) {
       }
       if (doWrite) {
         try {
-          const p = writeCodexEnv({ envPath, url, apiKey, agentProfile: newProfile });
+          const args = { envPath, url, apiKey, agentProfile: newProfile };
+          const p = dotenv ? writeCodexEnv(args, dotenv) : writeCodexEnv(args);
           codexEnvWritten = true;
           // Export-free: ~/.codex/.env reaches BOTH the plugin hooks (SessionStart check-in /
           // PostToolUse, via Codex's process-env snapshot) AND the shell tool — no residual, no
@@ -851,7 +922,8 @@ export async function seedCredentials(ctx) {
       }
       if (doWrite) {
         try {
-          const p = writeHermesEnv({ envPath, url, apiKey, agentProfile: newProfile });
+          const args = { envPath, url, apiKey, agentProfile: newProfile };
+          const p = dotenv ? writeHermesEnv(args, dotenv) : writeHermesEnv(args);
           hermesEnvWritten = true;
           hermesNote =
             `; wrote CHORUS_URL/CHORUS_API_KEY/CHORUS_AGENT_PROFILE into ${p} (0600)${repointWarn} — ` +
@@ -938,7 +1010,11 @@ export async function seedCredentials(ctx) {
         );
         continue;
       }
-      const upd = updateSettings({ apiKey, ...requested });
+      const upd = onCredentialWriteRejected(() => updateSettings({ apiKey, ...requested }), (message) => {
+        outcomes.push(out(FAILED, `${id}: ${message}`, meta));
+        return null;
+      });
+      if (!upd) continue;
       if (!upd.ok) {
         // Settings were requested and could not be applied: report it as a failure
         // so a scripted run sees a nonzero exit instead of "Done".

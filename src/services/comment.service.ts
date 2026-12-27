@@ -3,8 +3,8 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
+import { computeProjectAccess, levelAtLeast, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { visibleDescriptionRevision } from "./description-mention-revision";
-import { resolveEntityProjectUuid } from "@/services/project-access.service";
 import {
   batchResolveActorIdentities,
   validateTargetExists,
@@ -14,6 +14,9 @@ import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
+import { ApiError } from "@/lib/api-handler";
+import { parseVerdict, type Verdict } from "@/lib/review-verdict";
+import { isReviewTargetType, lockReviewTarget, recordVerdictInTx, type ReviewRelation } from "./review-verdict.service";
 import type { AuthContext } from "@/types/auth";
 import { enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
 import { enabledProviders } from "@/services/external-comms/registry";
@@ -51,6 +54,7 @@ const COMMENT_SELECT = {
   authorUuid: true,
   createdAt: true,
   updatedAt: true,
+  reviewVerdict: { select: { verdict: true, relation: true, requested: true } },
 } as const;
 
 type RawComment = {
@@ -62,6 +66,7 @@ type RawComment = {
   authorUuid: string;
   createdAt: Date;
   updatedAt: Date;
+  reviewVerdict?: { verdict: string; relation: string; requested: boolean } | null;
 };
 
 // Map raw Comment rows to the response format, resolving author display names.
@@ -87,6 +92,11 @@ async function toCommentResponses(
         },
         createdAt: c.createdAt.toISOString(),
         updatedAt: c.updatedAt.toISOString(),
+        ...(c.reviewVerdict && { review: {
+          verdict: c.reviewVerdict.verdict as Verdict,
+          relation: c.reviewVerdict.relation as ReviewRelation,
+          shownAsReviewer: c.authorType === "agent" && !c.reviewVerdict.requested,
+        } }),
       };
     })
   );
@@ -102,8 +112,11 @@ export interface CommentCreateParams {
   authorType: "user" | "agent";
   authorUuid: string;
   replyToCommentUuid?: string;
+  /** Only direct comments from the MCP tool, REST route, or dashboard action opt in. */
+  mayBeVerdict?: boolean;
+  reviewRequestUuid?: string;
   /** Set only by the structured review-request service; see mention.service. */
-  reviewAnchor?: { agentUuid: string; sessionAnchorHint: string };
+  reviewAnchor?: mentionService.ReviewAnchor & { expectedProjectUuid?: string };
 }
 
 export interface CommentDeleteParams {
@@ -127,6 +140,7 @@ export interface CommentResponse {
   };
   createdAt: string;
   updatedAt: string;
+  review?: { verdict: Verdict; relation: ReviewRelation; shownAsReviewer: boolean };
   /** Returned only on creation when the caller supplied `replyToCommentUuid`. */
   replyToCommentUuidUsed?: boolean;
   /**
@@ -229,11 +243,12 @@ type StoredCommentParams = Omit<CommentCreateParams, "targetType"> & { targetTyp
 async function insertComment(
   db: Pick<typeof prisma, "comment">,
   { companyUuid, targetType, targetUuid, content, authorType, authorUuid }: StoredCommentParams,
-  revision?: number,
+  { createdAt, revision }: { createdAt?: Date; revision?: number } = {},
 ) {
   return db.comment.create({
     data: {
       companyUuid, targetType, targetUuid, content, authorType, authorUuid,
+      ...(createdAt && { createdAt }),
       ...(revision !== undefined && { visibleDescriptionRevision: revision }),
     },
     select: COMMENT_SELECT,
@@ -263,7 +278,7 @@ export async function createGeneratedTaskCommentInTx(
   revision?: number,
 ) {
   const taskComment = { ...params, targetType: "task" } as const;
-  const { uuid } = await insertComment(db, taskComment, params.authorType === "user" ? revision : undefined);
+  const { uuid } = await insertComment(db, taskComment, { revision: params.authorType === "user" ? revision : undefined });
   return { uuid, publish: () => publishCommentChange(taskComment, projectUuid) };
 }
 
@@ -294,17 +309,41 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
-  const revision = authorType === "user"
-    ? await visibleDescriptionRevision(prisma, companyUuid, targetType, targetUuid) : undefined;
   const relayedMentions = authorType === "agent" && enabledProviders().length
     ? mentionService.parseMentions(content) : [];
-  const { comment, hintUsed } = relayedMentions.length ? await prisma.$transaction(async tx => {
-    const row = await insertComment(tx, params);
-    const hintUsed = await enqueueAdminRelays(tx, {
+  const target = (params.mayBeVerdict || reviewAnchor) && isReviewTargetType(targetType) ? { companyUuid, targetType, targetUuid } : null;
+  const verdict = target && params.mayBeVerdict ? parseVerdict(content) : null;
+  if (params.reviewRequestUuid !== undefined && (!target || !verdict)) {
+    throw new ApiError("BAD_REQUEST", "A review request ID requires a verdict on a review target", 400);
+  }
+
+  const { comment, hintUsed } = verdict || reviewAnchor || relayedMentions.length ? await prisma.$transaction(async tx => {
+    if (target && (verdict || reviewAnchor)) {
+      const projectUuid = await lockReviewTarget(tx, target);
+      if (reviewAnchor?.expectedProjectUuid && projectUuid !== reviewAnchor.expectedProjectUuid) {
+        throw new ApiError("CONFLICT", "Review target moved before the request was posted", 409);
+      }
+      if (params.auth) {
+        const { level } = await computeProjectAccess(params.auth, projectUuid, tx);
+        if (level === "none") throw new ApiError("NOT_FOUND", "Review target not found", 404);
+        if (!levelAtLeast(level, "editor")) throw new ApiError("FORBIDDEN", "Editor access required to post a review verdict", 403);
+      }
+    }
+    const revision = authorType === "user" ? await visibleDescriptionRevision(tx, companyUuid, targetType, targetUuid) : undefined;
+    const row = await insertComment(tx, params, { createdAt: verdict ? new Date() : undefined, revision });
+    const reviewVerdict = target && verdict
+      ? await recordVerdictInTx(tx, target, row, { type: authorType, uuid: authorUuid }, verdict, params.reviewRequestUuid)
+      : null;
+    const hintUsed = relayedMentions.length ? await enqueueAdminRelays(tx, {
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
-    }, relayedMentions);
-    return { comment: row, hintUsed };
-  }) : { comment: await insertComment(prisma, params, revision), hintUsed: false };
+    }, relayedMentions) : false;
+    return { comment: { ...row, reviewVerdict }, hintUsed };
+  }) : {
+    comment: await insertComment(prisma, params, {
+      revision: authorType === "user" ? await visibleDescriptionRevision(prisma, companyUuid, targetType, targetUuid) : undefined,
+    }),
+    hintUsed: false,
+  };
   const [response] = await toCommentResponses([comment], companyUuid);
   if (params.replyToCommentUuid !== undefined) response.replyToCommentUuidUsed = hintUsed === true;
 
@@ -537,7 +576,7 @@ async function processCommentMentions(
   authorType: string,
   authorUuid: string,
   auth?: AuthContext,
-  reviewAnchor?: { agentUuid: string; sessionAnchorHint: string },
+  reviewAnchor?: mentionService.ReviewAnchor,
 ): Promise<mentionService.MentionDelivery[]> {
   const mentions = mentionService.parseMentions(content);
   if (mentions.length === 0) return [];

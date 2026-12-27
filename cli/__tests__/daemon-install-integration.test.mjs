@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runDaemon } from "../daemon.mjs";
+import { acquireCredentialFileLock, credentialLockMessage } from "../credential-file-lock.mjs";
 import { updateDaemonConfig } from "../login.mjs";
 import { renderSystemdUnit } from "../daemon-service.mjs";
 
@@ -67,6 +68,46 @@ const fakeLifecycle = () => ({
 });
 
 describe("chorus daemon install — end-to-end config phase (real helpers, temp daemon.json)", () => {
+  it.each(["apiKey", "cwds", "browseRoots", "agent"])(
+    "exits cleanly without installing a service when the credential lock blocks the %s write",
+    async (blockedField) => {
+      const service = captureService();
+      const errLog = vi.fn();
+      const writes = [];
+      let lock;
+      try {
+        const code = await runDaemon(
+          { action: "install", cwd: ["/srv/one"], browseRoot: ["/srv/browse"], agent: "codex" },
+          {
+            isTTY: false,
+            env: { CHORUS_URL: "https://chorus.example", CHORUS_API_KEY: "cho_fixture" },
+            validate: async () => ({ uuid: "agent-fixture", name: "Fixture" }),
+            writeConfig(partial) {
+              const [field] = Object.keys(partial).filter((key) => key !== "url");
+              writes.push(field);
+              if (field === blockedField) lock = acquireCredentialFileLock(loginPath);
+              return updateDaemonConfig(partial, { path: loginPath });
+            },
+            readJson: () => readConfig(),
+            loginPath,
+            service,
+            lifecycle: fakeLifecycle(),
+            log: () => {},
+            errLog,
+          },
+        );
+        expect(code).toBe(1);
+        expect(errLog.mock.calls.flat().join("\n")).toContain(credentialLockMessage);
+        expect(errLog.mock.calls.flat().join("\n")).toMatch(/no service was written/i);
+        expect(writes.at(-1)).toBe(blockedField);
+        expect(readConfig()?.[blockedField]).toBeUndefined();
+        expect(service.installService).not.toHaveBeenCalled();
+      } finally {
+        lock?.release();
+      }
+    },
+  );
+
   it("env-only creds: validates, persists creds+cwds to daemon.json, renders a --cwd-free unit", async () => {
     const service = captureService();
     const logs = [];

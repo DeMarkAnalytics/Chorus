@@ -303,6 +303,7 @@ describe("releaseAgentAssignments", () => {
     expect(mockCreateActivityInTx).toHaveBeenCalledWith(tx, {
       companyUuid, projectUuid: "p1", targetType: "task", targetUuid: "t1",
       actorType: "user", actorUuid, action: "released",
+      value: { previousAssigneeType: "agent", previousAssigneeUuid: agentUuid, notifyPreviousOwner: false },
     });
     expect(mockCreateActivityInTx).toHaveBeenCalledWith(tx, {
       companyUuid, projectUuid: "p2", targetType: "idea", targetUuid: "i1",
