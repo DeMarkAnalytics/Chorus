@@ -382,7 +382,7 @@ export class ChorusEventRouter {
     const pullRequests = (Array.isArray(delivery.repositories) ? delivery.repositories : []).flatMap((entry) => {
       const repository = codeText(entry?.repository);
       if (!repository) return [];
-      if (entry.target === "own_pr") return [`\`${repository}\`: already merged, use a PR of your own there`];
+      if (entry.target === "own_pr") return [`\`${repository}\`: already merged, use a PR of your own there; the permission below does not cover it`];
       const url = codeText(entry.pullRequestUrl);
       return [`\`${repository}\`: ${url ? `\`${url}\`` : "none yet"}`];
     });

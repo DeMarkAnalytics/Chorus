@@ -138,7 +138,8 @@ When a wake's notification carries `delivery` with the mode `idea_branch`, the C
 daemon, its Hermes port and the OpenClaw plugin SHALL add one block after the event
 text, in the same words. The block SHALL name the idea's branch. For each repository
 of the idea it SHALL name the pull request, or say that there is none yet, or say
-that the repository is already merged and gets a pull request of its own. With no
+that the repository is already merged and gets a pull request of its own, which the
+block's permission does not cover. With no
 repository it SHALL say that there is no pull request yet. The block SHALL tell the
 agent to read `delivery` with `chorus_get_task` before it pushes and to follow
 "Deliver to the idea's branch" in the develop skill, and SHALL say that turning the
@@ -162,7 +163,7 @@ is no block, and a repository without a name is left out.
 
 #### Scenario: A task whose idea has three repositories
 - **WHEN** a `task_assigned` wake carries `delivery` with one repository that has a draft pull request, one that has none and one that is merged
-- **THEN** the prompt names the branch, the first repository's pull request, "none yet" for the second and "already merged, use a PR of your own there" for the third, and points to `chorus_get_task` and the skill section
+- **THEN** the prompt names the branch, the first repository's pull request, "none yet" for the second and "already merged, use a PR of your own there; the permission below does not cover it" for the third, and points to `chorus_get_task` and the skill section
 
 #### Scenario: A wake without delivery
 - **WHEN** a wake has no `delivery`, or one with another mode, or one that can't be read

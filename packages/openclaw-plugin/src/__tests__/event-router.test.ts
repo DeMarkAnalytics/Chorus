@@ -534,7 +534,7 @@ describe("ChorusEventRouter — where the work goes (daemon parity)", () => {
   const TASK_BLOCK =
     "This idea uses one shared branch: `idea/3f9c2a1b-csv-export`. Deliver this task's commits there, not to a PR of your own. " +
     "PRs so far: `acme/web`: `https://github.com/acme/web/pull/12`; `acme/docs`: none yet; " +
-    "`acme/api`: already merged, use a PR of your own there. " +
+    "`acme/api`: already merged, use a PR of your own there; the permission below does not cover it. " +
     "Before you push, read `delivery` with chorus_get_task and follow \"Deliver to the idea's branch\" in the develop skill. " +
     "Turning this option on is the permission to push to that branch and to this task's temporary branch, and to open the draft PR. " +
     "Never merge.";

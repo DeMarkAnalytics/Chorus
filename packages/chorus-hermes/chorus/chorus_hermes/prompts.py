@@ -221,7 +221,7 @@ def _delivery_guidance(n: Mapping[str, Any]) -> Optional[str]:
         if not repository:
             continue
         if entry.get("target") == "own_pr":
-            pull_requests.append(f"`{repository}`: already merged, use a PR of your own there")
+            pull_requests.append(f"`{repository}`: already merged, use a PR of your own there; the permission below does not cover it")
             continue
         url = code_text(entry.get("pullRequestUrl"))
         pull_requests.append(f"`{repository}`: " + (f"`{url}`" if url else "none yet"))
