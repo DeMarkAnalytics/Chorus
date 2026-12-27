@@ -2,6 +2,7 @@
 // Redis client singleton for Pub/Sub — lazy-initialized, graceful fallback
 import Redis, { type RedisOptions } from "ioredis";
 import logger from "@/lib/logger";
+import { redisErrorForLog } from "@/lib/redis-error";
 
 const redisLogger = logger.child({ module: "redis" });
 
@@ -50,7 +51,8 @@ function createClient(name: string, overrides: RedisOptions = {}): Redis {
     },
   });
   client.on("error", (err) => {
-    redisLogger.error({ name, err }, "Redis error");
+    // Never the whole error: for a refused sign-in it carries the password.
+    redisLogger.error({ name, err: redisErrorForLog(err) }, "Redis error");
   });
   client.on("connect", () => {
     redisLogger.info({ name }, "Connected");

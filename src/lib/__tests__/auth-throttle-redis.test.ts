@@ -182,4 +182,29 @@ describe("Redis outage at runtime", () => {
       spy.mockRestore();
     }
   });
+
+  it("logs a backend error without the arguments of the failed Redis command", async () => {
+    redisConfigured = false;
+    const mod = await newInstance();
+    const { RateLimiterMemory } = await import("rate-limiter-flexible");
+    // Made up. ioredis attaches the failed command to a reply error.
+    const password = "made-up pass/word@1";
+    const refused = Object.assign(new Error("WRONGPASS invalid username-password pair or user is disabled."), {
+      code: "ERR_MADE_UP",
+      command: { name: "auth", args: ["default", password] },
+    });
+    const spy = vi.spyOn(RateLimiterMemory.prototype, "consume").mockRejectedValue(refused);
+    try {
+      expect(await mod.throttleAuth(request(), "login", "erin")).toBeNull();
+      const failOpen = mockLogger.warn.mock.calls.filter(([, msg]) => /fail-open/.test(String(msg)));
+      expect(failOpen).toHaveLength(1);
+      const [{ err, action, scope }] = failOpen[0];
+      expect({ action, scope }).toEqual({ action: "login", scope: "identity" });
+      expect(err).toMatchObject({ message: refused.message, code: "ERR_MADE_UP", command: { name: "auth" } });
+      expect(JSON.stringify(err)).not.toContain(password);
+      expect(JSON.stringify(err.command)).toBe('{"name":"auth"}');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
