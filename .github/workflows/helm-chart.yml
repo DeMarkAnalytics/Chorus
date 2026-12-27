@@ -5,6 +5,7 @@ on:
     paths:
       - 'deploy/helm/**'
       - '.github/workflows/helm-chart.yml'
+      - '.github/workflows/helm-chart-publish.yml'
   workflow_dispatch:
   workflow_call:
 
@@ -32,6 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KUBECONFORM_CACHE }}
@@ -60,6 +62,22 @@ jobs:
           version: ${{ env.HELM_VERSION }}
       - name: Check with Helm 4
         run: deploy/helm/test/static.sh
+      - name: Check chart version and changelog
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', github.event.repository.default_branch) }}
+        run: |
+          chart=deploy/helm/chorus
+          version=$(helm show chart "$chart" | awk '$1 == "version:" { print $2 }')
+          if git cat-file -e "$BASE:$chart/Chart.yaml" && ! git diff --quiet "$BASE" HEAD -- "$chart"; then
+            base_version=$(git show "$BASE:$chart/Chart.yaml" | awk '$1 == "version:" { gsub(/["\047]/, "", $2); print $2 }')
+            if [[ $version == "$base_version" ]]; then
+              echo "::notice::The chart changed without a new version. Merging publishes nothing."
+            fi
+          fi
+          if ! awk -v version="$version" '$1 == "##" && $2 == version { found = 1 } END { exit !found }' "$chart/CHANGELOG.md" 2>/dev/null; then
+            echo "::notice::CHANGELOG.md has no entry for chart version $version."
+          fi
 
   install:
     runs-on: ubuntu-24.04
@@ -117,3 +135,52 @@ jobs:
           node_image: ${{ env.KIND_NODE_IMAGE }}
       - name: Test an upgrade from the default branch
         run: deploy/helm/test/cluster.sh upgrade --from baseline/deploy/helm/chorus
+
+  upgrade-published:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      packages: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Look up the latest published chart
+        id: chart
+        shell: bash
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          source deploy/helm/registry-errors.sh
+          printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset REGISTRY_TOKEN
+          address="oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/chorus"
+          if error=$(helm show chart "$address" 2>&1 >/dev/null); then
+            echo "address=$address" >> "$GITHUB_OUTPUT"
+          elif registry_no_published_version "$error"; then
+            echo "::notice::No published version to upgrade from."
+          else
+            printf '%s\n' "$error" >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.chart.outputs.address != ''
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        if: steps.chart.outputs.address != ''
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          node_image: ${{ env.KIND_NODE_IMAGE }}
+      - name: Test an upgrade from the published chart
+        if: steps.chart.outputs.address != ''
+        env:
+          CHART_ADDRESS: ${{ steps.chart.outputs.address }}
+        run: deploy/helm/test/cluster.sh upgrade --from "$CHART_ADDRESS"
