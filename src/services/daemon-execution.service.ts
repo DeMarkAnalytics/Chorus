@@ -17,7 +17,7 @@
 //
 // Two reconcile entry points converge on one rule: a `running`/`queued` row that
 // is no longer justified — absent from the latest snapshot (ingest path) or its
-// connection effectively offline (disconnect/stale path) — transitions to the
+// connection's current stream closed (disconnect path) — transitions to the
 // `ended` terminal state. Rows are never deleted: `ended` is history.
 
 import { didUpdate } from "@/lib/conditional-update";
@@ -532,7 +532,8 @@ export async function reconcileOffline(
         select: { id: true },
       });
       return endActiveExecutions(active.map((row) => row.id), new Date(), tx);
-    });
+    // The embedded database has one connection, so the cleanup can wait for it longer than the default 2 s.
+    }, { maxWait: 10_000 });
   } catch (err) {
     // Lazy import to avoid a hard dep at module load; mirrors the registry's
     // swallow-and-log regime for write functions on the disconnect path.

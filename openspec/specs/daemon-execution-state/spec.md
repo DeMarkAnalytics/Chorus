@@ -151,6 +151,13 @@ When a connection becomes effectively offline — its stream aborts, or its `las
 - **THEN** the connection's running/queued rows MUST transition to `ended`
 - **AND** the connection's detail MUST no longer show any task as running or queued
 
+#### Scenario: A stream that ends after its connection reconnected leaves the runs alone
+
+- **GIVEN** a daemon whose stream dropped and which has reconnected on the same connection, with a running and a queued task
+- **WHEN** the server notices only then that the earlier stream has ended
+- **THEN** the connection's running/queued rows MUST keep their status
+- **AND** the check that the ended stream is still the connection's current one MUST hold when the rows are written, so that a reconnect cannot fall between the check and the write
+
 #### Scenario: History is retained after offline
 
 - **GIVEN** a connection whose execution rows were transitioned to `ended` on going offline

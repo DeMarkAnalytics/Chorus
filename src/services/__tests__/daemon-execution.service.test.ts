@@ -361,6 +361,7 @@ describe("reconcileOffline", () => {
     });
     expect(mockTx.daemonExecution.update.mock.calls).toEqual([[endCall(1, expect.any(Date))], [endCall(2, expect.any(Date))], [endCall(3, expect.any(Date))]]);
     expect(count).toBe(2);
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { maxWait: 10_000 });
     // Nothing is read or written outside the transaction, where a reconnect could get in between.
     expect(mockPrisma.daemonExecution.findMany).not.toHaveBeenCalled();
     expect(mockPrisma.daemonExecution.update).not.toHaveBeenCalled();
