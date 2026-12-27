@@ -3,14 +3,17 @@ import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
 import logger from "@/lib/logger";
 import { readCapabilities } from "@/services/agent-capabilities.service";
 import { getAgentDashboard } from "@/services/agent-dashboard.service";
+import { getAgentQueue, type AgentQueue } from "@/services/agent-queue.service";
+import type { AuthContext } from "@/types/auth";
 import { notFound } from "next/navigation";
 import { CapabilityDetail } from "../capabilities";
 import { getAgentBackLink, type AgentSearchParams } from "../navigation";
+import { QueueList } from "../queue-list";
 import { AgentDetail, type AgentSummary } from "./agent-detail";
 import { sessionLimits } from "./actions";
 import { SessionLimits } from "./session-limits";
 
-async function readSummary(auth: NonNullable<Awaited<ReturnType<typeof getServerAuthContext>>>, uuid: string): Promise<AgentSummary | null> {
+async function readSummary(auth: AuthContext, uuid: string): Promise<AgentSummary | null> {
   try {
     const { agents: [agent], generatedAt } = await getAgentDashboard(auth, undefined, uuid);
     if (!agent) return null;
@@ -33,6 +36,17 @@ async function readSummary(auth: NonNullable<Awaited<ReturnType<typeof getServer
   }
 }
 
+async function readQueue(auth: AuthContext, uuid: string): Promise<AgentQueue | null> {
+  try {
+    const queue = await getAgentQueue(auth, uuid);
+    if (!queue) logger.error({ agentUuid: uuid }, "Agent queue not found");
+    return queue;
+  } catch (error) {
+    logger.error({ err: error, agentUuid: uuid }, "Failed to read agent queue");
+    return null;
+  }
+}
+
 export default async function AgentPage({ params, searchParams }: {
   params: Promise<{ uuid: string }>;
   searchParams?: Promise<AgentSearchParams>;
@@ -42,9 +56,9 @@ export default async function AgentPage({ params, searchParams }: {
   if (!initial) notFound();
   const auth = await getServerAuthContext();
   const allowed = auth !== null && await canViewAgentDashboard(auth);
-  const [snapshot, summary] = allowed && auth
-    ? await Promise.all([readCapabilities(auth.companyUuid, uuid), readSummary(auth, uuid)])
-    : [null, null];
+  const [snapshot, summary, queue] = allowed && auth
+    ? await Promise.all([readCapabilities(auth.companyUuid, uuid), readSummary(auth, uuid), readQueue(auth, uuid)])
+    : [null, null, null];
 
   return (
     <AgentDetail
@@ -53,6 +67,7 @@ export default async function AgentPage({ params, searchParams }: {
       summary={summary}
       backLink={getAgentBackLink(query, allowed)}
       capabilities={snapshot && <CapabilityDetail snapshot={snapshot} />}
+      queue={allowed && <QueueList queue={queue} />}
     >
       <SessionLimits uuid={uuid} initial={initial} />
     </AgentDetail>
