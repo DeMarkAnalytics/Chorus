@@ -157,14 +157,17 @@ auth:
 
 ### External PostgreSQL
 
-The settings from here to [Several Chorus copies](#several-chorus-copies) need
-chart version 0.2.0 or later. An older chart ignores them without an error.
+The settings in this section and the following ones, up to and including
+[Several Chorus copies](#several-chorus-copies), need chart version 0.2.0 or
+later. An older chart ignores them without an error.
 Create the Secret in the release namespace before upgrading or installing. Put
 the complete address in `private/database-url` without a trailing newline. For an
 encrypted connection use the form
 `postgresql://user:password@postgres.example.com:5432/chorus?sslmode=require&sslaccept=strict`.
 Keep both parameters: with `sslmode=verify-full`, the migration step at startup
 does not check the certificate and can fall back to an unencrypted connection.
+The running app checks it with both forms. Its log can suggest
+`sslmode=verify-full` in a security warning. Do not follow that advice here.
 Percent-encode any reserved characters in the credentials. Use a direct
 connection or a session-mode pooler.
 

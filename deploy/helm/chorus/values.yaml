@@ -60,7 +60,7 @@ ingress:
   host: "" # Required when enabled.
   tlsSecretName: "" # Existing TLS Secret. Enables HTTPS for the inferred address.
 
-resources: {} # Chorus container requests and limits.
+resources: {} # Requests and limits for the Chorus container and its Redis startup check.
 nodeSelector: {} # Chorus pod placement.
 tolerations: [] # Chorus pod tolerations.
 affinity: {} # Chorus pod affinity.

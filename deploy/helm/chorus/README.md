@@ -114,8 +114,8 @@ Create a Secret in the release namespace that contains the complete connection
 address under `database-url`. For TLS use `sslmode=require&sslaccept=strict` in
 its query string and add the private CA if needed. With `sslmode=verify-full`,
 the migration step at startup does not check the certificate and can fall back
-to an unencrypted connection. Percent-encode reserved characters in
-credentials.
+to an unencrypted connection. Ignore the security warning in the Chorus log that
+suggests `verify-full`. Percent-encode reserved characters in credentials.
 
 ```yaml
 postgresql:
@@ -183,7 +183,8 @@ by several copies, set `persistence.enabled: true` and
 `persistence.accessMode: ReadWriteMany` with a StorageClass that supports
 it. Existing claims cannot change access mode in place. Back up app files,
 stop Chorus with `replicaCount: 0`, and replace only the app data claim with a
-shared one. Restore the files before restarting Chorus. See the Kubernetes
+shared one. Leave out `--wait` in that upgrade, because some storage waits for
+the first Pod. Restore the files before restarting Chorus. See the Kubernetes
 guide for the full procedure.
 
 ```yaml
@@ -213,7 +214,10 @@ and Chorus is briefly unavailable.
 If a copy is waiting to start, inspect its `wait-for-redis` init container
 log for connection, authentication or certificate errors. If a running copy
 logs `Redis connect failed` or persistent `Redis error` messages, restore
-connectivity and replace that Pod. To confirm recovery, open Chorus through
+connectivity and replace that Pod. This can also happen when only the container
+restarts during a Redis outage, because Kubernetes does not repeat the startup
+check then. `Redis error` lines can contain the Redis password. Remove it before
+you share a log. To confirm recovery, open Chorus through
 two different Pods and check that a project change made on one appears live
 on the other. For a few seconds after a copy starts, the other copies can miss
 live updates from it, so try again before you look for a fault. The health

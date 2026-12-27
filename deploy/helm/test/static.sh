@@ -210,6 +210,28 @@ PYTHON
 check_copies 1
 check_copies 2 -f "$test_dir/values/several-copies.yaml"
 
+"$helm" template chorus "$chart" --show-only templates/deployment.yaml --set redis.enabled=true \
+  --set caCertificates.existingSecret=ca,resources.limits.memory=1Gi >"$tmp/rendered.yaml"
+if ! python3 - "$tmp/rendered.yaml" <<'PYTHON'
+import sys
+from pathlib import Path
+
+import yaml
+
+pod = yaml.safe_load(Path(sys.argv[1]).read_text())["spec"]["template"]["spec"]
+containers = pod["initContainers"] + pod["containers"]
+trust = [{"name": name, "value": "/etc/chorus-ca/ca.crt"} for name in ("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE")]
+passed = len(containers) == 2 and all(
+    item.get("resources") == {"limits": {"memory": "1Gi"}} and all(env in item["env"] for env in trust)
+    for item in containers)
+sys.exit(not passed)
+PYTHON
+then
+  echo 'FAIL Redis startup check has the resources and certificates of Chorus'
+  exit 1
+fi
+echo 'PASS Redis startup check has the resources and certificates of Chorus'
+
 render longest-release "$long_release"
 render longest-release-with-suffix "otherx${long_release:6}"
 render longest-release-existing-secret "$long_release" \
@@ -222,6 +244,8 @@ reject 'superAdmin.existingSecret is required when superAdmin.email is set' chor
   --set superAdmin.email=super-admin@example.com
 reject 'cookieSecure must be empty, true, or false' chorus --set-string cookieSecure=invalid
 reject 'extraEnv cannot redefine DEFAULT_PASSWORD' chorus --set 'extraEnv[0].name=DEFAULT_PASSWORD'
+reject 'extraEnv cannot redefine SSL_CERT_FILE' chorus \
+  --set 'caCertificates.existingSecret=ca,extraEnv[0].name=SSL_CERT_FILE'
 reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \
   --set 'extraEnv[0].name=FEATURE_FLAG,extraEnv[1].name=FEATURE_FLAG'
 reject 'The release name must start with a lowercase letter' 1chorus
