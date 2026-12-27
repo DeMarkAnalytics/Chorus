@@ -127,24 +127,35 @@ WITH RECURSIVE parsed AS (
     SELECT w."commentUuid", w."companyUuid", w."taskUuid",
         CASE
             WHEN w."assignedAt" <= w."commentAt" THEN w."assigneeType"
-            WHEN last_owner.id IS NOT NULL THEN last_owner.value->>'assigneeType'
-            WHEN next_owner.id IS NOT NULL THEN next_owner.value->>'previousAssigneeType'
+            WHEN last_owner.id IS NOT NULL THEN last_owner.type
+            WHEN next_owner.id IS NOT NULL THEN next_owner.type
             WHEN w."assignedAt" IS NULL THEN w."assigneeType"
         END AS type,
         CASE
             WHEN w."assignedAt" <= w."commentAt" THEN w."assigneeUuid"
-            WHEN last_owner.id IS NOT NULL THEN last_owner.value->>'assigneeUuid'
-            WHEN next_owner.id IS NOT NULL THEN next_owner.value->>'previousAssigneeUuid'
+            WHEN last_owner.id IS NOT NULL THEN last_owner.uuid
+            WHEN next_owner.id IS NOT NULL THEN next_owner.uuid
             WHEN w."assignedAt" IS NULL THEN w."assigneeUuid"
         END AS uuid,
         coalesce((w."assignedAt" IS NULL OR w."assignedAt" > w."commentAt")
-            AND last_owner.value->>'assigneeUuid' IS NOT NULL AND next_owner.value->>'previousAssigneeUuid' IS NOT NULL
-            AND (last_owner.value->>'assigneeType', last_owner.value->>'assigneeUuid')
-                IS DISTINCT FROM (next_owner.value->>'previousAssigneeType', next_owner.value->>'previousAssigneeUuid'), FALSE) AS ambiguous
+            AND last_owner.uuid IS NOT NULL AND next_owner.uuid IS NOT NULL
+            AND (last_owner.type, last_owner.uuid)
+                IS DISTINCT FROM (next_owner.type, next_owner.uuid), FALSE) AS ambiguous
     FROM work_tasks w
     LEFT JOIN LATERAL (
-        SELECT a.id, CASE WHEN a.action <> 'released' THEN a.value END AS value
+        SELECT a.id,
+            CASE
+                WHEN a.action = 'released' THEN NULL
+                WHEN pin."agentUuid" IS NOT NULL THEN 'agent'
+                ELSE a.value->>'assigneeType'
+            END AS type,
+            CASE WHEN a.action <> 'released' THEN coalesce(pin."agentUuid", a.value->>'assigneeUuid') END AS uuid
         FROM "Activity" a
+        LEFT JOIN "AgentInstance" i ON i."companyUuid" = a."companyUuid" AND i.uuid = a.value->>'assigneeUuid'
+        LEFT JOIN LATERAL (
+            SELECT coalesce(a.value->>'agentUuid', i."agentUuid") AS "agentUuid"
+            WHERE a.value->>'assigneeType' = 'agent_instance'
+        ) pin ON TRUE
         WHERE a."companyUuid" = w."companyUuid" AND a."targetType" = 'task' AND a."targetUuid" = w."taskUuid"
           AND (a.action = 'released' OR (a.action IN ('assigned', 'handed_off') AND a.value ? 'assigneeUuid'))
           AND a."createdAt" <= w."commentAt"
@@ -152,8 +163,16 @@ WITH RECURSIVE parsed AS (
         LIMIT 1
     ) last_owner ON TRUE
     LEFT JOIN LATERAL (
-        SELECT a.id, CASE WHEN a.action <> 'assigned' THEN a.value END AS value
+        SELECT a.id,
+            CASE
+                WHEN a.action = 'assigned' THEN NULL
+                WHEN i."agentUuid" IS NOT NULL THEN 'agent'
+                ELSE a.value->>'previousAssigneeType'
+            END AS type,
+            CASE WHEN a.action <> 'assigned' THEN coalesce(i."agentUuid", a.value->>'previousAssigneeUuid') END AS uuid
         FROM "Activity" a
+        LEFT JOIN "AgentInstance" i ON a.value->>'previousAssigneeType' = 'agent_instance'
+            AND i."companyUuid" = a."companyUuid" AND i.uuid = a.value->>'previousAssigneeUuid'
         WHERE a."companyUuid" = w."companyUuid" AND a."targetType" = 'task' AND a."targetUuid" = w."taskUuid"
           AND a.action IN ('assigned', 'handed_off', 'released') AND a."createdAt" > w."commentAt"
         ORDER BY a."createdAt", a.id
