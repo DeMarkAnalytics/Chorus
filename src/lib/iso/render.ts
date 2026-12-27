@@ -584,7 +584,7 @@ const agentClip = ({ pose, activity }: AgentItem) => (!pose.walking && pose.clip
  * Height of an agent's head in metres, where its name tag goes: `atlas` for a character from the atlases, else the
  * 2D placeholder. What `drawAgent` returns for the agent it draws.
  */
-export function agentHeadM(agent: AgentItem, atlas: boolean): number {
+function agentHeadM(agent: AgentItem, atlas: boolean): number {
   const { pose } = agent;
   // Lowered onto its seat: only the atlas has a seated body; the placeholder block is drawn as it is.
   const sit = atlas && !pose.walking ? (pose.sit ?? 0) : 0;

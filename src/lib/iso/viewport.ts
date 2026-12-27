@@ -239,5 +239,8 @@ export function between(from: Viewport, to: Viewport, box: ViewBox, t: number): 
   if (t <= 0) return a;
   const b = middleOf(place(to, f), f);
   const mix = (x: number, y: number) => x + (y - x) * t;
-  return { scale: 1 / mix(1 / a.scale, 1 / b.scale), gx: mix(a.gx, b.gx), gy: mix(a.gy, b.gy) };
+  // A slide that only moves keeps its scale to the last bit: the mix of two equal inverses is not always their inverse,
+  // and a scale that differs at all counts as a zoom.
+  const scale = a.scale === b.scale ? a.scale : 1 / mix(1 / a.scale, 1 / b.scale);
+  return { scale, gx: mix(a.gx, b.gx), gy: mix(a.gy, b.gy) };
 }

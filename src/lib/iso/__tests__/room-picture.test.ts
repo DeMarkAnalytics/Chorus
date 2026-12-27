@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROOM_PIECE_PX, onDevicePixels, pieceCount, pieceKey, pieceRect, pieceSide, pieceView, piecesInView, piecesKept, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
+import { ROOM_PIECE_PX, onDevicePixels, pieceAt, pieceCount, pieceNear, pieceKey, pieceRect, pieceSide, pieceView, piecesInView, piecesKept, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
 import { gridToScreen } from "@/lib/iso/projection";
 import type { SceneView } from "@/lib/iso/scene";
 
@@ -145,5 +145,18 @@ describe("pieces", () => {
   it("have one name each", () => {
     expect(pieceKey(3, -1)).toBe("3,-1");
     expect(pieceKey(-3, 1)).not.toBe(pieceKey(3, -1));
+    expect(pieceAt(pieceKey(3, -1))).toEqual({ ix: 3, iy: -1 });
+    expect(pieceAt(pieceKey(-12, 40))).toEqual({ ix: -12, iy: 40 });
+  });
+
+  it("count as near a range when they are in it or next to it, as many as are kept", () => {
+    const range = { x0: 2, y0: -1, x1: 5, y1: 0 };
+    let near = 0;
+    for (let iy = -6; iy <= 6; iy++) for (let ix = -6; ix <= 12; ix++) if (pieceNear(range, ix, iy)) near++;
+    expect(near).toBe(piecesKept(range));
+    expect(pieceNear(range, 1, -2)).toBe(true);
+    expect(pieceNear(range, 6, 1)).toBe(true);
+    expect(pieceNear(range, 0, 0)).toBe(false);
+    expect(pieceNear(range, 3, 2)).toBe(false);
   });
 });

@@ -178,8 +178,9 @@ function expectDrawn(v: Viewport, at: ViewBox = box) {
 }
 
 const wheel = (deltaY: number, at = MIDDLE, init: WheelEventInit = {}) => fireEvent.wheel(sceneBox(), { deltaY, clientX: at.sx, clientY: at.sy, ...init });
+// As a mouse sends them: while a button is down, `buttons` holds it (1 for the left button, 2 for the right).
 const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel", x: number, y: number, init: PointerEventInit = {}) =>
-  fireEvent[type](canvas(), { pointerId: 1, pointerType: "mouse", button: 0, clientX: x, clientY: y, ...init });
+  fireEvent[type](canvas(), { pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerUp" || type === "pointerCancel" ? 0 : init.button === 2 ? 2 : 1, clientX: x, clientY: y, ...init });
 const key = (name: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(sceneBox(), { key: name, ...init });
 
 /** Lets the zoom rest until the room is drawn sharp at the new scale: 150 ms, and the frames that draw its pieces. */
@@ -449,6 +450,47 @@ describe("the room picture", () => {
     }
   });
 
+  it("keeps the pieces in the making to the same limit while the scene is moved faster than they are drawn", () => {
+    BOX.width = 300;
+    BOX.height = 200;
+    try {
+      const small: ViewBox = { ...box, ...BOX };
+      mount();
+      // To the zoom limit, where the room is many views wide.
+      for (let i = 0; i < 40; i++) wheel(-100, { sx: 150, sy: 100 });
+      tick();
+      // Slow drawing: two pieces a frame, as in the test above.
+      let clock = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => (clock += 3));
+      const heldPieces = () => held().filter((canvas) => (canvas as HTMLCanvasElement).width === pieceSide(1) && (canvas as HTMLCanvasElement).height === pieceSide(1)).length;
+      pointer("pointerDown", 150, 100);
+      const seen = new Set<string>();
+      let most = 0;
+      let limit = 0;
+      // Two views further on every frame, row after row through the room: no frame ever has all of its view.
+      for (let i = 1; i <= 20; i++) {
+        const row = Math.floor((i - 1) / 5);
+        const col = row % 2 === 0 ? (i - 1) % 5 : 4 - ((i - 1) % 5);
+        pointer("pointerMove", 150 + col * 560 - 600, 100 + row * 520 - 700);
+        tick(i === 1 ? 200 : 16);
+        // Still the stretched picture: this frame did not have all of its view either.
+        expect(drawn.items[drawn.items.length - 1].over).toBeDefined();
+        const range = piecesInView(lastView(), viewFor(null, small), 1);
+        for (let iy = range.y0; iy <= range.y1; iy++) for (let ix = range.x0; ix <= range.x1; ix++) seen.add(`${ix},${iy}`);
+        limit = Math.max(limit, piecesKept(range));
+        most = Math.max(most, heldPieces());
+        expect(heldPieces()).toBeLessThanOrEqual(piecesKept(range));
+      }
+      // The drag went through more of the room than is ever kept, pieces were drawn all the way, and some were let go.
+      expect(seen.size).toBeGreaterThan(2 * limit);
+      expect(piecePictures().length).toBeGreaterThan(limit);
+      expect(most).toBeGreaterThan(limit / 2);
+    } finally {
+      BOX.width = 900;
+      BOX.height = 500;
+    }
+  });
+
   it("draws only the pieces that a drag brings into view, and keeps the agents' areas", () => {
     mount();
     const v = zoomIn(8);
@@ -661,6 +703,32 @@ describe("the room picture", () => {
     expect(roomPictures().length - piecePictures().length).toBe(wholes);
   });
 
+  it("lets go of pieces in the making when the zoom goes back to the scale of the kept ones", () => {
+    BOX.width = 1800;
+    BOX.height = 1000;
+    try {
+      mount();
+      // At the zoom limit, with all pieces there.
+      for (let i = 0; i < 40; i++) wheel(-100, { sx: 900, sy: 500 });
+      tick();
+      rest();
+      const kept = held().length;
+      // One notch out, long enough for the first new pieces, then in again: the limit is the same scale as before.
+      wheel(100, { sx: 900, sy: 500 });
+      tick();
+      tick(160);
+      expect(drawn.items[drawn.items.length - 1].over).toBeDefined();
+      expect(held().length).toBeGreaterThan(kept);
+      wheel(-100, { sx: 900, sy: 500 });
+      tick();
+      rest();
+      expect(held()).toHaveLength(kept);
+    } finally {
+      BOX.width = 900;
+      BOX.height = 500;
+    }
+  });
+
   it("lets every picture go when the scene is taken down", () => {
     const view = mount();
     zoomIn();
@@ -778,6 +846,152 @@ describe("dragging", () => {
       view.unmount();
       drawn.items.length = 0;
     }
+  });
+
+  it("starts no drag where the scene has no room to move: a press that moves more than 4 px on an agent selects it", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const at = settledAt(layout, "workstation", 0);
+    const press = (v: Viewport, button = 0) => {
+      const feet = gridToScreen(at.gx, at.gy, 0, drawnFor(v).camera);
+      const [x, y] = [feet.sx, feet.sy - 10];
+      pointer("pointerDown", x, y, { button });
+      pointer("pointerMove", x + 6, y + 3, { button });
+      const cursor = canvas().style.cursor;
+      tick();
+      pointer("pointerUp", x + 6, y + 3, { button });
+      // A left button sends a click after its release; the right button sends none.
+      if (button === 0) fireEvent.click(canvas(), { clientX: x + 6, clientY: y + 3 });
+      return cursor;
+    };
+    // The whole scene, no panel: nothing can move.
+    expect(press(null)).not.toBe("grabbing");
+    expectDrawn(null);
+    expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+    // The right button does nothing there, and the browser's menu stays closed.
+    onAgentsSelect.mockClear();
+    expect(press(null, 2)).not.toBe("grabbing");
+    expectDrawn(null);
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    expect(fireEvent.contextMenu(canvas())).toBe(false);
+    // Once the scene can move, the same press is a drag and selects nobody.
+    const v = zoomIn();
+    expect(press(v)).toBe("grabbing");
+    expectDrawn(panBy(v, box, 6, 3));
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+  });
+
+  it("drags at an edge too, and selects nobody there: the scene can move, only not that way", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    zoomIn();
+    // As far right as the scene goes.
+    pointer("pointerDown", 400, 300);
+    pointer("pointerMove", 400 + 5000, 300);
+    pointer("pointerUp", 400 + 5000, 300);
+    fireEvent.click(canvas(), { clientX: 400, clientY: 300 });
+    tick();
+    const edge = lastView().camera;
+    const at = settledAt(layout, "workstation", 0);
+    const feet = gridToScreen(at.gx, at.gy, 0, edge);
+    onAgentsSelect.mockClear();
+    pointer("pointerDown", feet.sx, feet.sy - 10);
+    pointer("pointerMove", feet.sx + 8, feet.sy - 10);
+    expect(canvas().style.cursor).toBe("grabbing");
+    pointer("pointerUp", feet.sx + 8, feet.sy - 10);
+    fireEvent.click(canvas(), { clientX: feet.sx + 8, clientY: feet.sy - 10 });
+    tick();
+    expect(lastView().camera).toEqual(edge);
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+  });
+
+  it("captures the pointer on the press, lets it go on the release, and ends when the capture is lost", () => {
+    const captured: number[] = [];
+    const proto = HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
+    proto.setPointerCapture = function (id: number) {
+      captured.push(id);
+    };
+    proto.hasPointerCapture = (id: number) => captured.includes(id);
+    proto.releasePointerCapture = function (id: number) {
+      captured.splice(captured.indexOf(id), 1);
+    };
+    try {
+      mount();
+      const v = zoomIn();
+      pointer("pointerDown", 400, 300, { pointerId: 5 });
+      // The drag goes on when the pointer leaves the scene: its moves and its release still come to the canvas.
+      expect(captured).toEqual([5]);
+      pointer("pointerMove", 430, 280, { pointerId: 5 });
+      pointer("pointerUp", 430, 280, { pointerId: 5 });
+      expect(captured).toEqual([]);
+      tick();
+      const moved = panBy(v, box, 30, -20);
+      expectDrawn(moved);
+      // The browser takes the capture away (the window lost the pointer): the drag is over, as with a cancel.
+      pointer("pointerDown", 400, 300, { pointerId: 6 });
+      pointer("pointerMove", 420, 300, { pointerId: 6 });
+      fireEvent.lostPointerCapture(canvas(), { pointerId: 6 });
+      pointer("pointerMove", 500, 300, { pointerId: 6 });
+      tick();
+      expectDrawn(panBy(moved, box, 20, 0));
+      expect(canvas().style.cursor).not.toBe("grabbing");
+    } finally {
+      delete proto.setPointerCapture;
+      delete proto.hasPointerCapture;
+      delete proto.releasePointerCapture;
+    }
+  });
+
+  it("ends when a move comes with the button no longer held, and holds back no later menu", () => {
+    for (const button of [0, 2]) {
+      const view = mount();
+      const v = zoomIn();
+      pointer("pointerDown", 400, 300, { button });
+      pointer("pointerMove", 430, 300, { button });
+      tick();
+      expectDrawn(panBy(v, box, 30, 0));
+      // The release went elsewhere (a menu of the browser, another window): no pointerup, then a move with no button.
+      pointer("pointerMove", 500, 300, { button, buttons: 0 });
+      pointer("pointerMove", 600, 300, { button, buttons: 0 });
+      tick();
+      expectDrawn(panBy(v, box, 30, 0));
+      expect(canvas().style.cursor).not.toBe("grabbing");
+      // A menu asked for elsewhere on the page opens.
+      const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(menu);
+      expect(menu.defaultPrevented).toBe(false);
+      // The next press drags again.
+      pointer("pointerDown", 400, 300, { button });
+      pointer("pointerMove", 410, 300, { button });
+      tick();
+      expectDrawn(panBy(panBy(v, box, 30, 0), box, 10, 0));
+      pointer("pointerUp", 410, 300, { button });
+      view.unmount();
+      drawn.items.length = 0;
+    }
+  });
+
+  it("goes on from a wheel turn or a key during the drag, and does not take it back", () => {
+    mount();
+    const v = zoomIn(3);
+    pointer("pointerDown", 400, 300);
+    pointer("pointerMove", 430, 280);
+    tick();
+    const dragged = panBy(v, box, 30, -20);
+    expectDrawn(dragged);
+    wheel(-100);
+    tick();
+    const zoomed = zoomAt(dragged, box, 1.2, MIDDLE.sx, MIDDLE.sy);
+    expectDrawn(zoomed);
+    // The pointer's next move counts from where it was at the wheel turn.
+    pointer("pointerMove", 435, 280);
+    tick();
+    expectDrawn(panBy(zoomed, box, 5, 0));
+    key("ArrowLeft");
+    pointer("pointerMove", 435, 290);
+    tick();
+    expectDrawn(panBy(panBy(panBy(zoomed, box, 5, 0), box, 80, 0), box, 0, 10));
+    pointer("pointerUp", 435, 290);
   });
 
   it("selects on a press that moves less than 4 px, with the left button only", () => {

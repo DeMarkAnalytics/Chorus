@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildLayout } from "@/lib/iso/layout";
 import { PX_PER_M, gridToScreen, screenToGrid } from "@/lib/iso/projection";
 import { SCENE_MARGIN_PX, fitScene, sceneExtent } from "@/lib/iso/scene";
-import { between, limits, panBy, reveal, settled, viewFor, viewTop, zoomAt, type ViewBox, type Viewport } from "@/lib/iso/viewport";
+import { between, limits, panBy, reveal, sameView, settled, viewFor, viewTop, zoomAt, type ViewBox, type Viewport } from "@/lib/iso/viewport";
 
 const layout = buildLayout(20);
 const boxOf = (width: number, height: number, covered: Partial<ViewBox["covered"]> = {}): ViewBox => ({
@@ -315,6 +315,20 @@ describe("between", () => {
       expect(scaleOf(mid, full)).toBeGreaterThan(scaleOf(a, full));
       expect(scaleOf(mid, full)).toBeLessThan(scaleOf(b, full));
     }
+  });
+
+  it("keeps the scale to the last bit when only the position changes", () => {
+    let scales = 0;
+    for (let factor = 1.03; factor < 6; factor *= 1.017) {
+      const a = zoomAt(null, full, factor, 900, 500);
+      const b = panBy(a, full, -200, 100);
+      if (a === null || b === null || sameView(a, b, full)) continue;
+      scales++;
+      const pxPerM = viewFor(a, full).camera.pxPerM;
+      expect(viewFor(b, full).camera.pxPerM).toBe(pxPerM);
+      for (const t of [0.1, 0.25, 0.5, 0.75, 0.9]) expect(viewFor(between(a, b, full, t), full).camera.pxPerM).toBe(pxPerM);
+    }
+    expect(scales).toBeGreaterThan(50);
   });
 
   it("moves in a straight line when only the position changes", () => {

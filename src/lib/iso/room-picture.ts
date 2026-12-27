@@ -89,5 +89,14 @@ export function pieceRect(view: SceneView, ix: number, iy: number, dpr: number, 
   return { x, y, w: Math.round(ox + (ix + 1) * side) - x, h: Math.round(oy + (iy + 1) * side) - y };
 }
 
+/** Whether piece (ix, iy) is one of those `piecesKept` counts for `range`: in it, or next to it. */
+export const pieceNear = (range: PieceRange, ix: number, iy: number): boolean => ix >= range.x0 - 1 && ix <= range.x1 + 1 && iy >= range.y0 - 1 && iy <= range.y1 + 1;
+
 /** The name a piece is kept under. */
 export const pieceKey = (ix: number, iy: number): string => `${ix},${iy}`;
+
+/** The piece that a name from `pieceKey` stands for. */
+export function pieceAt(key: string): { ix: number; iy: number } {
+  const [ix, iy] = key.split(",").map(Number);
+  return { ix, iy };
+}

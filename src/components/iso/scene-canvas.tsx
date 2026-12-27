@@ -8,7 +8,7 @@ import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout, roomCapacity, slotsInUse } from "@/lib/iso/layout";
 import { IsoMotion, type AgentPose } from "@/lib/iso/motion";
 import { agentAreas, agentLook, drawFloor, drawItems, drawPicture, rectsTouch, sceneSpriteDpr, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
-import { onDevicePixels, pieceCount, pieceKey, pieceRect, pieceView, piecesInView, piecesKept, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
+import { onDevicePixels, pieceAt, pieceCount, pieceKey, pieceNear, pieceRect, pieceView, piecesInView, piecesKept, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import { between, limits, openMiddle, panBy, reveal, sameView, settled, viewFor, viewTop, zoomAt, type ViewBox, type ViewLimits, type Viewport } from "@/lib/iso/viewport";
@@ -378,13 +378,25 @@ export function SceneCanvas({
     setZoomLimits(next);
   }, [viewBox]);
 
-  // Goes to a new state: in a slide from where the scene is drawn now, or at once.
+  // A press of the left or right button that moves DRAG_START_PX or more drags the scene. The drag counts from the
+  // pointer at (x, y) with the scene at `from`; (lastX, lastY) is where the pointer was last seen.
+  const dragRef = useRef<{ id: number; button: number; x: number; y: number; lastX: number; lastY: number; from: Viewport; moved: boolean } | null>(null);
+
+  // Goes to a new state: in a slide from where the scene is drawn now, or at once. `byDrag` is the drag's own move.
   const moveTo = useCallback(
-    (next: Viewport, slide: boolean) => {
+    (next: Viewport, slide: boolean, byDrag = false) => {
       const now = performance.now();
       const from = viewportAt(now);
       slideRef.current = slide && !live.current.reducedMotion && !sameView(from, next, viewBox()) ? { from, start: now } : null;
       viewportRef.current = next;
+      // Another input during a drag (the wheel, a key, a picked agent): the drag goes on from there, and does not
+      // take it back with the pointer's next move.
+      const drag = dragRef.current;
+      if (drag?.moved && !byDrag) {
+        drag.from = next;
+        drag.x = drag.lastX;
+        drag.y = drag.lastY;
+      }
       dirtyRef.current = true;
       syncLimits();
     },
@@ -610,7 +622,17 @@ export function SceneCanvas({
           }
         }
         if (left < 0) {
-          // Not all of the view yet: the next frame goes on.
+          // Not all of the view yet: the next frame goes on. A scene that is moved meanwhile leaves pieces behind
+          // that were drawn for where the view was: those are let go, so the pieces in the making keep to the limit
+          // of the kept ones.
+          if (pieces.size > piecesKept(range)) {
+            for (const [at, piece] of pieces) {
+              const { ix, iy } = pieceAt(at);
+              if (pieceNear(range, ix, iy)) continue;
+              release(piece);
+              pieces.delete(at);
+            }
+          }
           roomDueRef.current = now;
           return stretched();
         }
@@ -621,6 +643,10 @@ export function SceneCanvas({
         room.pieces = pieces;
         room.next = null;
         room.areas.clear();
+      } else if (room.next) {
+        // Back at the scale of the kept pieces before the new ones were all there: those are not needed any more.
+        room.next.pieces.forEach(release);
+        room.next = null;
       }
       for (let iy = range.y0; iy <= range.y1; iy++) {
         for (let ix = range.x0; ix <= range.x1; ix++) {
@@ -971,8 +997,6 @@ export function SceneCanvas({
     return () => wrap.removeEventListener("wheel", onWheel);
   }, [boxPoint, moveTo, viewBox, viewportAt]);
 
-  // A press of the left or right button that moves DRAG_START_PX or more drags the scene.
-  const dragRef = useRef<{ id: number; button: number; x: number; y: number; from: Viewport; moved: boolean } | null>(null);
   // A left drag ends in a click on the canvas, which must not select what the pointer was released on.
   const skipClickRef = useRef(false);
   const menuGuardRef = useRef<ReturnType<typeof guardContextMenu> | null>(null);
@@ -990,7 +1014,7 @@ export function SceneCanvas({
     skipClickRef.current = false;
     // Touch is left alone for now: a tap still selects through the click.
     if (event.pointerType === "touch" || (event.button !== 0 && event.button !== 2)) return;
-    dragRef.current = { id: event.pointerId, button: event.button, x: event.clientX, y: event.clientY, from: viewportAt(performance.now()), moved: false };
+    dragRef.current = { id: event.pointerId, button: event.button, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, from: viewportAt(performance.now()), moved: false };
     // The drag goes on when the pointer leaves the scene.
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -1006,17 +1030,29 @@ export function SceneCanvas({
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
+    // The button came up and no event said so (the release went to a menu of the browser, or to another window): the
+    // drag is over, and the scene does not follow a pointer with no button held.
+    if ((event.buttons & (drag.button === 2 ? 2 : 1)) === 0) {
+      endDrag(event, false);
+      return;
+    }
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     if (!drag.moved) {
       if (Math.hypot(dx, dy) < DRAG_START_PX) return;
+      // Where the scene has no room to move on either axis there is nothing to drag: the press stays a click, and
+      // selects on its release as it did before the scene could be moved. With room on one axis it is a drag, also
+      // at an edge and across the other axis.
+      if (!limitsRef.current.canPanX && !limitsRef.current.canPanY) return;
       drag.moved = true;
       // Where the scene is now, should a slide have gone on under the press.
       drag.from = viewportAt(performance.now());
       event.currentTarget.style.cursor = "grabbing";
     }
     // From where the drag began: the scene stays under the pointer, and waits at an edge until the pointer is back.
-    moveTo(panBy(drag.from, viewBox(), dx, dy), false);
+    moveTo(panBy(drag.from, viewBox(), dx, dy), false, true);
   };
 
   const endDrag = (event: PointerEvent<HTMLCanvasElement>, released: boolean) => {
