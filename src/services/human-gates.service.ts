@@ -311,6 +311,7 @@ export async function getHumanGates(
 
   const gates: HumanGate[] = [];
   const occupied = new Map<string, Set<string>>();
+  const owner = agent?.ownerUuid ? userByUuid.get(agent.ownerUuid) : undefined;
   for (const { recipients, ...draft } of drafts) {
     const reviewer = draft.kind === "verification" ? reviewerForTask.get(draft.uuid) : undefined;
     const assignedReviewer = reviewer && editableProjects.get(reviewer)?.has(draft.item.projectUuid)
@@ -319,7 +320,6 @@ export async function getHumanGates(
       const person = (a.type === "user" ? userByUuid : agentByUuid).get(a.uuid);
       return person ? [[`${a.type}:${a.uuid}`, person] as const] : [];
     })).values()];
-    const owner = agent?.ownerUuid ? userByUuid.get(agent.ownerUuid) : undefined;
     if (!waitingFor.length && owner) waitingFor.push(owner);
     gates.push({ ...draft, waitingFor });
     const key = `${draft.item.type}:${draft.item.uuid}`;
@@ -331,12 +331,12 @@ export async function getHumanGates(
   for (const mention of openMentions) {
     const key = approvalTargetKey(mention);
     const item = targets.get(key)!;
-    const user = userByUuid.get(mention.mentionedUuid);
-    if (!user || occupied.get(key)?.has(user.uuid)) continue;
+    const recipient = userByUuid.get(mention.mentionedUuid) ?? owner;
+    if (recipient && occupied.get(key)?.has(recipient.uuid)) continue;
     const { type, uuid, projectUuid, title } = item;
     gates.push({
       kind: "mention", uuid: mention.uuid, item: { type, uuid, projectUuid, title },
-      since: mention.createdAt.toISOString(), waitingFor: [user], holdsStart: false,
+      since: mention.createdAt.toISOString(), waitingFor: recipient ? [recipient] : [], holdsStart: false,
     });
   }
 

@@ -433,6 +433,23 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     expect(await mentions("task", false)).toEqual([]);
   });
 
+  it("keeps an unanswered mention when its recipient has been deleted", async () => {
+    const open = await mention("task", { recipient: otherPersonUuid });
+    await db.user.update({ where: { uuid: otherPersonUuid }, data: { deletedAt: new Date() } });
+    expect(await mentions("task")).toMatchObject([{
+      uuid: open.uuid,
+      waitingFor: [{ type: "user", uuid: personUuid }],
+    }]);
+
+    await comment("task", "This is the agent owner responding.");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    await raiseApproval(personUuid);
+    expect(await mentions("task")).toEqual([]);
+
+    await db.agent.update({ where: { uuid: agentUuid }, data: { ownerUuid: null } });
+    expect(await mentions("task", false)).toMatchObject([{ uuid: open.uuid, waitingFor: [] }]);
+  });
+
   it("suppresses only the person also named by an approval gate, both on the task and in waiting", async () => {
     await mention("task");
     const observer = await mention("task", { recipient: otherPersonUuid });
