@@ -1029,6 +1029,7 @@ model Task {
 | POST | /api/tasks/:uuid/release | Release claimed Task | Developer Agent |
 | GET | /api/tasks/:uuid/branches | The task's own branches and pull requests, by repository | User, agent with `task:read` |
 | POST | /api/tasks/:uuid/comments | Add comment | User, Agent |
+| POST | /api/task-sets/:uuid/allow | Let a waiting set of tasks start, with a reason | User (Editor) |
 | **Proposals** |
 | GET | /api/projects/:uuid/proposals | Project proposal list | User, PM Agent |
 | POST | /api/projects/:uuid/proposals | Create proposal | PM Agent |

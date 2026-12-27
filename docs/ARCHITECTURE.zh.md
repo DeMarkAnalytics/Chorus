@@ -1029,6 +1029,7 @@ model Task {
 | POST | /api/tasks/:uuid/release | 放弃认领 Task | Developer Agent |
 | GET | /api/tasks/:uuid/branches | 此任务自己的分支和拉取请求，按仓库分组 | User、拥有 `task:read` 的 Agent |
 | POST | /api/tasks/:uuid/comments | 添加评论 | User, Agent |
+| POST | /api/task-sets/:uuid/allow | 允许等待中的任务组开始，需填写原因 | User（Editor） |
 | **Proposals** |
 | GET | /api/projects/:uuid/proposals | 项目提议列表 | User, PM Agent |
 | POST | /api/projects/:uuid/proposals | 创建提议 | PM Agent |

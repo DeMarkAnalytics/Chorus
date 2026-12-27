@@ -694,7 +694,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 ### chorus_get_unblocked_tasks
 
-**Description**: Get unblocked tasks — tasks with status open/assigned where all dependencies are resolved (done/closed). Used to discover which tasks are ready to start. Note: `to_verify` is NOT considered resolved — only `done` and `closed` unblock dependents.
+**Description**: Get unblocked tasks — tasks with status open/assigned where all dependencies are resolved (done/closed). Used to discover which tasks are ready to start. Note: `to_verify` is NOT considered resolved — only `done` and `closed` unblock dependents. A task whose set still [waits for the earlier sets](#sets-of-tasks) is left out, unless it has started before.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -2341,6 +2341,7 @@ Three distinct edit modes can be combined in a single call:
 - When `sessionUuid` identifies a session owned by the caller, Chorus uses it for activity attribution and refreshes its heartbeat. A session refresh failure appears in `warnings`.
 - `addDependsOn` / `removeDependsOn` accept arrays — multiple dependency edits are applied in a single call. Each entry is validated independently (same-project check, self-dependency check, DFS cycle detection); per-entry failures surface in the `warnings` array of the response without rolling back successful edits.
 - **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. A blocker in a project you can't access is listed without details. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.
+- **Set enforcement**: A task that has not started is refused `in_progress` and `to_verify` with `TASK_SET_WAITING` while its set waits. See [Sets of tasks](#sets-of-tasks).
 
 **Add a dependency**:
 ```json
@@ -2411,7 +2412,7 @@ Three distinct edit modes can be combined in a single call:
 
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
-**Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
+**Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again. A task whose set waits is refused with `TASK_SET_WAITING` and the lists in [Sets of tasks](#sets-of-tasks).
 
 ### chorus_record_branch
 
@@ -2449,6 +2450,8 @@ Three distinct edit modes can be combined in a single call:
 - `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed). With a [connection to the Git host](./CONNECT_GITHUB.md), Chorus reads the status after each recording and then every 3 minutes until the pull request is merged or closed. The tool returns before that first read
 - `finished`: Whether the shown status is `merged` or `closed`
 
+An agent that reports another branch for a pull request of an earlier set is refused with `TASK_SET_RECORD_IN_USE` while a later set is not finished. See [Sets of tasks](#sets-of-tasks).
+
 ### chorus_remove_branch_record
 
 **Description**: Remove a wrong record from an Idea. The branch and the pull request themselves are not touched.
@@ -2463,6 +2466,8 @@ Three distinct edit modes can be combined in a single call:
 
 **Output**: `{ "removed": "<branchUuid>" }`
 
+An agent cannot remove a record of an earlier set while a later set is not finished: the call is refused with `TASK_SET_RECORD_IN_USE`. When a pull request was replaced, record the new one instead. A person can still remove the record. See [Sets of tasks](#sets-of-tasks).
+
 ### Delivery: where a task's work goes
 
 `chorus_get_task` returns `delivery`. It says whether the task's commits go onto the branch of its Idea, or into a pull request of the task's own. Chorus works this out in one place; a client never works out a branch itself.
@@ -2474,6 +2479,7 @@ Three distinct edit modes can be combined in a single call:
   "mode": "idea_branch",
   "branch": "idea/3f9c2a1b-csv-export",          // the Idea's branch, the same in every repository
   "taskBranch": "chorus-task/<task uuid>",       // the task's temporary branch for unfinished work
+  "taskSet": { "position": 1, "title": "Library", "waiting": false },  // only for a task in a set
   "repositories": [
     { "repository": "acme/web", "target": "idea_branch", "pullRequestUrl": "https://github.com/acme/web/pull/12", "status": "draft" },
     { "repository": "acme/api", "target": "own_pr", "pullRequestUrl": "https://github.com/acme/api/pull/7", "status": "merged" }
@@ -2498,6 +2504,8 @@ Three distinct edit modes can be combined in a single call:
 
 A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again.
 
+**Sets.** The branch of set 1 is the Idea's branch. The branch of set 2 is `<Idea's branch>-set-2`, and so on. `branch` is the branch of the task's set, and `repositories` is decided from the pull requests on that branch only, so a merged pull request of set 1 does not change where the work of set 2 goes. `waiting` is `true` when the task cannot start yet. A task without a set has no `taskSet`, and its delivery is the one described above.
+
 **In wakes.** The same object is added, as `delivery`, to a wake's notification in `chorus_get_notifications` and in the stored wake context that a Chorus daemon receives. It is present only when all of these hold:
 
 - the mode is `idea_branch`;
@@ -2507,6 +2515,39 @@ A repository that is not in the list yet counts as the first row. `status` is th
 Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
 **How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+
+### Sets of tasks
+
+A Proposal can put its tasks into ordered sets. Each set is delivered with pull requests of its own, and a set waits until the sets before it are finished and merged. This applies only when the Idea uses one feature branch. Otherwise no set waits.
+
+**When a set waits.** Set 1 never waits. A later set waits while one of these is true for any earlier set:
+
+- a task of that set is not `done` or `closed`;
+- a repository of that set has a branch without a pull request;
+- a repository of that set has a pull request that is not merged. A closed one stops counting when a newer pull request in the same repository is merged.
+
+The pull requests of a set are the records on the set's branch and the records linked to its tasks. A set without any record is waited for by its tasks only.
+
+**Which status counts.** A merge that the Git host reported always counts. Without a connection to the host, or when the host refuses access, the newer of the host's last status and the recorded one counts. In every other case, also after a check that failed for a moment, only the host's last status counts.
+
+**What is refused.** A task that has not started cannot move to `in_progress`, `to_verify` or `done` while its set waits, and `force` does not change that. A task that has started is never refused, also after a hand-off or a release. MCP tools return `isError: true` with the object below; REST returns 409 with the same code and the lists in `details`.
+
+```jsonc
+{ "error": {
+  "code": "TASK_SET_WAITING",
+  "message": "Set 2 has to wait until …",
+  "set": { "uuid": "…", "position": 2, "title": "App" },
+  "tasks": [{ "uuid": "…", "title": "…", "status": "in_progress", "assignee": null, "sessionCheckin": null }],
+  "pullRequests": [{ "uuid": "…", "repository": "acme/web", "branch": "…", "number": 12, "url": "…", "status": "open" }],
+  "blockers": []   // other unresolved dependencies of the task; `block` is added when a person blocked it
+} }
+```
+
+A task or pull request in a project you can't access is `{ "hidden": true }`.
+
+**Letting a set start.** A person with Editor access can let a waiting set start with `POST /api/task-sets/:uuid/allow` and a `reason` (1 to 500 characters). Chorus saves the name, the time and the reason, and logs a `task_set_allowed` activity on the Idea. An agent is refused, whatever its permissions. When you need a set to start early, ask a person.
+
+**Records of an earlier set.** While a later set is not finished, an agent cannot remove a record of an earlier set or point it to another branch or pull request (`TASK_SET_RECORD_IN_USE`). It can still report a status, add the first pull request of a branch, and record a new pull request.
 
 **On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
 
