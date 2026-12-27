@@ -269,8 +269,11 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
           ? `${answeredRequests} approval requests from ${ownerName(previous)} on this task were already answered. Read the answers with chorus_get_approval_requests before you ask again.`
           : null,
       taskBranch
-        ? `Look for an existing branch or PR before you start, and for unfinished work on this task's temporary branch \`${taskBranch}\`. Then set the task to in_progress.`
-        : "Look for an existing branch or PR before you start, then set the task to in_progress.",
+        ? `Look for an existing branch or PR before you start, and for unfinished work on this task's temporary branch \`${taskBranch}\`.${task.blockedAt ? "" : " Then set the task to in_progress."}`
+        : task.blockedAt
+          ? "Look for an existing branch or PR before you start."
+          : "Look for an existing branch or PR before you start, then set the task to in_progress.",
+      task.blockedAt ? "This task is blocked, and you will receive a message when the block clears." : null,
     ])}`;
     const comment = {
       companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,

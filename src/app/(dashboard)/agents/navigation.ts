@@ -4,7 +4,7 @@ export const sortColumns = ["name", "status", "heartbeat", "24h", "7d"] as const
 export type CapabilityFilter = (typeof capabilityTypes)[number] | "all";
 export type SortColumn = (typeof sortColumns)[number];
 export type Sort = { column: SortColumn; direction: "ascending" | "descending" };
-const agentTabs = ["capabilities", "sessions", "limits"] as const;
+const agentTabs = ["capabilities", "queue", "sessions", "limits"] as const;
 export type AgentTab = (typeof agentTabs)[number];
 export type AgentSearchParams = Record<string, string | string[] | undefined>;
 

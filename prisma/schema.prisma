@@ -457,6 +457,14 @@ model Task {
   // Status and assignment (ARCHITECTURE.md §7.2)
   status                  String                @default("open") // open | assigned | in_progress | to_verify | done | closed
   completedAt             DateTime?
+  // Manual block, independent of status and assignment.
+  blockedReason           String?
+  blockedAt               DateTime?
+  blockedByType           String?
+  blockedByUuid           String?
+  blockedWaitingType      String?
+  blockedWaitingUuid      String?
+  blockedUntil            DateTime?
   priority                String                @default("medium") // low | medium | high
   storyPoints             Float? // Effort estimate (unit: Agent hours)
   isDeploy                Boolean               @default(false)
@@ -496,6 +504,7 @@ model Task {
   @@index([companyUuid])
   @@index([projectUuid])
   @@index([projectUuid, status, completedAt])
+  @@index([blockedUntil])
   @@index([proposalUuid])
   @@index([ideaUuid])
   @@index([taskSetUuid])

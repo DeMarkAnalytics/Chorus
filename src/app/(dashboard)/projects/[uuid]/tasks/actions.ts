@@ -11,7 +11,7 @@ import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 
 // Map column IDs to task statuses
 const columnToStatusMap: Record<string, string> = {
@@ -84,8 +84,8 @@ export async function moveTaskToColumnAction(
     };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
-    if (error instanceof UnresolvedDependenciesError) {
-      return { success: false, error: error.message, blocked: true, blockers: error.blockers };
+    if (error instanceof TaskStartBlockedError) {
+      return { success: false, error: error.message, blocked: true, blockers: error.blockers, ...(error.block && { block: error.block }) };
     }
     if (error instanceof UnmetCriteriaError) {
       return { success: false, error: error.message, gateBlocked: true, unresolvedCriteria: error.unresolvedCriteria };
@@ -111,7 +111,7 @@ export async function forceMoveTaskToColumnAction(
   status: string
 ) {
   const auth = await getServerAuthContext();
-  if (!auth) {
+  if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
   if (!forceMoveTaskSchema.safeParse({ taskUuid, status }).success) {

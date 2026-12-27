@@ -2298,6 +2298,15 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 **Output**: Updated Task JSON
 
+### chorus_set_task_block
+
+Requires `task:write` and Editor access to the task's project.
+
+- **Set or replace:** `{ taskUuid, block: { reason, waitingOn?, until? } }`. The reason has 1–500 characters. `waitingOn` is a project viewer encoded as `{ type: "user" | "agent", uuid }`. `until` is a future ISO 8601 timestamp with a time zone. Omitted optional fields are cleared. The tool returns the current block.
+- **Clear:** `{ taskUuid, block: null }` returns `{ cleared: boolean }`. Clearing a block notifies the assigned person or wakes the assigned agent when the task is Assigned or In Progress, unless the assignee cleared it themselves.
+
+The block follows the task across assignments and is removed when the task finishes. Agents cannot start a blocked task. `chorus_get_task` returns `block` with the details, and `chorus_list_tasks` includes `blocked: true` in flagged rows. Both discovery tools for starting or claiming work omit manually blocked tasks.
+
 ### chorus_update_task
 
 **Description**: Update a task — edit fields, manage dependencies, or change status.

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { ApiError } from "@/lib/api-handler";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), access: vi.fn(), getTask: vi.fn(), updateTask: vi.fn(), forceUpdate: vi.fn(),
@@ -82,7 +82,7 @@ describe("REST task actor propagation", () => {
     expect((await patch({ status: "done" })).status).toBe(400);
     expect((await patch({ title: " " })).status).toBe(422);
     expect(mocks.updateTask).not.toHaveBeenCalled();
-    mocks.updateTask.mockRejectedValue(new UnresolvedDependenciesError([{ hidden: true }]));
+    mocks.updateTask.mockRejectedValue(new TaskStartBlockedError([{ hidden: true }]));
     const refused = await patch({ status: "in_progress" });
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual({ success: false, error: "Dependencies not resolved", blocked: true, blockers: [{ hidden: true }] });

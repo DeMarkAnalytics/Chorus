@@ -20,7 +20,7 @@ import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World
 import { eventBus } from "@/lib/event-bus";
 import * as activityService from "@/services/activity.service";
 import { forceUpdateTask, updateTask } from "@/services/task.service";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import type { AgentAuthContext } from "@/types/auth";
 import { reopenTaskFromPending } from "../../pending/actions";
 import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../[uuid]/tasks/actions";
@@ -144,8 +144,8 @@ it.each(["open", "to_verify", "closed"])("an unresolved dependency does not stop
 it("a refusal keeps blockers out of what the logger prints", async () => {
   const uuid = await newTask("assigned", ["open"]);
   const error = await updateTask(uuid, { status: "in_progress" }).catch((caught: unknown) => caught);
-  expect(error).toBeInstanceOf(UnresolvedDependenciesError);
-  expect((error as UnresolvedDependenciesError).blockers).toEqual([blocker]);
+  expect(error).toBeInstanceOf(TaskStartBlockedError);
+  expect((error as TaskStartBlockedError).blockers).toEqual([blocker]);
   expect(JSON.stringify(error)).not.toContain("dependency");
 });
 
