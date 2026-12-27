@@ -197,7 +197,7 @@ describe("the flag in the task panel", () => {
   });
 
   it("clears the flag without asking", async () => {
-    mocks.save.mockResolvedValue({ success: true, data: { cleared: true } });
+    mocks.save.mockResolvedValue({ success: true, data: null });
     render(panel({ block }));
     await userEvent.click(button(texts.unblock)!);
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", null);

@@ -7,10 +7,6 @@ import { UserIdentityAvatar as UserAvatar } from "@/components/user-identity-ava
 import { formatDateTime } from "@/lib/format-date";
 import type { TaskBlock, TaskBlockActor } from "@/lib/task-block";
 
-/** Text and icon colour of everything that says a task is blocked. */
-export const BLOCKED_TEXT = "text-[#B33C00] dark:text-[#F0A050]";
-export const BLOCKED_SURFACE = "bg-[#FFF3E0] dark:bg-[#3a2a12]";
-
 export function BlockActorAvatar({ actor, size }: { actor: TaskBlockActor; size: number }) {
   return actor.type === "agent"
     ? <AgentAvatar name={actor.name} size={size} className="shrink-0 rounded-full" />

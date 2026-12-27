@@ -37,7 +37,7 @@ import {
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/assignee-section";
 import { isAssignedToActor } from "@/lib/assignee-identity";
-import type { TaskBlock } from "@/lib/task-block";
+import { BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
 import { moveTaskToColumnAction } from "./actions";
@@ -46,7 +46,6 @@ import { isHiddenTaskLink, visibleTaskLinks } from "@/lib/task-links";
 import type { TaskBlocker, TaskDependencyInfo, TaskLink } from "@/services/task.service";
 import { canReopenTask, FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { readProjectTask } from "./read-project-task";
-import { BLOCKED_SURFACE, BLOCKED_TEXT } from "./task-block-facts";
 import { TaskBlockSection } from "./task-block-section";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
@@ -280,12 +279,11 @@ function handoffValue(activity: ActivityResponse): { from: string | null; to: st
 /** The lines under an Activity line: the reason of a hand-off, release or block, then whom a block waits for and until when. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function activityDetails(activity: ActivityResponse, t: any): string[] {
-  const isBlock = activity.action === "blocked" || activity.action === "block_changed";
-  if (!isBlock && activity.action !== "handed_off" && activity.action !== "released") return [];
+  if (!["handed_off", "released", "blocked", "block_changed"].includes(activity.action)) return [];
   const stored = storedValue(activity);
   const reason = storedText(stored.reason);
-  const name = isBlock ? storedText((stored.waitingOn as { name?: unknown } | null | undefined)?.name) : null;
-  const until = isBlock ? storedText(stored.until) : null;
+  const name = storedText((stored.waitingOn as { name?: unknown } | null | undefined)?.name);
+  const until = storedText(stored.until);
   const waiting = [
     name && t("activity.taskBlockWaitingOn", { name }),
     until && t("activity.taskBlockUntil", { time: formatDateTime(until) }),
@@ -396,7 +394,8 @@ export function TaskDetailPanel({
   const [blockState, setBlockState] = useState(loadedBlock);
   if (blockState.key !== loadedBlockKey) setBlockState(loadedBlock);
   const updateBlock = (taskUuid: string, next: TaskBlock | null) => {
-    setBlockState((previous) => previous.taskUuid === taskUuid ? { ...previous, block: next } : previous);
+    setBlockState((previous) => previous.taskUuid === taskUuid && JSON.stringify(previous.block) !== JSON.stringify(next)
+      ? { ...previous, block: next } : previous);
   };
   const isFinished = task !== null && FINISHED_TASK_STATUSES.includes(task.status);
   const block = isFinished ? null : blockState.block;
@@ -406,7 +405,7 @@ export function TaskDetailPanel({
   const blockRead = useRef<AbortController>(null);
   useEffect(() => () => blockRead.current?.abort(), [task?.uuid]);
   useRealtimeEntityTypeEvent("task", async () => {
-    if (!task) return;
+    if (!task || isFinished) return;
     blockRead.current?.abort();
     const controller = new AbortController();
     blockRead.current = controller;

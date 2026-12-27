@@ -1,5 +1,9 @@
 export const TASK_BLOCK_REASON_MAX = 500;
 
+/** Text and icon colour of everything that says a task is blocked. */
+export const BLOCKED_TEXT = "text-[#B33C00] dark:text-[#F0A050]";
+export const BLOCKED_SURFACE = "bg-[#FFF3E0] dark:bg-[#3a2a12]";
+
 export interface TaskBlockActor {
   type: "user" | "agent";
   uuid: string;

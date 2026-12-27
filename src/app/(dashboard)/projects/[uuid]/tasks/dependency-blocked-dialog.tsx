@@ -14,11 +14,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { clientLogger } from "@/lib/logger-client";
-import type { TaskBlock } from "@/lib/task-block";
+import { BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import type { TaskBlocker } from "@/services/task.service";
 import { forceMoveTaskToColumnAction } from "./actions";
 import { BlockerList } from "./blocker-list";
-import { BLOCKED_TEXT, TaskBlockFacts } from "./task-block-facts";
+import { TaskBlockFacts } from "./task-block-facts";
 
 export interface BlockedStart {
   taskUuid: string;
@@ -35,6 +35,7 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
 }) {
   const t = useTranslations();
   const [forceMoving, setForceMoving] = useState(false);
+  const messageKey = !blocked?.block ? "startBlockedDependencies" : blocked.blockers.length ? "startBlockedBoth" : "startBlockedFlag";
 
   const handleForceMove = async () => {
     if (!blocked) return;
@@ -62,7 +63,7 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
             {t("tasks.manualStartBlocked")}
           </DialogTitle>
           <DialogDescription>
-            {blocked && t(`tasks.${!blocked.block ? "startBlockedDependencies" : blocked.blockers.length ? "startBlockedBoth" : "startBlockedFlag"}`, { task: blocked.title, count: blocked.blockers.length })}
+            {blocked && t(`tasks.${messageKey}`, { task: blocked.title, count: blocked.blockers.length })}
           </DialogDescription>
         </DialogHeader>
 

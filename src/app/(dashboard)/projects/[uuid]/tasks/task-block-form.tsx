@@ -11,16 +11,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/format-date";
 import { clientLogger } from "@/lib/logger-client";
 import { TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockActor } from "@/lib/task-block";
+import type { Mentionable } from "@/services/mention.service";
 import { BlockActorAvatar } from "./task-block-facts";
 
 export interface TaskBlockInput {
   reason: string;
   waitingOn: { type: "user" | "agent"; uuid: string } | null;
   until: string | null;
-}
-
-interface Candidate extends TaskBlockActor {
-  email?: string | null;
 }
 
 /** The value of a datetime-local field: the reader's own time, to the minute. */
@@ -134,7 +131,7 @@ function WaitingOnField({ taskUuid, labelId, value, onChange }: {
   // Stays open after a blur: closing on it moves the buttons below away from the click that caused the blur.
   const [open, setOpen] = useState(false);
   // The answer names its search, so an older answer never shows under newer text.
-  const [answer, setAnswer] = useState<{ search: string; found: Candidate[] | null } | null>(null);
+  const [answer, setAnswer] = useState<{ search: string; found: Mentionable[] | null } | null>(null);
   const chosenRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const moveFocus = useRef(false);
@@ -195,7 +192,7 @@ function WaitingOnField({ taskUuid, labelId, value, onChange }: {
           <CommandItem
             key={candidate.uuid}
             value={`${type}:${candidate.uuid}`}
-            onSelect={() => choose({ type, uuid: candidate.uuid, name: candidate.name, avatarSeed: candidate.avatarSeed })}
+            onSelect={() => choose(candidate)}
           >
             <BlockActorAvatar actor={candidate} size={24} />
             <span className="flex min-w-0 flex-col">

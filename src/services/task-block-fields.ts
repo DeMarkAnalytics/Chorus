@@ -37,7 +37,7 @@ export function formatTaskBlock(task: TaskBlockFields, identities: ActorIdentity
   function actor(type: string | null | undefined, uuid: string | null | undefined): TaskBlockActor | null {
     if ((type !== "user" && type !== "agent") || !uuid) return null;
     const identity = identities.get(`${type}:${uuid}`);
-    return identity ? { type, uuid, name: identity.name, ...(type === "user" && { avatarSeed: identity.avatarSeed ?? null }) } : null;
+    return identity ? { type, uuid, name: identity.name, avatarSeed: identity.avatarSeed } : null;
   }
   return {
     reason: task.blockedReason ?? "",

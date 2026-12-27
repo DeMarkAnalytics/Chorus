@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { clearTaskBlock, setTaskBlock } from "@/services/task-block.service";
+import type { TaskBlock } from "@/lib/task-block";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { claimTask, claimTaskWithAssignmentActivity, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
@@ -718,16 +719,18 @@ export async function getAgentInstancesAction(agentUuid: string, projectUuid?: s
 }
 
 /** Pass null to clear the current block. */
-export async function setTaskBlockAction(taskUuid: string, input: unknown) {
+export async function setTaskBlockAction(
+  taskUuid: string,
+  input: unknown,
+): Promise<{ success: true; data: TaskBlock | null } | { success: false; error: string }> {
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
   try {
-    const data = input === null
-      ? await clearTaskBlock(auth, taskUuid)
-      : await setTaskBlock(auth, taskUuid, input);
-    return { success: true, data };
+    if (input !== null) return { success: true, data: await setTaskBlock(auth, taskUuid, input) };
+    await clearTaskBlock(auth, taskUuid);
+    return { success: true, data: null };
   } catch (error) {
     if (error instanceof ApiError) return { success: false, error: error.message };
     throw error;

@@ -10,6 +10,7 @@ import { listActivities } from "@/services/activity.service";
 import { requireProjectPageAccess } from "../access-guard";
 import { prisma } from "@/lib/prisma";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
+import { BLOCKED_TEXT } from "@/lib/task-block";
 import { AnimatedEmptyState } from "@/components/animated-empty-state";
 
 interface ActivityWithActor {
@@ -37,8 +38,8 @@ const actionConfig: Record<string, { i18nKey: string; color: string }> = {
   approval_requested: { i18nKey: "activity.actionApprovalRequested", color: "text-amber-700 dark:text-amber-400" },
   approval_answered: { i18nKey: "activity.actionApprovalAnswered", color: "text-green-700 dark:text-green-400" },
   approval_withdrawn: { i18nKey: "activity.actionApprovalWithdrawn", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
-  blocked: { i18nKey: "activity.actionBlocked", color: "text-[#B33C00] dark:text-[#F0A050]" },
-  block_changed: { i18nKey: "activity.actionBlockChanged", color: "text-[#B33C00] dark:text-[#F0A050]" },
+  blocked: { i18nKey: "activity.actionBlocked", color: BLOCKED_TEXT },
+  block_changed: { i18nKey: "activity.actionBlockChanged", color: BLOCKED_TEXT },
   unblocked: { i18nKey: "activity.actionUnblocked", color: "text-green-700 dark:text-green-400" },
   completed: { i18nKey: "activity.actionCompleted", color: "text-[#00796B] dark:text-[#4FD1C0]" },
   // "No design needed" on a proposal, and its Undo.
