@@ -15,6 +15,7 @@ function fixture(folders = ["a"]) {
   const lists = new Map();
   const uploads = [];
   const requests = [];
+  const warnings = [];
   const server = { uploadStatus: () => 200, uploadAnswer: null, commentAnswer: null };
   const fetchImpl = vi.fn(async (url, options = {}) => {
     if (String(url).includes("/report-interrupt")) requests.push("crash report");
@@ -40,7 +41,7 @@ function fixture(folders = ["a"]) {
   const listeners = [];
   const daemon = buildDaemon({ url: "https://isolated.invalid", apiKey: "synthetic" }, {
     cwds: folders.map((folder) => join(home, folder)),
-    logger: silent, fetchImpl, spawner, killer: vi.fn(async () => {}),
+    logger: { ...silent, warn: (message) => warnings.push(message) }, fetchImpl, spawner, killer: vi.fn(async () => {}),
     mcpClient: { callTool: vi.fn(async () => server.commentAnswer), async disconnect() {} },
     lineage: { resolve: async () => null },
     makeSseListener: (options) => { listeners.push(options); return { disconnect() {} }; },
@@ -54,7 +55,7 @@ function fixture(folders = ["a"]) {
   stopDaemon = () => { for (const c of daemon.connections) { c.recovery.stop(); c.queue.stop(); } };
 
   return {
-    daemon, listeners, lists, uploads, requests, server, spawner,
+    daemon, listeners, lists, uploads, requests, warnings, server, spawner,
     /** Starts a run that goes on until `finish`. */
     start(index, name) {
       const notification = {
@@ -169,6 +170,23 @@ describe("run list after a reconnect", () => {
     answer();
     await stopped;
     expect(setup.requests).toContain("crash report");
+  });
+
+  it("stops within 5 seconds and says so when an upload hangs", async () => {
+    const setup = fixture();
+    setup.listeners[0].onConnectionId("conn-1");
+    const wake = setup.start(0, "task-one");
+    await settle();
+    setup.server.uploadAnswer = new Promise(() => {});
+    setup.listeners[0].onConnectionId("conn-1");
+    await settle();
+    setup.finish("task-one", { exitCode: 1 });
+    await wake;
+
+    const stopped = setup.daemon.stop();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await stopped;
+    expect(setup.warnings.join()).toMatch(/interrupt report behind them is lost/);
   });
 
   it("sends nothing for a path that another daemon has taken over", async () => {

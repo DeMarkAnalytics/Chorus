@@ -640,7 +640,12 @@ export function buildDaemon(creds, deps = {}) {
       let flushTimer;
       await Promise.race([
         Promise.all(connections.map((c) => c.hooks.afterExecutionUploads?.(() => {}))),
-        new Promise((resolve) => { flushTimer = setTimeout(resolve, 5_000); }),
+        new Promise((resolve) => {
+          flushTimer = setTimeout(() => {
+            logger.warn("[Chorus] shutdown: run list uploads did not finish; a crash or interrupt report behind them is lost");
+            resolve();
+          }, 5_000);
+        }),
       ]);
       clearTimeout(flushTimer);
       // 5. The MCP client is process-wide (shared) — disconnect it once.
@@ -807,7 +812,8 @@ export function buildMultiAgentDaemon(agentConfigs, deps = {}) {
       }
     },
     async stop() {
-      for (const a of agents) {
+      // Together, so that the bounded waits of the agents don't add up.
+      await Promise.all(agents.map(async (a) => {
         try {
           await a.daemon.stop();
         } catch (err) {
@@ -816,7 +822,7 @@ export function buildMultiAgentDaemon(agentConfigs, deps = {}) {
               `${err instanceof Error ? err.message : String(err)}`,
           );
         }
-      }
+      }));
     },
   };
 }
