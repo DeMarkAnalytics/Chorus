@@ -14,15 +14,18 @@ let stopDaemon;
 function fixture(folders = ["a"]) {
   const lists = new Map();
   const uploads = [];
-  const server = { uploadStatus: () => 200, interruptAnswer: null };
+  const requests = [];
+  const server = { uploadStatus: () => 200, uploadAnswer: null, commentAnswer: null };
   const fetchImpl = vi.fn(async (url, options = {}) => {
-    if (String(url).includes("/report-interrupt")) await server.interruptAnswer;
+    if (String(url).includes("/report-interrupt")) requests.push("crash report");
     if (!String(url).includes("/execution-state")) {
       return new Response(JSON.stringify({ success: true, data: { turns: [] } }));
     }
     const { connectionUuid, executions } = JSON.parse(options.body);
     const status = server.uploadStatus(connectionUuid);
     uploads.push(connectionUuid);
+    requests.push(`list of ${executions.length}`);
+    await server.uploadAnswer;
     if (status === 200) lists.set(connectionUuid, executions.map((e) => `${e.entityUuid}:${e.status}`));
     return new Response("{}", { status });
   });
@@ -31,14 +34,14 @@ function fixture(folders = ["a"]) {
   const spawner = {
     wake: vi.fn(({ prompt }) => new Promise((resolve) => {
       const name = /task-\w+/.exec(prompt)[0];
-      finish.set(name, (exitCode = 0) => resolve({ sessionId: "s", exitCode }));
+      finish.set(name, (result) => resolve({ sessionId: "s", exitCode: 0, ...result }));
     })),
   };
   const listeners = [];
   const daemon = buildDaemon({ url: "https://isolated.invalid", apiKey: "synthetic" }, {
     cwds: folders.map((folder) => join(home, folder)),
     logger: silent, fetchImpl, spawner, killer: vi.fn(async () => {}),
-    mcpClient: { callTool: vi.fn(async () => null), async disconnect() {} },
+    mcpClient: { callTool: vi.fn(async () => server.commentAnswer), async disconnect() {} },
     lineage: { resolve: async () => null },
     makeSseListener: (options) => { listeners.push(options); return { disconnect() {} }; },
   });
@@ -51,7 +54,7 @@ function fixture(folders = ["a"]) {
   stopDaemon = () => { for (const c of daemon.connections) { c.recovery.stop(); c.queue.stop(); } };
 
   return {
-    daemon, listeners, lists, uploads, server, spawner,
+    daemon, listeners, lists, uploads, requests, server, spawner,
     /** Starts a run that goes on until `finish`. */
     start(index, name) {
       const notification = {
@@ -61,7 +64,7 @@ function fixture(folders = ["a"]) {
       const key = `entity:task:${name}`;
       return daemon.connections[index].waker.wake(notification, key, { key, rootIdeaUuid: null, directIdeaUuid: null });
     },
-    finish: (name, exitCode) => finish.get(name)(exitCode),
+    finish: (name, result) => finish.get(name)(result),
     /** The server ends the active runs of a connection when its stream drops. */
     drop: (connectionUuid) => lists.set(connectionUuid, []),
   };
@@ -110,20 +113,62 @@ describe("run list after a reconnect", () => {
     expect(setup.lists.get("conn-1")).toEqual(["task-one:running"]);
   });
 
-  it("leaves out a crashed run while its crash report is on the way", async () => {
+  it("leaves out a crashed run that is reported but not cleaned up yet", async () => {
     const setup = fixture();
     setup.listeners[0].onConnectionId("conn-1");
-    void setup.start(0, "task-one");
+    const wake = setup.start(0, "task-one");
     await settle();
-    let answer;
-    setup.server.interruptAnswer = new Promise((resolve) => { answer = resolve; });
-    setup.finish("task-one", 1);
+    setup.requests.length = 0;
+    let posted;
+    setup.server.commentAnswer = new Promise((resolve) => { posted = resolve; });
+    setup.finish("task-one", { exitCode: 1, backgroundTasksTerminated: true });
     await settle();
 
     setup.listeners[0].onConnectionId("conn-1");
     await settle();
-    expect(setup.lists.get("conn-1")).toEqual([]);
+    expect(setup.requests).toEqual(["crash report", "list of 0"]);
+    posted();
+    await wake;
+  });
+
+  it("sends a crash report behind the lists that still have the run, without holding up the wake", async () => {
+    const setup = fixture();
+    setup.listeners[0].onConnectionId("conn-1");
+    const wake = setup.start(0, "task-one");
+    await settle();
+    setup.requests.length = 0;
+    let answer;
+    setup.server.uploadAnswer = new Promise((resolve) => { answer = resolve; });
+    setup.listeners[0].onConnectionId("conn-1");
+    setup.listeners[0].onConnectionId("conn-1");
+    await settle();
+
+    setup.finish("task-one", { exitCode: 1 });
+    await wake;
+    expect(setup.requests).toEqual(["list of 1"]);
     answer();
+    await settle();
+    expect(setup.requests).toEqual(["list of 1", "list of 1", "crash report", "list of 0"]);
+  });
+
+  it("lets a waiting crash report out before the daemon stops", async () => {
+    const setup = fixture();
+    setup.listeners[0].onConnectionId("conn-1");
+    const wake = setup.start(0, "task-one");
+    await settle();
+    let answer;
+    setup.server.uploadAnswer = new Promise((resolve) => { answer = resolve; });
+    setup.listeners[0].onConnectionId("conn-1");
+    await settle();
+    setup.finish("task-one", { exitCode: 1 });
+    await wake;
+
+    const stopped = setup.daemon.stop();
+    await settle();
+    expect(setup.requests).not.toContain("crash report");
+    answer();
+    await stopped;
+    expect(setup.requests).toContain("crash report");
   });
 
   it("sends nothing for a path that another daemon has taken over", async () => {

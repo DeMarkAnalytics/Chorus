@@ -66,6 +66,8 @@ const EXECUTION_CONFIRM_DELAY_MS = 60_000;
  *   No-op (`{ relayError: null, usage: null }`) in the noop hooks and the execution-only hooks.
  * @property {() => void} [onExecutionChange]  Fire-and-forget: upload a fresh execution
  *   snapshot, on every run change and after each registration. No-op in the noop hooks.
+ * @property {(action: () => Promise<void>|void) => Promise<void>} [afterExecutionUploads]  Run
+ *   `action` once the snapshots sent so far are through, and before any later one.
  */
 
 /**
@@ -171,6 +173,10 @@ export function mergeUploadHooks(...args) {
           logger.warn(`[Chorus] onExecutionChange hook failed: ${err}`);
         }
       }
+    },
+    afterExecutionUploads: async (action) => {
+      const owner = sets.find((s) => typeof s.afterExecutionUploads === "function");
+      await (owner ? owner.afterExecutionUploads(action) : action());
     },
   };
 }
@@ -945,6 +951,10 @@ export function createExecutionUploadHooks(opts) {
     /** Fire-and-forget upload of the current snapshot. Synchronous + non-throwing. */
     onExecutionChange() {
       send(1);
+    },
+    afterExecutionUploads(action) {
+      chain = chain.then(action, action);
+      return chain;
     },
   };
 }

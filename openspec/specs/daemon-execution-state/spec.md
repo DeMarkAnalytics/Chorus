@@ -79,7 +79,7 @@ The server SHALL reconcile an ingested snapshot as the complete current executio
 
 ### Requirement: The daemon SHALL send its snapshot again after a failed upload and after each registration
 
-When an upload fails with a network error, a 429 or a 5xx, the daemon SHALL send its then-current snapshot again without waiting for a run to change. The number of repeats and the waits between them SHALL be limited. A newer snapshot SHALL cancel a waiting repeat. After the first upload that succeeds again, the daemon SHALL send its snapshot once more a minute later, because the server can still store the list of a failed upload. A run whose interruption or crash is being reported SHALL be left out of the snapshot. Each time a connection registers, the daemon SHALL send that connection's current snapshot, whether the connection kept its uuid or got a new one. Uploading SHALL NOT delay or break a wake, and a connection SHALL send only its own runs.
+When an upload fails with a network error, a 429 or a 5xx, the daemon SHALL send its then-current snapshot again without waiting for a run to change. The number of repeats and the waits between them SHALL be limited. A newer snapshot SHALL cancel a waiting repeat. After the first upload that succeeds again, the daemon SHALL send its snapshot once more a minute later, because the server can still store the list of a failed upload. A run whose interruption or crash is being reported SHALL be left out of the snapshot, and that report SHALL be sent after the snapshots that were sent before it. Each time a connection registers, the daemon SHALL send that connection's current snapshot, whether the connection kept its uuid or got a new one. Uploading SHALL NOT delay or break a wake, and a connection SHALL send only its own runs.
 
 #### Scenario: A failed upload is repeated
 
@@ -99,6 +99,13 @@ When an upload fails with a network error, a 429 or a 5xx, the daemon SHALL send
 - **GIVEN** the server ended a connection's active rows because its stream dropped
 - **WHEN** the daemon registers again, with the same connection uuid or a new one
 - **THEN** it sends its current snapshot and the run is shown as running again
+
+#### Scenario: A run crashes while a snapshot is on the way
+
+- **GIVEN** a snapshot that has the run as running has not been answered yet
+- **WHEN** the run crashes
+- **THEN** the daemon sends the crash report after that snapshot, so the row stays `interrupted`
+- **AND** the next wake does not wait for it
 
 ### Requirement: Execution-state changes SHALL be pushed to the UI over a dedicated SSE event
 

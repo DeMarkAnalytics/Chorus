@@ -636,7 +636,14 @@ export function buildDaemon(creds, deps = {}) {
           "[Chorus] shutdown: in-flight wake(s) did not finish within the bound — exiting anyway (server reconcile will finalize their turns)",
         );
       }
-      // 4. The MCP client is process-wide (shared) — disconnect it once.
+      // 4. Crash and interrupt reports wait behind the run list uploads: let them out, bounded.
+      let flushTimer;
+      await Promise.race([
+        Promise.all(connections.map((c) => c.hooks.afterExecutionUploads?.(() => {}))),
+        new Promise((resolve) => { flushTimer = setTimeout(resolve, 5_000); }),
+      ]);
+      clearTimeout(flushTimer);
+      // 5. The MCP client is process-wide (shared) — disconnect it once.
       await mcpClient.disconnect?.();
     },
   };
