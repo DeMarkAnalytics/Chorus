@@ -19,6 +19,7 @@ import time
 import urllib.parse
 
 import external_fixture
+from recurring_test import RecurringTest
 from scale_test import ScaleTest
 
 
@@ -27,7 +28,7 @@ AUTH_KEYS = {"postgres-password", "default-password", "nextauth-secret"}
 HELM = shlex.split(os.environ.get("HELM", "helm"))
 KUBECTL = shlex.split(os.environ.get("KUBECTL", "kubectl"))
 WAIT_SECONDS = 480
-SCALE_LIMIT_SECONDS = 30 * 60
+COPIES_LIMIT_SECONDS = 30 * 60
 NAMESPACE_OWNER_LABEL = "chorus-test-owner"
 
 
@@ -216,7 +217,7 @@ class ClusterTest:
     def request(action, base, **payload):
         return command(
             ["node", str(TEST_DIR / "check.mjs"), action, base],
-            payload=json.dumps(payload), timeout=22 if action == "live" else 8,
+            payload=json.dumps(payload), timeout=22 if action in {"live", "recurring"} else 8,
         )
 
     def api(self, label, action, base, **payload):
@@ -444,6 +445,9 @@ class ClusterTest:
         if self.options.mode == "scale":
             ScaleTest(self, require, WAIT_SECONDS).run()
             return
+        if self.options.mode == "recurring":
+            RecurringTest(self, require, WAIT_SECONDS).run()
+            return
         upgrade = self.options.mode in {"upgrade", "retention"}
         first = self.options.previous if upgrade else self.options.chart
         self.install(first, "wait for initial install readiness", check_notes=self.options.mode != "upgrade")
@@ -579,14 +583,14 @@ class ClusterTest:
         try:
             created = self.k("create", "-f", "-", payload=json.dumps(manifest)).returncode == 0
             require("create isolated test namespace", created)
-            if self.options.mode == "scale":
-                signal.alarm(SCALE_LIMIT_SECONDS)
+            if self.options.mode in {"scale", "recurring"}:
+                signal.alarm(COPIES_LIMIT_SECONDS)
             self.exercise()
             passed = True
         except CheckFailed:
             pass
         except TimeLimitReached:
-            result(f"finish within {SCALE_LIMIT_SECONDS // 60} minutes", False)
+            result(f"finish within {COPIES_LIMIT_SECONDS // 60} minutes", False)
         except (KeyError, ValueError, OSError, InterruptedError):
             result("cluster test driver", False)
         finally:
@@ -610,10 +614,12 @@ class ClusterTest:
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    modes = ("install", "upgrade", "retention", "external", "service-switch", "scale")
+    modes = ("install", "upgrade", "retention", "external", "service-switch", "scale", "recurring")
     parser.add_argument("mode", choices=modes)
     parser.add_argument("--from", dest="previous", metavar="CHART")
     parser.add_argument("--chart", default=str(TEST_DIR.parent / "chorus"), metavar="CHART")
+    parser.add_argument("--image", metavar="REPOSITORY:TAG",
+                        help="image with recurring tasks, already loaded into the cluster")
     parser.add_argument("--allow-non-kind", action="store_true",
                         help="allow the current context on another disposable cluster")
     # Keep the earlier proof's two-chart invocation.
@@ -623,11 +629,16 @@ def main(argv):
     if bool(options.previous) != (options.mode in {"upgrade", "retention", "service-switch"}):
         parser.error("--from CHART is required for upgrade, retention, and service-switch only")
 
+    if bool(options.image) != (options.mode == "recurring"):
+        parser.error("--image REPOSITORY:TAG is required for recurring only")
+    if options.image and not re.fullmatch(r"[^@]+:[A-Za-z0-9_][A-Za-z0-9_.-]*", options.image):
+        parser.error("--image needs a tag, and no digest")
+
     current = command([*KUBECTL, "config", "current-context"])
     context = current.stdout.strip()
     require("read Kubernetes context", current.returncode == 0 and context)
     require("disposable kind context or explicit --allow-non-kind",
-            context.startswith("kind-") or (options.allow_non_kind and options.mode not in {"external", "service-switch", "scale"}))
+            context.startswith("kind-") or (options.allow_non_kind and options.mode not in {"external", "service-switch", "scale", "recurring"}))
     return ClusterTest(options, context).run()
 
 

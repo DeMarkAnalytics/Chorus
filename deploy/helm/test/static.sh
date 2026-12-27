@@ -195,8 +195,8 @@ else:
     spread = pod["topologySpreadConstraints"]
     passed = (spec["strategy"] == {"type": "RollingUpdate",
                                    "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0}}
-              and [(item["topologyKey"], item["whenUnsatisfiable"]) for item in spread]
-              == [("kubernetes.io/hostname", "ScheduleAnyway")]
+              and [(item["topologyKey"], item["whenUnsatisfiable"], item.get("matchLabelKeys")) for item in spread]
+              == [("kubernetes.io/hostname", "ScheduleAnyway", ["pod-template-hash"])]
               and spread[0]["labelSelector"] == spec["selector"]
               and container["lifecycle"] == {"preStop": {"sleep": {"seconds": 5}}})
 sys.exit(not passed)

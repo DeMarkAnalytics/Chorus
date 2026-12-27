@@ -36,6 +36,12 @@ def _epoch(value):
     return datetime.strptime(value.replace("Z", "+0000"), "%Y-%m-%dT%H:%M:%S%z").timestamp()
 
 
+def _image(pod):
+    # Kubernetes reports the full name: docker.io/library/name:tag for a local image.
+    image = _container(pod, "chorus").get("image", "")
+    return image.removeprefix("docker.io/").removeprefix("library/")
+
+
 def _container(pod, name, kind="containerStatuses"):
     return next((status for status in pod.get("status", {}).get(kind, [])
                  if status["name"] == name), {})
@@ -89,7 +95,7 @@ class ScaleTest:
         pods = self.until(settled)
         self.require(f"{label}: {count} ready", pods)
         self.require(f"{label}: running {image.rpartition(':')[2]}", all(
-            _container(pod, "chorus").get("image", "").removeprefix("docker.io/") == image for pod in pods))
+            _image(pod) == image for pod in pods))
         return pods
 
     def redis_ready(self, label, replaced=()):
