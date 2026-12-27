@@ -48,9 +48,10 @@ def _container(pod, name, kind="containerStatuses"):
 
 
 class ScaleTest:
-    def __init__(self, test, require, wait_seconds):
+    def __init__(self, test, require, require_api, wait_seconds):
         self.test = test
         self.require = require
+        self.require_api = require_api
         self.wait_seconds = wait_seconds
         self.started = time.monotonic()
 
@@ -69,14 +70,7 @@ class ScaleTest:
     def apply(self, action, label, *files):
         for pod in self.pods():
             self.test.save_log(pod["metadata"]["name"])
-        reply = self.test.helm(
-            action, self.test.release, self.test.options.chart,
-            *(argument for file in files for argument in ("-f", str(file))),
-            "--wait", "--timeout", f"{self.wait_seconds}s", timeout=self.wait_seconds + 2,
-        )
-        self.test.require_helm(label, reply)
-        self.test.read_secret()
-        self.test.check_private_helm_output(reply)
+        self.test.apply_values(action, {}, label, files=files)
 
     def pods(self, component="chorus"):
         return [pod for pod in self.test.pods()
@@ -113,11 +107,9 @@ class ScaleTest:
             "delete", *(_target(pod) for pod in pods), "--wait=false").returncode == 0)
 
     def api(self, label, action, base, **payload):
-        reply = self.test.request(action, base, **payload)
-        self.require(label, reply.returncode == 0)
-        if action == "login":
-            self.test.remember(reply.stdout)
-        return reply.stdout
+        value = self.test.api(label, action, base, **payload)
+        self.require_api(value)
+        return value
 
     def check_sharing(self, stage, pods, login, *, old_cookie=None):
         """Address each pod directly. Through the Service, both calls could reach one copy."""
@@ -184,6 +176,9 @@ class ScaleTest:
             lambda: len(self.test.k("logs", PROBE).stdout.splitlines()) >= 10, 90))
 
     def check_probe(self, begin, end):
+        # Stopping at once could leave no call after the upgrade to compare with.
+        self.require("health calls run after the upgrade", self.until(lambda: any(
+            int(line.split()[0]) / 1000 > end for line in self.test.k("logs", PROBE, "--tail=5").stdout.splitlines()), 30))
         # The exec can fail although it worked, because the container ends with its main process.
         self.test.k("exec", PROBE, "--", "sh", "-c", "kill -TERM 1")
         lines = self.until(lambda: next((

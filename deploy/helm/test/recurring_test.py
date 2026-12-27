@@ -40,7 +40,6 @@ class RecurringTest(ScaleTest):
                 "image": {"repository": repository, "tag": tag, "pullPolicy": "Never"}, **extra}
 
     def check_log(self, name, log):
-        self.test.check_private_logs(name, log)
         self.require(f"{name}: log covers the start of Chorus", "Ready in" in log)
         failed = _failed_schedule_lines(log)
         for line in failed[:5]:
@@ -63,7 +62,7 @@ class RecurringTest(ScaleTest):
                 self.require(f"{name}: log read up to its end", process.returncode == 0)
                 log.seek(0)
                 output = log.read()
-                self.test.saved_logs[name] = "\n".join(output.splitlines()[-80:])
+                self.test.keep_log(name, output)
                 self.check_log(name, output)
             finally:
                 if process.poll() is None:
@@ -149,6 +148,6 @@ class RecurringTest(ScaleTest):
             name = pod["metadata"]["name"]
             logs = test.k("logs", name, "-c", "chorus")
             self.require(f"read the log of {name}", logs.returncode == 0)
-            self.check_log(name, logs.stdout + logs.stderr)
+            self.check_log(name, logs.stdout)
         test.check_runtime_logs()
         self.step("Finished")

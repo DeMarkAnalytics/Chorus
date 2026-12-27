@@ -297,9 +297,10 @@ class ClusterTest:
             time.sleep(2)
         require("replacement pods ready", False)
 
-    def apply_values(self, action, values, label, *, release=None, wait=True):
+    def apply_values(self, action, values, label, *, files=(), release=None, wait=True):
         wait_options = ("--wait", "--timeout", f"{WAIT_SECONDS}s") if wait else ()
         reply = self.helm(action, release or self.release, self.options.chart,
+                          *(argument for file in files for argument in ("-f", str(file))),
                           "-f", "-", *wait_options, payload=json.dumps(values),
                           timeout=WAIT_SECONDS + 2 if wait else 120)
         self.require_helm(label, reply)
@@ -358,8 +359,11 @@ class ClusterTest:
         """Keep the log of a pod that is about to be deleted."""
         logs = self.k("logs", name, "--all-containers")
         require(f"read the log of {name} before it is deleted", logs.returncode == 0)
-        self.check_private_logs(name, logs.stdout + logs.stderr)
-        self.saved_logs[name] = "\n".join(logs.stdout.splitlines()[-80:])
+        self.keep_log(name, logs.stdout + logs.stderr)
+
+    def keep_log(self, name, output):
+        self.check_private_logs(name, output)
+        self.saved_logs[name] = "\n".join(output.splitlines()[-80:])
 
     def check_runtime_logs(self):
         for pod in self.pods():
@@ -443,10 +447,10 @@ class ClusterTest:
             self.check_service_switch()
             return
         if self.options.mode == "scale":
-            ScaleTest(self, require, WAIT_SECONDS).run()
+            ScaleTest(self, require, require_api, WAIT_SECONDS).run()
             return
         if self.options.mode == "recurring":
-            RecurringTest(self, require, WAIT_SECONDS).run()
+            RecurringTest(self, require, require_api, WAIT_SECONDS).run()
             return
         upgrade = self.options.mode in {"upgrade", "retention"}
         first = self.options.previous if upgrade else self.options.chart
@@ -638,7 +642,7 @@ def main(argv):
     context = current.stdout.strip()
     require("read Kubernetes context", current.returncode == 0 and context)
     require("disposable kind context or explicit --allow-non-kind",
-            context.startswith("kind-") or (options.allow_non_kind and options.mode not in {"external", "service-switch", "scale", "recurring"}))
+            context.startswith("kind-") or (options.allow_non_kind and options.mode in {"install", "upgrade", "retention"}))
     return ClusterTest(options, context).run()
 
 

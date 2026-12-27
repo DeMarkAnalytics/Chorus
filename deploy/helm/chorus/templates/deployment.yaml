@@ -7,7 +7,7 @@
   {{- $reserved = append $reserved "NODE_EXTRA_CA_CERTS" }}
 {{- end }}
 {{- $several := gt (int .Values.replicaCount) 1 }}
-{{- $redis := or .Values.redis.enabled .Values.externalRedis.existingSecret }}
+{{- $redis := include "chorus.usesRedis" . }}
 {{- $image := printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) }}
 {{- range .Values.extraEnv }}
   {{- if has .name $reserved }}

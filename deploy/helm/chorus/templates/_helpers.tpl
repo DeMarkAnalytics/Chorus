@@ -51,7 +51,7 @@ http://localhost:8637
 {{- define "chorus.validateServices" -}}
 {{- $problems := list -}}
 {{- if gt (int .Values.replicaCount) 1 -}}
-  {{- if not (or .Values.redis.enabled .Values.externalRedis.existingSecret) -}}
+  {{- if not (include "chorus.usesRedis" .) -}}
     {{- $problems = append $problems "replicaCount > 1 requires Redis. Enable redis.enabled, set externalRedis.existingSecret, or reduce replicaCount." -}}
   {{- end -}}
   {{- if and .Values.persistence.enabled (ne .Values.persistence.accessMode "ReadWriteMany") -}}
@@ -69,6 +69,10 @@ http://localhost:8637
 {{- if $problems -}}
   {{- fail (printf "Invalid Chorus values:\n- %s" (join "\n- " $problems)) -}}
 {{- end -}}
+{{- end -}}
+
+{{- define "chorus.usesRedis" -}}
+{{- if or .Values.redis.enabled .Values.externalRedis.existingSecret -}}true{{- end -}}
 {{- end -}}
 
 {{- define "chorus.redisEnv" -}}

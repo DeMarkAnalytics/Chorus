@@ -17,16 +17,20 @@ async function request(base, path, { payload, cookie, method, origin } = {}) {
   return { response, body: await response.json() };
 }
 
+async function createProject(base, cookie, name) {
+  const { body } = await request(base, '/api/projects', {
+    cookie, payload: { name: `${name} ${randomUUID()}` },
+  });
+  if (!/^[0-9a-f-]{36}$/i.test(body.data?.uuid)) throw new Error();
+  return body.data.uuid;
+}
+
 async function checkLiveUpdate(base, peer, cookie) {
   const session = `user_session=${cookie}`;
-  const { body: project } = await request(base, '/api/projects', {
-    cookie: session,
-    payload: { name: `Helm live test ${randomUUID()}` },
-  });
-  if (!project.data?.uuid) throw new Error();
-  const projectPath = `/api/projects/${encodeURIComponent(project.data.uuid)}`;
+  const project = await createProject(base, session, 'Helm live test');
+  const projectPath = `/api/projects/${encodeURIComponent(project)}`;
   const events = new URL('/api/events', peer);
-  events.searchParams.set('projectUuid', project.data.uuid);
+  events.searchParams.set('projectUuid', project);
   const stream = await fetch(events, {
     headers: { Cookie: session },
     signal: AbortSignal.timeout(20000),
@@ -66,14 +70,12 @@ async function checkLiveUpdate(base, peer, cookie) {
 }
 
 async function createRecurring(base, cookie, name, assigneeUuid) {
-  const { body: project } = await request(base, '/api/projects', {
-    cookie, payload: { name: `Helm ${name} ${randomUUID()}` },
-  });
+  const project = await createProject(base, cookie, `Helm ${name}`);
   const { body: schedule } = await request(base, '/api/schedules', {
     cookie,
     origin: new URL(base).origin,
     payload: {
-      projectUuid: project.data.uuid,
+      projectUuid: project,
       assigneeUuid,
       name,
       cron: '* * * * *',
@@ -82,7 +84,7 @@ async function createRecurring(base, cookie, name, assigneeUuid) {
       template: { title: '{{datetime}}', acceptanceCriteriaItems: [{ description: 'Created every minute' }] },
     },
   });
-  return { project: project.data.uuid, schedule: schedule.data.uuid };
+  return { project, schedule: schedule.data.uuid };
 }
 
 async function readRecurring(base, cookie, { project, schedule }, closeTasks) {
@@ -127,21 +129,14 @@ try {
       break;
     }
     case 'create': {
-      const { body } = await request(base, '/api/projects', {
-        cookie: `user_session=${cookie}`,
-        payload: { name: `Helm test ${randomUUID()}` },
-      });
-      if (!/^[0-9a-f-]{36}$/i.test(body.data?.uuid)) throw new Error();
-      process.stdout.write(body.data.uuid);
+      process.stdout.write(await createProject(base, `user_session=${cookie}`, 'Helm test'));
       break;
     }
     case 'waiting': {
       // A submitted task waits for its creator, so the next digest reports it.
       const session = `user_session=${cookie}`;
-      const { body: project } = await request(base, '/api/projects', {
-        cookie: session, payload: { name: `Helm digest test ${randomUUID()}` },
-      });
-      const { body: task } = await request(base, `/api/projects/${encodeURIComponent(project.data.uuid)}/tasks`, {
+      const project = await createProject(base, session, 'Helm digest test');
+      const { body: task } = await request(base, `/api/projects/${encodeURIComponent(project)}/tasks`, {
         cookie: session, payload: { title: 'Waits for the user' },
       });
       const path = `/api/tasks/${encodeURIComponent(task.data.uuid)}`;
@@ -149,7 +144,7 @@ try {
       for (const status of ['in_progress', 'to_verify']) {
         await request(base, path, { cookie: session, method: 'PATCH', payload: { status } });
       }
-      process.stdout.write(project.data.uuid);
+      process.stdout.write(project);
       break;
     }
     case 'digests': {
