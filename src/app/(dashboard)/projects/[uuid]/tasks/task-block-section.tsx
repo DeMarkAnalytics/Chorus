@@ -57,7 +57,7 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
     try {
       const result = await setTaskBlockAction(taskUuid, input);
       if (!result.success) {
-        setError(result.reason ? t(`tasks.block.${result.reason}`) : result.error);
+        setError(result.reason ? t(`tasks.block.${result.reason}`) : t("common.genericError"));
         return;
       }
       closeForm();

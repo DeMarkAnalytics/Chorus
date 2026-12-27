@@ -253,9 +253,9 @@ describe("the flag in the task panel", () => {
   });
 
   it.each([
-    ["refuses", () => Promise.resolve({ success: false, error: "This task is already finished" }), "This task is already finished"],
+    ["refuses", () => Promise.resolve({ success: false, error: "Task not found" }), en.common.genericError],
     ["can't be reached", () => Promise.reject(new Error("Failed to fetch")), en.common.genericError],
-  ])("keeps the form and its text when the server %s", async (_label, answer, message) => {
+  ])("keeps the form and its text when the server %s, and shows no English server text", async (_label, answer, message) => {
     mocks.save.mockImplementation(answer);
     render(panel({}));
     await userEvent.click(button(texts.mark)!);
