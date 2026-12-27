@@ -1,0 +1,6 @@
+replicaCount: 2
+redis:
+  enabled: true
+persistence:
+  enabled: true
+  accessMode: ReadWriteMany

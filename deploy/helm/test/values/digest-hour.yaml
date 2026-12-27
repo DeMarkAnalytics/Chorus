@@ -1,0 +1,3 @@
+extraEnv:
+  - name: PENDING_DIGEST_HOUR
+    value: "0"

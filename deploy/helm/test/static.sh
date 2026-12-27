@@ -174,6 +174,64 @@ then
   exit 1
 fi
 echo 'PASS uppercase HTTPS enables secure cookies'
+
+check_copies() {
+  local count=$1
+  shift
+  "$helm" template chorus "$chart" --show-only templates/deployment.yaml "$@" >"$tmp/rendered.yaml"
+  if ! python3 - "$tmp/rendered.yaml" "$count" <<'PYTHON'
+import sys
+from pathlib import Path
+
+import yaml
+
+spec = yaml.safe_load(Path(sys.argv[1]).read_text())["spec"]
+pod = spec["template"]["spec"]
+container = pod["containers"][0]
+if sys.argv[2] == "1":
+    passed = (spec["strategy"] == {"type": "Recreate"}
+              and "topologySpreadConstraints" not in pod and "lifecycle" not in container)
+else:
+    spread = pod["topologySpreadConstraints"]
+    passed = (spec["strategy"] == {"type": "RollingUpdate",
+                                   "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0}}
+              and [(item["topologyKey"], item["whenUnsatisfiable"], item.get("matchLabelKeys")) for item in spread]
+              == [("kubernetes.io/hostname", "ScheduleAnyway", ["pod-template-hash"])]
+              and spread[0]["labelSelector"] == spec["selector"]
+              and container["lifecycle"] == {"preStop": {"sleep": {"seconds": 5}}})
+sys.exit(not passed)
+PYTHON
+  then
+    echo "FAIL upgrade behavior with replicaCount=$count"
+    exit 1
+  fi
+  echo "PASS upgrade behavior with replicaCount=$count"
+}
+check_copies 1
+check_copies 2 -f "$test_dir/values/several-copies.yaml"
+
+"$helm" template chorus "$chart" --show-only templates/deployment.yaml --set redis.enabled=true \
+  --set caCertificates.existingSecret=ca,resources.limits.memory=1Gi >"$tmp/rendered.yaml"
+if ! python3 - "$tmp/rendered.yaml" <<'PYTHON'
+import sys
+from pathlib import Path
+
+import yaml
+
+pod = yaml.safe_load(Path(sys.argv[1]).read_text())["spec"]["template"]["spec"]
+containers = pod["initContainers"] + pod["containers"]
+trust = [{"name": name, "value": "/etc/chorus-ca/ca.crt"} for name in ("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE")]
+passed = len(containers) == 2 and all(
+    item.get("resources") == {"limits": {"memory": "1Gi"}} and all(env in item["env"] for env in trust)
+    for item in containers)
+sys.exit(not passed)
+PYTHON
+then
+  echo 'FAIL Redis startup check has the resources and certificates of Chorus'
+  exit 1
+fi
+echo 'PASS Redis startup check has the resources and certificates of Chorus'
+
 render longest-release "$long_release"
 render longest-release-with-suffix "otherx${long_release:6}"
 render longest-release-existing-secret "$long_release" \
@@ -186,9 +244,34 @@ reject 'superAdmin.existingSecret is required when superAdmin.email is set' chor
   --set superAdmin.email=super-admin@example.com
 reject 'cookieSecure must be empty, true, or false' chorus --set-string cookieSecure=invalid
 reject 'extraEnv cannot redefine DEFAULT_PASSWORD' chorus --set 'extraEnv[0].name=DEFAULT_PASSWORD'
+reject 'extraEnv cannot redefine REDIS_HOST. For your own Redis, set externalRedis.existingSecret.' chorus \
+  --set 'extraEnv[0].name=REDIS_HOST'
+reject 'extraEnv cannot redefine SSL_CERT_FILE' chorus \
+  --set 'caCertificates.existingSecret=ca,extraEnv[0].name=SSL_CERT_FILE'
 reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \
   --set 'extraEnv[0].name=FEATURE_FLAG,extraEnv[1].name=FEATURE_FLAG'
 reject 'The release name must start with a lowercase letter' 1chorus
+
+needs_redis='replicaCount > 1 requires Redis. Enable redis.enabled, set externalRedis.existingSecret, or reduce replicaCount.'
+needs_shared_storage='Disable persistence, or use shared storage. For an existing claim, back up the files, stop Chorus with replicaCount=0, delete the claim, then upgrade with ReadWriteMany.'
+two_redis='Both Redis sources are configured. Set redis.enabled=false or clear externalRedis.existingSecret.'
+two_databases='Both database sources are configured. Set postgresql.enabled=false or clear externalDatabase.existingSecret.'
+no_database='No database is configured. Set postgresql.enabled=true or set externalDatabase.existingSecret.'
+reject "$needs_redis" chorus --set replicaCount=2
+reject "$needs_shared_storage" chorus --set replicaCount=2,redis.enabled=true,persistence.enabled=true
+reject "$two_redis" chorus --set redis.enabled=true,externalRedis.existingSecret=redis-url
+reject "$two_databases" chorus --set externalDatabase.existingSecret=database-url
+reject "$no_database" chorus --set postgresql.enabled=false
+reject "$needs_redis" chorus --set replicaCount=2,persistence.enabled=true,postgresql.enabled=false
+for expected in "$needs_shared_storage" "$no_database"; do
+  if ! grep -Fq -- "$expected" "$tmp/helm.log"; then
+    echo "FAIL combined chart guards: $expected"
+    exit 1
+  fi
+done
+echo 'PASS combined chart guards report all problems'
+
+node "$test_dir/redis-wait.mjs" "$chart/files/wait-for-redis.cjs"
 
 # shellcheck source=deploy/helm/registry-errors.sh
 source "$test_dir/../registry-errors.sh"
