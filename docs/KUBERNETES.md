@@ -272,6 +272,16 @@ persistence:
   enabled: false
 ```
 
+With several copies, an upgrade starts each new copy before it stops an old one,
+so Chorus stays reachable. Kubernetes puts the copies on different machines when
+it can. During the upgrade, old copies run for a short time on the already
+updated database, so a few actions can fail. Plan about 10 database connections
+per copy, plus one more copy during an upgrade. With one copy, an upgrade stops
+Chorus before it starts the new version.
+
+To go back, set `replicaCount: 1` and upgrade. Passwords and data stay the same,
+and Chorus is briefly unavailable.
+
 An existing `ReadWriteOnce` claim cannot change access modes in place. For a
 shared volume, pause writes and back up the app files, then upgrade with
 `replicaCount: 0` and wait for the Chorus Pods to stop. Delete only the app

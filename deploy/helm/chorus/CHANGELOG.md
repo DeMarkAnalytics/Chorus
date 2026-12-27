@@ -4,6 +4,7 @@
 
 - Added external PostgreSQL and Redis connections from Kubernetes Secrets, with optional private CA certificates.
 - Added optional in-memory Redis and a startup check that waits for Redis authentication and connectivity.
+- With several copies, an upgrade replaces them one after another while Chorus stays reachable. Kubernetes spreads the copies over different machines when it can. One copy keeps the previous behavior.
 - Added a replica count setting and validation for incompatible database, Redis, and storage settings.
 
 ## 0.1.0

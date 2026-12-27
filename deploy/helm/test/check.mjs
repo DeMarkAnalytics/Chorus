@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-async function request(base, path, { payload, cookie } = {}) {
+async function request(base, path, { payload, cookie, method } = {}) {
   const headers = {};
   if (payload) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   const response = await fetch(new URL(path, base), {
-    method: payload ? 'POST' : 'GET',
+    method: method ?? (payload ? 'POST' : 'GET'),
     headers,
     body: payload ? JSON.stringify(payload) : undefined,
     redirect: 'error',
@@ -93,6 +93,31 @@ try {
       });
       if (!/^[0-9a-f-]{36}$/i.test(body.data?.uuid)) throw new Error();
       process.stdout.write(body.data.uuid);
+      break;
+    }
+    case 'waiting': {
+      // A submitted task waits for its creator, so the next digest reports it.
+      const session = `user_session=${cookie}`;
+      const { body: project } = await request(base, '/api/projects', {
+        cookie: session, payload: { name: `Helm digest test ${randomUUID()}` },
+      });
+      const { body: task } = await request(base, `/api/projects/${encodeURIComponent(project.data.uuid)}/tasks`, {
+        cookie: session, payload: { title: 'Waits for the user' },
+      });
+      const path = `/api/tasks/${encodeURIComponent(task.data.uuid)}`;
+      await request(base, `${path}/claim`, { cookie: session, payload: { assignToSelf: true } });
+      for (const status of ['in_progress', 'to_verify']) {
+        await request(base, path, { cookie: session, method: 'PATCH', payload: { status } });
+      }
+      process.stdout.write(project.data.uuid);
+      break;
+    }
+    case 'digests': {
+      const { body } = await request(base, `/api/notifications?limit=100&projectUuid=${encodeURIComponent(uuid)}`, {
+        cookie: `user_session=${cookie}`,
+      });
+      process.stdout.write(String(body.data.notifications
+        .filter(({ action }) => action === 'pending_digest').length));
       break;
     }
     case 'live':

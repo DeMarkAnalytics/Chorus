@@ -174,6 +174,42 @@ then
   exit 1
 fi
 echo 'PASS uppercase HTTPS enables secure cookies'
+
+check_copies() {
+  local count=$1
+  shift
+  "$helm" template chorus "$chart" --show-only templates/deployment.yaml "$@" >"$tmp/rendered.yaml"
+  if ! python3 - "$tmp/rendered.yaml" "$count" <<'PYTHON'
+import sys
+from pathlib import Path
+
+import yaml
+
+spec = yaml.safe_load(Path(sys.argv[1]).read_text())["spec"]
+pod = spec["template"]["spec"]
+container = pod["containers"][0]
+if sys.argv[2] == "1":
+    passed = (spec["strategy"] == {"type": "Recreate"}
+              and "topologySpreadConstraints" not in pod and "lifecycle" not in container)
+else:
+    spread = pod["topologySpreadConstraints"]
+    passed = (spec["strategy"] == {"type": "RollingUpdate",
+                                   "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0}}
+              and [(item["topologyKey"], item["whenUnsatisfiable"]) for item in spread]
+              == [("kubernetes.io/hostname", "ScheduleAnyway")]
+              and spread[0]["labelSelector"] == spec["selector"]
+              and container["lifecycle"] == {"preStop": {"sleep": {"seconds": 5}}})
+sys.exit(not passed)
+PYTHON
+  then
+    echo "FAIL upgrade behavior with replicaCount=$count"
+    exit 1
+  fi
+  echo "PASS upgrade behavior with replicaCount=$count"
+}
+check_copies 1
+check_copies 2 -f "$test_dir/values/several-copies.yaml"
+
 render longest-release "$long_release"
 render longest-release-with-suffix "otherx${long_release:6}"
 render longest-release-existing-secret "$long_release" \

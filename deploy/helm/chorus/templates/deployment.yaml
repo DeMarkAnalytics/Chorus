@@ -6,6 +6,7 @@
 {{- if .Values.caCertificates.existingSecret }}
   {{- $reserved = append $reserved "NODE_EXTRA_CA_CERTS" }}
 {{- end }}
+{{- $several := gt (int .Values.replicaCount) 1 }}
 {{- $redis := or .Values.redis.enabled .Values.externalRedis.existingSecret }}
 {{- $image := printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) }}
 {{- range .Values.extraEnv }}
@@ -23,7 +24,15 @@ metadata:
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
+    {{- if $several }}
+    type: RollingUpdate
+    # Keep both values explicit. Kubernetes otherwise adds defaults that block the way back to Recreate.
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- else }}
     type: Recreate
+    {{- end }}
   selector:
     matchLabels:
       {{- include "chorus.selectorLabels" $labels | nindent 6 }}
@@ -49,6 +58,17 @@ spec:
       {{- with .Values.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $several }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "chorus.selectorLabels" $labels | nindent 14 }}
+          # Count only pods of the same revision, so an upgrade also ends spread out.
+          matchLabelKeys: [pod-template-hash]
       {{- end }}
       {{- if $redis }}
       initContainers:
@@ -140,6 +160,13 @@ spec:
           livenessProbe:
             tcpSocket:
               port: http
+          {{- if $several }}
+          lifecycle:
+            preStop:
+              # Keep serving until the Service stops sending requests here.
+              sleep:
+                seconds: 5
+          {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}

@@ -190,6 +190,16 @@ persistence:
   enabled: false
 ```
 
+With several copies, an upgrade starts each new copy before it stops an old
+one, so Chorus stays reachable. Kubernetes puts the copies on different
+machines when it can. During the upgrade, old copies run for a short time on
+the already updated database, so a few actions can fail. Plan about 10 database
+connections per copy, plus one more copy during an upgrade. With one copy, an
+upgrade stops Chorus before it starts the new version.
+
+To go back, set `replicaCount: 1` and upgrade. Passwords and data stay the same,
+and Chorus is briefly unavailable.
+
 ### Live updates do not arrive on every copy
 
 If a copy is waiting to start, inspect its `wait-for-redis` init container
@@ -282,6 +292,10 @@ also be run from the Actions tab. Other workflows can call it.
   replacement.
 - **external** checks PostgreSQL and Redis over TLS with a private CA, health,
   sign-in, and live updates across two Chorus Pods.
+- **scale** goes from one copy to two and back. It checks shared sign-in and
+  live updates, also after a Redis outage, health calls during an upgrade from
+  the previous Chorus version, and that the daily digest arrives once. It stops
+  itself after 30 minutes.
 
 From a fresh clone checked out on the branch you want to test, install Bash,
 Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later with PyYAML 6.0.3, Node.js 22, OpenSSL, and kubectl.
@@ -295,6 +309,7 @@ HELM=helm3 deploy/helm/test/static.sh
 HELM=helm4 deploy/helm/test/static.sh
 HELM=helm4 deploy/helm/test/cluster.sh install
 HELM=helm4 deploy/helm/test/cluster.sh external
+HELM=helm4 deploy/helm/test/cluster.sh scale
 
 baseline=$(mktemp -d)
 git fetch origin HEAD

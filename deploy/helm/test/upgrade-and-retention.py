@@ -19,6 +19,7 @@ import time
 import urllib.parse
 
 import external_fixture
+from scale_test import ScaleTest
 
 
 TEST_DIR = Path(__file__).resolve().parent
@@ -26,11 +27,16 @@ AUTH_KEYS = {"postgres-password", "default-password", "nextauth-secret"}
 HELM = shlex.split(os.environ.get("HELM", "helm"))
 KUBECTL = shlex.split(os.environ.get("KUBECTL", "kubectl"))
 WAIT_SECONDS = 480
+SCALE_LIMIT_SECONDS = 30 * 60
 NAMESPACE_OWNER_LABEL = "chorus-test-owner"
 
 
 class CheckFailed(Exception):
     """A failed check with a message safe to display."""
+
+
+class TimeLimitReached(Exception):
+    """Not an OSError, which command() would swallow."""
 
 
 def result(label, passed):
@@ -71,6 +77,7 @@ class ClusterTest:
         ]
         self.sensitive = set()
         self.has_secret_snapshot = False
+        self.saved_logs = {}
 
     def k(self, *args, **kwargs):
         return command([*self.kube, *args], **kwargs)
@@ -205,11 +212,15 @@ class ClusterTest:
                     process.wait()
             process.stdout.close()
 
-    def api(self, label, action, base, **payload):
-        reply = command(
+    @staticmethod
+    def request(action, base, **payload):
+        return command(
             ["node", str(TEST_DIR / "check.mjs"), action, base],
             payload=json.dumps(payload), timeout=22 if action == "live" else 8,
         )
+
+    def api(self, label, action, base, **payload):
+        reply = self.request(action, base, **payload)
         if not result(label, reply.returncode == 0):
             return None
         value = reply.stdout
@@ -333,6 +344,12 @@ class ClusterTest:
                 not any(value in output for value in self.sensitive)
                 and "PRIVATE KEY-----" not in output)
 
+    def save_log(self, name):
+        """Keep the log of a pod that is about to be deleted."""
+        logs = self.k("logs", name, "--all-containers", "--tail=80")
+        self.saved_logs[name] = logs.stdout + logs.stderr
+        self.check_private_logs(f"{name} before it is deleted", self.saved_logs[name])
+
     def check_runtime_logs(self):
         for pod in self.pods():
             name = pod["metadata"]["name"]
@@ -413,6 +430,9 @@ class ClusterTest:
             return
         if self.options.mode == "service-switch":
             self.check_service_switch()
+            return
+        if self.options.mode == "scale":
+            ScaleTest(self, require, WAIT_SECONDS).run()
             return
         upgrade = self.options.mode in {"upgrade", "retention"}
         first = self.options.previous if upgrade else self.options.chart
@@ -536,6 +556,9 @@ class ClusterTest:
             diagnostic = self.k(*args, timeout=15)
             print(f"--- {title} ---", flush=True)
             print(self.redact(diagnostic.stdout + diagnostic.stderr), flush=True)
+        if self.has_secret_snapshot:
+            for name, log in self.saved_logs.items():
+                print(f"--- Saved log of deleted pod {name} ---\n{self.redact(log)}", flush=True)
 
     def run(self):
         manifest = {"apiVersion": "v1", "kind": "Namespace", "metadata": {
@@ -546,13 +569,18 @@ class ClusterTest:
         try:
             created = self.k("create", "-f", "-", payload=json.dumps(manifest)).returncode == 0
             require("create isolated test namespace", created)
+            if self.options.mode == "scale":
+                signal.alarm(SCALE_LIMIT_SECONDS)
             self.exercise()
             passed = True
         except CheckFailed:
             pass
+        except TimeLimitReached:
+            result(f"finish within {SCALE_LIMIT_SECONDS // 60} minutes", False)
         except (KeyError, ValueError, OSError, InterruptedError):
             result("cluster test driver", False)
         finally:
+            signal.alarm(0)
             try:
                 if created and not passed:
                     self.diagnostics()
@@ -572,7 +600,7 @@ class ClusterTest:
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    modes = ("install", "upgrade", "retention", "external", "service-switch")
+    modes = ("install", "upgrade", "retention", "external", "service-switch", "scale")
     parser.add_argument("mode", choices=modes)
     parser.add_argument("--from", dest="previous", metavar="CHART")
     parser.add_argument("--chart", default=str(TEST_DIR.parent / "chorus"), metavar="CHART")
@@ -589,7 +617,7 @@ def main(argv):
     context = current.stdout.strip()
     require("read Kubernetes context", current.returncode == 0 and context)
     require("disposable kind context or explicit --allow-non-kind",
-            context.startswith("kind-") or (options.allow_non_kind and options.mode not in {"external", "service-switch"}))
+            context.startswith("kind-") or (options.allow_non_kind and options.mode not in {"external", "service-switch", "scale"}))
     return ClusterTest(options, context).run()
 
 
@@ -597,7 +625,12 @@ def interrupt(_signum, _frame):
     raise InterruptedError()
 
 
+def time_limit(_signum, _frame):
+    raise TimeLimitReached()
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGALRM, time_limit)
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGINT, interrupt)
     try:
