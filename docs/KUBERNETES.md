@@ -77,7 +77,7 @@ you set `auth.existingSecret`, use that name in place of `chorus-auth`.
 
 ```sh
 kubectl -n "$NAMESPACE" get secret chorus-auth -o jsonpath='{.data.default-password}' | base64 -d
-kubectl -n "$NAMESPACE" port-forward svc/chorus 8637:8637
+kubectl -n "$NAMESPACE" port-forward svc/chorus 8637:http
 ```
 
 Leave the port forward running and open <http://localhost:8637>. Sign in with
@@ -242,8 +242,9 @@ Use a new namespace. The original installation can keep running. Leave Ingress o
 the original or give the restored release its own address. The restore uses
 a local port forward for sign-in. Before restoring an installation with
 production integrations or scheduled jobs, use a cluster or network policy
-that prevents the restored Pods from reaching external systems. Keep the
-test isolated until you are ready to move traffic and integrations.
+that prevents the restored Pods from reaching external systems. In a shared
+cluster, use a network policy to keep other workloads from reaching the restore.
+Keep the test isolated until you are ready to move traffic and integrations.
 Set `CHART_VERSION` to the version in the backup's `chart.yaml` if you are
 restoring from another shell. The commands use `jq` to copy the Secret's type
 and data without the original namespace or Helm ownership metadata.
@@ -312,7 +313,7 @@ Start Chorus again. Stop the original port forward if it is still using port
 ```sh
 kubectl -n "$RESTORE_NAMESPACE" scale deployment/chorus --replicas=1
 kubectl -n "$RESTORE_NAMESPACE" rollout status deployment/chorus --timeout=10m
-kubectl -n "$RESTORE_NAMESPACE" port-forward svc/chorus 8637:8637
+kubectl -n "$RESTORE_NAMESPACE" port-forward svc/chorus 8637:http
 ```
 
 Open <http://localhost:8637> in a private browser window. Sign in with the old

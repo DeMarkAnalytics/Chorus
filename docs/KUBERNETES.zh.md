@@ -82,7 +82,7 @@ helm install chorus "$CHART" --version "$CHART_VERSION" -n "$NAMESPACE" --create
 
 ```sh
 kubectl -n "$NAMESPACE" get secret chorus-auth -o jsonpath='{.data.default-password}' | base64 -d
-kubectl -n "$NAMESPACE" port-forward svc/chorus 8637:8637
+kubectl -n "$NAMESPACE" port-forward svc/chorus 8637:http
 ```
 
 保持端口转发运行，然后打开 <http://localhost:8637>。
@@ -230,7 +230,8 @@ kubectl -n "$NAMESPACE" exec deployment/chorus -- tar -C /app/data -cf - . > "$B
 
 使用新命名空间。恢复期间原安装可以继续运行。停用原安装或为恢复后的 release 设置独立地址之前，请关闭 Ingress，并使用集群内的 ClusterIP Service。
 下面通过本地端口转发登录恢复的实例。如果备份的安装启用了生产集成或定时任务，请先使用隔离集群
-或网络策略，阻止恢复后的 Pod 访问外部系统。切换流量和集成之前，保持演练环境隔离。
+或网络策略，阻止恢复后的 Pod 访问外部系统。共享集群中的其他工作负载仍可能访问 ClusterIP；
+使用网络策略限制它们的访问。切换流量和集成之前，保持演练环境隔离。
 如果在另一个终端中恢复，请把 `CHART_VERSION` 设为备份目录中 `chart.yaml` 的版本。
 命令用 `jq` 复制 Secret 的类型和数据，去掉原有命名空间和 Helm 管理元数据。
 
@@ -295,7 +296,7 @@ kubectl -n "$RESTORE_NAMESPACE" delete pod chorus-restore-files
 ```sh
 kubectl -n "$RESTORE_NAMESPACE" scale deployment/chorus --replicas=1
 kubectl -n "$RESTORE_NAMESPACE" rollout status deployment/chorus --timeout=10m
-kubectl -n "$RESTORE_NAMESPACE" port-forward svc/chorus 8637:8637
+kubectl -n "$RESTORE_NAMESPACE" port-forward svc/chorus 8637:http
 ```
 
 在浏览器的隐私窗口中打开 <http://localhost:8637>。
