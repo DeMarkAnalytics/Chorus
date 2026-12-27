@@ -257,16 +257,16 @@ export async function deleteProposalAction(proposalUuid: string, projectUuid: st
 export async function getProposalDraftsAction(proposalUuid: string) {
   const auth = await getServerAuthContext();
   if (!auth) {
-    return { status: null, documentDrafts: [], taskDrafts: [], taskSetDrafts: [] };
+    return { status: null, documentDrafts: [], taskDrafts: [] };
   }
   if (await denyUnlessEntityAccess(auth, "proposal", proposalUuid, "viewer")) {
-    return { status: null, documentDrafts: [], taskDrafts: [], taskSetDrafts: [] };
+    return { status: null, documentDrafts: [], taskDrafts: [] };
   }
 
   try {
     const proposal = await getProposalByUuid(auth.companyUuid, proposalUuid);
     if (!proposal) {
-      return { status: null, documentDrafts: [], taskDrafts: [], taskSetDrafts: [] };
+      return { status: null, documentDrafts: [], taskDrafts: [] };
     }
 
     return {
@@ -277,7 +277,7 @@ export async function getProposalDraftsAction(proposalUuid: string) {
     };
   } catch (error) {
     logger.warn({ err: error }, "Failed to get proposal drafts");
-    return { status: null, documentDrafts: [], taskDrafts: [], taskSetDrafts: [] };
+    return { status: null, documentDrafts: [], taskDrafts: [] };
   }
 }
 
