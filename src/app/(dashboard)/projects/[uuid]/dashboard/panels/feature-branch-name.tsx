@@ -29,7 +29,7 @@ export function FeatureBranchName({ branch, workStarted, canEdit, onSave }: Feat
   const { name, source, fixed } = branch;
   const editable = canEdit && !fixed;
   const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState<"characters" | "invalid" | "notSaved" | null>(null);
+  const [error, setError] = useState<"characters" | "invalid" | "reserved" | "notSaved" | null>(null);
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);

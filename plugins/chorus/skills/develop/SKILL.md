@@ -4,7 +4,7 @@ description: Chorus Development workflow — claim tasks, report work, and spawn
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.4"
+  version: "0.25.0-demark.5"
   category: project-management
   mcp_server: chorus
 ---
@@ -212,6 +212,8 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
 
 ### Step 5.1: Record Your Branch and Pull Request
+
+**First read where the work goes:** `delivery` in `chorus_get_task`. When its `mode` is `idea_branch`, the work goes to the idea's shared branch, and you follow the section "Deliver to the idea's branch" of this skill instead of the three steps here. That section also says what to record.
 
 People see the branches and pull requests of an idea and its tasks in Chorus, but only those that were recorded. When the task changes a repository, record yours:
 
@@ -481,6 +483,177 @@ Sub-agents spawned via `spawn_agent` inherit the parent's MCP configuration. Ens
 
 ---
 
+## Deliver to the idea's branch
+
+A project can use one feature branch per idea. Every task of such an idea puts its commits on the idea's branch, and each repository gets one draft pull request for the whole idea. `delivery` in `chorus_get_task` says whether your task works this way. Read it before you create a branch, and read it again before you push: it is newer than the wake message.
+
+**When this section applies.** Only when `delivery.mode` is `idea_branch`, and in each repository only while its `target` in `delivery.repositories` is `idea_branch`. A repository that is not listed yet counts as `idea_branch` without a pull request. In every other case deliver as without the option, with your own branch and pull request as Step 5.1 says: when the mode is `own_pr`, when the repository's `target` is `own_pr` (the idea's pull request there is merged), and when the task has no `delivery` (an older server).
+
+**What you may push.** Never merge or push without explicit human approval. One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge. The approval is for the agent that has the task, and for the idea's assigned agent when it merges the base branch in (step 6). A reviewer pushes nothing.
+
+These rules hold in every step:
+
+- **Never force-push the idea's branch.** Force is allowed only on your task's temporary branch, and only with the lease shown in steps 3 and 7.
+- **Never record the temporary branch in Chorus.** `chorus_record_branch` is for the idea's branch and its pull request. A recorded temporary branch would show up as open work on the idea.
+- **If the idea's branch fails its tests because of another task,** comment on that task and mention its agent. Do not fix it silently.
+- **If you cannot push,** say so on your task and ask the idea's assigned agent. Do not open a pull request elsewhere.
+
+Run the commands in a POSIX shell (Git Bash on Windows), in your own git worktree, once for each repository that the task changes. Set these variables first, with the values in single quotes as shown, and keep the double quotes in every command: a branch name can hold characters that the shell would act on.
+
+```bash
+TASK='<task-uuid>'
+BRANCH='<delivery.branch>'            # the idea's branch
+TASK_BRANCH='<delivery.taskBranch>'   # the task's temporary branch
+BASE='<base branch>'                  # the branch that the idea's pull request goes into, normally the repository's default branch
+SAVED="refs/worktree/chorus-saved/$TASK"   # a mark of this worktree: the commit that you last saved to the temporary branch
+```
+
+If `$BRANCH` is the same as `$BASE`, or is another branch that people share, such as the default branch or a release branch, stop and say so on your task. The idea's branch must be a branch of its own.
+
+### 1. Start
+
+```bash
+git fetch --prune origin
+git rev-parse --verify --quiet "refs/remotes/origin/$BRANCH"
+```
+
+If the second command prints nothing, the idea's branch does not exist yet in this repository. Create it from the base branch and fetch again:
+
+```bash
+git push origin "refs/remotes/origin/$BASE:refs/heads/$BRANCH"
+git fetch --prune origin
+```
+
+If git refuses this push, another agent has just created the branch, which is fine. In both cases record the branch:
+
+```
+chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>" })
+```
+
+Then find out what exists for your task. The first command lists the worktrees of your clone, each with the branch that it has. Each of the other three prints a commit, or nothing:
+
+```bash
+git worktree list
+git rev-parse --verify --quiet "refs/heads/$TASK_BRANCH"
+git rev-parse --verify --quiet "refs/remotes/origin/$TASK_BRANCH"
+git rev-parse --verify --quiet "$SAVED"
+```
+
+Take the first case that fits:
+
+- **`git worktree list` shows `[$TASK_BRANCH]` at a worktree that is not yours.** Another session on this machine started the task: stop and read the task. If that session has ended and the task is yours, continue in its worktree. Check this first: the renaming below would rename the branch under a session that is still working.
+- **You have a local `$TASK_BRANCH`.** Compare the mark `$SAVED` with `origin/$TASK_BRANCH`.
+  - They are the same commit, or neither exists: your local branch is current. Run `git switch "$TASK_BRANCH"`. If `origin/$TASK_BRANCH` does not exist, also run `git rebase "origin/$BRANCH"`. This is also how a fix after delivery starts.
+  - Otherwise another agent has worked on the task since your last save. Keep your branch under another name with `git branch -m "$TASK_BRANCH" "$TASK_BRANCH-old-$(git rev-parse --short "refs/heads/$TASK_BRANCH")"`. Go on with the next case that fits, and then check the kept branch for work that is missing.
+- **`origin/$TASK_BRANCH` exists.** Someone started this task. Remember its commit as the last saved one with `git update-ref "$SAVED" "refs/remotes/origin/$TASK_BRANCH"`, then run `git switch -c "$TASK_BRANCH" --no-track "origin/$TASK_BRANCH"`.
+- **Neither exists.** Clear an old mark with `git update-ref -d "$SAVED"`, then run `git switch -c "$TASK_BRANCH" --no-track "origin/$BRANCH"`.
+
+Always start from the idea's branch, never from the base branch. A task that starts from a newer base branch copies the base branch's commits onto the idea's branch when it delivers.
+
+### 2. Commit
+
+Every commit that you make for the task carries the task's UUID in a line at the end of its message:
+
+```bash
+git commit -m "<what changed>" --trailer "Chorus-Task: $TASK"
+```
+
+The project's own trailers stay, in the order that the project wants. `--trailer` needs git 2.32. With an older git, write the line yourself: end the message with an empty line and then `Chorus-Task: <task-uuid>`, next to the project's other trailers.
+
+### 3. Save unfinished work
+
+Save before you end a turn, and after each larger step:
+
+```bash
+git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin "refs/heads/$TASK_BRANCH:refs/heads/$TASK_BRANCH" &&
+  git update-ref "$SAVED" "refs/heads/$TASK_BRANCH"
+```
+
+The lease names the commit that you saved last, or nothing the first time. Git accepts the push only if nobody else has pushed to the temporary branch since then. Keep the `&&`: the mark may move only after git accepted the push. The command names your task's branch, so it saves that branch also while you are on another commit, as in step 6.
+
+If git refuses the push, another agent has taken over the task: stop, keep your commits, and read the task. Never use `--force`, and never use `--force-with-lease` without the commit: after a fetch it protects nothing.
+
+### 4. Deliver
+
+When the work is finished and committed:
+
+1. Bring in what the other tasks have delivered. Every task started from the idea's branch, so only your own commits are replayed.
+   ```bash
+   git fetch origin
+   git rebase "origin/$BRANCH"
+   ```
+2. If git stops with a conflict, read the other task in Chorus first: its UUID is in the `Chorus-Task` line of the commit that you conflict with. Fix the files, `git add` them, and run `git rebase --continue`. If the two tasks want opposite things, run `git rebase --abort`, stop, and ask the idea's assigned agent.
+3. Run the project's tests.
+4. Push, never with force:
+   ```bash
+   git push origin "HEAD:refs/heads/$BRANCH"
+   ```
+   If git refuses because the branch has moved, another task delivered first. Go back to point 1.
+
+### 5. Pull request
+
+Read `delivery` again with `chorus_get_task`. If `pullRequestUrl` is null for the repository, open a draft pull request from `$BRANCH` into `$BASE`, for example with `gh pr create --draft --base "$BASE" --head "$BRANCH" --title '<title of the idea>' --body '<what the idea delivers>'`. Put the title and the body in single quotes, like the values above, so that the shell runs nothing in them; write a `'` inside them as `'\''`. If the host says that one exists already, use that one.
+
+Then record the branch, the pull request and its status for your task. Do this also when the pull request was already there, then with the status that it has (`draft`, `open` or `approved`):
+
+```
+chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<link>", status: "draft" })
+```
+
+Never merge the pull request.
+
+### 6. Conflict with the base branch
+
+After `git fetch origin`, this command exits with 1 when the idea's branch conflicts with the base branch, and with 0 when it does not. It changes no file:
+
+```bash
+git merge-tree --write-tree "origin/$BRANCH" "origin/$BASE"
+```
+
+On a conflict, merge the base branch in:
+
+```bash
+git switch --detach "origin/$BRANCH"
+git merge "origin/$BASE"
+```
+
+Fix the conflicts, `git add` the files, and finish the merge with `git commit --no-edit`. When there was no conflict to fix, as it can be when the idea's assigned agent merges before the final review, git finishes the merge by itself: leave out `git commit`. A commit that only merges the base branch in gets no `Chorus-Task` line. Run the project's tests, then push as in step 4 with `git push origin "HEAD:refs/heads/$BRANCH"`. If git refuses the push, run `git fetch origin` and begin this step again: the merge that you made is dropped, and you make it again on the new state. Afterwards go back to your task's branch, if you have one, with `git switch "$TASK_BRANCH"`.
+
+This puts the base branch into the idea's branch. It is not a merge of the pull request, which stays forbidden.
+
+`--write-tree` needs git 2.38. With an older git, run `git switch --detach "origin/$BRANCH"` and then `git merge --no-commit --no-ff "origin/$BASE"`. If git names conflicts, you are in the merge already: go on with fixing them as above. If git says "Already up to date", there is nothing to merge and nothing to undo. Otherwise there is no conflict: undo the merge with `git merge --abort`. In both cases without a conflict, go back to your task's branch.
+
+### 7. Clean up
+
+If `git rev-parse --verify --quiet "$SAVED"` prints a commit, delete the temporary branch and then the mark. This is also so after you took over a task.
+
+```bash
+git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin ":refs/heads/$TASK_BRANCH" &&
+  git update-ref -d "$SAVED"
+```
+
+Without the second command, git would refuse your next save. Keep the `&&`: the mark may go only after git accepted the delete. If git refuses the delete, another agent has taken over the task: stop and read the task. Keep the local branch for fixes.
+
+List the commits that you delivered in your work report, then submit the task:
+
+```bash
+git log "origin/$BASE..origin/$BRANCH" --grep="^Chorus-Task: $TASK" --format='%h %s'
+```
+
+### 8. Fixes after a review
+
+A fix is a new commit. Never change a commit that is already on the idea's branch. Begin again at step 1, then commit, save and deliver in the same way.
+
+To see which task each commit on the idea's branch belongs to:
+
+```bash
+git log "origin/$BASE..origin/$BRANCH" --format='%h %s %(trailers:key=Chorus-Task,valueonly)'
+```
+
+**Git versions.** Check yours with `git --version`. The commands as written need git 2.38. With the two replacements in steps 2 and 6 they work from git 2.23.
+
+---
+
 ## Work Report Best Practices
 
 **Good report:**
@@ -543,5 +716,5 @@ chorus_add_comment({ targetType: "task", targetUuid: "<task-uuid>", content: "Re
 ## Next
 
 - After submitting for verification, an Admin reviews using `$review`
-- **Human "Yolo" wake:** a `yolo_requested` wake (the human clicked **Yolo** on the idea-detail panel) means: drive the WHOLE idea to done via the yolo skill (the full-auto AI-DLC pipeline), not just the execute stage — read the idea's current state and resume from whatever phase it is in. It is stage-adaptive, and it must never merge or push a PR without explicit human approval.
+- **Human "Yolo" wake:** a `yolo_requested` wake (the human clicked **Yolo** on the idea-detail panel) means: drive the WHOLE idea to done via the yolo skill (the full-auto AI-DLC pipeline), not just the execute stage — read the idea's current state and resume from whatever phase it is in. It is stage-adaptive, and it must never merge or push a PR without explicit human approval. One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.
 - For platform overview and shared tools, see `$chorus`

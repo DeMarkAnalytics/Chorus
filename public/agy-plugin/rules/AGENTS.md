@@ -24,7 +24,9 @@ is the **Reversed Conversation**: AI proposes, humans verify.
 - **Stay in your permission set.** Chorus enforces permissions server-side from the API key's preset.
   Surface a missing permission to the human instead of looping.
 - **Keep the human in the verify seat.** Outside `/chorus-yolo`, get explicit human confirmation before
-  irreversible gates. Never merge or push without explicit human approval.
+  irreversible gates. Never merge or push without explicit human approval. One exception: when the
+  task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push
+  to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.
 - **Headless rule.** When `CHORUS_DAEMON_HEADLESS=1` (a Chorus daemon wake — no human at the terminal),
   never call `ask_question` or wait on terminal input. Ask through Chorus instead: an approval request
   (`chorus_request_approval`) for one decision with fixed answers, a question or elaboration round for

@@ -2008,7 +2008,7 @@
     "button": "Yolo",
     "cancel": "Cancel",
     "confirmTitle": "Run Yolo on this idea?",
-    "confirmDescription": "Yolo wakes the assigned agent to drive this idea all the way to done automatically — elaboration, proposal, execution, and verification — following the yolo skill. It won't merge or push a pull request without your approval. Continue?",
+    "confirmDescription": "Yolo wakes the assigned agent to drive this idea all the way to done automatically — elaboration, proposal, execution, and verification — following the yolo skill. It won't merge without your approval. It pushes without asking only when this idea uses one feature branch: then it pushes to that branch and to a temporary branch for each task, and opens a draft pull request. Continue?",
     "confirmCta": "Run Yolo",
     "starting": "Starting...",
     "startedHint": "Yolo started — the agent is driving this idea to done",
@@ -2443,6 +2443,7 @@
         "errors": {
           "characters": "A branch name may contain only letters, digits, . _ - and /",
           "invalid": "This is not a valid git branch name.",
+          "reserved": "main, master, trunk, develop, idea, release/… and chorus-task/… can't be an idea's branch.",
           "notSaved": "The change could not be saved. Try again."
         },
         "startedMeanwhile": "Work on this idea has started, so its branch name can't be changed any more.",

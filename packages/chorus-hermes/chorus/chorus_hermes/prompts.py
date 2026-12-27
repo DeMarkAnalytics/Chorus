@@ -103,6 +103,16 @@ def _quote_lines(text: str) -> str:
     return "> " + _LINE_BREAKS.sub("\n> ", text)
 
 
+# ``NOT_CODE_TEXT``: everything but the visible ASCII characters without the backtick.
+_NOT_CODE_TEXT = re.compile(r"[^\x21-\x5f\x61-\x7e]")
+
+
+def code_text(value: Any) -> str:
+    """``codeText``: a branch name, a repository or an address, for a code span. The text ends at the
+    first character that none of them has, so it adds no line and no sentence and cannot end the span."""
+    return _NOT_CODE_TEXT.split(value, maxsplit=1)[0] if isinstance(value, str) else ""
+
+
 def _approval_note(message: Any, title: str) -> Optional[str]:
     """``approvalNote``: the approver's note, skipping the title, which can contain "Note: " itself."""
     text = message if isinstance(message, str) else ""
@@ -174,6 +184,57 @@ def _waker_session_guidance(n: Mapping[str, Any]) -> Optional[str]:
         "enforced server route — there is no automatic subscription and nothing is force-delivered; "
         "replying here is simply where a reply lands via the normal return path. Prefer replying "
         "on this resource over opening a new session."
+    )
+
+
+# ``PUSH_RULE_EXCEPTION``: the exception to "never merge or push without a person's approval".
+PUSH_RULE_EXCEPTION = (
+    "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval "
+    "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge."
+)
+
+# JS ``\s`` is the white space of ``_JS_WS``; Python's own ``\s`` differs.
+_REVIEW_SESSION = re.compile("review:(?:task|proposal|idea):[^:" + re.escape(_JS_WS) + "]+")
+
+
+def is_review_session(session_id: Any) -> bool:
+    """Whether ``parseScopedAnchor`` (cli/session-anchor.mjs) reads this session as a review."""
+    return isinstance(session_id, str) and _REVIEW_SESSION.fullmatch(session_id) is not None
+
+
+def _delivery_guidance(n: Mapping[str, Any]) -> Optional[str]:
+    """``deliveryGuidance``: where the work goes, when the wake carries ``delivery``. ``None`` for every
+    other wake and in a review session, also when the reviewer has the task: a reviewer never pushes."""
+    delivery = _g(n, "delivery")
+    if not isinstance(delivery, Mapping) or delivery.get("mode") != "idea_branch" or is_review_session(_g(n, "sessionId")):
+        return None
+    branch = code_text(delivery.get("branch"))
+    if not branch:
+        return None
+    # A wake for an idea starts all its tasks and names no temporary branch.
+    task_branch = delivery.get("taskBranch")
+    one_task = isinstance(task_branch, str) and task_branch != ""
+    repositories = delivery.get("repositories")
+    pull_requests = []
+    for entry in repositories if isinstance(repositories, list) else []:
+        repository = code_text(entry.get("repository")) if isinstance(entry, Mapping) else ""
+        if not repository:
+            continue
+        if entry.get("target") == "own_pr":
+            pull_requests.append(f"`{repository}`: already merged, use a PR of your own there; the permission below does not cover it")
+            continue
+        url = code_text(entry.get("pullRequestUrl"))
+        pull_requests.append(f"`{repository}`: " + (f"`{url}`" if url else "none yet"))
+    return (
+        f"This idea uses one shared branch: `{branch}`. "
+        + ("Deliver this task's commits there, not to a PR of your own. " if one_task
+           else "Deliver each task's commits there, not to a PR of its own. ")
+        + f"PRs so far: {'; '.join(pull_requests) if pull_requests else 'none yet'}. "
+        + ("Before you push, read `delivery` with chorus_get_task " if one_task
+           else "Before you push for a task, read its `delivery` with chorus_get_task ")
+        + 'and follow "Deliver to the idea\'s branch" in the develop skill. '
+        f"Turning this option on is the permission to push to that branch and to {'this' if one_task else 'each'} task's "
+        "temporary branch, and to open the draft PR. Never merge."
     )
 
 
@@ -438,7 +499,7 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
             "elaboration isn't resolved, self-elaborate then write the proposal; if a proposal is "
             "approved with open tasks, execute them; and so on. Complete the pipeline through the "
             "final done state and completion report, but do NOT merge or push a pull request "
-            f"without explicit human approval.\n{_mention_guidance(n, 'idea')}"
+            f"without explicit human approval. {PUSH_RULE_EXCEPTION}\n{_mention_guidance(n, 'idea')}"
         )
     if action == "questions_answered":
         return (
@@ -537,10 +598,12 @@ def build_prompt(n: Mapping[str, Any]) -> Optional[str]:
     body = build_prompt_body(n)
     if body is None:
         return None
+    delivery = _delivery_guidance(n)
     handoff = _orchestrator_guidance(n)
     anchor = _waker_session_guidance(n)
     return (
         f"{HEADLESS_PREAMBLE}\n\n{body}"
+        + (f"\n\n{delivery}" if delivery else "")
         + (f"\n\n{handoff}" if handoff else "")
         + (f"\n\n{anchor}" if anchor else "")
     )
@@ -601,7 +664,9 @@ def build_batch_prompt(notifications: Iterable[Mapping[str, Any]]) -> Optional[s
             )
         anchor = _waker_session_guidance(n)
         anchor_block = f"\n\n{anchor}" if anchor else ""
-        rendered.append(f"{header}{collapse_note}\n\n{g['body']}{anchor_block}")
+        delivery = _delivery_guidance(n)
+        delivery_block = f"\n\n{delivery}" if delivery else ""
+        rendered.append(f"{header}{collapse_note}\n\n{g['body']}{delivery_block}{anchor_block}")
     return "\n\n".join([HEADLESS_PREAMBLE, backlog, *rendered])
 
 

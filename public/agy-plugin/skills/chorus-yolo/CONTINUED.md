@@ -120,6 +120,9 @@ for each task in unblocked:
 
   # ... implement the task: read context, write code, run tests ...
 
+  # Record the branch and the pull request. Read `delivery` in chorus_get_task first: it says whether the work
+  # goes to the idea's shared branch. The develop skill has the steps (Step 5.1 and "Deliver to the idea's branch").
+  chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
   chorus_report_work({ taskUuid: "<task-uuid>", report: "..." })
   chorus_report_criteria_self_check({ taskUuid: "<task-uuid>", criteria: [...] })
   chorus_submit_for_verify({ taskUuid: "<task-uuid>", summary: "..." })
