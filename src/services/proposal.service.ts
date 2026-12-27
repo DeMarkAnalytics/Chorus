@@ -27,6 +27,7 @@ import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
+import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
   hasNonEmptyAcceptanceCriteria,
@@ -1037,6 +1038,7 @@ export async function updateProposalContent(
 
 // Approve Proposal
 export interface ApprovalResult extends ProposalResponse {
+  reviewWarning?: ReviewWarning;
   project: { uuid: string; name: string };
   materializedTasks?: Array<{ draftUuid: string; taskUuid: string; title: string; isDeploy: boolean }>;
   materializedDocuments?: Array<{ draftUuid: string; documentUuid: string; title: string }>;
@@ -1057,7 +1059,7 @@ function pendingProposalConflict(error: unknown): never {
 // Locks the project, then the proposal, as moving and deleting do. If the proposal moved meanwhile, it starts over with the new project.
 async function withProposalLock<T>(
   { uuid, companyUuid, projectUuid }: { uuid: string; companyUuid: string; projectUuid: string },
-  change: (tx: ExtendedTransactionClient) => Promise<T>,
+  change: (tx: ExtendedTransactionClient, projectUuid: string) => Promise<T>,
 ): Promise<T> {
   for (;;) {
     const lockedProject = projectUuid;
@@ -1068,7 +1070,7 @@ async function withProposalLock<T>(
         projectUuid = row.projectUuid;
         return null;
       }
-      return { value: await change(tx) };
+      return { value: await change(tx, lockedProject) };
     }, { timeout: 15000 });
     if (done) return done.value;
   }
@@ -1090,8 +1092,16 @@ export async function approveProposal(
     throw new Error("Proposal not found");
   }
 
-  // Start transaction
-  const { updatedProposal, materializedTasks, materializedDocuments, changedIdeaUuid } = await withProposalLock(proposal, async (tx) => {
+  const {
+    updatedProposal, materializedTasks, materializedDocuments, changedIdeaUuid, reviewWarning, approvalActivity,
+  } = await withProposalLock(proposal, async (tx, projectUuid) => {
+    // A move may have committed after the caller checked access in the source project.
+    if (reviewerAuth) await requireProjectAccess(reviewerAuth, projectUuid, "editor", tx);
+    const agentApproval = reviewerAuth?.type === "agent";
+    const reviewWarning = agentApproval
+      ? await getReviewWarningInTx(tx, { companyUuid, targetType: "proposal", targetUuid: proposalUuid })
+      : undefined;
+
     // 1. Update Proposal status. Callers check for pending before this lock, so the row must still be pending.
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, status: "pending" },
@@ -1105,9 +1115,6 @@ export async function approveProposal(
         project: { select: { uuid: true, name: true } },
       },
     }).catch(pendingProposalConflict);
-
-    // A move may have committed after the caller checked access in the source project.
-    if (reviewerAuth) await requireProjectAccess(reviewerAuth, updated.projectUuid, "editor", tx);
 
     // Uses the row just locked, so the proposal stays in the project that is checked until the commit.
     await assertDesignGate(updated, tx);
@@ -1215,11 +1222,20 @@ export async function approveProposal(
       }
     }
 
-    return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs, changedIdeaUuid };
+    const approvalActivity = agentApproval ? await createActivityInTx(tx, {
+      companyUuid, projectUuid, targetType: "proposal", targetUuid: proposalUuid,
+      actorType: "agent", actorUuid: reviewedByUuid, action: "approved",
+      value: reviewNote || reviewWarning ? {
+        ...(reviewNote && { reviewNote }),
+        ...(reviewWarning && { reviewWarning: reviewWarning.code }),
+      } : undefined,
+    }) : undefined;
+    return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs, changedIdeaUuid, reviewWarning, approvalActivity };
   });
 
   eventBus.emitChange({ companyUuid: updatedProposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
+  approvalActivity?.publish();
   pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
 
   // Note: We do NOT auto-complete input Ideas here.
@@ -1233,6 +1249,7 @@ export async function approveProposal(
     ...await formatProposalResponse(updatedProposal),
     project: updatedProposal.project,
   };
+  if (reviewWarning) response.reviewWarning = reviewWarning;
   if (materializedTasks.length > 0) response.materializedTasks = materializedTasks;
   if (materializedDocuments.length > 0) response.materializedDocuments = materializedDocuments;
   return response;

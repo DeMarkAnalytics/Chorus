@@ -105,20 +105,10 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: JSON.stringify({ error: { code, message, issues } }) }], isError: true };
       }
 
-      await activityService.createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: updated.project.uuid,
-        targetType: "proposal",
-        targetUuid: proposalUuid,
-        actorType: "agent",
-        actorUuid: auth.actorUuid,
-        action: "approved",
-        value: reviewNote ? { reviewNote } : undefined,
-      });
-
       const result: Record<string, unknown> = { uuid: updated.uuid, status: updated.status };
       if (updated.materializedTasks) result.materializedTasks = updated.materializedTasks;
       if (updated.materializedDocuments) result.materializedDocuments = updated.materializedDocuments;
+      if (updated.reviewWarning) result.reviewWarning = updated.reviewWarning;
 
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
@@ -185,25 +175,17 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
           task.uuid,
           { status: "done" },
           { actorType: auth.type, actorUuid: auth.actorUuid },
-          task.status
+          task.status,
+          { recordVerification: true },
         );
       } catch (error) {
         if (!(error instanceof UnmetCriteriaError)) throw error;
         return { content: [{ type: "text", text: `Cannot verify task: ${error.message}` }], isError: true };
       }
 
-      await activityService.createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: task.projectUuid,
-        targetType: "task",
-        targetUuid: task.uuid,
-        actorType: "agent",
-        actorUuid: auth.actorUuid,
-        action: "verified",
-      });
-
+      const { uuid, status, reviewWarning } = updated;
       return {
-        content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status }) }],
+        content: [{ type: "text", text: JSON.stringify({ uuid, status, reviewWarning }) }],
       };
     }
   );

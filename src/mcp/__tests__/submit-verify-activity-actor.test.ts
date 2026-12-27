@@ -137,6 +137,7 @@ describe("chorus_admin_verify_task — actor attribution", () => {
       { status: "done" },
       { actorType: "agent", actorUuid: AGENT },
       "to_verify",
+      { recordVerification: true },
     );
   });
 });
