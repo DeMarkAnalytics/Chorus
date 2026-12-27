@@ -1771,10 +1771,10 @@ describe("updateIdea", () => {
     const oldContent = "Old content with @user[old-user-uuid]";
     const newContent = "New content with @user[new-user-uuid] and @agent[agent-uuid]";
 
-    const existing = makeIdeaRecord({ content: oldContent });
     const updated = makeIdeaRecord({ content: newContent });
 
-    mockPrisma.idea.findUnique.mockResolvedValue(existing);
+    const stored = { uuid: IDEA_UUID, content: oldContent };
+    mockPrisma.$queryRaw.mockResolvedValueOnce([stored]);
     mockPrisma.idea.update.mockResolvedValue(updated);
 
     mockParseMentions
@@ -1803,6 +1803,7 @@ describe("updateIdea", () => {
         sourceUuid: IDEA_UUID,
         content: newContent,
         excludeMentions: [expect.objectContaining({ uuid: "old-user-uuid" })],
+        descriptionEdit: expect.objectContaining({ writtenAt: updated.updatedAt }),
         actorType: "user",
         actorUuid: ACTOR_UUID,
       })
@@ -1860,10 +1861,8 @@ describe("updateIdea", () => {
   });
 
   it("should skip mention processing when content is null", async () => {
-    const existing = makeIdeaRecord({ content: "Old content" });
     const updated = makeIdeaRecord({ content: null });
 
-    mockPrisma.idea.findUnique.mockResolvedValue(existing);
     mockPrisma.idea.update.mockResolvedValue(updated);
 
     await updateIdea(
@@ -1873,16 +1872,13 @@ describe("updateIdea", () => {
       { actorType: "user", actorUuid: ACTOR_UUID }
     );
 
-    // findUnique is called to fetch old content, but then processing is skipped because new content is null/falsy
-    expect(mockPrisma.idea.findUnique).toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     expect(mockCreateMentions).not.toHaveBeenCalled();
   });
 
   it("should skip mention processing when content is empty string", async () => {
-    const existing = makeIdeaRecord({ content: "Old content" });
     const updated = makeIdeaRecord({ content: "" });
 
-    mockPrisma.idea.findUnique.mockResolvedValue(existing);
     mockPrisma.idea.update.mockResolvedValue(updated);
 
     await updateIdea(
@@ -1892,8 +1888,7 @@ describe("updateIdea", () => {
       { actorType: "user", actorUuid: ACTOR_UUID }
     );
 
-    // findUnique is called, but processing is skipped because content is empty
-    expect(mockPrisma.idea.findUnique).toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     expect(mockCreateMentions).not.toHaveBeenCalled();
   });
 });

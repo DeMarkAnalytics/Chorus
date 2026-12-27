@@ -7,12 +7,11 @@ import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/proj
 import { findNotice, recordQuestion } from "./admin-thread";
 import { recordNotice } from "./notice-thread";
 import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
-import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
+import { EXTERNAL_ACTOR_KIND, type ExternalChannelProvider, type SubscriptionRoute } from "./provider";
 import { noticeReplyFeedback, withinLimit } from "./relay-message";
 import { providerCompanyUuid, providerModule } from "./registry";
 import { defaultDmTarget, findTarget, type Target } from "./targets";
 
-const EXTERNAL_ACTOR_KIND = "external_comms";
 const actorName = "External comms";
 export const DEPLOY_REMINDER = "Not a deploy approval. Use the designated deployment approval process.";
 type Db = ExtendedTransactionClient;

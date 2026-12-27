@@ -333,8 +333,27 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   }
 }
 
-export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
+export async function updateTaskStatusAction(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult> {
   if (newStatus === "done") return verifyTaskAction(taskUuid);
+  return changeTaskStatus(taskUuid, newStatus);
+}
+
+const STALE_PENDING_TASK = { success: false, code: "stale" } as const;
+
+export async function sendTaskBackFromPendingAction(taskUuid: string, expectedVersion: string) {
+  if (typeof expectedVersion !== "string") return STALE_PENDING_TASK;
+  return changeTaskStatus(taskUuid, "in_progress", expectedVersion);
+}
+
+type TaskStatusChangeResult =
+  | { success: true; needsAssignee?: true; openItemsPreserved?: true }
+  | { success: false; error: string; openRoundNumber?: number; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]> };
+
+function changeTaskStatus(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult>;
+function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion: string):
+  Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK>;
+async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion?: string):
+  Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK> {
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
@@ -346,14 +365,18 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     // Validate task exists and belongs to this company
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);
     if (!task) {
-      return { success: false, error: "Task not found" };
+      return pendingSendBackVersion !== undefined ? STALE_PENDING_TASK : { success: false, error: "Task not found" };
     }
 
     const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
-    const updated = task.status === "assigned" && newStatus === "open"
-      ? await updateTask(taskUuid, { status: newStatus }, actor, task.status, {
-        releaseAssignee: { assigneeType: task.assigneeType, assigneeUuid: task.assigneeUuid },
-      })
+    let edit;
+    if (pendingSendBackVersion !== undefined) {
+      edit = { pendingSendBackVersion };
+    } else if (task.status === "assigned" && newStatus === "open") {
+      edit = { releaseAssignee: { assigneeType: task.assigneeType, assigneeUuid: task.assigneeUuid } };
+    }
+    const updated = edit
+      ? await updateTask(taskUuid, { status: newStatus }, actor, task.status, edit)
       : await updateTask(taskUuid, { status: newStatus }, actor, task.status);
 
     // Record activity
@@ -378,7 +401,10 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
-    if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) return { success: false, error: error.message };
+    if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) {
+      if (pendingSendBackVersion !== undefined && error.code === "CONFLICT") return STALE_PENDING_TASK;
+      return { success: false, error: error.message };
+    }
     if (error instanceof TaskStartBlockedError) {
       return { success: false, error: error.message, blocked: true, blockers: error.blockers, ...(error.block && { block: error.block }) };
     }
@@ -388,7 +414,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
 }
 
 // Verify task (to_verify -> done) - Human only
-export async function verifyTaskAction(taskUuid: string) {
+export async function verifyTaskAction(taskUuid: string): Promise<TaskStatusChangeResult> {
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Only humans can verify tasks" };

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
 
 const database = vi.hoisted(() => ({
   user: { findMany: vi.fn() },
@@ -107,6 +108,8 @@ describe("authorized identity avatar propagation", () => {
     expect(result.activities[1]).not.toHaveProperty("actorAvatarSeed");
     expect(result.activities[2].actorAvatarSeed).toBeNull();
     expect(database.user.findMany).toHaveBeenCalledTimes(1);
-    expect(database.activity.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyUuid, projectUuid: "authorized-project" } }));
+    const where = { companyUuid, projectUuid: "authorized-project", action: { not: QUESTION_ANSWER_RECORDED } };
+    expect(database.activity.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(database.activity.count).toHaveBeenCalledWith({ where });
   });
 });

@@ -100,7 +100,7 @@ export interface StageAdvanceDefinition {
   // reason) to reject; return an activity `value` payload to accept.
   precondition: (ctx: StageAdvanceContext) => Promise<Record<string, unknown>>;
   // Optional per-stage state mutation, run only after every gate passed.
-  transition?: (ctx: StageAdvanceContext) => Promise<void>;
+  transition?: (ctx: StageAdvanceContext) => Promise<void | { visibleDescriptionRevision: number }>;
   // "queue": the event succeeds regardless of daemon liveness — the wake is
   //   recovered by the reconnect notification-backfill (elaboration_verified).
   // "require_online": the event is wake-only and refuses to fire into the
@@ -275,9 +275,7 @@ export async function executeStageAdvance(
   }
 
   // 5. Optional per-stage state transition.
-  if (definition.transition) {
-    await definition.transition(ctx);
-  }
+  const transitionEvidence = await definition.transition?.(ctx);
 
   // 6. Activity emit — this IS the wake signal; everything downstream is the
   // existing notification → turn → daemon pipeline.
@@ -290,6 +288,7 @@ export async function executeStageAdvance(
     actorUuid,
     action: definition.action,
     value: activityValue,
+    ...transitionEvidence,
   });
 
   eventBus.emitChange({

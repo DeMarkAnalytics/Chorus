@@ -25,10 +25,10 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions", ()
 }));
 
 const mockVerify = vi.hoisted(() => vi.fn());
-const mockUpdateStatus = vi.hoisted(() => vi.fn());
+const mockSendBack = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions", () => ({
   verifyTaskAction: mockVerify,
-  updateTaskStatusAction: mockUpdateStatus,
+  sendTaskBackFromPendingAction: mockSendBack,
 }));
 
 const mockCreateComment = vi.hoisted(() => vi.fn());
@@ -54,7 +54,7 @@ beforeEach(() => {
   mockApprove.mockResolvedValue({ success: true });
   mockReject.mockResolvedValue({ success: true });
   mockVerify.mockResolvedValue({ success: true });
-  mockUpdateStatus.mockResolvedValue({ success: true });
+  mockSendBack.mockResolvedValue({ success: true });
   mockCreateComment.mockResolvedValue({ success: true, comment: {} });
 });
 
@@ -138,12 +138,12 @@ describe("verifyTaskFromPending", () => {
 });
 
 describe("reopenTaskFromPending", () => {
-  it("moves the task to in_progress through updateTaskStatusAction and posts the note after", async () => {
+  it("moves the task to in_progress through the Pending send-back action and posts the note after", async () => {
     mockGetTask.mockResolvedValue(task("to_verify", V1));
     expect(await reopenTaskFromPending("t1", V1, " please fix X ")).toEqual({ success: true });
-    expect(mockUpdateStatus).toHaveBeenCalledWith("t1", "in_progress");
+    expect(mockSendBack).toHaveBeenCalledWith("t1", V1);
     expect(mockCreateComment).toHaveBeenCalledWith("task", "t1", "please fix X");
-    expect(mockUpdateStatus.mock.invocationCallOrder[0]).toBeLessThan(mockCreateComment.mock.invocationCallOrder[0]);
+    expect(mockSendBack.mock.invocationCallOrder[0]).toBeLessThan(mockCreateComment.mock.invocationCallOrder[0]);
   });
 
   it("does not post a comment for an empty note", async () => {
@@ -157,13 +157,20 @@ describe("reopenTaskFromPending", () => {
     expect(await reopenTaskFromPending("t1", V1, "x")).toEqual({ success: false, code: "stale" });
     mockGetTask.mockResolvedValue(task("in_progress", V1));
     expect(await reopenTaskFromPending("t1", V1, "x")).toEqual({ success: false, code: "stale" });
-    expect(mockUpdateStatus).not.toHaveBeenCalled();
+    expect(mockSendBack).not.toHaveBeenCalled();
+    expect(mockCreateComment).not.toHaveBeenCalled();
+  });
+
+  it("preserves a stale result from the transactional version check", async () => {
+    mockGetTask.mockResolvedValue(task("to_verify", V1));
+    mockSendBack.mockResolvedValue({ success: false, code: "stale" });
+    expect(await reopenTaskFromPending("t1", V1, "x")).toEqual({ success: false, code: "stale" });
     expect(mockCreateComment).not.toHaveBeenCalled();
   });
 
   it("does not comment when the status change is refused", async () => {
     mockGetTask.mockResolvedValue(task("to_verify", V1));
-    mockUpdateStatus.mockResolvedValue({ success: false, error: "denied" });
+    mockSendBack.mockResolvedValue({ success: false, error: "denied" });
     expect(await reopenTaskFromPending("t1", V1, "x")).toEqual({ success: false, error: "denied" });
     expect(mockCreateComment).not.toHaveBeenCalled();
   });
