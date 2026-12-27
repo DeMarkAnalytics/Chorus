@@ -15,18 +15,22 @@ TBD - created by archiving change team-review-agent-routing. Update Purpose afte
 
 A `proposalUuid` whose proposal does not list the Idea as a source SHALL be rejected with a 403 error. A `taskUuid` that does not belong to the Idea SHALL be rejected with a 403 error.
 
-For an active Team-managed Idea, the recommendation SHALL consider only eligible members of the review role. It SHALL prefer online members, then the author of the target's latest agent-authored comment that has a line starting with `VERDICT: PASS`, `VERDICT: PASS WITH NOTES` or `VERDICT: FAIL` (re-review affinity), then the minimum `activeCount`. Re-review affinity SHALL also select the orchestrator when it authored that verdict, even if it is not an online review member. A tie at minimum load SHALL return `lead_decision` with the tied candidates.
+For an active Team-managed Idea, the recommendation SHALL use the candidates of the requirement "Chorus picks the reviewer", with the managing Team and the calling agent as the caller. Among them it SHALL prefer the reviewer of the previous round (re-review affinity), then the minimum `activeCount`. Re-review affinity SHALL also select the orchestrator when it is the reviewer of the previous round, even if it is not a candidate. A tie at minimum load SHALL return `lead_decision` with the tied candidates.
 
-The recommendation SHALL NOT exclude the orchestrator, the proposal author or the task developer.
+The recommendation SHALL exclude every author of the target and the calling agent. So the task developer, the proposal author and an orchestrator that asks for itself are never recommended from the roster.
 
 Unmanaged and paused Ideas SHALL return `manual` and `paused` respectively, exactly as for the other roles.
 
 #### Scenario: Single online reviewer is recommended
 - **WHEN** the orchestrator calls `chorus_recommend_team_agent({ideaUuid, role: "review", taskUuid})` and exactly one eligible review member is online with the lowest load
-- **THEN** the result is `decision: "recommended"` with that member's `agentUuid`, even if that member is the task's developer or the orchestrator
+- **THEN** the result is `decision: "recommended"` with that member's `agentUuid`
+
+#### Scenario: The developer is a review member
+- **WHEN** the review role has two online members, one of them the task's developer, and the orchestrator requests a recommendation for that task
+- **THEN** the result recommends the other member, whatever the load of the developer
 
 #### Scenario: Re-review goes to the previous reviewer
-- **WHEN** a task was reopened after an agent-authored `VERDICT: FAIL` comment by reviewer R, the task is resubmitted, and R is still eligible and online
+- **WHEN** a task was reopened after reviewer R posted `VERDICT: FAIL`, the task is resubmitted, and R is still a candidate
 - **THEN** the review recommendation is R with `reason: "rereview_affinity"`, even if another review member has a lower load
 
 #### Scenario: Both targets supplied
@@ -39,7 +43,7 @@ Unmanaged and paused Ideas SHALL return `manual` and `paused` respectively, exac
 
 ### Requirement: Review never stalls for lack of a reviewer
 
-When the review role of an active Team-managed Idea has no eligible online member, `chorus_recommend_team_agent` with `role: "review"` SHALL return `decision: "recommended"` with `agentUuid` set to the Idea's orchestrator and `reason: "review_orchestrator_subagent_fallback"`. This covers a role that is empty, has only ineligible members, or has only offline members. The Team review protocol SHALL instruct an orchestrator receiving itself as the reviewer to run the matching reviewer sub-agent in the same turn rather than waiting.
+When the review role of an active Team-managed Idea has no candidate, `chorus_recommend_team_agent` with `role: "review"` SHALL return `decision: "recommended"` with `agentUuid` set to the Idea's orchestrator and `reason: "review_orchestrator_subagent_fallback"`. This covers a role that is empty, has only ineligible members, has only offline members, has only authors of the target or the caller, or has only members at their plan-limit stop. The fallback SHALL stay when the orchestrator is itself an author: it means "run your own reviewer sub-agent", not "this agent is the reviewer". The Team review protocol SHALL instruct an orchestrator receiving itself as the reviewer to run the matching reviewer sub-agent in the same turn rather than waiting.
 
 #### Scenario: Empty review role
 - **WHEN** the project Team has no review members and the orchestrator requests a review recommendation
@@ -49,20 +53,111 @@ When the review role of an active Team-managed Idea has no eligible online membe
 - **WHEN** every eligible review member is offline
 - **THEN** the result recommends the orchestrator with `reason: "review_orchestrator_subagent_fallback"`
 
+#### Scenario: The orchestrator did the work
+- **WHEN** the orchestrator is the task's developer and the only review member
+- **THEN** the result recommends the orchestrator with `reason: "review_orchestrator_subagent_fallback"` and `candidates: []`
+
+### Requirement: Chorus picks the reviewer
+
+`chorus_request_review` SHALL accept a call without `reviewerUuid`. Chorus then picks the reviewer and answers with one of:
+- `{ decision: "requested", reviewRequestUuid, commentUuid, targetType, targetUuid, reviewerUuid, round, sessionId, turnUuid }`: the request comment is posted and only that reviewer is woken;
+- `{ decision: "self_review", reason }`: nobody else can review now, and the agent that asked starts its own reviewer sub-agent.
+
+A call with `reviewerUuid` SHALL answer with the first form or an error.
+
+**Team.** The Team that applies to a target is the Team that manages its Idea. For an Idea that no Team manages, it is the Team that the owner of the author has in the project: the owner of the task's or Idea's assignee, or of the proposal's creator. The review warnings use the same Team.
+
+**Candidates.** The candidates SHALL be the eligible members of the review role of that Team who can reach the project of the target, without the authors of the target and the caller, without offline agents, and without agents whose plan-limit state is `stop`. The authors are those the review verdict records use: the task's assignee and its earlier assignees, the proposal's creator, and for an Idea the authors of its tasks.
+
+**Reasons.** `reason` SHALL be that of the first step that leaves nobody: `no_idea` (the target belongs to no Idea), `no_reviewer` (no Team applies, or its review role has no eligible member with access), `only_author`, `offline`, `plan_limit`. `not_delivered` means that the picked reviewer could not be woken. The answer SHALL name no Team member other than the picked reviewer.
+
+**Order.** Among the candidates Chorus SHALL pick the reviewer of the previous round, then the lowest `activeCount`, then the reviewer whose last delivered request is oldest (a reviewer never asked comes first), then the lowest UUID. It SHALL never return a tie. The reviewer of the previous round is the reviewer of the target's last delivered review request. Without a request it is the agent that posted the target's last recorded verdict.
+
+**Recipients.** The request names who receives the result, as for a call with `reviewerUuid`: a PASS goes to the agent the Idea is assigned to, and a FAIL on a task to its developer. When Chorus picks the reviewer and the Idea or the task has no agent assignee, the caller SHALL receive that result. A call with `reviewerUuid` SHALL still be refused then.
+
+**Asking again.** An open request is one that was delivered, was not replaced, and has no verdict that answers it. A call for the same target, round and version as an open request SHALL return that request, and post nothing, while its reviewer is still a candidate. For a call with `reviewerUuid` this applies when the open request went to that reviewer and the reviewer is online. Otherwise the open requests of the target SHALL be marked `replaced` and Chorus picks again, or sends the request to the named reviewer. A verdict for a replaced request SHALL still count for the version that request asked for.
+
+**Two calls at the same moment.** A request SHALL be stored in the transaction that stores its comment, under the lock of the target's row. A call that finds a request it did not see before SHALL post nothing and decide again. So two calls at the same moment create one request and one comment.
+
+**Failed wake.** When the reviewer's wake is not queued, the stored request SHALL get `delivered: false`. Such a request is never open and cannot be answered. Without `reviewerUuid` the answer is `self_review` with `not_delivered`. With `reviewerUuid` it is an error, as before. A request whose reviewer has a queued wake turn SHALL stay delivered when a later step of the call fails: the call returns the error, and asking again returns that request.
+
+**Round limit.** A round above 3 SHALL be refused in both forms, with a message that says to stop the review loop and ask a person. It SHALL never answer `self_review`.
+
+**Named reviewer.** A call with `reviewerUuid` SHALL be refused when that agent is an author of the target.
+
+#### Scenario: A reviewer is picked
+- **WHEN** an agent calls `chorus_request_review({targetType: "task", targetUuid, round: 1})` and the Team's review role has the task's developer, the caller, an offline member, a member at its plan-limit stop and one other online member
+- **THEN** the answer is `decision: "requested"` with that other member as `reviewerUuid`, and only that member is woken
+
+#### Scenario: Second round goes to the same reviewer
+- **WHEN** reviewer R reviewed round 1 of a task, and round 2 is asked for while R is a candidate and another candidate has a lower load
+- **THEN** R is picked
+
+#### Scenario: Equal load
+- **WHEN** two candidates have the same load and neither reviewed the target before
+- **THEN** the one whose last delivered request is older is picked, and with no difference the one with the lower UUID
+
+#### Scenario: An Idea that no Team manages
+- **WHEN** no Team manages the Idea of a task, and the owner of the task's developer has a Team in the project with an online reviewer who is not an author
+- **THEN** that reviewer is picked
+
+#### Scenario: No Team at all
+- **WHEN** no Team manages the Idea and the owner of the author has no Team in the project
+- **THEN** the answer is `decision: "self_review"` with `reason: "no_reviewer"`, and no comment is posted
+
+#### Scenario: Task without an Idea
+- **WHEN** the call targets a task that belongs to no Idea
+- **THEN** the answer is `decision: "self_review"` with `reason: "no_idea"`
+
+#### Scenario: The wake fails
+- **WHEN** Chorus picked a reviewer and posted the request, and no review turn could be queued
+- **THEN** the answer is `decision: "self_review"` with `reason: "not_delivered"`, the `review_requested` activity has `delivered: false`, and a verdict that names its ID is refused
+
+#### Scenario: Nobody is assigned
+- **WHEN** Chorus picks the reviewer for a task whose Idea has no agent assignee
+- **THEN** the request names the caller as the recipient of the result
+
+#### Scenario: Asking twice
+- **WHEN** the same call is made again while the reviewer of the open request is still a candidate and the task was not submitted again
+- **THEN** the answer repeats the open request, and no second comment, activity or wake is created
+
+#### Scenario: The reviewer went offline
+- **WHEN** the call is made again after the reviewer of the open request went offline
+- **THEN** the open request is marked `replaced` and another candidate is picked, or the answer is `self_review` with `offline` when there is none
+
+#### Scenario: Two calls at once
+- **WHEN** two agents call `chorus_request_review` for the same task and round at the same moment
+- **THEN** one `review_requested` activity and one request comment exist, and both calls return that request
+
+#### Scenario: The same reviewer is asked for two versions
+- **WHEN** reviewer R is asked for version 1 of a task, the task is submitted again, R is asked for version 2, and R then posts a PASS for version 1, with or without the ID of the first request
+- **THEN** the PASS is recorded for version 1, the task has no current PASS, and the second request stays open
+
+#### Scenario: Round 4
+- **WHEN** a call passes `round: 4`, with or without `reviewerUuid`
+- **THEN** it fails with a message that says to ask a person, and nothing is posted
+
+#### Scenario: The named reviewer is an author
+- **WHEN** a call names the task's developer, or an agent that had the task before, as `reviewerUuid`
+- **THEN** it fails and nothing is posted
+
 ### Requirement: Review handoff wording
 
 The Team handoff notification sent to the orchestrator SHALL name the review step:
-- On a proposal submission it SHALL instruct the orchestrator to route the proposal review with `role: "review"` and `proposalUuid`.
-- On a task submission for verification it SHALL instruct the orchestrator to route the task review with `role: "review"` and `taskUuid`, and to verify only after a PASS verdict.
-- When the submitted task is the last task of the Idea that is not in `to_verify`, `done` or `closed`, the notification SHALL additionally instruct the orchestrator to start the whole-Idea code review. The Idea's tasks are the tasks of every proposal sourced from the Idea.
+- On a proposal submission it SHALL instruct the orchestrator to ask for the proposal review with `chorus_request_review`, `targetType: "proposal"` and no `reviewerUuid`.
+- On a task submission for verification it SHALL instruct the orchestrator to ask for the task review with `chorus_request_review`, `targetType: "task"` and no `reviewerUuid`, and to verify only after a PASS verdict.
+- When the submitted task is the last task of the Idea that is not in `to_verify`, `done` or `closed`, the notification SHALL additionally instruct the orchestrator to start the whole-Idea code review with `chorus_request_review`, `targetType: "idea"` and no `reviewerUuid`. The Idea's tasks are the tasks of every proposal sourced from the Idea.
+- For both task and proposal it SHALL say what to do with the answer: end the turn on `requested`, run the reviewer sub-agent on `self_review`.
 
-When the orchestrator itself submits a proposal or task, no handoff is sent. The Team review protocol SHALL instruct the orchestrator to route the review in the same turn, including the last-task check.
+On a Team-managed Idea the notification SHALL go to the orchestrator only. So exactly one agent asks for each review, and a developer or product delegate only submits.
+
+When the orchestrator itself submits a proposal or task, no handoff is sent. The Team review protocol SHALL instruct the orchestrator to ask for the review in the same turn, including the last-task check.
 
 The notification SHALL keep using the existing `mentioned` action. No new turn trigger SHALL be introduced.
 
 #### Scenario: Last task submitted
 - **WHEN** a Team-managed Idea's proposal has three tasks, two already `done`, and the third moves to `to_verify`
-- **THEN** the orchestrator's handoff message instructs it both to route the task review and to start the whole-Idea code review
+- **THEN** the orchestrator's handoff message instructs it both to ask for the task review and to start the whole-Idea code review, each with `chorus_request_review` and no `reviewerUuid`
 
 #### Scenario: Not the last task
 - **WHEN** a task moves to `to_verify` while another task of the same proposal is still `in_progress`
@@ -70,7 +165,7 @@ The notification SHALL keep using the existing `mentioned` action. No new turn t
 
 #### Scenario: Orchestrator submits its own proposal
 - **WHEN** the orchestrator submits a proposal it authored itself
-- **THEN** no handoff notification is sent, and the orchestrator requests a review recommendation and dispatches the review in the same turn
+- **THEN** no handoff notification is sent, and the orchestrator asks for the review with `chorus_request_review` in the same turn
 
 #### Scenario: Unmanaged Idea unchanged
 - **WHEN** a task of an Idea without an active Team moves to `to_verify`

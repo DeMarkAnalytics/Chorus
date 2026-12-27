@@ -117,7 +117,11 @@ export interface CommentCreateParams {
   mayBeVerdict?: boolean;
   reviewRequestUuid?: string;
   /** Set only by the structured review-request service; see mention.service. */
-  reviewAnchor?: mentionService.ReviewAnchor & { expectedProjectUuid?: string };
+  reviewAnchor?: mentionService.ReviewAnchor & {
+    expectedProjectUuid?: string;
+    /** Stores the request with its comment, under the lock of the target. The result runs after the commit. */
+    recordRequestInTx?: (db: ExtendedTransactionClient, commentUuid: string) => Promise<() => void>;
+  };
 }
 
 export interface CommentDeleteParams {
@@ -347,7 +351,7 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new ApiError("BAD_REQUEST", "A review request ID requires a verdict on a review target", 400);
   }
 
-  const { comment, hintUsed } = verdict || reviewAnchor || relayedMentions.length ? await prisma.$transaction(async tx => {
+  const { comment, hintUsed, publishRequest } = verdict || reviewAnchor || relayedMentions.length ? await prisma.$transaction(async tx => {
     if (target && (verdict || reviewAnchor)) {
       const projectUuid = await lockReviewTarget(tx, target);
       if (reviewAnchor?.expectedProjectUuid && projectUuid !== reviewAnchor.expectedProjectUuid) {
@@ -364,14 +368,17 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     const reviewVerdict = target && verdict
       ? await recordVerdictInTx(tx, target, row, { type: authorType, uuid: authorUuid }, verdict, params.reviewRequestUuid)
       : null;
+    const publishRequest = target ? await reviewAnchor?.recordRequestInTx?.(tx, row.uuid) : undefined;
     const hintUsed = relayedMentions.length ? await enqueueAdminRelays(tx, {
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
     }, relayedMentions) : false;
-    return { comment: { ...row, reviewVerdict }, hintUsed };
+    return { comment: { ...row, reviewVerdict }, hintUsed, publishRequest };
   }) : {
     comment: await insertOrdinaryComment(params),
     hintUsed: false,
+    publishRequest: undefined,
   };
+  publishRequest?.();
   const [response] = await toCommentResponses([comment], companyUuid);
   if (params.replyToCommentUuid !== undefined) response.replyToCommentUuidUsed = hintUsed === true;
 

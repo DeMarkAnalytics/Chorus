@@ -234,7 +234,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   }));
 
   registerPermissionedTool(server, auth, "idea:read", "chorus_recommend_team_agent", {
-    description: "Recommend a product, development or review agent for a Team-managed Idea from live eligibility, online status, load and affinity. Development ties use custom capability names in the task title and description and return matchedCapabilities. Review prefers the previous reviewer and falls back to the orchestrator's sub-agent when no eligible reviewer is online. Owner-private; does not assign or wake anyone. Follow recommended / lead_decision / manual / paused. Optional taskUuid or proposalUuid must belong to the Idea; supply at most one. Review without a target reviews the whole Idea.",
+    description: "Recommend a product, development or review agent for a Team-managed Idea from live eligibility, online status, load and affinity. Development ties use custom capability names in the task title and description and return matchedCapabilities. Review never recommends an author of the work or the caller, prefers the previous reviewer, and falls back to the orchestrator's sub-agent when no reviewer is available. To have Chorus pick and wake the reviewer in one call, use chorus_request_review without a reviewerUuid. Owner-private; does not assign or wake anyone. Follow recommended / lead_decision / manual / paused. Optional taskUuid or proposalUuid must belong to the Idea; supply at most one. Review without a target reviews the whole Idea.",
     inputSchema: z.object({
       ideaUuid: z.string().uuid().describe("Idea UUID"),
       role: z.enum(["product", "development", "review"]),
@@ -631,12 +631,12 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   server.registerTool(
     "chorus_request_review",
     {
-      description: "Request a Team review from one reviewer agent. Posts the review request comment on the target and wakes ONLY that reviewer in an isolated review session (review:<type>:<uuid>; a re-review of the same target resumes it). Use this instead of a hand-written review comment: plain comments never start a review session. targetType idea = whole-Idea code review.",
+      description: "Ask for a review of a task, a proposal or a whole Idea (targetType idea = code review). Leave reviewerUuid out and Chorus picks the reviewer: an online member of the review role of the Team that applies, within its plan limit, never an author of the work and never you. The answer is { decision: \"requested\", reviewerUuid, ... }: Chorus posted the review request comment and woke ONLY that reviewer in an isolated review session (review:<type>:<uuid>; a re-review of the same target resumes it), so end your turn. Or it is { decision: \"self_review\", reason }: nobody else can review now, so start your own reviewer sub-agent. Asking again for the same round and unchanged work returns the open request while its reviewer is available, and otherwise picks again. A round above 3 is refused: stop and ask a person. With reviewerUuid the request goes to that agent, unless it is an author. Use this instead of a hand-written review comment: plain comments never start a review session.",
       inputSchema: z.object({
         targetType: z.enum(["task", "proposal", "idea"]).describe("Review target: task, proposal, or idea (whole-Idea code review)"),
         targetUuid: z.string().describe("Target UUID"),
-        reviewerUuid: z.string().describe("Reviewer agent UUID (must differ from the caller)"),
-        round: z.number().int().min(1).max(3).describe("Current review round (1-3)"),
+        reviewerUuid: z.string().optional().describe("Leave out to let Chorus pick the reviewer. A named reviewer must differ from the caller and must not be an author of the work"),
+        round: z.number().int().min(1).describe("Current review round (1-3). A higher round is refused: ask a person to decide"),
         note: z.string().optional().describe("Optional extra instructions appended to the request"),
       }),
     },

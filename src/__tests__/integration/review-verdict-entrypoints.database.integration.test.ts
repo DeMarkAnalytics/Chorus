@@ -202,16 +202,38 @@ describe("review verdicts through comment and submission entry points", { timeou
     const ideaUuid = await world.newIdea();
     await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "agent", assigneeUuid: developer.actorUuid } });
     targetUuid = await newTask({ ideaUuid });
-    await db.$executeRaw`ALTER TABLE "Activity" ADD CONSTRAINT "fixture_reject_review_requested" CHECK (action <> 'review_requested') NOT VALID`;
+    // The request is stored with its comment. The wake adds its turn to it, which this refuses.
+    await db.$executeRaw`ALTER TABLE "Activity" ADD CONSTRAINT "fixture_reject_review_turn" CHECK (action <> 'review_requested' OR value->'turnUuid' IS NULL) NOT VALID`;
     try {
       const response = await toolsFor().call("chorus_request_review", {
         ...target(), reviewerUuid: reviewer.actorUuid, round: 1, note: `@[Owner](user:${person.actorUuid})`,
       });
       expect(response).toMatchObject({ isError: true, text: expect.stringContaining("no review wake was queued") });
       expect(await db.daemonSessionTurn.count({ where: { session: { agentUuid: reviewer.actorUuid } } })).toBe(0);
-      expect(await db.activity.count({ where: { ...scopedTarget(), action: "review_requested" } })).toBe(0);
+      const requests = await db.activity.findMany({ where: { ...scopedTarget(), action: "review_requested" } });
+      expect(requests).toMatchObject([{ value: { reviewerUuid: reviewer.actorUuid, delivered: false } }]);
       expect(await db.notification.count({ where: { companyUuid, entityUuid: targetUuid, recipientUuid: person.actorUuid } })).toBe(1);
       expect(await db.comment.count({ where: scopedTarget() })).toBe(1);
+      // A request that was not delivered can't be answered.
+      await expect(toolsFor(reviewer).call("chorus_add_comment", { ...target(), content: "VERDICT: PASS", reviewRequestUuid: requests[0].uuid }))
+        .rejects.toThrow("Review request is unavailable");
+    } finally {
+      await db.$executeRaw`ALTER TABLE "Activity" DROP CONSTRAINT "fixture_reject_review_turn"`;
+    }
+  });
+
+  it("posts nothing when the request can't be stored", async () => {
+    const reviewer = await world.newAgent("Third reviewer", ["developer_agent"]);
+    const ideaUuid = await world.newIdea();
+    await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "agent", assigneeUuid: developer.actorUuid } });
+    targetUuid = await newTask({ ideaUuid });
+    await db.$executeRaw`ALTER TABLE "Activity" ADD CONSTRAINT "fixture_reject_review_requested" CHECK (action <> 'review_requested') NOT VALID`;
+    try {
+      await expect(toolsFor().call("chorus_request_review", {
+        ...target(), reviewerUuid: reviewer.actorUuid, round: 1, note: `@[Owner](user:${world.person.actorUuid})`,
+      })).rejects.toThrow("fixture_reject_review_requested");
+      expect(await db.comment.count({ where: scopedTarget() })).toBe(0);
+      expect(await db.notification.count({ where: { companyUuid: world.companyUuid, entityUuid: targetUuid } })).toBe(0);
     } finally {
       await db.$executeRaw`ALTER TABLE "Activity" DROP CONSTRAINT "fixture_reject_review_requested"`;
     }
