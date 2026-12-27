@@ -154,6 +154,26 @@ render default chorus
 for values in "$test_dir"/values/*.yaml; do
   render "$(basename "$values" .yaml)" chorus -f "$values"
 done
+render uppercase-https chorus --set-string publicUrl=HTTPS://chorus.example.com
+if ! python3 - "$tmp/rendered.yaml" <<'PYTHON'
+import sys
+from pathlib import Path
+
+import yaml
+
+for document in yaml.safe_load_all(Path(sys.argv[1]).read_text()):
+    if document and document.get("kind") == "Deployment":
+        for container in document["spec"]["template"]["spec"]["containers"]:
+            if any(env["name"] == "COOKIE_SECURE" and env.get("value") == "true"
+                   for env in container.get("env", [])):
+                sys.exit(0)
+sys.exit(1)
+PYTHON
+then
+  echo 'FAIL uppercase HTTPS enables secure cookies'
+  exit 1
+fi
+echo 'PASS uppercase HTTPS enables secure cookies'
 render longest-release "$long_release"
 render longest-release-with-suffix "otherx${long_release:6}"
 render longest-release-existing-secret "$long_release" \
