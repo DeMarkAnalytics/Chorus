@@ -506,7 +506,7 @@ export function IdeaDetailPanel({
                   <Badge className={statusColors[idea.status] || ""}>
                     {t(`status.${statusI18nKeys[idea.status] || idea.status}`)}
                   </Badge>
-                  <span className="text-xs text-[#9A9A9A]">
+                  <span className="text-xs text-muted-foreground">
                     {formatDateTime(idea.createdAt)}
                   </span>
                 </div>
@@ -603,7 +603,7 @@ export function IdeaDetailPanel({
 
                 {/* Assignee Section */}
                 <div>
-                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                     {t("common.assignee")}
                   </label>
                   <div className="mt-2 flex items-center gap-2.5 rounded-lg bg-background p-3">
@@ -635,7 +635,7 @@ export function IdeaDetailPanel({
                         </div>
                       </>
                     ) : (
-                      <span className="text-sm text-[#9A9A9A]">{t("common.unassigned")}</span>
+                      <span className="text-sm text-muted-foreground">{t("common.unassigned")}</span>
                     )}
                   </div>
                 </div>
@@ -661,7 +661,7 @@ export function IdeaDetailPanel({
 
                 {/* Content Section */}
                 <div className="mt-5">
-                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                     {t("common.content")}
                   </label>
                   <div className="mt-2">
@@ -670,23 +670,23 @@ export function IdeaDetailPanel({
                         <MarkdownContent>{idea.content}</MarkdownContent>
                       </div>
                     ) : (
-                      <p className="text-sm italic text-[#9A9A9A]">{t("common.noContent")}</p>
+                      <p className="text-sm italic text-muted-foreground">{t("common.noContent")}</p>
                     )}
                   </div>
                 </div>
 
                 {/* Activity Section */}
                 <div className="mt-5 flex-1">
-                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                     {t("common.activity")}
                   </label>
                   <div className="mt-2 space-y-3">
                     {isLoadingActivities ? (
                       <div className="flex items-center justify-center py-4">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#9A9A9A]" />
+                        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                       </div>
                     ) : activities.length === 0 ? (
-                      <p className="text-sm text-[#9A9A9A] italic">{t("common.noActivity")}</p>
+                      <p className="text-sm text-muted-foreground italic">{t("common.noActivity")}</p>
                     ) : (
                       activities.map((activity) => (
                         <div key={activity.uuid} className="flex items-start gap-2.5">
@@ -695,7 +695,7 @@ export function IdeaDetailPanel({
                             <p className="text-[13px] text-foreground">
                               {formatActivityMessage(activity, t)}
                             </p>
-                            <p className="text-[11px] text-[#9A9A9A]">{formatRelativeTime(activity.createdAt, t)}</p>
+                            <p className="text-[11px] text-muted-foreground">{formatRelativeTime(activity.createdAt, t)}</p>
                           </div>
                         </div>
                       ))
@@ -705,7 +705,7 @@ export function IdeaDetailPanel({
 
                 {/* References Section — external evidence linked to the idea. */}
                 <div className="mt-5">
-                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                     {t("references.title")}
                   </label>
                   <div className="mt-2">
@@ -719,7 +719,7 @@ export function IdeaDetailPanel({
                 </div>
 
                 <div className="mt-5">
-                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                     {t("branches.title")}
                   </label>
                   <div className="mt-2">
@@ -729,7 +729,7 @@ export function IdeaDetailPanel({
 
                 {/* Comments Section */}
                 <div className="mt-5">
-                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#9A9A9A]">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                     {t("comments.title")}
                   </label>
                   <div className="mt-2">

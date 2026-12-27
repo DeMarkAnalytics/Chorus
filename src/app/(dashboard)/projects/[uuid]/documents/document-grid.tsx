@@ -32,7 +32,7 @@ interface DocumentGridProps {
 }
 
 // The line under a card's title. Document cards and design cards share it, so they read as one set.
-const META_CLASS = "mt-1 text-xs text-[#9A9A9A]";
+const META_CLASS = "mt-1 text-xs text-muted-foreground";
 
 // It has what a document card has in the same places, without a presence marker, a version, an export button or an open-question badge.
 function DesignsCard({ entry, projectUuid }: { entry: DesignsEntry; projectUuid: string }) {

@@ -94,7 +94,7 @@ const statusColors: Record<string, string> = {
   in_progress: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
   to_verify: "bg-[#F3E5F5] dark:bg-[#281630] text-[#7B1FA2] dark:text-[#C98FE0]",
   done: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-[#9A9A9A]",
+  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
 };
 
 // Kanban column configuration
@@ -379,7 +379,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                   )}
                 </div>
                 {columnHours > 0 && (
-                  <span className="flex items-center gap-1 text-xs text-[#9A9A9A]">
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       viewBox="0 0 24 24"
@@ -410,7 +410,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                   >
                     {columnTasks.length === 0 && !snapshot.isDraggingOver ? (
                       <div
-                        className="flex h-24 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-[#9A9A9A]"
+                        className="flex h-24 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-muted-foreground"
                       >
                         {t("tasks.noTasks")}
                       </div>
@@ -453,9 +453,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                               <Card
                                 className={`cursor-pointer p-4 transition-all ${
                                   blocked
-                                    ? "border-dashed border-[#D1D1D1] dark:border-[#3a3a40] opacity-60"
-                                    : "border-border hover:border-primary"
-                                } bg-card hover:shadow-sm ${
+                                    ? "border-dashed border-[#D1D1D1] dark:border-[#3a3a40] bg-card/60"
+                                    : "border-border bg-card hover:border-primary"
+                                } hover:shadow-sm ${
                                   snapshot.isDragging
                                     ? "shadow-lg rotate-2"
                                     : ""
@@ -509,7 +509,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                   </div>
                                 )}
 
-                                <div className="flex items-start justify-between gap-2 text-xs text-[#9A9A9A]">
+                                <div className="flex items-start justify-between gap-2 text-xs text-muted-foreground">
                                   {task.assignee ? (
                                     <span className="flex min-w-0 flex-col gap-0.5">
                                       <span className="flex items-center gap-1">
@@ -626,7 +626,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         </DialogHeader>
 
         <div className="px-6 pb-4 space-y-3">
-          <p className="text-[11px] font-semibold text-[#9A9A9A] uppercase tracking-wide">
+          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
             {t("acceptanceCriteria.title")}
           </p>
           {gateDialogCriteria.map((criterion) => (

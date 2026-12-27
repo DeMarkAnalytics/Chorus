@@ -282,7 +282,7 @@ export function AssignIdeaModal({
 
           {isLoadingData ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-[#9A9A9A]" />
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           ) : (
             <RadioGroup
@@ -351,11 +351,11 @@ export function AssignIdeaModal({
                         select — leaving it unselected keeps the plain agent. */}
                     {selectedAgentUuid && canPin && (
                       <div className="space-y-2">
-                        <span className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                           {t("assignInstance.workingDirectory")}
                         </span>
                         {isLoadingInstances ? (
-                          <div className="flex items-center gap-2 py-2 text-xs text-[#9A9A9A]">
+                          <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             {t("assignInstance.loadingInstances")}
                           </div>
@@ -425,7 +425,7 @@ export function AssignIdeaModal({
                             </SelectItem>
                           ))
                         ) : (
-                          <div className="px-3 py-2 text-xs text-[#9A9A9A]">
+                          <div className="px-3 py-2 text-xs text-muted-foreground">
                             {t("tasks.noUsersAvailable")}
                           </div>
                         )}

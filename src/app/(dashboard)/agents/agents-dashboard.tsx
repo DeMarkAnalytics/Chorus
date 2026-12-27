@@ -318,7 +318,7 @@ export function AgentsDashboard({
                     aria-pressed={viewMode === mode}
                     onClick={() => setViewMode(mode)}
                     className={`flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                      viewMode === mode ? "bg-secondary text-primary" : "text-[#9A9A9A] hover:text-muted-foreground"
+                      viewMode === mode ? "bg-secondary text-primary" : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <Icon aria-hidden="true" className="h-3.5 w-3.5" />
