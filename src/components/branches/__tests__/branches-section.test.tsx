@@ -118,7 +118,7 @@ describe("what it shows", () => {
       repository("acme/web", [record("a", 1, github("open", { problem: "auth" })), record("b", 2, github("open", { problem: "auth" }))]),
       repository("acme/api", [record("a", 3, github("open", { problem: "timeout" })), record("b", 4, github("open", { problem: "upstream" })), record("c", null, NONE)]),
     ]);
-    expect(screen.getByRole("note")).toHaveTextContent("GitHub can't be read, because it refused the token. An admin can replace it in Settings → Integrations. The statuses below may be out of date.");
+    expect(screen.getByRole("note")).toHaveTextContent("GitHub can't be read, because it refused the token. An admin can replace it in Settings → Integrations or on the server. The statuses below may be out of date.");
     expect(screen.getAllByText(/refused the token/)).toHaveLength(1);
     expect(rows("acme/api")[0]).toHaveTextContent("GitHub didn't answer in time.");
     expect(rows("acme/api")[1]).toHaveTextContent("GitHub answered with an error.");

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import en from "../../../messages/en.json";
 
 import {
   AgentPermissionPicker,
@@ -53,7 +55,7 @@ function Harness({
   initial: { preset: AgentPermissionPickerProps["preset"]; permissions: Permission[] };
   onChange?: (c: AgentPermissionPickerChange) => void;
   readOnly?: boolean;
-  ownerDesignPermissions?: Permission[];
+  ownerDesignPermissions?: Permission[] | null;
 }) {
   const [state, setState] = useState<{
     preset: AgentPermissionPickerProps["preset"];
@@ -96,6 +98,53 @@ function checkedCount(): number {
 }
 
 describe("AgentPermissionPicker", () => {
+  const { help, ownerLimit } = en.agent.permissions;
+
+  it("keeps conservative design controls without claiming unconfirmed owner access", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "admin_agent", permissions: [] }} ownerDesignPermissions={null} />);
+    expect(screen.getByRole("grid")).not.toHaveAccessibleDescription();
+    expect(cellCheckbox("Design", "Read")).toBeChecked();
+    expect(cellCheckbox("Design", "Write")).toBeDisabled();
+    expect(cellCheckbox("Design", "Admin")).toBeDisabled();
+
+    await user.click(screen.getByRole("combobox"));
+    const menu = screen.getByRole("listbox");
+    expect(within(menu).getByRole("option", { name: "Admin" })).toBeVisible();
+    expect(within(menu).getByRole("option", { name: "Designer" })).toBeVisible();
+    for (const text of [help.admin, help.adminViewOnly, help.adminDesignWrite, help.designer, help.designerViewOnly]) {
+      expect(within(menu).queryByText(text)).not.toBeInTheDocument();
+    }
+  });
+
+  it.each([
+    { owner: "view-only owner", grants: ["design:read"], note: ownerLimit.viewOnly, admin: help.adminViewOnly, designer: help.designerViewOnly },
+    { owner: "designer", grants: ["design:read", "design:write"], note: ownerLimit.designWrite, admin: help.adminDesignWrite, designer: help.designer },
+    { owner: "workspace admin", grants: ["design:read", "design:write", "design:admin"], note: undefined, admin: help.admin, designer: help.designer },
+  ] satisfies Array<{ owner: string; grants: Permission[]; note?: string; admin: string; designer: string }>)(
+    "explains the design access available from a $owner",
+    async ({ grants, note, admin, designer }) => {
+      const user = userEvent.setup();
+      render(<Harness initial={{ preset: "custom", permissions: [] }} ownerDesignPermissions={grants} />);
+      const grid = screen.getByRole("grid");
+      if (note) {
+        expect(grid).toHaveAccessibleDescription(note);
+        expect(grid.nextElementSibling).toHaveTextContent(note);
+      } else {
+        expect(grid).not.toHaveAccessibleDescription();
+        expect(grid.nextElementSibling).toBeNull();
+      }
+
+      await user.click(screen.getByRole("combobox"));
+      const menu = screen.getByRole("listbox");
+      for (const description of [admin, designer, help.pm, help.dev, help.custom]) {
+        expect(within(menu).getByText(description)).toBeVisible();
+      }
+      await user.click(within(menu).getByText(admin));
+      if (note) expect(screen.getByRole("grid")).toHaveAccessibleDescription(note);
+    },
+  );
+
   it("selects Designer and exposes each design grant in custom mode", async () => {
     const change = vi.fn();
     const user = userEvent.setup();

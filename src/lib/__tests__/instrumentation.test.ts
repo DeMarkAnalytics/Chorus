@@ -14,6 +14,7 @@ const startPendingDigestScheduler = vi.fn();
 const startExternalCommsConfigSync = vi.fn().mockResolvedValue(undefined);
 const startDesignPlugins = vi.fn();
 const startPullRequestRefresh = vi.fn();
+const reportEnvironmentTokens = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
@@ -32,6 +33,7 @@ vi.mock("@/services/pending-digest.service", () => ({
 vi.mock("@/services/external-comms/config/sync", () => ({ startExternalCommsConfigSync }));
 vi.mock("@/services/design-plugins", () => ({ startDesignPlugins }));
 vi.mock("@/services/idea-branches/refresh", () => ({ startPullRequestRefresh }));
+vi.mock("@/services/git-hosts/environment", () => ({ reportEnvironmentTokens }));
 
 const originalSlackFlag = process.env.EXTERNAL_COMMS_SLACK_ENABLED;
 const originalRuntime = process.env.NEXT_RUNTIME;
@@ -77,6 +79,7 @@ describe("instrumentation.register", () => {
     expect(startScheduler).toHaveBeenCalledTimes(1);
     expect(startPendingDigestScheduler).toHaveBeenCalledTimes(1);
     expect(startPullRequestRefresh).toHaveBeenCalledTimes(1);
+    expect(reportEnvironmentTokens).toHaveBeenCalledTimes(1);
     expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest"]);
   });
 

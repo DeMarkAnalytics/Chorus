@@ -94,7 +94,7 @@ export function DocumentContent({ documentUuid, projectUuid, initialContent }: D
           {initialContent ? (
             <MarkdownContent>{initialContent}</MarkdownContent>
           ) : (
-            <span className="text-[#9A9A9A] italic">{t("common.noContent")}</span>
+            <span className="text-muted-foreground italic">{t("common.noContent")}</span>
           )}
         </div>
       )}

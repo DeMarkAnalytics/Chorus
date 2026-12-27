@@ -4,13 +4,22 @@ Chorus shows the branches and pull requests of each idea. Agents and people reco
 reads the real status of every recorded pull request: draft, open, approved, merged or closed. Without one, it shows the status
 that was recorded.
 
-One read-only token serves the whole workspace. Only workspace admins can see or change the connection. Agents can't.
+One read-only token serves the whole workspace. There are two ways to give it to Chorus:
+
+| | In Settings | In the server's environment |
+|---|---|---|
+| **Who** | A workspace admin | The person who runs the server |
+| **For** | Workspaces with [local accounts](WORKSPACE_LOCAL_USERS.md). Only they have workspace admins | Every workspace, also with SSO or the default user. One workspace per server |
+| **Stored** | Encrypted in the database. Needs `CHORUS_SECRETS_KEY` | Only in the environment. Chorus stores a hash, to notice a new token |
+| **Replace it** | In Settings, at once | Change the variable and restart |
+
+If both exist, the one from the environment is used, unless it has the wrong format. Only workspace admins can see the connection. Agents can't.
 
 > Checked against GitHub's documentation on 2026-12-26.
 
 ## Before you start
 
-- **The server needs `CHORUS_SECRETS_KEY`**, because Chorus stores the token encrypted. Create a key with `openssl rand -base64 32`,
+- **To connect in Settings, the server needs `CHORUS_SECRETS_KEY`**, because Chorus stores the token encrypted. Create a key with `openssl rand -base64 32`,
   set it in the server's environment and restart. Keep it: a token that was stored with another key can't be read any more.
 - **The server must reach** `https://api.github.com`. Chorus works with github.com, not with GitHub Enterprise Server.
 - **Use an account that is a member of the organization** that owns the repositories. GitHub doesn't let outside collaborators use
@@ -39,14 +48,39 @@ repositories. Tokens of an organization owner need no approval.
 An owner approves it in the organization's **Settings → Personal access tokens → Pending requests**. GitHub tells the owners about open
 requests in a daily email, so ask one directly if you don't want to wait.
 
-You can connect a pending token. Until it is approved, ideas say that GitHub can't find the pull requests of private repositories.
+You can already connect a pending token. Until it is approved, ideas say that GitHub can't find the pull requests of private repositories.
 
 ## 3. Connect it in Chorus
+
+### In Settings
 
 1. In Chorus, open **Settings → Integrations** and choose **GitHub** under **Git hosts**.
 2. Paste the token and click **Connect**. Chorus asks GitHub whether the token is valid before it stores it.
 3. Check the account under **Connected as**. **Connected** means that GitHub accepts the token, not that it can read every repository.
 4. Open an idea with a recorded pull request. Its status now names GitHub as the source.
+
+### In the server's environment
+
+1. Find the UUID of your workspace. In the database: `SELECT uuid, name FROM "Company";`
+2. Set both variables where the server gets its environment, for example in `.env`, and restart Chorus:
+
+   ```
+   GIT_HOST_COMPANY_UUID=<UUID of the workspace>
+   GIT_HOST_GITHUB_TOKEN=github_pat_...
+   ```
+
+   With several server instances, give all of them the same values. With the Helm chart, use `extraEnv` and read the token from a
+   Kubernetes Secret.
+3. Look at the server's log. It says that the token is used, or why it is ignored: the workspace is missing, malformed or
+   unknown, or the token is missing or has the wrong format. The log never contains the token.
+4. Open an idea with a recorded pull request. Its status now names GitHub as the source.
+
+Only this workspace uses the token, so other workspaces on the server never see the status of your private repositories. **Settings →
+Integrations** shows the connection to workspace admins, without **Replace token** and **Disconnect**.
+
+To disconnect, remove the variables and restart. A token that was saved in Settings before is then used again.
+
+### What Chorus reads
 
 Chorus reads each pull request after it was recorded, when someone opens its idea, and every 3 minutes until it is merged or closed.
 It sends only queries and never changes anything on GitHub.
@@ -55,8 +89,9 @@ It sends only queries and never changes anything on GitHub.
 
 - An organization's default policy allows at most 366 days. A token that lives longer than the policy allows is refused for that organization's repositories.
 - GitHub also removes a token that was not used for a year.
-- **Settings → Integrations** shows the expiry date if GitHub reports one. Put it in a calendar: Chorus sends no reminder.
+- **Settings → Integrations** shows workspace admins the expiry date if GitHub reports one. Put it in a calendar: Chorus sends no reminder.
 - An expired token can't be renewed by Chorus. Create a new one, click **Replace token** and paste it. The old token stays in use until GitHub accepts the new one.
+  For a token from the environment, change the variable and restart.
 
 After the expiry, ideas show the newer of the last status from GitHub and the recorded one, with a warning. No record is lost.
 
@@ -68,6 +103,8 @@ After the expiry, ideas show the newer of the last status from GitHub and the re
 | **GitHub can't find this PR**, on an idea or a task | Check the pull request's number. If it is right, add the repository to the token, check its resource owner, or have the organization approve the token. GitHub gives the same answer for a wrong number, a deleted repository and one that the token can't read |
 | **GitHub's rate limit is reached** | Nothing. Chorus waits until the time that GitHub names |
 | **The stored token can't be decrypted** | `CHORUS_SECRETS_KEY` is missing or has changed. Restore it, or replace the token |
+
+If nobody in your workspace can open **Settings → Integrations**, look at the idea's page and the server's log. The log says when GitHub rejects the token.
 
 **Disconnect** deletes the stored token from Chorus. Delete the token on GitHub too.
 

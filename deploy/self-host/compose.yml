@@ -20,6 +20,11 @@ services:
       OPENPENCIL_RENDER_CONCURRENCY:
       OPENPENCIL_RENDER_STORAGE_ORIGINS:
       NODE_EXTRA_CA_CERTS:
+      # Key for tokens saved in Settings → Integrations (optional).
+      CHORUS_SECRETS_KEY:
+      # Read-only GitHub token (optional), see docs/CONNECT_GITHUB.md.
+      GIT_HOST_COMPANY_UUID:
+      GIT_HOST_GITHUB_TOKEN:
     volumes:
       - app-data:/app/data
     depends_on:

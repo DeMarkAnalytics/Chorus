@@ -238,6 +238,7 @@ export const githubProvider: GitHostProvider = {
   id: "github",
   displayName: "GitHub",
   domain: "github.com",
+  tokenEnvVar: "GIT_HOST_GITHUB_TOKEN",
   parseRepository,
   parsePullRequestUrl,
   branchUrl: (repo, branch) => `${WEB_ORIGIN}/${repo}/tree/${branch.split("/").map(encodeURIComponent).join("/")}`,

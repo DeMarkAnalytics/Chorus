@@ -77,7 +77,7 @@ export default function SettingsPage() {
   const { locale, setLocale } = useLocale();
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   // What the signed-in user may do with designs, which limits every agent they own.
-  const [ownDesign, setOwnDesign] = useState<Permission[]>(["design:read"]);
+  const [ownDesign, setOwnDesign] = useState<Permission[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -106,7 +106,7 @@ export default function SettingsPage() {
     try {
       const result = await getApiKeysAction();
       if (result.success && result.data) {
-        setOwnDesign(result.ownDesignPermissions ?? ["design:read"]);
+        setOwnDesign(result.ownDesignPermissions ?? null);
         setApiKeys(result.data);
       }
     } catch (error) {
@@ -268,7 +268,7 @@ export default function SettingsPage() {
   return (
     <div className="p-4 md:p-8">
       {/* Breadcrumb */}
-      <div className="mb-6 text-xs text-[#9A9A9A]">{t("settings.breadcrumb")}</div>
+      <div className="mb-6 text-xs text-muted-foreground">{t("settings.breadcrumb")}</div>
 
       {/* Header */}
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">

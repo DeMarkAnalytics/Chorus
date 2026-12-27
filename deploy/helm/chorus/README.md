@@ -2,6 +2,43 @@
 
 This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent database volume. It supports Helm 3 and 4 and Kubernetes 1.36–1.37. You need a working volume provisioner and a default StorageClass, or you can choose a StorageClass in your settings file.
 
+## What the chart installs
+
+<!-- Update this diagram when the chart installs something else. -->
+```mermaid
+flowchart BT
+  subgraph outside["Outside the cluster, not installed by the chart"]
+    browser["People<br/>in a browser"]
+    agents["Agent machines"]
+  end
+  subgraph cluster["Kubernetes cluster"]
+    subgraph release["Installed by the chart"]
+      ingress["Web address<br/>(Ingress)"]
+      service["Service<br/>port 8637"]
+      chorus["Chorus<br/>one copy"]
+      files[("Volume for<br/>/app/data")]
+      secret["Secret<br/>with the passwords"]
+      postgres["PostgreSQL<br/>one copy"]
+      data[("Database<br/>volume")]
+    end
+  end
+  outside -.->|"HTTP or HTTPS"| ingress
+  outside -->|"port forward"| service
+  ingress -.-> service
+  service --> chorus
+  chorus -->|"port 5432"| postgres
+  chorus -.-> files
+  secret --> chorus
+  secret --> postgres
+  postgres --> data
+  classDef optional stroke-dasharray: 5 5
+  class ingress,files optional
+```
+
+Read the diagram from the bottom up. The chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
+
+Solid lines show the default installation. Dashed parts exist only when you turn them on: the web address (`ingress.enabled`) and the persistent volume for `/app/data` (`persistence.enabled`). Without that volume, Chorus loses the files in `/app/data` when its pod is replaced. By default, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
+
 ## Install and sign in
 
 From the repository root:

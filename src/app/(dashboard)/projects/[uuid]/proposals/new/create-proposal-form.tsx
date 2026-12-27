@@ -116,7 +116,7 @@ export function CreateProposalForm({
           {t("proposals.selectSourceIdeas")} *
         </h2>
         {availableIdeas.length === 0 ? (
-          <p className="text-sm text-[#9A9A9A]">{t("proposals.noAvailableIdeas")}</p>
+          <p className="text-sm text-muted-foreground">{t("proposals.noAvailableIdeas")}</p>
         ) : (
           <div className="space-y-2">
             {availableIdeas.map((idea) => (

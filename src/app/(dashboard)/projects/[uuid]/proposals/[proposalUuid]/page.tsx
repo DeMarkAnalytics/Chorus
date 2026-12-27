@@ -52,7 +52,7 @@ const statusColors: Record<string, string> = {
   approved: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
   rejected: "bg-[#FFEBEE] dark:bg-[#331619] text-[#C4574C] dark:text-[#F0897E]",
   revised: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-[#9A9A9A]",
+  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
 };
 
 // Review note background per status

@@ -63,7 +63,7 @@ export function TaskStatusProgress({ taskUuid, currentStatus }: TaskStatusProgre
                       ? "bg-primary text-white"
                       : isComplete
                       ? "bg-[#5A9E6F] text-white"
-                      : "border-2 border-border text-[#9A9A9A]"
+                      : "border-2 border-border text-muted-foreground"
                   }`}
                 >
                   {isComplete ? (

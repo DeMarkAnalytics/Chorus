@@ -56,7 +56,7 @@ const statusColors: Record<string, string> = {
   draft: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
   pending: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
   approved: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#2E7D32] dark:text-[#5FD07E]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-[#9A9A9A]",
+  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
 };
 
 const statusI18nKeys: Record<string, string> = {
@@ -136,7 +136,7 @@ function ProposalCard({
         )}
 
         {/* Bottom row: Creator */}
-        <div className="flex items-center justify-between text-xs text-[#9A9A9A]">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
           {proposal.createdBy && (
             <span className="pointer-events-none flex items-center gap-1">
               {proposal.createdByType === "agent" ? (
@@ -228,7 +228,7 @@ export function ProposalKanban({ projectUuid, proposals: initialProposals }: Pro
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.2, ease: [0, 0, 0.2, 1] }}
-              className="flex h-24 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-[#9A9A9A]"
+              className="flex h-24 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-muted-foreground"
             >
               {t("proposals.noProposals")}
             </motion.div>
@@ -279,7 +279,7 @@ export function ProposalKanban({ projectUuid, proposals: initialProposals }: Pro
                   initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ duration: 0.2, ease: [0, 0, 0.2, 1] }}
-                  className="flex h-24 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-[#9A9A9A]"
+                  className="flex h-24 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-muted-foreground"
                 >
                   {t("proposals.noProposals")}
                 </motion.div>

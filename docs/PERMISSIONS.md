@@ -94,7 +94,7 @@ computeAgentPermissions({
 The function starts from `computeEffectivePermissions(roles, permissions)`, the **union** of:
 
 1. Every preset named in `roles[]`, excluding the PM and Admin design defaults. Those apply only when stored in `permissions[]`, which happens at assignment.
-2. Every entry in `customPermissions[]` that passes `isValidPermission` (invalid strings are silently dropped — see `src/lib/authz/permissions.ts`).
+2. Every entry in `permissions[]` that passes `isValidPermission` (invalid strings are silently dropped — see `src/lib/authz/permissions.ts`).
 
 Chorus then expands inherited design permissions and removes those the owner does not have. Legacy role names (`pm`, `developer`, `designer`, `admin`) are normalized to their `_agent` form and resolve to the same presets.
 

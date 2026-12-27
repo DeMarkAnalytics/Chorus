@@ -133,7 +133,7 @@ export default function ProjectGroupDashboardPage() {
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <span className="text-[13px] text-[#9A9A9A]">{t("common.loading")}</span>
+        <span className="text-[13px] text-muted-foreground">{t("common.loading")}</span>
       </div>
     );
   }
@@ -141,7 +141,7 @@ export default function ProjectGroupDashboardPage() {
   if (error || !data) {
     return (
       <div className="flex h-full items-center justify-center">
-        <span className="text-[13px] text-[#9A9A9A]">{error || t("common.genericError")}</span>
+        <span className="text-[13px] text-muted-foreground">{error || t("common.genericError")}</span>
       </div>
     );
   }
@@ -184,8 +184,8 @@ export default function ProjectGroupDashboardPage() {
           <Link href="/projects" className="text-primary hover:underline">
             {t("nav.projects")}
           </Link>
-          <span className="text-[#9A9A9A]">/</span>
-          <span className="min-w-0 [overflow-wrap:anywhere] text-[#9A9A9A]">{group.name}</span>
+          <span className="text-muted-foreground">/</span>
+          <span className="min-w-0 [overflow-wrap:anywhere] text-muted-foreground">{group.name}</span>
         </div>
       </div>
 
@@ -223,7 +223,7 @@ export default function ProjectGroupDashboardPage() {
             key={stat.label}
             className="rounded-2xl border-[#E5E2DC] dark:border-[#2a2a2e] bg-card !gap-1 p-4 !py-4 shadow-none"
           >
-            <p className="text-[12px] font-normal text-[#9A9A9A]">{stat.label}</p>
+            <p className="text-[12px] font-normal text-muted-foreground">{stat.label}</p>
             <p
               className={`mt-1.5 text-[32px] font-semibold leading-none tracking-tight ${stat.valueColor}`}
             >
@@ -274,7 +274,7 @@ export default function ProjectGroupDashboardPage() {
                             <span className="min-w-0 [overflow-wrap:anywhere]">{project.name}</span>
                             <ProjectLockIndicator visibility={project.visibility} />
                           </p>
-                          <p className="text-[11px] text-[#9A9A9A]">
+                          <p className="text-[11px] text-muted-foreground">
                             {t("groupDashboard.projectStats", {
                               tasks: project.taskCount,
                               completion: project.completionRate,
@@ -282,7 +282,7 @@ export default function ProjectGroupDashboardPage() {
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[#9A9A9A]" />
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                     </div>
                   </Link>
                 );
@@ -290,7 +290,7 @@ export default function ProjectGroupDashboardPage() {
             ) : (
               <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E2DC] dark:border-[#2a2a2e] bg-background px-8 py-12">
                 <Folder className="mb-3 h-8 w-8 text-[#D0CCC4]" />
-                <p className="text-[13px] font-medium text-[#9A9A9A]">
+                <p className="text-[13px] font-medium text-muted-foreground">
                   {t("groupDashboard.noProjects")}
                 </p>
                 <p className="mt-1 text-[11px] text-[#C0BDB7]">
@@ -329,7 +329,7 @@ export default function ProjectGroupDashboardPage() {
                       <p className="text-[12px] leading-[1.4] text-foreground">
                         <GroupActivityLabel targetType={activity.targetType} action={activity.action} />
                       </p>
-                      <p className="mt-1 [overflow-wrap:anywhere] text-[11px] text-[#9A9A9A]">
+                      <p className="mt-1 [overflow-wrap:anywhere] text-[11px] text-muted-foreground">
                         {activity.projectName} &middot;{" "}
                         {formatRelativeTime(activity.createdAt, t)}
                       </p>
@@ -339,7 +339,7 @@ export default function ProjectGroupDashboardPage() {
               })
             ) : (
               <div className="flex items-center justify-center p-8">
-                <p className="text-[13px] text-[#9A9A9A]">
+                <p className="text-[13px] text-muted-foreground">
                   {t("dashboard.noRecentActivity")}
                 </p>
               </div>

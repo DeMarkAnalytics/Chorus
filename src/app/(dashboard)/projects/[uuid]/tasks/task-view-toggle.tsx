@@ -62,7 +62,7 @@ const statusColors: Record<string, string> = {
   in_progress: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
   to_verify: "bg-[#F3E5F5] dark:bg-[#281630] text-[#7B1FA2] dark:text-[#C98FE0]",
   done: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-[#9A9A9A]",
+  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
 };
 
 // Status to i18n key mapping
@@ -382,7 +382,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
                 initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.2, ease: [0, 0, 0.2, 1] }}
-                className="flex h-24 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-[#9A9A9A]"
+                className="flex h-24 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-muted-foreground"
               >
                 {t("tasks.noTasks")}
               </motion.div>
@@ -418,7 +418,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
                     </div>
                   </div>
                   {task.assignee && (
-                    <div className="mt-2 flex items-center gap-1.5 text-xs text-[#9A9A9A]">
+                    <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                       {isAgentAssignee(task.assignee) && (
                         <AgentAvatar
                           name={task.assignee.name}
