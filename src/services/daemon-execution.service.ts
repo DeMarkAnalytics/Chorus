@@ -15,10 +15,11 @@
 // by `connectionUuid` (weak ref, no DB FK — the execution row outlives the
 // connection as history).
 //
-// Two reconcile entry points converge on one rule: a `running`/`queued` row that
-// is no longer justified — absent from the latest snapshot (ingest path) or its
-// connection's current stream closed (disconnect path) — transitions to the
-// `ended` terminal state. Rows are never deleted: `ended` is history.
+// The reconcile entry points converge on one rule: a `running`/`queued` row that
+// is no longer justified — absent from the latest snapshot (ingest path), its
+// connection's current stream closed (disconnect path), or its daemon process
+// replaced by a new one (registration) — transitions to the `ended` terminal
+// state. Rows are never deleted: `ended` is history.
 
 import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
@@ -498,20 +499,33 @@ async function endActiveExecutions(
 
 // ===== Offline reconcile (stream closed) =====
 
+/** The ids of a connection's `running`/`queued` rows. */
+async function activeExecutionIds(
+  companyUuid: string, connectionUuid: string, db: Pick<typeof prisma, "daemonExecution"> = prisma,
+): Promise<number[]> {
+  const active = await db.daemonExecution.findMany({
+    where: {
+      companyUuid,
+      connectionUuid,
+      status: { in: [...ACTIVE_EXECUTION_STATUSES] },
+    },
+    select: { id: true },
+  });
+  return active.map((row) => row.id);
+}
+
+/** Logs a failed cleanup. The cleanups are fire-and-forget for their callers, so they never throw. */
+async function logCleanupFailure(err: unknown, companyUuid: string, connectionUuid: string, message: string): Promise<number> {
+  const { default: logger } = await import("@/lib/logger");
+  logger.error({ err, companyUuid, connectionUuid }, message);
+  return 0;
+}
+
 /**
- * Ends the `running`/`queued` rows of a connection because its stream closed, and marks them with
- * `streamLostAt`. Rows are RETAINED (updated, not deleted) so execution history stays queryable.
- *
- * `stream` is the handle of the stream that closed. A reconnect reuses the connection's row and gives
- * it a new `connectedAt`, and the server can notice the end of the old stream only after that. The
- * runs then belong to the newer stream, so nothing changes. The check and the writes are one
- * transaction that holds a lock on the connection's row: a reconnect that arrives in between waits
- * for the commit. That is the order of a normal disconnect: a client that sends its runs again when
- * it is registered (the CLI daemon) brings them back then, any other with its next report.
- *
- * Like the connection registry's write functions, this is fire-and-forget from the SSE abort
- * handler: it swallows + logs its own errors so a failing reconcile can never throw into stream
- * teardown. Returns the number of rows transitioned. companyUuid-scoped.
+ * Ends the `running`/`queued` rows of a connection because `stream` closed, marks them with
+ * `streamLostAt`, and returns how many. A reconnect gives the connection's row a new `connectedAt`;
+ * the runs then belong to the newer stream and nothing changes. The check and the writes share one
+ * transaction that locks the connection's row, so a reconnect in between waits for the commit.
  */
 export async function reconcileOffline(
   companyUuid: string,
@@ -524,29 +538,28 @@ export async function reconcileOffline(
           SELECT "connectedAt" FROM "DaemonConnection"
           WHERE "uuid" = ${stream.uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
         if (connection?.connectedAt.getTime() !== stream.connectedAt.getTime()) return 0;
-        const active = await tx.daemonExecution.findMany({
-          where: {
-            companyUuid,
-            connectionUuid: stream.uuid,
-            status: { in: [...ACTIVE_EXECUTION_STATUSES] },
-          },
-          select: { id: true },
-        });
-        return endActiveExecutions(active.map((row) => row.id), new Date(), tx);
+        return endActiveExecutions(await activeExecutionIds(companyUuid, stream.uuid, tx), new Date(), tx);
       },
       // Longer than the default 2 s: with a pool of one connection (the embedded database) the cleanup
       // can wait that long for its turn, and one that gives up ends no runs.
       { maxWait: 10_000 },
     );
   } catch (err) {
-    // Lazy import to avoid a hard dep at module load; mirrors the registry's
-    // swallow-and-log regime for write functions on the disconnect path.
-    const { default: logger } = await import("@/lib/logger");
-    logger.error(
-      { err, companyUuid, connectionUuid: stream.uuid },
-      "Failed to reconcile daemon execution offline",
-    );
-    return 0;
+    return logCleanupFailure(err, companyUuid, stream.uuid, "Failed to reconcile daemon execution offline");
+  }
+}
+
+/**
+ * Ends the `running`/`queued` rows that the previous daemon process of a connection left, and returns
+ * how many. They get no `streamLostAt`: that process is gone, so nothing will report them again.
+ */
+export async function reconcileReplacedProcess(companyUuid: string, connectionUuid: string): Promise<number> {
+  try {
+    const ended = await endActiveExecutions(await activeExecutionIds(companyUuid, connectionUuid), null);
+    if (ended > 0) await publishExecutionChange(companyUuid, connectionUuid);
+    return ended;
+  } catch (err) {
+    return logCleanupFailure(err, companyUuid, connectionUuid, "Failed to end the daemon executions of a replaced process");
   }
 }
 

@@ -63,6 +63,7 @@ import {
   STALE_THRESHOLD_MS,
   reconcileSnapshot,
   reconcileOffline,
+  reconcileReplacedProcess,
   getVisibleExecutions,
   getExecutionsForConnection,
   connectionBelongsToAgent,
@@ -388,6 +389,44 @@ describe("reconcileOffline", () => {
     expect(count).toBe(0);
     expect(mockLogger.error).toHaveBeenCalledWith(
       expect.objectContaining({ companyUuid, connectionUuid }), "Failed to reconcile daemon execution offline",
+    );
+  });
+});
+
+// ===== reconcileReplacedProcess =====
+describe("reconcileReplacedProcess", () => {
+  it("ends the runs the previous process left, without a stream-lost mark, and tells open pages", async () => {
+    mockPrisma.daemonExecution.findMany
+      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
+      .mockResolvedValue([]); // the active set that is published afterwards
+    mockPrisma.daemonExecution.update.mockResolvedValue({ id: 1 });
+
+    expect(await reconcileReplacedProcess(companyUuid, connectionUuid)).toBe(2);
+
+    expect(mockPrisma.daemonExecution.findMany).toHaveBeenNthCalledWith(1, {
+      where: { companyUuid, connectionUuid, status: { in: ["running", "queued"] } },
+      select: { id: true },
+    });
+    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(1)], [endCall(2)]]);
+    expect(mockEventBus.emit).toHaveBeenCalledWith(`execution:${connectionUuid}`, { companyUuid, connectionUuid, executions: [] });
+  });
+
+  it("publishes nothing when the previous process left no active run", async () => {
+    mockPrisma.daemonExecution.findMany.mockResolvedValue([]);
+
+    expect(await reconcileReplacedProcess(companyUuid, connectionUuid)).toBe(0);
+
+    expect(mockPrisma.daemonExecution.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emit).not.toHaveBeenCalled();
+  });
+
+  it("swallows + logs a persistence error and returns 0 (never throws into registration)", async () => {
+    mockPrisma.daemonExecution.findMany.mockRejectedValue(new Error("db down"));
+
+    expect(await reconcileReplacedProcess(companyUuid, connectionUuid)).toBe(0);
+
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ companyUuid, connectionUuid }), "Failed to end the daemon executions of a replaced process",
     );
   });
 });

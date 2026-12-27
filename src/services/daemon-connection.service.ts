@@ -727,6 +727,16 @@ export async function registerConnection(
       incomingStartedAt !== null &&
       priorStartedAt.getTime() !== incomingStartedAt.getTime()
     ) {
+      // The previous process is gone, and so are its runs. Awaited: the new process learns its
+      // connection from the handle returned below, so it cannot have reported a run of its own yet.
+      await import("@/services/daemon-execution.service")
+        .then(({ reconcileReplacedProcess }) => reconcileReplacedProcess(companyUuid, row.uuid))
+        .catch((err) => {
+          logger.error(
+            { err, companyUuid, connectionUuid: row.uuid },
+            "New-generation execution reconcile failed to dispatch",
+          );
+        });
       void import("@/services/daemon-session.service")
         .then(({ reconcileOrphanTurns }) =>
           reconcileOrphanTurns(companyUuid, row.uuid, { force: true }),

@@ -34,13 +34,15 @@ describe("the end of a daemon's event stream", { timeout: 20_000 }, () => {
     state.auth.mockReset().mockResolvedValue(agent);
   });
 
-  // One daemon process: a reconnect reports the same start time, so it gets the same connection row.
-  const DAEMON = new URLSearchParams({ clientType: "claude_code", host: "box", cwd: "/repo", startedAt: "2026-12-27T03:00:00.000Z" });
+  // A daemon process reports when it started. A reconnect reports the same time, a restarted daemon a later one.
+  const STARTED = "2026-12-27T03:00:00.000Z";
+  const RESTARTED = "2026-12-27T04:00:00.000Z";
 
   /** Opens the stream as the daemon does. `close` ends it and gives what the cleanup then sent to open pages. */
-  const open = async () => {
+  const open = async (startedAt = STARTED) => {
     const abort = new AbortController();
-    const response = await route.GET(new NextRequest(new URL(`http://localhost/api/events/notifications?${DAEMON}`), { signal: abort.signal }));
+    const daemon = new URLSearchParams({ clientType: "claude_code", host: "box", cwd: "/repo", startedAt });
+    const response = await route.GET(new NextRequest(new URL(`http://localhost/api/events/notifications?${daemon}`), { signal: abort.signal }));
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let text = "";
@@ -91,5 +93,28 @@ describe("the end of a daemon's event stream", { timeout: 20_000 }, () => {
     ]);
     expect(afterCurrent.executions).toEqual([]);
     await vi.waitFor(async () => expect(await connection(connectionUuid)).toMatchObject({ status: "offline", disconnectedAt: expect.any(Date) }));
+  });
+
+  it("ends the runs of a daemon process when a new process takes over its connection", async () => {
+    const old = await open();
+    const { connectionUuid } = old;
+    const run = async (status: "running" | "queued") => ({ entityType: "task" as const, entityUuid: await newTask(), status });
+    await executions.reconcileSnapshot(w.companyUuid, agent.actorUuid, connectionUuid, [await run("running"), await run("queued")]);
+
+    // The process died without a word. The server still holds its stream when the restarted daemon registers.
+    await db.daemonConnection.update({ where: { uuid: connectionUuid }, data: { lastSeenAt: new Date(Date.now() - 120_000) } });
+    const published = new Promise<ExecutionEvent>((resolve) => bus.eventBus.once(executions.executionEventName(connectionUuid), resolve));
+    const current = await open(RESTARTED);
+    expect(current.connectionUuid).toBe(connectionUuid);
+    const ended = [{ status: "ended", streamLostAt: null }, { status: "ended", streamLostAt: null }];
+    expect(await runs(connectionUuid)).toMatchObject(ended);
+    expect((await published).executions).toEqual([]);
+
+    // The new process starts a run of its own. Then the server notices that the old stream is gone.
+    await executions.reconcileSnapshot(w.companyUuid, agent.actorUuid, connectionUuid, [await run("running")]);
+    const afterOld = await old.close();
+    expect(await runs(connectionUuid)).toMatchObject([...ended, { status: "running", streamLostAt: null }]);
+    expect(afterOld.executions.map((item) => item.status)).toEqual(["running"]);
+    await current.close();
   });
 });
