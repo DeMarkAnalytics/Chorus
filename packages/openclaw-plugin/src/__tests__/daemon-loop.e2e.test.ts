@@ -36,6 +36,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { ConnectionState } from "../connection-state.js";
+import { createConnectionRegisteredHandler } from "../connection-registered.js";
 import { createControlHandler, type ControlBehaviorHooks } from "../control-handler.js";
 import { createDaemonRestClient, type DaemonPendingTurn } from "../daemon-rest-client.js";
 import { OpenClawDaemonClient, type WakeRequest } from "../daemon-client.js";
@@ -266,7 +267,7 @@ async function buildHarness(apiKey: string): Promise<Harness> {
     apiKey,
     logger,
     onEvent: () => {},
-    onConnectionId: (uuid) => connectionState.setConnectionUuid(uuid),
+    onConnectionId: createConnectionRegisteredHandler({ connectionState, daemonClient, logger }),
     onControl,
     onReconnect: async () => {
       await daemonClient.onReconnect();

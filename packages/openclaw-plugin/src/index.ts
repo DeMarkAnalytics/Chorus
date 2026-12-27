@@ -9,6 +9,7 @@ import { ChorusEventRouter, type WakeAttribution } from "./event-router.js";
 import { resolveWakeRunContext } from "./wake.js";
 import { registerChorusCommands } from "./commands.js";
 import { ConnectionState } from "./connection-state.js";
+import { createConnectionRegisteredHandler } from "./connection-registered.js";
 import { createControlHandler, type ControlBehaviorHooks } from "./control-handler.js";
 import { createDaemonRestClient } from "./daemon-rest-client.js";
 import { LineageResolver } from "./lineage.js";
@@ -180,11 +181,9 @@ export default definePluginEntry({
           logger,
           onEvent: (event) => eventRouter.dispatch(event),
           // Capture (and refresh on reconnect) the DaemonConnection identity the
-          // server reports post-handshake. NOT a wake — forked by the listener.
-          onConnectionId: (connectionUuid) => {
-            connectionState.setConnectionUuid(connectionUuid);
-            logger.info(`[Chorus] registered as daemon connection ${connectionUuid}`);
-          },
+          // server reports post-handshake, then send the current run list under it.
+          // NOT a wake — forked by the listener.
+          onConnectionId: createConnectionRegisteredHandler({ connectionState, daemonClient, logger }),
           // Reverse control channel. The handler does the double-check and routes
           // to the behavior hooks — NEVER the wake path.
           onControl,
