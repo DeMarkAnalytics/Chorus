@@ -1,5 +1,7 @@
 // A criteria change and a verify at the same time never leave a task done with an unmet required criterion.
 import { PrismaPg } from "@prisma/adapter-pg";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../generated/prisma/client";
@@ -14,9 +16,11 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { markCriteriaAction, resetCriterionAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/criteria-actions";
+import { verifyTaskFromPending } from "@/app/(dashboard)/pending/actions";
 import { updateTaskFieldsAction, verifyTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { PATCH } from "@/app/api/tasks/[uuid]/route";
+import { createMcpServer } from "@/mcp/server";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
@@ -51,7 +55,7 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   });
   afterAll(async () => {
     const where = { companyUuid: world.companyUuid };
-    for (const table of ["activity", "task", "projectMember", "project", "designPluginConfig", "agent", "user"] as const) {
+    for (const table of ["activity", "task", "proposal", "projectMember", "project", "designPluginConfig", "agent", "user"] as const) {
       await (db[table] as typeof db.task).deleteMany({ where });
     }
     await db.company.deleteMany({ where: { uuid: world.companyUuid } });
@@ -97,6 +101,52 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   const failCriterion = () => markCriteriaAction(task, [{ uuid: criterion, status: "failed" }]);
   const verify = () => verifyTaskAction(task);
   const replaceCriteria = (criteria: { description: string }[]) => updateTask(task, {}, undefined, "to_verify", { criteria });
+
+  it("asks for a criterion on every path to Done for an empty proposal task", async () => {
+    const proposalUuid = await world.newProposal([], { status: "approved" });
+    await db.acceptanceCriterion.deleteMany({ where: { taskUuid: task } });
+    const row = await db.task.update({ where: { uuid: task }, data: { proposalUuid } });
+    const message = "Add at least one acceptance criterion before marking this proposal task as Done.";
+
+    await expect(verify()).resolves.toMatchObject({ success: false, error: message });
+    await expect(moveTaskToColumnAction(task, "done", world.projectUuid))
+      .resolves.toEqual({ success: false, error: message });
+    await expect(verifyTaskFromPending(task, row.updatedAt.toISOString()))
+      .resolves.toMatchObject({ success: false, error: message });
+    await expect(callRoute(PATCH, { uuid: task }, { status: "done" }, "PATCH"))
+      .resolves.toMatchObject({ status: 400, body: { success: false, error: { message } } });
+
+    const server = createMcpServer(admin);
+    const client = new Client({ name: "test", version: "1" });
+    const [near, far] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(far), client.connect(near)]);
+    try {
+      await expect(client.callTool({ name: "chorus_admin_verify_task", arguments: { taskUuid: task } }))
+        .resolves.toMatchObject({ isError: true, content: [{ type: "text", text: message }] });
+    } finally {
+      await client.close();
+    }
+    expect(await stored()).toEqual({ status: "to_verify", criteria: [] });
+  });
+
+  it.each([
+    { label: "a proposal task with passed criteria", proposal: true, criterion: { required: true, status: "passed" } },
+    { label: "a proposal task with only an optional criterion", proposal: true, criterion: { required: false, status: "pending" } },
+    { label: "a Quick Task with passed criteria", proposal: false, criterion: { required: true, status: "passed" } },
+    { label: "a Quick Task with no criteria", proposal: false, criterion: null },
+  ])("still verifies $label", async ({ proposal, criterion: criterionState }) => {
+    if (proposal) {
+      const proposalUuid = await world.newProposal([], { status: "approved" });
+      await db.task.update({ where: { uuid: task }, data: { proposalUuid } });
+    }
+    if (criterionState) {
+      await db.acceptanceCriterion.update({ where: { uuid: criterion }, data: criterionState });
+    } else {
+      await db.acceptanceCriterion.delete({ where: { uuid: criterion } });
+    }
+    await expect(verify()).resolves.toEqual({ success: true });
+    expect(await stored()).toMatchObject({ status: "done" });
+  });
 
   const editCriteria = (actor: AgentAuthContext, items: { description: string; required?: boolean }[], fields = {}) =>
     mcpTools((server) => registerPublicTools(server, actor)).call("chorus_update_task", {
