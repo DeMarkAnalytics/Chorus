@@ -10,7 +10,7 @@ import {
   DropResult,
 } from "@hello-pangea/dnd";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
-import { Ban, Lock, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { AssigneeInstanceLine } from "@/components/agent-presence";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { UserIdentityAvatar as UserAvatar } from "@/components/user-identity-avatar";
@@ -19,7 +19,6 @@ import { motion, LayoutGroup } from "framer-motion";
 import { ANIM } from "@/lib/animation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,11 +31,12 @@ import {
 import { moveTaskToColumnAction, fetchBoardTasksAction } from "./actions";
 import { clientLogger } from "@/lib/logger-client";
 import { TaskDetailPanel } from "./task-detail-panel";
+import { TaskBlockerLines } from "./task-blocker-lines";
 import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
-import type { BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
-import { BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
+import type { BoardScope, BoardTasks, TaskLink, TaskResponse } from "@/services/task.service";
+import type { TaskBlock } from "@/lib/task-block";
 import { visibleUnresolvedLinks } from "@/lib/task-links";
 import { totalTaskStoryPoints } from "@/lib/task-story-points";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
@@ -107,11 +107,6 @@ const columnConfigs = [
   { id: "to_verify", labelKey: "toVerify", statuses: ["to_verify"] },
   { id: "done", labelKey: "done", statuses: ["done", "closed"] },
 ];
-
-// A hidden link has no status, so it never marks the card. Moving the task still reports it.
-function getUnresolvedDeps(task: Task): TaskDependencyInfo[] {
-  return visibleUnresolvedLinks(task.dependsOn ?? []);
-}
 
 export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, onTaskUnavailable, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
   const t = useTranslations();
@@ -419,10 +414,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                       </div>
                     ) : (
                       columnTasks.map((task, index) => {
-                        const unresolvedDeps = getUnresolvedDeps(task);
-                        const waits = unresolvedDeps.length > 0;
-                        const blocked = waits || !!task.block;
-                        const blockerNames = unresolvedDeps.map((d) => d.title).join(", ");
+                        const unfinished = visibleUnresolvedLinks(task.dependsOn ?? []);
+                        const blocked = unfinished.length > 0 || !!task.block;
 
                         return (
                         <Draggable
@@ -503,34 +496,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                   </p>
                                 )}
 
-                                {/* Blocked banner */}
-                                {blocked && (
-                                  <div className={`mb-2 space-y-0.5 rounded-md px-2 py-1 ${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
-                                    {task.block && (
-                                      <TooltipProvider delayDuration={300}>
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <div className="flex items-center gap-1.5">
-                                              <Ban className="h-3 w-3 shrink-0" />
-                                              <span className="min-w-0 truncate text-[9px] font-medium leading-tight">
-                                                {t("tasks.block.cardReason", { reason: task.block.reason })}
-                                              </span>
-                                            </div>
-                                          </TooltipTrigger>
-                                          <TooltipContent className="max-w-72 whitespace-pre-wrap break-words">{task.block.reason}</TooltipContent>
-                                        </Tooltip>
-                                      </TooltipProvider>
-                                    )}
-                                    {waits && (
-                                      <div className="flex items-center gap-1.5">
-                                        <Lock className="h-3 w-3 shrink-0" />
-                                        <span className="text-[9px] font-medium leading-tight line-clamp-1">
-                                          {t("tasks.blockedBy", { tasks: blockerNames })}
-                                        </span>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
+                                <TaskBlockerLines block={task.block} unfinished={unfinished} variant="board" />
 
                                 <div className="flex items-start justify-between gap-2 text-xs text-muted-foreground">
                                   {task.assignee ? (

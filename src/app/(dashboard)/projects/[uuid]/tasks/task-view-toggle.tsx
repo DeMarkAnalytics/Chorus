@@ -11,11 +11,14 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { usePanelUrl } from "@/hooks/use-panel-url";
 import { ProposalFilter } from "@/components/proposal-filter";
 import type { TaskBlock } from "@/lib/task-block";
+import { visibleUnresolvedLinks } from "@/lib/task-links";
+import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import type { BoardTasks, TaskLink, TaskResponse } from "@/services/task.service";
 import { clientLogger } from "@/lib/logger-client";
 import { KanbanBoard } from "./kanban-board";
 import { DagView } from "./dag-view";
 import { TaskDetailPanel } from "./task-detail-panel";
+import { TaskBlockerLines } from "./task-blocker-lines";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { isAgentAssignee } from "@/lib/assignee-identity";
@@ -137,6 +140,10 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const { selectedId: linkedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath);
   const router = useRouter();
   const pathname = usePathname();
+
+  useRealtimeEntityTypeEvent("task", () => {
+    if (view === "list") router.refresh();
+  });
 
   // Parse the task scope (proposalUuids and/or the idea's linked Quick Tasks)
   // from the URL for filtering
@@ -389,29 +396,36 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
                   className="cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm"
                   onClick={() => openTaskPanel(task.uuid)}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-medium text-foreground truncate">{task.title}</h4>
-                      {task.description && (
-                        <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
-                          {task.description}
-                        </p>
-                      )}
+                  <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-medium text-foreground truncate">{task.title}</h4>
+                        {task.description && (
+                          <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
+                            {task.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {openQuestionTasks.has(task.uuid) && <QuestionsPendingBadge />}
+                        {task.storyPoints != null && task.storyPoints > 0 && (
+                          <span className="rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
+                            {task.storyPoints}h
+                          </span>
+                        )}
+                        <Badge className={priorityColors[task.priority] || ""}>
+                          {t(`priority.${task.priority}`)}
+                        </Badge>
+                        <Badge className={statusColors[task.status] || ""}>
+                          {t(`status.${statusI18nKeys[task.status] || task.status}`)}
+                        </Badge>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {openQuestionTasks.has(task.uuid) && <QuestionsPendingBadge />}
-                      {task.storyPoints != null && task.storyPoints > 0 && (
-                        <span className="rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
-                          {task.storyPoints}h
-                        </span>
-                      )}
-                      <Badge className={priorityColors[task.priority] || ""}>
-                        {t(`priority.${task.priority}`)}
-                      </Badge>
-                      <Badge className={statusColors[task.status] || ""}>
-                        {t(`status.${statusI18nKeys[task.status] || task.status}`)}
-                      </Badge>
-                    </div>
+                    <TaskBlockerLines
+                      block={task.block}
+                      unfinished={visibleUnresolvedLinks(task.dependsOn ?? [])}
+                      variant="list"
+                    />
                   </div>
                   {task.assignee && (
                     <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
