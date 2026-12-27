@@ -102,9 +102,12 @@ export async function getReviewVersion(db: ExtendedTransactionClient, target: Re
 }
 
 /** Internal only. Callers expose review decisions, never another owner's private Team. */
-export async function reviewTeamFor(target: ReviewTarget, db: ExtendedTransactionClient = prisma) {
+export async function reviewTeamFor(target: ReviewTarget, db: ExtendedTransactionClient = prisma, taskIdeaUuid?: string | null) {
   const { companyUuid, targetType, targetUuid } = target;
-  const team = await getManagingIdeaTeam(companyUuid, targetType, targetUuid, db);
+  // A Quick Task can be relinked in the same request that verifies it.
+  const team = targetType === "task" && taskIdeaUuid !== undefined
+    ? taskIdeaUuid && await getManagingIdeaTeam(companyUuid, "idea", taskIdeaUuid, db)
+    : await getManagingIdeaTeam(companyUuid, targetType, targetUuid, db);
   if (team) return team;
 
   const where = { companyUuid, uuid: targetUuid };

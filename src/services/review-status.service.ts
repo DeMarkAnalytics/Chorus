@@ -1,7 +1,7 @@
 import en from "../../messages/en.json";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AuthContext } from "@/types/auth";
-import { requireEntityAccess } from "./project-access.service";
+import { ProjectNotFoundError, canActorAccessProject, computeProjectAccess, requireProjectAccess, resolveEntityProjectUuid } from "./project-access.service";
 import { getReviewVersion, resolveWorkAuthors, reviewTeamFor, type ReviewTarget } from "./review-verdict.service";
 
 export type ReviewStatusTarget = {
@@ -10,21 +10,29 @@ export type ReviewStatusTarget = {
 };
 
 type ScopedTarget = ReviewStatusTarget & Pick<ReviewTarget, "companyUuid">;
+type ReviewAccess = { auth: AuthContext; projectUuid: string; taskIdeaUuid?: string | null };
 type ReviewState = "independent_pass" | "self_pass_only" | "no_current_pass";
 type ReviewWarningCode = Exclude<ReviewState, "independent_pass">;
 export type ReviewWarning = { code: ReviewWarningCode; message: string };
 type ReviewStatus = { applies: boolean; state: ReviewState };
 
-async function readReviewStatus(db: ExtendedTransactionClient, target: ScopedTarget) {
+async function readReviewStatus(db: ExtendedTransactionClient, target: ScopedTarget, access: ReviewAccess) {
   const [version, team, authors] = await Promise.all([
     getReviewVersion(db, target),
-    reviewTeamFor(target, db),
+    reviewTeamFor(target, db, access.taskIdeaUuid),
     resolveWorkAuthors(db, target),
   ]);
 
-  const applies = team?.roles.review.some(({ eligible, agentUuid }) =>
+  const reviewer = team?.roles.review.find(({ eligible, agentUuid }) =>
     eligible && !authors.some(({ type, uuid }) => type === "agent" && uuid === agentUuid),
-  ) ?? false;
+  );
+  // All members of a Team belong to the same owner. On cross-project lineage,
+  // the Team's project must be visible to the caller and its reviewer must be
+  // able to post a verdict on the target.
+  const applies = Boolean(reviewer && team && (team.projectUuid === access.projectUuid || (
+    (await computeProjectAccess(access.auth, team.projectUuid, db)).level !== "none" &&
+    await canActorAccessProject(target.companyUuid, { type: "agent", uuid: reviewer.agentUuid }, access.projectUuid, "editor", db)
+  )));
   const lastSubmission = target.targetType === "proposal" ? await db.activity.findFirst({
     where: { ...target, action: "submitted" },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -71,12 +79,21 @@ export async function getReviewStatus(auth: AuthContext, target: ReviewStatusTar
 }
 
 export async function getReviewStatusForDialog(auth: AuthContext, target: ReviewStatusTarget) {
-  await requireEntityAccess(auth, target.targetType, target.targetUuid, "viewer");
-  return readReviewStatus(prisma, { ...target, companyUuid: auth.companyUuid });
+  const { companyUuid } = auth;
+  const { targetType, targetUuid } = target;
+  // A target can move between projects. Authorize and read the same snapshot.
+  return prisma.$transaction(async (tx) => {
+    const projectUuid = await resolveEntityProjectUuid(companyUuid, targetType, targetUuid, tx);
+    if (!projectUuid) throw new ProjectNotFoundError(targetType);
+    await requireProjectAccess(auth, projectUuid, "viewer", tx);
+    return readReviewStatus(tx, { ...target, companyUuid }, { auth, projectUuid });
+  }, { isolationLevel: "RepeatableRead" });
 }
 
 /** Internal to write paths that already authorized and locked the target. */
-export async function getReviewWarningInTx(db: ExtendedTransactionClient, target: ScopedTarget): Promise<ReviewWarning | undefined> {
-  const { warningCode } = await readReviewStatus(db, target);
+export async function getReviewWarningInTx(
+  db: ExtendedTransactionClient, target: ScopedTarget, access: ReviewAccess,
+): Promise<ReviewWarning | undefined> {
+  const { warningCode } = await readReviewStatus(db, target, access);
   if (warningCode) return { code: warningCode, message: en.reviewWarnings[warningCode] };
 }

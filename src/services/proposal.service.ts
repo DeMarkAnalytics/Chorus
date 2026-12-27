@@ -6,7 +6,7 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
-import { createActivity, createActivityInTx } from "./activity.service";
+import { createActivityInTx } from "./activity.service";
 import { assertDesignGate, designGateIssues, validationFailureMessage } from "./design-plugins/design-gate.service";
 import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
@@ -1099,7 +1099,9 @@ export async function approveProposal(
     if (reviewerAuth) await requireProjectAccess(reviewerAuth, projectUuid, "editor", tx);
     const agentApproval = reviewerAuth?.type === "agent";
     const reviewWarning = agentApproval
-      ? await getReviewWarningInTx(tx, { companyUuid, targetType: "proposal", targetUuid: proposalUuid })
+      ? await getReviewWarningInTx(
+          tx, { companyUuid, targetType: "proposal", targetUuid: proposalUuid }, { auth: reviewerAuth, projectUuid },
+        )
       : undefined;
 
     // 1. Update Proposal status. Callers check for pending before this lock, so the row must still be pending.
@@ -1518,24 +1520,23 @@ export async function submitProposal(
   }
 
   // Re-checked in the same transaction as the status-guarded write, so a round opened during validation still refuses.
-  const updated = await prisma.$transaction(async (tx) => {
+  const { updated, submission } = await prisma.$transaction(async (tx) => {
     await assertNoOpenRound("proposal", proposalUuid, companyUuid, tx);
-    try {
-      return await tx.proposal.update({
-        where: { uuid: proposalUuid, status: "draft" },
-        data: {
-          status: "pending",
-        },
-        include: {
-          project: { select: { uuid: true, name: true } },
-        },
-      });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
-        throw new Error("Only draft proposals can be submitted for review");
-      }
+    const updated = await tx.proposal.update({
+      where: { uuid: proposalUuid, status: "draft" },
+      data: { status: "pending" },
+      include: { project: { select: { uuid: true, name: true } } },
+    }).catch((error: unknown) => {
+      if (isPrismaNotFound(error)) throw new Error("Only draft proposals can be submitted for review");
       throw error;
-    }
+    });
+    const submission = actorContext ? await createActivityInTx(tx, {
+      companyUuid, projectUuid: updated.projectUuid, targetType: "proposal", targetUuid: updated.uuid,
+      actorType: actorContext.actorType, actorUuid: actorContext.actorUuid, action: "submitted",
+      // Use the same clock as verdicts after the proposal row is locked.
+      createdAt: new Date(),
+    }) : undefined;
+    return { updated, submission };
   });
 
   eventBus.emitChange({ companyUuid: updated.companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: updated.uuid, action: "updated" });
@@ -1545,10 +1546,7 @@ export async function submitProposal(
   // Proposal's user handlers (which also refreshes their Pending badge) and, in
   // projects with a bound Team, the Idea Team handoff to the orchestrator
   // (notifyIdeaTeamHandoff checks for a Team itself).
-  if (actorContext) {
-    await createActivity({ companyUuid, projectUuid: updated.projectUuid, targetType: "proposal", targetUuid: updated.uuid,
-      actorType: actorContext.actorType, actorUuid: actorContext.actorUuid, action: "submitted" });
-  }
+  submission?.publish();
 
   return formatProposalResponse(updated);
 }

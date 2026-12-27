@@ -174,7 +174,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         updated = await taskService.updateTask(
           task.uuid,
           { status: "done" },
-          { actorType: auth.type, actorUuid: auth.actorUuid },
+          { actorType: auth.type, actorUuid: auth.actorUuid, auth },
           task.status,
           { recordVerification: true },
         );

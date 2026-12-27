@@ -21,7 +21,7 @@ import { getReviewWarningInTx, type ReviewWarning } from "./review-status.servic
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
-import { canActorAccessProject, computeProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
+import { canActorAccessProject, computeProjectAccess, requireProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
@@ -135,6 +135,7 @@ export interface TaskEdit {
   criteria?: AcceptanceCriteriaItemInput[];
   loaded?: LoadedTask;
   moveToTodo?: boolean;
+  /** MCP verification records an activity even when it has no warning. */
   recordVerification?: boolean;
   releaseAssignee?: Omit<AssigneeColumns, "companyUuid">;
 }
@@ -1301,6 +1302,8 @@ async function applyTaskUpdate(
     if (status && anchor) {
       const reopens = current && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(status);
       const finishes = status === "done" && current?.status !== "done";
+      const verificationAuth = finishes && actorContext?.auth?.type === "agent" ? actorContext.auth : undefined;
+      if (current && verificationAuth) await requireProjectAccess(verificationAuth, current.projectUuid, "editor", tx);
       if (current?.isDesign && (reopens || finishes)) {
         const proposal = current.proposalUuid && await tx.proposal.findFirst({
           where: { uuid: current.proposalUuid, companyUuid: anchor.companyUuid },
@@ -1346,13 +1349,15 @@ async function applyTaskUpdate(
           actorContext,
         ));
       }
-      if (finishes && current && actorContext?.actorType === "agent") {
+      if (current && verificationAuth) {
         const { companyUuid, projectUuid } = current;
         const target = { companyUuid, targetType: "task", targetUuid: uuid } as const;
-        reviewWarning = await getReviewWarningInTx(tx, target);
+        reviewWarning = await getReviewWarningInTx(tx, target, {
+          auth: verificationAuth, projectUuid, taskIdeaUuid: current.proposalUuid ? undefined : data.ideaUuid,
+        });
         if (reviewWarning || recordVerification) {
           ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {
-            ...target, projectUuid, actorType: "agent", actorUuid: actorContext.actorUuid, action: "verified",
+            ...target, projectUuid, actorType: "agent", actorUuid: verificationAuth.actorUuid, action: "verified",
             value: reviewWarning ? { reviewWarning: reviewWarning.code } : undefined,
           }));
         }
@@ -1442,8 +1447,8 @@ async function applyTaskUpdate(
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
   publishForcedStart?.();
   publishRelease?.();
-  publishVerification?.();
   for (const publish of publishFixedIdeas) publish();
+  publishVerification?.();
 
   // Process new @mentions in description (append-only: only new mentions)
   if (data.description !== undefined && actorContext && data.description) {
@@ -1661,11 +1666,10 @@ export async function createTasksFromProposal(
   tasks: Array<{ uuid?: string; title: string; description?: string; priority?: string; storyPoints?: number; isDeploy?: boolean; acceptanceCriteria?: string }>,
   tx?: TransactionClient
 ): Promise<{ tasks: TaskResponse[]; draftToTaskUuidMap: Map<string, string> }> {
-  const db = tx ?? prisma;
   const draftToTaskUuidMap = new Map<string, string>();
 
-  const createPromises = tasks.map((task) =>
-    db.task.create({
+  const createPromises = tasks.map((task) => {
+    const input = {
       data: {
         companyUuid,
         projectUuid,
@@ -1701,8 +1705,9 @@ export async function createTasksFromProposal(
         createdAt: true,
         updatedAt: true,
       },
-    })
-  );
+    } as const;
+    return tx ? tx.task.create(input) : prisma.task.create(input);
+  });
 
   const rawTasks = await Promise.all(createPromises);
 

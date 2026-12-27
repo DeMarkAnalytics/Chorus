@@ -34,6 +34,7 @@ export interface ActivityCreateParams {
   value?: unknown;
   sessionUuid?: string;
   sessionName?: string;
+  createdAt?: Date;
 }
 
 // Activity response format with actor names
@@ -139,6 +140,7 @@ function buildActivityWrite({
   value,
   sessionUuid,
   sessionName,
+  createdAt,
 }: ActivityCreateParams) {
   return {
     data: {
@@ -153,6 +155,7 @@ function buildActivityWrite({
       value: value || undefined,
       sessionUuid: sessionUuid || undefined,
       sessionName: sessionName || undefined,
+      ...(createdAt && { createdAt }),
     },
   };
 }

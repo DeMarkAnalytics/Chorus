@@ -96,7 +96,10 @@ vi.mock("@/services/idea-team.service", () => ({
   isIdeaTeamProductDelegate: vi.fn(async () => false),
   projectHasTeams: vi.fn(async () => false),
 }));
-vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () => ({})) }));
+vi.mock("@/services/activity.service", () => ({
+  createActivity: vi.fn(async () => ({})),
+  createActivityInTx: vi.fn(async () => ({ publish: vi.fn() })),
+}));
 vi.mock("@/services/document.service", () => ({
   createDocumentFromProposal: mockCreateDoc,
 }));
@@ -1325,15 +1328,15 @@ describe("submitProposal", () => {
   });
 
   it("records the submitted activity in every project (drives proposal_submitted + any Team handoff)", async () => {
-    const { createActivity } = await import("@/services/activity.service");
-    vi.mocked(createActivity).mockClear();
+    const { createActivityInTx } = await import("@/services/activity.service");
+    vi.mocked(createActivityInTx).mockClear();
     const proposal = dbProposal({ status: "draft", inputType: "idea", inputUuids: ["idea-1"], documentDrafts: [validDocDraft()], taskDrafts: [validTaskDraft()], description: "Good proposal" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
     mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-1", title: "Idea", elaborationStatus: "resolved" }]);
     mockPrisma.proposal.update.mockResolvedValue(dbProposal({ ...proposal, status: "pending" }));
     await submitProposal(proposal.uuid, COMPANY_UUID, { actorType: "agent", actorUuid: "agent-1" });
-    expect(createActivity).toHaveBeenCalledTimes(1);
-    expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({
+    expect(createActivityInTx).toHaveBeenCalledTimes(1);
+    expect(createActivityInTx).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       targetType: "proposal", targetUuid: proposal.uuid, action: "submitted", actorType: "agent", actorUuid: "agent-1",
     }));
   });

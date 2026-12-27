@@ -275,8 +275,10 @@ describe("stored review verdicts", () => {
       await team();
       const item = await proposal();
       await post(item, reviewer, "VERDICT: PASS WITH NOTES");
-      await submitProposal(item.targetUuid, world.companyUuid);
+      await submitProposal(item.targetUuid, world.companyUuid, { actorType: "agent", actorUuid: author.actorUuid });
       expect(await status(item)).toEqual({ applies: true, state: "independent_pass" });
+      expect(await db.activity.findFirst({ where: { ...item, action: "submitted" } }))
+        .toMatchObject({ actorUuid: author.actorUuid });
 
       await db.proposal.update({ where: { uuid: item.targetUuid }, data: { description: "Changed work" } });
       expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
@@ -345,6 +347,64 @@ describe("stored review verdicts", () => {
         companyUuid: world.companyUuid, projectUuid: world.projectUuid, userUuid: world.outsider.actorUuid, role: "viewer",
       } });
       expect(await getReviewStatus(world.outsider, item)).toEqual({ applies: true, state: "no_current_pass" });
+    });
+
+    async function manageIdea() {
+      await db.idea.update({ where: { uuid: ideaUuid }, data: {
+        assigneeType: "agent", assigneeUuid: author.actorUuid, assignedByType: "user",
+        assignedByUuid: world.person.actorUuid, assignedAt: new Date(),
+      } });
+    }
+
+    it("checks access to both projects when applying a Team from cross-project lineage", async () => {
+      await team();
+      await manageIdea();
+      const item = await proposal();
+      const destination = await world.newProject("Destination");
+      await db.projectMember.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: destination, userUuid: world.outsider.actorUuid, role: "admin",
+      } });
+      // The destination must also have a Team binding for lineage lookup.
+      await db.projectAgentTeam.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: destination, ownerUuid: world.outsider.actorUuid, templateName: "Destination Team",
+      } });
+      await db.proposal.update({ where: { uuid: item.targetUuid }, data: { projectUuid: destination } });
+      expect(await getReviewStatus(world.outsider, item)).toEqual({ applies: false, state: "no_current_pass" });
+      expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
+      const sourceOwnerMembership = { projectUuid: destination, userUuid: world.person.actorUuid };
+      await db.projectMember.updateMany({ where: sourceOwnerMembership, data: { role: "viewer" } });
+      expect(await status(item)).toEqual({ applies: false, state: "no_current_pass" });
+
+      await db.projectMember.deleteMany({ where: sourceOwnerMembership });
+      await db.projectMember.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: world.projectUuid, userUuid: world.outsider.actorUuid, role: "viewer",
+      } });
+      expect(await getReviewStatus(world.outsider, item)).toEqual({ applies: false, state: "no_current_pass" });
+    });
+
+    it.each([true, false])("uses the new Idea when verifying and relinking via PATCH (link=%s)", async (link) => {
+      await team();
+      await manageIdea();
+      const admin = await adminAgent(world);
+      await db.projectMember.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: world.projectUuid, userUuid: world.outsider.actorUuid, role: "editor",
+      } });
+      await db.agent.update({ where: { uuid: admin.actorUuid }, data: { ownerUuid: world.outsider.actorUuid } });
+      state.auth = { ...admin, ownerUuid: world.outsider.actorUuid };
+      const uuid = await task({ assigneeUuid: admin.actorUuid, ideaUuid: link ? null : ideaUuid });
+      await submit(uuid);
+
+      const reply = await callRoute(patchTaskRoute, { uuid }, { status: "done", ideaUuid: link ? ideaUuid : null }, "PATCH");
+      expect(reply.status).toBe(200);
+      expect(reply.body.data).toMatchObject({ status: "done", ideaUuid: link ? ideaUuid : null });
+      const verified = await db.activity.findMany({ where: { targetUuid: uuid, action: "verified" }, select: { value: true } });
+      if (link) {
+        expect(reply.body.data.reviewWarning).toMatchObject({ code: "no_current_pass" });
+        expect(verified).toEqual([{ value: { reviewWarning: "no_current_pass" } }]);
+      } else {
+        expect(reply.body.data).not.toHaveProperty("reviewWarning");
+        expect(verified).toEqual([]);
+      }
     });
 
     it("uses generic warning copy for an unknown PASS and protects the dialog action", async () => {

@@ -201,6 +201,8 @@ const ACTION_ACCESS = /\b(denyUnlessProjectAccess|denyUnlessEntityAccess|denyUnl
 
 // Exported server actions that intentionally carry no per-project check.
 const NON_PROJECT_ACTIONS: Record<string, string> = {
+  "src/app/(dashboard)/projects/review-status-actions.ts#getReviewStatusAction":
+    "getReviewStatusForDialog authorizes the stored target's project in the same snapshot as the status read",
   "src/actions/project.ts#createProject": "creates a new project; creator becomes admin (access core)",
   "src/app/(dashboard)/projects/[uuid]/dashboard/panels/actions.ts#getProjectsAndGroupsAction":
     "company-wide move-target picker; listProjects/listProjectGroups filter by accessibleProjectWhere(auth)",
