@@ -1497,6 +1497,19 @@ export async function claimTask(params: TaskClaimParams): Promise<TaskResponse> 
   return formatTaskResponse(task, 0, params.viewer ?? null);
 }
 
+/**
+ * An agent's claim for itself. A task that is already its own, directly or through a pin to one of its places,
+ * stays as it is: `changed` is false, and the caller records no assignment.
+ */
+export async function claimOwnTask(
+  { agentUuid, ...params }: Pick<TaskClaimParams, "taskUuid" | "companyUuid" | "viewer"> & { agentUuid: string },
+): Promise<{ task: TaskResponse; changed: boolean }> {
+  const claim = { ...params, assigneeType: "agent", assigneeUuid: agentUuid };
+  const { task, publish, changed } = await prisma.$transaction((tx) => claimTaskInTx(tx, claim, { keepOwn: true }));
+  publish();
+  return { task: await formatTaskResponse(task, 0, params.viewer ?? null), changed };
+}
+
 export async function claimTaskWithAssignmentActivity(
   params: TaskClaimParams,
   actor: Pick<activityService.ActivityCreateParams, "actorType" | "actorUuid" | "value">,
@@ -1523,7 +1536,7 @@ export async function claimTaskInTx(db: ResearchDb, {
   cwdSource,
   cwdHost,
   runtimeCwd,
-}: TaskClaimParams) {
+}: TaskClaimParams, { keepOwn = false }: { keepOwn?: boolean } = {}) {
   try {
     if (assigneeType === "agent") await lockLiveAgent(db, companyUuid, assigneeUuid);
     // An instance override pins the task to that instance (assigneeType "agent_instance").
@@ -1546,6 +1559,19 @@ export async function claimTaskInTx(db: ResearchDb, {
       anchor.projectUuid,
       db,
     );
+
+    // With `keepOwn`, an assigned task that the assignee already has, also through a pin to one of its places, is
+    // not written again: its pin, its folder, its assigned time and its pending assignment delivery stay.
+    if (keepOwn && anchor.status === "assigned") {
+      const owner = await liveAssigneeOf(anchor, db);
+      if (owner?.type === resolved.accessActor.type && owner.uuid === resolved.accessActor.uuid) {
+        const task = await db.task.findUniqueOrThrow({
+          where: { uuid: taskUuid },
+          include: { project: { select: { uuid: true, name: true } } },
+        });
+        return { task, changed: false, publish: () => {} };
+      }
+    }
 
     const task = await db.task.update({
       where: { uuid: taskUuid, status: { in: ["open", "assigned"] } },
@@ -1573,6 +1599,7 @@ export async function claimTaskInTx(db: ResearchDb, {
 
     return {
       task,
+      changed: true,
       publish: () => eventBus.emitChange({
         companyUuid: task.companyUuid,
         projectUuid: task.project.uuid,
