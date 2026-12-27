@@ -24,7 +24,7 @@ import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
-import { isEffectivelyOnline, STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
+import { isEffectivelyOnline, STALE_THRESHOLD_MS, type ConnectionHandle } from "@/services/daemon-connection.service";
 import {
   conversationNameFromInstruction,
   getFirstInstructionBySessionUuid,
@@ -465,6 +465,8 @@ export async function reconcileSnapshot(
         // interrupted. (A non-resumed interrupted row is simply absent from the
         // snapshot and is left untouched by the sweep above.)
         interruptedReason: null,
+        // The daemon reports the run again, so the mark of an earlier disconnect no longer applies.
+        streamLostAt: null,
       },
     });
   }
@@ -480,10 +482,12 @@ export async function reconcileSnapshot(
 }
 
 /** Ends the rows that are still active and returns how many. A row interrupted since the read stays resumable. */
-async function endActiveExecutions(ids: number[], streamLostAt: Date | null): Promise<number> {
+async function endActiveExecutions(
+  ids: number[], streamLostAt: Date | null, db: Pick<typeof prisma, "daemonExecution"> = prisma,
+): Promise<number> {
   let ended = 0;
   for (const id of ids) {
-    if (await didUpdate(prisma.daemonExecution.update({
+    if (await didUpdate(db.daemonExecution.update({
       where: { id, status: { in: [...ACTIVE_EXECUTION_STATUSES] } },
       data: { status: ENDED_EXECUTION_STATUS, streamLostAt },
       select: { id: true },
@@ -495,39 +499,45 @@ async function endActiveExecutions(ids: number[], streamLostAt: Date | null): Pr
 // ===== Offline reconcile (disconnect / stale path) =====
 
 /**
- * Transition all of a connection's `running`/`queued` rows to `ended` because
- * the connection is effectively offline (its SSE stream aborted, or its
- * `lastSeenAt` aged past the registry's STALE_THRESHOLD_MS). Rows are RETAINED
- * (updated, not deleted) so execution history stays queryable.
+ * Ends the `running`/`queued` rows of a connection because its stream closed, and marks them with
+ * `streamLostAt`. Rows are RETAINED (updated, not deleted) so execution history stays queryable.
  *
- * Reuses the same terminal-state rule as the ingest reconcile (a no-longer-
- * justified active row becomes `ended`) and the registry's single staleness
- * threshold — no second timeout constant is introduced. companyUuid-scoped.
+ * `stream` is the handle of the stream that closed. A reconnect reuses the connection's row and gives
+ * it a new `connectedAt`, and the server can notice the end of the old stream only after that. The
+ * runs then belong to the newer stream, so nothing changes. The check and the writes are one
+ * transaction that holds a lock on the connection's row: a reconnect that arrives in between waits
+ * for the commit, and the daemon reports its runs again once it is registered.
  *
- * Like the connection registry's write functions, this is fire-and-forget from
- * the SSE abort handler: it swallows + logs its own errors so a failing reconcile
- * can never throw into stream teardown. Returns the number of rows transitioned.
+ * Like the connection registry's write functions, this is fire-and-forget from the SSE abort
+ * handler: it swallows + logs its own errors so a failing reconcile can never throw into stream
+ * teardown. Returns the number of rows transitioned. companyUuid-scoped.
  */
 export async function reconcileOffline(
   companyUuid: string,
-  connectionUuid: string,
+  stream: ConnectionHandle,
 ): Promise<number> {
   try {
-    const active = await prisma.daemonExecution.findMany({
-      where: {
-        companyUuid,
-        connectionUuid,
-        status: { in: [...ACTIVE_EXECUTION_STATUSES] },
-      },
-      select: { id: true },
+    return await prisma.$transaction(async (tx) => {
+      const [connection] = await tx.$queryRaw<Array<{ connectedAt: Date }>>`
+        SELECT "connectedAt" FROM "DaemonConnection"
+        WHERE "uuid" = ${stream.uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+      if (connection?.connectedAt.getTime() !== stream.connectedAt.getTime()) return 0;
+      const active = await tx.daemonExecution.findMany({
+        where: {
+          companyUuid,
+          connectionUuid: stream.uuid,
+          status: { in: [...ACTIVE_EXECUTION_STATUSES] },
+        },
+        select: { id: true },
+      });
+      return endActiveExecutions(active.map((row) => row.id), new Date(), tx);
     });
-    return await endActiveExecutions(active.map((row) => row.id), new Date());
   } catch (err) {
     // Lazy import to avoid a hard dep at module load; mirrors the registry's
     // swallow-and-log regime for write functions on the disconnect path.
     const { default: logger } = await import("@/lib/logger");
     logger.error(
-      { err, companyUuid, connectionUuid },
+      { err, companyUuid, connectionUuid: stream.uuid },
       "Failed to reconcile daemon execution offline",
     );
     return 0;

@@ -6,7 +6,7 @@ import type { ExternalChannelProvider } from "@/services/external-comms/provider
 import { slackPlatform } from "@/services/external-comms/providers/slack/platform";
 import type { AuthContext } from "@/types/auth";
 import type { PrismaClient, Prisma } from "../../generated/prisma/client";
-import { countLockWaits, createWorld, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import { countLockWaits, createWorld, lockOf, overlapOnLock, pauseAtQuery, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -433,19 +433,84 @@ describe.each(backends)("conditional updates on $name", { timeout: 20_000 }, ({ 
       expect(await db.daemonConnection.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "online", disconnectedAt: null });
     });
 
+    /** An online connection and the handle of its stream. */
+    const newStream = async () => {
+      const connectedAt = later(-60_000);
+      const { uuid } = await db.daemonConnection.create({ data: {
+        companyUuid: w.companyUuid, agentUuid, clientType: "claude_code", status: "online", host: "box", cwd: "/repo", connectedAt, lastSeenAt: new Date(),
+      } });
+      return { uuid, connectedAt };
+    };
+    const newRun = (connectionUuid: string, status: string) => db.daemonExecution.create({ data: {
+      companyUuid: w.companyUuid, agentUuid, connectionUuid, entityType: "task", entityUuid: randomUUID(), status,
+    } });
+    const runsOf = (connectionUuid: string) => db.daemonExecution.findMany({ where: { connectionUuid }, orderBy: { id: "asc" } });
+
     it.each(["reconcileOffline", "reconcileSnapshot"] as const)("%s keeps an execution resumable that was just interrupted", async (kind) => {
       const service = await import("../daemon-execution.service");
-      const connectionUuid = randomUUID();
-      const { id } = await db.daemonExecution.create({ data: {
-        companyUuid: w.companyUuid, agentUuid, connectionUuid, entityType: "task", entityUuid: randomUUID(), status: "running",
-      } });
+      const stream = await newStream();
+      const { id } = await newRun(stream.uuid, "running");
       const interrupted = { status: "interrupted", interruptedReason: "user" };
       await rivalWrites((tx) => tx.daemonExecution.update({ where: { id }, data: interrupted }));
       const ended = kind === "reconcileOffline"
-        ? await service.reconcileOffline(w.companyUuid, connectionUuid)
-        : await service.reconcileSnapshot(w.companyUuid, agentUuid, connectionUuid, []);
+        ? await service.reconcileOffline(w.companyUuid, stream)
+        : await service.reconcileSnapshot(w.companyUuid, agentUuid, stream.uuid, []);
       expect(ended).toBe(0);
       expect(await db.daemonExecution.findUniqueOrThrow({ where: { id } })).toMatchObject(interrupted);
+    });
+
+    it("ends the runs of a stream that closed, and only the active ones of its own connection", async () => {
+      const { reconcileOffline } = await import("../daemon-execution.service");
+      const stream = await newStream();
+      const other = randomUUID();
+      for (const status of ["running", "queued", "interrupted"]) await newRun(stream.uuid, status);
+      await newRun(other, "running");
+      expect(await reconcileOffline(w.companyUuid, stream)).toBe(2);
+      expect(await runsOf(stream.uuid)).toMatchObject([
+        { status: "ended", streamLostAt: expect.any(Date) }, { status: "ended", streamLostAt: expect.any(Date) },
+        { status: "interrupted", streamLostAt: null },
+      ]);
+      expect(await runsOf(other)).toMatchObject([{ status: "running", streamLostAt: null }]);
+    });
+
+    // On PostgreSQL the reconnect commits while the cleanup waits for the connection's row.
+    it("keeps the runs of a connection that reconnected before its old stream's cleanup", async () => {
+      const { reconcileOffline } = await import("../daemon-execution.service");
+      const stream = await newStream();
+      await newRun(stream.uuid, "running");
+      await newRun(stream.uuid, "queued");
+      await rivalWrites((tx) => tx.daemonConnection.update({ where: { uuid: stream.uuid }, data: { connectedAt: new Date() } }));
+      expect(await reconcileOffline(w.companyUuid, stream)).toBe(0);
+      expect(await runsOf(stream.uuid)).toMatchObject([{ status: "running", streamLostAt: null }, { status: "queued", streamLostAt: null }]);
+    });
+
+    // The cleanup has checked the stream and holds the connection's row. The daemon reconnects right then
+    // and sends its runs: it must wait, or the cleanup would end the runs it has just reported.
+    it.runIf(overlaps)("makes a reconnect wait while the cleanup of the closed stream ends its runs", async () => {
+      const service = await import("../daemon-execution.service");
+      const { registerConnection } = await import("../daemon-connection.service");
+      const stream = await newStream();
+      const entityUuid = randomUUID();
+      await db.daemonExecution.create({ data: {
+        companyUuid: w.companyUuid, agentUuid, connectionUuid: stream.uuid, entityType: "task", entityUuid, status: "running",
+      } });
+      const reconnect = async () => {
+        const handle = await registerConnection(w.companyUuid, agentUuid, { clientType: "claude_code", host: "box", cwd: "/repo" });
+        await service.reconcileSnapshot(w.companyUuid, agentUuid, stream.uuid, [{ entityType: "task", entityUuid, status: "running" }]);
+        return handle;
+      };
+      const { client, reached, resume } = pauseAtQuery(db, { after: lockOf("DaemonConnection") });
+      state.db = client;
+      try {
+        const cleanup = service.reconcileOffline(w.companyUuid, stream);
+        const [ended, reconnected] = await overlapOnLock(() => countLockWaits(db, APP), reached, resume, cleanup, () => { state.db = db; return reconnect(); });
+        expect(ended).toEqual({ value: 1 });
+        expect(reconnected).toMatchObject({ value: { uuid: stream.uuid } });
+      } finally {
+        state.db = db;
+      }
+      expect(await runsOf(stream.uuid)).toMatchObject([{ status: "running", streamLostAt: null }]);
+      expect(await db.daemonConnection.findUniqueOrThrow({ where: { uuid: stream.uuid } })).toMatchObject({ status: "online" });
     });
   });
 

@@ -92,6 +92,10 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
     return uuid;
   };
   const setConnection = (data: Prisma.DaemonConnectionUncheckedUpdateInput) => db.daemonConnection.update({ where: { uuid: connectionUuid }, data });
+  /** The cleanup of a stream that closed: the current one, or an earlier one that registered at `connectedAt`. */
+  const streamEnds = async (connectedAt?: Date) => executions.reconcileOffline(w.companyUuid, {
+    uuid: connectionUuid, connectedAt: connectedAt ?? (await db.daemonConnection.findUniqueOrThrow({ where: { uuid: connectionUuid } })).connectedAt,
+  });
   const goOffline = () => setConnection({ status: "offline", lastSeenAt: ago(0) });
   const goOnline = () => setConnection({ status: "online", lastSeenAt: new Date(now + 30 * DAY) });
   const newSession = async (sessionId: string, data: Partial<Prisma.DaemonSessionUncheckedCreateInput> = {}) => (await db.daemonSession.create({ data: {
@@ -517,7 +521,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       ["was ended by a snapshot", async () => { await snapshot([]); }],
       ["was only queued when the daemon restarted", async () => {
         await snapshot([taskRun("queued")]);
-        await executions.reconcileOffline(w.companyUuid, connectionUuid);
+        await streamEnds();
         await setConnection({ startedAt: new Date(now + 2 * MINUTE), connectedAt: new Date(now + 2 * MINUTE) });
       }],
       ["was left queued by a daemon that restarted", async () => {
@@ -636,7 +640,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
     /** The stream drops while the wake is queued. The same daemon returns, and its run list does not arrive. */
     const reconnect = async () => {
       await snapshot([taskRun("queued")]);
-      await executions.reconcileOffline(w.companyUuid, connectionUuid);
+      await streamEnds();
       await setConnection({ connectedAt: new Date() });
     };
 
@@ -659,7 +663,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
         await wake(key);
         await snapshot([{ ...taskRun("queued"), ...conversation }]);
         // A stream that is cut without an abort ends no rows. Its connection only gets old.
-        if (clean) { await executions.reconcileOffline(w.companyUuid, connectionUuid); await goOffline(); }
+        if (clean) { await streamEnds(); await goOffline(); }
         else await setConnection({ lastSeenAt: ago(0) });
         await poll(now + 50 * MINUTE);
         expect((await decision(key)).wakeState).toBe("sent");
@@ -669,21 +673,24 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
     });
 
     it.each(["before", "after"])("stays out of the list when the stream returned %s the wake and the old one ends later", async (order) => {
-      const { key } = await interrupted();
+      const { key, runUuid } = await interrupted();
+      const { connectedAt: oldStream } = await db.daemonConnection.findUniqueOrThrow({ where: { uuid: connectionUuid } });
       if (order === "before") await setConnection({ connectedAt: ago(1_000) });
       await wake(key);
       await snapshot([taskRun("queued")]);
       if (order === "after") await setConnection({ connectedAt: new Date() });
       await new Promise((resolve) => setTimeout(resolve, 5));
-      await executions.reconcileOffline(w.companyUuid, connectionUuid);
+      await streamEnds(oldStream);
+      // The run belongs to the stream that returned, so the end of the old one leaves it queued.
+      expect(await db.daemonExecution.findUniqueOrThrow({ where: { uuid: runUuid } })).toMatchObject({ status: "queued", streamLostAt: null });
       await poll(now + 6 * MINUTE);
       expect((await decision(key)).wakeState).toBe("sent");
     });
 
     it.each([
       ["without a disconnect", async () => {}],
-      ["after the stream returned", async () => { await executions.reconcileOffline(w.companyUuid, connectionUuid); await setConnection({ connectedAt: new Date() }); }],
-      ["before the old stream ended", async () => {}, async () => { await executions.reconcileOffline(w.companyUuid, connectionUuid); }],
+      ["after the stream returned", async () => { await streamEnds(); await setConnection({ connectedAt: new Date() }); }],
+      ["before the old stream ended", async () => {}, async () => { await streamEnds(); }],
     ])("comes back after 5 minutes when the daemon reported an empty queue %s", async (_, before, after = async () => {}) => {
       const { key } = await interrupted();
       await wake(key);
@@ -700,7 +707,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
     it("comes back after 5 minutes when the stream dropped before the daemon had queued it", async () => {
       const { key } = await interrupted();
       await wake(key);
-      await executions.reconcileOffline(w.companyUuid, connectionUuid);
+      await streamEnds();
       await setConnection({ connectedAt: new Date() });
       await poll(now + 5 * MINUTE);
       expect(text((await item(key))?.wake?.error)).toBe(NOT_STARTED);
