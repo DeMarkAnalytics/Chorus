@@ -68,6 +68,9 @@ function daemonUpdate(raw, { apiKey, url, profile }) {
     target = config;
   }
   if (!target) return null;
+  const duplicateEntry = entries.some((entry) => entry !== target && nonEmpty(entry.apiKey) === apiKey);
+  const duplicateDefault = target !== config && nonEmpty(config.apiKey) === apiKey;
+  if (duplicateEntry || duplicateDefault) throw new Error("Key is stored in multiple daemon entries");
   return (replacement) => {
     target.apiKey = replacement;
     return JSON.stringify(config, null, 2) + "\n";

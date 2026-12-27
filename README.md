@@ -100,8 +100,8 @@ Reload the updated dotenv for clients that use it, or clear stale exported
 `CHORUS_API_KEY` overrides before restarting a daemon that reads its config
 from disk.
 
-The command refuses shared daemon credentials that serve different or
-ambiguous server origins. It serializes rotations for the same file. If an
+The command refuses daemon keys stored in multiple entries and shared defaults
+that serve different or ambiguous server origins. It serializes rotations for the same file. If an
 interrupted command leaves a lock behind, check that no rotation is running
 before removing the adjacent `.chorus-rotation-<filename>.lock` directory.
 If it contains a staged `replacement` file, contact a Chorus administrator

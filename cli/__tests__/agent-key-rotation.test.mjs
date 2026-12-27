@@ -76,6 +76,31 @@ describe("chorus agents rotate-key", () => {
     expect(readFileSync(loginPath, "utf8")).toBe(original);
   });
 
+  it.each(["explicit", "inherited"])("refuses a key stored in both the default and an entry when %s is selected", async (profile) => {
+    env.CHORUS_AGENT_PROFILE = profile;
+    const original = JSON.stringify({
+      url,
+      apiKey: oldKey,
+      agents: [{ agentName: "explicit", apiKey: oldKey }, { agentName: "inherited" }],
+    });
+    writeFileSync(loginPath, original);
+    expect(await run()).toBe(2);
+    expect(client.callTool).not.toHaveBeenCalled();
+    expect(readFileSync(loginPath, "utf8")).toBe(original);
+  });
+
+  it("refuses a shared default without a persisted URL for multiple inheriting profiles", async () => {
+    env.CHORUS_AGENT_PROFILE = "current";
+    const original = JSON.stringify({
+      apiKey: oldKey,
+      agents: [{ agentName: "current" }, { agentName: "other" }],
+    });
+    writeFileSync(loginPath, original);
+    expect(await run()).toBe(2);
+    expect(client.callTool).not.toHaveBeenCalled();
+    expect(readFileSync(loginPath, "utf8")).toBe(original);
+  });
+
   it("refuses a concurrent rotation of another entry in the same file", async () => {
     const otherKey = "cho_" + "c".repeat(43);
     const agents = [{ agentName: "current", url, apiKey: oldKey }, { agentName: "other", url, apiKey: otherKey }];
