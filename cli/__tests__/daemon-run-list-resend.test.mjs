@@ -21,9 +21,8 @@ function fixture(folders = ["a"]) {
     }
     const { connectionUuid, executions } = JSON.parse(options.body);
     const status = server.uploadStatus(connectionUuid);
-    const list = executions.map((e) => `${e.entityUuid}:${e.status}`);
-    uploads.push({ connectionUuid, list, status });
-    if (status === 200) lists.set(connectionUuid, list);
+    uploads.push(connectionUuid);
+    if (status === 200) lists.set(connectionUuid, executions.map((e) => `${e.entityUuid}:${e.status}`));
     return new Response("{}", { status });
   });
 
@@ -153,11 +152,11 @@ describe("failing uploads", () => {
     void setup.start(0, "task-one");
     void setup.start(1, "task-two");
     await settle();
-    const sentByB = setup.uploads.filter((u) => u.connectionUuid === "conn-b").length;
+    const sentByB = setup.uploads.filter((id) => id === "conn-b").length;
 
     setup.server.uploadStatus = () => 200;
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS);
     expect(setup.lists).toEqual(new Map([["conn-a", ["task-one:running"]], ["conn-b", ["task-two:running"]]]));
-    expect(setup.uploads.filter((u) => u.connectionUuid === "conn-b")).toHaveLength(sentByB);
+    expect(setup.uploads.filter((id) => id === "conn-b")).toHaveLength(sentByB);
   });
 });
