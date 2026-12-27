@@ -8,7 +8,7 @@ export async function visibleDescriptionRevision(
 ): Promise<number | undefined> {
   const where = { companyUuid, uuid: targetUuid };
   const select = { descriptionMentionRevision: true };
-  const target = targetType === "task" ? await db.task.findUnique({ where, select })
-    : targetType === "idea" ? await db.idea.findUnique({ where, select }) : null;
+  const target = targetType === "task" ? await db.task.findFirst({ where, select })
+    : targetType === "idea" ? await db.idea.findFirst({ where, select }) : null;
   return target?.descriptionMentionRevision;
 }
