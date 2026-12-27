@@ -700,12 +700,8 @@ export async function updateIdea(
   actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext },
   loaded?: LoadedIdea,
 ): Promise<IdeaResponse> {
-  // If content is being updated and we have actor context, capture old content for mention diffing
+  const tracksMentions = Boolean(actorContext && data.content);
   let oldContent: string | null = null;
-  if (data.content !== undefined && actorContext) {
-    const existing = await prisma.idea.findUnique({ where: { uuid }, select: { content: true } });
-    oldContent = existing?.content ?? null;
-  }
 
   const mark = includesUi === undefined ? null
     : await prisma.idea.findFirst({ where: { uuid, companyUuid }, select: { includesUi: true, includesUiSetByType: true } });
@@ -762,13 +758,15 @@ export async function updateIdea(
       project: { select: { uuid: true, name: true } },
     },
   };
-  // The check of the loaded values and the write share one transaction, with the idea locked in between.
-  const idea = await (loaded ? prisma.$transaction(async (tx) => {
+  // Take the row lock before Prisma timestamps the edit or compares its content with the previous text.
+  const idea = await (loaded || tracksMentions ? prisma.$transaction(async (tx) => {
     const [stored] = await tx.$queryRaw<{ title: string; content: string | null }[]>`SELECT "title", "content" FROM "Idea"
       WHERE "uuid" = ${uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
     if (!stored) throw new ApiError("NOT_FOUND", "Idea not found", 404);
-    assertLoaded("Idea", data.title, loaded.title, stored.title);
-    assertLoaded("Idea", data.content, loaded.content, stored.content);
+    if (loaded) {
+      assertLoaded("Idea", data.title, loaded.title, stored.title);
+      assertLoaded("Idea", data.content, loaded.content, stored.content);
+    }
     // Mentions are compared with the text that this save replaces.
     oldContent = stored.content;
     return tx.idea.update(update);

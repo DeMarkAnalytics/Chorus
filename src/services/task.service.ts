@@ -1195,13 +1195,10 @@ async function applyTaskUpdate(
   if (criteria) assertReplacementLimits(criteria);
 
   const links = data.ideaUuid !== undefined;
-  const locks = Boolean(data.status || criteria || loaded || links);
-  // If description is being updated and we have actor context, capture old description for mention diffing
+  // Lock before Prisma timestamps the update and read the description this save actually replaces.
+  const tracksMentions = Boolean(actorContext && data.description);
+  const locks = Boolean(data.status || criteria || loaded || links || tracksMentions);
   let oldDescription: string | null = null;
-  if (data.description !== undefined && actorContext && !locks) {
-    const existing = await prisma.task.findUnique({ where: { uuid }, select: { description: true } });
-    oldDescription = existing?.description ?? null;
-  }
 
   const returnsToWork = (from: string) => moveToTodo ||
     (data.status === "in_progress" && (from === "to_verify" || from === "done"));
@@ -1230,7 +1227,7 @@ async function applyTaskUpdate(
           }))?.agentUuid : null;
         if (agentUuid) assigneeLocked = await tryLockLiveAgent(tx, anchor.companyUuid, agentUuid);
       }
-      // A text-only edit with a loaded snapshot locks only the task row.
+      // Text-only edits take the task row lock without taking the project lock.
       if (data.status || criteria || links) await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
       if (checkAssignee && anchor.assigneeType === "user") {
         // Company deletion locks projects before user rows.

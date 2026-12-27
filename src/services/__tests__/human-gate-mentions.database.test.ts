@@ -9,7 +9,7 @@ import * as activityService from "../activity.service";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { answerRequest, createRequest } from "../approval-request.service";
 import { createComment } from "../comment.service";
-import { startDatabase } from "../design-plugins/__tests__/design-database-kit";
+import { countLockWaits, startDatabase, startPostgresDatabase } from "../design-plugins/__tests__/design-database-kit";
 import { answerElaboration, startElaboration, verifyElaboration } from "../elaboration.service";
 import { InboundQueue } from "../external-comms/inbound";
 import type { ExternalChannelProvider } from "../external-comms/provider";
@@ -39,7 +39,14 @@ const answers = [{ questionId: "q1", selectedOptionId: "yes", customText: null }
 
 type ItemType = HumanGate["item"]["type"];
 
-describe("human gate mentions with real reactions", () => {
+const databaseUrl = process.env.RESEARCH_DATABASE_URL;
+const app = `human-gate-mentions-${process.pid}`;
+const backends = [
+  { name: "PGlite", start: startDatabase, overlaps: false },
+  ...(databaseUrl ? [{ name: "PostgreSQL", start: () => startPostgresDatabase(databaseUrl, "gate_mentions", app), overlaps: true }] : []),
+];
+
+describe.each(backends)("human gate mentions with real reactions on $name", ({ name, start, overlaps }) => {
   let stopDatabase: (() => Promise<void>) | undefined;
   let db: PrismaClient;
   let companyUuid: string;
@@ -50,7 +57,7 @@ describe("human gate mentions with real reactions", () => {
   let auth: AuthContext;
   let targets: Record<ItemType, string>;
 
-  const providerId = "test-messenger";
+  const providerId = `test-messenger-${name.toLowerCase()}`;
   const queue = new InboundQueue(providerId);
   const plain = (text: string) => text;
   const provider: ExternalChannelProvider = {
@@ -75,7 +82,7 @@ describe("human gate mentions with real reactions", () => {
   };
 
   beforeAll(async () => {
-    const started = await startDatabase();
+    const started = await start();
     db = started.db;
     stopDatabase = started.stop;
     state.db = db;
@@ -181,7 +188,7 @@ describe("human gate mentions with real reactions", () => {
     expect((await gates()).waiting).toEqual([]);
   });
 
-  it.each(["task", "idea"] as const)("settles a %s description mention answered before delivery", async (sourceType) => {
+  it.each(["task", "idea"] as const)("settles a description mention on a %s when answered before delivery", async (sourceType) => {
     const sourceUuid = targets[sourceType];
     const content = `@[Reader](user:${personUuid}) Could you take a look?`;
     const actor = { actorType: "agent", actorUuid: agentUuid };
@@ -218,6 +225,49 @@ describe("human gate mentions with real reactions", () => {
       delayed.mockRestore();
     }
   });
+
+  it.skipIf(!overlaps).each(["task", "idea"] as const)(
+    "keeps a mention on a %s open after a reply before the locked edit",
+    async (sourceType) => {
+      const sourceUuid = targets[sourceType];
+      const content = `@[Reader](user:${personUuid}) Could you take a look?`;
+      const actor = { actorType: "agent", actorUuid: agentUuid };
+      const locked = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const lock = db.$transaction(async tx => {
+        if (sourceType === "task") {
+          await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${sourceUuid} FOR UPDATE`;
+        } else {
+          await tx.$queryRaw`SELECT "uuid" FROM "Idea" WHERE "uuid" = ${sourceUuid} FOR UPDATE`;
+        }
+        locked.resolve();
+        await release.promise;
+      });
+      await Promise.race([locked.promise, lock]);
+
+      const write = sourceType === "task"
+        ? updateTask(sourceUuid, { description: content }, actor)
+        : updateIdea(sourceUuid, companyUuid, { content }, actor);
+      let reactionTime: number;
+      try {
+        await vi.waitFor(async () => expect(await countLockWaits(db, app)).toBe(1));
+        const reaction = await comment(sourceType, "Unrelated note before the edit.");
+        const createdAt = +new Date(reaction.createdAt);
+        await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(createdAt));
+        reactionTime = createdAt;
+      } finally {
+        release.resolve();
+        await lock;
+      }
+
+      const saved = await write;
+      const where = { companyUuid, sourceType, sourceUuid, mentionedUuid: personUuid };
+      await vi.waitFor(async () => expect(await db.mention.findFirst({ where }))
+        .toMatchObject({ createdAt: new Date(saved.updatedAt) }));
+      expect(+new Date(saved.updatedAt)).toBeGreaterThan(reactionTime);
+      expect(await mentions(sourceType)).toHaveLength(1);
+    },
+  );
 
   it("ignores reactions from another person or on a different item and settles an exact match", async () => {
     const open = await mention("task");
