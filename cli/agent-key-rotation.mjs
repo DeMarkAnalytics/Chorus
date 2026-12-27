@@ -1,9 +1,9 @@
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { ChorusClient } from "./chorus-client.mjs";
 import { CODEX_FAMILY } from "./codex-family.mjs";
-import { loginFilePath } from "./credentials.mjs";
+import { loginFilePath, nonEmpty } from "./credentials.mjs";
 import { resolveCodexEnvPath } from "./init/steps/credential-seed.mjs";
 
 const HELP = `USAGE
@@ -43,24 +43,30 @@ function daemonUpdate(raw, { apiKey, url, profile }) {
   }
   const entries = Array.isArray(config.agents) ? config.agents.filter((entry) => entry && typeof entry === "object") : [];
   const selected = profile
-    ? entries.filter((entry) => [entry.agentUuid, entry.agentName, entry.name, entry.label].includes(profile))
+    ? entries.filter((entry) => [entry.agentUuid, entry.agentName, entry.name, entry.label]
+      .some((value) => nonEmpty(value) === profile))
     : entries;
   if (profile && selected.length > 1) throw new Error("Ambiguous agent profile");
 
+  const defaultUrl = nonEmpty(config.url);
+  const entryEndpoint = (entry) => mcpEndpoint(nonEmpty(entry.url) ?? defaultUrl ?? url);
   const matches = selected.filter((entry) =>
-    entry.apiKey?.trim() === apiKey && mcpEndpoint(entry.url ?? config.url ?? url) === url,
+    nonEmpty(entry.apiKey) === apiKey && entryEndpoint(entry) === url,
   );
   if (matches.length > 1) throw new Error("Ambiguous agent key");
-  // A flat credential can also be the default for a profile without its own key.
-  const target = matches[0] ?? (
-    config.apiKey?.trim() === apiKey &&
-    mcpEndpoint(config.url ?? url) === url &&
-    (entries.length === 0 || selected.some((entry) =>
-      !entry.apiKey?.trim() && mcpEndpoint(entry.url ?? config.url ?? url) === url,
-    ))
-      ? config
-      : null
-  );
+
+  let target = matches[0];
+  if (!target && nonEmpty(config.apiKey) === apiKey && mcpEndpoint(defaultUrl ?? url) === url &&
+      (entries.length === 0 || selected.some((entry) => !nonEmpty(entry.apiKey) && entryEndpoint(entry) === url))) {
+    // Other profiles inherit the key even when they override the server URL.
+    const inherited = entries.filter((entry) => !nonEmpty(entry.apiKey));
+    if (inherited.some((entry) =>
+      mcpEndpoint(nonEmpty(entry.url) ?? defaultUrl ?? (inherited.length === 1 ? url : undefined)) !== url,
+    )) {
+      throw new Error("Shared key has a consumer on another or unspecified server");
+    }
+    target = config;
+  }
   if (!target) return null;
   return (replacement) => {
     target.apiKey = replacement;
@@ -119,14 +125,14 @@ export async function rotateAgentKey(argv, opts = {}) {
     return 2;
   }
 
-  const apiKey = env.CHORUS_API_KEY?.trim();
+  const apiKey = nonEmpty(env.CHORUS_API_KEY);
   const url = mcpEndpoint(env.CHORUS_URL);
   if (!CURRENT_KEY.test(apiKey ?? "") || !url) {
     err.write("error: Set CHORUS_URL and a valid CHORUS_API_KEY before rotating.\n");
     return 2;
   }
 
-  const credentials = { apiKey, url, profile: env.CHORUS_AGENT_PROFILE?.trim() };
+  const credentials = { apiKey, url, profile: nonEmpty(env.CHORUS_AGENT_PROFILE) };
   let target;
   let scratch;
   try {
@@ -134,15 +140,21 @@ export async function rotateAgentKey(argv, opts = {}) {
     if (!target || /[\r\n]/.test(target.path) || target.path.includes(apiKey)) {
       throw new Error("No unique credential file");
     }
-    // Preflight a private staging directory on the same filesystem before the server changes the key.
-    scratch = mkdtempSync(join(dirname(target.path), ".chorus-rotation-"));
-  } catch {
-    err.write("error: Could not select a writable credential file matching the current key. Check the daemon profile or use --env-file.\n");
+    // An exclusive directory also serializes rotations of different keys in the same file.
+    scratch = join(dirname(target.path), `.chorus-rotation-${basename(target.path)}.lock`);
+    mkdirSync(scratch, { mode: 0o700 });
+  } catch (error) {
+    err.write(error.code === "EEXIST"
+      ? "error: Credential file is locked by an active or interrupted rotation.\n"
+      : "error: Could not select a writable credential file matching the current key and server. Check the daemon profile or use --env-file.\n");
     return 2;
   }
 
   let client;
   try {
+    if (!target.update(readFileSync(target.path, "utf8"), credentials)) {
+      throw new Error("Credential changed before rotation");
+    }
     client = opts.makeClient ? opts.makeClient({ url, apiKey }) : new ChorusClient({ url, apiKey });
     const result = await client.callTool("chorus_rotate_api_key");
     const { apiKey: replacement, expiresOldKeyAt } = result ?? {};

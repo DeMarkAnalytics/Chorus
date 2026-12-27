@@ -94,9 +94,18 @@ for a unique match in the Codex and TRAE CLI `.env` files, respecting
 On success, the command replaces the key in the selected file with mode `0600`
 and prints the file path and the UTC time when the old key stops working. If
 other clients read separately stored copies, update those copies from the new
-file during the grace window. Restart the daemon and any running clients that
-use the old key before the cutoff. Processes still running after the cutoff
-must restart with the updated credentials before they can authenticate again.
+file during the grace window. Use HTTPS for remote rotation to encrypt both
+keys in transit. Restart the daemon and any running clients before the cutoff.
+Reload the updated dotenv for clients that use it, or clear stale exported
+`CHORUS_API_KEY` overrides before restarting a daemon that reads its config
+from disk.
+
+The command refuses shared daemon credentials that serve different or
+ambiguous server origins. It serializes rotations for the same file. If an
+interrupted command leaves a lock behind, check that no rotation is running
+before removing the adjacent `.chorus-rotation-<filename>.lock` directory.
+If it contains a staged `replacement` file, contact a Chorus administrator
+before removing it.
 
 ### Upgrade the CLI and plugins
 

@@ -167,6 +167,8 @@ describe.skipIf(!url)("agent key rotation on PostgreSQL", () => {
       const newKey = source === "daemon" ? JSON.parse(raw).agents[0].apiKey : parseEnv(raw).CHORUS_API_KEY;
       expect(typeof newKey).toBe("string");
       expect(newKey).not.toBe(oldKey);
+      await db.apiKey.update({ where: { uuid: oldKeyUuid }, data: { graceUntil: new Date(0) } });
+      expect((await authenticate(oldKey)).valid).toBe(false);
       const freshArgs = source === "daemon" ? [] : [`--env-file=${dotenvPath}`];
       const fresh = await run(process.execPath, [...freshArgs, "chorus.mjs", "mcp", "whoami"], opts);
       expect(fresh.stdout.trim()).toBe(agentUuid);

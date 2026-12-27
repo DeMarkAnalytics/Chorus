@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,9 +47,53 @@ describe("chorus agents rotate-key", () => {
       browseRoots: ["/workspace"],
     });
     expect(statSync(loginPath).mode & 0o777).toBe(0o600);
-    expect(stdout.write).toHaveBeenCalledExactlyOnceWith(loginPath + "\n" + expiresOldKeyAt + "\n");
+    expect(stdout.write).toHaveBeenCalledExactlyOnceWith(realpathSync(loginPath) + "\n" + expiresOldKeyAt + "\n");
     expect(stderr.write).not.toHaveBeenCalled();
     expect(readdirSync(root)).toEqual(["daemon.json"]);
+  });
+
+  it("resolves a padded profile and inherits a URL when the entry's URL is blank", async () => {
+    env.CHORUS_AGENT_PROFILE = "current";
+    const entry = { agentName: " current ", apiKey: oldKey, url: " " };
+    writeFileSync(loginPath, JSON.stringify({ url, agents: [entry] }));
+    expect(await run()).toBe(0);
+    expect(JSON.parse(readFileSync(loginPath, "utf8"))).toEqual({
+      url,
+      agents: [{ ...entry, apiKey: replacement }],
+    });
+  });
+
+  it("refuses to rotate a shared default inherited by an agent on another server", async () => {
+    env.CHORUS_AGENT_PROFILE = "current";
+    const original = JSON.stringify({
+      url,
+      apiKey: oldKey,
+      agents: [{ agentName: "current" }, { agentName: "other", url: "https://other.test" }],
+    });
+    writeFileSync(loginPath, original);
+    expect(await run()).toBe(2);
+    expect(client.callTool).not.toHaveBeenCalled();
+    expect(readFileSync(loginPath, "utf8")).toBe(original);
+  });
+
+  it("refuses a concurrent rotation of another entry in the same file", async () => {
+    const otherKey = "cho_" + "c".repeat(43);
+    const agents = [{ agentName: "current", url, apiKey: oldKey }, { agentName: "other", url, apiKey: otherKey }];
+    writeFileSync(loginPath, JSON.stringify({ agents }));
+    const pending = Promise.withResolvers();
+    client.callTool.mockReturnValueOnce(pending.promise);
+    const first = run();
+    try {
+      const result = await rotateAgentKey([], { stdout, stderr, env: { ...env, CHORUS_API_KEY: otherKey }, loginPath, makeClient });
+      expect(result).toBe(2);
+      expect(client.callTool).toHaveBeenCalledOnce();
+    } finally {
+      pending.resolve({ apiKey: replacement, expiresOldKeyAt });
+      await first;
+    }
+    expect(JSON.parse(readFileSync(loginPath, "utf8")).agents).toEqual([
+      { ...agents[0], apiKey: replacement }, agents[1],
+    ]);
   });
 
   it("preserves dotenv quoting, unrelated settings and CRLF in an explicit file", async () => {
