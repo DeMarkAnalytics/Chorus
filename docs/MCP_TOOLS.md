@@ -2602,7 +2602,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_verify_task
 
-**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible). The same rule applies wherever a task can become `done`: the task page, the board, the Pending page and `PATCH /api/tasks/:uuid`, which answers 400 with the open criteria in `error.details.unresolvedCriteria`. **Design task gate**: a design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
+**Description**: Verify a Task (to_verify → done).
+
+**Acceptance criteria gate.** A proposal task needs at least one structured acceptance criterion before verification. A Quick Task can be verified without criteria. For either kind of task, every required criterion must have `status: "passed"`. The same rules apply on the task page, board, Pending page, and `PATCH /api/tasks/:uuid`.
+
+`PATCH /api/tasks/:uuid` returns HTTP 400 with `error.code: "MISSING_ACCEPTANCE_CRITERIA"` and an instruction to add a criterion when a proposal task has none. If required criteria have yet to pass, it returns HTTP 400 with those criteria in `error.details.unresolvedCriteria`.
+
+**Design task gate.** A design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
 
 **Required Permission**: `task:admin`
 
