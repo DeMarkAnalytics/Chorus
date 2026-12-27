@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import type Redis from "ioredis";
 import { isRedisEnabled, getRedisPublisher, getRedisSubscriber, resetRedisPubSub } from "./redis";
 import logger from "@/lib/logger";
+import { redisErrorForLog } from "@/lib/redis-error";
 import type { OrchestratorAttribution } from "@/services/orchestrator.service";
 
 const ebLogger = logger.child({ module: "event-bus" });
@@ -282,6 +283,6 @@ export const eventBus = (globalForEventBus.chorusEventBus ??= new ChorusEventBus
 // Auto-connect on import (non-blocking)
 if (isRedisEnabled()) {
   eventBus.connect().catch((err) => {
-    ebLogger.error({ err }, "Redis subscription failed, falling back to memory");
+    ebLogger.error({ err: redisErrorForLog(err) }, "Redis subscription failed, falling back to memory");
   });
 }
