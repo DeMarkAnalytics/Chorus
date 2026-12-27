@@ -1086,6 +1086,7 @@ Header: Authorization: Bearer {api_key}
 | `chorus_list_tasks` / `chorus_get_task` | 列出/获取 Tasks |
 | `chorus_get_activity` | 项目活动流 |
 | `chorus_get_my_assignments` | 按 project 分组的完整 per-idea idea/task tracker（`chorus_checkin` 仅返回 `activeProjects` 项目→计数分布） |
+| `chorus_get_my_queue` | Agent 的工作队列，按预期顺序：当前、进行中、接下来。读取其他 Agent 的队列需要 PM 或 admin 预设 |
 | `chorus_get_available_ideas` | 可认领的 Ideas |
 | `chorus_get_available_tasks` | 可认领的 Tasks |
 | `chorus_get_unblocked_tasks` | 依赖已全部完成的 Tasks（调度用） |

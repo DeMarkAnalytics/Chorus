@@ -17,7 +17,9 @@ import {
   enforceToolClassification,
   serializeBoundedAggregate,
   serializeBoundedCollection,
+  serializeBoundedGroups,
   truncatePreviewText,
+  truncateSummaryText,
 } from "./collection-contract";
 import type { AgentAuthContext } from "@/types/auth";
 import * as projectService from "@/services/project.service";
@@ -56,8 +58,9 @@ import { getProjectAgentTeam } from "@/services/project-agent-team.service";
 import { registerPermissionedTool } from "./register-helpers";
 import { getProjectDesignSettings } from "@/services/design-plugins/project-design.service";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
-import { hasPlanLimitAccess } from "@/lib/agent-dashboard-access";
+import { hasPmOrAdminPreset } from "@/lib/agent-dashboard-access";
 import { getAgentPlanLimitsForCaller } from "@/services/plan-limit.service";
+import { getAgentQueue, type QueueEntry } from "@/services/agent-queue.service";
 import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
 import {
@@ -93,7 +96,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       }
     },
   );
-  if (hasPlanLimitAccess(auth)) {
+  if (hasPmOrAdminPreset(auth)) {
     server.registerTool(
       "chorus_get_agent_plan_limits",
       {
@@ -101,7 +104,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         inputSchema: z.object({ agentUuid: z.string().uuid().optional() }),
       },
       async ({ agentUuid }) => {
-        if (!hasPlanLimitAccess(auth)) {
+        if (!hasPmOrAdminPreset(auth)) {
           return { content: [{ type: "text", text: "Forbidden" }], isError: true };
         }
         const result = await getAgentPlanLimitsForCaller({
@@ -707,6 +710,40 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
           text: serializeBoundedAggregate({ ideaTracker, taskTracker }),
         }],
       };
+    }
+  );
+
+  // chorus_get_my_queue - What an agent works on now and what comes next
+  server.registerTool(
+    "chorus_get_my_queue",
+    collectionToolConfig({
+      description:
+        "Get your work queue: the tasks you work on now, those in progress but not active, and what comes next, in the intended order. When a long group is cut, `totals` still has the full counts.",
+      inputSchema: z.object({
+        agentUuid: z.string().uuid().optional()
+          .describe("Another agent's UUID; only agents with the PM or admin preset may name one. Omit for your own queue."),
+      }),
+    }),
+    async ({ agentUuid = auth.actorUuid }) => {
+      if (agentUuid !== auth.actorUuid && !hasPmOrAdminPreset(auth)) {
+        return { content: [{ type: "text", text: "Forbidden" }], isError: true };
+      }
+      const queue = await getAgentQueue(auth, agentUuid, { projectUuids: auth.projectUuids });
+      if (!queue) {
+        return { content: [{ type: "text", text: "Agent not found" }], isError: true };
+      }
+      // Titles have no length limit, and one very long title would push out every entry after it.
+      const shorten = <T extends QueueEntry>(entry: T): T => ({
+        ...entry,
+        title: entry.title && truncateSummaryText(entry.title),
+        projectName: entry.projectName && truncateSummaryText(entry.projectName),
+        ideaTitle: entry.ideaTitle && truncateSummaryText(entry.ideaTitle),
+      });
+      const text = serializeBoundedGroups(
+        { ...queue, now: queue.now.map(shorten), inProgress: queue.inProgress.map(shorten), nextUp: queue.nextUp.map(shorten) },
+        ["nextUp", "inProgress", "now"],
+      );
+      return { content: [{ type: "text", text }] };
     }
   );
 

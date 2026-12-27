@@ -14,6 +14,7 @@ const mockParseSelfReport = vi.fn();
 const mockRegisterConnection = vi.fn();
 const mockTouchConnection = vi.fn();
 const mockMarkDisconnected = vi.fn();
+const mockReconcileOffline = vi.fn();
 const mockReconcileOrphanTurns = vi.fn();
 const mockCanAgentReceiveTurn = vi.fn();
 const mockGetWakeRecoveryDelivery = vi.fn();
@@ -56,7 +57,7 @@ vi.mock("@/services/daemon-session.service", () => ({
   getWakeRecoveryDelivery: (...args: unknown[]) => mockGetWakeRecoveryDelivery(...args),
 }));
 vi.mock("@/services/daemon-execution.service", () => ({
-  reconcileOffline: vi.fn(async () => 0), publishExecutionChange: vi.fn(async () => undefined),
+  reconcileOffline: (...args: unknown[]) => mockReconcileOffline(...args), publishExecutionChange: vi.fn(async () => undefined),
 }));
 
 import { GET } from "@/app/api/events/notifications/route";
@@ -110,6 +111,7 @@ beforeEach(() => {
   mockGetAuthContext.mockResolvedValue(agentAuth);
   mockParseSelfReport.mockReturnValue({ clientType: "openclaw", host: "h" });
   mockRegisterConnection.mockResolvedValue(connHandle);
+  mockReconcileOffline.mockResolvedValue(0);
   mockCanActorAccessProject.mockResolvedValue(true);
   mockCanAgentReceiveTurn.mockResolvedValue(true);
 });
@@ -419,6 +421,23 @@ describe("GET /api/events/notifications (notification SSE)", () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(chunks.join("")).toContain(": heartbeat");
     expect(mockTouchConnection).not.toHaveBeenCalled();
+  });
+
+  it("reconciles the runs with the handle of the stream that closed, not of the one that replaced it", async () => {
+    const reconnected = { uuid: connectionUuid, connectedAt: new Date(connHandle.connectedAt.getTime() + 1_000) };
+    mockRegisterConnection.mockResolvedValueOnce(connHandle).mockResolvedValueOnce(reconnected);
+    const old = new AbortController();
+    const current = new AbortController();
+    await startStream(await GET(makeRequest("clientType=openclaw", old.signal)));
+    await startStream(await GET(makeRequest("clientType=openclaw", current.signal)));
+
+    old.abort();
+    await flush();
+    expect(mockReconcileOffline.mock.calls).toEqual([[companyUuid, connHandle]]);
+
+    current.abort();
+    await flush();
+    expect(mockReconcileOffline.mock.calls).toEqual([[companyUuid, connHandle], [companyUuid, reconnected]]);
   });
 
   it("marks disconnected on abort and unsubscribes the handler", async () => {

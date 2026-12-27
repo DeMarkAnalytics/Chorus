@@ -26,6 +26,42 @@ When the OpenClaw plugin runs a wake via `runEmbeddedAgent`, it SHALL report the
 - **WHEN** the plugin reports turn lifecycle or transcript for a wake
 - **THEN** the reported `sessionId` MUST be the wake's `directIdeaUuid` when it has an idea ancestor, otherwise the wake's `entityUuid`
 
+### Requirement: The OpenClaw host SHALL send its snapshot again after a failed upload and after each registration
+
+The OpenClaw plugin SHALL follow the rules of the chorus CLI daemon in `daemon-execution-state`. When an execution-state upload fails with a network error, a 429 or a 5xx, the plugin SHALL send its then-current snapshot again without waiting for a run to change: after 1, 5, 15, 30 and 60 seconds, and then not again until the next run change or registration. Another 4xx answer SHALL NOT be repeated. A newer snapshot SHALL cancel a waiting repeat, and uploads SHALL be sent one at a time and in order, so that an older snapshot never replaces a newer one. After the first upload that succeeds again, the plugin SHALL send its snapshot once more a minute later, because the server can still store the list of a failed upload. Each time its connection registers, the plugin SHALL send its current snapshot, whether the connection kept its uuid or got a new one. A run whose interruption or crash is reported SHALL leave the snapshot in the same step, and that report SHALL be sent after the snapshots that were sent before it. An execution-state upload or an interrupt report without an answer SHALL be given up after 10 seconds, so that the uploads behind it go on. Uploading SHALL NOT delay or break a wake.
+
+#### Scenario: A failed upload is repeated
+
+- **GIVEN** a wake is running on the OpenClaw connection and its upload failed with a 503
+- **WHEN** no run changes afterwards
+- **THEN** the plugin sends its current snapshot again
+- **AND** it stops after six attempts, until the next change or registration
+
+#### Scenario: A run changes while a repeat is waiting
+
+- **GIVEN** an upload failed and its repeat is waiting
+- **WHEN** a run changes
+- **THEN** the plugin sends the new snapshot at once and never sends the older one again
+
+#### Scenario: A run is still going after a reconnect
+
+- **GIVEN** the server ended the connection's active rows because its stream dropped
+- **WHEN** the plugin registers again, with the same connection uuid or a new one
+- **THEN** it sends its current snapshot under the uuid of that registration
+
+#### Scenario: A run crashes while a snapshot is on the way
+
+- **GIVEN** a snapshot that has the run as running has not been answered yet
+- **WHEN** the run crashes
+- **THEN** the plugin sends the crash report after that snapshot, and the snapshot without the run after the report
+- **AND** the wake does not wait for either
+
+#### Scenario: An upload gets no answer
+
+- **GIVEN** an execution-state upload that the server does not answer
+- **WHEN** 10 seconds have passed
+- **THEN** the plugin gives that upload up and sends the reports and snapshots waiting behind it
+
 ### Requirement: The OpenClaw host SHALL stream the conversation transcript from in-process run callbacks
 
 The OpenClaw plugin SHALL observe the embedded agent's messages via `runEmbeddedAgent`'s per-message callbacks (assistant message and block callbacks) and SHALL post them to the transcript endpoint through the shared client as `{ role, text }` messages, so the conversation is readable in the UI as it progresses. It SHALL post only finalized user/assistant visible text — it SHALL NOT post thinking/reasoning internals or tool-call internals as transcript messages — matching the content filter the chorus CLI host applies to its stream-json source.

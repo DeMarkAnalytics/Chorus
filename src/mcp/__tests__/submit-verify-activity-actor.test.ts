@@ -135,8 +135,9 @@ describe("chorus_admin_verify_task — actor attribution", () => {
     expect(mockTaskService.updateTask).toHaveBeenCalledWith(
       TASK,
       { status: "done" },
-      { actorType: "agent", actorUuid: AGENT },
+      { actorType: "agent", actorUuid: AGENT, auth: AUTH },
       "to_verify",
+      { recordVerification: true },
     );
   });
 });

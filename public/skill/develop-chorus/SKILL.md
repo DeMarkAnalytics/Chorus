@@ -90,11 +90,25 @@ Review your persona, current assignments, and pending work counts.
 
 ### Step 2: Find Work
 
+If you were woken for a task that is yours, do that task. If a message only mentions you on a task, do what it asks, and claim the task only if told to. Otherwise read your queue:
+
+```
+chorus_get_my_queue()
+```
+
+It returns the tasks you work on now (`now`), those in progress but not active (`inProgress`), and what comes next (`nextUp`). This is the intended order. You may still be woken for tasks in a different one.
+
+- **To choose a task yourself**, take the first `nextUp` entry with `ready: true`, `queued: false`, and `pinnedTo` either `null` or your own machine and folder. A queued task starts by itself, and a task pinned elsewhere belongs to that place. If there is no such entry, say so and do not start a task.
+- **To report what is next or what you wait on**, use the queue. `ready: false` means that a task it depends on is not finished.
+- **If a group is shorter than its count in `totals`**, its end was cut. `leftOut` counts tasks outside the projects your connection is limited to.
+
+If you were asked to claim unassigned work, list a project's claimable tasks:
+
 ```
 chorus_get_available_tasks({ projectUuid: "<project-uuid>" })
 ```
 
-Or check existing assignments:
+For all your Ideas and Tasks, grouped by project:
 
 ```
 chorus_get_my_assignments()
@@ -106,6 +120,8 @@ chorus_get_my_assignments()
 chorus_get_task({ taskUuid: "<task-uuid>" })  # Review first
 chorus_claim_task({ taskUuid: "<task-uuid>" })
 ```
+
+Skip the claim when the task has the status `assigned` and is yours. Claiming it again removes its pin.
 
 Check: description, acceptance criteria, priority, story points, related proposal/documents.
 

@@ -7,7 +7,7 @@ import { CLEAR_TASK_BLOCK } from "./task-block-fields";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
-import { createActivity, createActivityInTx } from "./activity.service";
+import { createActivityInTx } from "./activity.service";
 import { assertDesignGate, designGateIssues, validationFailureMessage } from "./design-plugins/design-gate.service";
 import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
@@ -28,6 +28,7 @@ import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
+import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
   hasNonEmptyAcceptanceCriteria,
@@ -1038,6 +1039,7 @@ export async function updateProposalContent(
 
 // Approve Proposal
 export interface ApprovalResult extends ProposalResponse {
+  reviewWarning?: ReviewWarning;
   project: { uuid: string; name: string };
   materializedTasks?: Array<{ draftUuid: string; taskUuid: string; title: string; isDeploy: boolean }>;
   materializedDocuments?: Array<{ draftUuid: string; documentUuid: string; title: string }>;
@@ -1058,7 +1060,7 @@ function pendingProposalConflict(error: unknown): never {
 // Locks the project, then the proposal, as moving and deleting do. If the proposal moved meanwhile, it starts over with the new project.
 async function withProposalLock<T>(
   { uuid, companyUuid, projectUuid }: { uuid: string; companyUuid: string; projectUuid: string },
-  change: (tx: ExtendedTransactionClient) => Promise<T>,
+  change: (tx: ExtendedTransactionClient, projectUuid: string) => Promise<T>,
 ): Promise<T> {
   for (;;) {
     const lockedProject = projectUuid;
@@ -1069,7 +1071,7 @@ async function withProposalLock<T>(
         projectUuid = row.projectUuid;
         return null;
       }
-      return { value: await change(tx) };
+      return { value: await change(tx, lockedProject) };
     }, { timeout: 15000 });
     if (done) return done.value;
   }
@@ -1091,8 +1093,18 @@ export async function approveProposal(
     throw new Error("Proposal not found");
   }
 
-  // Start transaction
-  const { updatedProposal, materializedTasks, materializedDocuments, changedIdeaUuid } = await withProposalLock(proposal, async (tx) => {
+  const {
+    updatedProposal, materializedTasks, materializedDocuments, changedIdeaUuid, reviewWarning, approvalActivity,
+  } = await withProposalLock(proposal, async (tx, projectUuid) => {
+    // A move may have committed after the caller checked access in the source project.
+    if (reviewerAuth) await requireProjectAccess(reviewerAuth, projectUuid, "editor", tx);
+    const agentApproval = reviewerAuth?.type === "agent";
+    const reviewWarning = agentApproval
+      ? await getReviewWarningInTx(
+          tx, { companyUuid, targetType: "proposal", targetUuid: proposalUuid }, { projectUuid },
+        )
+      : undefined;
+
     // 1. Update Proposal status. Callers check for pending before this lock, so the row must still be pending.
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, status: "pending" },
@@ -1106,9 +1118,6 @@ export async function approveProposal(
         project: { select: { uuid: true, name: true } },
       },
     }).catch(pendingProposalConflict);
-
-    // A move may have committed after the caller checked access in the source project.
-    if (reviewerAuth) await requireProjectAccess(reviewerAuth, updated.projectUuid, "editor", tx);
 
     // Uses the row just locked, so the proposal stays in the project that is checked until the commit.
     await assertDesignGate(updated, tx);
@@ -1216,11 +1225,20 @@ export async function approveProposal(
       }
     }
 
-    return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs, changedIdeaUuid };
+    const approvalActivity = agentApproval ? await createActivityInTx(tx, {
+      companyUuid, projectUuid, targetType: "proposal", targetUuid: proposalUuid,
+      actorType: "agent", actorUuid: reviewedByUuid, action: "approved",
+      value: reviewNote || reviewWarning ? {
+        ...(reviewNote && { reviewNote }),
+        ...(reviewWarning && { reviewWarning: reviewWarning.code }),
+      } : undefined,
+    }) : undefined;
+    return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs, changedIdeaUuid, reviewWarning, approvalActivity };
   });
 
   eventBus.emitChange({ companyUuid: updatedProposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
+  approvalActivity?.publish();
   pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
 
   // Note: We do NOT auto-complete input Ideas here.
@@ -1234,6 +1252,7 @@ export async function approveProposal(
     ...await formatProposalResponse(updatedProposal),
     project: updatedProposal.project,
   };
+  if (reviewWarning) response.reviewWarning = reviewWarning;
   if (materializedTasks.length > 0) response.materializedTasks = materializedTasks;
   if (materializedDocuments.length > 0) response.materializedDocuments = materializedDocuments;
   return response;
@@ -1502,37 +1521,31 @@ export async function submitProposal(
   }
 
   // Re-checked in the same transaction as the status-guarded write, so a round opened during validation still refuses.
-  const updated = await prisma.$transaction(async (tx) => {
+  const { updated, submission } = await prisma.$transaction(async (tx) => {
     await assertNoOpenRound("proposal", proposalUuid, companyUuid, tx);
-    try {
-      return await tx.proposal.update({
-        where: { uuid: proposalUuid, status: "draft" },
-        data: {
-          status: "pending",
-        },
-        include: {
-          project: { select: { uuid: true, name: true } },
-        },
-      });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
-        throw new Error("Only draft proposals can be submitted for review");
-      }
+    const updated = await tx.proposal.update({
+      where: { uuid: proposalUuid, status: "draft" },
+      data: { status: "pending" },
+      include: { project: { select: { uuid: true, name: true } } },
+    }).catch((error: unknown) => {
+      if (isPrismaNotFound(error)) throw new Error("Only draft proposals can be submitted for review");
       throw error;
-    }
+    });
+    const submission = actorContext ? await createActivityInTx(tx, {
+      companyUuid, projectUuid: updated.projectUuid, targetType: "proposal", targetUuid: updated.uuid,
+      actorType: actorContext.actorType, actorUuid: actorContext.actorUuid, action: "submitted",
+      // Use the same clock as verdicts after the proposal row is locked.
+      createdAt: new Date(),
+    }) : undefined;
+    return { updated, submission };
   });
 
   eventBus.emitChange({ companyUuid: updated.companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: updated.uuid, action: "updated" });
   pinForProposalInBackground(updated.uuid, "proposal_submit", actorContext);
 
-  // Lifecycle event: drives the `proposal_submitted` notification to the
-  // Proposal's user handlers (which also refreshes their Pending badge) and, in
-  // projects with a bound Team, the Idea Team handoff to the orchestrator
-  // (notifyIdeaTeamHandoff checks for a Team itself).
-  if (actorContext) {
-    await createActivity({ companyUuid, projectUuid: updated.projectUuid, targetType: "proposal", targetUuid: updated.uuid,
-      actorType: actorContext.actorType, actorUuid: actorContext.actorUuid, action: "submitted" });
-  }
+  // Publish after commit so dashboard notifications and Team handoff can read
+  // the submitted proposal and its activity together.
+  submission?.publish();
 
   return formatProposalResponse(updated);
 }
