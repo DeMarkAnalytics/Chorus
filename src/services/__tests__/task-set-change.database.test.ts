@@ -21,10 +21,12 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import * as activityService from "@/services/activity.service";
+import { deleteAgent } from "@/services/agent.service";
 import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
 import { suggestBranchName } from "@/services/idea-branches/branch-name";
 import { recordBranch } from "@/services/idea-branches/record.service";
 import { getPendingActions } from "@/services/pending-actions.service";
+import { revokeProposal } from "@/services/proposal.service";
 import { listTaskSets, moveTaskToSet, requestTaskSet, TASK_SET_REFERENCE } from "@/services/task-set-change.service";
 import { evaluateSets } from "@/services/task-set.service";
 import { addTaskDependency, updateTask } from "@/services/task.service";
@@ -233,6 +235,16 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       expect(await taskRow(tasks[0])).toMatchObject({ taskSetUuid: sets[0], status: "assigned" });
     });
 
+    it("chorus_update_task says that the task was moved when another field of the same call is refused", async () => {
+      const refused = await tools(pam).call("chorus_update_task", { taskUuid: extra, taskSetUuid: sets[1], ideaUuid: MISSING, priority: "high" });
+      expect(refused).toEqual({ isError: true, text: expect.stringContaining('The task was moved to set 2 "App" before this; the other changes of this call were not saved.') });
+      expect(await taskRow(extra)).toMatchObject({ taskSetUuid: sets[1], priority: "medium" });
+      // Without a move the text is the refusal alone.
+      const plain = await tools(pam).call("chorus_update_task", { taskUuid: extra, taskSetUuid: sets[1], ideaUuid: MISSING });
+      expect(plain.isError).toBe(true);
+      expect(plain.text).not.toContain("was moved");
+    });
+
     it.runIf(concurrent)("doesn't move a task that starts at the same moment", async () => {
       const second = await newTask({ title: "Second", taskSetUuid: sets[0] });
       const [startedTask, move] = await overlapCalls(
@@ -420,6 +432,42 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       await expect(ask()).rejects.toMatchObject({ code: "CONFLICT", status: 409 });
       expect(await requests()).toHaveLength(1);
       expect(await requestedSets()).toEqual([]);
+    });
+
+    it("revoking the proposal withdraws the open request with the set, so nobody answers a request that changes nothing", async () => {
+      const { request } = await ask();
+      const answered = await ask({ title: "Reports", taskUuids: [tasks[2]] });
+      await answer(answered.request.uuid, "decline");
+      bus.emitChange.mockClear();
+      await revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid, "Plan again", w.person);
+
+      expect(await db.taskSet.count({ where: { proposalUuid } })).toBe(0);
+      expect(await requests()).toMatchObject([
+        { uuid: request.uuid, status: "withdrawn", withdrawnAt: expect.any(Date) },
+        // A request that was answered keeps its answer.
+        { uuid: answered.request.uuid, status: "answered", answeredByUuid: w.person.actorUuid, withdrawnAt: null },
+      ]);
+      expect(await pendingRequests()).toEqual([]);
+      await expect(answer(request.uuid)).rejects.toMatchObject({ code: "ALREADY_CLOSED" });
+      // The idea's page reads the requests again.
+      expect(bus.emitChange).toHaveBeenCalledWith(expect.objectContaining({ entityType: "idea", entityUuid: ideaUuid, action: "updated" }));
+    });
+
+    it("revoking a proposal that asked for no set tells the idea's page nothing", async () => {
+      await revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid, "Plan again", w.person);
+      expect(await db.taskSet.count({ where: { proposalUuid } })).toBe(0);
+      expect(bus.emitChange).not.toHaveBeenCalledWith(expect.objectContaining({ entityType: "idea" }));
+    });
+
+    it("deleting the agent that asked withdraws its request and declines the set", async () => {
+      const { request, taskSet } = await ask();
+      const before = await taskRow(extra);
+      expect(await deleteAgent(w.person as never, pam.actorUuid)).not.toBeNull();
+      expect(await requests()).toMatchObject([{ uuid: request.uuid, status: "withdrawn" }]);
+      expect(await db.taskSet.findUniqueOrThrow({ where: { uuid: taskSet.uuid } })).toMatchObject({ status: "declined" });
+      // The sets that are in use stay.
+      expect(await db.taskSet.count({ where: { proposalUuid, status: "active" } })).toBe(3);
+      expect(await taskRow(extra)).toEqual(before);
     });
 
     it("only the agent that the idea is assigned to can ask", async () => {
@@ -657,6 +705,24 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       expect(await db.taskSet.findMany({ where: { proposalUuid: plain } })).toMatchObject([{ status: "declined" }]);
       for (const uuid of [...stay, move]) expect(await setOf(uuid)).toBeNull();
       expect(await states(plain)).toEqual([]);
+    });
+
+    it.runIf(concurrent)("two answers at the same moment give only one proposal of the idea sets", async () => {
+      const rival = await w.newProposal([otherIdea], { status: "approved", title: "Import folders" });
+      await newTask({ title: "Folders", proposalUuid: rival });
+      const late = await newTask({ title: "Watch folders", proposalUuid: rival });
+      const first = await askPlain();
+      const second = await ask({ proposalUuid: rival, title: "After the release", taskUuids: [late] });
+      const [one, two] = await overlapCalls(
+        db, APP, (client) => { state.db = client; }, () => answer(first.request.uuid),
+        // The first answer has checked the other proposal and made its set active, and hasn't committed.
+        { after: isOperation("TaskSet", "update") }, () => answer(second.request.uuid),
+      ).finally(() => { state.db = db; });
+      expect(one.error).toBeUndefined();
+      expect(two.error).toBeUndefined();
+      expect((await db.taskSet.findMany({ where: { proposalUuid: plain }, orderBy: { position: "asc" } })).map(({ status }) => status)).toEqual(["active", "active"]);
+      expect(await db.taskSet.findMany({ where: { proposalUuid: rival } })).toMatchObject([{ uuid: second.taskSet.uuid, status: "declined" }]);
+      expect(await setOf(late)).toBeNull();
     });
 
     it("is declined when another proposal of the idea got sets before the answer", async () => {

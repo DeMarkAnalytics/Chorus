@@ -43,6 +43,15 @@ const proposalFields = { uuid: true, companyUuid: true, projectUuid: true, title
 /** A set as the checks see it. `uuid` is null for the first set of a proposal that has no sets yet. */
 interface CheckedSet { uuid: string | null; position: number; title: string; taskUuids: string[]; isMerged: boolean }
 
+/**
+ * One approval at a time for an idea. An answer holds only a shared lock on the idea, so two answers for two proposals of one
+ * idea would each see the other proposal still without sets, and both would get sets. Taken after the idea and before the
+ * proposal's set lock; nothing else takes it.
+ */
+async function lockSetsOfIdea(tx: Db, ideaUuid: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`task-sets-idea:${ideaUuid}`}, 0))`;
+}
+
 const refOf = ({ uuid, position, title }: { uuid: string; position: number; title: string }): SetRef => ({ uuid, position, title });
 
 // ===== Who can change the sets =====
@@ -357,6 +366,7 @@ export async function requestTaskSet(auth: AuthContext, input: TaskSetRequestInp
  * declined, as it is for any other answer. Returns what to call after the commit.
  *
  * Every query uses `tx`: the embedded database has one connection. It takes no project lock: the caller holds the idea's lock.
+ * The caller has locked the request row. Every path locks a request before its set, also revoking a proposal and deleting an agent.
  */
 export async function applyTaskSetAnswer(
   tx: Db, request: Pick<ApprovalRequest, "uuid" | "companyUuid" | "answeredByUuid">, optionId: string | null,
@@ -364,6 +374,11 @@ export async function applyTaskSetAnswer(
   const { companyUuid } = request;
   const found = await tx.taskSet.findFirst({ where: { companyUuid, approvalRequestUuid: request.uuid, status: "proposed" }, select: { uuid: true, proposalUuid: true } });
   if (!found) return null;
+  const approves = optionId === TASK_SET_ANSWERS.approve;
+  // The ideas of an approved proposal don't change, so this read needs no lock.
+  const proposal = await tx.proposal.findFirst({ where: { uuid: found.proposalUuid, companyUuid }, select: proposalFields });
+  const ideaUuid = proposal && directIdeaUuidOfProposal(proposal);
+  if (approves && ideaUuid) await lockSetsOfIdea(tx, ideaUuid);
   await lockSets(tx, found.proposalUuid);
   const set = await tx.taskSet.findFirst({ where: { uuid: found.uuid, status: "proposed" } });
   if (!set) return null;
@@ -371,9 +386,8 @@ export async function applyTaskSetAnswer(
     await tx.taskSet.update({ where: { uuid: set.uuid }, data: { status: "declined" } });
     return null;
   };
-  if (optionId !== TASK_SET_ANSWERS.approve) return decline();
+  if (!approves) return decline();
 
-  const proposal = await tx.proposal.findFirst({ where: { uuid: set.proposalUuid, companyUuid }, select: proposalFields });
   const planned = plannedTasks(set);
   if (!proposal || !planned.length) return decline();
   let plan: SetPlan;

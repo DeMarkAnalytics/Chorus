@@ -146,9 +146,21 @@ export async function createTaskSets(
   return new Map(rows.flatMap(({ uuid, taskDraftUuids }) => taskDraftUuids.map((draftUuid) => [draftUuid, uuid] as const)));
 }
 
-/** Revoking: deletes the proposal's sets and takes its tasks out of them. Call it while holding the locks of its tasks. */
-export async function deleteTaskSets(tx: Pick<ExtendedTransactionClient, "$queryRaw">, proposalUuid: string): Promise<void> {
+/**
+ * Revoking: deletes the proposal's sets and takes its tasks out of them. Call it while holding the locks of the idea and of
+ * its tasks. A set that an agent asked for goes too, so its open approval request is withdrawn: an answer would change nothing.
+ * Returns whether a request was withdrawn.
+ */
+export async function deleteTaskSets(tx: ExtendedTransactionClient, companyUuid: string, proposalUuid: string): Promise<boolean> {
+  const asked = await tx.taskSet.findMany({
+    where: { companyUuid, proposalUuid, status: "proposed", approvalRequestUuid: { not: null } }, select: { approvalRequestUuid: true },
+  });
+  // The request before its set: an answer and the deletion of an agent lock them in this order too.
+  const withdrawn = asked.length ? await tx.approvalRequest.updateMany({
+    where: { companyUuid, uuid: { in: asked.map((set) => set.approvalRequestUuid!) }, status: "open" }, data: { status: "withdrawn", withdrawnAt: new Date() },
+  }) : { count: 0 };
   // Raw, so that a closed task keeps its `updatedAt`.
   await tx.$queryRaw`WITH gone AS (DELETE FROM "TaskSet" WHERE "proposalUuid" = ${proposalUuid} RETURNING "uuid")
     UPDATE "Task" SET "taskSetUuid" = NULL WHERE "taskSetUuid" IN (SELECT "uuid" FROM gone)`;
+  return withdrawn.count > 0;
 }

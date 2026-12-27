@@ -1880,7 +1880,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
           // Idea-link validation (task.service assertValidTaskIdeaLink) or a task that changed
           // since this call read it → isError.
           if (error instanceof ApiError && !(error instanceof OpenQuestionRoundError)) {
-            return { content: [{ type: "text", text: error.message }], isError: true };
+            // The set was saved on its own before this.
+            const moved = taskSet?.moved ? ` The task was moved to set ${taskSet.to.position} "${taskSet.to.title}" before this; the other changes of this call were not saved.` : "";
+            return { content: [{ type: "text", text: `${error.message}${moved}` }], isError: true };
           }
           throw error;
         }

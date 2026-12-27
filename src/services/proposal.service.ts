@@ -1329,7 +1329,7 @@ export async function revokeProposal(
 
     // Idea before tasks, as recording a branch locks them.
     const ideaUuid = await lockIdeaOfProposal(tx, updated);
-    const changedIdeaUuid = ideaUuid && await removeCopiedRepositories(tx, updated, ideaUuid) ? ideaUuid : null;
+    const repositoriesChanged = Boolean(ideaUuid && await removeCopiedRepositories(tx, updated, ideaUuid));
 
     // Read the cleanup set after locking the proposal. Lock tasks before reading
     // their status so tasks concurrently reopened are closed and reported too.
@@ -1338,7 +1338,9 @@ export async function revokeProposal(
       ORDER BY "uuid" FOR UPDATE`;
     const closedTasks = lockedTasks.filter((task) => task.status !== "closed").map(({ uuid, title }) => ({ uuid, title }));
     const taskUuids = closedTasks.map((task) => task.uuid);
-    await deleteTaskSets(tx, proposalUuid);
+    // The idea's page and the Pending list show the request for a new set that this withdraws.
+    const requestWithdrawn = await deleteTaskSets(tx, companyUuid, proposalUuid);
+    const changedIdeaUuid = repositoriesChanged || requestWithdrawn ? ideaUuid : null;
 
     const scope = { companyUuid, proposalUuid };
     const deletedDocuments = await tx.document.findMany({ where: scope, select: { uuid: true, title: true } });
