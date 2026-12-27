@@ -355,10 +355,9 @@ function probeAgentCli(agent, probes = {}) {
  *   5. non-TTY / skip      — DEFAULT_AGENT (claude-code), persisted so the config
  *      is explicit about the backend the boot service runs.
  *
- * Never fails: --agent / CHORUS_AGENT are already validated upstream by
- * resolveAgentType (runDaemon rejects an unknown value before dispatch), the menu
- * is constrained to KNOWN_AGENTS, and default/stored-invalid fall back to
- * claude-code. Returns the resolved `{ agent, cliPath, cliFound }`.
+ * Selection resolves to a known backend and falls back to claude-code. Returns
+ * the resolved `{ agent, cliPath, cliFound }` after saving any new choice.
+ * A config write failure rejects the operation.
  *
  * @param {{ agent?: string }} flags
  * @param {Record<string, string|undefined>} [env]

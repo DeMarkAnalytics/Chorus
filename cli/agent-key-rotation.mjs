@@ -32,7 +32,7 @@ function readIfPresent(path) {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    if (!["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code)) throw error;
+    if (!["ENOENT", "EISDIR", "ENOTDIR", "ELOOP"].includes(error.code)) throw error;
     return null;
   }
 }

@@ -469,6 +469,15 @@ describe("chorus agents rotate-key", () => {
     expect(readFileSync(envFile, "utf8")).toBe(`CHORUS_API_KEY=${replacement}\n`);
   });
 
+  it.skipIf(process.platform === "win32")("discovers matching dotenv when the daemon config has a symlink loop", async () => {
+    symlinkSync(loginPath, loginPath);
+    mkdirSync(env.CODEX_HOME);
+    const envFile = join(env.CODEX_HOME, ".env");
+    writeFileSync(envFile, `CHORUS_API_KEY=${oldKey}\n`);
+    expect(await run()).toBe(0);
+    expect(readFileSync(envFile, "utf8")).toBe(`CHORUS_API_KEY=${replacement}\n`);
+  });
+
   it("prefers the matching dotenv to an incomplete flat daemon credential beside other profiles", async () => {
     const daemon = JSON.stringify({ apiKey: oldKey, agents: [{ url, apiKey: "cho_other" }] });
     writeFileSync(loginPath, daemon);
