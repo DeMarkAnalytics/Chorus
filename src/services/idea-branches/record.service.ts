@@ -10,11 +10,12 @@ import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-ac
 import type { AuthContext } from "@/types/auth";
 import { isValidBranchName } from "./branch-name";
 import { changedMeanwhile, conflict, lockIdea, noteChange, pageUpdate, withTasks, type Idea, type LinkedTasks } from "./change";
+import { directIdeasOfTasks } from "./direct-idea";
 import { fixFeatureBranchName } from "./feature-branch-name";
 import { startRefresh } from "./refresh";
 import { parseRepository, type RepositoryRefusal } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
-import { branchViews, directIdeasOfTasks, type TaskBranchView } from "./view.service";
+import { branchViews, type TaskBranchView } from "./view.service";
 
 const branchName = z.string().refine(isValidBranchName, "This is not a valid git branch name");
 const status = z.enum(PULL_REQUEST_STATUSES);

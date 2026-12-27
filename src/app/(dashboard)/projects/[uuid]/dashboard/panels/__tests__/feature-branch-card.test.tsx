@@ -204,7 +204,10 @@ describe("branch name", () => {
     expect(button(nameText.edit)).toHaveFocus();
   });
 
-  it.each([["idea/3f9c2a1b bulk export!", nameText.errors.characters], ["a..b", nameText.errors.invalid]])("refuses %j without asking the server", async (value, message) => {
+  it.each([
+    ["idea/3f9c2a1b bulk export!", nameText.errors.characters], ["a..b", nameText.errors.invalid],
+    ["main", nameText.errors.reserved], ["Release/1.2", nameText.errors.reserved], ["chorus-task/x", nameText.errors.reserved], ["idea", nameText.errors.reserved],
+  ])("refuses %j without asking the server", async (value, message) => {
     const onSave = await openForm();
     await retype(value);
     await userEvent.click(button(en.common.save));

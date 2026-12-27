@@ -51,7 +51,25 @@ describe("suggestBranchName", () => {
 });
 
 describe("ideaBranchNameProblem", () => {
-  it.each(["main", "idea/ac4d2f80-record", "feat/A_b.c-1", "a".repeat(MAX_BRANCH_LENGTH)])("accepts %j", (name) => expect(ideaBranchNameProblem(name)).toBeNull());
+  it.each([
+    "idea/ac4d2f80-record", "feat/A_b.c-1", "a".repeat(MAX_BRANCH_LENGTH),
+    // Not reserved: other names that only start or end like a reserved one.
+    "maintenance", "main-2", "feat/main", "development", "release-1.2", "releases/1.2", "chorus-tasks/x", "idea/chorus-task/x", "ideas", "idea-2", "feat/idea",
+  ])("accepts %j", (name) => expect(ideaBranchNameProblem(name)).toBeNull());
   it.each(["a b", "a;b", "$(x)", "`x`", "a&b", "a|b", "a'b", 'a"b', "füße/日本", "a@b", "a#b", "a\nb", "a~b"])("refuses the characters of %j", (name) => expect(ideaBranchNameProblem(name)).toBe("characters"));
   it.each(["", "HEAD", "-x", "/x", "x/", "a//b", ".x", "a/.b", "x.lock", "a..b", "x.", "a".repeat(MAX_BRANCH_LENGTH + 1)])("refuses %j, as git does", (name) => expect(ideaBranchNameProblem(name)).toBe("invalid"));
+  // Agents push to the idea's branch without asking, so it is never a branch that people share, nor a task's temporary branch.
+  it.each([
+    "main", "master", "trunk", "develop", "Main", "MASTER", "Trunk", "DEVELOP", "release/1.2.x", "Release/2026/12", "RELEASE/x",
+    "chorus-task/11111111-1111-4111-8111-111111111111", "Chorus-Task/x", "chorus-task/a/b",
+    // The bare names: a branch with one of them stops git from creating any branch under it.
+    "idea", "Idea", "release", "RELEASE", "chorus-task", "Chorus-Task",
+  ])("refuses the reserved name %j", (name) => {
+    expect(isValidBranchName(name)).toBe(true);
+    expect(ideaBranchNameProblem(name)).toBe("reserved");
+  });
+  it("names the other problem first when a reserved start is not a valid name", () => {
+    expect(ideaBranchNameProblem("release/")).toBe("invalid");
+    expect(ideaBranchNameProblem("chorus-task/a b")).toBe("characters");
+  });
 });

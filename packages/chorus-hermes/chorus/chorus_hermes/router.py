@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Union
 
-from .prompts import OPERATION_ACTIONS, WAKE_ACTIONS, build_prompt
+from .prompts import OPERATION_ACTIONS, WAKE_ACTIONS, build_prompt, is_review_session
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +112,16 @@ class WakeRequest:
     @property
     def chat_id(self) -> str:
         return chat_id_for(self.direct_idea_uuid, self.entity_type, self.entity_uuid)
+
+
+def _prompt_notification(wake: WakeRequest) -> Mapping[str, Any]:
+    """The notification as the prompt is built from it. A turn of a review session is told nothing about
+    delivery, also when the reviewer has the task: a reviewer never pushes. The server leaves ``delivery``
+    out of a review request too; this covers a notification that was matched to the turn afterwards."""
+    n = wake.notification
+    if "delivery" in n and is_review_session(wake.canonical_session_id):
+        return {key: value for key, value in n.items() if key != "delivery"}
+    return n
 
 
 def chat_id_for(direct_idea_uuid: Optional[str], entity_type: Optional[str], entity_uuid: Optional[str]) -> str:
@@ -327,7 +337,7 @@ class EventRouter:
             wake.root_idea_uuid, wake.direct_idea_uuid = root, direct
         if wake.prompt is None:
             try:
-                wake.prompt = build_prompt(wake.notification)
+                wake.prompt = build_prompt(_prompt_notification(wake))
             except Exception as exc:
                 self._skip(wake.label, f"prompt build failed: {exc}")
                 return None

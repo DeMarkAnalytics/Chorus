@@ -83,7 +83,8 @@ Chorus tools are on the MCP server \`chorus\`: call them with call_mcp_tool (Ser
 2. Start work: chorus_update_task({ taskUuid: \"<TASK_UUID>\", status: \"in_progress\", sessionUuid: \"${SESSION_UUID}\" })
 
 **While working:**
-3. When the task changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes (no pullRequestUrl or status before there is a pull request):
+3. First read delivery in chorus_get_task. When its mode is idea_branch, the work goes to the idea's shared branch: follow \"Deliver to the idea's branch\" in the develop skill instead of opening a pull request of your own.
+   Otherwise, when the task changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes (no pullRequestUrl or status before there is a pull request):
    chorus_record_branch({ taskUuid: \"<TASK_UUID>\", repository: \"<Owner/Name>\", branch: \"<branch>\", pullRequestUrl: \"<link>\", status: \"draft\" })
 4. Report progress: chorus_report_work({ taskUuid: \"<TASK_UUID>\", report: \"...\", sessionUuid: \"${SESSION_UUID}\" })
 
