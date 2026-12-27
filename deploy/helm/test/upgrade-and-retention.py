@@ -228,6 +228,16 @@ class ClusterTest:
             self.remember(value)
         return value
 
+    def require_live(self, label, source, target, cookie):
+        # Chorus drops events for other copies until its Redis publisher connects,
+        # which can be a few seconds after the copy is ready.
+        deadline = time.monotonic() + 60
+        while self.request("live", source, peer=target, cookie=cookie).returncode:
+            if time.monotonic() >= deadline:
+                require(label, False)
+            time.sleep(1)
+        require(label, True)
+
     def prepare(self, upgrade):
         values = self.read_secret()
         require("generated auth Secret contains all required values",
@@ -312,8 +322,7 @@ class ClusterTest:
             cookie = self.api("sign in through first copy", "login", first, **login)
             require_api(cookie)
             require_api(self.api("same session works on second copy", "session", second, cookie=cookie))
-            require_api(self.api("live idea creation crosses to second copy", "live", first,
-                                 peer=second, cookie=cookie))
+            self.require_live("live idea creation crosses to second copy", first, second, cookie)
 
     def check_redis_rejection(self, label, values, *reasons):
         release = f"chorus-{label}"
@@ -346,9 +355,10 @@ class ClusterTest:
 
     def save_log(self, name):
         """Keep the log of a pod that is about to be deleted."""
-        logs = self.k("logs", name, "--all-containers", "--tail=80")
-        self.saved_logs[name] = logs.stdout + logs.stderr
-        self.check_private_logs(f"{name} before it is deleted", self.saved_logs[name])
+        logs = self.k("logs", name, "--all-containers")
+        require(f"read the log of {name} before it is deleted", logs.returncode == 0)
+        self.check_private_logs(name, logs.stdout + logs.stderr)
+        self.saved_logs[name] = "\n".join(logs.stdout.splitlines()[-80:])
 
     def check_runtime_logs(self):
         for pod in self.pods():

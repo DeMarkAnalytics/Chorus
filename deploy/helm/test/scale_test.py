@@ -61,6 +61,8 @@ class ScaleTest:
             time.sleep(1)
 
     def apply(self, action, label, *files):
+        for pod in self.pods():
+            self.test.save_log(pod["metadata"]["name"])
         reply = self.test.helm(
             action, self.test.release, self.test.options.chart,
             *(argument for file in files for argument in ("-f", str(file))),
@@ -111,11 +113,6 @@ class ScaleTest:
             self.test.remember(reply.stdout)
         return reply.stdout
 
-    def live(self, label, source, target, cookie):
-        # A copy connects to Redis a few seconds after it is ready, and again after an outage.
-        self.require(label, self.until(lambda: self.test.request(
-            "live", source, peer=target, cookie=cookie).returncode == 0, 60))
-
     def check_sharing(self, stage, pods, login, *, old_cookie=None):
         """Address each pod directly. Through the Service, both calls could reach one copy."""
         with self.test.forward(_target(pods[0])) as a, self.test.forward(_target(pods[1])) as b:
@@ -125,8 +122,8 @@ class ScaleTest:
                 for name, base in (("A", a), ("B", b)):
                     self.api(f"{stage}: session from before works on copy {name}",
                              "session", base, cookie=old_cookie)
-            self.live(f"{stage}: live update from copy A reaches copy B", a, b, cookie)
-            self.live(f"{stage}: live update from copy B reaches copy A", b, a, cookie)
+            self.test.require_live(f"{stage}: live update from copy A reaches copy B", a, b, cookie)
+            self.test.require_live(f"{stage}: live update from copy B reaches copy A", b, a, cookie)
 
     def check_redis_outage(self, pods, login):
         stopped, kept = pods
@@ -170,6 +167,7 @@ class ScaleTest:
                     "name": PROBE,
                     "image": PREVIOUS_IMAGE,
                     "command": ["node", "-e", (TEST_DIR / "health-probe.cjs").read_text(encoding="utf8")],
+                    "resources": {"requests": {"cpu": "100m"}},
                     "env": [{"name": "HEALTH_URL", "value": "http://chorus:8637/api/health"}],
                 }],
             },
@@ -180,12 +178,12 @@ class ScaleTest:
             lambda: len(self.test.k("logs", PROBE).stdout.splitlines()) >= 10, 90))
 
     def check_probe(self, begin, end):
-        self.require("stop the health calls", self.test.k(
-            "exec", PROBE, "--", "sh", "-c", "kill -TERM 1").returncode == 0)
+        # The exec can fail although it worked, because the container ends with its main process.
+        self.test.k("exec", PROBE, "--", "sh", "-c", "kill -TERM 1")
         lines = self.until(lambda: next((
             output for output in [self.test.k("logs", PROBE).stdout.splitlines()]
             if output and output[-1] == "finished"), None), 30)
-        self.require("read all health calls", lines)
+        self.require("health calls stopped and were all read", lines)
         calls = sorted((int(started) / 1000, outcome)
                        for started, outcome in (line.split() for line in lines[:-1]))
         failed = [(started, outcome) for started, outcome in calls if outcome != "200"]
@@ -200,8 +198,6 @@ class ScaleTest:
 
     def check_rolling_upgrade(self, image, login):
         old = self.copies("before the upgrade", 2, PREVIOUS_IMAGE)
-        for pod in old:
-            self.test.save_log(pod["metadata"]["name"])
         self.start_probe()
         begin = time.time()
         self.apply("upgrade", "upgrade both copies to the default Chorus version", DIGEST, COPIES)
@@ -233,6 +229,10 @@ class ScaleTest:
         self.require("no copy restarted during the digest passes",
                      set(map(_uid, same)) == set(map(_uid, pods))
                      and not any(_container(pod, "chorus")["restartCount"] for pod in same))
+        passes = sum("Pending digest pass finished" in self.test.k(
+            "logs", pod["metadata"]["name"], "-c", "chorus").stdout for pod in same)
+        # A copy that finds the lock taken logs nothing, so one is enough.
+        self.require(f"a digest pass ran ({passes} of 2 copies logged one)", passes)
         with self.test.forward(_target(same[1])) as base:
             count = self.api("read the digests of the user", "digests", base, cookie=cookie, uuid=project)
         self.require(f"the user has exactly one digest for the project (found {count})", count == "1")
