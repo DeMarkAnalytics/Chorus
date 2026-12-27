@@ -295,6 +295,13 @@ reject 'extraEnv cannot redefine SSL_CERT_FILE' chorus \
   --set 'caCertificates.existingSecret=ca,extraEnv[0].name=SSL_CERT_FILE'
 reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \
   --set 'extraEnv[0].name=FEATURE_FLAG,extraEnv[1].name=FEATURE_FLAG'
+reject 'extraEnv cannot redefine REDIS_TIMEOUT' chorus \
+  --set 'extraEnv[0].name=REDIS_TIMEOUT,extraEnv[1].name=REDIS_TIMEOUT'
+if grep -Fq 'For your own Redis' "$tmp/helm.log"; then
+  echo 'FAIL the hint about your own Redis appears only for the names that the chart sets'
+  exit 1
+fi
+echo 'PASS the hint about your own Redis appears only for the names that the chart sets'
 reject 'The release name must start with a lowercase letter' 1chorus
 # --reuse-values keeps the values of the installed chart. Deleting a setting gives the same values.
 reject 'The values have no settings for nonRoot, postgresql.nonRoot, redis.nonRoot. `helm upgrade --reuse-values` from an older chart causes this, because it ignores the new default settings. Upgrade with your settings file (-f), or with --reset-then-reuse-values.' \

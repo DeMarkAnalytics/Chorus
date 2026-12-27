@@ -388,6 +388,7 @@ class ClusterTest:
         self.require_helm(label, reply)
         self.read_secret(release or self.release)
         self.check_private_helm_output(reply)
+        return reply
 
     def check_release_workloads(self, expected):
         reply = self.k("get", "deployment,statefulset,svc", "-l",
@@ -448,6 +449,57 @@ class ClusterTest:
             time.sleep(2)
         require("wrong-database: migration reports a result", False)
 
+    def check_app_database_rejection(self, image):
+        """The running app reads the address with another client than the migration step.
+
+        The start script would stop at the migration, so these pods start the app itself. The first one
+        uses the right name: it shows that such a pod works, and that only the name makes the difference.
+        """
+        def pod(name, secret):
+            env = [
+                {"name": "DATABASE_URL", "valueFrom": {"secretKeyRef": {"name": secret, "key": "database-url"}}},
+                {"name": "NEXTAUTH_SECRET", "valueFrom": {"secretKeyRef": {
+                    "name": "chorus-auth", "key": "nextauth-secret"}}},
+                {"name": "NODE_EXTRA_CA_CERTS", "value": "/etc/chorus-ca/ca.crt"},
+                {"name": "HOSTNAME", "value": "0.0.0.0"},
+                {"name": "PORT", "value": "8637"},
+            ]
+            return {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": name}, "spec": {
+                "restartPolicy": "Never", "automountServiceAccountToken": False, "enableServiceLinks": False,
+                "securityContext": {"runAsNonRoot": True, "runAsUser": 1000,
+                                    "seccompProfile": {"type": "RuntimeDefault"}},
+                "containers": [{
+                    "name": "chorus", "image": image, "command": ["node", "server.js"], "env": env,
+                    "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
+                    "volumeMounts": [{"name": "trusted-ca", "mountPath": "/etc/chorus-ca", "readOnly": True}],
+                }],
+                "volumes": [{"name": "trusted-ca", "secret": {"secretName": external_fixture.CA_SECRET}}],
+            }}
+
+        right, wrong = "app-right-database-name", "app-wrong-database-name"
+        created = self.k("create", "-f", "-", payload=json.dumps({"apiVersion": "v1", "kind": "List", "items": [
+            pod(right, external_fixture.POSTGRES), pod(wrong, external_fixture.POSTGRES_WRONG_HOST_SECRET)]}))
+        started = self.k("wait", "--for=condition=Ready", f"pod/{right}", f"pod/{wrong}",
+                         "--timeout=120s", timeout=122)
+        require("start the app with the right and with a wrong database server name",
+                created.returncode == 0 and started.returncode == 0)
+        for name, action, label in (
+            (right, "health", "right-database-name: the app reaches the database"),
+            (wrong, "database-refused", "wrong-database-name: the health call reports that the database is not connected"),
+        ):
+            with self.forward(f"pod/{name}") as base:
+                deadline = time.monotonic() + 60
+                while self.request(action, base).returncode and time.monotonic() < deadline:
+                    time.sleep(2)
+                require_api(self.api(label, action, base))
+        output = self.k("logs", wrong, "--tail=-1").stdout
+        self.check_private_logs("wrong-database-name: app", output)
+        require("wrong-database-name: the running app refuses a certificate for another server name",
+                "Health check failed" in output and "altnames" in output)
+        require("the app with the right name logged no such refusal",
+                "altnames" not in self.k("logs", right, "--tail=-1").stdout)
+        require("remove the two app pods", self.k("delete", "pod", right, wrong, "--wait=false").returncode == 0)
+
     def check_private_logs(self, label, output):
         require(f"{label}: logs contain no test credentials or private keys",
                 not any(value in output for value in self.sensitive)
@@ -494,6 +546,7 @@ class ClusterTest:
         self.check_database_rejection({
             **values, "replicaCount": 1,
             "externalDatabase": {"existingSecret": external_fixture.POSTGRES_WRONG_HOST_SECRET}})
+        self.check_app_database_rejection(self.expected_image(self.options.chart))
 
     def check_service_switch(self):
         self.install(self.options.previous, "install baseline before switching services")
@@ -523,7 +576,9 @@ class ClusterTest:
         # Keep the same Redis and one copy while changing only the database.
         del values["externalRedis"]
         values.update(redis_values, replicaCount=1)
-        self.apply_values("upgrade", values, "switch the existing release to an external database")
+        notes = self.apply_values("upgrade", values, "switch the existing release to an external database").stdout
+        require("Helm notes say that the volume of the bundled database is still there",
+                "get pvc data-chorus-postgresql-0" in notes)
         require("external switch preserves auth and the original database claim",
                 self.hashes(self.read_secret()) == with_redis and self.k("get", *claim).stdout == uid)
         self.check_release_workloads({"deployment.apps/chorus", "service/chorus",
@@ -531,7 +586,9 @@ class ClusterTest:
         with self.forward() as base:
             require_api(self.api("after external switch: health returns 200", "health", base))
             require_api(self.api("after external switch: original password signs in", "login", base, **login))
-        self.apply_values("upgrade", redis_values, "switch back to the original database")
+        notes = self.apply_values("upgrade", redis_values, "switch back to the original database").stdout
+        require("Helm notes no longer mention an unused database volume",
+                "get pvc data-chorus-postgresql-0" not in notes)
         require("return to bundled PostgreSQL reuses the original claim", self.k("get", *claim).stdout == uid)
         require_api(self.verify_state("back on bundled PostgreSQL", with_redis, login, cookie, uuid))
         self.check_runtime_logs()

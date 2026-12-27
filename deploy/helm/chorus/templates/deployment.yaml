@@ -13,7 +13,8 @@
 {{- $security := dict "nonRoot" .Values.nonRoot "name" "nonRoot" "fsGroupChangePolicy" "Always" }}
 {{- range .Values.extraEnv }}
   {{- if has .name $reserved }}
-    {{- $hint := ternary ". For your own Redis, set externalRedis.existingSecret." "" (hasPrefix "REDIS_" .name) }}
+    {{- /* Only for the names that the chart sets itself. Any other name is refused because it is listed twice. */}}
+    {{- $hint := ternary ". For your own Redis, set externalRedis.existingSecret." "" (has .name (list "REDIS_URL" "REDIS_HOST" "REDIS_PASSWORD")) }}
     {{- fail (printf "extraEnv cannot redefine %s%s" .name $hint) }}
   {{- end }}
   {{- $reserved = append $reserved .name }}
