@@ -3,6 +3,8 @@
 
 import type { ElaborationQuestionResponse } from "./elaboration";
 
+export const QUESTION_ANSWER_RECORDED = "question_answer_recorded";
+
 export const QUESTION_TARGET_TYPES = ["idea", "proposal", "task", "document"] as const;
 export type QuestionTargetType = (typeof QUESTION_TARGET_TYPES)[number];
 
@@ -13,6 +15,13 @@ export function openStatusesFor(targetType: QuestionTargetType): string[] {
 
 export function isQuestionTargetType(value: unknown): value is QuestionTargetType {
   return typeof value === "string" && (QUESTION_TARGET_TYPES as readonly string[]).includes(value);
+}
+
+// Stored in addressees when the opener explicitly names only itself.
+export const SELF_ONLY_QUESTION_ADDRESSEES = { selfOnly: true } as const;
+
+export function isSelfOnlyQuestionAddressees(value: unknown): boolean {
+  return !!value && typeof value === "object" && "selfOnly" in value && value.selfOnly === true;
 }
 
 /** True when stored addressees name this user. */

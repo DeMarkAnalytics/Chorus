@@ -37,6 +37,7 @@ const mockPrisma = vi.hoisted(() => ({
     findMany: vi.fn(),
   },
   $transaction: vi.fn(),
+  $queryRaw: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
@@ -98,6 +99,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockGetActorName.mockResolvedValue("Test User");
   mockValidateTargetExists.mockResolvedValue(true);
+  mockPrisma.$queryRaw.mockImplementation(async () => [await mockPrisma.comment.create()]);
   mockPrisma.$transaction.mockImplementation(
     async (callback: (tx: typeof mockPrisma) => unknown) => callback(mockPrisma)
   );

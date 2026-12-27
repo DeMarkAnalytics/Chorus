@@ -294,6 +294,24 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     }
     expect(await taskRow(task)).toMatchObject({ status: "open", assigneeType: null, assigneeUuid: null });
     expect(await asked(questions)).toMatchObject(withdrawnFrom(homer));
+    const execution = await db.activity.findFirstOrThrow({
+      where: { targetType: "task", targetUuid: task, action: "execution_started" },
+    });
+    if (channel === "Pending") {
+      expect(execution).toMatchObject({
+        actorType: "user",
+        actorUuid: w.person.actorUuid,
+        value: { from: "to_verify", to: "open", sentBackFromPending: true },
+      });
+    } else if (channel === "board" || channel === "REST") {
+      expect(execution).toMatchObject({
+        actorType: "user",
+        actorUuid: w.person.actorUuid,
+        value: { from: "to_verify", to: "open", sentBackFromPending: false },
+      });
+    } else {
+      expect(execution.value).not.toHaveProperty("sentBackFromPending");
+    }
     if (status === "to_verify") {
       expect(await db.acceptanceCriterion.findUniqueOrThrow({ where: { uuid: criterion.uuid } })).toMatchObject({
         status: "pending", devStatus: "pending", evidence: null, devEvidence: null,
@@ -349,6 +367,25 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     expect(response).toMatchObject({ status: 200, body: { data: {
       needsAssignee: true, openItemsPreserved: true, message: expect.stringContaining("manual review"),
     } } });
+  });
+
+  it("refuses a Pending send-back when the submitted task changes before its row is locked", async () => {
+    state.auth = w.person;
+    const task = await newTask("to_verify", ownedBy(homer));
+    const { updatedAt } = await taskRow(task);
+    const [sendBack, edit] = await overlap(
+      () => reopenTaskFromPending(task, updatedAt.toISOString()),
+      { before: taskLock },
+      () => db.task.update({
+        where: { uuid: task },
+        data: { title: "Changed during review", updatedAt: new Date(updatedAt.getTime() + 1000) },
+      }),
+    );
+
+    expect(sendBack).toEqual({ value: { success: false, code: "stale" } });
+    expect(edit).toEqual(OK);
+    expect(await taskRow(task)).toMatchObject({ status: "to_verify", title: "Changed during review" });
+    expect(await db.activity.count({ where: { targetUuid: task, action: "execution_started" } })).toBe(0);
   });
 
   it.each(["PATCH", "panel"])("refuses a stale %s release after reassignment", async (channel) => {

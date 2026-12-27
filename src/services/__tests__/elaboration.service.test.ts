@@ -5,8 +5,10 @@ import { recordNotFound } from "./record-not-found";
 
 const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
   mockPrisma: {
+    activity: { create: vi.fn() },
     idea: {
       findFirst: vi.fn(),
+      findUnique: vi.fn((args: unknown) => mockPrisma.idea.findFirst(args)),
       update: vi.fn(),
     },
     agentInstance: {
@@ -15,7 +17,10 @@ const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
     agent: {
       findFirst: vi.fn(),
     },
-    $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
+    $queryRaw: vi.fn(),
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    $transaction: vi.fn((ops: unknown[] | ((tx: unknown) => unknown)) =>
+      typeof ops === "function" ? ops(mockPrisma) : Promise.all(ops)),
     daemonConnection: {
       findMany: vi.fn(),
     },

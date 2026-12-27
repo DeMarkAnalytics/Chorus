@@ -525,21 +525,72 @@ function usersByKey<R extends { userUuid: string }>(rows: R[], keyOf: (row: R) =
  * The number of queries does not depend on the number of projects.
  */
 export async function privateProjectMembers(companyUuid: string, projectUuids: string[]): Promise<Map<string, string[]>> {
-  const members = new Map<string, string[]>();
-  if (projectUuids.length === 0) return members;
-  const projects = (await prisma.project.findMany({
+  if (projectUuids.length === 0) return new Map();
+  const projects = await prisma.project.findMany({
     where: { companyUuid, uuid: { in: projectUuids } },
     select: { uuid: true, visibility: true, groupUuid: true },
-  })).filter((project) => project.visibility === "private");
+  });
+  const users = await privateProjectUsers(companyUuid, projects, "viewer");
+  return new Map([...users].map(([projectUuid, members]) => [projectUuid, [...members]]));
+}
+
+/** Batch equivalent of canActorAccessProject for agents with the editor minimum. */
+export async function editableProjectsByAgent(
+  companyUuid: string,
+  candidates: readonly { agentUuid: string; projectUuid: string }[],
+): Promise<Map<string, Set<string>>> {
+  const editable = new Map<string, Set<string>>();
+  if (candidates.length === 0) return editable;
+
+  const agentUuids = [...new Set(candidates.map(({ agentUuid }) => agentUuid))];
+  const projectUuids = [...new Set(candidates.map(({ projectUuid }) => projectUuid))];
+  const [agents, projects] = await Promise.all([
+    prisma.agent.findMany({
+      where: { companyUuid, uuid: { in: agentUuids } },
+      select: { uuid: true, ownerUuid: true },
+    }),
+    prisma.project.findMany({
+      where: { companyUuid, uuid: { in: projectUuids } },
+      select: { uuid: true, visibility: true, groupUuid: true },
+    }),
+  ]);
+  const ownerOf = new Map(agents.map(({ uuid, ownerUuid }) => [uuid, ownerUuid]));
+  const liveProjects = new Set(projects.map(({ uuid }) => uuid));
+  const privateEditors = await privateProjectUsers(companyUuid, projects, "editor");
+  for (const { agentUuid, projectUuid } of candidates) {
+    const owner = ownerOf.get(agentUuid);
+    if (owner === undefined || !liveProjects.has(projectUuid)) continue;
+    const editors = privateEditors.get(projectUuid);
+    if (editors && (owner === null || !editors.has(owner))) continue;
+
+    const allowed = editable.get(agentUuid);
+    if (allowed) allowed.add(projectUuid);
+    else editable.set(agentUuid, new Set([projectUuid]));
+  }
+  return editable;
+}
+
+async function privateProjectUsers(
+  companyUuid: string,
+  rows: readonly Pick<Project, "uuid" | "visibility" | "groupUuid">[],
+  min: "viewer" | "editor",
+): Promise<Map<string, Set<string>>> {
+  const members = new Map<string, Set<string>>();
+  const projects = rows.filter((project) => project.visibility === "private");
   if (projects.length === 0) return members;
   const groupUuids = [...new Set(projects.flatMap((project) => (project.groupUuid ? [project.groupUuid] : [])))];
+  const roles = min === "editor" ? ["editor", "admin"] : [...PROJECT_MEMBER_ROLES];
   const [direct, inherited, groups] = await Promise.all([
     prisma.projectMember.findMany({
-      where: { companyUuid, projectUuid: { in: projects.map((project) => project.uuid) } },
+      where: {
+        companyUuid,
+        projectUuid: { in: projects.map((project) => project.uuid) },
+        ...(min === "editor" ? { role: { in: roles } } : {}),
+      },
       select: { projectUuid: true, userUuid: true, role: true },
     }),
     groupUuids.length > 0 ? prisma.projectGroupMember.findMany({
-      where: { companyUuid, groupUuid: { in: groupUuids }, role: { in: [...PROJECT_MEMBER_ROLES] } },
+      where: { companyUuid, groupUuid: { in: groupUuids }, role: { in: roles } },
       select: { groupUuid: true, userUuid: true, role: true },
     }) : [],
     groupUuids.length > 0 ? prisma.projectGroup.findMany({
@@ -559,11 +610,11 @@ export async function privateProjectMembers(companyUuid: string, projectUuids: s
   const directUsers = usersByKey(direct, (row) => row.projectUuid);
   const inheritedUsers = usersByKey(inherited, (row) => row.groupUuid);
   for (const project of projects) {
-    members.set(project.uuid, [...new Set([
+    members.set(project.uuid, new Set([
       ...(directUsers.get(project.uuid) ?? []),
       ...((project.groupUuid && inheritedUsers.get(project.groupUuid)) || []),
       ...(firstUser && needsFirstUser.has(project.uuid) ? [firstUser] : []),
-    ])]);
+    ]));
   }
   return members;
 }

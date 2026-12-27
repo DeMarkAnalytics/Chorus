@@ -43,6 +43,7 @@ import {
   accessibleProjectWhere,
   canActorAccessProject,
   computeProjectAccess,
+  editableProjectsByAgent,
   filterRecipientsByProjectAccess,
   getProjectAccess,
   invalidateProjectAccessCache,
@@ -746,5 +747,43 @@ describe("private members of many projects in one batch", () => {
     const members = await privateProjectMembers(COMPANY, db.projects.map((project) => project.uuid));
     expect(members.size).toBe(200);
     expect(queries()).toBe(forOne);
+  });
+
+  it("matches individual editor checks for agent owners across projects", async () => {
+    db.agents = [
+      ...[FIRST, USER, DIRECT_USER, INHERITED_USER, OUTSIDER, uuid(35), null]
+        .map((ownerUuid, index) => agentRow({ id: index + 1, uuid: uuid(100 + index), ownerUuid })),
+      agentRow({ id: 8, uuid: uuid(108), companyUuid: OTHER_COMPANY }),
+    ];
+    const candidates = [...db.agents.map(({ uuid }) => uuid), uuid(109)]
+      .flatMap((agentUuid) => all.map((projectUuid) => ({ agentUuid, projectUuid })));
+    const editable = await editableProjectsByAgent(COMPANY, candidates);
+
+    for (const { agentUuid, projectUuid } of candidates) {
+      const expected = await canActorAccessProject(COMPANY, { type: "agent", uuid: agentUuid }, projectUuid, "editor");
+      expect(editable.get(agentUuid)?.has(projectUuid) ?? false, `${agentUuid} / ${projectUuid}`).toBe(expected);
+    }
+  });
+
+  it("reads editor access with a fixed query count across agents and projects", async () => {
+    const countReads = () => queries() + mockPrisma.agent.findMany.mock.calls.length
+      + mockPrisma.agent.findFirst.mock.calls.length + mockPrisma.projectMember.findUnique.mock.calls.length;
+    expect(await editableProjectsByAgent(COMPANY, [])).toEqual(new Map());
+    expect(countReads()).toBe(0);
+
+    await editableProjectsByAgent(COMPANY, [{ agentUuid: AGENT, projectUuid: NO_GROUP_ADMIN }]);
+    const forOne = countReads();
+    expect(forOne).toBe(6);
+    vi.clearAllMocks();
+
+    const candidates = Array.from({ length: 50 }, (_, i) => ({
+      agentUuid: uuid(1000 + i),
+      projectUuid: uuid(2000 + i % 10),
+    }));
+    db.agents = candidates.map(({ agentUuid }, i) => agentRow({ id: i + 1, uuid: agentUuid, ownerUuid: FIRST }));
+    db.projects = candidates.slice(0, 10).map(({ projectUuid }, i) =>
+      projectRow({ id: i + 1, uuid: projectUuid, groupUuid: OTHER_GROUP }));
+    expect((await editableProjectsByAgent(COMPANY, candidates)).size).toBe(50);
+    expect(countReads()).toBe(forOne);
   });
 });

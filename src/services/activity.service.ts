@@ -8,6 +8,7 @@ import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { lockResearchProject } from "@/services/research-eligibility.service";
 import { activitiesForViewer } from "@/services/assignee-access.service";
 import type { AuthContext } from "@/types/auth";
+import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
 
 export type TargetType = "idea" | "task" | "proposal" | "document" | "project";
 
@@ -32,6 +33,8 @@ export interface ActivityCreateParams {
   action: string;
   /** Keys that hold an instance, host or folder must match `RUN_TARGET_KEY` in assignee-access.service. */
   value?: unknown;
+  /** Revision observed by a transition that reports its activity after the write. */
+  visibleDescriptionRevision?: number;
   sessionUuid?: string;
   sessionName?: string;
   createdAt?: Date;
@@ -66,6 +69,7 @@ export async function listActivities({
   const where = {
     projectUuid,
     companyUuid,
+    action: { not: QUESTION_ANSWER_RECORDED },
     ...(targetType && { targetType }),
     ...(targetUuid && { targetUuid }),
   };
@@ -138,6 +142,7 @@ function buildActivityWrite({
   actorUuid,
   action,
   value,
+  visibleDescriptionRevision,
   sessionUuid,
   sessionName,
   createdAt,
@@ -153,6 +158,7 @@ function buildActivityWrite({
       actorUuid,
       action,
       value: value || undefined,
+      ...(visibleDescriptionRevision !== undefined && { visibleDescriptionRevision }),
       sessionUuid: sessionUuid || undefined,
       sessionName: sessionName || undefined,
       ...(createdAt && { createdAt }),
