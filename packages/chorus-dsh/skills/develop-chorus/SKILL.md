@@ -120,7 +120,7 @@ If the dsh host *did* inject a `sessionUuid` into your prompt (some hosts forwar
 
 ### Step 2: Find Work
 
-If you were woken for a task, do that task. Otherwise read your queue:
+If you were woken for a task that is yours, do that task. If a message only mentions you on a task, do what it asks, and claim the task only if told to. Otherwise read your queue:
 
 ```
 chorus_get_my_queue()

@@ -23,7 +23,7 @@ const canonical = findAndClaim(surfaces[0][1]);
 
 describe("agent queue in the skills", () => {
   it.each([
-    "If you were woken for a task, do that task.",
+    "If you were woken for a task that is yours, do that task. If a message only mentions you on a task, do what it asks, and claim the task only if told to.",
     "This is the intended order.",
     "take the first `nextUp` entry with `ready: true`, `queued: false`, and `pinnedTo` either `null` or your own machine and folder",
     "If there is no such entry, say so and do not start a task.",
