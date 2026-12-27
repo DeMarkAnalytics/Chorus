@@ -1,0 +1,12 @@
+replicaCount: 2
+postgresql:
+  enabled: false
+externalDatabase:
+  existingSecret: external-database
+  key: custom-database-url
+externalRedis:
+  existingSecret: external-redis
+  key: custom-redis-url
+caCertificates:
+  existingSecret: private-ca
+  key: custom-ca.crt

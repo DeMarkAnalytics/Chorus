@@ -37,6 +37,7 @@ export interface ActivityCreateParams {
   visibleDescriptionRevision?: number;
   sessionUuid?: string;
   sessionName?: string;
+  createdAt?: Date;
 }
 
 // Activity response format with actor names
@@ -144,6 +145,7 @@ function buildActivityWrite({
   visibleDescriptionRevision,
   sessionUuid,
   sessionName,
+  createdAt,
 }: ActivityCreateParams) {
   return {
     data: {
@@ -159,6 +161,7 @@ function buildActivityWrite({
       ...(visibleDescriptionRevision !== undefined && { visibleDescriptionRevision }),
       sessionUuid: sessionUuid || undefined,
       sessionName: sessionName || undefined,
+      ...(createdAt && { createdAt }),
     },
   };
 }

@@ -4,7 +4,7 @@ description: Chorus AI Agent collaboration platform — overview, common tools, 
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.5"
+  version: "0.25.0-demark.6"
   category: project-management
   mcp_server: chorus
 ---
@@ -126,7 +126,7 @@ Results can be filtered by project(s) using optional HTTP headers on the Chorus 
 - **X-Chorus-Project-Group**: Returns all projects in the group
 - **Priority**: `X-Chorus-Project-Group` takes precedence if both headers are provided
 
-**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`
+**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`, `chorus_get_my_queue`
 
 **Example (`~/.codex/config.toml`)** — auth is the keyless `bearer_token_env_var` (the key lives in `~/.codex/.env`); `http_headers` carries only the filter headers:
 ```toml
@@ -220,6 +220,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 | Tool | Purpose |
 |------|---------|
 | `chorus_get_my_assignments` | Get all Ideas and Tasks claimed by you |
+| `chorus_get_my_queue` | Get your work queue in its intended order: now, in progress, next up. Report what is next from it. With the PM or admin preset, `agentUuid` reads another agent's queue |
 
 ### Comments
 
@@ -408,7 +409,7 @@ CHORUS_API_KEY=cho_your_key_here
 ```
 
 > The transport is inferred from the `url` key — there is no `type = "http"` field in Codex's MCP schema. Auth uses `bearer_token_env_var` (Codex resolves the named env var into `Authorization: Bearer <key>` at connect time); Codex does **not** expand `${VAR}` inside `http_headers`, so don't put a literal key there. Use the `http_headers` table only for non-secret headers like `X-Chorus-Project`.
-> Easier path: install the Chorus CLI globally with `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.7/chorus-aidlc-chorus-0.25.0-demark.7.tgz`, then run `chorus agents add --agents codex` and it will write this block (and `~/.codex/.env`) for you, plus enable the lifecycle hooks.
+> Easier path: install the Chorus CLI globally with `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.8/chorus-aidlc-chorus-0.25.0-demark.8.tgz`, then run `chorus agents add --agents codex` and it will write this block (and `~/.codex/.env`) for you, plus enable the lifecycle hooks.
 
 Restart Codex CLI after configuration.
 

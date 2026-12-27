@@ -20,10 +20,11 @@ import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
+import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
-import { canActorAccessProject, computeProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
+import { canActorAccessProject, computeProjectAccess, requireProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
@@ -137,6 +138,8 @@ export interface TaskEdit {
   criteria?: AcceptanceCriteriaItemInput[];
   loaded?: LoadedTask;
   moveToTodo?: boolean;
+  /** MCP verification records an activity even when it has no warning. */
+  recordVerification?: boolean;
   releaseAssignee?: Omit<AssigneeColumns, "companyUuid">;
   /** The version of the submitted task viewed in Pending. */
   pendingSendBackVersion?: string;
@@ -185,6 +188,7 @@ export interface AcceptanceSummary {
 
 export interface TaskResponse {
   block: TaskBlock | null;
+  reviewWarning?: ReviewWarning;
   needsAssignee?: true;
   openItemsPreserved?: true;
   uuid: string;
@@ -1193,7 +1197,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-  { criteria, loaded, moveToTodo, releaseAssignee, pendingSendBackVersion }: TaskEdit = {},
+  { criteria, loaded, moveToTodo, recordVerification, releaseAssignee, pendingSendBackVersion }: TaskEdit = {},
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
@@ -1220,6 +1224,8 @@ async function applyTaskUpdate(
   let openItemsPreserved = false;
   let publishForcedStart: (() => void) | undefined;
   let publishRelease: (() => void) | undefined;
+  let publishVerification: (() => void) | undefined;
+  let reviewWarning: ReviewWarning | undefined;
   const publishFixedIdeas: (() => void)[] = [];
   const task = await prisma.$transaction(async (tx) => {
     const anchor = locks
@@ -1321,6 +1327,8 @@ async function applyTaskUpdate(
     if (status && anchor) {
       const reopens = current && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(status);
       const finishes = status === "done" && current?.status !== "done";
+      const verificationAuth = finishes && actorContext?.auth?.type === "agent" ? actorContext.auth : undefined;
+      if (current && verificationAuth) await requireProjectAccess(verificationAuth, current.projectUuid, "editor", tx);
       if (current?.isDesign && (reopens || finishes)) {
         const proposal = current.proposalUuid && await tx.proposal.findFirst({
           where: { uuid: current.proposalUuid, companyUuid: anchor.companyUuid },
@@ -1370,6 +1378,19 @@ async function applyTaskUpdate(
           actorContext,
           pendingSendBackVersion !== undefined,
         ));
+      }
+      if (current && verificationAuth) {
+        const { companyUuid, projectUuid } = current;
+        const target = { companyUuid, targetType: "task", targetUuid: uuid } as const;
+        reviewWarning = await getReviewWarningInTx(tx, target, {
+          projectUuid, taskIdeaUuid: current.proposalUuid ? undefined : data.ideaUuid,
+        });
+        if (reviewWarning || recordVerification) {
+          ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {
+            ...target, projectUuid, actorType: "agent", actorUuid: verificationAuth.actorUuid, action: "verified",
+            value: reviewWarning ? { reviewWarning: reviewWarning.code } : undefined,
+          }));
+        }
       }
     }
     if (data.ideaUuid && current && await hasTaskStarted(tx, current)) {
@@ -1459,6 +1480,7 @@ async function applyTaskUpdate(
   publishForcedStart?.();
   publishRelease?.();
   for (const publish of publishFixedIdeas) publish();
+  publishVerification?.();
 
   // Process new @mentions in description (append-only: only new mentions)
   if (data.description !== undefined && actorContext && data.description) {
@@ -1480,6 +1502,7 @@ async function applyTaskUpdate(
   const response = await formatTaskResponse(task, 0, actorContext?.auth ?? null);
   if (needsAssignee) response.needsAssignee = true;
   if (openItemsPreserved) response.openItemsPreserved = true;
+  if (reviewWarning) response.reviewWarning = reviewWarning;
   return response;
 }
 
@@ -1679,7 +1702,7 @@ export async function createTasksFromProposal(
   const draftToTaskUuidMap = new Map<string, string>();
 
   const createPromises = tasks.map((task) => {
-    const args = {
+    const input = {
       data: {
         companyUuid,
         projectUuid,
@@ -1716,7 +1739,7 @@ export async function createTasksFromProposal(
         updatedAt: true,
       },
     } as const;
-    return tx ? tx.task.create(args) : prisma.task.create(args);
+    return tx ? tx.task.create(input) : prisma.task.create(input);
   });
 
   const rawTasks = await Promise.all(createPromises);

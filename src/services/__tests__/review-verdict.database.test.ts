@@ -1,14 +1,28 @@
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
-import { createWorld, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
-const state = vi.hoisted(() => ({ db: null as unknown }));
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/auth")>(), getAuthContext: async () => state.auth,
+}));
+vi.mock("next-intl/server", async () => {
+  const { createTranslator } = await import("next-intl");
+  const { default: messages } = await import("../../../messages/en.json");
+  return { getTranslations: async (namespace: "reviewWarnings") => createTranslator({ locale: "en", messages, namespace }) };
+});
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: { emit: vi.fn(), emitChange: vi.fn(), on: vi.fn() } }));
 
 import { prisma } from "@/lib/prisma";
+import { getReviewStatus } from "../review-status.service";
+import { getReviewStatusAction } from "@/app/(dashboard)/projects/review-status-actions";
+import { POST as approveProposalRoute } from "@/app/api/proposals/[uuid]/approve/route";
+import { PATCH as patchTaskRoute } from "@/app/api/tasks/[uuid]/route";
+import { registerAdminTools } from "@/mcp/tools/admin";
 import { createComment, listComments } from "../comment.service";
 import { getReviewVersion, reviewTeamFor, type ReviewTargetType } from "../review-verdict.service";
 import { submitProposal } from "../proposal.service";
@@ -36,7 +50,7 @@ describe("stored review verdicts", () => {
     ideaUuid = await world.newIdea();
   });
 
-  const target = (targetType: ReviewTargetType, targetUuid: string) => ({
+  const target = <T extends ReviewTargetType>(targetType: T, targetUuid: string) => ({
     companyUuid: world.companyUuid, targetType, targetUuid,
   });
   const task = async (data: Partial<Pick<Parameters<PrismaClient["task"]["create"]>[0]["data"],
@@ -240,5 +254,262 @@ describe("stored review verdicts", () => {
       assignedByUuid: world.person.actorUuid, assignedAt: new Date(),
     } });
     expect(await reviewTeamFor(item)).toMatchObject({ templateName: "Orchestrator Team" });
+  });
+
+  describe("current review status and agent warnings", () => {
+    const proposal = async (status = "draft") => {
+      const uuid = await world.newProposal([ideaUuid], { status });
+      await db.proposal.update({ where: { uuid }, data: { createdByType: "agent", createdByUuid: author.actorUuid } });
+      return target("proposal", uuid);
+    };
+    const team = (reviewers = [reviewer.actorUuid]) => db.projectAgentTeam.create({ data: {
+      companyUuid: world.companyUuid, projectUuid: world.projectUuid, ownerUuid: world.person.actorUuid,
+      templateName: "Review Team", overrides: { review: reviewers },
+    } });
+    const status = (item: { targetType: "proposal" | "task"; targetUuid: string }) => getReviewStatus(world.person, item);
+    const submit = async (uuid: string) => {
+      await updateTask(uuid, { status: "to_verify" }, { actorType: "agent", actorUuid: author.actorUuid }, "in_progress");
+    };
+
+    it("keeps a draft PASS when submitted unchanged and drops it after edits", async () => {
+      await team();
+      const item = await proposal();
+      await post(item, reviewer, "VERDICT: PASS WITH NOTES");
+      await submitProposal(item.targetUuid, world.companyUuid, { actorType: "agent", actorUuid: author.actorUuid });
+      expect(await status(item)).toEqual({ applies: true, state: "independent_pass" });
+      expect(await db.activity.findFirst({ where: { ...item, action: "submitted" } }))
+        .toMatchObject({ actorUuid: author.actorUuid });
+
+      await db.proposal.update({ where: { uuid: item.targetUuid }, data: { description: "Changed work" } });
+      expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
+    });
+
+    it("keeps a delayed requested PASS and explicit FAIL tied to the requested version", async () => {
+      await team();
+      const item = await proposal();
+      const version = await getReviewVersion(prisma, item);
+      const oldPass = await request(item, version, 0);
+      const oldFail = await request(item, version, 1);
+      await db.proposal.update({ where: { uuid: item.targetUuid }, data: { description: "Changed during review" } });
+      await post(item, reviewer, "VERDICT: PASS", oldPass);
+      expect((await status(item)).state).toBe("no_current_pass");
+      await post(item, world.person);
+      await post(item, reviewer, "VERDICT: FAIL", oldFail);
+      expect((await status(item)).state).toBe("independent_pass");
+    });
+
+    it("does not apply fresh verdicts from legacy requests without a proposal version", async () => {
+      await team();
+      const item = await proposal();
+      const oldPass = await request(item, null, 0);
+      const oldFail = await request(item, null, 1);
+      await db.proposal.update({ where: { uuid: item.targetUuid }, data: { description: "Changed work" } });
+      await submitProposal(item.targetUuid, world.companyUuid, { actorType: "agent", actorUuid: author.actorUuid });
+
+      await post(item, reviewer, "VERDICT: PASS", oldPass);
+      expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
+      await post(item, world.person);
+      await post(item, reviewer, "VERDICT: FAIL", oldFail);
+      expect(await status(item)).toEqual({ applies: true, state: "independent_pass" });
+    });
+
+    it("uses the current version on an implicit FAIL and allows a later self PASS", async () => {
+      await team();
+      const item = await proposal();
+      await post(item, reviewer);
+      await request(item, "earlier-version", 0);
+      await post(item, reviewer, "VERDICT: FAIL");
+      expect((await status(item)).state).toBe("no_current_pass");
+      await post(item, author);
+      expect((await status(item)).state).toBe("self_pass_only");
+    });
+
+    it("uses recorded verdict order when a later FAIL has an older timestamp", async () => {
+      await team();
+      const item = await proposal();
+      await post(item, reviewer);
+      const fail = await post(item, reviewer, "VERDICT: FAIL");
+      const earlier = new Date("2026-01-01T00:00:00Z");
+      await db.comment.update({ where: { uuid: fail.uuid }, data: { createdAt: earlier } });
+      await db.reviewVerdict.update({ where: { commentUuid: fail.uuid }, data: { createdAt: earlier } });
+
+      expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
+    });
+
+    it("uses a versionless historical proposal verdict only if it follows the latest submission", async () => {
+      await team();
+      const item = await proposal();
+      const comment = await post(item, reviewer);
+      await db.reviewVerdict.update({ where: { commentUuid: comment.uuid }, data: {
+        reviewedVersion: null, createdAt: new Date("2026-04-05T00:00:00Z"),
+      } });
+      const writeSubmission = (createdAt: string) => db.activity.create({ data: {
+        ...item, projectUuid: world.projectUuid, action: "submitted", actorType: "agent", actorUuid: author.actorUuid,
+        createdAt: new Date(createdAt),
+      } });
+      await writeSubmission("2026-04-04T00:00:00Z");
+      expect((await status(item)).state).toBe("independent_pass");
+      await writeSubmission("2026-04-06T00:00:00Z");
+      expect((await status(item)).state).toBe("no_current_pass");
+    });
+
+    it("drops the earlier PASS on task resubmission", async () => {
+      await team();
+      const uuid = await task();
+      const item = target("task", uuid);
+      await submit(uuid);
+      await post(item, reviewer);
+      expect((await status(item)).state).toBe("independent_pass");
+      await updateTask(uuid, { status: "in_progress" }, undefined, "to_verify");
+      await submit(uuid);
+      expect((await status(item)).state).toBe("no_current_pass");
+    });
+
+    it("uses only eligible non-author reviewers, even when offline, and keeps Team membership private", async () => {
+      const item = await proposal();
+      const binding = await team([author.actorUuid]);
+      expect(await status(item)).toEqual({ applies: false, state: "no_current_pass" });
+      await db.projectAgentTeam.update({ where: { uuid: binding.uuid }, data: { overrides: { review: [reviewer.actorUuid] } } });
+      await db.projectMember.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: world.projectUuid, userUuid: world.outsider.actorUuid, role: "viewer",
+      } });
+      expect(await getReviewStatus(world.outsider, item)).toEqual({ applies: true, state: "no_current_pass" });
+    });
+
+    async function manageIdea() {
+      await db.idea.update({ where: { uuid: ideaUuid }, data: {
+        assigneeType: "agent", assigneeUuid: author.actorUuid, assignedByType: "user",
+        assignedByUuid: world.person.actorUuid, assignedAt: new Date(),
+      } });
+    }
+
+    it("uses reviewer access rather than caller access to the Team's project", async () => {
+      await team();
+      await manageIdea();
+      const item = await proposal();
+      const destination = await world.newProject("Destination");
+      await db.projectMember.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: destination, userUuid: world.outsider.actorUuid, role: "admin",
+      } });
+      // The destination must also have a Team binding for lineage lookup.
+      await db.projectAgentTeam.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: destination, ownerUuid: world.outsider.actorUuid, templateName: "Destination Team",
+      } });
+      await db.proposal.update({ where: { uuid: item.targetUuid }, data: { projectUuid: destination } });
+      expect(await getReviewStatus(world.outsider, item)).toEqual({ applies: true, state: "no_current_pass" });
+      expect(await status(item)).toEqual({ applies: true, state: "no_current_pass" });
+      const sourceOwnerMembership = { projectUuid: destination, userUuid: world.person.actorUuid };
+      await db.projectMember.updateMany({ where: sourceOwnerMembership, data: { role: "viewer" } });
+      expect(await status(item)).toEqual({ applies: false, state: "no_current_pass" });
+
+      await db.projectMember.deleteMany({ where: sourceOwnerMembership });
+      await db.projectMember.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: world.projectUuid, userUuid: world.outsider.actorUuid, role: "viewer",
+      } });
+      expect(await getReviewStatus(world.outsider, item)).toEqual({ applies: false, state: "no_current_pass" });
+    });
+
+    it.each([true, false])("uses the new Idea when verifying and relinking via PATCH (link=%s)", async (link) => {
+      await team();
+      await manageIdea();
+      const admin = await adminAgent(world);
+      await db.projectMember.create({ data: {
+        companyUuid: world.companyUuid, projectUuid: world.projectUuid, userUuid: world.outsider.actorUuid, role: "editor",
+      } });
+      await db.agent.update({ where: { uuid: admin.actorUuid }, data: { ownerUuid: world.outsider.actorUuid } });
+      state.auth = { ...admin, ownerUuid: world.outsider.actorUuid };
+      const uuid = await task({ assigneeUuid: admin.actorUuid, ideaUuid: link ? null : ideaUuid });
+      await submit(uuid);
+
+      const reply = await callRoute(patchTaskRoute, { uuid }, { status: "done", ideaUuid: link ? ideaUuid : null }, "PATCH");
+      expect(reply.status).toBe(200);
+      expect(reply.body.data).toMatchObject({ status: "done", ideaUuid: link ? ideaUuid : null });
+      const verified = await db.activity.findMany({ where: { targetUuid: uuid, action: "verified" }, select: { value: true } });
+      if (link) {
+        expect(reply.body.data.reviewWarning).toMatchObject({ code: "no_current_pass" });
+        expect(verified).toEqual([{ value: { reviewWarning: "no_current_pass" } }]);
+      } else {
+        expect(reply.body.data).not.toHaveProperty("reviewWarning");
+        expect(verified).toEqual([]);
+      }
+    });
+
+    it("uses generic warning copy for an unknown PASS and protects the dialog action", async () => {
+      await team();
+      const item = await proposal();
+      const comment = await post(item, reviewer);
+      await db.reviewVerdict.update({ where: { commentUuid: comment.uuid }, data: { relation: "unknown" } });
+      state.auth = world.outsider;
+      expect(await getReviewStatusAction("proposal", item.targetUuid)).toEqual({ success: false });
+      state.auth = world.person;
+      expect(await getReviewStatusAction("proposal", item.targetUuid)).toEqual({
+        success: true, applies: true, state: "self_pass_only",
+        reviewWarning: { code: "no_current_pass", message: "No independent review covers the current version." },
+      });
+    });
+
+    it.each(["proposal MCP", "proposal REST", "task MCP", "task REST"] as const)(
+      "returns and persists a non-blocking warning through %s",
+      async (path) => {
+        await team();
+        const admin = await adminAgent(world);
+        state.auth = admin;
+        const isProposal = path.startsWith("proposal");
+        const item = isProposal ? await proposal("pending")
+          : target("task", await task({ assigneeUuid: admin.actorUuid }));
+        if (!isProposal) await submit(item.targetUuid);
+        const code = path === "proposal MCP" ? "self_pass_only" : "no_current_pass";
+        if (code === "self_pass_only") await post(item, author);
+        const { targetUuid: uuid } = item;
+        const call = mcpTools((server) => registerAdminTools(server, admin)).call;
+        let result;
+        switch (path) {
+          case "proposal MCP": {
+            const reply = await call("chorus_admin_approve_proposal", { proposalUuid: uuid, reviewNote: "Approved" });
+            expect(reply.isError).toBe(false);
+            result = JSON.parse(reply.text);
+            break;
+          }
+          case "task MCP": {
+            const reply = await call("chorus_admin_verify_task", { taskUuid: uuid });
+            expect(reply.isError).toBe(false);
+            result = JSON.parse(reply.text);
+            break;
+          }
+          case "proposal REST": {
+            const reply = await callRoute(approveProposalRoute, { uuid }, { reviewNote: "Approved" });
+            expect(reply.status).toBe(200);
+            result = reply.body.data;
+            break;
+          }
+          case "task REST": {
+            const reply = await callRoute(patchTaskRoute, { uuid }, { status: "done" }, "PATCH");
+            expect(reply.status).toBe(200);
+            result = reply.body.data;
+            break;
+          }
+        }
+        expect(result).toMatchObject({
+          status: isProposal ? "approved" : "done",
+          reviewWarning: { code, message: expect.any(String) },
+        });
+        expect(await db.activity.findMany({ where: { ...item, action: isProposal ? "approved" : "verified" } }))
+          .toMatchObject([{ actorUuid: admin.actorUuid, value: {
+            reviewWarning: code, ...(isProposal && { reviewNote: "Approved" }),
+          } }]);
+      },
+    );
+
+    it.each(["person", "agent"] as const)("omits a warning on %s approval when appropriate", async (approver) => {
+      await team();
+      const item = await proposal("pending");
+      if (approver === "agent") await post(item, reviewer);
+      state.auth = approver === "agent" ? await adminAgent(world) : world.person;
+      const reply = await callRoute(approveProposalRoute, { uuid: item.targetUuid }, {});
+      expect(reply.status).toBe(200);
+      expect(reply.body.data).not.toHaveProperty("reviewWarning");
+      expect(await db.activity.findMany({ where: { ...item, action: "approved" }, select: { value: true } }))
+        .toEqual([{ value: null }]);
+    });
   });
 });

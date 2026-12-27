@@ -108,7 +108,10 @@ const fixture = vi.hoisted(() => {
         return { ...row, status: "approved", project: { uuid: row?.projectUuid } };
       }),
     },
-    activity: { createActivity: vi.fn(async () => undefined) },
+    activity: {
+      createActivity: vi.fn(async () => undefined),
+      createActivityInTx: vi.fn(async () => ({ publish: vi.fn() })),
+    },
     comment: { createComment: vi.fn(async () => ({ uuid: "new-comment" })), resolveProjectUuid: vi.fn(async () => "private") },
     elaboration: { answerElaboration: vi.fn(async () => ({ uuid: "round", status: "answered" })) },
     question: {

@@ -258,6 +258,42 @@ export function serializeBoundedAggregate(
   return text;
 }
 
+/**
+ * Serializes an aggregate of ordered groups. When it is too large, entries are removed from the end of the
+ * first group in `cutOrder` until it is empty, then from the next one.
+ */
+export function serializeBoundedGroups<Key extends string>(
+  value: Record<Key, readonly unknown[]>,
+  cutOrder: readonly Key[],
+  maxBytes: number = MAX_COLLECTION_JSON_BYTES,
+): string {
+  const serializeWithout = (count: number): string => {
+    const copy: Record<string, unknown> = { ...value };
+    let left = count;
+    for (const key of cutOrder) {
+      const kept = Math.max(0, value[key].length - left);
+      left -= value[key].length - kept;
+      copy[key] = value[key].slice(0, kept);
+    }
+    return JSON.stringify(copy, null, JSON_INDENT);
+  };
+  const fits = (text: string) => Buffer.byteLength(text, "utf8") <= maxBytes;
+
+  const whole = serializeWithout(0);
+  if (fits(whole)) return whole;
+  // Binary search for the smallest number of removed entries that fits.
+  let low = 1;
+  let high = cutOrder.reduce((sum, key) => sum + value[key].length, 0);
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(serializeWithout(middle))) high = middle;
+    else low = middle + 1;
+  }
+  const text = serializeWithout(high);
+  if (!fits(text)) throw new CollectionPayloadTooLargeError(cutOrder.join("/"));
+  return text;
+}
+
 export type CollectionContractEntry =
   | {
       mode: "page";
@@ -347,6 +383,13 @@ export const COLLECTION_TOOL_INVENTORY = {
     collectionKey: "taskTracker",
     maximumRows: 100,
     reason: "The tracker is a bounded workflow aggregate, not a browsable collection.",
+    detailSource: "aggregate",
+  },
+  chorus_get_my_queue: {
+    mode: "aggregate",
+    collectionKey: "nextUp",
+    maximumRows: 100,
+    reason: "The queue service returns at most 100 entries in each of its three groups.",
     detailSource: "aggregate",
   },
   chorus_external_read_channel: {
@@ -461,6 +504,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_get_idea_team_context: "non-collection",
   chorus_get_ideas: "collection",
   chorus_get_my_assignments: "collection",
+  chorus_get_my_queue: "collection",
   chorus_get_notifications: "collection",
   chorus_get_project: "non-collection",
   chorus_get_agent_plan_limits: "non-collection",
