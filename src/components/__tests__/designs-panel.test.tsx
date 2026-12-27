@@ -183,10 +183,19 @@ describe("DesignsPanel", () => {
         .mockImplementationOnce(() => ok({ embedReason: "not_saved", embedUrl: null }))
         .mockImplementation(() => ok({ embedUrl: "https://pencil.example/embed/share/example#view", embedOrigin: "https://pencil.example" }));
       const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" }, { snapshot: [] })], session });
-      mount();
-      await screen.findByText(/save once to see a preview/);
-      fireEvent.focus(window);
-      await screen.findByTitle("Live preview of Checkout flow");
+      const { container } = mount();
+      const observer = new MutationObserver(() => {
+        // Simulate returning from the editor when the save hint first appears.
+        if (!within(container).queryByText(/save once to see a preview/)) return;
+        observer.disconnect();
+        fireEvent.focus(window);
+      });
+      observer.observe(container, { childList: true, subtree: true });
+      try {
+        await screen.findByTitle("Live preview of Checkout flow");
+      } finally {
+        observer.disconnect();
+      }
       await user.click(screen.getByRole("button", { name: "Refresh" }));
       await waitFor(() => expect(session).toHaveBeenCalledTimes(3));
       expect(writes().every(([, path]) => path.endsWith("/session"))).toBe(true);
