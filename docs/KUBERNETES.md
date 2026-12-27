@@ -168,7 +168,7 @@ Keep both parameters: with `sslmode=verify-full`, the migration step at startup
 does not check the certificate and can fall back to an unencrypted connection.
 The running app checks it with both forms. Its log can show a security warning
 that suggests other settings. Keep the address as shown here, because each of
-them turns off one of the two checks.
+them weakens one of the two checks.
 Percent-encode any reserved characters in the credentials. Use a direct
 connection or a session-mode pooler.
 
