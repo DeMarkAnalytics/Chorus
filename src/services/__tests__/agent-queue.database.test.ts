@@ -1,13 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
-import { PrismaPg } from "@prisma/adapter-pg";
-import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PrismaClient, type Prisma } from "../../generated/prisma/client";
+import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import type { AuthContext } from "@/types/auth";
 
@@ -16,44 +9,21 @@ vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 
 import { getAgentQueue, type AgentQueue } from "../agent-queue.service";
+import { startDatabase } from "../design-plugins/__tests__/design-database-kit";
 import { updateTask } from "../task.service";
 
 const NOW = new Date("2026-03-01T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
 
-let database: PGlite;
-let server: PGLiteSocketServer;
-let directory: string;
-let pool: pg.Pool;
 let queries = 0;
-
-function createClient() {
-  const client = new PrismaClient({ adapter: new PrismaPg(pool), log: [{ emit: "event", level: "query" }] });
-  client.$on("query", () => { queries += 1; });
-  return client;
-}
-let db: ReturnType<typeof createClient>;
+let db: PrismaClient;
+let stop: () => Promise<void>;
 
 beforeAll(async () => {
-  database = new PGlite();
-  for (const name of (await readdir("prisma/migrations")).filter((entry) => /^\d/.test(entry)).sort()) {
-    await database.exec(await readFile(join("prisma/migrations", name, "migration.sql"), "utf8"));
-  }
-  directory = await mkdtemp(join(tmpdir(), "chorus-agent-queue-"));
-  server = new PGLiteSocketServer({ db: database, path: join(directory, ".s.PGSQL.5432") });
-  await server.start();
-  pool = new pg.Pool({ host: directory, port: 5432, database: "postgres", user: "postgres", max: 1 });
-  db = createClient();
+  ({ db, stop } = await startDatabase(() => { queries += 1; }));
   state.db = db;
 }, 60_000);
-
-afterAll(async () => {
-  await db?.$disconnect();
-  await pool?.end();
-  await server?.stop();
-  await database?.close();
-  if (directory) await rm(directory, { recursive: true, force: true });
-});
+afterAll(() => stop?.());
 
 let companyUuid: string;
 let owner: AuthContext;

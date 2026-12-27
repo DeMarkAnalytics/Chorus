@@ -2,16 +2,14 @@
 // What one agent works on now, what it has in progress, and what comes next.
 
 import type { Prisma } from "@/generated/prisma/client";
-import { isSessionStale } from "@/lib/agent-busy-time";
 import { prisma } from "@/lib/prisma";
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import { comparePickupOrder } from "@/lib/task-pickup-order";
-import { resolveTaskIdeas } from "@/services/agent-dashboard.service";
+import { resolveTaskIdeas, taskIdeaUuids } from "@/services/agent-dashboard.service";
 import { assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
 import { findLiveRuns } from "@/services/daemon-execution.service";
-import { inputIdeaUuidsOfProposal } from "@/services/lineage.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
-import { SESSION_STALE_THRESHOLD_MS } from "@/services/session.service";
+import { freshSessionWhereClause } from "@/services/session.service";
 import { findTasksWithUnresolvedDependencies } from "@/services/task.service";
 import type { AuthContext } from "@/types/auth";
 
@@ -84,44 +82,23 @@ const TASK_SELECT = {
 
 type QueueTask = Prisma.TaskGetPayload<{ select: typeof TASK_SELECT }>;
 
-/** Open check-ins in active sessions that are not stale. */
-async function findLiveCheckins(
-  companyUuid: string,
-  agentUuid: Prisma.StringFilter | string,
-  now: Date,
-  taskUuids?: string[],
-) {
-  const rows = await prisma.sessionTaskCheckin.findMany({
+/** Open check-ins in sessions that are active and not stale. */
+function findLiveCheckins(companyUuid: string, agentUuid: Prisma.StringFilter | string, now: Date, taskUuids?: string[]) {
+  return prisma.sessionTaskCheckin.findMany({
     where: {
       checkoutAt: null,
-      session: { companyUuid, agentUuid, status: "active" },
+      session: { companyUuid, agentUuid, ...freshSessionWhereClause(now) },
       ...(taskUuids && { taskUuid: { in: taskUuids } }),
     },
-    select: {
-      taskUuid: true,
-      session: { select: { lastActiveAt: true, agent: { select: { uuid: true, name: true } } } },
-    },
+    select: { taskUuid: true, session: { select: { agent: { select: { uuid: true, name: true } } } } },
   });
-  return rows.filter((row) => !isSessionStale(row.session.lastActiveAt, now, SESSION_STALE_THRESHOLD_MS));
 }
 
-/** The in-progress tasks that belong to an idea in `ideaUuids`, through any input idea of their proposal. */
-async function findTasksOfIdeas(
-  companyUuid: string,
-  tasks: QueueTask[],
-  ideaUuids: Set<string>,
-): Promise<Set<string>> {
+/** The in-progress tasks that belong to an idea in `ideaUuids`, not only to its proposal's first one. */
+async function findTasksOfIdeas(companyUuid: string, tasks: QueueTask[], ideaUuids: Set<string>): Promise<Set<string>> {
   if (ideaUuids.size === 0) return new Set();
-  const inProgress = tasks.filter((task) => task.status === "in_progress");
-  const proposalUuids = [...new Set(inProgress.flatMap((t) => (!t.ideaUuid && t.proposalUuid ? [t.proposalUuid] : [])))];
-  const proposals = proposalUuids.length === 0 ? [] : await prisma.proposal.findMany({
-    where: { companyUuid, uuid: { in: proposalUuids } },
-    select: { uuid: true, inputType: true, inputUuids: true },
-  });
-  const ideasOfProposal = new Map(proposals.map((p) => [p.uuid, inputIdeaUuidsOfProposal(p)]));
-  const ideasOf = (task: QueueTask) =>
-    task.ideaUuid ? [task.ideaUuid] : (task.proposalUuid && ideasOfProposal.get(task.proposalUuid)) || [];
-  return new Set(inProgress.filter((task) => ideasOf(task).some((uuid) => ideaUuids.has(uuid))).map((task) => task.uuid));
+  const ideasOf = await taskIdeaUuids(companyUuid, tasks.filter((task) => task.status === "in_progress"));
+  return new Set([...ideasOf].filter(([, ideas]) => ideas.some((uuid) => ideaUuids.has(uuid))).map(([taskUuid]) => taskUuid));
 }
 
 /** Other agents with a live check-in or a running run on each task, sorted by name. */
@@ -207,9 +184,8 @@ export async function getAgentQueue(
   ]);
 
   const all = [...assigned, ...others];
-  const inScope = options.projectUuids
-    ? all.filter((task) => options.projectUuids!.includes(task.projectUuid))
-    : all;
+  const { projectUuids } = options;
+  const inScope = projectUuids ? all.filter((task) => projectUuids.includes(task.projectUuid)) : all;
 
   const sourcesOf = (task: QueueTask): NowSource[] => [
     ...(checkedIn.has(task.uuid) ? ["checkin" as const] : []),

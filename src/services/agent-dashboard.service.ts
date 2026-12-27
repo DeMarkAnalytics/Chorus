@@ -5,7 +5,7 @@ import { visibleCapabilities } from "./agent-capabilities.service";
 import { prisma } from "@/lib/prisma";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { SESSION_STALE_THRESHOLD_MS } from "@/services/session.service";
-import { directIdeaUuidOfProposal } from "@/services/lineage.service";
+import { inputIdeaUuidsOfProposal } from "@/services/lineage.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import { getEffectiveLimits } from "@/services/session-limit.service";
 import { agentLimitState, type AgentLimitState } from "@/lib/plan-limit-state";
@@ -318,32 +318,33 @@ async function readActiveSessions(
   return sessionsByAgent;
 }
 
-/** Batched form of lineage.service resolveDirectIdeaUuid for tasks: Task.ideaUuid wins. */
-export async function resolveTaskIdeas(
-  companyUuid: string,
-  tasks: Array<{ uuid: string; proposalUuid: string | null; ideaUuid?: string | null }>
-): Promise<Map<string, { uuid: string; title: string; projectUuid: string }>> {
-  const result = new Map<string, { uuid: string; title: string; projectUuid: string }>();
+type IdeaLinkedTask = { uuid: string; proposalUuid: string | null; ideaUuid?: string | null };
+
+/** The ideas each task belongs to: its own idea, else every input idea of its proposal, in order. */
+export async function taskIdeaUuids(companyUuid: string, tasks: IdeaLinkedTask[]): Promise<Map<string, string[]>> {
   const proposalUuids = [
     ...new Set(tasks.flatMap((t) => (!t.ideaUuid && t.proposalUuid ? [t.proposalUuid] : []))),
   ];
+  const proposals = proposalUuids.length === 0 ? [] : await prisma.proposal.findMany({
+    where: { companyUuid, uuid: { in: proposalUuids } },
+    select: { uuid: true, inputType: true, inputUuids: true },
+  });
+  const ideasByProposal = new Map(proposals.map((p) => [p.uuid, inputIdeaUuidsOfProposal(p)]));
+  return new Map(tasks.map((t) => [
+    t.uuid,
+    t.ideaUuid ? [t.ideaUuid] : (t.proposalUuid && ideasByProposal.get(t.proposalUuid)) || [],
+  ]));
+}
 
-  const ideaByProposal = new Map<string, string>();
-  if (proposalUuids.length > 0) {
-    const proposals = await prisma.proposal.findMany({
-      where: { companyUuid, uuid: { in: proposalUuids } },
-      select: { uuid: true, inputType: true, inputUuids: true },
-    });
-    for (const p of proposals) {
-      const ideaUuid = directIdeaUuidOfProposal(p);
-      if (ideaUuid) ideaByProposal.set(p.uuid, ideaUuid);
-    }
-  }
-
+/** Batched form of lineage.service resolveDirectIdeaUuid for tasks: Task.ideaUuid wins. */
+export async function resolveTaskIdeas(
+  companyUuid: string,
+  tasks: IdeaLinkedTask[]
+): Promise<Map<string, { uuid: string; title: string; projectUuid: string }>> {
+  const result = new Map<string, { uuid: string; title: string; projectUuid: string }>();
   const ideaUuidByTask = new Map<string, string>();
-  for (const t of tasks) {
-    const ideaUuid = t.ideaUuid || (t.proposalUuid ? ideaByProposal.get(t.proposalUuid) : undefined);
-    if (ideaUuid) ideaUuidByTask.set(t.uuid, ideaUuid);
+  for (const [taskUuid, [ideaUuid]] of await taskIdeaUuids(companyUuid, tasks)) {
+    if (ideaUuid) ideaUuidByTask.set(taskUuid, ideaUuid);
   }
   if (ideaUuidByTask.size === 0) return result;
 
