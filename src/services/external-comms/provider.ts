@@ -14,6 +14,8 @@ export interface ExternalMessage extends Conversation {
    * collation: give numeric IDs a fixed length. */
   ts: string;
   originalAt: Date;
+  /** Provider send time in decimal epoch microseconds when available. */
+  originalAtMicros?: string;
   user?: string;
   directMessage: boolean;
   text: string;

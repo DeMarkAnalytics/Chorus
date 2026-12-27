@@ -10,6 +10,8 @@ const REACTION_ACTIONS = [
   "approved", "rejected_to_draft", "status_changed", "execution_started", QUESTION_ANSWER_RECORDED,
 ];
 
+const MICROS_PER_MILLISECOND = BigInt(1_000);
+
 type Mention = {
   uuid: string;
   targetType: string;
@@ -17,7 +19,7 @@ type Mention = {
   mentionedUuid: string;
   createdAt: Date;
   sourceDescriptionRevision: number | null;
-  sourceVisibleBy: Date | null;
+  sourceVisibleMicros: bigint | null;
 };
 
 export async function loadHumanMentions(companyUuid: string, agentUuid: string): Promise<Mention[]> {
@@ -25,7 +27,7 @@ export async function loadHumanMentions(companyUuid: string, agentUuid: string):
     where: { companyUuid, actorType: "agent", actorUuid: agentUuid, mentionedType: "user" },
     select: {
       uuid: true, sourceType: true, sourceUuid: true, mentionedUuid: true, createdAt: true,
-      sourceDescriptionRevision: true, sourceVisibleBy: true,
+      sourceDescriptionRevision: true, sourceVisibleMicros: true,
     },
   });
   const commentUuids = mentions.filter((m) => m.sourceType === "comment").map((m) => m.sourceUuid);
@@ -76,7 +78,7 @@ export async function unresolvedHumanMentions(
   const since = unfinished[0].createdAt;
   const reactionTimes = new Map<string, number>();
   const visibleRevisions = new Map<string, number>();
-  const externalTimes = new Map<string, number>();
+  const externalTimes = new Map<string, bigint>();
   const keyFor = (type: string, uuid: string, user: string) => `${type}:${uuid}:${user}`;
   function remember(type: string, uuid: string, user: string, at: Date, revision?: number | null) {
     const key = keyFor(type, uuid, user);
@@ -168,7 +170,13 @@ export async function unresolvedHumanMentions(
     remember(a.targetType, a.targetUuid, a.actorUuid, a.createdAt, a.visibleDescriptionRevision);
   }
 
-  if (externalActor) {
+  let firstExternalTime: Date | undefined;
+  for (const mention of unfinished) {
+    const time = mention.sourceDescriptionRevision == null ? mention.createdAt
+      : mention.sourceVisibleMicros === null ? null : new Date(Number(mention.sourceVisibleMicros / MICROS_PER_MILLISECOND));
+    if (time && (!firstExternalTime || time < firstExternalTime)) firstExternalTime = time;
+  }
+  if (externalActor && firstExternalTime) {
     const deliveries = await prisma.comment.findMany({
       where: {
         companyUuid, OR: onMentionedItems, authorType: "agent", authorUuid: externalActor.uuid,
@@ -179,7 +187,7 @@ export async function unresolvedHumanMentions(
       const deliveryByUuid = new Map(deliveries.map((c) => [c.uuid, c]));
       // Inbound events are provider-global; only match company-scoped delivery UUIDs.
       const events = await prisma.externalInboundEvent.findMany({
-        where: { commentUuids: { hasSome: [...deliveryByUuid.keys()] }, originalAt: { gt: since } },
+        where: { commentUuids: { hasSome: [...deliveryByUuid.keys()] }, originalAt: { gte: firstExternalTime } },
         select: { provider: true, message: true, originalAt: true, commentUuids: true },
       });
       if (events.length) {
@@ -196,15 +204,21 @@ export async function unresolvedHumanMentions(
         });
         const identityByProvider = new Map(identities.map((i) => [JSON.stringify([i.provider, i.externalUser]), i.userUuid]));
         for (const event of events) {
-          const sender = (event.message as { user?: unknown } | null)?.user;
+          const message = event.message as { user?: unknown; originalAtMicros?: unknown } | null;
+          const sender = message?.user;
           if (typeof sender !== "string") continue;
           const user = identityByProvider.get(JSON.stringify([event.provider, sender]));
           if (!user) continue;
+          const storedMillis = BigInt(+event.originalAt);
+          const precision = message?.originalAtMicros;
+          const exact = typeof precision === "string" && /^\d{1,19}$/.test(precision) ? BigInt(precision) : undefined;
+          const micros = exact !== undefined && exact / MICROS_PER_MILLISECOND === storedMillis ? exact : storedMillis * MICROS_PER_MILLISECOND;
           for (const uuid of event.commentUuids) {
             const delivery = deliveryByUuid.get(uuid);
             if (delivery) {
               const key = keyFor(delivery.targetType, delivery.targetUuid, user);
-              externalTimes.set(key, Math.max(externalTimes.get(key) ?? -Infinity, +event.originalAt));
+              const latest = externalTimes.get(key);
+              if (latest === undefined || micros > latest) externalTimes.set(key, micros);
             }
           }
         }
@@ -219,9 +233,11 @@ export async function unresolvedHumanMentions(
     const localReaction = mention.sourceDescriptionRevision == null
       ? (reactionTimes.get(key) ?? -Infinity) > +mention.createdAt
       : (visibleRevisions.get(key) ?? -Infinity) >= mention.sourceDescriptionRevision;
-    // The provider knows when a reply was sent, but cannot observe a local transaction.
-    // Use the first time the writer knew the edit had committed.
-    const externalReaction = (externalTimes.get(key) ?? -Infinity) > +(mention.sourceVisibleBy ?? mention.createdAt);
+    // A versioned mention can be cleared by a provider only with a send time after confirmed visibility.
+    const sendMicros = externalTimes.get(key);
+    const externalReaction = sendMicros !== undefined && (mention.sourceDescriptionRevision == null
+      ? sendMicros / MICROS_PER_MILLISECOND > BigInt(+mention.createdAt)
+      : mention.sourceVisibleMicros !== null && sendMicros > mention.sourceVisibleMicros);
     if (localReaction || externalReaction) continue;
     if (mention.sourceDescriptionRevision == null) {
       if (!firstTimed.has(key)) firstTimed.set(key, mention);

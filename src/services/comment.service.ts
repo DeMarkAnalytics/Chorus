@@ -2,6 +2,7 @@
 // Comment Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { randomUUID } from "node:crypto";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { computeProjectAccess, levelAtLeast, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { visibleDescriptionRevision } from "./description-mention-revision";
@@ -255,6 +256,35 @@ async function insertComment(
   });
 }
 
+async function insertOrdinaryComment(params: StoredCommentParams): Promise<RawComment> {
+  const { companyUuid, targetType, targetUuid, content, authorType, authorUuid } = params;
+  if (authorType !== "user" || (targetType !== "task" && targetType !== "idea")) {
+    return insertComment(prisma, params);
+  }
+
+  // Read the committed revision in the insert's snapshot. A separate read could
+  // become stale while a description edit commits before this comment is saved.
+  const createdAt = new Date().toISOString();
+  const [row] = await prisma.$queryRaw<RawComment[]>`
+    INSERT INTO "Comment" (
+      "uuid", "companyUuid", "targetType", "targetUuid", "content", "authorType", "authorUuid",
+      "createdAt", "updatedAt", "visibleDescriptionRevision"
+    )
+    SELECT ${randomUUID()}, ${companyUuid}, ${targetType}, ${targetUuid}, ${content}, ${authorType}, ${authorUuid},
+      ${createdAt}::timestamptz AT TIME ZONE 'UTC', ${createdAt}::timestamptz AT TIME ZONE 'UTC', "descriptionMentionRevision"
+    FROM (
+      SELECT "descriptionMentionRevision" FROM "Task"
+        WHERE ${targetType} = 'task' AND "uuid" = ${targetUuid} AND "companyUuid" = ${companyUuid}
+      UNION ALL
+      SELECT "descriptionMentionRevision" FROM "Idea"
+        WHERE ${targetType} = 'idea' AND "uuid" = ${targetUuid} AND "companyUuid" = ${companyUuid}
+    ) AS source
+    RETURNING "uuid", "targetType", "targetUuid", "content", "authorType", "authorUuid", "createdAt", "updatedAt"
+  `;
+  if (!row) throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
+  return row;
+}
+
 function publishCommentChange(
   { companyUuid, targetType, targetUuid, authorUuid }: StoredCommentParams,
   projectUuid: string,
@@ -339,9 +369,7 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     }, relayedMentions) : false;
     return { comment: { ...row, reviewVerdict }, hintUsed };
   }) : {
-    comment: await insertComment(prisma, params, {
-      revision: authorType === "user" ? await visibleDescriptionRevision(prisma, companyUuid, targetType, targetUuid) : undefined,
-    }),
+    comment: await insertOrdinaryComment(params),
     hintUsed: false,
   };
   const [response] = await toCommentResponses([comment], companyUuid);

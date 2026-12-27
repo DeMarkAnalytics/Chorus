@@ -266,7 +266,7 @@ async function resolveMentionTarget(params: {
 
 export interface DescriptionMentionEdit {
   writtenAt: Date;
-  visibleBy: Date;
+  visibleMicros: bigint | null;
   revision: number;
 }
 
@@ -460,7 +460,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
         ...(descriptionEdit && {
           createdAt: descriptionEdit.writtenAt,
           sourceDescriptionRevision: descriptionEdit.revision,
-          sourceVisibleBy: descriptionEdit.visibleBy,
+          sourceVisibleMicros: descriptionEdit.visibleMicros,
         }),
       })),
     });

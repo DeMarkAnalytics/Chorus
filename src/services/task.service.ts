@@ -2,6 +2,7 @@
 // Task Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { confirmDescriptionVisible } from "./description-mention-revision";
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { formatTaskBlock, taskBlockActors, taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
 import type { TaskBlock } from "@/lib/task-block";
@@ -1452,7 +1453,8 @@ async function applyTaskUpdate(
     }
   });
 
-  const visibleBy = new Date();
+  const visibility = actorContext?.actorType === "agent" && tracksMentions && data.description !== oldDescription
+    ? confirmDescriptionVisible(prisma) : null;
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
   publishForcedStart?.();
   publishRelease?.();
@@ -1470,7 +1472,7 @@ async function applyTaskUpdate(
       data.description,
       actorContext.actorType,
       actorContext.actorUuid,
-      { writtenAt: task.updatedAt, visibleBy, revision: task.descriptionMentionRevision },
+      { writtenAt: task.updatedAt, visibility, revision: task.descriptionMentionRevision },
       actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
@@ -1674,11 +1676,10 @@ export async function createTasksFromProposal(
   tasks: Array<{ uuid?: string; title: string; description?: string; priority?: string; storyPoints?: number; isDeploy?: boolean; acceptanceCriteria?: string }>,
   tx?: TransactionClient
 ): Promise<{ tasks: TaskResponse[]; draftToTaskUuidMap: Map<string, string> }> {
-  const db = tx ?? prisma;
   const draftToTaskUuidMap = new Map<string, string>();
 
-  const createPromises = tasks.map((task) =>
-    db.task.create({
+  const createPromises = tasks.map((task) => {
+    const args = {
       data: {
         companyUuid,
         projectUuid,
@@ -1714,8 +1715,9 @@ export async function createTasksFromProposal(
         createdAt: true,
         updatedAt: true,
       },
-    })
-  );
+    } as const;
+    return tx ? tx.task.create(args) : prisma.task.create(args);
+  });
 
   const rawTasks = await Promise.all(createPromises);
 
@@ -2059,7 +2061,8 @@ export async function processNewMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
-  descriptionEdit: mentionService.DescriptionMentionEdit,
+  { writtenAt, visibility, revision }: Omit<mentionService.DescriptionMentionEdit, "visibleMicros">
+    & { visibility: Promise<bigint | null> | null },
   auth?: AuthContext,
 ): Promise<void> {
   // Every old mention counts, also those past the delivery limit.
@@ -2072,13 +2075,15 @@ export async function processNewMentions(
 
   if (brandNewMentions.length === 0) return;
 
+  const visibleMicros = brandNewMentions.some((mention) => mention.type === "user") ? await visibility : null;
+
   await mentionService.createMentions({
     companyUuid,
     sourceType,
     sourceUuid,
     content: newContent,
     excludeMentions: oldMentions,
-    descriptionEdit,
+    descriptionEdit: { writtenAt, visibleMicros, revision },
     actorType,
     actorUuid,
     projectUuid,

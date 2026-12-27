@@ -6,7 +6,7 @@ import { revokeProposalAction } from "@/app/(dashboard)/projects/[uuid]/proposal
 import type { AuthContext } from "@/types/auth";
 import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
 import * as activityService from "../activity.service";
-import type { PrismaClient } from "../../generated/prisma/client";
+import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { answerRequest, createRequest } from "../approval-request.service";
 import { createComment } from "../comment.service";
 import { countLockWaits, isOperation, pauseAtQuery, startDatabase, startPostgresDatabase } from "../design-plugins/__tests__/design-database-kit";
@@ -56,6 +56,7 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
   let otherPersonUuid: string;
   let auth: AuthContext;
   let targets: Record<ItemType, string>;
+  let messengerTarget: "task" | "idea";
 
   const providerId = `test-messenger-${name.toLowerCase()}`;
   const queue = new InboundQueue(providerId);
@@ -89,7 +90,7 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     registerProviderModule({
       id: providerId, displayName: "Test messenger", connectionName: "test inbox", declaration: { fields: [] },
       commonSettings: () => ({
-        enabled: false, companyUuid, defaultDmEntity: "task:" + targets.task,
+        enabled: false, companyUuid, defaultDmEntity: messengerTarget + ":" + targets[messengerTarget],
         subscriptionWindowMs: 86_400_000, watchdog: DEFAULT_WATCHDOG,
       }),
       connectionKey: () => providerId,
@@ -102,6 +103,7 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
   });
 
   beforeEach(async () => {
+    messengerTarget = "task";
     companyUuid = (await db.company.create({ data: { name: "Mention reactions" } })).uuid;
     personUuid = (await db.user.create({ data: { companyUuid, oidcSub: randomUUID(), name: "Reader" } })).uuid;
     otherPersonUuid = (await db.user.create({ data: { companyUuid, oidcSub: randomUUID(), name: "Observer" } })).uuid;
@@ -325,6 +327,33 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     },
   );
 
+  it.skipIf(!overlaps).each(["task", "idea"] as const)(
+    "uses the revision visible at the %s comment insert",
+    async (sourceType) => {
+      const paused = pauseAtQuery(db, {
+        before: call => call.sql.includes('INSERT INTO "Comment"') || isOperation("Comment", "create")(call),
+      });
+      state.db = paused.client;
+      const reaction = comment(sourceType, "Reviewed.");
+      try {
+        await Promise.race([paused.reached, reaction.then(() => { throw new Error("Comment completed before the pause"); })]);
+        state.db = db;
+        const actor = { actorType: "agent", actorUuid: agentUuid };
+        const content = `@[Reader](user:${personUuid}) Reviewed?`;
+        if (sourceType === "task") await updateTask(targets.task, { description: content }, actor);
+        else await updateIdea(targets.idea, companyUuid, { content }, actor);
+        await vi.waitFor(async () => expect(await mentions(sourceType)).toHaveLength(1));
+      } finally {
+        state.db = db;
+        paused.resume();
+        await reaction;
+      }
+      const saved = await reaction;
+      expect(await db.comment.findUnique({ where: { uuid: saved.uuid } })).toMatchObject({ visibleDescriptionRevision: 1 });
+      expect(await mentions(sourceType)).toEqual([]);
+    },
+  );
+
   it.skipIf(!overlaps)("uses the revision visible when a question answer was saved", async () => {
     const target = { companyUuid, targetType: "task" as const, targetUuid: targets.task };
     const opener = { type: "agent", uuid: agentUuid };
@@ -353,6 +382,24 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     const nextRound = await openRound({ ...target, actor: opener, questions });
     await answerRound({ ...target, roundUuid: nextRound.uuid, actor: answerer, answers });
     expect(await db.activity.findFirst({ where, orderBy: { id: "desc" } })).toMatchObject({ visibleDescriptionRevision: 1 });
+    expect(await mentions("task")).toEqual([]);
+  });
+
+  it.skipIf(!overlaps)("captures the revision at the question answer write", async () => {
+    const target = { companyUuid, targetType: "task" as const, targetUuid: targets.task };
+    const round = await openRound({ ...target, actor: { type: "agent", uuid: agentUuid }, questions });
+    const paused = pauseAtQuery(db, { before: isOperation("Question", "update") });
+    state.db = paused.client;
+    const write = answerRound({ ...target, roundUuid: round.uuid, actor: { type: "user", uuid: personUuid }, answers });
+    try {
+      await Promise.race([paused.reached, write.then(() => { throw new Error("Expected a paused answer write"); })]);
+      state.db = db;
+      await mentionInTaskDescription();
+    } finally {
+      state.db = db;
+      paused.resume();
+      await write;
+    }
     expect(await mentions("task")).toEqual([]);
   });
 
@@ -591,10 +638,11 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     expect(await mentions("document")).toMatchObject([{ uuid: open.uuid }]);
   });
 
-  async function deliverMessengerReply(externalUser: string, originalAt: Date, deliveredLater: boolean) {
+  async function deliverMessengerReply(externalUser: string, originalAt: Date, deliveredLater: boolean, targetType: "task" | "idea" = "task", originalAtMicros?: string) {
+    messengerTarget = targetType;
     const channel = randomUUID();
     await queue.persist({
-      channel, ts: String(+originalAt), originalAt, user: externalUser, directMessage: true, text: "Reviewed.", raw: {},
+      channel, ts: String(+originalAt), originalAt, ...(originalAtMicros && { originalAtMicros }), user: externalUser, directMessage: true, text: "Reviewed.", raw: {},
     }, deliveredLater);
     const route = createInboundRouter(provider, 86_400_000);
     let routingError: unknown;
@@ -613,7 +661,7 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     });
   }
 
-  it.skipIf(!overlaps)("uses the messenger send time against observed commit visibility", async () => {
+  it.skipIf(!overlaps)("uses the messenger send time against confirmed visibility", async () => {
     const externalUser = "sender";
     await db.externalUserIdentity.create({ data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser } });
     await db.task.update({ where: { uuid: targets.task }, data: { assigneeType: null, assigneeUuid: null } });
@@ -640,9 +688,88 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     await deliverMessengerReply(externalUser, sentBeforeCommit, true);
     expect(await mentions("task")).toHaveLength(1);
 
-    const firstKnownVisible = open.sourceVisibleBy!;
-    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(+firstKnownVisible));
+    const visibleAt = Number(open.sourceVisibleMicros! / BigInt(1_000));
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(visibleAt));
     await deliverMessengerReply(externalUser, new Date(), false);
+    expect(await mentions("task")).toEqual([]);
+  });
+
+  it.skipIf(!overlaps).each(["task", "idea"] as const)(
+    "keeps a linked reply pending after the %s commit but before acknowledgment",
+    async (sourceType) => {
+      const externalUser = "sender";
+      await db.externalUserIdentity.create({ data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser } });
+      const committed = Promise.withResolvers<void>();
+      const acknowledge = Promise.withResolvers<void>();
+      state.db = new Proxy(db, {
+        get(client, key, receiver) {
+          if (key !== "$transaction") return Reflect.get(client, key, receiver);
+          return async (run: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
+            const result = await client.$transaction(run);
+            committed.resolve();
+            await acknowledge.promise;
+            return result;
+          };
+        },
+      });
+      const actor = { actorType: "agent", actorUuid: agentUuid };
+      const content = `@[Reader](user:${personUuid}) Reviewed?`;
+      const write = sourceType === "task"
+        ? updateTask(targets.task, { description: content }, actor)
+        : updateIdea(targets.idea, companyUuid, { content }, actor);
+      let sentAt: Date;
+      try {
+        await Promise.race([committed.promise, write.then(() => { throw new Error("Expected a paused acknowledgment"); })]);
+        state.db = db;
+        const [clock] = await db.$queryRaw<{ at: Date }[]>`SELECT clock_timestamp() AS at FROM (SELECT pg_sleep(0.01)) AS elapsed`;
+        sentAt = clock.at;
+        await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(+sentAt));
+      } finally {
+        state.db = db;
+        acknowledge.resolve();
+        await write;
+      }
+      const where = { companyUuid, sourceType, sourceUuid: targets[sourceType] };
+      await vi.waitFor(async () => expect(await db.mention.count({ where })).toBe(1));
+      await deliverMessengerReply(externalUser, sentAt, true, sourceType);
+      const open = await db.mention.findFirstOrThrow({ where });
+      expect(await mentions(sourceType)).toMatchObject([{ uuid: open.uuid }]);
+
+      const visibleAt = Number(open.sourceVisibleMicros! / BigInt(1_000));
+      await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(visibleAt));
+      await deliverMessengerReply(externalUser, new Date(), false, sourceType);
+      expect(await mentions(sourceType)).toEqual([]);
+    },
+  );
+
+  it("orders linked replies within the same millisecond as confirmed visibility", async () => {
+    const externalUser = "sender";
+    await db.externalUserIdentity.create({ data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser } });
+    await db.task.update({ where: { uuid: targets.task }, data: { assigneeType: null, assigneeUuid: null } });
+    const open = await mentionInTaskDescription();
+    expect(open.sourceVisibleMicros).toEqual(expect.any(BigInt));
+    const millis = open.sourceVisibleMicros! / BigInt(1_000);
+    const at = new Date(Number(millis));
+    const micros = millis * BigInt(1_000);
+    // A fixed fractional cutoff makes both directions deterministic within one millisecond.
+    await db.mention.update({ where: { uuid: open.uuid }, data: { sourceVisibleMicros: micros + BigInt(500) } });
+    await deliverMessengerReply(externalUser, at, true, "task", String(micros + BigInt(100)));
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    await deliverMessengerReply(externalUser, at, true, "task", String(micros + BigInt(900)));
+    expect(await mentions("task")).toEqual([]);
+  });
+
+  it("keeps a linked reply pending when visibility could not be confirmed", async () => {
+    const externalUser = "sender";
+    await db.externalUserIdentity.create({ data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser } });
+    await db.task.update({ where: { uuid: targets.task }, data: { assigneeType: null, assigneeUuid: null } });
+    const open = await mentionInTaskDescription();
+    await db.mention.update({ where: { uuid: open.uuid }, data: { sourceVisibleMicros: null } });
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(+open.createdAt));
+    await deliverMessengerReply(externalUser, new Date(), false);
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+
+    await comment("task", "Reviewed.");
     expect(await mentions("task")).toEqual([]);
   });
 

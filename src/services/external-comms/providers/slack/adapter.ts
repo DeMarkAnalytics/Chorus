@@ -104,6 +104,8 @@ function messageFromSlack(raw: Record<string, unknown>, channel: string, root?: 
 
   const originalAt = slackTime(ts);
   if (!Number.isFinite(originalAt.getTime())) return;
+  const fraction = ts.split(".")[1] ?? "";
+  const originalAtMicros = String(BigInt(+originalAt) * BigInt(1_000) + BigInt(fraction.padEnd(6, "0").slice(3)));
 
   const thread = typeof raw.thread_ts === "string" ? raw.thread_ts : root;
   const user = typeof raw.user === "string" ? raw.user : undefined;
@@ -111,7 +113,7 @@ function messageFromSlack(raw: Record<string, unknown>, channel: string, root?: 
   const files = Array.isArray(raw.files) ? raw.files : [];
   const links = files.filter(isRecord).flatMap(file => typeof file.permalink === "string" ? [file.permalink] : []);
   return {
-    channel, ts, originalAt,
+    channel, ts, originalAt, originalAtMicros,
     thread: thread === ts ? undefined : thread,
     user,
     directMessage: raw.channel_type === "im" || isSlackDm(channel),

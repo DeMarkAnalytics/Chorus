@@ -398,8 +398,7 @@ export async function createDocumentFromProposal(
   doc: { type: string; title: string; content?: string },
   tx?: TransactionClient
 ): Promise<DocumentResponse> {
-  const db = tx ?? prisma;
-  const created = await db.document.create({
+  const args = {
     data: {
       companyUuid,
       projectUuid,
@@ -421,7 +420,8 @@ export async function createDocumentFromProposal(
       createdAt: true,
       updatedAt: true,
     },
-  });
+  } as const;
+  const created = await (tx ? tx.document.create(args) : prisma.document.create(args));
 
   return formatDocumentResponse(created, true);
 }

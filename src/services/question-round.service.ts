@@ -2,6 +2,7 @@
 // Generic question rounds keyed by (targetType, targetUuid): the single owner of
 // QuestionRound/Question rows. Idea rounds keep their elaboration semantics.
 
+import { randomUUID } from "node:crypto";
 import { didUpdate } from "@/lib/conditional-update";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
@@ -13,7 +14,6 @@ import { findOpenRoundUuid } from "./question-round-gate";
 import { resolveEntityProjectUuid } from "./project-access.service";
 import { lockResearchProject } from "./research-eligibility.service";
 import { createActivity } from "./activity.service";
-import { visibleDescriptionRevision } from "./description-mention-revision";
 import type {
   AnswerInput,
   ElaborationDepth,
@@ -495,8 +495,6 @@ export async function applyAnswers(
           throw new QuestionRoundError("ROUND_NOT_FOUND", "The question target moved or was deleted");
         }
       }
-      const revision = actor.type === "user"
-        ? await visibleDescriptionRevision(tx, round.companyUuid, round.targetType, round.targetUuid) : undefined;
       const now = new Date();
       // Locks the round while open so concurrent close/withdraw cannot interleave.
       await tx.questionRound.update({ where: { uuid: round.uuid, status: { in: openStatuses } }, data: { updatedAt: now } });
@@ -514,20 +512,22 @@ export async function applyAnswers(
       }
       // Keep the human attribution when a later answer replaces the question row.
       if (actor.type === "user") {
-        await tx.activity.create({
-          data: {
-            companyUuid: round.companyUuid,
-            projectUuid,
-            targetType: round.targetType,
-            targetUuid: round.targetUuid,
-            actorType: actor.type,
-            actorUuid: actor.uuid,
-            action: QUESTION_ANSWER_RECORDED,
-            value: { roundUuid: round.uuid },
-            createdAt: now,
-            ...(revision !== undefined && { visibleDescriptionRevision: revision }),
-          },
-        });
+        // The evidence insert must see the current revision in its own snapshot.
+        await tx.$executeRaw`
+          INSERT INTO "Activity" (
+            "uuid", "companyUuid", "projectUuid", "targetType", "targetUuid", "actorType", "actorUuid", "action",
+            "value", "createdAt", "visibleDescriptionRevision"
+          ) VALUES (
+            ${randomUUID()}, ${round.companyUuid}, ${projectUuid}, ${round.targetType}, ${round.targetUuid},
+            ${actor.type}, ${actor.uuid}, ${QUESTION_ANSWER_RECORDED}, jsonb_build_object('roundUuid', ${round.uuid}::text),
+            ${now.toISOString()}::timestamptz AT TIME ZONE 'UTC',
+            (SELECT "descriptionMentionRevision" FROM "Task"
+              WHERE ${round.targetType} = 'task' AND "uuid" = ${round.targetUuid} AND "companyUuid" = ${round.companyUuid}
+             UNION ALL
+             SELECT "descriptionMentionRevision" FROM "Idea"
+              WHERE ${round.targetType} = 'idea' AND "uuid" = ${round.targetUuid} AND "companyUuid" = ${round.companyUuid})
+          )
+        `;
       }
     });
   } catch (error) {

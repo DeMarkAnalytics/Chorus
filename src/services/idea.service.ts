@@ -2,6 +2,7 @@
 // Idea Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { confirmDescriptionVisible } from "./description-mention-revision";
 import { prisma } from "@/lib/prisma";
 import { formatAssigneeComplete, formatCreatedBy, buildAssigneeMatch, batchResolveActorIdentities, type ActorIdentityMap, type AssigneeCondition, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import type { AuthContext } from "@/types/auth";
@@ -785,7 +786,8 @@ export async function updateIdea(
     throw error;
   });
 
-  const visibleBy = new Date();
+  const visibility = actorContext?.actorType === "agent" && tracksMentions && data.content !== oldContent
+    ? confirmDescriptionVisible(prisma) : null;
   eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
 
   // Record an "edited" activity for title/content edits (status changes have
@@ -819,7 +821,7 @@ export async function updateIdea(
       data.content,
       actorContext.actorType,
       actorContext.actorUuid,
-      { writtenAt: idea.updatedAt, visibleBy, revision: idea.descriptionMentionRevision },
+      { writtenAt: idea.updatedAt, visibility, revision: idea.descriptionMentionRevision },
       actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process idea mentions"));
   }

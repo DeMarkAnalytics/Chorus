@@ -1323,7 +1323,7 @@ model Mention {
   actorUuid     String
   createdAt     DateTime @default(now())
   sourceDescriptionRevision Int?
-  sourceVisibleBy DateTime?
+  sourceVisibleMicros BigInt?
 
   @@index([companyUuid])
   @@index([mentionedType, mentionedUuid])
