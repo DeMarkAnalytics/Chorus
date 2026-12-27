@@ -394,6 +394,20 @@ async function unattendedRequestUuids(companyUuid: string, viewer: string): Prom
   return requests.map((request) => request.uuid);
 }
 
+async function openRequestsFor(companyUuid: string, viewer: string) {
+  const unattended = await unattendedRequestUuids(companyUuid, viewer);
+  return prisma.approvalRequest.findMany({
+    where: {
+      companyUuid, status: "open",
+      OR: [{ addressees: { array_contains: [{ type: "user", uuid: viewer }] } }, { uuid: { in: unattended } }],
+    },
+    select: {
+      uuid: true, targetType: true, targetUuid: true, question: true, details: true, options: true,
+      recommendedOptionId: true, links: true, createdByUuid: true, createdAt: true, updatedAt: true,
+    },
+  });
+}
+
 type PendingList = { items: PendingItem[]; stops: Map<string, PendingStop> };
 
 async function buildList(
@@ -419,8 +433,6 @@ async function buildList(
   const projectSet = new Set(projects);
   const inProjects = { in: projects };
   const wantExec = want.has("exec_interrupted") || want.has("exec_failed_turn") || want.has("agent_offline");
-
-  const unattended = want.has("approval_requested") ? await unattendedRequestUuids(companyUuid, viewer) : [];
 
   // ---- Phase 1: waiting source rows ----
   const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds, approvalRequests] = await Promise.all([
@@ -474,19 +486,7 @@ async function buildList(
         })
       : Promise.resolve([]),
     want.has("approval_requested")
-      ? prisma.approvalRequest.findMany({
-          where: {
-            companyUuid, status: "open",
-            OR: [
-              { addressees: { array_contains: [{ type: "user", uuid: viewer }] } },
-              { uuid: { in: unattended } },
-            ],
-          },
-          select: {
-            uuid: true, targetType: true, targetUuid: true, question: true, details: true, options: true,
-            recommendedOptionId: true, links: true, createdByUuid: true, createdAt: true, updatedAt: true,
-          },
-        })
+      ? openRequestsFor(companyUuid, viewer)
       : Promise.resolve([]),
   ]);
   // The DB filter already matched the viewer; re-check the JSON shape defensively.
