@@ -31,7 +31,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
     "task:write",
     "chorus_claim_task",
     {
-      description: "Claim a Task (open -> assigned). If the task was assigned to someone else, that owner's open question rounds and approval requests on it become yours.",
+      description: "Claim a Task (open -> assigned). A task that is already assigned to you stays as it is. If the task was assigned to someone else, that owner's open question rounds and approval requests on it become yours.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -43,23 +43,25 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       }
 
       try {
-        await taskService.claimTask({
+        const { changed } = await taskService.claimOwnTask({
           taskUuid: task.uuid,
           companyUuid: auth.companyUuid,
-          assigneeType: "agent",
-          assigneeUuid: auth.actorUuid,
+          agentUuid: auth.actorUuid,
         });
 
-        await activityService.createActivity({
-          companyUuid: auth.companyUuid,
-          projectUuid: task.projectUuid,
-          targetType: "task",
-          targetUuid: task.uuid,
-          actorType: "agent",
-          actorUuid: auth.actorUuid,
-          action: "assigned",
-          value: { assigneeType: "agent", assigneeUuid: auth.actorUuid },
-        });
+        // A task that was already the agent's own stayed as it is, so there is no assignment to record.
+        if (changed) {
+          await activityService.createActivity({
+            companyUuid: auth.companyUuid,
+            projectUuid: task.projectUuid,
+            targetType: "task",
+            targetUuid: task.uuid,
+            actorType: "agent",
+            actorUuid: auth.actorUuid,
+            action: "assigned",
+            value: { assigneeType: "agent", assigneeUuid: auth.actorUuid },
+          });
+        }
 
         // Fetch full task details with dependencies
         const fullTask = await taskService.getTask(auth.companyUuid, task.uuid, auth);

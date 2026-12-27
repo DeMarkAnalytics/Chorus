@@ -81,7 +81,7 @@ const fixture = vi.hoisted(() => {
     task: {
       getTask: vi.fn(async (_company: string, uuid: string) => entity("task", uuid)),
       getTaskByUuid: vi.fn(async (_company: string, uuid: string) => entity("task", uuid)),
-      claimTask: vi.fn(async () => undefined),
+      claimOwnTask: vi.fn(async () => ({ changed: true })),
       updateTask: vi.fn(async (uuid: string, data: Row) => ({ ...entity("task", uuid), ...data })),
     },
     idea: {
