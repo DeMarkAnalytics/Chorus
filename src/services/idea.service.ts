@@ -1320,17 +1320,14 @@ export async function moveIdea(
     // An input that is in the target already can get its first started task from this move.
     const affectedIdeaUuids = [...new Set([...movedIdeaUuids, ...lockedProposals.flatMap(inputUuidsOf)])];
 
-    // Ideas before tasks, as every path locks them.
-    await tx.$queryRaw`SELECT "uuid" FROM "Idea"
+    // Ideas before tasks, as every path locks them. Moved ideas keep their assignees (root and descendants), so the
+    // lock reads them: a claim and an assignment of an idea take this lock too, so one that came first is seen here,
+    // and a later one meets the new project.
+    const lockedIdeas = await tx.$queryRaw<DescendantRow[]>`SELECT "uuid", "title", "assigneeType", "assigneeUuid" FROM "Idea"
       WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
         AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
-    // Moved ideas keep their assignees (root and descendants). Read under their lock, which a claim and an assignment
-    // of an idea take too: one that came first is seen here, and a later one meets the new project.
-    const ideaRows = ideaAssigneeRows(await tx.idea.findMany({
-      where: { companyUuid, uuid: { in: movedIdeaUuids } },
-      select: { uuid: true, title: true, assigneeType: true, assigneeUuid: true },
-    }));
+    const ideaRows = ideaAssigneeRows(lockedIdeas.filter((locked) => movedIdeaUuids.includes(locked.uuid)));
     // A claim of a task takes no project or idea lock, so without this it could change an assignee after the check below.
     await tx.$queryRaw`SELECT "uuid" FROM "Task"
       WHERE "companyUuid" = ${companyUuid} AND ("proposalUuid" = ANY(${proposalUuids}::text[])
