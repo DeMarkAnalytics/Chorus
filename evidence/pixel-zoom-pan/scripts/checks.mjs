@@ -258,6 +258,74 @@ await run("whole", async () => {
   check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
 });
 
+// Two buttons at once. The browser sends no pointerup until the last button comes up: the release of the first arrives
+// as a move, followed by its click.
+await run("chord", async () => {
+  const { page, dialog, ref, log } = await open({ reducedMotion: "reduce" });
+  const W = ref.box.w, H = ref.box.h;
+  await moveTo(page, W * 0.45, H * 0.5);
+  await wheel(page, 3);
+  await page.waitForTimeout(600);
+  const f0 = await frame(page);
+  await page.waitForTimeout(600);
+  const f = await frame(page);
+  const c = camera(ref, f);
+  const height = 50 * c.a * (ref.box.h / 686);
+  const same = (s) => f0.shadows.some((q) => Math.abs(q[0] - s[0]) < 0.6 && Math.abs(q[1] - s[1]) < 0.6);
+  const inside = agentsIn(f, c).filter((s) => s[0] > 260 && s[0] < W - 260 && s[1] - height > 80 && s[1] < H - 120 && same(s));
+  check("an agent is in view for the presses", inside.length > 0, `${inside.length}`);
+  if (!inside.length) return;
+  const a = inside[0];
+  // The press is on the agent's body, and a drag keeps the same point of the scene under the pointer.
+  const body = [a[0], a[1] - height * 0.45];
+  const [x, y] = await boxAt(page, body[0], body[1]);
+  // A left drag; the right button goes down; the left button comes up over the agent.
+  await clearEvents(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: "left" });
+  await page.mouse.move(x + 40, y + 20, { steps: 5 });
+  const dragged = await cam(page, ref, { settle: 150 });
+  await page.mouse.down({ button: "right" });
+  await page.mouse.up({ button: "left" });
+  await page.waitForTimeout(500);
+  const names1 = await selected(dialog);
+  const cursor1 = (await state(page)).cursor;
+  await page.mouse.move(x + 120, y + 20, { steps: 4 });
+  const after = await cam(page, ref, { settle: 150 });
+  await page.mouse.up({ button: "right" });
+  await page.waitForTimeout(400);
+  const menu1 = await events(page, "contextmenu");
+  check("a left drag moved the scene before the second button", near(dragged.bx - c.bx, 40, 0.6) && near(dragged.by - c.by, 20, 0.6), `${(dragged.bx - c.bx).toFixed(2)},${(dragged.by - c.by).toFixed(2)}`);
+  check("left drag, right button down, left button up over an agent: nobody is selected", names1.length === 0, j(names1));
+  check('and the drag is over: the cursor is not "grabbing", and the scene does not follow the pointer with the right button still down', cursor1 !== "grabbing" && after.bx === dragged.bx && after.by === dragged.by, `cursor ${cursor1}; moved ${(after.bx - dragged.bx).toFixed(2)},${(after.by - dragged.by).toFixed(2)}`);
+  check("the browser's menu stays closed through it", menu1.every((e) => e.prevented) && (await selected(dialog)).length === 0, j(menu1));
+  // A right drag on the same agent; the left button is clicked in the middle of it.
+  await clearEvents(page);
+  const [x2, y2] = [x + 40, y + 20];
+  await page.mouse.move(x2, y2);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(x2 + 30, y2 + 10, { steps: 5 });
+  const mid = await cam(page, ref, { settle: 150 });
+  await page.mouse.down({ button: "left" });
+  await page.mouse.up({ button: "left" });
+  await page.waitForTimeout(500);
+  const names2 = await selected(dialog);
+  const cursor2 = (await state(page)).cursor;
+  await page.mouse.move(x2 + 60, y2 + 10, { steps: 4 });
+  const on = await cam(page, ref, { settle: 150 });
+  await page.mouse.up({ button: "right" });
+  await page.waitForTimeout(400);
+  const menu2 = await events(page, "contextmenu");
+  check("right drag, left click over an agent in the middle of it: nobody is selected", names2.length === 0 && near(mid.bx - dragged.bx, 30, 0.6), j(names2));
+  check('and the drag goes on: the cursor is "grabbing", and the scene follows the pointer', cursor2 === "grabbing" && near(on.bx - mid.bx, 30, 0.6), `cursor ${cursor2}; moved ${(on.bx - mid.bx).toFixed(2)}`);
+  check("the browser's menu stays closed after the right drag", menu2.length >= 1 && menu2.every((e) => e.prevented) && (await selected(dialog)).length === 0, j(menu2));
+  // The same agent is selected by a plain click afterwards: the presses above were on it.
+  await page.mouse.click(x2 + 60, y2 + 10);
+  await page.waitForTimeout(700);
+  check("a plain click at the same place selects the agent", (await selected(dialog)).length >= 1, j(await selected(dialog)));
+  check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
+});
+
 await run("menu", async () => {
   const { page, dialog, ref } = await open();
   const W = ref.box.w, H = ref.box.h;

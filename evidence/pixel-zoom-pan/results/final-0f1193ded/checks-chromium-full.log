@@ -1,0 +1,119 @@
+PASS [chromium full wheel] opens with the whole scene: Zoom out and Show whole scene are disabled, Zoom in is not — {"Zoom in":"false","Zoom out":"true","Show whole scene":"true"}
+PASS [chromium full wheel] the scene has keyboard focus when the view opens — Workspace scene
+PASS [chromium full wheel] one wheel notch zooms in by about 1.2 times — {"a":1.2,"bx":-188.87,"by":-100.21,"hit":5,"of":5,"labels":true}
+PASS [chromium full wheel] the point under the pointer stays where it is while zooming in — before {"a":2.0736,"bx":-1012.89,"by":-538.29,"hit":5,"of":5,"labels":true} after {"a":2.986,"bx":-1748.15,"by":-1038.89,"hit":5,"of":5,"labels":true} drift 0.87,0.78
+PASS [chromium full wheel] and while zooming out — allowed 1.20 px for whole device pixels; drift 1.01,0.44
+PASS [chromium full wheel] a sideways-only wheel movement does not zoom and is still cancelled — [{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium full wheel] a pinch (wheel with Ctrl) zooms the scene, not the page — scale 2.4883 → 2.986; [{"type":"wheel","prevented":true,"ctrl":true,"target":"pixel-canvas"}]; page [0,0,0,0,1,1]
+PASS [chromium full wheel] zooming in stops with the art at its own size: a character is drawn 1:1 from its 224 px wide frame (an agent about 280 px tall) — drawn at 1 of the art, frame 224 px wide; 3.7171 times the whole scene
+PASS [chromium full wheel] more wheel at the limit changes nothing and is still cancelled — [{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"},{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium full wheel] Zoom in is disabled at the limit — {"Zoom in":"true","Zoom out":"false","Show whole scene":"false"}
+PASS [chromium full wheel] zooming out stops at the whole scene, drawn where it was at first — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true} canvas {"x":17,"y":61,"w":1886,"h":1002}
+PASS [chromium full wheel] more wheel at the whole scene is still cancelled and scrolls nothing — [0,0,0,0,1,1]
+PASS [chromium full wheel] the buttons are back at their first state
+PASS [chromium full wheel] with the details open (panel on the right) the wheel over the scene scrolls nothing, in and out and at the limit — scroll [0,0,0,0,1,1] → [0,0,0,0,1,1]
+PASS [chromium full wheel] no console errors or warnings — []
+PASS [chromium full drag] dragging with the left button moves the scene with the pointer — moved 37.00,-21.00 for 37,-21
+PASS [chromium full drag] the cursor is "grabbing" during the left drag and "grab" after it — grabbing → grab
+PASS [chromium full drag] dragging with the right button moves the scene with the pointer — moved 37.00,-21.00 for 37,-21
+PASS [chromium full drag] the cursor is "grabbing" during the right drag and "grab" after it — grabbing → grab
+PASS [chromium full drag] a drag goes on when the pointer leaves the scene, and ends when the button comes up there — moved -561.00 for -561
+PASS [chromium full drag] nothing is selected by the drags
+PASS [chromium full drag] an agent is in view for the click checks — 1 of 5
+PASS [chromium full drag] a left drag that starts on an agent moves the scene and selects nobody — []
+PASS [chromium full drag] a right press that moves less than 4 px does nothing
+PASS [chromium full drag] a left press that moves less than 4 px is a click and selects the agent — ["Hazel"] rings 1
+PASS [chromium full drag] no console errors or warnings — []
+PASS [chromium full whole] with the whole scene showing, a right press that moves 47 px moves nothing and shows no "grabbing" cursor — cursor ; camera [1,0,0] from [1,0,0]
+PASS [chromium full whole] and the browser's menu stays closed: every menu event is cancelled, and nobody is selected — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium full whole] an agent is in view for the press — 18
+PASS [chromium full whole] a left press on an agent that moves 5.8 px selects the agent: nothing is dragged, and the cursor is not "grabbing" — selected ["Fig"]; cursor pointer
+PASS [chromium full whole] another agent is in view for the second press — 18
+PASS [chromium full whole] once the details cover part of the scene it can move: the same press on another agent is a drag, shows "grabbing" and selects nobody new — selected ["Fig"], before ["Fig"]; cursor grabbing; moved 0.00,0.00
+PASS [chromium full whole] no console errors or warnings — []
+PASS [chromium full chord] an agent is in view for the presses — 12
+PASS [chromium full chord] a left drag moved the scene before the second button — 40.00,20.00
+PASS [chromium full chord] left drag, right button down, left button up over an agent: nobody is selected — []
+PASS [chromium full chord] and the drag is over: the cursor is not "grabbing", and the scene does not follow the pointer with the right button still down — cursor pointer; moved 0.00,0.00
+PASS [chromium full chord] the browser's menu stays closed through it — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium full chord] right drag, left click over an agent in the middle of it: nobody is selected — []
+PASS [chromium full chord] and the drag goes on: the cursor is "grabbing", and the scene follows the pointer — cursor grabbing; moved 30.00
+PASS [chromium full chord] the browser's menu stays closed after the right drag — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium full chord] a plain click at the same place selects the agent — ["Atlas"]
+PASS [chromium full chord] no console errors or warnings — []
+PASS [chromium full menu] a right-click on the scene raises the menu event and the scene cancels it — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium full menu] a right-drag that ends outside the scene opens no menu: every menu event of it is cancelled — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium full menu] nor over the zoom buttons — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"Zoom out"}]
+PASS [chromium full menu] outside the scene the menu is left to the browser, also right after a right-drag — [{"type":"contextmenu","prevented":false,"ctrl":false,"target":"H2"}]
+PASS [chromium full edges] dragging stops at the same scene edges at two zoom levels, 12 px outside the floor — scene 1746.2x978.0 and 1746.3x978.2 (px of the whole-scene view) at 2.0736 and 3.7171 times
+PASS [chromium full edges] those edges are the fitted scene's: with its margin it fills the box on one axis when the whole scene shows — scene 1770.3x1002.2 with margin in a 1886x1002 box
+PASS [chromium full edges] the stops are the same distance from the middle on both sides — 0.03,-0.83 -0.59,-0.11
+PASS [chromium full edges] on the axis where all of the scene fits it stays centred — skipped: the scene fills both axes within 6.6%
+PASS [chromium full edges] with the details panel open the scene moves left until its right edge meets the panel — panel 320 px wide; stop moved by 320.00
+PASS [chromium full edges] the left edge keeps its stop with the panel open — -248.02 and -248.02
+PASS [chromium full edges] closing the panel brings the scene back within its normal limits — -4877.02 and -4877.02
+PASS [chromium full edges] in a 1280 px wide window an agent picked under where the panel opens is moved out from under it, at the same zoom — agent drawn to x 1024, panel from 926; camera {"a":1,"bx":-112.1,"by":-0.36,"hit":5,"of":5,"labels":true}; ring [890.68,582.16,11.98,"#ffd54a"]
+PASS [chromium full edges] the scene is then moved but not zoomed: Zoom out is disabled, Show whole scene is not — {"Zoom in":"false","Zoom out":"true","Show whole scene":"false"}
+PASS [chromium full edges] closing the panel shows the whole scene again — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true} {"Zoom in":"false","Zoom out":"true","Show whole scene":"true"}
+PASS [chromium full buttons] three buttons in one column at the bottom left: 32 px, 6 px apart, 8 px from the left and the bottom — [{"x":25,"y":947,"w":32,"h":32},{"x":25,"y":985,"w":32,"h":32},{"x":25,"y":1023,"w":32,"h":32}]
+PASS [chromium full buttons] Zoom in zooms by 1.5 times — {"a":1.5,"bx":-471.09,"by":-250.26,"hit":5,"of":5,"labels":true}
+PASS [chromium full buttons] the zoom buttons zoom at the middle of the scene — drift -1.00,-0.01
+PASS [chromium full buttons] Zoom out goes back the same step — {"a":1.5,"bx":-471.09,"by":-250.26,"hit":5,"of":5,"labels":true} and {"a":1.5,"bx":-471.09,"by":-250.26,"hit":5,"of":5,"labels":true}
+PASS [chromium full buttons] two fast clicks on Zoom in zoom as far as two slow ones — {"a":2.25,"bx":-1179.13,"by":-625.9,"hit":5,"of":5,"labels":true}
+PASS [chromium full buttons] the tooltip shows on hover with the name and the key, to the right of the button — "Zoom in+" at x 67 (button ends at 57)
+PASS [chromium full buttons] at the limit Zoom in is aria-disabled and still has keyboard focus — focus on "Zoom in", characters drawn at 1 of the art
+PASS [chromium full buttons] a disabled button does nothing when pressed
+PASS [chromium full buttons] Tab goes on to Zoom out, and its tooltip shows on keyboard focus — focus "Zoom out" tooltip "Zoom out−"
+PASS [chromium full buttons] the focused button has a ring and a solid surface — {"shadow":"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(250, 248, 245) 0px 0px 0px 2px, rgb(43, 43, 43) 0px 0px 0px 4px, rgba(0, 0, 0, 0.1) 0px 1px 3px 0px, rgba(0, 0, 0, 0.1) 0px 1px 2px -1px","bg":"rgb(255, 255, 255)"}
+PASS [chromium full buttons] Show whole scene shows the whole scene, and keeps focus when it becomes disabled — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true} focus "Show whole scene"
+PASS [chromium full buttons] with the details panel open the buttons zoom at the middle of the part that is not covered — middle 783,501; drift -1.00,-0.01
+PASS [chromium full buttons] no console errors or warnings — []
+PASS [chromium full keys] + and = zoom in, - and _ zoom out, with the scene focused — [1.5,2.25,1.5,1]
+PASS [chromium full keys] the arrow keys move the view 80 px in their direction (the scene the other way) — {"ArrowRight":[-80,0],"ArrowDown":[0,-80],"ArrowLeft":[80,0],"ArrowUp":[0,80]}
+PASS [chromium full keys] with Ctrl (and Alt) the keys are left to the browser — [{"type":"keydown","prevented":false,"key":"=","ctrl":true,"target":"Workspace scene"},{"type":"keydown","prevented":false,"key":"-","ctrl":true,"target":"Workspace scene"},{"type":"keydown","prevented":false,"key":"0","ctrl":true,"target":"Workspace scene"},{"type":"keydown","prevented":false,"key":"ArrowLeft","ctrl":false,"target":"Workspace scene"}]
+PASS [chromium full keys] the number pad's + - and 0 work too — [2.4781,3.7171] then 1
+PASS [chromium full keys] the keys work with a zoom button focused — 1.5, -80.0, 1
+PASS [chromium full keys] with the whole scene showing the arrow keys are left to the browser — [{"type":"keydown","prevented":false,"key":"ArrowDown","ctrl":false,"target":"Workspace scene"},{"type":"keydown","prevented":false,"key":"ArrowRight","ctrl":false,"target":"Workspace scene"}]
+PASS [chromium full keys] the keys do nothing from the agent list
+PASS [chromium full keep] a resize keeps the zoom and what was in the middle — box 1886x1002 → 1706x892; middle 851.0,526.0 → 851.0,526.0; scale 3.5832 → 3.5832
+PASS [chromium full keep] switching the window size keeps the zoom and what was in the middle — box 1886x1002 → 1334x758; middle 851.0,526.0 → 851.0,526.0; scale 3.5832
+PASS [chromium full keep] and back — {"a":3.5832,"bx":-2106.19,"by":-1383.67,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-2106.19,"by":-1383.67,"hit":5,"of":5,"labels":true}
+PASS [chromium full keep] a refresh of the agents keeps zoom and position — {"a":3.5832,"bx":-2106.19,"by":-1383.67,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-2106.19,"by":-1383.67,"hit":5,"of":5,"labels":true}
+PASS [chromium full keep] switching the scope shows the whole scene — {"Zoom in":"false","Zoom out":"true","Show whole scene":"true"} then back on all projects {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true}
+PASS [chromium full keep] opening the view again shows the whole scene — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true}
+PASS [chromium full pick] most agents can be told apart by a click with the whole scene showing — 20: Fig, Clover, Wren, Atlas, Piper, Quill, Sable, Rook, Juniper, Basil, Vesper, Lumen, Tamsin, Indigo, Marlow, Onyx, Nova, Orion, Ember, Hazel
+PASS [chromium full pick] picking an agent outside the view in the list (Ember) brings it into view at the same zoom — camera {"a":3.5832,"bx":-566.19,"by":-1182.67,"hit":5,"of":5,"labels":true} → {"a":3.5832,"bx":-3812.19,"by":-1443.67,"hit":5,"of":5,"labels":true}; ring [1511.42,977.97,61.35,"#ffd54a"]; panel 320
+PASS [chromium full pick] the scene moved just enough: the agent is near the edge it came in from — ring at x 1511.42 of 1566
+PASS [chromium full pick] picking it again while it is in view moves nothing — {"a":3.5832,"bx":-3812.19,"by":-1443.67,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-3812.19,"by":-1443.67,"hit":5,"of":5,"labels":true}
+PASS [chromium full pick] opening the list with a click and closing it with Esc does not move the scene (before mouse) — out of view true; list open 1; -2115.19 -2115.19 -2115.19
+PASS [chromium full pick] picking the selected agent again in the list by mouse brings it back into view — ring [1511.42,977.97,61.35,"#ffd54a"]
+PASS [chromium full pick] opening the list with a click and closing it with Esc does not move the scene (before Enter) — out of view true; list open 1; -2115.19 -2115.19 -2115.19
+PASS [chromium full pick] picking the selected agent again in the list by Enter brings it back into view — ring [1511.42,977.97,61.35,"#ffd54a"]
+PASS [chromium full pick] opening the list with a click and closing it with Esc does not move the scene (before Space) — out of view true; list open 1; -2115.19 -2115.19 -2115.19
+PASS [chromium full pick] picking the selected agent again in the list by Space brings it back into view — ring [1511.42,977.97,61.35,"#ffd54a"]
+PASS [chromium full pick] a click on an agent half outside the view (Onyx) selects it and brings it into view — at x 20; selected ["Onyx"]; ring [54.96,671.24,61.35,"#ffd54a"]
+PASS [chromium full pick] no console errors or warnings — []
+PASS [chromium full click] every agent can be told apart by a click on its body with the whole scene showing — 20 of 20 drawn: Fig, Clover, Wren, Atlas, Piper, Quill, Sable, Rook, Juniper, Basil, Vesper, Lumen, Tamsin, Indigo, Marlow, Onyx, Nova, Orion, Ember, Hazel
+PASS [chromium full click] after zooming and moving, a click on an agent's body selects that agent — 16 of 16 clicks at four positions
+PASS [chromium full click] and a click on a name tag selects the agent below it — 7 of 7 selected the agent whose name is on the tag; the ring was below the tag in 7
+PASS [chromium full slide] Zoom in slides for at most 200 ms — {"n":13,"ms":211.3,"fromInput":259.5,"longestFrame":38.8}
+PASS [chromium full slide] the + key slides for at most 200 ms — {"n":12,"ms":178.6,"fromInput":202.3,"longestFrame":21.2}
+PASS [chromium full slide] the - key slides for at most 200 ms — {"n":12,"ms":183.3,"fromInput":201.8,"longestFrame":19.9}
+PASS [chromium full slide] Zoom out slides for at most 200 ms — {"n":13,"ms":200,"fromInput":270.1,"longestFrame":17.3}
+PASS [chromium full slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":9.5,"longestFrame":33.5}
+PASS [chromium full slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":31,"longestFrame":100.7}
+PASS [chromium full slide] picking an agent outside the view (Onyx) slides for at most 200 ms — {"n":13,"ms":200,"fromInput":542.8,"longestFrame":19.1}
+PASS [chromium full slide] the 0 key (whole scene) slides for at most 200 ms — {"n":13,"ms":199.7,"fromInput":215.6,"longestFrame":100.2}
+PASS [chromium full slide] Show whole scene slides for at most 200 ms — {"n":13,"ms":200.1,"fromInput":246,"longestFrame":50.1}
+PASS [chromium full slide] Zoom in moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":54.9,"longestFrame":4695.3}
+PASS [chromium full slide] the + key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":7.6,"longestFrame":675.3}
+PASS [chromium full slide] the - key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":9.5,"longestFrame":595.8}
+PASS [chromium full slide] Zoom out moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":47.7,"longestFrame":616.8}
+PASS [chromium full slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":4.1,"longestFrame":471.4}
+PASS [chromium full slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":30.2,"longestFrame":700.5}
+PASS [chromium full slide] picking an agent outside the view (Onyx) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":324,"longestFrame":1536.2}
+PASS [chromium full slide] the 0 key (whole scene) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":16.5,"longestFrame":2214.2}
+PASS [chromium full slide] Show whole scene moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":55,"longestFrame":598.1}
+
+116 of 116 passed (chromium, full)
+exit 0

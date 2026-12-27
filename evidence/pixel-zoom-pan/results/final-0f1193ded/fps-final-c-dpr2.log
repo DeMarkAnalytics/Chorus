@@ -1,0 +1,15 @@
+dpr 2 repeat 1 walking: 29.7 fps, draws 29.8/s, frame p50 33.3 p95 49.9 ms, callback p50 23.6 p95 29.2 ms, load 2.8 before, 2.8 during
+dpr 2 repeat 1 zooming: 29.4 fps, draws 29.5/s, frame p50 33.3 p95 50.1 ms, callback p50 19.2 p95 34.6 ms, load 2.8 before, 2.7 during
+dpr 2 repeat 1 dragging: 55.8 fps, draws 570.2/s, frame p50 16.7 p95 33.3 ms, callback p50 7.7 p95 28.8 ms, load 2.4 before, 2.4 during
+dpr 2 repeat 1 sweeping: 56.5 fps, draws 556.5/s, frame p50 16.7 p95 16.8 ms, callback p50 7.2 p95 20.7 ms, load 2.5 before, 2.3 during
+dpr 2 repeat 2 walking: 32.3 fps, draws 32.4/s, frame p50 33.3 p95 33.4 ms, callback p50 20.6 p95 25.3 ms, load 2.1 before, 2.1 during
+dpr 2 repeat 2 zooming: 29.7 fps, draws 29.8/s, frame p50 33.3 p95 50 ms, callback p50 19.2 p95 34.7 ms, load 2 before, 1.9 during
+dpr 2 repeat 2 dragging: 56.1 fps, draws 574.1/s, frame p50 16.7 p95 33.3 ms, callback p50 7.1 p95 27.5 ms, load 1.9 before, 1.8 during
+dpr 2 repeat 2 sweeping: 52.1 fps, draws 495.8/s, frame p50 16.7 p95 33.3 ms, callback p50 9.3 p95 26.6 ms, load 1.8 before, 1.8 during
+dpr 2 repeat 3 walking: 31.4 fps, draws 31.5/s, frame p50 33.3 p95 33.4 ms, callback p50 22 p95 27.3 ms, load 1.6 before, 1.6 during
+dpr 2 repeat 3 zooming: 29.5 fps, draws 29.6/s, frame p50 33.3 p95 50.1 ms, callback p50 19.3 p95 34.9 ms, load 1.5 before, 1.6 during
+dpr 2 repeat 3 dragging: 56 fps, draws 572.8/s, frame p50 16.7 p95 33.3 ms, callback p50 7.2 p95 25.8 ms, load 1.7 before, 1.7 during
+dpr 2 repeat 3 sweeping: 57.4 fps, draws 536.5/s, frame p50 16.7 p95 16.8 ms, callback p50 6.4 p95 21.6 ms, load 1.7 before, 1.8 during
+dpr 2 canvas 3772x2004: medians walking 31.4, zooming 29.5 (94%), dragging 56 (178%), dragging across the room 56.5 (180%); ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+exit 0
+20:49:32Z

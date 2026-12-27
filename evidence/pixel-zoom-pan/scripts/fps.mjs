@@ -171,9 +171,11 @@ const out = [];
 for (const dpr of dprArg.split(",").map(Number)) {
   const s = await session(dpr);
   out.push(s);
+  // After every session, so that a stop during a later one keeps the finished ones.
+  mkdirSync("out", { recursive: true });
+  writeFileSync(`out/fps-${tag}.json`, JSON.stringify({ cores: os.cpus().length, sessions: out }, null, 1));
   const med = (name) => median(s.rows.filter((r) => r.case === name).map((r) => r.fps));
   const w = med("walking");
   console.log(`dpr ${dpr} canvas ${s.canvasPx.w}x${s.canvasPx.h}: medians walking ${w}, zooming ${med("zooming")} (${((med("zooming") / w) * 100).toFixed(0)}%), dragging ${med("dragging")} (${((med("dragging") / w) * 100).toFixed(0)}%), dragging across the room ${med("sweeping")} (${((med("sweeping") / w) * 100).toFixed(0)}%); ${s.env.renderer}`);
 }
-mkdirSync("out", { recursive: true });
-writeFileSync(`out/fps-${tag}.json`, JSON.stringify({ cores: os.cpus().length, sessions: out }, null, 1));
+

@@ -4,9 +4,37 @@ Not for merge. Scripts, raw results and pictures for the pull request of branch 
 
 The scripts drive a local production build with Playwright (Chromium 156 headless with SwiftShader, and Firefox). They log in with the local default user, whose name and password they read from the worktree's `.env` when they run.
 
-## Final runs on `adeb50ad5`
+## Runs on `0f1193ded`, the last commit that changes code
 
-`adeb50ad5` is the last commit of the branch that changes code. Everything in `results/final-adeb50ad5/` was run against a production build of it on 2026-12-27. The other files in `results/` are earlier runs, on the commits named below.
+The fresh review of the pull request found that a drag could select an agent when a second mouse button was involved. Two commits after `adeb50ad5` fix that (`79e59742a`, `0f1193ded`). They change which pointer events end a drag and one key in the list of agents, not how the scene is drawn. Frame rates and browser checks were repeated on a build of `0f1193ded`, in `results/final-0f1193ded/`.
+
+### Frame rates (PRD NFR-3)
+
+`fps-final-c-dpr1.log`, `fps-final-c-dpr2.log` and `fps-final-c-dpr2.json`. Same method as below.
+
+| DPR | Walking, whole scene | Zooming in and out | Dragging round an ellipse at the zoom limit | Dragging across the room at the zoom limit | Host load at the start of the runs |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 60.0 FPS | 57.9 FPS (97%) | 59.6 FPS (99%) | 60.0 FPS (100%) | 2.9 to 5.5 |
+| 2 | 31.4 FPS | 29.5 FPS (94%) | 56.0 FPS (178%) | 56.5 FPS (180%) | 1.5 to 2.8 |
+
+- **One session per DPR.** `fps-final-c-dpr1.log` holds the DPR 1 session and, after it, three cases of a DPR 2 session that is not counted: other jobs raised the host load to 17 and then to 42, and I stopped it. So DPR 1 has a log and no result file. The counted DPR 2 session ran later, on a quiet host.
+
+### Checks in the built app
+
+| Engine and size | Requirement checks | Touch, furniture sets, same as before |
+| --- | --- | --- |
+| Chromium, normal | 110 of 110 (`checks-chromium-normal.log`) | 39 of 39 (`checks2-chromium.log`) |
+| Chromium, full | 116 of 116 (`checks-chromium-full.log`) | |
+| Firefox, normal | 110 of 110 (`checks-firefox-normal.log`) | 30 of 30 (`checks2-firefox.log`) |
+| Firefox, full | 116 of 116 (`checks-firefox-full.log`) | |
+
+The ten new checks per run are the section `chord`: a left drag with the right button pressed before the left one comes up, and a right drag with a left click in the middle. Neither selects an agent. `chord-*.log` are the first runs of that section alone, on the same build.
+
+`scripts/chorddbg.mjs` prints the events a browser sends for such a sequence. In Chromium the release of the first button arrives as `pointermove`, then `mouseup` and `click`, and the capture is lost at the next event. Firefox keeps the capture.
+
+## Runs on `adeb50ad5`
+
+Everything in `results/final-adeb50ad5/` was run against a production build of `adeb50ad5` on 2026-12-27. The time until sharp, the memory and the picture comparisons were not repeated after it, because the later commits do not change how the scene is drawn. The other files in `results/` are earlier runs, on the commits named below.
 
 ### Frame rates (PRD NFR-3)
 

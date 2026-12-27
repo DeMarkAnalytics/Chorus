@@ -1,0 +1,13 @@
+PASS [chromium normal chord] an agent is in view for the presses — 11
+PASS [chromium normal chord] a left drag moved the scene before the second button — 40.00,20.00
+PASS [chromium normal chord] left drag, right button down, left button up over an agent: nobody is selected — []
+PASS [chromium normal chord] and the drag is over: the cursor is not "grabbing", and the scene does not follow the pointer with the right button still down — cursor pointer; moved 0.00,0.00
+PASS [chromium normal chord] the browser's menu stays closed through it — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium normal chord] right drag, left click over an agent in the middle of it: nobody is selected — []
+PASS [chromium normal chord] and the drag goes on: the cursor is "grabbing", and the scene follows the pointer — cursor grabbing; moved 30.00
+PASS [chromium normal chord] the browser's menu stays closed after the right drag — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [chromium normal chord] a plain click at the same place selects the agent — ["Atlas"]
+PASS [chromium normal chord] no console errors or warnings — []
+
+10 of 10 passed (chromium, normal)
+exit 0
