@@ -1,0 +1,41 @@
+PASS [chromium touch] on a phone (390 x 844, touch only) the zoom buttons are hidden — 0 buttons; {"phone":true,"anyFine":false,"fine":false,"coarse":true}
+PASS [chromium touch] on a phone (390 x 844, touch only) a tap on an agent selects it — ["Vesper","Rook"]
+PASS [chromium touch] on a phone (390 x 844, touch only) picking agents from the list does not move the scene — zoomed 4.2999 times; six agents picked; last selected ["Piper"]
+PASS [chromium touch] on a phone (390 x 844, touch only) a finger dragged over the scene does not move it — {"a":4.2999,"bx":-587.4,"by":-1218.49,"hit":5,"of":5,"labels":true} and {"a":4.2999,"bx":-587.4,"by":-1218.49,"hit":5,"of":5,"labels":true}
+PASS [chromium touch] on a phone (390 x 844, touch only): no console errors or warnings — []
+PASS [chromium touch] on a tablet without a mouse (1024 x 768, touch only) the zoom buttons are hidden — 0 buttons; {"phone":false,"anyFine":false,"fine":false,"coarse":true}
+PASS [chromium touch] on a tablet without a mouse (1024 x 768, touch only) a tap on an agent selects it — ["Vesper"]
+PASS [chromium touch] on a tablet without a mouse (1024 x 768, touch only) picking agents from the list does not move the scene — zoomed 4.2998 times; six agents picked; last selected ["Piper"]
+PASS [chromium touch] on a tablet without a mouse (1024 x 768, touch only) a finger dragged over the scene does not move it — {"a":4.2998,"bx":-1462.14,"by":-833.12,"hit":5,"of":5,"labels":true} and {"a":4.2998,"bx":-1462.14,"by":-833.12,"hit":5,"of":5,"labels":true}
+PASS [chromium touch] on a tablet without a mouse (1024 x 768, touch only): no console errors or warnings — []
+PASS [chromium touch] on a large touch screen without a mouse (1280 x 800) the zoom buttons are hidden — 0 buttons; {"phone":false,"anyFine":false,"fine":false,"coarse":true}
+PASS [chromium touch] on a large touch screen without a mouse (1280 x 800) a tap on an agent selects it — ["Vesper"]
+PASS [chromium touch] on a large touch screen without a mouse (1280 x 800) picking agents from the list does not move the scene — zoomed 4.2998 times; six agents picked; last selected ["Piper"]
+PASS [chromium touch] on a large touch screen without a mouse (1280 x 800): no console errors or warnings — []
+PASS [chromium assets] with the whole scene showing only the first furniture set is requested (DPR 2, full size) — 92 pictures of the first set, 0 of the sharper one
+PASS [chromium assets] a zoom that passes through to the limit and back requests nothing — 0 sharper pictures requested; 10 frames in, 10 frames out
+PASS [chromium assets] a zoom that rests at the limit requests the sharper set, and not before the zoom has been still (150 ms in the code; 100 ms or more after the last wheel step sent) — 92 pictures; the first 849 ms after the last wheel step
+PASS [chromium assets] it is not requested again by later zooming — 92 then 92
+PASS [chromium assets] no console errors or warnings — []
+PASS [chromium assets] a picture of the sharper set that fails keeps the isometric view — failed arcade-a/0@2x.png; flat view 0, canvas 1, notice 0; 56 pictures drawn in the last frame
+PASS [chromium assets] and it is logged, as a debug line — ["Iso sprite /iso/props/arcade-a/0@2x.png failed to load; keeping the scale already drawn","Failed to load resource: net::ERR_FAILED"]
+PASS [chromium assets] the failed set is not requested again — 92 then 92
+PASS [chromium assets] a picture of the first set that fails still switches to the flat view — failed arcade-a/0@1x.png; flat view 1
+PASS [chromium same] normal size, 1440 x 900: the canvas has the same pixels as before — 1230 x 686 px, sha256 of the pixels f721facebf04c0d5 and f721facebf04c0d5
+PASS [chromium same] normal size, 1440 x 900: the canvas is in the same place in the window — [33,62,1230,686] and [33,62,1230,686]
+PASS [chromium same] normal size, 1440 x 900: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; 4bc0a08ed5408292 and 4bc0a08ed5408292
+PASS [chromium same] full size, 1920 x 1080: the canvas has the same pixels as before — 1886 x 1002 px, sha256 of the pixels 4f218c6101234e39 and 4f218c6101234e39
+PASS [chromium same] full size, 1920 x 1080: the canvas is in the same place in the window — [17,61,1886,1002] and [17,61,1886,1002]
+PASS [chromium same] full size, 1920 x 1080: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; 2312f4ed8fd48900 and 2312f4ed8fd48900
+PASS [chromium same] full size, 1920 x 1080, DPR 2: the canvas has the same pixels as before — 3772 x 2004 px, sha256 of the pixels 2b7d834452eef122 and 2b7d834452eef122
+PASS [chromium same] full size, 1920 x 1080, DPR 2: the canvas is in the same place in the window — [17,61,1886,1002] and [17,61,1886,1002]
+PASS [chromium same] full size, 1920 x 1080, DPR 2: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; 3edf3b7f8d365516 and 3edf3b7f8d365516
+PASS [chromium same] normal size, dark: the canvas has the same pixels as before — 1230 x 686 px, sha256 of the pixels f721facebf04c0d5 and f721facebf04c0d5
+PASS [chromium same] normal size, dark: the canvas is in the same place in the window — [33,62,1230,686] and [33,62,1230,686]
+PASS [chromium same] normal size, dark: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; 4bc0a08ed5408292 and 4bc0a08ed5408292
+PASS [chromium same] a phone, 390 x 844: the canvas has the same pixels as before — 356 x 210 px, sha256 of the pixels 0c2d06989f947ce4 and 0c2d06989f947ce4
+PASS [chromium same] a phone, 390 x 844: the canvas is in the same place in the window — [17,353,356,210] and [17,353,356,210]
+PASS [chromium same] a phone, 390 x 844: clicks on the same points select the same agents, and the picture with a selection is the same — 8 of 8 clicks selected; 022eb3988344a9c7 and 022eb3988344a9c7
+PASS [chromium same] the flat 2D view (on) looks the same as before, has no zoom buttons, and the first focus is where it was — screenshot sha256 95955f4709c75f3f and 95955f4709c75f3f; focus "Workspace scope" and "Workspace scope"
+
+39 of 39 passed (chromium)

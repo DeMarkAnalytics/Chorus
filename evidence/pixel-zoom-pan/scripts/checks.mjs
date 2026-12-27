@@ -319,8 +319,31 @@ await run("chord", async () => {
   check("right drag, left click over an agent in the middle of it: nobody is selected", names2.length === 0 && near(mid.bx - dragged.bx, 30, 0.6), j(names2));
   check('and the drag goes on: the cursor is "grabbing", and the scene follows the pointer', cursor2 === "grabbing" && near(on.bx - mid.bx, 30, 0.6), `cursor ${cursor2}; moved ${(on.bx - mid.bx).toFixed(2)}`);
   check("the browser's menu stays closed after the right drag", menu2.length >= 1 && menu2.every((e) => e.prevented) && (await selected(dialog)).length === 0, j(menu2));
+  // A right drag on the same agent; the left button goes down during it; the right button comes up first; the left
+  // button comes up over the agent.
+  await clearEvents(page);
+  const [x3, y3] = [x2 + 60, y2 + 10];
+  await page.mouse.move(x3, y3);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(x3 + 30, y3 + 10, { steps: 5 });
+  await page.mouse.down({ button: "left" });
+  await page.mouse.move(x3 + 50, y3 + 10, { steps: 4 });
+  const mid3 = await cam(page, ref, { settle: 150 });
+  await page.mouse.up({ button: "right" });
+  await page.waitForTimeout(300);
+  const cursor3 = (await state(page)).cursor;
+  await page.mouse.move(x3 + 50, y3 + 14, { steps: 2 });
+  const held3 = await cam(page, ref, { settle: 150 });
+  await page.mouse.up({ button: "left" });
+  await page.waitForTimeout(500);
+  const names3 = await selected(dialog);
+  const menu3 = await events(page, "contextmenu");
+  check("right drag with the left button down too: the scene follows the pointer", near(mid3.bx - on.bx, 50, 0.6) && near(mid3.by - on.by, 10, 0.6), `${(mid3.bx - on.bx).toFixed(2)},${(mid3.by - on.by).toFixed(2)}`);
+  check("right button up first, then the left button up over the agent: nobody is selected", names3.length === 0, j(names3));
+  check('and the drag ended with the right button: the cursor is not "grabbing", and the scene does not follow the left button', cursor3 !== "grabbing" && held3.bx === mid3.bx && held3.by === mid3.by, `cursor ${cursor3}; moved ${(held3.bx - mid3.bx).toFixed(2)},${(held3.by - mid3.by).toFixed(2)}`);
+  check("the browser's menu stays closed through it", menu3.every((e) => e.prevented) && (await selected(dialog)).length === 0, j(menu3));
   // The same agent is selected by a plain click afterwards: the presses above were on it.
-  await page.mouse.click(x2 + 60, y2 + 10);
+  await page.mouse.click(x3 + 50, y3 + 14);
   await page.waitForTimeout(700);
   check("a plain click at the same place selects the agent", (await selected(dialog)).length >= 1, j(await selected(dialog)));
   check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));

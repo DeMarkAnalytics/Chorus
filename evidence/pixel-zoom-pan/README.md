@@ -4,7 +4,24 @@ Not for merge. Scripts, raw results and pictures for the pull request of branch 
 
 The scripts drive a local production build with Playwright (Chromium 156 headless with SwiftShader, and Firefox). They log in with the local default user, whose name and password they read from the worktree's `.env` when they run.
 
-## Runs on `0f1193ded`, the last commit that changes code
+## Runs on `73d5628e9`, the head
+
+A second round of the fresh review found the mirror of the earlier case: during a right drag the left button goes down, the right button comes up first, and the left button's release then selected an agent. Commit `cf0085bb3` fixes it: if a drag moved the scene while the left button was down, releasing that button selects nobody, whichever button comes up first. `73d5628e9` is that commit with `demark/main` at `c6d2adc45` merged in. The fix changes one condition in the handler that ends a drag and nothing that is drawn, so the frame rates below, from `0f1193ded`, were not measured again. The browser checks were repeated on a build of `73d5628e9`, in `results/final-73d5628e9/`.
+
+### Checks in the built app
+
+| Engine and size | Requirement checks | Touch, furniture sets, same as before |
+| --- | --- | --- |
+| Chromium, normal | 114 of 114 (`checks-chromium-normal.log`) | 39 of 39 (`checks2-chromium.log`) |
+| Chromium, full | 120 of 120 (`checks-chromium-full.log`) | |
+| Firefox, normal | 113 of 114 (`checks-firefox-normal.log`); the one check repeated: 3 of 3 | 30 of 30 (`checks2-firefox.log`) |
+| Firefox, full | 120 of 120 (`checks-firefox-full.log`) | |
+
+- **The one miss in Firefox, normal size,** is "over the details the wheel still scrolls the window". The check reads the scroll position 0.4 s after the wheel turn, and the host load was about 50 from other jobs during that run: the position had not changed yet (84 → 84 → 84). The section was repeated three times at a load of 11 to 15 and passes each time, 16 of 16, with the position going 84 → 24 → 84 (`wheel-firefox-normal-repeat1.log` to `3`). The fix does not touch the wheel.
+- **The four new checks per run** are in the section `chord`: a right drag where the left button goes down during it, the right button comes up first, and the left button comes up over an agent. Nobody is selected, the drag ends with the right button, and the browser's menu stays closed. `chord-*.log` are the first runs of that section alone, on the same build.
+- **`scripts/chorddbg2.mjs` prints the events of that sequence** (`chorddbg2-chromium.log`, `chorddbg2-firefox.log`). The right button's release arrives as `pointermove` with `buttons` 1 in both engines. For the left release Firefox sends `pointerup`, `mouseup` and `click`. Chromium sends `pointerup` and `mouseup` and no `click`, so only Firefox selected an agent before the fix.
+
+## Runs on `0f1193ded`
 
 The fresh review of the pull request found that a drag could select an agent when a second mouse button was involved. Two commits after `adeb50ad5` fix that (`79e59742a`, `0f1193ded`). They change which pointer events end a drag and one key in the list of agents, not how the scene is drawn. Frame rates and browser checks were repeated on a build of `0f1193ded`, in `results/final-0f1193ded/`.
 
@@ -159,4 +176,5 @@ Limit: at most 0.5% of the pixels differ, at most 0.01% by more than 8 of 255, n
 | `walkchain.sh` | The four walk proofs in turn |
 | `shots.mjs`, `compose.mjs`, `look.mjs` | Screenshots and the comparisons with the frames |
 | `walkdbg.mjs`, `pickloop.mjs` | Whether a selection makes an agent walk; picks in a loop |
+| `chorddbg.mjs`, `chorddbg2.mjs` | The events a browser sends for a drag with two buttons down |
 | `seed.sql`, `seed.mjs` | The 20 invented agents |

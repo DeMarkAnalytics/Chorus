@@ -1,0 +1,27 @@
+-- right down
+pointerdown b2 bs2 id1 canvas cap0 cur:
+mousedown b2 bs2 id- canvas cap1 cur:
+contextmenu b2 bs2 id1 canvas cap1 cur:
+-- move 30
+gotpointercapture b-1 bs2 id1 canvas cap1 cur:
+pointermove b-1 bs2 id1 canvas cap1 cur:
+pointermove b-1 bs2 id1 canvas cap1 cur:grabbing
+pointermove b-1 bs2 id1 canvas cap1 cur:grabbing
+-- left down
+pointermove b0 bs3 id1 canvas cap1 cur:grabbing
+mousedown b0 bs3 id- canvas cap1 cur:grabbing
+-- move 20 with both
+pointermove b-1 bs3 id1 canvas cap1 cur:grabbing
+pointermove b-1 bs3 id1 canvas cap1 cur:grabbing
+-- right up
+pointermove b2 bs1 id1 canvas cap1 cur:grabbing
+mouseup b2 bs1 id- canvas cap0 cur:grab
+auxclick b2 bs1 id1 canvas cap0 cur:grab
+-- move 4 with left
+lostpointercapture b-1 bs1 id1 canvas cap0 cur:grab
+pointermove b-1 bs1 id1 canvas cap0 cur:grab
+pointermove b-1 bs1 id1 canvas cap0 cur:grab
+-- left up
+pointerup b0 bs0 id1 canvas cap0 cur:grab
+mouseup b0 bs0 id- canvas cap0 cur:grab
+click b0 bs0 id1 canvas cap0 cur:grab

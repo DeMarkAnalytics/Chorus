@@ -1,0 +1,18 @@
+PASS [firefox normal wheel] opens with the whole scene: Zoom out and Show whole scene are disabled, Zoom in is not — {"Zoom in":"false","Zoom out":"true","Show whole scene":"true"}
+PASS [firefox normal wheel] the scene has keyboard focus when the view opens — Workspace scene
+PASS [firefox normal wheel] one wheel notch zooms in by about 1.2 times — {"a":1.2,"bx":-126.45,"by":-68.56,"hit":5,"of":5,"labels":true}
+PASS [firefox normal wheel] the point under the pointer stays where it is while zooming in — before {"a":2.0736,"bx":-676.21,"by":-368.04,"hit":5,"of":5,"labels":true} after {"a":2.986,"bx":-1168.14,"by":-710.74,"hit":5,"of":5,"labels":true} drift -0.35,0.35
+PASS [firefox normal wheel] and while zooming out — allowed 1.20 px for whole device pixels; drift 0.18,-0.49
+PASS [firefox normal wheel] a sideways-only wheel movement does not zoom and is still cancelled — [{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal wheel] a pinch (wheel with Ctrl) zooms the scene, not the page — scale 2.4883 → 2.986; [{"type":"wheel","prevented":true,"ctrl":true,"target":"pixel-canvas"}]; page [0,0,0,0,1,1]
+PASS [firefox normal wheel] zooming in stops with the art at its own size: a character is drawn 1:1 from its 224 px wide frame (an agent about 280 px tall) — drawn at 1 of the art, frame 224 px wide; 5.4914 times the whole scene
+PASS [firefox normal wheel] more wheel at the limit changes nothing and is still cancelled — [{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"},{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal wheel] Zoom in is disabled at the limit — {"Zoom in":"true","Zoom out":"false","Show whole scene":"false"}
+PASS [firefox normal wheel] zooming out stops at the whole scene, drawn where it was at first — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true} canvas {"x":90,"y":107,"w":1260,"h":686}
+PASS [firefox normal wheel] more wheel at the whole scene is still cancelled and scrolls nothing — [0,0,0,0,1,1]
+PASS [firefox normal wheel] the buttons are back at their first state
+PASS [firefox normal wheel] with the details open (the window can scroll: true) the wheel over the scene scrolls nothing, in and out and at the limit — scroll [84,0,0,0,1,1] → [84,0,0,0,1,1]
+PASS [firefox normal wheel] over the details the wheel still scrolls the window — scrollTop 84 → 24 → 84
+PASS [firefox normal wheel] no console errors or warnings — []
+
+16 of 16 passed (firefox, normal)

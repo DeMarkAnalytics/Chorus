@@ -1,0 +1,116 @@
+PASS [firefox normal wheel] opens with the whole scene: Zoom out and Show whole scene are disabled, Zoom in is not — {"Zoom in":"false","Zoom out":"true","Show whole scene":"true"}
+PASS [firefox normal wheel] the scene has keyboard focus when the view opens — Workspace scene
+PASS [firefox normal wheel] one wheel notch zooms in by about 1.2 times — {"a":1.2,"bx":-126.45,"by":-68.56,"hit":5,"of":5,"labels":true}
+PASS [firefox normal wheel] the point under the pointer stays where it is while zooming in — before {"a":2.0736,"bx":-676.21,"by":-368.04,"hit":5,"of":5,"labels":true} after {"a":2.986,"bx":-1168.14,"by":-710.74,"hit":5,"of":5,"labels":true} drift -0.35,0.35
+PASS [firefox normal wheel] and while zooming out — allowed 1.20 px for whole device pixels; drift 0.18,-0.49
+PASS [firefox normal wheel] a sideways-only wheel movement does not zoom and is still cancelled — [{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal wheel] a pinch (wheel with Ctrl) zooms the scene, not the page — scale 2.4883 → 2.986; [{"type":"wheel","prevented":true,"ctrl":true,"target":"pixel-canvas"}]; page [0,0,0,0,1,1]
+PASS [firefox normal wheel] zooming in stops with the art at its own size: a character is drawn 1:1 from its 224 px wide frame (an agent about 280 px tall) — drawn at 1 of the art, frame 224 px wide; 5.4914 times the whole scene
+PASS [firefox normal wheel] more wheel at the limit changes nothing and is still cancelled — [{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"},{"type":"wheel","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal wheel] Zoom in is disabled at the limit — {"Zoom in":"true","Zoom out":"false","Show whole scene":"false"}
+PASS [firefox normal wheel] zooming out stops at the whole scene, drawn where it was at first — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true} canvas {"x":90,"y":107,"w":1260,"h":686}
+PASS [firefox normal wheel] more wheel at the whole scene is still cancelled and scrolls nothing — [0,0,0,0,1,1]
+PASS [firefox normal wheel] the buttons are back at their first state
+PASS [firefox normal wheel] with the details open (the window can scroll: true) the wheel over the scene scrolls nothing, in and out and at the limit — scroll [84,0,0,0,1,1] → [84,0,0,0,1,1]
+FAIL [firefox normal wheel] over the details the wheel still scrolls the window — scrollTop 84 → 84 → 84
+PASS [firefox normal wheel] no console errors or warnings — []
+PASS [firefox normal drag] dragging with the left button moves the scene with the pointer — moved 37.00,-21.00 for 37,-21
+PASS [firefox normal drag] the cursor is "grabbing" during the left drag and "grab" after it — grabbing → grab
+PASS [firefox normal drag] dragging with the right button moves the scene with the pointer — moved 37.00,-21.00 for 37,-21
+PASS [firefox normal drag] the cursor is "grabbing" during the right drag and "grab" after it — grabbing → grab
+PASS [firefox normal drag] a drag goes on when the pointer leaves the scene, and ends when the button comes up there — moved -403.00 for -403
+PASS [firefox normal drag] nothing is selected by the drags
+PASS [firefox normal drag] an agent is in view for the click checks — 1 of 5
+PASS [firefox normal drag] a left drag that starts on an agent moves the scene and selects nobody — []
+PASS [firefox normal drag] a right press that moves less than 4 px does nothing
+PASS [firefox normal drag] a left press that moves less than 4 px is a click and selects the agent — ["Hazel"] rings 1
+PASS [firefox normal drag] no console errors or warnings — []
+PASS [firefox normal whole] with the whole scene showing, a right press that moves 47 px moves nothing and shows no "grabbing" cursor — cursor pointer; camera [1,0,0] from [1,0,0]
+PASS [firefox normal whole] and the browser's menu stays closed: every menu event is cancelled, and nobody is selected — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal whole] an agent is in view for the press — 18
+PASS [firefox normal whole] a left press on an agent that moves 5.8 px selects the agent: nothing is dragged, and the cursor is not "grabbing" — selected ["Fig"]; cursor pointer
+PASS [firefox normal whole] another agent is in view for the second press — 18
+PASS [firefox normal whole] with the details below the scene nothing can move: the same press on another agent selects that agent, with no "grabbing" cursor — selected ["Piper"], before ["Fig"]; cursor pointer; moved 0.00,0.00
+PASS [firefox normal whole] no console errors or warnings — []
+PASS [firefox normal chord] an agent is in view for the presses — 11
+PASS [firefox normal chord] a left drag moved the scene before the second button — 40.00,20.00
+PASS [firefox normal chord] left drag, right button down, left button up over an agent: nobody is selected — []
+PASS [firefox normal chord] and the drag is over: the cursor is not "grabbing", and the scene does not follow the pointer with the right button still down — cursor pointer; moved 0.00,0.00
+PASS [firefox normal chord] the browser's menu stays closed through it — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal chord] right drag, left click over an agent in the middle of it: nobody is selected — []
+PASS [firefox normal chord] and the drag goes on: the cursor is "grabbing", and the scene follows the pointer — cursor grabbing; moved 30.00
+PASS [firefox normal chord] the browser's menu stays closed after the right drag — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal chord] right drag with the left button down too: the scene follows the pointer — 50.00,10.00
+PASS [firefox normal chord] right button up first, then the left button up over the agent: nobody is selected — []
+PASS [firefox normal chord] and the drag ended with the right button: the cursor is not "grabbing", and the scene does not follow the left button — cursor pointer; moved 0.00,0.00
+PASS [firefox normal chord] the browser's menu stays closed through it — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal chord] a plain click at the same place selects the agent — ["Atlas"]
+PASS [firefox normal chord] no console errors or warnings — []
+PASS [firefox normal menu] a right-click on the scene raises the menu event and the scene cancels it — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal menu] a right-drag that ends outside the scene opens no menu: every menu event of it is cancelled — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"pixel-canvas"}]
+PASS [firefox normal menu] nor over the zoom buttons — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"Zoom out"}]
+PASS [firefox normal menu] outside the scene the menu is left to the browser, also right after a right-drag — [{"type":"contextmenu","prevented":false,"ctrl":false,"target":"H2"}]
+PASS [firefox normal edges] dragging stops at the same scene edges at two zoom levels, 12 px outside the floor — scene 1182.0x662.1 and 1181.9x661.9 (px of the whole-scene view) at 2.0736 and 4.2998 times
+PASS [firefox normal edges] those edges are the fitted scene's: with its margin it fills the box on one axis when the whole scene shows — scene 1205.9x685.9 with margin in a 1260x686 box
+PASS [firefox normal edges] the stops are the same distance from the middle on both sides — -0.68,-0.59 0.33,0.18
+PASS [firefox normal edges] on the axis where all of the scene fits it stays centred — skipped: the scene fills both axes within 4.6%
+PASS [firefox normal buttons] three buttons in one column at the bottom left: 32 px, 6 px apart, 8 px from the left and the bottom — [{"x":98,"y":677,"w":32,"h":32},{"x":98,"y":715,"w":32,"h":32},{"x":98,"y":753,"w":32,"h":32}]
+PASS [firefox normal buttons] Zoom in zooms by 1.5 times — {"a":1.5,"bx":-315.08,"by":-171.45,"hit":5,"of":5,"labels":true}
+PASS [firefox normal buttons] the zoom buttons zoom at the middle of the scene — drift 0.50,-0.00
+PASS [firefox normal buttons] Zoom out goes back the same step — {"a":1.5,"bx":-315.08,"by":-171.45,"hit":5,"of":5,"labels":true} and {"a":1.5,"bx":-315.08,"by":-171.45,"hit":5,"of":5,"labels":true}
+PASS [firefox normal buttons] two fast clicks on Zoom in zoom as far as two slow ones — {"a":2.25,"bx":-787.12,"by":-428.68,"hit":5,"of":5,"labels":true}
+PASS [firefox normal buttons] the tooltip shows on hover with the name and the key, to the right of the button — "Zoom in+" at x 140 (button ends at 130)
+PASS [firefox normal buttons] at the limit Zoom in is aria-disabled and still has keyboard focus — focus on "Zoom in", characters drawn at 1 of the art
+PASS [firefox normal buttons] a disabled button does nothing when pressed
+PASS [firefox normal buttons] Tab goes on to Zoom out, and its tooltip shows on keyboard focus — focus "Zoom out" tooltip "Zoom out−"
+PASS [firefox normal buttons] the focused button has a ring and a solid surface — {"shadow":"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(250, 248, 245) 0px 0px 0px 2px, rgb(43, 43, 43) 0px 0px 0px 4px, rgba(0, 0, 0, 0.1) 0px 1px 3px 0px, rgba(0, 0, 0, 0.1) 0px 1px 2px -1px","bg":"rgb(255, 255, 255)"}
+PASS [firefox normal buttons] Show whole scene shows the whole scene, and keeps focus when it becomes disabled — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true} focus "Show whole scene"
+PASS [firefox normal buttons] no console errors or warnings — []
+PASS [firefox normal keys] + and = zoom in, - and _ zoom out, with the scene focused — [1.5,2.25,1.5,1]
+PASS [firefox normal keys] the arrow keys move the view 80 px in their direction (the scene the other way) — {"ArrowRight":[-80,0],"ArrowDown":[0,-80],"ArrowLeft":[80,0],"ArrowUp":[0,80]}
+PASS [firefox normal keys] with Ctrl (and Alt) the keys are left to the browser — [{"type":"keydown","prevented":false,"key":"=","ctrl":true,"target":"Workspace scene"},{"type":"keydown","prevented":false,"key":"-","ctrl":true,"target":"Workspace scene"},{"type":"keydown","prevented":false,"key":"0","ctrl":true,"target":"Workspace scene"},{"type":"keydown","prevented":false,"key":"ArrowLeft","ctrl":false,"target":"Workspace scene"}]
+PASS [firefox normal keys] the number pad's + - and 0 work too — [3.375,5.0625] then 1
+PASS [firefox normal keys] the keys work with a zoom button focused — 1.5, -80.0, 1
+PASS [firefox normal keys] with the whole scene showing the arrow keys are left to the browser — [{"type":"keydown","prevented":false,"key":"ArrowDown","ctrl":false,"target":"Workspace scene"},{"type":"keydown","prevented":false,"key":"ArrowRight","ctrl":false,"target":"Workspace scene"}]
+PASS [firefox normal keys] the keys do nothing from the agent list
+PASS [firefox normal keep] a resize keeps the zoom and what was in the middle — box 1260x686 → 1098x587; middle 574.0,356.5 → 574.0,356.3; scale 3.5832 → 3.5832
+PASS [firefox normal keep] switching the window size keeps the zoom and what was in the middle — box 1260x686 → 1406x822; middle 574.0,356.5 → 574.0,356.5; scale 3.5832
+PASS [firefox normal keep] and back — {"a":3.5832,"bx":-1426.78,"by":-934.29,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-1426.78,"by":-934.29,"hit":5,"of":5,"labels":true}
+PASS [firefox normal keep] a refresh of the agents keeps zoom and position — {"a":3.5832,"bx":-1426.78,"by":-934.29,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-1426.78,"by":-934.29,"hit":5,"of":5,"labels":true}
+PASS [firefox normal keep] switching the scope shows the whole scene — {"Zoom in":"false","Zoom out":"true","Show whole scene":"true"} then back on all projects {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true}
+PASS [firefox normal keep] opening the view again shows the whole scene — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true}
+PASS [firefox normal pick] most agents can be told apart by a click with the whole scene showing — 20: Fig, Clover, Wren, Atlas, Piper, Quill, Sable, Rook, Juniper, Basil, Vesper, Lumen, Tamsin, Indigo, Marlow, Onyx, Nova, Orion, Ember, Hazel
+PASS [firefox normal pick] picking an agent outside the view in the list (Ember) brings it into view at the same zoom — camera {"a":3.5832,"bx":-323.78,"by":-795.29,"hit":5,"of":5,"labels":true} → {"a":3.5832,"bx":-2355.78,"by":-988.29,"hit":5,"of":5,"labels":true}; ring [1217.97,664.79,41.53,"#ffd54a"]; panel 0
+PASS [firefox normal pick] the scene moved just enough: the agent is near the edge it came in from — ring at x 1217.97 of 1260
+PASS [firefox normal pick] picking it again while it is in view moves nothing — {"a":3.5832,"bx":-2355.78,"by":-988.29,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-2355.78,"by":-988.29,"hit":5,"of":5,"labels":true}
+PASS [firefox normal pick] opening the list with a click and closing it with Esc does not move the scene (before mouse) — out of view true; list open 1; -1221.78 -1221.78 -1221.78
+PASS [firefox normal pick] picking the selected agent again in the list by mouse brings it back into view — ring [1217.97,664.79,41.53,"#ffd54a"]
+PASS [firefox normal pick] opening the list with a click and closing it with Esc does not move the scene (before Enter) — out of view true; list open 1; -1221.78 -1221.78 -1221.78
+PASS [firefox normal pick] picking the selected agent again in the list by Enter brings it back into view — ring [1217.97,664.79,41.53,"#ffd54a"]
+PASS [firefox normal pick] opening the list with a click and closing it with Esc does not move the scene (before Space) — out of view true; list open 1; -1221.78 -1221.78 -1221.78
+PASS [firefox normal pick] picking the selected agent again in the list by Space brings it back into view — ring [1217.97,664.79,41.53,"#ffd54a"]
+PASS [firefox normal pick] a click on an agent half outside the view (Onyx) selects it and brings it into view — at x 32; selected ["Onyx"]; ring [41.72,457.17,41.53,"#ffd54a"]
+PASS [firefox normal pick] no console errors or warnings — []
+PASS [firefox normal click] every agent can be told apart by a click on its body with the whole scene showing — 20 of 20 drawn: Fig, Clover, Wren, Atlas, Piper, Quill, Sable, Rook, Juniper, Basil, Vesper, Lumen, Tamsin, Indigo, Marlow, Onyx, Nova, Orion, Ember, Hazel
+PASS [firefox normal click] after zooming and moving, a click on an agent's body selects that agent — 17 of 17 clicks at four positions
+PASS [firefox normal click] and a click on a name tag selects the agent below it — 7 of 7 selected the agent whose name is on the tag; the ring was below the tag in 7
+PASS [firefox normal slide] Zoom in slides for at most 200 ms — {"n":12,"ms":206,"fromInput":299,"longestFrame":38}
+PASS [firefox normal slide] the + key slides for at most 200 ms — {"n":13,"ms":200,"fromInput":210,"longestFrame":67}
+PASS [firefox normal slide] the - key slides for at most 200 ms — {"n":13,"ms":201,"fromInput":213,"longestFrame":66}
+PASS [firefox normal slide] Zoom out slides for at most 200 ms — {"n":13,"ms":216,"fromInput":284,"longestFrame":33}
+PASS [firefox normal slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":15,"longestFrame":50}
+PASS [firefox normal slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":28,"longestFrame":67}
+PASS [firefox normal slide] picking an agent outside the view (Onyx) slides for at most 200 ms — {"n":12,"ms":197,"fromInput":595,"longestFrame":29}
+PASS [firefox normal slide] the 0 key (whole scene) slides for at most 200 ms — {"n":13,"ms":202,"fromInput":209,"longestFrame":28}
+PASS [firefox normal slide] Show whole scene slides for at most 200 ms — {"n":13,"ms":199,"fromInput":286,"longestFrame":19}
+PASS [firefox normal slide] Zoom in moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":66,"longestFrame":4770}
+PASS [firefox normal slide] the + key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":2,"longestFrame":559}
+PASS [firefox normal slide] the - key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":15,"longestFrame":417}
+PASS [firefox normal slide] Zoom out moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":84,"longestFrame":605}
+PASS [firefox normal slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":15,"longestFrame":387}
+PASS [firefox normal slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":29,"longestFrame":684}
+PASS [firefox normal slide] picking an agent outside the view (Onyx) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":377,"longestFrame":1593}
+PASS [firefox normal slide] the 0 key (whole scene) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":16,"longestFrame":2190}
+PASS [firefox normal slide] Show whole scene moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":74,"longestFrame":452}
+
+113 of 114 passed (firefox, normal); failed: [wheel] over the details the wheel still scrolls the window
