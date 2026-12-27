@@ -165,6 +165,7 @@ To show the real status of pull requests on ideas and tasks, a workspace admin o
 - [Plugins & commands](https://doc.chorus-ai.dev/guides/plugin-commands/)
 - [MCP tools reference](https://doc.chorus-ai.dev/reference/mcp-tools/)
 - [Deploy & self-host](https://doc.chorus-ai.dev/guides/deployment-overview/)
+- [Run Chorus on Kubernetes](docs/KUBERNETES.md)
 - [Local self-hosting & Cloudflare Tunnel](https://doc.chorus-ai.dev/guides/deploy-local/)
 
 ---
