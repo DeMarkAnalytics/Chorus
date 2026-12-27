@@ -109,7 +109,7 @@ validate() {
       sleep "$((2 ** attempt))"
     fi
   done
-  echo "FAIL schema download: $variant / Kubernetes $version (unavailable after 6 attempts)"
+  echo "FAIL schema unavailable: $variant / Kubernetes $version (after 6 attempts, the resource kind or API version may not exist)"
   print_schema_diagnostics
   return 1
 }
