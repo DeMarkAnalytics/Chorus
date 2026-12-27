@@ -280,7 +280,7 @@ export class Waker {
    * @returns {Array<{ entityType: string, entityUuid: string, sessionId: string, rootIdeaUuid: string|null, directIdeaUuid: string|null, status: "running"|"queued", startedAt: string|null }>}
    */
   buildExecutionSnapshot() {
-    return [...this.executions.values()].map((e) => ({
+    return [...this.executions.values()].filter((e) => !e.interruptReported).map((e) => ({
       entityType: e.entityType,
       entityUuid: e.entityUuid,
       sessionId: e.sessionId ?? "",
@@ -1052,6 +1052,9 @@ export class Waker {
    * @param {"user"|"crash"} reason
    */
   async #report(entity, reason, sessionId = "") {
+    // A list sent from now on would set the reported row back to "running".
+    const execution = this.executions.get(this.#execKey(entity.entityType, entity.entityUuid, sessionId));
+    if (execution) execution.interruptReported = true;
     try {
       await this.reportInterrupt(entity.entityType, entity.entityUuid, reason, ...(sessionId ? [sessionId] : []));
     } catch (err) {

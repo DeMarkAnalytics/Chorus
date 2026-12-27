@@ -35,6 +35,7 @@ describe("wakes from the Pending list with the real daemon", { timeout: 20_000 }
   let connectionUuid: string;
   let startedAt: Date;
   let closing: boolean;
+  let runListFails: boolean;
   let runs: Run[];
   let connection: { sseListener: { onConnectionId(uuid: string): void; onControl(event: unknown): void; onReconnect(): void } };
   let handle: ConnectionHandle;
@@ -75,6 +76,7 @@ describe("wakes from the Pending list with the real daemon", { timeout: 20_000 }
     await db.pendingStopDecision.deleteMany({});
     runs = [];
     closing = false;
+    runListFails = false;
     w = await createWorld(db);
     agent = await w.newAgent("Riker", ["developer_agent"]);
     await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: agent.actorUuid, role: "editor" } });
@@ -117,6 +119,7 @@ describe("wakes from the Pending list with the real daemon", { timeout: 20_000 }
   };
   const fetchImpl = async (input: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
+    if (runListFails && input.endsWith("/execution-state")) return new Response("{}", { status: 503 });
     const handler = routes[new URL(input).pathname]?.[method] as Handler | undefined;
     if (!handler) return new Response("{}", { status: 404 });
     return handler(new NextRequest(input, { method, body: init.body as string }), { params: Promise.resolve({}) });
@@ -233,23 +236,40 @@ describe("wakes from the Pending list with the real daemon", { timeout: 20_000 }
   });
 
   describe("queued behind other work when the stream reconnects", () => {
-    const queued = async () => {
+    /** Without its run list, the daemon looks like one of an older version. */
+    const queued = async (sendsRunList: boolean) => {
       startDaemon(1);
       await mention();
       await until(() => expect(runs).toHaveLength(1));
       const stop = await failedTask();
       await click(stop.key);
       await until(async () => expect(await db.daemonExecution.count({ where: { connectionUuid, status: "queued" } })).toBe(1));
+      runListFails = !sendsRunList;
       await reconnect();
       return stop;
     };
 
+    it("stays out of the list for as long as the daemon has it in its queue", async () => {
+      const stop = await queued(true);
+      await until(async () => expect(await db.daemonExecution.count({ where: { connectionUuid, status: "queued" } })).toBe(1));
+      await poll(61);
+      expect(await stateOf(stop.key)).toBe("sent");
+      expect(await list()).toEqual([]);
+      runs[0].finish();
+      await until(() => expect(runs).toHaveLength(2));
+      await until(async () => {
+        await poll();
+        expect(await stateOf(stop.key)).toBe("started");
+      });
+    });
+
     it("starts later with its own turn, also when it was already given back", async () => {
-      const stop = await queued();
+      const stop = await queued(false);
       await poll(6);
       expect(await stateOf(stop.key)).toBe("sent");
       await poll(61);
       expect(await item(stop.key)).toMatchObject({ wake: { state: "failed", error: "pending.wakeError.notStartedHour" } });
+      runListFails = false;
       runs[0].finish();
       await until(() => expect(runs).toHaveLength(2));
       expect(runs[1].sessionId).toBe(stop.conversation);
@@ -261,10 +281,11 @@ describe("wakes from the Pending list with the real daemon", { timeout: 20_000 }
     });
 
     it("takes a second click into the same run while both wait in the daemon's queue", async () => {
-      const stop = await queued();
+      const stop = await queued(false);
       await poll(61);
       await click(stop.key);
       await settle();
+      runListFails = false;
       runs[0].finish();
       await until(() => expect(runs).toHaveLength(2));
       runs[1].finish();

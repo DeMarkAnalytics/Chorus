@@ -14,8 +14,9 @@ let stopDaemon;
 function fixture(folders = ["a"]) {
   const lists = new Map();
   const uploads = [];
-  const server = { uploadStatus: () => 200 };
+  const server = { uploadStatus: () => 200, interruptAnswer: null };
   const fetchImpl = vi.fn(async (url, options = {}) => {
+    if (String(url).includes("/report-interrupt")) await server.interruptAnswer;
     if (!String(url).includes("/execution-state")) {
       return new Response(JSON.stringify({ success: true, data: { turns: [] } }));
     }
@@ -30,7 +31,7 @@ function fixture(folders = ["a"]) {
   const spawner = {
     wake: vi.fn(({ prompt }) => new Promise((resolve) => {
       const name = /task-\w+/.exec(prompt)[0];
-      finish.set(name, () => resolve({ sessionId: "s", exitCode: 0 }));
+      finish.set(name, (exitCode = 0) => resolve({ sessionId: "s", exitCode }));
     })),
   };
   const listeners = [];
@@ -60,7 +61,7 @@ function fixture(folders = ["a"]) {
       const key = `entity:task:${name}`;
       return daemon.connections[index].waker.wake(notification, key, { key, rootIdeaUuid: null, directIdeaUuid: null });
     },
-    finish: (name) => finish.get(name)(),
+    finish: (name, exitCode) => finish.get(name)(exitCode),
     /** The server ends the active runs of a connection when its stream drops. */
     drop: (connectionUuid) => lists.set(connectionUuid, []),
   };
@@ -109,6 +110,22 @@ describe("run list after a reconnect", () => {
     expect(setup.lists.get("conn-1")).toEqual(["task-one:running"]);
   });
 
+  it("leaves out a crashed run while its crash report is on the way", async () => {
+    const setup = fixture();
+    setup.listeners[0].onConnectionId("conn-1");
+    void setup.start(0, "task-one");
+    await settle();
+    let answer;
+    setup.server.interruptAnswer = new Promise((resolve) => { answer = resolve; });
+    setup.finish("task-one", 1);
+    await settle();
+
+    setup.listeners[0].onConnectionId("conn-1");
+    await settle();
+    expect(setup.lists.get("conn-1")).toEqual([]);
+    answer();
+  });
+
   it("sends nothing for a path that another daemon has taken over", async () => {
     const setup = fixture();
     setup.listeners[0].onConnectionId("conn-1");
@@ -132,7 +149,6 @@ describe("failing uploads", () => {
     setup.server.uploadStatus = () => 503;
     setup.listeners[0].onConnectionId("conn-1");
     const wake = setup.start(0, "task-one");
-    // No timer has run yet, so nothing waited for a repeat.
     await vi.advanceTimersByTimeAsync(0);
     expect(setup.spawner.wake).toHaveBeenCalledTimes(1);
     setup.finish("task-one");

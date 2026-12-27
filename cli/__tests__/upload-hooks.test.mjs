@@ -191,7 +191,7 @@ describe("createExecutionUploadHooks resend after a failed upload", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(posts).toHaveLength(1);
 
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(posts).toEqual([posts[0], { connectionUuid: "conn-1", executions: [run("task-1")] }]);
   });
 
@@ -217,6 +217,19 @@ describe("createExecutionUploadHooks resend after a failed upload", () => {
     expect(posts).toHaveLength(1);
   });
 
+  it("sends the list once more after a recovery, in case the server stores the failed upload late", async () => {
+    const { state, posts, hooks } = setup([new Error("ECONNRESET")]);
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(0);
+    state.list = [];
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(posts).toHaveLength(2);
+
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+    expect(posts.map((p) => p.executions.length)).toEqual([1, 0, 0]);
+  });
+
   it("drops the waiting repeat when a run changes, so the older list is never sent again", async () => {
     const { state, posts, hooks } = setup([503]);
     hooks.onExecutionChange();
@@ -225,7 +238,7 @@ describe("createExecutionUploadHooks resend after a failed upload", () => {
     state.list = [run("task-2")];
     hooks.onExecutionChange();
     await vi.advanceTimersByTimeAsync(10 * 60_000);
-    expect(posts.map((p) => p.executions[0].entityUuid)).toEqual(["task-1", "task-2"]);
+    expect(posts.map((p) => p.executions[0].entityUuid)).toEqual(["task-1", "task-2", "task-2"]);
   });
 
   it("does not repeat a failed upload when a newer list is already queued behind it", async () => {
@@ -238,7 +251,7 @@ describe("createExecutionUploadHooks resend after a failed upload", () => {
 
     fail(new Error("ECONNRESET"));
     await vi.advanceTimersByTimeAsync(10 * 60_000);
-    expect(posts.map((p) => p.executions[0].entityUuid)).toEqual(["task-1", "task-2"]);
+    expect(posts.map((p) => p.executions[0].entityUuid)).toEqual(["task-1", "task-2", "task-2"]);
   });
 
   it("repeats with the list and the connection of that moment", async () => {
@@ -248,7 +261,7 @@ describe("createExecutionUploadHooks resend after a failed upload", () => {
     state.list = [run("task-1"), run("task-2", "queued")];
     state.connectionUuid = "conn-2";
 
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(posts).toHaveLength(2);
     expect(posts[1]).toEqual({ connectionUuid: "conn-2", executions: state.list });
   });

@@ -429,11 +429,6 @@ export async function reconcileSnapshot(
     .filter((r) => !keptKeys.has(executionKey(r)))
     .map((r) => r.id);
   const endedCount = await endActiveExecutions(endIds, null);
-  // This report is newer than the disconnect that ended these rows.
-  await prisma.daemonExecution.updateMany({
-    where: { companyUuid, connectionUuid, status: ENDED_EXECUTION_STATUS, streamLostAt: { not: null } },
-    data: { streamLostAt: null },
-  });
 
   // 2. Upsert each reported resource to its reported status. The unique
   //    (connectionUuid, entityType, entityUuid) guarantees a resource appears at
@@ -478,6 +473,13 @@ export async function reconcileSnapshot(
       },
     });
   }
+
+  // This report is newer than the disconnect that ended these rows. It comes last: a run that is
+  // still queued must not look finished in between.
+  await prisma.daemonExecution.updateMany({
+    where: { companyUuid, connectionUuid, status: ENDED_EXECUTION_STATUS, streamLostAt: { not: null } },
+    data: { streamLostAt: null },
+  });
 
   return endedCount + executions.length;
 }
