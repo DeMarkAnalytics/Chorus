@@ -1,6 +1,8 @@
 import type { ProviderConfigDeclaration } from "./config/schema";
 import type { CommonSettings, ConfigValues } from "./settings";
 
+export const EXTERNAL_ACTOR_KIND = "external_comms";
+
 export interface Conversation {
   channel: string;
   thread?: string;

@@ -1,0 +1,335 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { approveProposalFromPending, reopenTaskFromPending, verifyTaskFromPending } from "@/app/(dashboard)/pending/actions";
+import { revokeProposalAction } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
+import type { AuthContext } from "@/types/auth";
+import type { PrismaClient } from "../../generated/prisma/client";
+import { answerRequest, createRequest } from "../approval-request.service";
+import { createComment } from "../comment.service";
+import { startDatabase } from "../design-plugins/__tests__/design-database-kit";
+import { answerElaboration, startElaboration, verifyElaboration } from "../elaboration.service";
+import { InboundQueue } from "../external-comms/inbound";
+import type { ExternalChannelProvider } from "../external-comms/provider";
+import { registerProviderModule } from "../external-comms/registry";
+import { createInboundRouter } from "../external-comms/routing";
+import { DEFAULT_WATCHDOG } from "../external-comms/settings";
+import { getHumanGates, type HumanGate } from "../human-gates.service";
+import { rejectProposal } from "../proposal.service";
+import { answerRound, openRound } from "../question-round.service";
+
+const state = vi.hoisted(() => ({ db: null as unknown, auth: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: state.auth }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/event-bus", () => ({
+  eventBus: { emit: vi.fn(), emitChange: vi.fn(), on: vi.fn(), off: vi.fn() },
+  controlEventName: (uuid: string) => `control:${uuid}`,
+  transcriptEventName: (uuid: string) => `transcript:${uuid}`,
+}));
+
+const options = [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }];
+const questions = [{ id: "q1", text: "Proceed?", category: "scope" as const, options }];
+const answers = [{ questionId: "q1", selectedOptionId: "yes", customText: null }];
+
+type ItemType = HumanGate["item"]["type"];
+
+describe("human gate mentions with real reactions", () => {
+  let stopDatabase: (() => Promise<void>) | undefined;
+  let db: PrismaClient;
+  let companyUuid: string;
+  let projectUuid: string;
+  let agentUuid: string;
+  let personUuid: string;
+  let otherPersonUuid: string;
+  let auth: AuthContext;
+  let targets: Record<ItemType, string>;
+
+  const providerId = "test-messenger";
+  const queue = new InboundQueue(providerId);
+  const plain = (text: string) => text;
+  const provider: ExternalChannelProvider = {
+    id: providerId,
+    capabilities: { directMessageThreads: false, agentIdentity: false, sendReceipts: false, maxTextLength: 2000 },
+    text: { body: plain, literal: plain, literalWithoutLinks: plain, bold: plain, italic: plain, quote: plain, link: plain, errorMark: "!" },
+    idProblem: () => undefined,
+    isDirectMessage: async () => true,
+    messageTime: id => new Date(Number(id)),
+    positionAt: date => String(+date),
+    connect: async () => {},
+    disconnect: async () => {},
+    configure: () => {},
+    send: async () => { throw new Error("Unexpected outbound message"); },
+    read: async () => ({ messages: [] }),
+    readInbound: async () => ({ messages: [] }),
+    openDirectMessage: async () => "test-inbox",
+    permalink: async () => "https://messenger.example.test/reply",
+    subscribe: request => queue.subscribe(request),
+    onInbound: () => () => {},
+    health: () => ({ connected: true }),
+  };
+
+  beforeAll(async () => {
+    const started = await startDatabase();
+    db = started.db;
+    stopDatabase = started.stop;
+    state.db = db;
+    registerProviderModule({
+      id: providerId, displayName: "Test messenger", connectionName: "test inbox", declaration: { fields: [] },
+      commonSettings: () => ({
+        enabled: false, companyUuid, defaultDmEntity: "task:" + targets.task,
+        subscriptionWindowMs: 86_400_000, watchdog: DEFAULT_WATCHDOG,
+      }),
+      connectionKey: () => providerId,
+      create: () => provider,
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await stopDatabase?.();
+  });
+
+  beforeEach(async () => {
+    companyUuid = (await db.company.create({ data: { name: "Mention reactions" } })).uuid;
+    personUuid = (await db.user.create({ data: { companyUuid, oidcSub: randomUUID(), name: "Reader" } })).uuid;
+    otherPersonUuid = (await db.user.create({ data: { companyUuid, oidcSub: randomUUID(), name: "Observer" } })).uuid;
+    projectUuid = (await db.project.create({ data: { companyUuid, name: "Reactions", visibility: "public" } })).uuid;
+    agentUuid = (await db.agent.create({ data: { companyUuid, ownerUuid: personUuid, name: "Author" } })).uuid;
+    auth = { type: "user", companyUuid, actorUuid: personUuid };
+    state.auth.mockResolvedValue(auth);
+    const base = { companyUuid, projectUuid, createdByUuid: personUuid };
+    const assigned = { assigneeType: "agent", assigneeUuid: agentUuid };
+    targets = {
+      idea: (await db.idea.create({ data: { ...base, ...assigned, title: "Idea", status: "elaborating" } })).uuid,
+      task: (await db.task.create({ data: { ...base, ...assigned, title: "Task", status: "assigned" } })).uuid,
+      proposal: (await db.proposal.create({ data: {
+        ...base, title: "Proposal", inputType: "idea", inputUuids: [], createdByType: "user", status: "pending",
+      } })).uuid,
+      document: (await db.document.create({ data: { ...base, title: "Document", type: "prd" } })).uuid,
+    };
+  });
+
+  function comment(targetType: ItemType, content: string, authorUuid = personUuid, authorType: "user" | "agent" = "user") {
+    return createComment({ companyUuid, targetType, targetUuid: targets[targetType], content, authorType, authorUuid });
+  }
+
+  async function mention(targetType: ItemType, {
+    recipient = personUuid, author = agentUuid, at = new Date(Date.now() - 1000),
+  } = {}) {
+    const source = await comment(targetType, `@[Reader](user:${recipient}) Could you take a look?`, author, "agent");
+    const where = { companyUuid, sourceUuid: source.uuid, mentionedUuid: recipient };
+    await vi.waitFor(async () => expect(await db.mention.count({ where })).toBe(1));
+    return (await db.mention.updateManyAndReturn({ where, data: { createdAt: at } }))[0];
+  }
+
+  async function gates(includeTask = true) {
+    const task = await db.task.findUniqueOrThrow({ where: { uuid: targets.task } });
+    return getHumanGates(companyUuid, agentUuid, includeTask ? [task] : [], { visibleProjects: new Set([projectUuid]) });
+  }
+
+  async function mentions(targetType: ItemType, includeTask = true) {
+    const { byTask, waiting } = await gates(includeTask);
+    const list = targetType === "task" && includeTask ? byTask.get(targets.task) ?? [] : waiting;
+    return list.filter(gate => gate.kind === "mention" && gate.item.uuid === targets[targetType]);
+  }
+
+  function raiseApproval(addressee: string) {
+    return createRequest({
+      companyUuid, actor: { type: "agent", uuid: agentUuid }, targetType: "task", targetUuid: targets.task,
+      question: "Proceed?", options, addressees: [{ type: "user", uuid: addressee }],
+    });
+  }
+
+  function submittedTask() {
+    return db.task.update({
+      where: { uuid: targets.task },
+      data: { status: "to_verify", createdByUuid: otherPersonUuid },
+    });
+  }
+
+  function startIdeaRound() {
+    return startElaboration({
+      companyUuid, ideaUuid: targets.idea, actorUuid: agentUuid, actorType: "agent", depth: "minimal", questions,
+    });
+  }
+
+  function answerIdeaRound(answerer = personUuid) {
+    return answerElaboration({ companyUuid, ideaUuid: targets.idea, actorUuid: answerer, actorType: "user", answers });
+  }
+
+  it("groups several mentions by person and item, using the first unanswered mention", async () => {
+    const first = await mention("task", { at: new Date(Date.now() - 5000) });
+    const reaction = await comment("task", "I reviewed the first request.");
+    const second = await mention("task", { at: new Date(+new Date(reaction.createdAt) + 1) });
+    await mention("task", { at: new Date(+second.createdAt + 1) });
+
+    const expected = [{
+      uuid: second.uuid, kind: "mention", since: second.createdAt.toISOString(), holdsStart: false,
+      item: { type: "task", uuid: targets.task, projectUuid, title: "Task" },
+      waitingFor: [{ type: "user", uuid: personUuid, name: "Reader" }],
+    }];
+    expect(second.uuid).not.toBe(first.uuid);
+    expect(await mentions("task")).toEqual(expected);
+    expect(await mentions("task", false)).toEqual(expected);
+    expect((await gates()).waiting).toEqual([]);
+  });
+
+  it("ignores reactions from another person or on a different item and settles an exact match", async () => {
+    const open = await mention("task");
+    await comment("task", "I've looked at it.", otherPersonUuid);
+    await comment("document", "I've looked at it.");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+
+    await comment("task", "Reviewed.");
+    expect(await mentions("task")).toEqual([]);
+  });
+
+  it("ignores another agent's mention", async () => {
+    const other = await db.agent.create({ data: { companyUuid, name: "Other agent" } });
+    await mention("task", { author: other.uuid });
+    expect(await mentions("task")).toEqual([]);
+    expect(await mentions("task", false)).toEqual([]);
+  });
+
+  it("suppresses only the person also named by an approval gate, both on the task and in waiting", async () => {
+    await mention("task");
+    const observer = await mention("task", { recipient: otherPersonUuid });
+    const { request } = await raiseApproval(personUuid);
+    for (const includeTask of [true, false]) {
+      const { byTask, waiting } = await gates(includeTask);
+      const list = includeTask ? byTask.get(targets.task) : waiting;
+      expect(list?.map(gate => [gate.kind, gate.uuid])).toEqual(expect.arrayContaining([
+        ["approval_request", request.uuid], ["mention", observer.uuid],
+      ]));
+      expect(list).toHaveLength(2);
+    }
+  });
+
+  it("settles a mention through an approval answer", async () => {
+    const open = await mention("task");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    const { request } = await raiseApproval(personUuid);
+    await answerRequest({ auth, requestUuid: request.uuid, optionId: "yes" });
+    expect(await mentions("task")).toEqual([]);
+    expect((await gates()).byTask.get(targets.task) ?? []).toEqual([]);
+  });
+
+  it("settles a mention through a question answer", async () => {
+    const open = await mention("task");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    const round = await openRound({
+      companyUuid, targetType: "task", targetUuid: targets.task, actor: { type: "agent", uuid: agentUuid }, questions,
+    });
+    await answerRound({
+      companyUuid, targetType: "task", targetUuid: targets.task, roundUuid: round.uuid,
+      actor: { type: "user", uuid: personUuid }, answers,
+    });
+    expect(await mentions("task")).toEqual([]);
+  });
+
+  it("settles a mention through an elaboration answer", async () => {
+    const open = await mention("idea");
+    expect(await mentions("idea")).toMatchObject([{ uuid: open.uuid }]);
+    await startIdeaRound();
+    await answerIdeaRound();
+    expect(await mentions("idea")).toEqual([]);
+  });
+
+  it("settles a mention through elaboration verification by the mentioned person", async () => {
+    await startIdeaRound();
+    await answerIdeaRound(otherPersonUuid);
+    const open = await mention("idea");
+    expect(await mentions("idea")).toMatchObject([{ uuid: open.uuid }]);
+    await verifyElaboration({ companyUuid, ideaUuid: targets.idea, actorUuid: personUuid, actorType: "user" });
+    expect(await mentions("idea")).toEqual([]);
+  });
+
+  it("settles a mention through proposal rejection", async () => {
+    const open = await mention("proposal");
+    expect(await mentions("proposal")).toMatchObject([{ uuid: open.uuid }]);
+    await rejectProposal(targets.proposal, personUuid, "Please revise.", auth);
+    expect(await mentions("proposal")).toEqual([]);
+  });
+
+  it("keeps the mention settled after the proposal approval is revoked", async () => {
+    const open = await mention("proposal");
+    expect(await mentions("proposal")).toMatchObject([{ uuid: open.uuid }]);
+    const version = (await db.proposal.findUniqueOrThrow({ where: { uuid: targets.proposal } })).updatedAt.toISOString();
+    expect(await approveProposalFromPending(targets.proposal, version)).toMatchObject({ success: true });
+    expect(await mentions("proposal")).toEqual([]);
+    expect(await revokeProposalAction(targets.proposal)).toEqual({ success: true });
+    expect(await mentions("proposal")).toEqual([]);
+  });
+
+  it("settles a mention when the person sends the task back from Pending", async () => {
+    const task = await submittedTask();
+    const open = await mention("task");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    expect(await reopenTaskFromPending(task.uuid, task.updatedAt.toISOString())).toMatchObject({ success: true });
+    expect(await mentions("task")).toEqual([]);
+  });
+
+  it("drops mentions on a task finished through verification even when another person verifies", async () => {
+    const task = await submittedTask();
+    const open = await mention("task");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    state.auth.mockResolvedValue({ ...auth, actorUuid: otherPersonUuid });
+    expect(await verifyTaskFromPending(task.uuid, task.updatedAt.toISOString())).toMatchObject({ success: true });
+    expect(await mentions("task")).toEqual([]);
+  });
+
+  it("keeps a mention on a document when its linked proposal is finished", async () => {
+    await db.document.update({ where: { uuid: targets.document }, data: { proposalUuid: targets.proposal } });
+    await db.proposal.update({ where: { uuid: targets.proposal }, data: { status: "approved" } });
+    const open = await mention("document");
+    expect(await mentions("document")).toMatchObject([{ uuid: open.uuid }]);
+  });
+
+  it.each([
+    ["linked account after the mention", true, 1, false],
+    ["unlinked account after the mention", false, 1, true],
+    ["linked account before the mention, delivered later", true, -1, true],
+  ] as const)("processes a messenger reply with %s", async (_title, linked, offset, stillOpen) => {
+    // The inbound reply is stored even if its target has no agent to wake.
+    await db.task.update({
+      where: { uuid: targets.task }, data: { assigneeType: null, assigneeUuid: null },
+    });
+    const open = await mention("task");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    const externalUser = "sender";
+    if (linked) {
+      await db.externalUserIdentity.create({ data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser } });
+    }
+    const originalAt = new Date(+open.createdAt + offset);
+    const channel = randomUUID();
+    await queue.persist({
+      channel, ts: String(+originalAt), originalAt, user: externalUser, directMessage: true, text: "Reviewed.", raw: {},
+    }, offset < 0);
+    const route = createInboundRouter(provider, 86_400_000);
+    let routingError: unknown;
+    await queue.drain(async (event, tx) => {
+      try {
+        return await route(event, tx);
+      } catch (error) {
+        routingError = error;
+        throw error;
+      }
+    }, [], () => true);
+    if (routingError) throw routingError;
+
+    expect(await db.externalInboundEvent.findFirstOrThrow({ where: { provider: providerId, channel } })).toMatchObject({
+      status: "delivered", commentUuids: [expect.any(String)],
+    });
+    expect(await mentions("task")).toEqual(stillOpen ? [expect.objectContaining({ uuid: open.uuid })] : []);
+  }, 30_000);
+
+  it("ignores a copied messenger marker on a comment from an unrelated author", async () => {
+    const open = await mention("task");
+    await db.externalUserIdentity.create({
+      data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser: "sender" },
+    });
+    const marker = { provider: providerId, externalUserId: "sender", originalAt: new Date().toISOString() };
+    await comment("task", "Copied reply\n\n~~~external-comms\n" + JSON.stringify(marker) + "\n~~~", otherPersonUuid);
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+  });
+});
