@@ -119,7 +119,7 @@ PM エージェントが要件を分析し、PRD と課題 DAG を含む提案�
 
 API キーは **Settings → Agents → Create API Key** から作成します。キーは `cho_` で始まり、一度しか表示されません。
 
-アイデアとタスクに PR の実際のステータスを表示するには、ワークスペース管理者が GitHub を接続します：[docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)（英語）。
+アイデアとタスクに PR の実際のステータスを表示するには、ワークスペース管理者またはサーバーの運用者が GitHub を接続します：[docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)（英語）。
 
 ---
 

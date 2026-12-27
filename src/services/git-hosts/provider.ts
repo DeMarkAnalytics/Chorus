@@ -44,11 +44,13 @@ export interface GitHostProvider {
   displayName: string;
   /** The domain of its links, such as "github.com". */
   domain: string;
+  /** The environment variable that can hold a token for it, see environment.ts. */
+  tokenEnvVar: string;
   // "Owner/Name" or a link to the repository. null for anything that is not on this host.
   parseRepository(input: string): { repo: string; url: string } | null;
   parsePullRequestUrl(url: string): { repo: string; number: number; url: string } | null;
   branchUrl(repo: string, branch: string): string;
-  // Checks the token's shape only, without contacting the host.
+  // Checks the token's shape only, without contacting the host. `error` is shown and logged, so it never contains the token.
   validateToken(token: string): { ok: true } | { ok: false; error: string };
   checkConnection(ctx: GitHostContext): Promise<GitHostResult<GitHostAccount>>;
   // One result per ref, in the same order.

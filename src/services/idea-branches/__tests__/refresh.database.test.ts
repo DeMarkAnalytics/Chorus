@@ -1,5 +1,5 @@
 // Reading the status of recorded pull requests, on a real Prisma engine: PGlite, and PostgreSQL when RESEARCH_DATABASE_URL is set.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthContext } from "@/types/auth";
@@ -41,16 +41,17 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
   let removeHost: () => void;
 
   // The test host: what it says for each pull request number, what was asked, and a gate that holds its answers back.
-  const host = { answers: new Map<number, Partial<PullRequestFacts> | GitHostFailure>(), asked: [] as number[][], gate: Promise.resolve(), release: () => {} };
+  const host = { answers: new Map<number, Partial<PullRequestFacts> | GitHostFailure>(), asked: [] as number[][], tokens: [] as string[], gate: Promise.resolve(), release: () => {} };
   const link = /^https:\/\/forge\.test\/(\w+\/\w+)(?:\/pull\/(\d+))?$/;
   const forge: GitHostProvider = {
-    id: "forge", displayName: "Forge", domain: "forge.test",
+    id: "forge", displayName: "Forge", domain: "forge.test", tokenEnvVar: "GIT_HOST_FORGE_TOKEN",
     parseRepository: (input) => { const found = link.exec(input); return found && { repo: found[1], url: `https://forge.test/${found[1]}` }; },
     parsePullRequestUrl: (url) => { const found = link.exec(url); return found?.[2] ? { repo: found[1], number: Number(found[2]), url } : null; },
     branchUrl: (repo, branch) => `https://forge.test/${repo}/${branch}`,
-    validateToken: () => ({ ok: true }),
+    validateToken: (token) => token.startsWith("wrong") ? { ok: false, error: "wrong" } : { ok: true },
     checkConnection: async () => ({ ok: true, account: "reader", tokenExpiresAt: null }),
-    readPullRequests: async (_context, refs: PullRequestRef[]) => {
+    readPullRequests: async ({ token }, refs: PullRequestRef[]) => {
+      host.tokens.push(token);
       host.asked.push(refs.map(({ number }) => number).sort((a, b) => a - b));
       await host.gate;
       return refs.map(({ number }) => {
@@ -90,13 +91,16 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
   beforeEach(async () => {
     // A tick reads for every company, so nothing of the test before may be left.
     await db.gitHostConnection.deleteMany();
+    await db.gitHostEnvironmentState.deleteMany();
     w = await createWorld(db);
     ideaUuid = await w.newIdea();
     taskUuid = (await db.task.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Task", ideaUuid, createdByUuid: w.person.actorUuid } })).uuid;
-    Object.assign(host, { answers: new Map(), asked: [], gate: Promise.resolve() });
+    Object.assign(host, { answers: new Map(), asked: [], tokens: [], gate: Promise.resolve() });
     vi.clearAllMocks();
   });
   afterEach(() => {
+    vi.stubEnv("GIT_HOST_COMPANY_UUID", undefined);
+    vi.stubEnv("GIT_HOST_FORGE_TOKEN", undefined);
     host.release();
     refresh.stopPullRequestRefresh();
     vi.unstubAllGlobals();
@@ -486,6 +490,190 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       await connections.noteReadResults(w.companyUuid, "forge", secret, [failed("rate_limited", pausedUntil)]);
       await connections.noteReadResults(w.companyUuid, "forge", secret, [{ ok: true }]);
       expect(await connection()).toMatchObject({ lastError: "rate_limited", pausedUntil });
+    });
+  });
+
+  describe("with a token from the environment", () => {
+    const give = (company: string | undefined, token: string | undefined = "env-token") => {
+      vi.stubEnv("GIT_HOST_COMPANY_UUID", company);
+      vi.stubEnv("GIT_HOST_FORGE_TOKEN", token);
+    };
+    const settings = (world = w) => connections.getGitHostConnection({ ...world.person, workspaceAdmin: true } as AuthContext, "forge");
+    const envState = () => db.gitHostEnvironmentState.findFirst({ where: { companyUuid: w.companyUuid } });
+
+    it("reads for the named workspace without a saved connection or an encryption key", async () => {
+      const key = process.env.CHORUS_SECRETS_KEY;
+      vi.stubEnv("CHORUS_SECRETS_KEY", undefined);
+      try {
+        give(` ${w.companyUuid.toUpperCase()} `, " env-token ");
+        const tokenExpiresAt = new Date("2027-01-31T09:30:00Z");
+        const check = vi.spyOn(forge, "checkConnection").mockResolvedValue({ ok: true, account: "robot", tokenExpiresAt });
+        await seed(1);
+        expect(await settings()).toMatchObject({ connected: true, account: null, lastOkAt: null, envVar: "GIT_HOST_FORGE_TOKEN" });
+        await refresh.runPullRequestRefresh();
+        await refresh.runPullRequestRefresh();
+        expect(host.tokens).toEqual(["env-token", "env-token"]);
+        expect(await shown()).toEqual({ 1: ["open", "host", null] });
+        expect(await settings()).toMatchObject({ account: "robot", tokenExpiresAt: tokenExpiresAt.toISOString(), lastOkAt: expect.any(String), problem: null });
+        expect(check).toHaveBeenCalledOnce();
+        expect(await db.gitHostConnection.count()).toBe(0);
+        expect(JSON.stringify(await envState())).not.toContain("env-token");
+      } finally {
+        vi.stubEnv("CHORUS_SECRETS_KEY", key);
+      }
+    });
+
+    it("reads when a page opens and when a pull request is recorded", async () => {
+      give(w.companyUuid);
+      await records.recordBranch(w.person, { taskUuid }, { repository: "https://forge.test/acme/web", branch: "feat/a", pullRequestUrl: "https://forge.test/acme/web/pull/7", status: "draft" });
+      await asked(1);
+      await db.ideaBranch.updateMany({ data: { hostCheckedAt: minutes(-5) } });
+      state.auth = w.person;
+      await openPage();
+      await asked(2);
+    });
+
+    it.each([
+      ["missing", () => undefined], ["empty", () => " "], ["malformed", () => "*"], ["unknown", () => "00000000-0000-4000-8000-000000000000"],
+    ])("connects no workspace when the UUID is %s", async (_name, company) => {
+      give(company());
+      const check = vi.spyOn(forge, "checkConnection");
+      await seed(1);
+      await refresh.runPullRequestRefresh();
+      await openPage();
+      expect(await shown()).toEqual({ 1: ["open", "report", "not_connected"] });
+      expect(await settings()).toMatchObject({ connected: false, envVar: null });
+      expect([host.tokens, check.mock.calls, await db.gitHostEnvironmentState.count()]).toEqual([[], [], 0]);
+    });
+
+    it("never serves another workspace", async () => {
+      give(w.companyUuid);
+      const other = await createWorld(db);
+      const idea = await other.newIdea();
+      const theirs = await seed(2, {}, { world: other, idea });
+      await seed(1);
+      await refresh.runPullRequestRefresh();
+      await refresh.refreshBranches(other.companyUuid, [theirs]);
+      expect(host.asked).toEqual([[1]]);
+      expect(await settings(other)).toMatchObject({ connected: false, envVar: null });
+      expect((await row(theirs)).hostCheckedAt).toBeNull();
+      // With a connection of its own, it uses only that one.
+      await connect(other, "forge", "their-token");
+      host.tokens.length = 0;
+      await refresh.runPullRequestRefresh();
+      expect(host.tokens.sort()).toEqual(["env-token", "their-token"]);
+    });
+
+    it("wins over a saved token, which comes back with its own state", async () => {
+      await connect();
+      await db.gitHostConnection.updateMany({ data: { lastError: "timeout" } });
+      const saved = await connection();
+      await seed(1);
+      give(w.companyUuid);
+      expect(await settings()).toMatchObject({ envVar: "GIT_HOST_FORGE_TOKEN", problem: null });
+      await expect(connect()).rejects.toMatchObject({ code: "ENV_OVERRIDE" });
+      host.answers.set(1, failed("auth"));
+      await refresh.runPullRequestRefresh();
+      expect(host.tokens).toEqual(["env-token"]);
+      expect(await connection()).toEqual(saved);
+      give(undefined, undefined);
+      expect(await settings()).toMatchObject({ connected: true, envVar: null, account: "reader", problem: "timeout" });
+      host.answers.clear();
+      await refresh.runPullRequestRefresh();
+      expect(host.tokens).toEqual(["env-token", "secret-token"]);
+    });
+
+    it("a token with the wrong shape is not sent, and the saved one stays in use", async () => {
+      await connect();
+      await seed(1);
+      give(w.companyUuid, "wrong-token");
+      await refresh.runPullRequestRefresh();
+      expect(host.tokens).toEqual(["secret-token"]);
+    });
+
+    it.each(["auth", "rate_limited"] as const)("a pause after %s holds after a restart, and a changed token starts clean", async (code) => {
+      give(w.companyUuid);
+      await seed(1);
+      host.answers.set(1, failed(code, minutes(20)));
+      await refresh.runPullRequestRefresh();
+      expect(await envState()).toMatchObject({ lastError: code, pausedUntil: expect.any(Date), accountLogin: null });
+
+      vi.resetModules();
+      const restarted = await import("../refresh");
+      expect(restarted).not.toBe(refresh);
+      const removeAgain = (await import("../../git-hosts/registry")).registerGitHostForTests(forge);
+      try {
+        host.answers.clear();
+        await restarted.runPullRequestRefresh();
+        expect(host.tokens).toEqual(["env-token"]);
+        expect(await shown()).toEqual({ 1: ["open", "report", code] });
+        expect((await settings()).problem).toBe(code);
+
+        give(w.companyUuid, "new-token");
+        expect((await settings()).problem).toBeNull();
+        await restarted.runPullRequestRefresh();
+        expect(host.tokens).toEqual(["env-token", "new-token"]);
+        expect(await envState()).toMatchObject({ lastError: null, pausedUntil: null, accountLogin: "reader" });
+        expect(await shown()).toEqual({ 1: ["open", "host", null] });
+      } finally {
+        removeAgain();
+      }
+    });
+
+    it("keeps the longer pause, and an answer for the old token changes nothing", async () => {
+      give(w.companyUuid);
+      const old = await connections.getConnectionContext(w.companyUuid, "forge");
+      if (!old?.ok) throw new Error("not connected");
+      const longer = minutes(20);
+      for (const until of [longer, minutes(1)]) await connections.noteReadResults(w.companyUuid, "forge", old.secret, [failed("rate_limited", until)]);
+      expect(await envState()).toMatchObject({ pausedUntil: longer });
+      give(w.companyUuid, "new-token");
+      await connections.noteReadResults(w.companyUuid, "forge", old.secret, [failed("auth")]);
+      expect(await settings()).toMatchObject({ problem: null });
+      expect(await envState()).toMatchObject({ lastError: "rate_limited" });
+    });
+
+    it("shows a failed read although the first check of the account succeeds", async () => {
+      give(w.companyUuid);
+      await seed(1);
+      host.answers.set(1, failed("upstream"));
+      await refresh.runPullRequestRefresh();
+      expect(await settings()).toMatchObject({ account: "reader", problem: "upstream", lastOkAt: null });
+    });
+
+    it("stores nothing for a workspace that was deleted during the read", async () => {
+      const gone = randomUUID();
+      give(gone);
+      const context = await connections.getConnectionContext(gone, "forge");
+      if (!context?.ok) throw new Error("not connected");
+      await connections.noteReadResults(gone, "forge", context.secret, [{ ok: true }]);
+      expect(await db.gitHostEnvironmentState.count()).toBe(0);
+    });
+
+    // The embedded database has one connection, so nothing runs during a deletion there.
+    it.skipIf(embedded === "1")("stores nothing for a workspace whose deletion is running", async () => {
+      const { uuid: gone } = await db.company.create({ data: { name: "Gone" } });
+      give(gone);
+      const context = await connections.getConnectionContext(gone, "forge");
+      if (!context?.ok) throw new Error("not connected");
+      let noted: Promise<void> | undefined;
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT uuid FROM "Company" WHERE uuid = ${gone} FOR UPDATE`;
+        noted = connections.noteReadResults(gone, "forge", context.secret, [{ ok: true }]);
+        await vi.waitFor(async () => expect(await db.$queryRaw`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).toHaveLength(1), { timeout: 4_000 });
+        await tx.$executeRaw`DELETE FROM "Company" WHERE uuid = ${gone}`;
+      }, { timeout: 10_000 });
+      await noted;
+      expect(await db.gitHostEnvironmentState.count()).toBe(0);
+    });
+
+    it("two servers that store the first state at once both succeed", async () => {
+      give(w.companyUuid);
+      const context = await connections.getConnectionContext(w.companyUuid, "forge");
+      if (!context?.ok) throw new Error("not connected");
+      await Promise.all(Array.from({ length: 5 }, () => connections.noteReadResults(w.companyUuid, "forge", context.secret, [{ ok: true }])));
+      expect(await db.gitHostEnvironmentState.count()).toBe(1);
+      expect(await envState()).toMatchObject({ lastError: null, lastOkAt: expect.any(Date) });
     });
   });
 

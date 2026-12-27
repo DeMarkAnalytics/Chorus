@@ -18,6 +18,8 @@ export async function register() {
     startDesignPlugins();
     const { startPullRequestRefresh } = await import("./services/idea-branches/refresh");
     startPullRequestRefresh();
+    const { reportEnvironmentTokens } = await import("./services/git-hosts/environment");
+    void reportEnvironmentTokens();
     // Always run: stored settings (Settings → Integrations) can enable a provider without the env flag.
     const { startExternalCommsConfigSync } = await import("./services/external-comms/config/sync");
     void startExternalCommsConfigSync().catch(() => {});

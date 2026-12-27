@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { GitHostConnectionView } from "@/services/git-hosts/connection.service";
+import { EnvBadge } from "./config-field";
 import { Notice } from "./notice";
 
 // `unconfirmed`: no usable answer came back, so the change may or may not have been applied.
@@ -27,7 +28,7 @@ export function GitHostForm({ name, view, onChanged }: { name: string; view: Git
   const [replacing, setReplacing] = useState(false);
   const [busy, setBusy] = useState<"PUT" | "DELETE" | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const editing = !view.connected || replacing;
+  const editing = !view.envVar && (!view.connected || replacing);
 
   function closeEditor() {
     setToken("");
@@ -70,6 +71,7 @@ export function GitHostForm({ name, view, onChanged }: { name: string; view: Git
   }
 
   const date = (value: string) => new Date(value).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  const problem = view.envVar && view.problem === "auth" ? "authOnServer" : view.problem;
   const facts = view.connected ? [
     [t("connectedAs"), view.account],
     [t("lastRead"), view.lastOkAt && date(view.lastOkAt)],
@@ -90,8 +92,8 @@ export function GitHostForm({ name, view, onChanged }: { name: string; view: Git
         {failure && ("unconfirmed" in failure
           ? <Notice tone="error" title={ti("unconfirmedTitle")}><p>{ti("unconfirmed")}</p></Notice>
           : <Notice tone="error" title={ti("notSaved")}><p>{failure.message}</p>{view.connected && <p>{t("unchanged")}</p>}</Notice>)}
-        {view.problem && <Notice tone="warning" title={t("problemTitle", { name })}><p>{t(`problems.${view.problem}`, { name })}</p></Notice>}
-        {!view.secretsWritable && <Notice tone="warning" title={ti("secretsDisabledTitle")}><p>{t("errors.SECRETS_UNAVAILABLE")}</p></Notice>}
+        {view.problem && <Notice tone="warning" title={t("problemTitle", { name })}><p>{t(`problems.${problem}`, { name, variable: view.envVar ?? "" })}</p></Notice>}
+        {!view.secretsWritable && !view.envVar && <Notice tone="warning" title={ti("secretsDisabledTitle")}><p>{t("errors.SECRETS_UNAVAILABLE")}</p></Notice>}
 
         {facts.length > 0 && (
           <dl className="grid gap-x-5 gap-y-3 border-t border-border pt-5 sm:grid-cols-3">
@@ -116,39 +118,49 @@ export function GitHostForm({ name, view, onChanged }: { name: string; view: Git
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-          {view.connected && !replacing && (
-            <>
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button type="button" variant="ghost" disabled={!!busy}
-                    className="text-[13px] text-destructive hover:bg-destructive/10 hover:text-destructive dark:text-[#F28B8B] dark:hover:bg-destructive/20 dark:hover:text-[#F28B8B]">
-                    <Unplug className="size-3.5" aria-hidden="true" />{t(busy === "DELETE" ? "disconnecting" : "disconnect")}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>{t("disconnectTitle", { name })}</AlertDialogTitle>
-                    <AlertDialogDescription>{t("disconnectBody", { name })}</AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => void send("DELETE")}>{t("disconnect")}</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-              <Button key="replace" type="button" variant="outline" className="bg-card text-[13px]" disabled={!!busy || !view.secretsWritable} onClick={() => { setFailure(null); setReplacing(true); }}>
-                <KeyRound className="size-3.5" aria-hidden="true" />{t("replace")}
+        {view.envVar ? (
+          <div className="space-y-2 border-t border-border pt-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[13px] font-medium text-foreground">{t("token")}</p>
+              <EnvBadge name={view.envVar} />
+            </div>
+            <p className="text-xs text-muted-foreground">{t("setOnServer", { variable: view.envVar })}</p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+            {view.connected && !replacing && (
+              <>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button type="button" variant="ghost" disabled={!!busy}
+                      className="text-[13px] text-destructive hover:bg-destructive/10 hover:text-destructive dark:text-[#F28B8B] dark:hover:bg-destructive/20 dark:hover:text-[#F28B8B]">
+                      <Unplug className="size-3.5" aria-hidden="true" />{t(busy === "DELETE" ? "disconnecting" : "disconnect")}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{t("disconnectTitle", { name })}</AlertDialogTitle>
+                      <AlertDialogDescription>{t("disconnectBody", { name })}</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => void send("DELETE")}>{t("disconnect")}</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+                <Button key="replace" type="button" variant="outline" className="bg-card text-[13px]" disabled={!!busy || !view.secretsWritable} onClick={() => { setFailure(null); setReplacing(true); }}>
+                  <KeyRound className="size-3.5" aria-hidden="true" />{t("replace")}
+                </Button>
+              </>
+            )}
+            {replacing && <Button type="button" variant="ghost" className="text-[13px] text-muted-foreground" disabled={!!busy} onClick={closeEditor}>{tc("cancel")}</Button>}
+            {editing && (
+              <Button key="connect" type="submit" className="text-[13px]" disabled={!!busy || !view.secretsWritable || !token.trim()}>
+                {t(busy === "PUT" ? "checking" : view.connected ? "replace" : "connect")}
               </Button>
-            </>
-          )}
-          {replacing && <Button type="button" variant="ghost" className="text-[13px] text-muted-foreground" disabled={!!busy} onClick={closeEditor}>{tc("cancel")}</Button>}
-          {editing && (
-            <Button key="connect" type="submit" className="text-[13px]" disabled={!!busy || !view.secretsWritable || !token.trim()}>
-              {t(busy === "PUT" ? "checking" : view.connected ? "replace" : "connect")}
-            </Button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </form>
     </Card>
   );

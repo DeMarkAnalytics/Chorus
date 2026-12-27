@@ -26,7 +26,7 @@ vi.mock("@/lib/prisma", () => {
       mocks.rows.set(key, mocks.rows.has(key) ? { ...mocks.rows.get(key), ...update } : { ...create });
     },
     deleteMany: async ({ where }: { where: Key }) => { mocks.rows.delete(id(where)); },
-  } } };
+  }, gitHostEnvironmentState: { findUnique: async () => null } } };
 });
 
 import { DELETE, GET, PUT } from "@/app/api/git-hosts/[hostId]/connection/route";
@@ -179,6 +179,38 @@ describe("the encryption key", () => {
   });
 });
 
+describe("a token from the environment", () => {
+  beforeEach(() => {
+    vi.stubEnv("GIT_HOST_COMPANY_UUID", COMPANY);
+    vi.stubEnv("GIT_HOST_GITHUB_TOKEN", NEW_TOKEN);
+  });
+
+  it("wins over the saved one and can't be changed here", async () => {
+    vi.stubEnv("GIT_HOST_GITHUB_TOKEN", undefined);
+    await put({ token: TOKEN });
+    const saved = { ...row() };
+    fetchMock.mockClear();
+    vi.stubEnv("GIT_HOST_GITHUB_TOKEN", NEW_TOKEN);
+    expect(await get()).toMatchObject({ data: { connected: true, envVar: "GIT_HOST_GITHUB_TOKEN", account: null } });
+    for (const refused of [await put({ token: TOKEN }), await del()]) {
+      expect(refused).toMatchObject({ status: 409, error: { code: "ENV_OVERRIDE", message: expect.stringContaining("GIT_HOST_GITHUB_TOKEN") } });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(row()).toEqual(saved);
+    expect(await getConnectionContext(COMPANY, "github")).toMatchObject({ token: NEW_TOKEN });
+    vi.stubEnv("GIT_HOST_GITHUB_TOKEN", undefined);
+    expect(await get()).toMatchObject({ data: { envVar: null, account: "octo" } });
+    expect(await getConnectionContext(COMPANY, "github")).toMatchObject({ token: TOKEN });
+  });
+
+  it("leaves another company's connection alone", async () => {
+    mocks.auth = { ...admin, companyUuid: OTHER };
+    expect(await get()).toMatchObject({ data: { connected: false, envVar: null } });
+    expect(await put({ token: TOKEN })).toMatchObject({ status: 200, data: { envVar: null } });
+    expect(await getConnectionContext(OTHER, "github")).toMatchObject({ token: TOKEN });
+  });
+});
+
 describe("access", () => {
   it.each<[string, object | null, number]>([
     ["nobody", null, 401],
@@ -205,7 +237,7 @@ describe("access", () => {
 
 describe("a provider that only a test registers", () => {
   const forge: GitHostProvider = {
-    id: "forge", displayName: "Forge", domain: "forge.test",
+    id: "forge", displayName: "Forge", domain: "forge.test", tokenEnvVar: "GIT_HOST_FORGE_TOKEN",
     parseRepository: repo => ({ repo, url: `https://forge.test/${repo}` }),
     parsePullRequestUrl: () => null,
     branchUrl: (repo, branch) => `https://forge.test/${repo}/${branch}`,

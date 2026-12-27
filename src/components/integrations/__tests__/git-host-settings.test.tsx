@@ -17,7 +17,7 @@ import { GitHostSettings } from "../git-host-settings";
 const URL = "/api/git-hosts/github/connection";
 const TOKEN = "github_pat_SECRET";
 const texts = en.integrations.gitHosts;
-const none = { hostId: "github", connected: false, secretsWritable: true, account: null, tokenExpiresAt: null, lastOkAt: null, problem: null };
+const none = { hostId: "github", connected: false, secretsWritable: true, account: null, tokenExpiresAt: null, lastOkAt: null, problem: null, envVar: null };
 const connected = { ...none, connected: true, account: "octo", lastOkAt: "2026-12-25T10:00:00.000Z", tokenExpiresAt: "2027-01-31T09:30:00.000Z" };
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, data }));
 const fail = (status: number, code: string) => new Response(JSON.stringify({ success: false, error: { code, message: `raw ${code}` } }), { status });
@@ -122,6 +122,29 @@ describe("Git host settings", () => {
     expect(await screen.findByRole("button", { name: "Disconnect" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Replace token" })).toBeDisabled();
     expect(within(screen.getByRole("listitem")).getByText("Needs attention")).toBeInTheDocument();
+  });
+
+  it("shows a token that is set on the server, without a way to change it", async () => {
+    const onServer = { ...connected, envVar: "GIT_HOST_GITHUB_TOKEN", secretsWritable: false };
+    mount(onServer);
+    expect(await screen.findByText("octo")).toBeInTheDocument();
+    expect(screen.getByText(/The token is set on the server with GIT_HOST_GITHUB_TOKEN\./)).toBeInTheDocument();
+    expect(within(screen.getByRole("listitem")).getByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Access token")).not.toBeInTheDocument();
+    // The missing key doesn't matter for this token.
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    cleanup();
+    mount({ ...onServer, account: null, lastOkAt: null, tokenExpiresAt: null });
+    expect(within(await screen.findByRole("listitem")).getByText("Not checked yet")).toBeInTheDocument();
+  });
+
+  it.each(["en", "zh", "ja", "ko"] as const)("says in %s where to replace a rejected token of the server", async locale => {
+    const { problems, setOnServer } = messages[locale].integrations.gitHosts;
+    const filled = (text: string) => text.replaceAll("{name}", "GitHub").replaceAll("{variable}", "GIT_HOST_GITHUB_TOKEN");
+    mount({ ...connected, envVar: "GIT_HOST_GITHUB_TOKEN", problem: "auth" }, locale);
+    expect(await screen.findByRole("note")).toHaveTextContent(filled(problems.authOnServer));
+    expect(screen.getByText(filled(setOnServer))).toBeInTheDocument();
   });
 
   it("offers to load again after a failure", async () => {
