@@ -350,7 +350,7 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   }
 }
 
-export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
+export async function updateTaskStatusAction(taskUuid: string, newStatus: string, pendingSendBackVersion?: string) {
   if (newStatus === "done") return verifyTaskAction(taskUuid);
   const auth = await getServerAuthContext();
   if (!auth) {
@@ -367,10 +367,14 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     }
 
     const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
-    const updated = task.status === "assigned" && newStatus === "open"
-      ? await updateTask(taskUuid, { status: newStatus }, actor, task.status, {
-        releaseAssignee: { assigneeType: task.assigneeType, assigneeUuid: task.assigneeUuid },
-      })
+    let edit;
+    if (pendingSendBackVersion !== undefined) {
+      edit = { pendingSendBackVersion };
+    } else if (task.status === "assigned" && newStatus === "open") {
+      edit = { releaseAssignee: { assigneeType: task.assigneeType, assigneeUuid: task.assigneeUuid } };
+    }
+    const updated = edit
+      ? await updateTask(taskUuid, { status: newStatus }, actor, task.status, edit)
       : await updateTask(taskUuid, { status: newStatus }, actor, task.status);
 
     // Record activity

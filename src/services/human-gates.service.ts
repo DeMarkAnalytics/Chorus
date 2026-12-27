@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permissions";
-import { isQuestionTargetType, QUESTION_TARGET_TYPES, type Addressee, type QuestionTargetType } from "@/types/question-round";
+import {
+  isQuestionTargetType, isSelfOnlyQuestionAddressees, QUESTION_TARGET_TYPES, type Addressee, type QuestionTargetType,
+} from "@/types/question-round";
 import { approvalTargetKey, loadApprovalTargets } from "./approval-request-target";
 import {
   ideaRequesterUuids, latestPendingIdeaRounds, proposalRequesterUuids, stringArray,
@@ -69,6 +71,7 @@ function questionRecipients(
   openerAgent: string | undefined,
   taskAgent: string | undefined,
 ): Addressee[] | null {
+  if (isSelfOnlyQuestionAddressees(value)) return null;
   const addressees = readAddressees(value);
   const remaining = addressees.filter((a) => a.type !== "agent" || (a.uuid !== openerAgent && a.uuid !== taskAgent));
   return addressees.length > 0 && remaining.length === 0 ? null : remaining;
@@ -283,7 +286,7 @@ export async function getHumanGates(
     isUserUuid: (uuid: string | null | undefined) => !!uuid && userByUuid.has(uuid),
   };
   for (const round of rounds) {
-    if (!latestIdeaRoundUuids.has(round.uuid)) continue;
+    if (!latestIdeaRoundUuids.has(round.uuid) || isSelfOnlyQuestionAddressees(round.addressees)) continue;
     const item = targets.get(approvalTargetKey(round));
     if (!item || item.status === "closed") continue;
     add("questions", round.uuid, item, round.createdAt, asUsers(ideaRequesterUuids(item.uuid, lookups)));

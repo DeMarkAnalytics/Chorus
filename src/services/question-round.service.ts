@@ -18,7 +18,9 @@ import type {
   QuestionOption,
 } from "@/types/elaboration";
 import {
+  QUESTION_ANSWER_RECORDED,
   QUESTION_TARGET_TYPES,
+  SELF_ONLY_QUESTION_ADDRESSEES,
   isQuestionTargetType,
   openStatusesFor,
   type Addressee,
@@ -368,6 +370,7 @@ export async function createRound({
   isAppended = false,
   actor,
   addressees,
+  selfOnly = false,
   db = prisma,
 }: {
   companyUuid: string;
@@ -378,6 +381,7 @@ export async function createRound({
   isAppended?: boolean;
   actor: QuestionActor;
   addressees?: Addressee[];
+  selfOnly?: boolean;
   /** The caller's transaction, when the round must be saved together with something else. */
   db?: ExtendedTransactionClient;
 }): Promise<RoundRow> {
@@ -391,7 +395,8 @@ export async function createRound({
       isAppended,
       createdByType: actor.type,
       createdByUuid: actor.uuid,
-      ...(addressees ? { addressees: JSON.parse(JSON.stringify(addressees)) } : {}),
+      ...(selfOnly ? { addressees: SELF_ONLY_QUESTION_ADDRESSEES }
+        : addressees ? { addressees: JSON.parse(JSON.stringify(addressees)) } : {}),
       questions: {
         create: questions.map((q) => ({
           questionId: q.id,
@@ -494,6 +499,19 @@ export async function applyAnswers(
           },
         })
       ),
+      // Keep answer attribution when a later answer replaces the current question row.
+      ...(actor.type === "user" ? [prisma.activity.create({
+        data: {
+          companyUuid: round.companyUuid,
+          targetType: round.targetType,
+          targetUuid: round.targetUuid,
+          actorType: actor.type,
+          actorUuid: actor.uuid,
+          action: QUESTION_ANSWER_RECORDED,
+          value: { roundUuid: round.uuid },
+          createdAt: now,
+        },
+      })] : []),
     ]);
   } catch (error) {
     if ((error as { code?: string }).code !== "P2025") throw error;
@@ -710,6 +728,8 @@ export async function openRound({
   const effectiveAddressees = named
     ? dedupeAddressees(named, actor.uuid)
     : await defaultAddressees(companyUuid, target, actor);
+  const selfOnly = actor.type === "agent" && !!named?.length
+    && named.every((a) => a.type === "agent" && a.uuid === actor.uuid);
 
   const existing = await countRounds(companyUuid, targetType, targetUuid);
   if (existing >= MAX_ROUNDS_PER_TARGET) {
@@ -729,11 +749,12 @@ export async function openRound({
       depth: depth ?? ((idea?.elaborationDepth as ElaborationDepth | null) || "standard"),
       questions,
       addressees: effectiveAddressees,
+      selfOnly,
     });
     return formatQuestionRound(await loadRoundOrThrow(companyUuid, started.uuid));
   }
 
-  const fields = { companyUuid, targetUuid, roundNumber: existing + 1, questions, actor, addressees: effectiveAddressees };
+  const fields = { companyUuid, targetUuid, roundNumber: existing + 1, questions, actor, addressees: effectiveAddressees, selfOnly };
   // Only a task changes hands with its rounds, so only a task needs its owner checked again when the round is saved.
   const round = targetType === "task" ? await createTaskRound(fields) : await createRound({ ...fields, targetType });
   await recordRoundActivity(companyUuid, round, "questions_opened", actor, target.projectUuid, {

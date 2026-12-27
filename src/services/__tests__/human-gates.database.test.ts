@@ -14,6 +14,7 @@ import { migrationSql } from "../design-plugins/__tests__/design-database-kit";
 import { getHumanGates, heldTaskUuids, type HumanGate } from "../human-gates.service";
 import { approveProposal } from "../proposal.service";
 import { answerRound, openRound, withdrawRound } from "../question-round.service";
+import { handoffTask } from "../task-handoff.service";
 import { updateTask } from "../task.service";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -273,6 +274,57 @@ describe("human gates on an isolated database", () => {
     expect(actual.byTask.get(openerOnly.uuid) ?? []).toEqual([]);
     expect(actual.byTask.get(mixed.uuid)).toEqual([expect.objectContaining({ waitingFor: [w.recipient], holdsStart: true })]);
     expect(await heldTaskUuids(w.companyUuid)).toEqual(new Set([mixed.uuid]));
+  });
+
+  it("does not hold a task after opening a self-only round or handing it off", async () => {
+    const w = await world();
+    const t = await w.task({ status: "assigned" });
+    const target = { companyUuid: w.companyUuid, targetType: "task" as const, targetUuid: t.uuid };
+    const round = await openRound({ ...target, questions: QUESTIONS, addressees: [w.actor, w.actor], actor: w.actor });
+
+    expect(round.addressees).toEqual([]);
+    expect((await w.get([t])).byTask.get(t.uuid) ?? []).toEqual([]);
+    expect(await heldTaskUuids(w.companyUuid)).toEqual(new Set());
+
+    await updateTask(t.uuid, { status: "in_progress" }, { actorType: "agent", actorUuid: w.actor.uuid });
+    const nextAgent = await w.createAgent("New assignee", { permissions: ["task:write"] });
+    const handedOff = await handoffTask({
+      companyUuid: w.companyUuid, taskUuid: t.uuid, agentUuid: nextAgent.uuid,
+      actor: w.actor, reason: "Continue the task",
+    });
+
+    const saved = await db.questionRound.findUniqueOrThrow({ where: { uuid: round.uuid } });
+    expect(saved).toMatchObject({ status: "pending_answers", createdByUuid: nextAgent.uuid });
+    const visibleProjects = new Set([w.projectUuid]);
+    const result = await getHumanGates(w.companyUuid, nextAgent.uuid, [handedOff], { visibleProjects });
+    expect(result.byTask.get(t.uuid) ?? []).toEqual([]);
+    expect(result.waiting).toEqual([]);
+    expect(await heldTaskUuids(w.companyUuid)).toEqual(new Set());
+  });
+
+  it("lets a self-only idea round supersede an earlier external wait", async () => {
+    const w = await world();
+    const i = await w.idea();
+    const target = { companyUuid: w.companyUuid, targetType: "idea" as const, targetUuid: i.uuid };
+    const first = await openRound({ ...target, questions: QUESTIONS, addressees: [w.recipient], actor: w.actor });
+    expect((await w.get()).waiting.map((gate) => gate.uuid)).toEqual([first.uuid]);
+
+    const selfOnly = await openRound({ ...target, questions: QUESTIONS, addressees: [w.actor], actor: w.actor });
+    expect(selfOnly.addressees).toEqual([]);
+    expect((await w.get()).waiting).toEqual([]);
+  });
+
+  it("keeps the owner fallback for a legacy round with an empty addressee list", async () => {
+    const w = await world();
+    const t = await w.task({ status: "assigned" });
+    const legacy = await w.round("task", t.uuid, { addressees: [] });
+    expect((await w.get([t])).byTask.get(t.uuid)).toEqual([
+      expect.objectContaining({
+        uuid: legacy.uuid,
+        waitingFor: [{ type: "user", uuid: w.owner.uuid, name: w.owner.name }],
+        holdsStart: true,
+      }),
+    ]);
   });
 
   it("falls back to the waiting owner when stored addressees no longer exist", async () => {

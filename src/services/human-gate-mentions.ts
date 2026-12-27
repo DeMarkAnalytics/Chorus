@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import type { QuestionTargetType } from "@/types/question-round";
+import { QUESTION_ANSWER_RECORDED, type QuestionTargetType } from "@/types/question-round";
 import { approvalTargetKey } from "./approval-request-target";
 import { EXTERNAL_ACTOR_KIND } from "./external-comms/provider";
 import { isFinishedGateTarget } from "./human-gate-rules";
@@ -7,7 +7,7 @@ import { loadIdeaTaskContexts } from "./idea-task-context.service";
 
 const REACTION_ACTIONS = [
   "elaboration_answered", "elaboration_verified", "questions_answered", "approval_answered",
-  "approved", "rejected_to_draft", "status_changed", "execution_started",
+  "approved", "rejected_to_draft", "status_changed", "execution_started", QUESTION_ANSWER_RECORDED,
 ];
 
 type Mention = {
@@ -115,20 +115,28 @@ export async function unresolvedHumanMentions(
       remember(answer.round.targetType, answer.round.targetUuid, answer.answeredByUuid, answer.answeredAt);
     }
   }
-  const sendBacks = new Set<string>();
+  const legacySendBacks = new Map<string, { status: string; at: Date }>();
   for (const a of activities) {
-    const value = a.value as { from?: string; to?: string; status?: string } | null;
+    const value = a.value as { from?: string; to?: string; status?: string; sentBackFromPending?: boolean } | null;
     const key = keyFor(a.targetType, a.targetUuid, a.actorUuid);
-    // The detail action records status_changed after the service records the transition.
     if (a.action === "execution_started") {
       if (a.targetType !== "task") continue;
-      if (value?.from === "to_verify" && value.to === "in_progress") sendBacks.add(key);
-      else sendBacks.delete(key);
-      if (value?.from !== "to_verify" || value.to !== "done") continue;
+      legacySendBacks.delete(key);
+      if (value?.from !== "to_verify") continue;
+      if ((value.to === "in_progress" || value.to === "open") && !value.sentBackFromPending) {
+        legacySendBacks.set(key, { status: value.to, at: a.createdAt });
+      }
+      if (value.to !== "done" &&
+          !(value.sentBackFromPending && (value.to === "in_progress" || value.to === "open"))) continue;
     }
     if (a.action === "status_changed") {
-      const sentBack = sendBacks.delete(key);
-      if (a.targetType !== "task" || value?.status !== "in_progress" || !sentBack) continue;
+      // Older send-backs recorded the status action separately from the transition.
+      const sentBack = legacySendBacks.get(key);
+      legacySendBacks.delete(key);
+      if (a.targetType === "task" && sentBack && value?.status === sentBack.status) {
+        remember(a.targetType, a.targetUuid, a.actorUuid, sentBack.at);
+      }
+      continue;
     }
     remember(a.targetType, a.targetUuid, a.actorUuid, a.createdAt);
   }

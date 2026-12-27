@@ -39,6 +39,7 @@ export async function startElaboration({
   questions,
   projectUuid,
   addressees,
+  selfOnly,
 }: {
   companyUuid: string;
   ideaUuid: string;
@@ -48,6 +49,7 @@ export async function startElaboration({
   questions: QuestionInput[];
   projectUuid?: string;
   addressees?: Addressee[];
+  selfOnly?: boolean;
 }): Promise<ElaborationRoundResponse> {
   // Validate questions format
   questionRounds.validateQuestionsFormat(questions);
@@ -95,6 +97,7 @@ export async function startElaboration({
         await questionRounds.loadTarget(companyUuid, "idea", ideaUuid),
         { type: actorType, uuid: actorUuid }
       )),
+    ...(selfOnly && { selfOnly }),
   });
 
   // Update idea status + elaboration fields.

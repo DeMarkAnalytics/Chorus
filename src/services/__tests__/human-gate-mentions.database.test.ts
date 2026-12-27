@@ -229,7 +229,7 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toEqual([]);
   });
 
-  it("settles a mention when the person answers part of a round", async () => {
+  it("keeps a mention settled after another person replaces the partial answer", async () => {
     const open = await mention("task");
     const target = { companyUuid, targetType: "task" as const, targetUuid: targets.task };
     const round = await openRound({
@@ -240,6 +240,11 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
     const partial = await answerRound({ ...target, roundUuid: round.uuid, actor: { type: "user", uuid: personUuid }, answers });
     expect(partial.round.status).toBe("pending_answers");
+    expect(await mentions("task")).toEqual([]);
+    const replacement = await answerRound({
+      ...target, roundUuid: round.uuid, actor: { type: "user", uuid: otherPersonUuid }, answers,
+    });
+    expect(replacement.round.status).toBe("pending_answers");
     expect(await mentions("task")).toEqual([]);
     await answerRound({
       ...target, roundUuid: round.uuid, actor: { type: "user", uuid: otherPersonUuid },
@@ -288,6 +293,30 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
     expect(await reopenTaskFromPending(task.uuid, task.updatedAt.toISOString())).toMatchObject({ success: true });
     expect(await mentions("task")).toEqual([]);
+  });
+
+  it("settles a mention on a Pending send-back when the former assignee is gone", async () => {
+    const task = await submittedTask();
+    const orphaned = await db.task.update({
+      where: { uuid: task.uuid },
+      data: { assigneeUuid: randomUUID() },
+    });
+    const open = await mention("task");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    expect(await reopenTaskFromPending(task.uuid, orphaned.updatedAt.toISOString()))
+      .toMatchObject({ success: true, needsAssignee: true });
+    expect(await db.task.findUniqueOrThrow({ where: { uuid: task.uuid } })).toMatchObject({ status: "open" });
+    const transition = await db.activity.findFirstOrThrow({
+      where: {
+        companyUuid, targetType: "task", targetUuid: task.uuid, action: "execution_started",
+        value: { path: ["sentBackFromPending"], equals: true },
+      },
+    });
+    expect(transition.value).toMatchObject({ from: "to_verify", to: "open" });
+    expect(await mentions("task")).toEqual([]);
+
+    const later = await mention("task", { at: new Date(+transition.createdAt + 1) });
+    expect(await mentions("task")).toMatchObject([{ uuid: later.uuid }]);
   });
 
   it("drops mentions on a task finished through verification even when another person verifies", async () => {

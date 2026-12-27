@@ -69,7 +69,7 @@ describe("question-round lifecycle notifications and wakes", () => {
       .map((n) => `${n.recipientType}:${n.recipientUuid}`).sort();
   const turns = () => db.daemonSessionTurn.findMany({ where: { session: { companyUuid: company } }, include: { session: true } });
   const activities = (targetType: string) =>
-    db.activity.findMany({ where: { companyUuid: company, targetType }, orderBy: { createdAt: "asc" } });
+    db.activity.findMany({ where: { companyUuid: company, projectUuid: project, targetType }, orderBy: { createdAt: "asc" } });
 
   const open = async (targetType: QuestionTargetType, actor = agent(opener), addressees?: Addressee[]) => {
     const round = await svc.openRound({

@@ -141,7 +141,7 @@ describe("reopenTaskFromPending", () => {
   it("moves the task to in_progress through updateTaskStatusAction and posts the note after", async () => {
     mockGetTask.mockResolvedValue(task("to_verify", V1));
     expect(await reopenTaskFromPending("t1", V1, " please fix X ")).toEqual({ success: true });
-    expect(mockUpdateStatus).toHaveBeenCalledWith("t1", "in_progress");
+    expect(mockUpdateStatus).toHaveBeenCalledWith("t1", "in_progress", V1);
     expect(mockCreateComment).toHaveBeenCalledWith("task", "t1", "please fix X");
     expect(mockUpdateStatus.mock.invocationCallOrder[0]).toBeLessThan(mockCreateComment.mock.invocationCallOrder[0]);
   });

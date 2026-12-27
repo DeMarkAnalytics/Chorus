@@ -106,11 +106,9 @@ export async function reopenTaskFromPending(
   expectedVersion: string,
   note?: string,
 ): Promise<PendingActionResult> {
-  // updateTaskStatusAction has no to_verify check of its own, so this guard is
-  // the only "still waiting" protection on reopen (D6).
   const guard = await guardTask(taskUuid, expectedVersion);
   if (!guard.ok) return guard.result;
-  const result = await updateTaskStatusAction(taskUuid, "in_progress");
+  const result = await updateTaskStatusAction(taskUuid, "in_progress", expectedVersion);
   if (!result.success) return normalize(result);
   const reopened: Extract<PendingActionResult, { success: true }> = { success: true };
   if ("needsAssignee" in result && result.needsAssignee) reopened.needsAssignee = true;

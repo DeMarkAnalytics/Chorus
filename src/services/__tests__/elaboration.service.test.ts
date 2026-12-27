@@ -5,6 +5,7 @@ import { recordNotFound } from "./record-not-found";
 
 const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
   mockPrisma: {
+    activity: { create: vi.fn() },
     idea: {
       findFirst: vi.fn(),
       update: vi.fn(),

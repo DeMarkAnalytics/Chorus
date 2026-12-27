@@ -134,6 +134,8 @@ export interface TaskEdit {
   loaded?: LoadedTask;
   moveToTodo?: boolean;
   releaseAssignee?: Omit<AssigneeColumns, "companyUuid">;
+  /** The version of the submitted task viewed in Pending. */
+  pendingSendBackVersion?: string;
 }
 
 // Dependency summary info
@@ -1093,13 +1095,16 @@ export async function recordTaskExecution(
   task: Parameters<typeof preserveIdeaExecution>[1] & { status: string },
   to: string,
   actorContext?: { actorType: string; actorUuid: string },
+  sentBackFromPending = false,
 ): Promise<() => void> {
   if (!EXECUTED_TASK_STATUSES.includes(to) && !EXECUTED_TASK_STATUSES.includes(task.status)) return () => {};
   await tx.activity.create({ data: {
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
     targetType: "task", targetUuid: task.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
-    value: { from: task.status, to },
+    value: { from: task.status, to, ...(sentBackFromPending && { sentBackFromPending: true }) },
+    // The transaction may have waited for the task lock after it started.
+    ...(sentBackFromPending && { createdAt: new Date() }),
   } });
   return preserveIdeaExecution(tx, task, actorContext);
 }
@@ -1168,7 +1173,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-  { criteria, loaded, moveToTodo, releaseAssignee }: TaskEdit = {},
+  { criteria, loaded, moveToTodo, releaseAssignee, pendingSendBackVersion }: TaskEdit = {},
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
@@ -1256,6 +1261,11 @@ async function applyTaskUpdate(
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
     }
+    if (pendingSendBackVersion !== undefined &&
+        (data.status !== "in_progress" || current?.status !== "to_verify" ||
+          current.updatedAt.toISOString() !== pendingSendBackVersion)) {
+      throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+    }
     if (criteria && !current) throw new ApiError("NOT_FOUND", "Task not found", 404);
     if (current && loaded) {
       assertLoaded("Task", data.title, loaded.title, current.title);
@@ -1334,6 +1344,7 @@ async function applyTaskUpdate(
           data.ideaUuid !== undefined ? { ...current, ideaUuid: data.ideaUuid } : current,
           status,
           actorContext,
+          pendingSendBackVersion !== undefined && actorContext?.actorType === "user",
         ));
       }
     }
