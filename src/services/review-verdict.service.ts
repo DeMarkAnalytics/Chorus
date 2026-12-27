@@ -8,6 +8,7 @@ import { ideaSourceProposalUuids } from "./lineage.service";
 import { getManagingIdeaTeam } from "./idea-team.service";
 import { getProjectAgentTeam } from "./project-agent-team.service";
 import { retiredInstanceOwner } from "./task-owner-change";
+import { storedTaskSets } from "./task-set-drafts";
 
 export const REVIEW_TARGET_TYPES = ["task", "proposal", "idea"] as const;
 export type ReviewTargetType = (typeof REVIEW_TARGET_TYPES)[number];
@@ -91,10 +92,13 @@ export async function getReviewVersion(db: ExtendedTransactionClient, target: Re
   if (targetType === "task") return taskReviewVersion(db, target);
   const proposal = await db.proposal.findFirst({
     where: { companyUuid, uuid: targetUuid },
-    select: { description: true, documentDrafts: true, taskDrafts: true },
+    select: { description: true, documentDrafts: true, taskDrafts: true, taskSetDrafts: true },
   });
   if (!proposal) return null;
-  const canonical = JSON.stringify(proposal, (_key, value: unknown) => {
+  const { taskSetDrafts, ...content } = proposal;
+  // Left out without sets, so that the versions stored before sets existed stay current.
+  const reviewed = storedTaskSets(taskSetDrafts).length ? { ...content, taskSetDrafts } : content;
+  const canonical = JSON.stringify(reviewed, (_key, value: unknown) => {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
     return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
   });

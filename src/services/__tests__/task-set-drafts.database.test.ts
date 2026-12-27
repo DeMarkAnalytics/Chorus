@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { PrismaClient } from "../../generated/prisma/client";
 import en from "../../../messages/en.json";
 import {
-  createWorld, isOperation, mcpTools, migrationSql, overlapCalls, startDatabase, startPostgresDatabase, type World,
+  adminAgent, createWorld, isOperation, mcpTools, migrationSql, overlapCalls, startDatabase, startPostgresDatabase, type World,
 } from "../design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
@@ -247,6 +247,21 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
       await expect(approve(other)).rejects.toMatchObject({ status: 409, code: "TASK_SET_CHECK_FAILED", details: { issues: [{ id: "E-SET-OTHER" }] } });
       expect(await rows(other)).toEqual([]);
       expect(await db.task.count({ where: { proposalUuid: other } })).toBe(0);
+    });
+
+    it("returns the code and the issues over MCP", async () => {
+      const other = await newDraft();
+      for (const uuid of [draft, other]) await set(TWO, uuid);
+      await makePending(draft, other);
+      await approve();
+      const agent = await adminAgent(w);
+      const { registerAdminTools } = await import("@/mcp/tools/admin");
+      const { isError, text } = await mcpTools((server) => registerAdminTools(server, agent)).call("chorus_admin_approve_proposal", { proposalUuid: other });
+      expect(isError).toBe(true);
+      expect(JSON.parse(text)).toEqual({ error: {
+        code: "TASK_SET_CHECK_FAILED", message: expect.stringContaining("already has sets"), issues: [expect.objectContaining({ id: "E-SET-OTHER", level: "error" })],
+      } });
+      expect(await db.proposal.findUnique({ where: { uuid: other } })).toMatchObject({ status: "pending" });
     });
 
     // Proposals of one project wait for the project's lock. In two projects only the lock on the idea keeps them apart.
