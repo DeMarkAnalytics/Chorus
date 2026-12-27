@@ -2294,10 +2294,28 @@ export interface BlockerInfo {
 export type TaskBlocker = BlockerInfo | HiddenTaskLink;
 type StoredBlocker = BlockerInfo & { projectUuid: string };
 
+/** Matches the dependencies that keep a task from starting. */
+const UNRESOLVED_DEPENDENCY = {
+  dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } },
+} satisfies Prisma.TaskDependencyWhereInput;
+
+/** The tasks among `taskUuids` that cannot start because of an unfinished dependency. */
+export async function findTasksWithUnresolvedDependencies(
+  companyUuid: string,
+  taskUuids: string[],
+): Promise<Set<string>> {
+  if (taskUuids.length === 0) return new Set();
+  const rows = await prisma.taskDependency.findMany({
+    where: { taskUuid: { in: taskUuids }, task: { companyUuid }, ...UNRESOLVED_DEPENDENCY },
+    select: { taskUuid: true },
+  });
+  return new Set(rows.map((row) => row.taskUuid));
+}
+
 /** The unfinished tasks that `taskUuid` depends on. Runs in the caller's transaction. */
 function findUnresolvedDependencies(taskUuid: string, db: Pick<typeof prisma, "taskDependency">) {
   return db.taskDependency.findMany({
-    where: { taskUuid, dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } } },
+    where: { taskUuid, ...UNRESOLVED_DEPENDENCY },
     orderBy: { id: "asc" },
     select: {
       dependsOn: {

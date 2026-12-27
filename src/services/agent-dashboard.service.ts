@@ -318,8 +318,8 @@ async function readActiveSessions(
   return sessionsByAgent;
 }
 
-// Batched form of lineage.service resolveDirectIdeaUuid for tasks: Task.ideaUuid wins.
-async function resolveTaskIdeas(
+/** Batched form of lineage.service resolveDirectIdeaUuid for tasks: Task.ideaUuid wins. */
+export async function resolveTaskIdeas(
   companyUuid: string,
   tasks: Array<{ uuid: string; proposalUuid: string | null; ideaUuid?: string | null }>
 ): Promise<Map<string, { uuid: string; title: string; projectUuid: string }>> {
