@@ -35,5 +35,6 @@ registry_no_published_version_from_latest() {
     [[ $error =~ /tags/list([?\"[:space:]]|:|$) ]] || return 1
     [[ ! $error =~ /manifests/ ]] || return 1
   fi
-  registry_no_published_version "$error"
+  [[ $error == "Error: unable to locate any tags in provided repository: "* ]] ||
+    registry_no_published_version "$error"
 }

@@ -330,6 +330,11 @@ class ClusterTest:
                        "--ignore-not-found").returncode == 0
                 and self.k("delete", "secret", "chorus-auth",
                            "--ignore-not-found").returncode == 0)
+        # Deployment garbage collection can outlive Helm's wait on uninstall.
+        removed_pods = self.k("wait", "--for=delete", "pod", "-l",
+                              "app.kubernetes.io/instance=chorus", "--timeout=90s",
+                              timeout=92)
+        require("uninstalled release pods are gone", removed_pods.returncode == 0)
         for resources in (
             ("deployment,statefulset,pod,svc,pvc,secret,ingress", "-l", "app.kubernetes.io/instance=chorus"),
             ("secret", "-l", "owner=helm,name=chorus"),
