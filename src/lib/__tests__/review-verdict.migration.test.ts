@@ -181,18 +181,18 @@ describe("review verdict migration", () => {
       targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
     });
     await insertComment("request-shaped-verdict", [...requestPreamble, "VERDICT: PASS"].join("\n"), {
-      targetType: "task", targetUuid: "task",
+      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
     });
     await insertComment("agent-quoted-envelope", `${requestEnvelope}\nVERDICT: PASS`, {
-      targetType: "task", targetUuid: "task",
+      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
     });
     const [requestHeading, requestTarget, ...requestInstructions] = requestEnvelope.split("\n");
     const agentVerdict = [requestHeading, requestTarget, "", "VERDICT: PASS", "The instructions were:", ...requestInstructions].join("\n");
     await insertComment("agent-quoted-instructions", agentVerdict, {
-      targetType: "task", targetUuid: "task",
+      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
     });
     await insertComment("agent-edited-envelope", failedRequest.replace("the task developer", "the orchestrator"), {
-      targetType: "task", targetUuid: "task",
+      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
     });
     await insertComment("reviewer-quoted-envelope", failedRequest, {
       targetType: "task", targetUuid: "task", authorUuid: "agent-reviewer",
@@ -338,10 +338,10 @@ describe("review verdict migration", () => {
     }
     expect(rows.get("verdict-after-report")).toMatchObject({ verdict: "fail" });
     expect(rows.get("quoted-schedule")).toMatchObject({ verdict: "pass", startedByUuid: "person" });
-    expect(rows.get("request-shaped-verdict")).toMatchObject({ verdict: "pass", startedByUuid: "agent-reviewer" });
-    expect(rows.get("agent-quoted-envelope")).toMatchObject({ verdict: "pass", startedByUuid: "agent-reviewer" });
-    expect(rows.get("agent-quoted-instructions")).toMatchObject({ verdict: "pass", startedByUuid: "agent-reviewer" });
-    expect(rows.get("agent-edited-envelope")).toMatchObject({ verdict: "fail", startedByUuid: "agent-reviewer" });
+    expect(rows.get("request-shaped-verdict")).toMatchObject({ verdict: "pass", startedByUuid: "agent-coordinator" });
+    expect(rows.get("agent-quoted-envelope")).toMatchObject({ verdict: "pass", startedByUuid: "agent-coordinator" });
+    expect(rows.get("agent-quoted-instructions")).toMatchObject({ verdict: "pass", startedByUuid: "agent-coordinator" });
+    expect(rows.get("agent-edited-envelope")).toMatchObject({ verdict: "fail", startedByUuid: "agent-coordinator" });
     expect(rows.get("reviewer-quoted-envelope")).toMatchObject({ verdict: "fail", startedByUuid: "agent-reviewer" });
     expect(rows.get("person-quoted-envelope")).toMatchObject({ verdict: "fail", startedByUuid: "person" });
   });
