@@ -10,6 +10,7 @@ import { isTurnRunning } from "@/lib/agent-busy-time";
 import { CLI_SESSION_TRIGGER } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
 import { openSessionInterval, closeSessionIntervals } from "@/services/session-interval.service";
+import { tryLockLiveAgent } from "@/services/task-owner-change";
 import {
   isAgentActivity,
   isWaitingOn,
@@ -267,6 +268,9 @@ export async function closeSession(
   // FOR UPDATE serializes close and reopen on this row, so the status read here stays true
   // through the checkout, the flip and the interval close; an already-closed session is a no-op.
   const { updated, activeCheckins } = await prisma.$transaction(async (tx) => {
+    // The agent before the session, as the agent's deletion takes them: the deletion waits for this close, or this
+    // close waits and then finds the session gone with its agent.
+    if (!(await tryLockLiveAgent(tx, companyUuid, session.agentUuid))) throw new Error("Session not found");
     const [prior] = await tx.$queryRaw<Array<{ status: string; lastActiveAt: Date }>>`
       SELECT "status", "lastActiveAt" FROM "AgentSession" WHERE "uuid" = ${sessionUuid} FOR UPDATE`;
     if (!prior) throw new Error("Session not found");
