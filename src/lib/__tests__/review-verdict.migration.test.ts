@@ -5,6 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseVerdict } from "../review-verdict";
 
 const MIGRATION = "20261227000000_review_verdicts";
+const requestReviewer = "9935e484-519c-4896-96fe-ed2401f1dbd8";
+const requestCoordinator = "35c5d088-c8af-431b-bad8-4609cf5b93d2";
+const requestProducer = "b77df785-0498-4653-8c5f-5dbbc8421f57";
 const MIGRATIONS = "prisma/migrations";
 const CREATED = "2026-12-24 10:00:00";
 const cases = [
@@ -172,30 +175,53 @@ describe("review verdict migration", () => {
     ];
     const requestEnvelope = [
       ...requestPreamble,
-      "Reviewer: @[Reviewer](agent:agent-reviewer)",
-      "Expected recipient on PASS / PASS WITH NOTES: Coordinator (agent agent-coordinator), the orchestrator",
-      "Expected recipient on FAIL: Producer (agent agent-current), the task developer",
+      `Reviewer: @[Reviewer](agent:${requestReviewer})`,
+      `Expected recipient on PASS / PASS WITH NOTES: Coordinator (agent ${requestCoordinator}), the orchestrator`,
+      `Expected recipient on FAIL: Producer (agent ${requestProducer}), the task developer`,
     ].join("\n");
     const failedRequest = `${requestEnvelope}\n\nVERDICT: FAIL`;
     await insertComment("request-envelope", failedRequest, {
-      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
+    const quotedRequest = requestEnvelope.replace(`Reviewer: @[Reviewer](agent:${requestReviewer})`,
+      `Reviewer: @[Coordinator](agent:${requestCoordinator})`);
+    await insertComment("request-envelope-with-quoted-request", `${requestEnvelope}\n\nPrior request:\n${quotedRequest}\n\nVERDICT: FAIL`, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
     await insertComment("request-shaped-verdict", [...requestPreamble, "VERDICT: PASS"].join("\n"), {
-      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
     await insertComment("agent-quoted-envelope", `${requestEnvelope}\nVERDICT: PASS`, {
-      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
     const [requestHeading, requestTarget, ...requestInstructions] = requestEnvelope.split("\n");
     const agentVerdict = [requestHeading, requestTarget, "", "VERDICT: PASS", "The instructions were:", ...requestInstructions].join("\n");
     await insertComment("agent-quoted-instructions", agentVerdict, {
-      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
     await insertComment("agent-edited-envelope", failedRequest.replace("the task developer", "the orchestrator"), {
-      targetType: "task", targetUuid: "task", authorUuid: "agent-coordinator",
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
     await insertComment("reviewer-quoted-envelope", failedRequest, {
-      targetType: "task", targetUuid: "task", authorUuid: "agent-reviewer",
+      targetType: "task", targetUuid: "task", authorUuid: requestReviewer,
+    });
+    await insertComment("agent-redacted-envelope", failedRequest.replace(requestReviewer, "REVIEWER_UUID"), {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
+    const redactedRequest = requestEnvelope.replace(requestReviewer, "REVIEWER_UUID");
+    await insertComment("agent-redacted-envelope-with-quote", `${redactedRequest}\n\n${failedRequest}`, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
+    await insertComment("agent-verdict-before-quote", `${requestEnvelope}\nVERDICT: PASS\n\n${requestEnvelope}`, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
+    const incompleteRequest = requestEnvelope.replace(`@[Reviewer](agent:${requestReviewer})`, "[REDACTED]");
+    await insertComment("agent-incomplete-envelope-with-quote", `${incompleteRequest}\n\n${failedRequest}`, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
+    const withoutProtocol = requestEnvelope.replace("Reviewer protocol: load your host's installed task-reviewer instructions\n", "");
+    await insertComment("agent-missing-protocol-with-quote", `${withoutProtocol}\n\n${failedRequest}`, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
     await insertComment("person-quoted-envelope", failedRequest, {
       targetType: "task", targetUuid: "task", authorType: "user", authorUuid: "person",
@@ -333,16 +359,21 @@ describe("review verdict migration", () => {
   });
 
   it("skips work reports, relays, request and hand-off comments, and other targets", () => {
-    for (const excluded of ["work-report", "identical-work-report", "ambiguous-direct-verdict", "relayed", "generated", "release-comment", "request-envelope", "schedule-skip", "document"]) {
+    for (const excluded of ["work-report", "identical-work-report", "ambiguous-direct-verdict", "relayed", "generated", "release-comment", "request-envelope", "request-envelope-with-quoted-request", "schedule-skip", "document"]) {
       expect(rows.has(excluded), excluded).toBe(false);
     }
     expect(rows.get("verdict-after-report")).toMatchObject({ verdict: "fail" });
     expect(rows.get("quoted-schedule")).toMatchObject({ verdict: "pass", startedByUuid: "person" });
-    expect(rows.get("request-shaped-verdict")).toMatchObject({ verdict: "pass", startedByUuid: "agent-coordinator" });
-    expect(rows.get("agent-quoted-envelope")).toMatchObject({ verdict: "pass", startedByUuid: "agent-coordinator" });
-    expect(rows.get("agent-quoted-instructions")).toMatchObject({ verdict: "pass", startedByUuid: "agent-coordinator" });
-    expect(rows.get("agent-edited-envelope")).toMatchObject({ verdict: "fail", startedByUuid: "agent-coordinator" });
-    expect(rows.get("reviewer-quoted-envelope")).toMatchObject({ verdict: "fail", startedByUuid: "agent-reviewer" });
+    expect(rows.get("request-shaped-verdict")).toMatchObject({ verdict: "pass", startedByUuid: requestCoordinator });
+    expect(rows.get("agent-quoted-envelope")).toMatchObject({ verdict: "pass", startedByUuid: requestCoordinator });
+    expect(rows.get("agent-quoted-instructions")).toMatchObject({ verdict: "pass", startedByUuid: requestCoordinator });
+    expect(rows.get("agent-edited-envelope")).toMatchObject({ verdict: "fail", startedByUuid: requestCoordinator });
+    expect(rows.get("reviewer-quoted-envelope")).toMatchObject({ verdict: "fail", startedByUuid: requestReviewer });
+    expect(rows.get("agent-redacted-envelope")).toMatchObject({ verdict: "fail", startedByUuid: requestCoordinator });
+    expect(rows.get("agent-redacted-envelope-with-quote")).toMatchObject({ verdict: "fail", startedByUuid: requestCoordinator });
+    expect(rows.get("agent-verdict-before-quote")).toMatchObject({ verdict: "pass", startedByUuid: requestCoordinator });
+    expect(rows.get("agent-incomplete-envelope-with-quote")).toMatchObject({ verdict: "fail", startedByUuid: requestCoordinator });
+    expect(rows.get("agent-missing-protocol-with-quote")).toMatchObject({ verdict: "fail", startedByUuid: requestCoordinator });
     expect(rows.get("person-quoted-envelope")).toMatchObject({ verdict: "fail", startedByUuid: "person" });
   });
 });

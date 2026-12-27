@@ -28,6 +28,7 @@ CREATE INDEX "ReviewVerdict_companyUuid_targetType_targetUuid_createdAt_idx"
 WITH RECURSIVE parsed AS (
     SELECT c.*, replace(lower(m.label COLLATE "C"), ' ', '_') AS verdict
     FROM "Comment" c
+    CROSS JOIN (VALUES ('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')) envelope(uuid_pattern)
     CROSS JOIN LATERAL (
         SELECT match.parts[1] AS label
         FROM regexp_split_to_table(c.content, U&'[\000A\000D\2028\2029]')
@@ -48,28 +49,39 @@ WITH RECURSIVE parsed AS (
       AND NOT EXISTS (
           SELECT 1 FROM "ExternalInboundEvent" e WHERE e."commentUuids" @> ARRAY[c.uuid]
       )
-      -- Failed deliveries may lack an activity. Match the generated agent envelope,
-      -- including its target and both recipient instructions, before excluding it.
-      AND NOT (
-          c."authorType" = 'agent'
-          AND starts_with(split_part(c.content, chr(10), 2), 'Target: ' || c."targetType" || ' ' || c."targetUuid" || ' (')
-          -- The captured reviewer cannot be the agent that requested the review.
-          AND coalesce(substring(c.content FROM (
-              $pattern$^Team review request — $pattern$
+      -- Failed deliveries may lack an activity. Read the first envelope before
+      -- validating its identities or note separator, so quotes in the note cannot
+      -- substitute their fields for those in the original header.
+      AND NOT EXISTS (
+          SELECT 1
+          FROM regexp_match(c.content, (
+              $pattern$(^Team review request — $pattern$
               || CASE WHEN c."targetType" = 'idea' THEN 'code' ELSE c."targetType" END
-              || $pattern$, round [1-3]\nTarget: [^\n]+ \(.*\)\n(?:Review request ID: [0-9a-f-]{36}\n)?$pattern$
+              || $pattern$, round [1-3]\nTarget: [^\n]+? \((?:.*?)\)\n(?:Review request ID: ([^\n]*)\n)?$pattern$
               || $pattern$Reviewer protocol: load your host's installed $pattern$
               || CASE WHEN c."targetType" = 'idea' THEN 'code' ELSE c."targetType" END
-              || $pattern$-reviewer instructions\nReviewer: @\[[^]]*\]\(agent:([^)]+)\)$pattern$
-              || $pattern$\nExpected recipient on PASS / PASS WITH NOTES: .* \(agent [^)]+\), the orchestrator$pattern$
-              || $pattern$\nExpected recipient on FAIL: .* \(agent [^)]+\), $pattern$
-              || CASE c."targetType"
-                  WHEN 'task' THEN 'the task developer'
-                  WHEN 'proposal' THEN '(the product delegate|the orchestrator)'
-                  ELSE 'the orchestrator'
-              END
-              || $pattern$(?:\n\n.+)?$$pattern$
-          )) <> c."authorUuid", FALSE)
+              || $pattern$-reviewer instructions\nReviewer: ([^\n]*)$pattern$
+              || $pattern$\nExpected recipient on PASS / PASS WITH NOTES: (?:.*?) \(agent ([^\n)]*)\), ([^\n]+)$pattern$
+              || $pattern$\nExpected recipient on FAIL: (?:.*?) \(agent ([^\n)]*)\), ([^\n]+)(?=\n|$))$pattern$
+          )) AS request(parts)
+          CROSS JOIN LATERAL (VALUES (
+              request.parts[1], request.parts[2], request.parts[3], request.parts[4],
+              request.parts[5], request.parts[6], request.parts[7]
+          )) fields(header, request_id, reviewer, pass_agent, pass_role, fail_agent, fail_role)
+          CROSS JOIN LATERAL (VALUES (
+              substring(fields.reviewer FROM $pattern$^@\[[^]]*\]\(agent:([^)]*)\)$$pattern$)
+          )) reviewer(uuid)
+          WHERE c."authorType" = 'agent'
+            AND starts_with(split_part(c.content, chr(10), 2), 'Target: ' || c."targetType" || ' ' || c."targetUuid" || ' (')
+            AND (fields.request_id IS NULL OR fields.request_id ~ envelope.uuid_pattern)
+            AND split_part(fields.header, E'\nReviewer protocol: ', 3) = ''
+            AND fields.header !~ $pattern$\nTeam review request — (code|task|proposal), round [1-3]\nTarget: $pattern$
+            AND reviewer.uuid <> c."authorUuid" AND reviewer.uuid ~ envelope.uuid_pattern
+            AND fields.pass_agent ~ envelope.uuid_pattern AND fields.fail_agent ~ envelope.uuid_pattern
+            AND fields.pass_role = 'the orchestrator'
+            AND (fields.fail_role = CASE WHEN c."targetType" = 'task' THEN 'the task developer' ELSE 'the orchestrator' END
+                OR (c."targetType" = 'proposal' AND fields.fail_role = 'the product delegate'))
+            AND (length(fields.header) = length(c.content) OR substr(c.content, length(fields.header) + 1, 2) = E'\n\n')
       )
       AND NOT EXISTS (
           SELECT 1 FROM "Activity" a
