@@ -16,6 +16,8 @@ const drawn = vi.hoisted(() => ({
   pictures: [] as Array<{ view: SceneView; cull?: boolean; spriteDpr?: number; agents: number; to?: number; from?: number }>,
   // Copies of a kept picture: its size, and where it went on the scene's canvas or on another picture.
   copies: [] as Array<{ w: number; h: number; at: number[] }>,
+  // The area of every agent, as the last frame that used pictures worked them out.
+  areas: [] as Array<{ id: string; rect: { x: number; y: number; w: number; h: number }; inView: boolean }>,
   // The canvases the scene drew a picture into, by their contexts.
   kept: new Set<unknown>(),
   canvasOf: new WeakMap<object, unknown>(),
@@ -33,6 +35,7 @@ vi.mock("@/lib/iso/render", async (importOriginal) => {
       drawn.items.push({ view: input.view, cull: input.cull, spriteDpr: input.spriteDpr, reused: input.tags !== undefined, tags, over: input.over, drawn: input.drawn });
       return tags;
     },
+    agentAreas: (...args: Parameters<typeof actual.agentAreas>) => (drawn.areas = actual.agentAreas(...args)),
     drawPicture: (input: Parameters<typeof actual.drawPicture>[0]) => {
       drawn.kept.add(drawn.canvasOf.get(input.ctx));
       drawn.pictures.push({ view: input.view, cull: input.cull, spriteDpr: input.spriteDpr, agents: input.order.filter((item) => item.kind === "agent").length, to: input.to, from: input.from });
@@ -62,6 +65,7 @@ import { SceneCanvas, resetSceneAssetsForTests, type SceneCanvasProps } from "@/
 import { buildLayout } from "@/lib/iso/layout";
 import { settledAt } from "@/lib/iso/__tests__/settled";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
+import { rectsTouch } from "@/lib/iso/render";
 import { onDevicePixels, pieceCount, pieceSide, piecesInView, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
 import { limits, panBy, reveal, viewFor, viewTop, zoomAt, type ViewBox, type Viewport } from "@/lib/iso/viewport";
 
@@ -112,6 +116,7 @@ beforeEach(() => {
   drawn.items.length = 0;
   drawn.pictures.length = 0;
   drawn.copies.length = 0;
+  drawn.areas = [];
   copiesBefore = 0;
   assetState.loads.length = 0;
   time = 0;
@@ -466,6 +471,36 @@ describe("the room picture", () => {
     expect(piecePictures()).toHaveLength(pieces + fresh.length);
   });
 
+  it("keeps the pieces of the view and of one ring around it, and lets go of the oldest when a drag goes far", () => {
+    mount();
+    zoomIn(8);
+    rest();
+    // One drag, read at four places: near the left edge of the room, 1300 px and 2600 px to the right, and back.
+    pointer("pointerDown", 400, 250);
+    const at = (x: number) => {
+      pointer("pointerMove", 400 + x, 250);
+      tick();
+      return pieceKeys(lastView());
+    };
+    const start = at(1400);
+    const middle = at(100);
+    const far = at(-1200);
+    // Three views with no piece in common.
+    expect(new Set([...start, ...middle, ...far]).size).toBe(start.length + middle.length + far.length);
+    const made = piecePictures().length;
+    // What the view at the far place may keep: its own columns and rows, and one more on every side.
+    const range = piecesInView(lastView(), viewFor(null, box), 1);
+    const keep = (range.x1 - range.x0 + 3) * (range.y1 - range.y0 + 3);
+    const kept = [...start, ...middle, ...far].slice(-keep);
+    const gone = start.filter((piece) => !kept.includes(piece));
+    expect(gone.length).toBeGreaterThan(0);
+    expect(gone.length).toBeLessThan(start.length);
+    // Back at the start: the pieces that were let go are drawn again, and no other.
+    expect(at(1400)).toEqual(start);
+    expect(piecePictures()).toHaveLength(made + gone.length);
+    expect(lastCopies().filter(isPiece)).toHaveLength(start.length);
+  });
+
   it("keeps the scene around each agent, and draws it again only when that agent's look changes", () => {
     const view = mount();
     // Not so far in that an agent is outside the view.
@@ -502,6 +537,68 @@ describe("the room picture", () => {
     expect(piecePictures()).toHaveLength(pieces);
     // Each area is copied in place of the room: cleared first, then put there whole.
     expect(lastCopies().filter((copy) => !isPiece(copy) && copy.at.length === 2)).toHaveLength(2);
+  });
+
+  it("draws an agent's area again for every step of another agent that walks in it, and once more when that agent has left it", () => {
+    const seated = [agent("a", 0), agent("b", 1)];
+    const idle: PlacedAgent = { key: "c", name: "c", activity: "idle", zone: "arcade", home: 0 };
+    const view = mount({ agents: [...seated, idle] });
+    zoomIn(2);
+    rest();
+    type Rect = { x: number; y: number; w: number; h: number };
+    const rectOf = (id: string): Rect => drawn.areas.find((area) => area.id === id)!.rect;
+    const same = (p: Rect, q: Rect) => p.x === q.x && p.y === q.y && p.w === q.w && p.h === q.h;
+    const inView = (id: string) => drawn.areas.find((area) => area.id === id)!.inView;
+    // The agents whose areas a frame drew again: a picture of an area is drawn with the camera moved to its corner.
+    const redrawnSince = (from: number): string[] => {
+      const { camera } = lastView();
+      return areaPictures()
+        .slice(from)
+        .filter((picture) => picture.from !== undefined)
+        .map((picture) => {
+          const rect = { x: camera.originX - picture.view.camera.originX, y: camera.originY - picture.view.camera.originY, w: picture.view.width, h: picture.view.height };
+          return drawn.areas.find((area) => Math.abs(area.rect.x - rect.x) < 1e-6 && Math.abs(area.rect.y - rect.y) < 1e-6 && area.rect.w === rect.w && area.rect.h === rect.h)!.id;
+        });
+    };
+    const seen = { inside: 0, left: 0, apart: 0 };
+    const walk = (agents: PlacedAgent[]) => {
+      view.update({ agents });
+      let still = 0;
+      for (let i = 0; i < 2000 && still < 10; i++) {
+        const before = { a: rectOf("a"), b: rectOf("b"), c: rectOf("c") };
+        const made = areaPictures().length;
+        tick(40);
+        const redrawn = redrawnSince(made);
+        const c = rectOf("c");
+        const moved = !same(c, before.c);
+        still = moved ? 0 : still + 1;
+        for (const id of ["a", "b"] as const) {
+          if (!inView(id)) continue;
+          const touches = rectsTouch(c, rectOf(id));
+          const touched = rectsTouch(before.c, before[id]);
+          if (touches && moved) {
+            // c took a step inside the area.
+            expect(redrawn).toContain(id);
+            seen.inside++;
+          } else if (touched && !touches) {
+            // c has just left it: without this drawing, the area would keep c where it last was.
+            expect(redrawn).toContain(id);
+            seen.left++;
+          } else if (!touched && !touches) {
+            // c walks somewhere else: the area is kept as it is.
+            expect(redrawn).not.toContain(id);
+            seen.apart++;
+          }
+        }
+      }
+      expect(still).toBe(10);
+    };
+    // From the arcade to a desk next to the two, and back.
+    walk([...seated, agent("c", 2)]);
+    walk([...seated, idle]);
+    expect(seen.inside).toBeGreaterThan(0);
+    expect(seen.left).toBeGreaterThan(0);
+    expect(seen.apart).toBeGreaterThan(0);
   });
 
   it("shows the pieces it has, stretched, when the zoom moves again, with the whole scene under them when they do not cover the view", () => {
