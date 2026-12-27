@@ -2,18 +2,25 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createTranslator } from "next-intl";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../generated/prisma/client";
+import en from "../../../messages/en.json";
+import zh from "../../../messages/zh.json";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
-const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown, locale: "en" as "en" | "zh" }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/auth")>(), getAuthContext: async () => state.auth,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next-intl/server", () => ({
+  getTranslations: async (namespace: "acceptanceCriteria") =>
+    createTranslator({ locale: state.locale, messages: state.locale === "en" ? en : zh, namespace }),
+}));
 
 import { markCriteriaAction, resetCriterionAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/criteria-actions";
 import { verifyTaskFromPending } from "@/app/(dashboard)/pending/actions";
@@ -64,6 +71,7 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   });
   beforeEach(async () => {
     state.db = db;
+    state.locale = "en";
     const created = await db.task.create({
       data: {
         companyUuid: world.companyUuid, projectUuid: world.projectUuid, title: "Task", status: "to_verify", createdByUuid: world.person.actorUuid,
@@ -102,17 +110,21 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   const verify = () => verifyTaskAction(task);
   const replaceCriteria = (criteria: { description: string }[]) => updateTask(task, {}, undefined, "to_verify", { criteria });
 
-  it("asks for a criterion on every path to Done for an empty proposal task", async () => {
+  it.each([
+    ["en", "At least one acceptance criterion with a non-empty description is required."],
+    ["zh", "至少需要一条非空的验收标准。"],
+  ] as const)("asks for a criterion on every path to Done (%s UI)", async (locale, localizedMessage) => {
+    state.locale = locale;
     const proposalUuid = await world.newProposal([], { status: "approved" });
     await db.acceptanceCriterion.deleteMany({ where: { taskUuid: task } });
     const row = await db.task.update({ where: { uuid: task }, data: { proposalUuid } });
     const message = "Add at least one acceptance criterion before marking this proposal task as Done.";
 
-    await expect(verify()).resolves.toMatchObject({ success: false, error: message });
+    await expect(verify()).resolves.toMatchObject({ success: false, error: localizedMessage });
     await expect(moveTaskToColumnAction(task, "done", world.projectUuid))
-      .resolves.toEqual({ success: false, error: message });
+      .resolves.toEqual({ success: false, error: localizedMessage });
     await expect(verifyTaskFromPending(task, row.updatedAt.toISOString()))
-      .resolves.toMatchObject({ success: false, error: message });
+      .resolves.toMatchObject({ success: false, error: localizedMessage });
     await expect(callRoute(PATCH, { uuid: task }, { status: "done" }, "PATCH"))
       .resolves.toMatchObject({ status: 400, body: { success: false, error: { message } } });
 

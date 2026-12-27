@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { listBoardTasks, type BoardScope, listTasks, updateTask, forceUpdateTask, getTaskByUuid, getProjectTaskDependencies, DESIGN_TASK_STAYS_FINISHED_MESSAGE } from "@/services/task.service";
 import logger from "@/lib/logger";
@@ -88,6 +89,10 @@ export async function moveTaskToColumnAction(
     }
     if (error instanceof UnmetCriteriaError) {
       return { success: false, error: error.message, gateBlocked: true, unresolvedCriteria: error.unresolvedCriteria };
+    }
+    if (error instanceof ApiError && error.code === "MISSING_ACCEPTANCE_CRITERIA") {
+      const t = await getTranslations("acceptanceCriteria");
+      return { success: false, error: t("atLeastOneRequired") };
     }
     if (error instanceof ApiError && error.code === "CONFLICT") {
       return { success: false, error: "Failed to move task", reason: "statusChanged" as const };

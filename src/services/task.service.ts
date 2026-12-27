@@ -1975,7 +1975,7 @@ export async function assertRequiredCriteriaPassed(
   if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
   const rows = task.acceptanceCriteriaItems;
   if (task.proposalUuid && rows.length === 0) {
-    throw new ApiError("INVALID_STATUS_TRANSITION", "Add at least one acceptance criterion before marking this proposal task as Done.", 400);
+    throw new ApiError("MISSING_ACCEPTANCE_CRITERIA", "Add at least one acceptance criterion before marking this proposal task as Done.", 400);
   }
   const unresolved = rows.filter((r) => r.required && r.status !== "passed");
   if (unresolved.length === 0) return;
