@@ -10,6 +10,7 @@ WORKDIR /app
 
 # Install dependencies
 COPY package.json pnpm-lock.yaml* ./
+COPY patches/ ./patches/
 RUN pnpm install --frozen-lockfile || pnpm install
 
 # Copy source
@@ -33,6 +34,7 @@ RUN apk add --no-cache openssl && corepack enable
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml* ./
+COPY patches/ ./patches/
 RUN pnpm install --frozen-lockfile || pnpm install
 
 COPY . .

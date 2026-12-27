@@ -27,3 +27,5 @@ export function hiddenDependencyHint(links: readonly object[]): string | null {
   if (count === 0) return null;
   return `⚠ This task also depends on ${count} task${count === 1 ? "" : "s"} in projects you can't access. It can't move to in_progress until every dependency is finished.`;
 }
+
+export const TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE = "Idea must be in the same project as the task";

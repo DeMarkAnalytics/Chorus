@@ -17,12 +17,17 @@ import { ReferenceCitation } from "@/components/reference-citation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createCitationStore, type CitationStore } from "@/lib/reference-citation-store";
 import { referenceUuid } from "@/lib/reference-citations";
+import { copyText } from "@/lib/copy-text";
 import { splitFrontmatter } from "@/lib/frontmatter";
 import { cn } from "@/lib/utils";
 import {
   streamdownPluginsFor,
   streamdownControls,
 } from "@/lib/streamdown-plugins";
+
+// Use the selection fallback when the Clipboard API is missing. Keep a
+// rejection from an available Clipboard API visible to the caller.
+const copyMarkdown = (text: string, html?: string) => copyText(text, { html, fallbackOnError: false });
 
 const CitationContext = createContext<CitationStore | null>(null);
 // True when the caller draws links itself (`components.a`).
@@ -199,6 +204,7 @@ export function MarkdownContent({
   guardOutside = false,
 }: MarkdownContentProps) {
   const isDark = useDarkClass();
+  const common = useTranslations("common");
   const [citations] = useState(createCitationStore);
   useEffect(() => {
     window.addEventListener("focus", citations.refreshAll);
@@ -243,6 +249,8 @@ export function MarkdownContent({
           key={isDark ? "dark" : "light"}
           plugins={plugins}
           controls={streamdownControls}
+          copyToClipboard={copyMarkdown}
+          copyErrorMessage={common("copyFailed")}
           mermaid={mermaidOptions}
           components={components}
           allowedTags={allowedTags}

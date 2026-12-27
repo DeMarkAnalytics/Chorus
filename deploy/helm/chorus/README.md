@@ -1,6 +1,6 @@
 # Chorus on Kubernetes
 
-This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent database volume. It supports Helm 3 and 4 and Kubernetes 1.36–1.37. You need a working volume provisioner and a default StorageClass, or you can choose a StorageClass in your settings file.
+This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent database volume. It supports Helm 3 and 4 and Kubernetes 1.35–1.37. You need a working volume provisioner and a default StorageClass, or you can choose a StorageClass in your settings file.
 
 ## What the chart installs
 
@@ -64,7 +64,7 @@ Keep any custom settings in one file and pass it to every install and upgrade wi
 helm upgrade chorus ./deploy/helm/chorus -n chorus -f chorus-values.yaml --wait --timeout 10m
 ```
 
-Back up the database and the auth Secret, including its Helm labels and annotations. Keep the release name, namespace, and email domain of `auth.defaultUser`. Release names must start with a lowercase letter and use only lowercase letters, digits, and hyphens. Use a separate namespace for each installation to avoid collisions between names such as `demo` and `demo-chorus`. Chorus uses the email domain to find its company. A different domain opens a new company.
+Back up the database and the auth Secret, including its Helm labels and annotations. Keep the release name, namespace, and email domain of `auth.defaultUser`. Release names must start with a lowercase letter and use only lowercase letters, digits, and hyphens. The generated Chorus name is limited to 41 characters so the PostgreSQL StatefulSet and its controller revision hash fit within the Kubernetes label limit. If the name changed for a long-name installation, the chart refuses to reuse the old release while it finds retained resources under the old name. Back up the database, any app data, and the auth Secret, then restore them into a new release. Use a separate namespace for each installation to avoid collisions between names such as `demo` and `demo-chorus`. Chorus uses the email domain to find its company. A different domain opens a new company.
 
 Keep PostgreSQL on major version 17. The database size and StorageClass in the StatefulSet are fixed at installation. Editing the Secret does not rotate the password in an initialized database. Keep the original database password and session secret when switching to your own Secret. After restoring or editing credentials, replace the pods that read them so their environment reflects the Secret.
 The optional app data volume also keeps its original StorageClass. It can grow only if its StorageClass supports volume expansion.
@@ -97,7 +97,7 @@ auth:
 
 The pods read the Secret by name and its lifecycle remains yours. When Helm generates credentials, it also stores them in the release records. Restrict access to those records. Use `--hide-secret` for Helm dry runs, and keep rendered manifests and debug output private.
 
-Argo CD and other tools that use `helm template` must set `auth.existingSecret`. Offline rendering cannot look up the live Secret and would otherwise generate new credentials on each render. For an existing database, supply its original password.
+Argo CD and other tools that use `helm template` must set `auth.existingSecret`. Offline rendering cannot look up the live Secret and would otherwise generate new credentials on each render. For an existing database, supply its original password. Offline rendering cannot detect claims created under an older, longer resource name. If the chart would shorten the generated name, use a shorter release name for a new installation or set `allowShortenedName: true` after checking that no data still uses the old names. For an existing long-name release with old claims, back up and restore its data and credentials before syncing the new manifests.
 
 To enable the super admin, set `superAdmin.email` and `superAdmin.existingSecret`. Create that Secret in the same namespace with the key `super-admin-password-hash` containing the bcrypt hash of the administrator's password. Sign in at `/login/admin`.
 
@@ -107,7 +107,7 @@ To enable the super admin, set `superAdmin.email` and `superAdmin.existingSecret
 helm uninstall chorus -n chorus --wait --timeout 10m
 ```
 
-Uninstalling leaves the PostgreSQL volume, the generated auth Secret, and the optional `/app/data` volume. To reuse them, install again with the same release name and namespace, using the same settings file if you used one. If the database volume exists and the generated database password is missing, restore the backed-up Secret with its Helm labels and annotations, or supply the original password in your own Secret through `auth.existingSecret`.
+Uninstalling leaves the PostgreSQL volume, the generated auth Secret, and the optional `/app/data` volume. To reuse them, install again with the same release name and namespace, using the same settings file if you used one. If the chart asks for `allowShortenedName`, check that there are no claims or generated credentials under the old name before enabling it. If Helm reports retained resources under the old name, the flag does not clear that guard. Use a new, shorter release in a new namespace and follow the backup and restore steps under Upgrade to preserve the old data and credentials. If the database volume exists and the generated database password is missing, restore the backed-up Secret with its Helm labels and annotations, or supply the original password in your own Secret through `auth.existingSecret`.
 
 To start with an empty database after that error, delete only the database PVC and any remaining auth Secret named in the error. This is the database-only reset.
 
@@ -129,6 +129,7 @@ With another release name, replace `chorus` in those object names with the name 
 | `image.pullPolicy` | `IfNotPresent` | Chorus image pull policy. |
 | `imagePullSecrets` | `[]` | Registry Secret references for Chorus, for example `[{name: registry-credentials}]`. |
 | `publicUrl` | Ingress address or `http://localhost:8637` | Public URL used by Chorus. |
+| `allowShortenedName` | `false` | With an existing auth Secret, allow the chart to shorten generated resource names after you confirm that the old names hold no data. |
 | `cookieSecure` | Follow the URL | Explicit `true` or `false` overrides the URL. |
 | `auth.defaultUser` | `admin@example.com` | Email for the first sign-in. |
 | `auth.existingSecret` | Generated Secret | Existing auth Secret name. |
@@ -155,3 +156,39 @@ With another release name, replace `chorus` in those object names with the name 
 | `extraEnv` | `[]` | Additional Chorus environment entries. Use distinct names outside the chart's reserved variables. |
 
 This chart is for a single instance and bundled PostgreSQL. Chorus restarts during upgrades. The containers require a cluster policy that permits running as root. The default `/app/data` volume is cleared when the Chorus pod is replaced.
+
+## Chart tests
+
+On GitHub, the **Helm chart** workflow runs for pull requests that touch
+`deploy/helm/**` or the workflow file. Once it is on the default branch, it can
+also be run from the Actions tab. Other workflows can call it.
+
+- **static** lints and renders the chart with Helm 3 and 4, checks invalid
+  settings, and validates the rendered objects against Kubernetes 1.35 and 1.37
+  schemas.
+- **install** checks the default image, health endpoint, and sign-in on kind.
+- **upgrade** installs the default branch's chart first. It checks that
+  credentials, a session, and a saved project survive the upgrade and pod
+  replacement.
+
+From a fresh clone checked out on the branch you want to test, install Bash,
+Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later with PyYAML 6.0.3, Node.js 22, and kubectl.
+Make both Helm binaries available to the commands below and start a disposable
+kind cluster (GitHub uses kind 0.33.0 with Kubernetes 1.37.0). Point
+`KUBECONFIG` at that cluster. Both live tests create and remove their own
+namespace and use the chart's default public image.
+
+```bash
+HELM=helm3 deploy/helm/test/static.sh
+HELM=helm4 deploy/helm/test/static.sh
+HELM=helm4 deploy/helm/test/cluster.sh install
+
+baseline=$(mktemp -d)
+git fetch origin HEAD
+git worktree add --detach "$baseline" FETCH_HEAD
+HELM=helm4 deploy/helm/test/cluster.sh upgrade --from "$baseline/deploy/helm/chorus"
+git worktree remove "$baseline"
+```
+
+Here `helm3` and `helm4` are the two Helm executables on your PATH. Delete the
+disposable cluster when you finish.

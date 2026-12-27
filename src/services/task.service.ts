@@ -20,13 +20,13 @@ import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInst
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
-import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
+import { canActorAccessProject, computeProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { visibleLinkProjects, withoutProject } from "@/services/task-link-access.service";
 import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
-import { HIDDEN_TASK_LINK, isHiddenTaskLink, type HiddenTaskLink } from "@/lib/task-links";
+import { HIDDEN_TASK_LINK, isHiddenTaskLink, TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE, type HiddenTaskLink } from "@/lib/task-links";
 import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 import {
@@ -71,6 +71,7 @@ export interface TaskCreateParams {
   expectedProposalStatus?: string;
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks only; see assertValidTaskIdeaLink)
   createdByUuid: string;
+  viewer?: AuthContext;  // Required when creating a direct Idea link.
 }
 
 export interface TaskClaimParams {
@@ -863,7 +864,6 @@ export async function getTaskByUuid(companyUuid: string, uuid: string) {
 // ===== Direct Idea link (Quick Tasks) =====
 
 export const TASK_IDEA_LINK_PROPOSAL_CONFLICT_MESSAGE = "A task linked to a proposal cannot also link to an idea directly";
-export const TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE = "Idea must be in the same project as the task";
 export const TASK_IDEA_LINK_CONTAINER_MESSAGE = "Theme ideas cannot have tasks; link a child idea";
 export const DESIGN_TASK_LINK_MESSAGE = "A design task belongs to a proposal (proposalUuid) and cannot link to an idea directly";
 export const DESIGN_TASK_UNAPPROVED_MESSAGE = "This is a design task, so it can be verified only once its proposal is approved";
@@ -882,7 +882,7 @@ export function assertValidDesignTaskLink(link: { isDesign?: boolean; proposalUu
  * write-path guard, called from createTask / updateTask:
  *  1. ideaUuid null/undefined → valid (no link / clears the link)
  *  2. task carries a proposalUuid → reject (proposal tasks reach their Idea via the proposal)
- *  3. idea must exist in companyUuid → else 404
+ *  3. idea must exist in the company and be visible to the caller → else 404
  *  4. idea.projectUuid must equal the task's projectUuid → else 400
  *  5. theme (container) ideas are rejected → 400
  *  6. any native idea status is allowed; linking never mutates the Idea row
@@ -890,7 +890,8 @@ export function assertValidDesignTaskLink(link: { isDesign?: boolean; proposalUu
 export async function assertValidTaskIdeaLink(
   companyUuid: string,
   link: { projectUuid: string; proposalUuid?: string | null; ideaUuid?: string | null },
-  db: Pick<typeof prisma, "idea"> = prisma,
+  viewer: AuthContext | undefined,
+  db: ProjectAccessClient & Pick<typeof prisma, "idea"> = prisma,
 ): Promise<void> {
   if (link.ideaUuid == null) return;
   if (link.proposalUuid) {
@@ -900,7 +901,10 @@ export async function assertValidTaskIdeaLink(
     where: { uuid: link.ideaUuid, companyUuid },
     select: { projectUuid: true, isContainer: true },
   });
-  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
+  if (!idea || !viewer || viewer.companyUuid !== companyUuid ||
+      (await computeProjectAccess(viewer, idea.projectUuid, db)).level === "none") {
+    throw new ApiError("NOT_FOUND", "Idea not found", 404);
+  }
   if (idea.projectUuid !== link.projectUuid) {
     throw new ApiError("BAD_REQUEST", TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE, 400);
   }
@@ -922,7 +926,7 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
     projectUuid: params.projectUuid,
     proposalUuid: params.proposalUuid,
     ideaUuid: params.ideaUuid,
-  }, db);
+  }, params.viewer, db);
   if (params.proposalUuid) {
     const proposal = await lockProposalForLinkedWrite(db, { ...params, proposalUuid: params.proposalUuid });
     if (params.isDesign && proposal.status === "closed") {
@@ -1243,7 +1247,7 @@ async function applyTaskUpdate(
           projectUuid: anchor.projectUuid,
           proposalUuid: anchor.proposalUuid,
           ideaUuid: data.ideaUuid,
-        }, tx);
+        }, actorContext?.auth, tx);
       }
       // Deleting its idea or proposal takes no project lock. Keep the task in place throughout history attribution.
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
