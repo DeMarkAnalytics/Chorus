@@ -22,7 +22,7 @@ export function TaskSetGroup({ position, title, reason, count, children }: TaskS
       <div className="mb-3 flex flex-col gap-1.5 text-xs text-foreground">
         <div className="flex items-start gap-2">
           {position !== null && (
-            <Badge variant="outline" className="shrink-0 rounded px-1.5 py-0 text-[11px] font-semibold leading-4">{t("label", { position })}</Badge>
+            <Badge variant="outline" className="shrink-0 rounded-sm px-1.5 py-0 text-[11px] font-semibold leading-4">{t("label", { position })}</Badge>
           )}
           <h3 className="min-w-0 flex-1 text-[13px] font-semibold leading-[18px] wrap-anywhere">{title}</h3>
           <span className="shrink-0 text-[11px] leading-[18px] text-muted-foreground">{t("taskCount", { count })}</span>
