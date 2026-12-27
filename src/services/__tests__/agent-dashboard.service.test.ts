@@ -190,14 +190,14 @@ describe("getAgentDashboard", () => {
 
     expect(agents.map(agent => agent.uuid)).toEqual(["agent-a"]);
     expect(mockPrisma.agent.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { companyUuid: auth.companyUuid, uuid: "agent-a" },
+      where: { companyUuid: auth.companyUuid, builtInKind: null, uuid: "agent-a" },
     }));
     expect(mockPrisma.agentSession.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ companyUuid: auth.companyUuid, agentUuid: { in: ["agent-a"] } }),
     }));
   });
 
-  it("returns only custom names and types and excludes built-in agents' reports", async () => {
+  it("returns only custom names and types, and null without a report", async () => {
     seedTwoAgents();
     const skill = { type: "skill", name: "triage", source: "support" };
     const capabilitySnapshot = {
@@ -206,7 +206,7 @@ describe("getAgentDashboard", () => {
     };
     mockPrisma.agent.findMany.mockResolvedValueOnce([
       { uuid: "agent-a", name: "Alpha", capabilitySnapshot },
-      { uuid: "agent-b", name: "Bob", builtInKind: "system", capabilitySnapshot },
+      { uuid: "agent-b", name: "Bob", capabilitySnapshot: null },
     ]);
     const { agents } = await getAgentDashboard(auth, now);
     expect(agents[0].capabilities).toEqual([{ type: "skill", name: "triage" }]);
