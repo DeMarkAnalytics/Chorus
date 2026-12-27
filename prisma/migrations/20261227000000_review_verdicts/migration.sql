@@ -42,14 +42,35 @@ WITH RECURSIVE parsed AS (
     ) m
     WHERE c."targetType" IN ('idea', 'proposal', 'task')
       AND strpos(c.content, 'VERDICT: ') > 0
-      -- Schedule names can contain newlines, including a line that resembles a verdict.
-      AND (c."targetType" <> 'task' OR c.content NOT LIKE '%: tick at % skipped, because this run is still active.')
-      AND strpos(c.content, 'VERDICT: ') > 0
+      -- A generated skip starts with the schedule name, which can contain a newline.
+      AND (c."targetType" <> 'task' OR c.content !~
+          '^Schedule ".*": tick at [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} [(][^)]+[)] skipped, because this run is still active[.]$')
       AND NOT EXISTS (
           SELECT 1 FROM "ExternalInboundEvent" e WHERE e."commentUuids" @> ARRAY[c.uuid]
       )
-      -- Failed request deliveries have no corresponding activity.
-      AND c.content NOT LIKE E'Team review request — %, round %\nTarget: %\nReviewer protocol: %'
+      -- Failed deliveries may lack an activity. Match the generated agent envelope,
+      -- including its target and both recipient instructions, before excluding it.
+      AND NOT (
+          c."authorType" = 'agent'
+          AND starts_with(split_part(c.content, chr(10), 2), 'Target: ' || c."targetType" || ' ' || c."targetUuid" || ' (')
+          -- The captured reviewer cannot be the agent that requested the review.
+          AND coalesce(substring(c.content FROM (
+              $pattern$^Team review request — $pattern$
+              || CASE WHEN c."targetType" = 'idea' THEN 'code' ELSE c."targetType" END
+              || $pattern$, round [1-3]\nTarget: [^\n]+ \(.*\)\n(?:Review request ID: [0-9a-f-]{36}\n)?$pattern$
+              || $pattern$Reviewer protocol: load your host's installed $pattern$
+              || CASE WHEN c."targetType" = 'idea' THEN 'code' ELSE c."targetType" END
+              || $pattern$-reviewer instructions\nReviewer: @\[[^]]*\]\(agent:([^)]+)\)$pattern$
+              || $pattern$\nExpected recipient on PASS / PASS WITH NOTES: .* \(agent [^)]+\), the orchestrator$pattern$
+              || $pattern$\nExpected recipient on FAIL: .* \(agent [^)]+\), $pattern$
+              || CASE c."targetType"
+                  WHEN 'task' THEN 'the task developer'
+                  WHEN 'proposal' THEN '(the product delegate|the orchestrator)'
+                  ELSE 'the orchestrator'
+              END
+              || $pattern$(?:\n\n.+)?$$pattern$
+          )) <> c."authorUuid", FALSE)
+      )
       AND NOT EXISTS (
           SELECT 1 FROM "Activity" a
           WHERE a."companyUuid" = c."companyUuid"

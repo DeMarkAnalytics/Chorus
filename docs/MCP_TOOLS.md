@@ -1183,6 +1183,10 @@ See [Approval requests](#approval-requests) for the limits on each field.
 the last one wins. A line prefixed with `>` does not match. Work reports, relayed messages and
 generated comments do not record verdicts.
 
+The historical backfill uses activity records where available. When an older comment
+matches a complete generated schedule skip or agent review request and its source
+cannot be distinguished from a direct copy, the backfill treats it as generated.
+
 Pass the request ID to associate a verdict with the version the reviewer was asked to review.
 With no ID, Chorus answers the oldest available request for this reviewer and target. If none
 exists, it records the current version. A FAIL without an ID also applies to the version
