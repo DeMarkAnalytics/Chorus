@@ -109,9 +109,24 @@ export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: Agen
 
 // Space the scene needs around the floor diamond: walls and tall props rise above its back edges.
 const HEAD_ROOM_M = 2.5;
-const MARGIN_PX = 12;
-// A scene never draws larger than the art's native scale.
-const MAX_SCALE = 1;
+/** CSS px kept free around the scene, at every scale. */
+export const SCENE_MARGIN_PX = 12;
+/** A scene never draws larger than the art's native scale. */
+export const MAX_SCALE = 1;
+
+/**
+ * The screen rectangle of a layout at scene scale 1 and the default camera, without the margin: the floor diamond and
+ * the walls above it. `floors` only raises the bottom: an L-shaped room ends above the front corner of its bounds.
+ */
+export function sceneExtent(bounds: GridBounds, floors?: readonly TileRect[]): { left: number; right: number; top: number; bottom: number } {
+  const at = (gx: number, gy: number, gz = 0) => gridToScreen(gx, gy, gz);
+  return {
+    left: at(bounds.minGx, bounds.maxGy).sx,
+    right: at(bounds.maxGx, bounds.minGy).sx,
+    top: at(bounds.minGx, bounds.minGy, HEAD_ROOM_M).sy,
+    bottom: floors?.length ? Math.max(...floors.map((f) => at(f.tx + f.w, f.ty + f.d).sy)) : at(bounds.maxGx, bounds.maxGy).sy,
+  };
+}
 
 export interface SceneView {
   camera: Camera;
@@ -130,23 +145,19 @@ export interface SceneView {
  * at least 1 px. Without `maxHeight` the scale depends on the width alone.
  */
 export function fitScene(bounds: GridBounds, width: number, floors?: readonly TileRect[], maxHeight?: number): SceneView {
-  const at = (gx: number, gy: number, gz = 0) => gridToScreen(gx, gy, gz);
-  const left = at(bounds.minGx, bounds.maxGy).sx;
-  const right = at(bounds.maxGx, bounds.minGy).sx;
-  const top = at(bounds.minGx, bounds.minGy, HEAD_ROOM_M).sy;
-  const bottom = floors?.length ? Math.max(...floors.map((f) => at(f.tx + f.w, f.ty + f.d).sy)) : at(bounds.maxGx, bounds.maxGy).sy;
+  const { left, right, top, bottom } = sceneExtent(bounds, floors);
   const contentW = right - left;
   const contentH = bottom - top;
-  const inner = Math.max(1, width - 2 * MARGIN_PX);
-  const innerH = maxHeight === undefined ? Infinity : Math.max(1, maxHeight - 2 * MARGIN_PX);
+  const inner = Math.max(1, width - 2 * SCENE_MARGIN_PX);
+  const innerH = maxHeight === undefined ? Infinity : Math.max(1, maxHeight - 2 * SCENE_MARGIN_PX);
   const scale = Math.min(MAX_SCALE, inner / contentW, innerH / contentH);
   // Capped at the room given, so rounding in the height fit cannot add a pixel to it.
-  const height = Math.ceil(Math.min(contentH * scale, innerH) + 2 * MARGIN_PX);
+  const height = Math.ceil(Math.min(contentH * scale, innerH) + 2 * SCENE_MARGIN_PX);
   return {
     camera: {
       pxPerM: PX_PER_M * scale,
-      originX: MARGIN_PX + (inner - contentW * scale) / 2 - left * scale,
-      originY: MARGIN_PX - top * scale,
+      originX: SCENE_MARGIN_PX + (inner - contentW * scale) / 2 - left * scale,
+      originY: SCENE_MARGIN_PX - top * scale,
     },
     width,
     // A limit with no room for the margins still holds: the view is that short and shows nothing useful.
