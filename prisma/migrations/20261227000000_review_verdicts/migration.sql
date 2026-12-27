@@ -62,7 +62,9 @@ WITH RECURSIVE parsed AS (
               || CASE WHEN c."targetType" = 'idea' THEN 'code' ELSE c."targetType" END
               || $pattern$-reviewer instructions\nReviewer: ([^\n]*)$pattern$
               || $pattern$\nExpected recipient on PASS / PASS WITH NOTES: (.*?)$pattern$
-              || $pattern$\nExpected recipient on FAIL: ((?:.*?) \(agent [^\n)]*\), [^\n]+)(?=\n\n|$))$pattern$
+              || $pattern$\nExpected recipient on FAIL: ((?:.*?) \(agent $pattern$
+              || trim(both '^$' from envelope.uuid_pattern)
+              || $pattern$\), (?:the task developer|the product delegate|the orchestrator))(?=\n|$))$pattern$
           )) AS request(parts)
           CROSS JOIN LATERAL (VALUES (
               request.parts[1], request.parts[2], request.parts[3], request.parts[4], request.parts[5]
@@ -76,10 +78,10 @@ WITH RECURSIVE parsed AS (
             AND starts_with(split_part(c.content, chr(10), 2), 'Target: ' || c."targetType" || ' ' || c."targetUuid" || ' (')
             AND (fields.request_id IS NULL OR fields.request_id ~ envelope.uuid_pattern)
             AND fields.header !~ $pattern$\nTeam review request — (code|task|proposal), round [1-3]\nTarget: $pattern$
-            -- An earlier closed title with a real protocol line marks a different candidate.
-            AND (SELECT count(*) FROM regexp_matches(fields.header,
-                $pattern$\)\n(?:Review request ID: [^\n]*\n)?Reviewer protocol: load your host's installed (code|task|proposal)-reviewer instructions\n$pattern$,
-                'g')) = 1
+            -- A review immediately after an earlier protocol line is outside the request.
+            AND fields.header !~
+                $pattern$\)\n(?:Review request ID: [^\n]*\n)?Reviewer protocol: load your host's installed (?:code|task|proposal)-reviewer instructions\n\nVERDICT: $pattern$
+            AND (length(fields.header) = length(c.content) OR substr(c.content, length(fields.header) + 1, 2) = E'\n\n')
             AND recipients.reviewer_uuid <> c."authorUuid" AND recipients.reviewer_uuid ~ envelope.uuid_pattern
             AND recipients.pass_uuid ~ envelope.uuid_pattern AND recipients.fail[1] ~ envelope.uuid_pattern
             AND (recipients.fail[2] = CASE WHEN c."targetType" = 'task' THEN 'the task developer' ELSE 'the orchestrator' END
