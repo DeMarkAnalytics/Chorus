@@ -19,7 +19,8 @@
 // observability idea.
 
 import { resolveCredentials, loginFilePath } from "./credentials.mjs";
-import { prompt, writeLoginFile, updateDaemonConfig } from "./login.mjs";
+import { prompt, writeLoginFile, updateDaemonConfig, daemonCredentialWriteOptions } from "./login.mjs";
+import { credentialWriteRejectionMessage, onCredentialWriteRejected } from "./credential-file-lock.mjs";
 import {
   resolveInstallCredentials,
   resolveInstallCwds,
@@ -838,7 +839,7 @@ export async function runDaemon(flags = {}, deps = {}) {
   // TTY flag and the real prompt / ack helpers.
   const isTTY = deps.isTTY ?? Boolean(process.stdin.isTTY);
   const askPrompt = deps.prompt ?? prompt;
-  const writeCreds = deps.writeLoginFile ?? writeLoginFile;
+  const writeCreds = deps.writeLoginFile;
   const version = deps.version ?? readVersion();
   // Backend executable resolvers — injectable for tests. The SELECTED backend's
   // resolver runs below via findAgentCli (claude-code → claude, codex → codex,
@@ -1184,6 +1185,7 @@ export async function runDaemon(flags = {}, deps = {}) {
  */
 export async function preflight(ctx) {
   const { flags, env, isTTY, resolve, validate, writeCreds, askPrompt, log, errLog } = ctx;
+  const writeOptions = isTTY && !writeCreds ? daemonCredentialWriteOptions(ctx.loginPath) : undefined;
 
   let creds;
   // `identity` may be pre-filled by interactive completion (it validates as part
@@ -1216,7 +1218,19 @@ export async function preflight(ctx) {
       errLog("[Chorus] credentials were NOT saved.");
       return 1;
     }
-    writeCreds({ url, apiKey, agentUuid: identity.uuid, agentName: identity.name });
+    const data = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
+    const saved = onCredentialWriteRejected(
+      () => {
+        if (writeCreds) writeCreds(data);
+        else writeLoginFile(data, writeOptions);
+        return true;
+      },
+      (message) => {
+        errLog(`[Chorus] ${message}`);
+        return false;
+      },
+    );
+    if (!saved) return 1;
     creds = { url, apiKey, source: "interactive" };
   }
   log(`[Chorus] credentials resolved from: ${creds.source}`);
@@ -1290,43 +1304,27 @@ export async function handleLifecycleAction(action, { log, errLog, lifecycle, se
       return 1;
     }
 
-    // Configure + persist the served cwd set (single source of truth in
-    // daemon.json; the unit carries no --cwd). Never blocks on a non-TTY.
-    // readJson / loginPath are optional injectable seams (default to the real
-    // login file) so the config phase can be exercised hermetically in tests.
-    await installCfg.resolveInstallCwds(flags, {
+    const configOpts = {
       isTTY,
       skip,
-      writeConfig: pfDeps?.writeConfig ?? updateDaemonConfig,
+      writeConfig: pfDeps?.writeConfig ?? ((partial) => updateDaemonConfig(partial, { path: pfDeps?.loginPath })),
       readJson: pfDeps?.readJson,
       loginPath: pfDeps?.loginPath,
       prompt: pfDeps?.askPrompt,
       log,
-    });
-    if (installCfg.resolveInstallBrowseRoots) {
-      await installCfg.resolveInstallBrowseRoots(flags, {
-        writeConfig: pfDeps?.writeConfig ?? updateDaemonConfig,
-        readJson: pfDeps?.readJson,
-        loginPath: pfDeps?.loginPath,
-      });
+    };
+    let installAgent;
+    try {
+      // The service reads these settings from daemon.json at startup.
+      await installCfg.resolveInstallCwds(flags, configOpts);
+      await installCfg.resolveInstallBrowseRoots?.(flags, configOpts);
+      installAgent = await installCfg.resolveInstallAgent(flags, env, { ...configOpts, errLog });
+    } catch (error) {
+      const message = credentialWriteRejectionMessage(error);
+      if (!message) throw error;
+      errLog(`[Chorus] ${message} Install aborted. No service was written.`);
+      return 1;
     }
-
-    // Configure + persist the agent backend to daemon.json `agent` (single source
-    // of truth; the unit carries no --agent, exactly like --cwd). Prompts an
-    // interactive menu on a TTY (Enter = claude-code); reuses a --agent flag /
-    // CHORUS_AGENT env / a prior stored choice; probes the selected CLI and warns
-    // (non-fatal) when it is missing. An unknown --agent was already rejected by
-    // resolveAgentType above, so this phase never fails.
-    const installAgent = await installCfg.resolveInstallAgent(flags, env, {
-      isTTY,
-      skip,
-      writeConfig: pfDeps?.writeConfig ?? updateDaemonConfig,
-      readJson: pfDeps?.readJson,
-      loginPath: pfDeps?.loginPath,
-      prompt: pfDeps?.askPrompt,
-      log,
-      errLog,
-    });
     if (
       installAgent.agent === "dsh" &&
       !String(env.CHORUS_DSH_HOME ?? "").trim()

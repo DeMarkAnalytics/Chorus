@@ -31,7 +31,7 @@ import { AGENT_MENU, promptAgentBackend } from "./agent-backend-prompt.mjs";
 import { agentNotFoundWarningLine } from "./daemon-banner.mjs";
 import { findAgentCli } from "./agent-cli-probe.mjs";
 import { readFileSync } from "node:fs";
-import { onCredentialWriteRejected } from "./credential-file-lock.mjs";
+import { credentialWriteRejectionMessage, onCredentialWriteRejected } from "./credential-file-lock.mjs";
 
 /** A non-empty trimmed string, or undefined. */
 function nonEmpty(value) {
@@ -157,8 +157,10 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
     }));
   try {
     writeConfig({ url, apiKey, agentUuid: identity.uuid, agentName: identity.name });
-  } catch {
-    errLog("[Chorus] Could not save credentials. Check the credential file and retry the install.");
+  } catch (error) {
+    const message = credentialWriteRejectionMessage(error) ??
+      "Could not save credentials. Check the credential file and retry the install.";
+    errLog(`[Chorus] ${message}`);
     return { ok: false };
   }
   log(`[Chorus] credentials saved for ${identity.name} (${identity.uuid}).`);
@@ -228,7 +230,7 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
  * default) with no prompt.
  *
  * Returns `{ cwds: string[] }` — the normalized, de-duplicated set that was
- * persisted. Never throws.
+ * persisted.
  *
  * @param {{ cwd?: string[] }} flags
  * @param {{
@@ -356,7 +358,7 @@ function probeAgentCli(agent, probes = {}) {
  * Never fails: --agent / CHORUS_AGENT are already validated upstream by
  * resolveAgentType (runDaemon rejects an unknown value before dispatch), the menu
  * is constrained to KNOWN_AGENTS, and default/stored-invalid fall back to
- * claude-code. Returns the resolved `{ agent, cliPath, cliFound }`. Never throws.
+ * claude-code. Returns the resolved `{ agent, cliPath, cliFound }`.
  *
  * @param {{ agent?: string }} flags
  * @param {Record<string, string|undefined>} [env]

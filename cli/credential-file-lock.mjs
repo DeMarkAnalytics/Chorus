@@ -15,10 +15,15 @@ export function onCredentialWriteRejected(action, onRejected) {
   try {
     return action();
   } catch (error) {
-    if (error?.code === "CHORUS_CREDENTIAL_LOCKED") return onRejected(credentialLockMessage);
-    if (error?.code === "CHORUS_CREDENTIAL_CHANGED") return onRejected(error.message);
+    const message = credentialWriteRejectionMessage(error);
+    if (message) return onRejected(message);
     throw error;
   }
+}
+
+export function credentialWriteRejectionMessage(error) {
+  if (error?.code === "CHORUS_CREDENTIAL_LOCKED") return credentialLockMessage;
+  if (error?.code === "CHORUS_CREDENTIAL_CHANGED") return error.message;
 }
 
 export function isCredentialLockPermissionError(error) {

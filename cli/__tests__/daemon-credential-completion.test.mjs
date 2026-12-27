@@ -2,10 +2,11 @@
 // Covers cli-auth ADDED requirement: interactive credential completion at
 // daemon start (TTY only); non-TTY preserves the hard error.
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runDaemon } from "../daemon.mjs";
+import { acquireCredentialFileLock, credentialLockMessage } from "../credential-file-lock.mjs";
 import { writeLoginFile } from "../login.mjs";
 
 // Isolate from the DEVELOPER's real ~/.chorus state (see the same block in the sibling
@@ -43,6 +44,56 @@ function tailDeps(over = {}) {
 }
 
 describe("runDaemon — TTY interactive credential completion", () => {
+  it("reports lock contention and stops before starting the daemon", async () => {
+    const path = join(TMP_HOME, "locked-daemon.json");
+    const lock = acquireCredentialFileLock(path);
+    const errLog = vi.fn();
+    const build = vi.fn();
+    try {
+      const code = await runDaemon({}, tailDeps({
+        isTTY: true,
+        loginPath: path,
+        resolve: NO_CREDS,
+        validate: async () => ({ uuid: "agent-fixture", name: "Fixture" }),
+        prompt: async (query) => query.startsWith("Chorus URL") ? "https://typed" : "cho_typed",
+        writeLoginFile: (data) => writeLoginFile(data, { path }),
+        build,
+        errLog,
+      }));
+      expect(code).toBe(1);
+      expect(errLog).toHaveBeenCalledWith(expect.stringContaining(credentialLockMessage));
+      expect(build).not.toHaveBeenCalled();
+    } finally {
+      lock.release();
+    }
+  });
+
+  it.each(["resolution", "validation"])("keeps credentials changed during interactive %s", async (phase) => {
+    const path = join(TMP_HOME, `changed-during-${phase}.json`);
+    const replacement = { url: "https://typed", apiKey: "cho_new", agentUuid: "agent", agentName: "Fixture" };
+    const build = vi.fn();
+    const errLog = vi.fn();
+    const code = await runDaemon({}, tailDeps({
+      isTTY: true,
+      loginPath: path,
+      resolve: () => {
+        if (phase === "resolution") writeLoginFile(replacement, { path });
+        return NO_CREDS();
+      },
+      validate: async () => {
+        if (phase === "validation") writeLoginFile(replacement, { path });
+        return { uuid: "agent", name: "Fixture" };
+      },
+      prompt: async (query) => query.startsWith("Chorus URL") ? "https://typed" : "cho_old",
+      build,
+      errLog,
+    }));
+    expect(code).toBe(1);
+    expect(errLog).toHaveBeenCalledWith(expect.stringMatching(/stored credentials changed/i));
+    expect(build).not.toHaveBeenCalled();
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(replacement);
+  });
+
   it("prompts URL + masked key, validates, persists 0600, and continues", async () => {
     const asks = [];
     const ask = vi.fn(async (q, opts) => {
