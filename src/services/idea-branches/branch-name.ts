@@ -40,3 +40,11 @@ export function ideaBranchNameProblem(name: string): "characters" | "invalid" | 
   if (!isValidBranchName(name)) return "invalid";
   return RESERVED.test(name) ? "reserved" : null;
 }
+
+/** The branch of the set at `position`. The first set uses the idea's branch. */
+export function setBranchName(ideaBranch: string, position: number): string {
+  if (position === 1) return ideaBranch;
+  const suffix = `-set-${position}`;
+  // Cut only a name so long that its set's branch could not be recorded.
+  return ideaBranch.slice(0, MAX_BRANCH_LENGTH - suffix.length) + suffix;
+}

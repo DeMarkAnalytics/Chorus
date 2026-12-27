@@ -15,6 +15,7 @@ import { fixFeatureBranchName } from "./feature-branch-name";
 import { startRefresh } from "./refresh";
 import { parseRepository, type RepositoryRefusal } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
+import { assertRecordNotInUse } from "@/services/task-set.service";
 import { branchViews, type TaskBranchView } from "./view.service";
 
 const branchName = z.string().refine(isValidBranchName, "This is not a valid git branch name");
@@ -127,6 +128,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
       existing = rows.find((row) => row.prNumber === pullRequest.prNumber) ?? sameBranch.find((row) => row.prNumber === null);
       // The host's own branch name wins over a reported one.
       change = { ...pullRequest, ...report, ...(!existing?.hostReadAt && { branch }) };
+      if (existing && !existing.hostReadAt && existing.branch !== branch) await assertRecordNotInUse(tx, auth, idea.uuid, existing.uuid);
     } else if (report) {
       existing = sameBranch[0];
       if (!existing || existing.prNumber === null) {
@@ -189,6 +191,8 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
     if (status && prNumber === null) throw unprocessable("A status needs a pull request. Give its link in pullRequestUrl.");
 
     const name = branch ?? stored.branch;
+    // Adding the first pull request to a branch takes nothing away.
+    if (name !== stored.branch || (isOther && stored.prNumber !== null)) await assertRecordNotInUse(tx, auth, idea.uuid, branchUuid);
     const taken = await tx.ideaBranch.findFirst({
       where: { repositoryUuid: repository.uuid, uuid: { not: branchUuid }, prNumber, ...(prNumber === null && { branch: name }) }, select: { uuid: true },
     });
@@ -222,6 +226,7 @@ export async function removeBranchRecord(auth: AuthContext, ideaUuid: string, br
       where: { uuid: branchUuid, companyUuid, repository: { ideaUuid } }, include: { repository: true, ...withTasks },
     });
     if (!stored) throw recordNotFound();
+    await assertRecordNotInUse(tx, auth, idea.uuid, branchUuid);
     await tx.ideaBranch.delete({ where: { uuid: branchUuid } });
     return noteChange(tx, auth, idea, "branch_record_removed", {
       repo: stored.repository.repo, branch: stored.branch, pullRequest: stored.prNumber,

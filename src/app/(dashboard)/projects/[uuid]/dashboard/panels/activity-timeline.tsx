@@ -62,6 +62,8 @@ function formatActivityMessage(activity: ActivityResponse, t: TranslateFn): stri
       return t("activity.pullRequestMerged");
     case "pull_request_closed":
       return t("activity.pullRequestClosed");
+    case "task_set_allowed":
+      return t("activity.taskSetAllowed", { actor: actorName });
     default:
       return t("activity.genericAction", { actor: actorName, action });
   }

@@ -12,3 +12,6 @@ export interface TaskSetDraft {
   reason: string | null;
   taskDraftUuids: string[];
 }
+
+/** For the reason of a person who lets a waiting set start. */
+export const MAX_ALLOW_REASON = 500;

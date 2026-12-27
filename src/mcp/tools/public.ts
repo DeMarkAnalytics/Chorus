@@ -5,6 +5,7 @@ import { capabilityReport, reportCapabilities } from "@/services/agent-capabilit
 // UUID-Based Architecture: All operations use UUIDs
 
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { getIdeaTeamContext, recommendIdeaTeamRole, delegateIdeaTeamProduct } from "@/services/idea-team.service";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -1808,6 +1809,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
               "Tip: Use chorus_get_unblocked_tasks to find tasks you can start now.",
             ].join("\n");
             return { content: [{ type: "text", text: msg }], isError: true };
+          }
+          if (error instanceof TaskSetWaitingError) {
+            return { content: [{ type: "text", text: JSON.stringify({ error: { code: error.code, message: error.message, ...error.refusal } }) }], isError: true };
           }
           // Idea-link validation (task.service assertValidTaskIdeaLink) or a task that changed
           // since this call read it → isError.

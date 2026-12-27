@@ -31,6 +31,7 @@ const mockPrisma = vi.hoisted(() => {
       update: vi.fn(),
       delete: vi.fn(),
       count: vi.fn(),
+      groupBy: vi.fn(),
     },
     questionRound: { findMany: vi.fn() },
     approvalRequest: { findMany: vi.fn() },
@@ -1646,7 +1647,7 @@ describe("getUnblockedTasks", () => {
   it("should return tasks without unresolved dependencies", async () => {
     const task1 = rawTask({ uuid: "t1", status: "open" });
     mockPrisma.task.findMany.mockResolvedValue([task1]);
-    mockPrisma.task.count.mockResolvedValue(1);
+    mockPrisma.task.groupBy.mockResolvedValue([{ taskSetUuid: null, _count: 1 }]);
     mockCommentService.batchCommentCounts.mockResolvedValue({});
     mockUuidResolver.batchGetActorNames.mockResolvedValue(new Map());
     mockUuidResolver.batchFormatCreatedBy.mockResolvedValue(
@@ -1665,7 +1666,7 @@ describe("getUnblockedTasks", () => {
 
   it("should filter for open/assigned status", async () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
-    mockPrisma.task.count.mockResolvedValue(0);
+    mockPrisma.task.groupBy.mockResolvedValue([]);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
       viewer,
@@ -1679,7 +1680,7 @@ describe("getUnblockedTasks", () => {
 
   it("should pass proposalUuids filter to where clause", async () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
-    mockPrisma.task.count.mockResolvedValue(0);
+    mockPrisma.task.groupBy.mockResolvedValue([]);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
       viewer,
@@ -1694,7 +1695,7 @@ describe("getUnblockedTasks", () => {
 
   it("should not include proposalUuid filter when proposalUuids is not provided", async () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
-    mockPrisma.task.count.mockResolvedValue(0);
+    mockPrisma.task.groupBy.mockResolvedValue([]);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
       viewer,
@@ -2491,7 +2492,7 @@ describe("TaskResponse / listTasks — ideaUuid", () => {
 
   it("getUnblockedTasks selects ideaUuid", async () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
-    mockPrisma.task.count.mockResolvedValue(0);
+    mockPrisma.task.groupBy.mockResolvedValue([]);
     await getUnblockedTasks({ viewer, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID });
     expect(mockPrisma.task.findMany.mock.calls[0][0].select.ideaUuid).toBe(true);
   });

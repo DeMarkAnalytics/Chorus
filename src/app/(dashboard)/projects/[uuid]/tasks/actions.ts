@@ -11,6 +11,7 @@ import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 
 // Map column IDs to task statuses
@@ -84,6 +85,10 @@ export async function moveTaskToColumnAction(
     };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
+    if (error instanceof TaskSetWaitingError) {
+      const t = await getTranslations("tasks");
+      return { success: false, error: t("setWaiting", { position: error.refusal.set.position }) };
+    }
     if (error instanceof TaskStartBlockedError) {
       return { success: false, error: error.message, blocked: true, blockers: error.blockers, ...(error.block && { block: error.block }) };
     }
@@ -134,6 +139,10 @@ export async function forceMoveTaskToColumnAction(
       ...(updated?.openItemsPreserved && { openItemsPreserved: true }),
     };
   } catch (error) {
+    if (error instanceof TaskSetWaitingError) {
+      const t = await getTranslations("tasks");
+      return { success: false, error: t("setWaiting", { position: error.refusal.set.position }) };
+    }
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to force move task");
     return { success: false, error: "Failed to force move task" };

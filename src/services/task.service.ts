@@ -20,6 +20,8 @@ import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
+import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
 import { canActorAccessProject, computeProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
@@ -1129,22 +1131,41 @@ export async function updateTask(
   try {
     return await applyTaskUpdate(uuid, data, actorContext, readStatus, false, edit);
   } catch (error) {
-    if (!(error instanceof StartBlocked)) throw error;
-    const blockers = await describeBlockers(error.blocked, actorContext?.auth ?? null);
-    throw new TaskStartBlockedError(
-      blockers.map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker)), error.block,
-    );
+    throw error instanceof StartBlocked ? await startRefusal(error, actorContext?.auth ?? null) : error;
   }
 }
 
-/** updateTask for a caller that may start a task despite unresolved dependencies. Records the forced change and the blockers it skipped. */
+/** What a refused start tells this viewer. */
+async function startRefusal({ blocked, block, waiting }: StartBlocked, viewer: AuthContext | null): Promise<ApiError> {
+  const describe = async (dependencies: BlockedTask["dependencies"]) =>
+    (await describeBlockers({ ...blocked, dependencies }, viewer)).map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker));
+  if (!waiting) return new TaskStartBlockedError(await describe(blocked.dependencies), block);
+  const awaited = new Set(waiting.tasks.map(({ uuid }) => uuid));
+  const visible = await visibleLinkProjects(viewer, [blocked.projectUuid], waiting.pullRequests.map(({ projectUuid }) => projectUuid));
+  return new TaskSetWaitingError({
+    set: waiting.set,
+    tasks: await describe(waiting.tasks.map((dependsOn) => ({ dependsOn }))),
+    pullRequests: waiting.pullRequests.map((pullRequest) => visible.has(pullRequest.projectUuid) ? withoutProject(pullRequest) : HIDDEN_TASK_LINK),
+    blockers: await describe(blocked.dependencies.filter(({ dependsOn }) => !awaited.has(dependsOn.uuid))),
+    ...(block && { block }),
+  });
+}
+
+/**
+ * updateTask for a caller that may start a task despite unresolved dependencies. Records the forced change and the blockers it skipped.
+ * It does not skip a set that waits.
+ */
 export async function forceUpdateTask(
   uuid: string,
   data: TaskUpdateParams,
   actorContext: TaskActorContext,
   readStatus: string,
 ): Promise<TaskResponse> {
-  return applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+  try {
+    return await applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+  } catch (error) {
+    throw error instanceof StartBlocked ? await startRefusal(error, actorContext.auth ?? null) : error;
+  }
 }
 
 type TaskActorContext = {
@@ -1156,7 +1177,7 @@ type TaskActorContext = {
 
 /** Ends the transaction of a refused start. The viewer's access is looked up on other connections, so that waits until the locks are released. */
 class StartBlocked extends Error {
-  constructor(readonly blocked: BlockedTask, readonly block: TaskBlock | null) {
+  constructor(readonly blocked: BlockedTask, readonly block: TaskBlock | null, readonly waiting: WaitingSet | null) {
     super("Task start blocked");
   }
 }
@@ -1321,18 +1342,19 @@ async function applyTaskUpdate(
         }
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
-      if (status === "to_verify" && current && current.status !== "to_verify") {
+      const waiting = current && EXECUTED_TASK_STATUSES.includes(status) ? await findWaitingSet(tx, current) : null;
+      if (status === "to_verify" && current && current.status !== "to_verify" && !waiting) {
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
       }
-      if (status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
-      if (status === "in_progress" && current) {
+      if (status === "done" && current && !waiting) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
+      if (current && (status === "in_progress" || waiting)) {
         const { companyUuid, projectUuid } = anchor;
         const dependencies = await findUnresolvedDependencies(uuid, tx);
         const blocked = { companyUuid, projectUuid, dependencies };
         const block = current.blockedAt && ["open", "assigned"].includes(current.status)
           ? formatTaskBlock(current, await batchResolveActorIdentities(companyUuid, taskBlockActors(current), false, tx, true))
           : null;
-        if ((dependencies.length || block) && !force) throw new StartBlocked(blocked, block);
+        if (waiting || ((dependencies.length || block) && !force)) throw new StartBlocked(blocked, block, waiting);
         if (force) {
           ({ publish: publishForcedStart } = await activityService.createActivityInTx(tx, {
             companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "force_status_change",
@@ -2254,7 +2276,7 @@ export async function getTaskDependencies(
   return (await linkFormatter(viewer, [task]))(task);
 }
 
-// Get unblocked tasks (all dependencies are resolved)
+// Get unblocked tasks (all dependencies are resolved, and their set doesn't wait)
 export async function getUnblockedTasks({
   companyUuid,
   projectUuid,
@@ -2270,7 +2292,7 @@ export async function getUnblockedTasks({
   skip?: number;
   take?: number;
 }): Promise<{ tasks: TaskResponse[]; total: number }> {
-  const where = {
+  const unblocked = {
     projectUuid,
     companyUuid,
     status: { in: ["open", "assigned"] },
@@ -2288,16 +2310,21 @@ export async function getUnblockedTasks({
     },
   };
 
-  const [rawTasks, total] = await Promise.all([
-    prisma.task.findMany({
-      where,
-      skip,
-      take,
-      orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
-      select: taskListSelect,
-    }),
-    prisma.task.count({ where }),
-  ]);
+  // Counted by set, so that a project without sets needs no other query to find that out.
+  const counts = await prisma.task.groupBy({ by: ["taskSetUuid"], where: unblocked, _count: true });
+  const waiting = counts.some(({ taskSetUuid }) => taskSetUuid)
+    ? await findWaitingTasks(prisma, companyUuid, await prisma.task.findMany({
+      where: { ...unblocked, taskSetUuid: { not: null } }, select: { uuid: true, status: true, projectUuid: true, taskSetUuid: true },
+    }))
+    : new Set<string>();
+  const total = counts.reduce((sum, { _count }) => sum + _count, 0) - waiting.size;
+  const rawTasks = await prisma.task.findMany({
+    where: waiting.size ? { ...unblocked, uuid: { notIn: [...waiting] } } : unblocked,
+    skip,
+    take,
+    orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
+    select: taskListSelect,
+  });
 
   const commentCounts = await batchCommentCounts(
     companyUuid,
