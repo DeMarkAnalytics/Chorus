@@ -352,6 +352,17 @@ describe("the flag in the task panel", () => {
     expect(section().getByText(block.reason)).toBeTruthy();
   });
 
+  it("stays hidden when the task is finished elsewhere before a save is answered", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    mocks.save.mockReturnValue(answer.promise);
+    render(panel({ block }));
+    await userEvent.click(button(texts.unblock)!);
+    mocks.fetch.mockResolvedValue(blockAnswer(null, "done"));
+    await act(async () => { await mocks.taskEvent!(); });
+    await act(async () => { answer.resolve({ success: true, data: null }); });
+    expect(button(texts.mark)).toBeNull();
+  });
+
   it("ignores an older read that ends after a save", async () => {
     render(panel({}));
     const older = Promise.withResolvers<unknown>();

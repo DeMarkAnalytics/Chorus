@@ -24,7 +24,7 @@ export function useTaskBlock(task: LoadedTask | null, projectUuid: string) {
   const [state, setState] = useState({ ...loaded, key: loadedKey });
   if (state.key !== loadedKey) setState({ ...loaded, key: loadedKey });
 
-  const update = useCallback((next: ReturnType<typeof stateOf>) => {
+  const update = useCallback((next: Partial<ReturnType<typeof stateOf>>) => {
     setState((previous) => {
       const changed = { ...previous, ...next };
       return previous.taskUuid !== next.taskUuid || JSON.stringify(previous) === JSON.stringify(changed) ? previous : changed;
@@ -54,7 +54,8 @@ export function useTaskBlock(task: LoadedTask | null, projectUuid: string) {
 
   const showSaved = (block: TaskBlock | null) => {
     running.current?.abort();
-    update({ taskUuid, block, isFinished: false });
+    // Leaves isFinished alone: a read may have found the task finished while the save was running.
+    update({ taskUuid, block });
   };
   return { block: state.isFinished ? null : state.block, isFinished: state.isFinished, showSaved };
 }
