@@ -409,6 +409,7 @@ export async function reconcileSnapshot(
   connectionUuid: string,
   executions: SnapshotExecution[],
 ): Promise<number> {
+  const receivedAt = new Date();
   // 1. End every running/queued row for this connection whose resource is absent
   //    from the snapshot. Identify the kept rows by (entityType, entityUuid) and
   //    end the rest. Done first so a resource that moved off the snapshot is
@@ -474,10 +475,10 @@ export async function reconcileSnapshot(
     });
   }
 
-  // This report is newer than the disconnect that ended these rows. It comes last: a run that is
-  // still queued must not look finished in between.
+  // Clears the marks of disconnects before this report. It comes last: a run that is still queued
+  // must not look finished in between.
   await prisma.daemonExecution.updateMany({
-    where: { companyUuid, connectionUuid, status: ENDED_EXECUTION_STATUS, streamLostAt: { not: null } },
+    where: { companyUuid, connectionUuid, status: ENDED_EXECUTION_STATUS, streamLostAt: { lt: receivedAt } },
     data: { streamLostAt: null },
   });
 
