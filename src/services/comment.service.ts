@@ -13,6 +13,9 @@ import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
+import { ApiError } from "@/lib/api-handler";
+import { parseVerdict, type Verdict } from "@/lib/review-verdict";
+import { isReviewTargetType, lockReviewTarget, recordVerdictInTx, type ReviewRelation } from "./review-verdict.service";
 import type { AuthContext } from "@/types/auth";
 import { enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
 import { enabledProviders } from "@/services/external-comms/registry";
@@ -50,6 +53,7 @@ const COMMENT_SELECT = {
   authorUuid: true,
   createdAt: true,
   updatedAt: true,
+  reviewVerdict: { select: { verdict: true, relation: true, requested: true } },
 } as const;
 
 type RawComment = {
@@ -61,6 +65,7 @@ type RawComment = {
   authorUuid: string;
   createdAt: Date;
   updatedAt: Date;
+  reviewVerdict?: { verdict: string; relation: string; requested: boolean } | null;
 };
 
 // Map raw Comment rows to the response format, resolving author display names.
@@ -86,6 +91,11 @@ async function toCommentResponses(
         },
         createdAt: c.createdAt.toISOString(),
         updatedAt: c.updatedAt.toISOString(),
+        ...(c.reviewVerdict && { review: {
+          verdict: c.reviewVerdict.verdict as Verdict,
+          relation: c.reviewVerdict.relation as ReviewRelation,
+          shownAsReviewer: c.authorType === "agent" && !c.reviewVerdict.requested,
+        } }),
       };
     })
   );
@@ -101,8 +111,11 @@ export interface CommentCreateParams {
   authorType: "user" | "agent";
   authorUuid: string;
   replyToCommentUuid?: string;
+  /** Only direct comments from the MCP tool, REST route, or dashboard action opt in. */
+  mayBeVerdict?: boolean;
+  reviewRequestUuid?: string;
   /** Set only by the structured review-request service; see mention.service. */
-  reviewAnchor?: { agentUuid: string; sessionAnchorHint: string };
+  reviewAnchor?: mentionService.ReviewAnchor;
 }
 
 export interface CommentDeleteParams {
@@ -126,6 +139,7 @@ export interface CommentResponse {
   };
   createdAt: string;
   updatedAt: string;
+  review?: { verdict: Verdict; relation: ReviewRelation; shownAsReviewer: boolean };
   /** Returned only on creation when the caller supplied `replyToCommentUuid`. */
   replyToCommentUuidUsed?: boolean;
   /**
@@ -228,9 +242,10 @@ type StoredCommentParams = Omit<CommentCreateParams, "targetType"> & { targetTyp
 async function insertComment(
   db: Pick<typeof prisma, "comment">,
   { companyUuid, targetType, targetUuid, content, authorType, authorUuid }: StoredCommentParams,
+  createdAt?: Date,
 ) {
   return db.comment.create({
-    data: { companyUuid, targetType, targetUuid, content, authorType, authorUuid },
+    data: { companyUuid, targetType, targetUuid, content, authorType, authorUuid, ...(createdAt && { createdAt }) },
     select: COMMENT_SELECT,
   });
 }
@@ -290,12 +305,22 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
 
   const relayedMentions = authorType === "agent" && enabledProviders().length
     ? mentionService.parseMentions(content) : [];
-  const { comment, hintUsed } = relayedMentions.length ? await prisma.$transaction(async tx => {
-    const row = await insertComment(tx, params);
-    const hintUsed = await enqueueAdminRelays(tx, {
+  const target = params.mayBeVerdict && isReviewTargetType(targetType) ? { companyUuid, targetType, targetUuid } : null;
+  const verdict = target ? parseVerdict(content) : null;
+  if (params.reviewRequestUuid !== undefined && (!target || !verdict)) {
+    throw new ApiError("BAD_REQUEST", "A review request ID requires a verdict on a review target", 400);
+  }
+
+  const { comment, hintUsed } = verdict || relayedMentions.length ? await prisma.$transaction(async tx => {
+    if (target && verdict) await lockReviewTarget(tx, target);
+    const row = await insertComment(tx, params, verdict ? new Date() : undefined);
+    const reviewVerdict = target && verdict
+      ? await recordVerdictInTx(tx, target, row, { type: authorType, uuid: authorUuid }, verdict, params.reviewRequestUuid)
+      : null;
+    const hintUsed = relayedMentions.length ? await enqueueAdminRelays(tx, {
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
-    }, relayedMentions);
-    return { comment: row, hintUsed };
+    }, relayedMentions) : false;
+    return { comment: { ...row, reviewVerdict }, hintUsed };
   }) : { comment: await insertComment(prisma, params), hintUsed: false };
   const [response] = await toCommentResponses([comment], companyUuid);
   if (params.replyToCommentUuid !== undefined) response.replyToCommentUuidUsed = hintUsed === true;
@@ -529,7 +554,7 @@ async function processCommentMentions(
   authorType: string,
   authorUuid: string,
   auth?: AuthContext,
-  reviewAnchor?: { agentUuid: string; sessionAnchorHint: string },
+  reviewAnchor?: mentionService.ReviewAnchor,
 ): Promise<mentionService.MentionDelivery[]> {
   const mentions = mentionService.parseMentions(content);
   if (mentions.length === 0) return [];

@@ -4,6 +4,7 @@
 // human-readable envelope as a normal comment, and threads the review anchor to the
 // named reviewer's wake alone.
 
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import type { AuthContext } from "@/types/auth";
 import { formatSessionAnchor, type SessionAnchorEntityType } from "@/lib/session-anchor";
@@ -15,7 +16,8 @@ import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { getIdeaTeamProductDelegate } from "@/services/idea-team.service";
 import { filterRecipientsByProjectAccess } from "@/services/project-access.service";
 
-export type ReviewTargetType = "task" | "proposal" | "idea";
+import { getReviewVersion, lockReviewTarget, type ReviewTargetType } from "./review-verdict.service";
+export type { ReviewTargetType } from "./review-verdict.service";
 
 export interface RequestReviewParams {
   companyUuid: string;
@@ -82,9 +84,12 @@ export async function requestReview(params: RequestReviewParams) {
     if (delegate) { failUuid = delegate; failRole = "the product delegate"; }
   }
   const kind = KIND[targetType];
+  const reviewRequestUuid = randomUUID();
+  const reviewTarget = { companyUuid, targetType, targetUuid };
   const content = [
     `Team review request — ${kind}, round ${round}`,
     `Target: ${targetType} ${targetUuid} (${escapeMentions(target.title)})`,
+    `Review request ID: ${reviewRequestUuid}`,
     `Reviewer protocol: load your host's installed ${kind === "code" ? "code" : kind}-reviewer instructions`,
     `Reviewer: ${buildMentionMarker(reviewer.name, "agent", reviewer.uuid)}`,
     `Expected recipient on PASS / PASS WITH NOTES: ${escapeMentions(await agentName(companyUuid, orchestratorUuid))} (agent ${orchestratorUuid}), the orchestrator`,
@@ -95,7 +100,22 @@ export async function requestReview(params: RequestReviewParams) {
   const sessionAnchorHint = formatSessionAnchor("review", targetType as SessionAnchorEntityType, targetUuid);
   const comment = await commentService.createComment({
     companyUuid, targetType, targetUuid, content, authorType: "agent", authorUuid: actorUuid, auth: params.auth,
-    reviewAnchor: { agentUuid: reviewer.uuid, sessionAnchorHint },
+    reviewAnchor: {
+      agentUuid: reviewer.uuid,
+      sessionAnchorHint,
+      // The daemon can post as soon as its turn commits. Persist the request with that turn.
+      recordWakeInTx: async (tx, { commentUuid, turnUuid, sessionId }) => {
+        if (sessionId !== sessionAnchorHint) throw new ReviewRequestError("Review wake resolved to an unexpected session");
+        await lockReviewTarget(tx, reviewTarget);
+        const reviewedVersion = await getReviewVersion(tx, reviewTarget);
+        const { publish } = await activityService.createActivityInTx(tx, {
+          uuid: reviewRequestUuid, companyUuid, projectUuid: target.projectUuid, targetType, targetUuid,
+          actorType: "agent", actorUuid, action: "review_requested",
+          value: { kind, round, reviewedVersion, reviewerUuid: reviewer.uuid, commentUuid, sessionId, turnUuid },
+        });
+        return publish;
+      },
+    },
   });
   const dispatch = comment.reviewDispatch;
   if (!dispatch) {
@@ -104,10 +124,5 @@ export async function requestReview(params: RequestReviewParams) {
   if (!dispatch.turnUuid || dispatch.sessionId !== sessionAnchorHint) {
     throw new ReviewRequestError(`request comment ${comment.uuid} was posted but no review wake was queued for ${reviewer.name} (reviewer offline, notify-only, or wake creation failed); no review was dispatched — retry when the reviewer is online`);
   }
-  await activityService.createActivity({
-    companyUuid, projectUuid: target.projectUuid, targetType, targetUuid,
-    actorType: "agent", actorUuid, action: "review_requested",
-    value: { kind, round, reviewerUuid: reviewer.uuid, commentUuid: comment.uuid, sessionId: sessionAnchorHint, turnUuid: dispatch.turnUuid },
-  });
-  return { commentUuid: comment.uuid, targetType, targetUuid, reviewerUuid: reviewer.uuid, round, sessionId: sessionAnchorHint, turnUuid: dispatch.turnUuid };
+  return { reviewRequestUuid, commentUuid: comment.uuid, targetType, targetUuid, reviewerUuid: reviewer.uuid, round, sessionId: sessionAnchorHint, turnUuid: dispatch.turnUuid };
 }

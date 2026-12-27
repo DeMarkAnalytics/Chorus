@@ -19,17 +19,20 @@ export class ProjectTeamError extends Error {
 
 const saveSchema = z.object({ templateUuid: uuid.nullable(), overrides: overridesSchema.default({}) }).strict();
 
-async function scopeFor(auth: AuthContext, projectUuid: string, client: ProjectTeamClient, write = false) {
+async function scopeFor(auth: AuthContext, projectUuid: string, client: ProjectTeamClient, write = false, ignoreMissingAccess = false) {
   if (write && auth.type !== "user") throw new ProjectTeamError("FORBIDDEN", "Only users can configure project teams");
   const ownerUuid = auth.type === "user" ? auth.actorUuid : auth.type === "agent" ? auth.ownerUuid : undefined;
   if (!uuid.safeParse(projectUuid).success) throw new ProjectTeamError("NOT_FOUND", "Project not found");
   const access = await computeProjectAccess(auth, projectUuid, client);
-  if (!levelAtLeast(access.level, "viewer")) throw new ProjectTeamError("NOT_FOUND", "Project not found");
+  if (!levelAtLeast(access.level, "viewer")) {
+    if (ignoreMissingAccess) return null;
+    throw new ProjectTeamError("NOT_FOUND", "Project not found");
+  }
   return ownerUuid ? { companyUuid: auth.companyUuid, ownerUuid, projectUuid } : null;
 }
 
-async function loadTeam(auth: AuthContext, projectUuid: string, client: ProjectTeamClient) {
-  const scope = await scopeFor(auth, projectUuid, client);
+async function loadTeam(auth: AuthContext, projectUuid: string, client: ProjectTeamClient, ignoreMissingAccess = false) {
+  const scope = await scopeFor(auth, projectUuid, client, false, ignoreMissingAccess);
   if (!scope) return null;
   const config = await client.projectAgentTeam.findFirst({ where: scope });
   if (!config) return null;
@@ -41,8 +44,8 @@ async function loadTeam(auth: AuthContext, projectUuid: string, client: ProjectT
   return { scope, config, template, effective };
 }
 
-export async function getProjectAgentTeam(auth: AuthContext, projectUuid: string, client: ProjectTeamClient = prisma): Promise<ProjectAgentTeamDto | null> {
-  const loaded = await loadTeam(auth, projectUuid, client);
+export async function getProjectAgentTeam(auth: AuthContext, projectUuid: string, client: ProjectTeamClient = prisma, options?: { missingAccess: "ignore" }): Promise<ProjectAgentTeamDto | null> {
+  const loaded = await loadTeam(auth, projectUuid, client, options?.missingAccess === "ignore");
   if (!loaded) return null;
   const { scope, config, template, effective } = loaded;
   const memberUuids = [...new Set([...Object.values(effective).flat(), ...(config.lastLeadAgentUuid ? [config.lastLeadAgentUuid] : [])])];

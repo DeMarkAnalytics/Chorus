@@ -1,0 +1,203 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parseVerdict } from "../review-verdict";
+
+const MIGRATION = "20261227000000_review_verdicts";
+const MIGRATIONS = "prisma/migrations";
+const CREATED = "2026-12-24 10:00:00";
+const cases = [
+  { content: "VERDICT: PASS", verdict: "pass" },
+  { content: "Preamble\r\nVERDICT: PASS WITH NOTES (one note)", verdict: "pass_with_notes" },
+  { content: "VERDICT: PASS WITH NOTES\rVERDICT: FAIL!", verdict: "fail" },
+  { content: "VERDICT: FAIL\u2028VERDICT: PASS\u2029> VERDICT: FAIL", verdict: "pass" },
+  { content: "VERDICT: FAIL\nVERDICT: PASSING", verdict: "fail" },
+  { content: "VERDICT: PASS WITH NOTES_more", verdict: "pass" },
+  { content: "VERDICT: FAILé", verdict: "fail" },
+  { content: "> VERDICT: FAIL\n\tVERDICT: PASS\n- VERDICT: FAIL", verdict: null },
+  { content: "VERDICT:PASS\nVERDICT:  PASS\nVERDICT: pass\nVERDICT: FAIL_2", verdict: null },
+  { content: "No decision yet.", verdict: null },
+] as const;
+
+type Row = {
+  commentUuid: string;
+  verdict: string;
+  startedByType: string;
+  startedByUuid: string;
+  relation: string;
+  authors: Array<{ type: string; uuid: string }>;
+  requested: boolean;
+  reviewRequestUuid: string | null;
+  reviewedVersion: string | null;
+};
+
+describe("review verdict migration", () => {
+  let database: PGlite;
+  let rows: Map<string, Row>;
+
+  async function insertComment(
+    uuid: string,
+    content: string,
+    { targetType = "proposal", targetUuid = "proposal", authorType = "agent", authorUuid = "agent-reviewer", timestamp = CREATED } = {},
+  ) {
+    await database.query(
+      `INSERT INTO "Comment" (uuid, "companyUuid", "targetType", "targetUuid", content, "authorType", "authorUuid", "createdAt", "updatedAt")
+       VALUES ($1, 'company', $2, $3, $4, $5, $6, $7, $7)`,
+      [uuid, targetType, targetUuid, content, authorType, authorUuid, timestamp],
+    );
+  }
+
+  beforeAll(async () => {
+    database = new PGlite();
+    for (const name of (await readdir(MIGRATIONS)).filter((name) => /^\d/.test(name) && name < MIGRATION).sort()) {
+      await database.exec(await readFile(join(MIGRATIONS, name, "migration.sql"), "utf8"));
+    }
+    await database.exec(`
+      INSERT INTO "Proposal" (uuid, "companyUuid", "projectUuid", title, "inputType", "inputUuids", status, "createdByType", "createdByUuid", "updatedAt")
+      VALUES ('proposal', 'company', 'project', 'Proposal', 'idea', '["idea"]', 'approved', 'user', 'person', '${CREATED}'),
+             ('draft', 'company', 'project', 'Draft', 'idea', '["idea"]', 'draft', 'agent', 'agent-draft', '${CREATED}');
+
+      INSERT INTO "AgentInstance" (uuid, "companyUuid", "agentUuid", "updatedAt")
+      VALUES ('instance', 'company', 'agent-current', '${CREATED}'),
+             ('outside-instance', 'other-company', 'outside-agent', '${CREATED}');
+
+      INSERT INTO "Task" (uuid, "companyUuid", "projectUuid", title, status, "isDesign",
+        "assigneeType", "assigneeUuid", "ideaUuid", "proposalUuid", "createdByUuid", "createdAt", "updatedAt")
+      VALUES
+        ('task', 'company', 'project', 'Task', 'to_verify', FALSE,
+          'agent_instance', 'instance', NULL, 'proposal', 'person', '${CREATED}', '${CREATED}'),
+        ('quick-task', 'company', 'project', 'Quick', 'open', FALSE,
+          'user', 'quick-author', 'idea', NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('design-task', 'company', 'project', 'Design', 'done', TRUE,
+          'agent', 'design-agent', NULL, 'proposal', 'person', '${CREATED}', '${CREATED}'),
+        ('closed-task', 'company', 'project', 'Closed', 'closed', FALSE,
+          'agent', 'closed-agent', 'idea', NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('draft-task', 'company', 'project', 'Draft', 'done', FALSE,
+          'agent', 'draft-agent', NULL, 'draft', 'person', '${CREATED}', '${CREATED}'),
+        ('empty-task', 'company', 'project', 'Empty', 'open', FALSE,
+          'agent_instance', 'outside-instance', NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('released-task', 'company', 'project', 'Released', 'open', FALSE,
+          NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}');
+    `);
+    for (const [index, { content }] of cases.entries()) {
+      await insertComment(`sample-${index}`, content);
+    }
+    await insertComment("person-review", "VERDICT: PASS", { authorType: "user", authorUuid: "person" });
+    await insertComment("requested-one", "VERDICT: PASS", { targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:04:00" });
+    await insertComment("requested-two", "VERDICT: PASS WITH NOTES", { targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:05:00" });
+    await insertComment("unrequested", "VERDICT: FAIL", { targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:06:00" });
+    await insertComment("later-owner", "VERDICT: PASS", {
+      targetType: "task", targetUuid: "task", authorUuid: "agent-current", timestamp: "2026-12-24 10:00:30",
+    });
+    await insertComment("old-owner", "VERDICT: PASS", { targetType: "task", targetUuid: "task", authorUuid: "agent-old", timestamp: "2026-12-24 10:06:00" });
+    await insertComment("idea-review", "VERDICT: FAIL", { targetType: "idea", targetUuid: "idea", authorUuid: "agent-current", timestamp: "2026-12-24 10:07:00" });
+    await insertComment("quick-request-answer", "VERDICT: PASS", {
+      targetType: "task", targetUuid: "quick-task", timestamp: "2026-12-24 10:00:45",
+    });
+    await insertComment("unknown", "VERDICT: PASS", { targetType: "task", targetUuid: "empty-task" });
+    await insertComment("released-owner", "VERDICT: PASS", { targetType: "task", targetUuid: "released-task", authorUuid: "agent-old" });
+    await insertComment("document", "VERDICT: PASS", { targetType: "document" });
+    await insertComment("work-report", "Quoting this verdict in a report\nVERDICT: FAIL", { targetType: "task", targetUuid: "task" });
+    await insertComment("identical-work-report", "Quoting this verdict in a report\nVERDICT: FAIL", {
+      targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:00:30",
+    });
+    await insertComment("relayed", "VERDICT: FAIL");
+    await insertComment("generated", "Assigned to another agent\nVERDICT: FAIL", { targetType: "task", targetUuid: "task" });
+    await insertComment("release-comment", "Coordinator released this task. It is open again.\n\n**Reason:** previous note\nVERDICT: FAIL", {
+      targetType: "task", targetUuid: "released-task", authorType: "user", authorUuid: "coordinator", timestamp: "2026-12-24 10:01:00",
+    });
+    await insertComment("request-envelope", "Team review request — task, round 1\nTarget: task example\nReviewer protocol: task-reviewer\nVERDICT: FAIL", { targetType: "task", targetUuid: "task" });
+    await database.exec(`
+      INSERT INTO "Activity" (uuid, "companyUuid", "targetType", "targetUuid", "actorType", "actorUuid", action, value, "createdAt")
+      VALUES
+        ('handoff', 'company', 'task', 'task', 'agent', 'agent-old', 'handed_off',
+          '{"previousAssigneeType":"agent","previousAssigneeUuid":"agent-old","commentUuid":"generated"}', '2026-12-24 10:01:00'),
+        ('release', 'company', 'task', 'released-task', 'user', 'coordinator', 'released',
+          '{"from":"in_progress","previousAssigneeType":"agent","previousAssigneeUuid":"agent-old"}', '2026-12-24 10:01:00'),
+        ('work-report-activity', 'company', 'task', 'task', 'agent', 'agent-reviewer', 'comment_added',
+          jsonb_build_object('report', 'Quoting this verdict in a report' || chr(10) || 'VERDICT: FAIL'), '2026-12-24 10:01:00'),
+        ('identical-report-activity', 'company', 'task', 'task', 'agent', 'agent-reviewer', 'comment_added',
+          jsonb_build_object('report', 'Quoting this verdict in a report' || chr(10) || 'VERDICT: FAIL'), '2026-12-24 10:01:02'),
+        ('submit-one', 'company', 'task', 'task', 'agent', 'agent-current', 'execution_started',
+          '{"from":"in_progress","to":"to_verify"}', '2026-12-24 10:01:00'),
+        ('request-one', 'company', 'task', 'task', 'agent', 'agent-coordinator', 'review_requested',
+          '{"reviewerUuid":"agent-reviewer","turnUuid":"turn-one"}', '2026-12-24 10:02:00'),
+        ('request-not-delivered', 'company', 'task', 'task', 'agent', 'agent-coordinator', 'review_requested',
+          '{"reviewerUuid":"agent-reviewer","delivered":false}', '2026-12-24 10:02:01'),
+        ('reopen', 'company', 'task', 'task', 'agent', 'agent-current', 'execution_started',
+          '{"from":"to_verify","to":"in_progress"}', '2026-12-24 10:02:30'),
+        ('submit-two', 'company', 'task', 'task', 'agent', 'agent-current', 'execution_started',
+          '{"from":"in_progress","to":"to_verify"}', '2026-12-24 10:04:30'),
+        ('request-two', 'company', 'task', 'task', 'agent', 'agent-coordinator', 'review_requested',
+          '{"reviewerUuid":"agent-reviewer","turnUuid":"turn-two"}', '2026-12-24 10:04:40'),
+        ('unchanged', 'company', 'task', 'task', 'agent', 'agent-current', 'execution_started',
+          '{"from":"to_verify","to":"to_verify"}', '2026-12-24 10:04:50'),
+        ('submit-later', 'company', 'task', 'task', 'agent', 'agent-current', 'execution_started',
+          '{"from":"in_progress","to":"to_verify"}', '2026-12-24 11:00:00'),
+        ('quick-request', 'company', 'task', 'quick-task', 'agent', 'agent-coordinator', 'review_requested',
+          '{"reviewerUuid":"agent-reviewer","turnUuid":"quick-turn"}', '2026-12-24 10:01:00'),
+        ('outside-request', 'other-company', 'task', 'task', 'agent', 'outside-agent', 'review_requested',
+          '{"reviewerUuid":"agent-reviewer","turnUuid":"outside-turn"}', '2026-12-24 10:01:00');
+      INSERT INTO "DaemonSessionTurn" (uuid, "sessionUuid", seq, trigger, "createdAt")
+      VALUES ('quick-turn', 'review-session', 1, 'mentioned', '2026-12-24 10:00:40');
+      INSERT INTO "ExternalInboundEvent" ("provider", "channel", "ts", "message", "originalAt", "commentUuids")
+      VALUES ('slack', 'channel', '1', '{}', '${CREATED}', ARRAY['relayed']);
+    `);
+    await database.exec(await readFile(join(MIGRATIONS, MIGRATION, "migration.sql"), "utf8"));
+    const result = await database.query<Row>('SELECT * FROM "ReviewVerdict"');
+    rows = new Map(result.rows.map((row) => [row.commentUuid, row]));
+  }, 60_000);
+
+  afterAll(async () => { await database?.close(); });
+
+  it("matches the runtime parser on the same comments", () => {
+    for (const [index, { content, verdict }] of cases.entries()) {
+      expect(parseVerdict(content), content).toBe(verdict);
+      expect(rows.get(`sample-${index}`)?.verdict ?? null, content).toBe(verdict);
+    }
+  });
+
+  it("stores the historical authors and poster even for a pinned or former owner", () => {
+    expect(rows.get("person-review")).toMatchObject({
+      startedByType: "user", startedByUuid: "person", relation: "self", authors: [{ type: "user", uuid: "person" }],
+      reviewedVersion: null,
+    });
+    expect(rows.get("later-owner")).toMatchObject({
+      startedByUuid: "agent-current", relation: "independent", authors: [{ type: "agent", uuid: "agent-old" }],
+    });
+    expect(rows.get("old-owner")).toMatchObject({
+      startedByUuid: "agent-old", relation: "self",
+      authors: [{ type: "agent", uuid: "agent-current" }, { type: "agent", uuid: "agent-old" }],
+    });
+    expect(rows.get("idea-review")).toMatchObject({
+      relation: "self", reviewedVersion: null,
+      authors: [{ type: "agent", uuid: "agent-current" }, { type: "agent", uuid: "agent-old" }, { type: "user", uuid: "quick-author" }],
+    });
+    expect(rows.get("unknown")).toMatchObject({ relation: "unknown", authors: [] });
+    expect(rows.get("released-owner")).toMatchObject({
+      relation: "self", authors: [{ type: "agent", uuid: "agent-old" }],
+    });
+  });
+
+  it("pairs only delivered requests once and uses the task version at each historical verdict", () => {
+    expect(rows.get("requested-one")).toMatchObject({
+      relation: "independent", requested: true, reviewRequestUuid: "request-one", reviewedVersion: "submit-one",
+    });
+    expect(rows.get("requested-two")).toMatchObject({
+      requested: true, reviewRequestUuid: "request-two", reviewedVersion: "submit-two",
+    });
+    expect(rows.get("quick-request-answer")).toMatchObject({
+      requested: true, reviewRequestUuid: "quick-request", reviewedVersion: null,
+    });
+    expect(rows.get("unrequested")).toMatchObject({
+      requested: false, reviewRequestUuid: null, reviewedVersion: "submit-two",
+    });
+  });
+
+  it("skips work reports, relays, request and hand-off comments, and other targets", () => {
+    for (const excluded of ["work-report", "identical-work-report", "relayed", "generated", "release-comment", "request-envelope", "document"]) {
+      expect(rows.has(excluded), excluded).toBe(false);
+    }
+  });
+});

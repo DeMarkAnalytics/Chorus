@@ -4,6 +4,7 @@
 
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
+import logger from "@/lib/logger";
 import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permissions";
 import { RESOURCES } from "@/lib/authz/types";
 import type { Notification, Prisma } from "@/generated/prisma/client";
@@ -719,13 +720,19 @@ export interface BatchDelivery {
   sessionId: string | null;
 }
 
+type RecordWakeInTx = (
+  db: ExtendedTransactionClient,
+  delivery: { turnUuid: string; sessionId: string },
+) => Promise<() => void>;
+
 /**
  * createBatch, additionally reporting each recipient's queued wake turn. Fault tolerance
  * is identical (a failed turn is logged, never thrown); callers that must confirm a wake
  * was actually queued — structured review dispatch — inspect `turnUuid`/`sessionId`.
  */
 export async function createBatchWithTurns(
-  requested: NotificationCreateParams[]
+  requested: NotificationCreateParams[],
+  persistWake?: { agentUuid: string; record: RecordWakeInTx },
 ): Promise<BatchDelivery[]> {
   // Silently drop recipients without access to the notification's project (no row, no
   // SSE event, no wake turn). Fan-out callers treat a dropped recipient as a no-op.
@@ -745,10 +752,36 @@ export async function createBatchWithTurns(
   // is the path mentions take, so it is where the headline @mention misroute is fixed).
   // Each attempt is failure-isolated inside the bridge: a turn-creation/ping failure logs
   // and is swallowed, never aborting the notifications that were already created.
-  const wakes: Awaited<ReturnType<typeof createTurnAndResolveTarget>>[] = [];
+  const wakes: Partial<Awaited<ReturnType<typeof createTurnAndResolveTarget>>>[] = [];
   for (const [index, params] of notifications.entries()) {
-    const result = await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(created[index]) });
-    wakes.push(result);
+    const context = { ...params, wakeContext: createWakeContext(created[index]) };
+    if (!persistWake || params.recipientType !== "agent" || params.recipientUuid !== persistWake.agentUuid) {
+      wakes.push(await createTurnAndResolveTarget(context));
+      continue;
+    }
+    try {
+      let publish: (() => void) | undefined;
+      const wake = await createTurnAndResolveTarget(context, (writeWake) => prisma.$transaction(async (tx) => {
+        const stored = await writeWake(tx);
+        const { sessionId } = await tx.daemonSession.findUniqueOrThrow({
+          where: { uuid: stored.turn.sessionUuid },
+          select: { sessionId: true },
+        });
+        publish = await persistWake.record(tx, { turnUuid: stored.turn.uuid, sessionId });
+        return stored;
+      }));
+      if (wake.turn) {
+        publishTranscriptEvent({
+          companyUuid: params.companyUuid, sessionUuid: wake.turn.sessionUuid, trigger: "turn_created",
+          turn: wake.turn, messages: [],
+        });
+      }
+      publish?.();
+      wakes.push(wake);
+    } catch (err) {
+      logger.error({ err, companyUuid: params.companyUuid, recipientUuid: params.recipientUuid }, "Failed to queue a review wake");
+      wakes.push({ suppressWake: true });
+    }
   }
 
   const emittedRecipients = new Set<string>();
