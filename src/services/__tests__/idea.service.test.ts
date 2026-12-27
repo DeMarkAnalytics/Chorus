@@ -64,7 +64,8 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
         const stored: { uuid: string }[] = [
           await mockPrisma.idea.findFirst.mock.results[0]?.value, ...(await mockPrisma.idea.findMany.mock.results[0]?.value ?? []),
         ];
-        return ideaUuids!.map((uuid) => stored.find((row) => row?.uuid === uuid) ?? { uuid });
+        // In uuid order, as the query asks for.
+        return ideaUuids!.map((uuid) => stored.find((row) => row?.uuid === uuid) ?? { uuid }).sort((left, right) => left.uuid.localeCompare(right.uuid));
       }
       return [uuids].flat().map((uuid) => ({ uuid }));
     }),

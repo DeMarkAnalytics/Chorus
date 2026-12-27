@@ -1327,7 +1327,9 @@ export async function moveIdea(
       WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
         AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
-    const ideaRows = ideaAssigneeRows(lockedIdeas.filter((locked) => movedIdeaUuids.includes(locked.uuid)));
+    // Listed as the preview lists them: the root, then its descendants.
+    const lockedByUuid = new Map(lockedIdeas.map((locked) => [locked.uuid, locked]));
+    const ideaRows = ideaAssigneeRows(movedIdeaUuids.flatMap((uuid) => lockedByUuid.get(uuid) ?? []));
     // A claim of a task takes no project or idea lock, so without this it could change an assignee after the check below.
     await tx.$queryRaw`SELECT "uuid" FROM "Task"
       WHERE "companyUuid" = ${companyUuid} AND ("proposalUuid" = ANY(${proposalUuids}::text[])

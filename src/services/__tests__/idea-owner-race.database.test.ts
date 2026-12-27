@@ -9,7 +9,8 @@ const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 
 import { deleteAgent } from "@/services/agent.service";
-import { assignIdea, claimIdea, moveIdea } from "@/services/idea.service";
+import { createConversationalIdeaSession } from "@/services/daemon-instruction.service";
+import { assignIdea, claimIdea, moveIdea, moveIdeaPreview } from "@/services/idea.service";
 import { requestResearch } from "@/services/research.service";
 import {
   createWorld, isOperation, overlapCalls, startPostgresDatabase, type PausePoint, type World,
@@ -87,6 +88,19 @@ describe.skipIf(!databaseUrl)("an idea that gets an owner while something else h
       expect(given).toEqual(OK);
       expect(moved).toMatchObject({ error: { status: 403, details: { blockedAssignees: [{ entities: [{ type: "idea", uuid: child }] }] } } });
       expect([(await ideaRow()).projectUuid, (await ideaRow(child)).projectUuid]).toEqual([source, source]);
+    });
+
+    it("has the idea and an agent of theirs has its child: the move names them in the order of the preview", async () => {
+      // The child's uuid sorts before its parent's, so the order of the idea lock is not the order of the preview.
+      const [child, parent] = [ideaUuid, await w.newIdea()].sort();
+      const homer = await w.newAgent("Homer", ["pm_agent"]);
+      await db.agent.update({ where: { uuid: homer.actorUuid }, data: { ownerUuid: w.outsider.actorUuid } });
+      await db.idea.update({ where: { uuid: parent }, data: { assigneeType: "user", assigneeUuid: w.outsider.actorUuid } });
+      await db.idea.update({ where: { uuid: child }, data: { parentUuid: parent, assigneeType: "agent", assigneeUuid: homer.actorUuid } });
+      const preview = await moveIdeaPreview(w.companyUuid, parent, target, w.person);
+      expect(preview.blockedAssignees.map((blocked) => blocked.assigneeUuid)).toEqual([w.outsider.actorUuid, homer.actorUuid]);
+      const refused = await moveIdea(w.companyUuid, parent, target, w.person.actorUuid, "user", w.person).catch((error: unknown) => error);
+      expect(refused).toMatchObject({ status: 403, details: { blockedAssignees: preview.blockedAssignees } });
     });
   });
 
@@ -184,6 +198,39 @@ describe.skipIf(!databaseUrl)("an idea that gets an owner while something else h
       expect(asked).toMatchObject({ error: { code: "permission_denied" } });
       expect(await ideaRow()).toMatchObject(nobody);
       expect(await db.daemonSession.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
+    });
+  });
+
+  describe("is created for an agent from a description, while that agent is deleted", () => {
+    let homer: AgentAuthContext;
+    let create: () => Promise<unknown>;
+    beforeEach(async () => {
+      homer = await w.newAgent("Homer", ["pm_agent"]);
+      const place = { companyUuid: w.companyUuid, agentUuid: homer.actorUuid, host: "host", cwd: "/work" };
+      const { uuid: agentInstanceUuid } = await db.agentInstance.create({ data: place });
+      const connection = await db.daemonConnection.create({ data: { ...place, agentInstanceUuid, clientType: "claude_code", status: "online" } });
+      create = () => createConversationalIdeaSession(w.person, {
+        projectUuid: source, agentUuid: homer.actorUuid, connectionUuid: connection.uuid, descriptionText: "A new idea",
+      });
+    });
+    const remove = () => deleteAgent(w.person, homer.actorUuid);
+    const created = () => db.idea.findMany({ where: { companyUuid: w.companyUuid, uuid: { not: ideaUuid } }, select: { status: true, assigneeType: true, assigneeUuid: true } });
+    const sessions = () => db.daemonSession.count({ where: { companyUuid: w.companyUuid } });
+
+    it("the creation first: the deletion releases the new idea", async () => {
+      const results = await overlap(create, { before: isOperation("DaemonSession", "create") }, remove);
+      expect(results).toEqual([OK, OK]);
+      expect(await db.agent.count({ where: { uuid: homer.actorUuid } })).toBe(0);
+      expect(await created()).toEqual([{ status: "open", assigneeType: null, assigneeUuid: null }]);
+      expect(await sessions()).toBe(0);
+    });
+
+    it("after the deletion has read the agent's ideas: nothing is created", async () => {
+      const [removed, refused] = await overlap(remove, { after: isOperation("Idea", "findMany") }, create);
+      expect(removed).toEqual(OK);
+      expect(refused).toMatchObject({ error: { name: "ConnectionNotVisibleError" } });
+      expect(await created()).toEqual([]);
+      expect(await sessions()).toBe(0);
     });
   });
 });
