@@ -345,6 +345,13 @@ describe("the flag in the task panel", () => {
     expect(button(texts.mark)).toBeTruthy();
   });
 
+  it("shows the flag of a task that was finished when the page loaded and is blocked now", async () => {
+    mocks.fetch.mockResolvedValue(blockAnswer(block));
+    render(panel({ status: "done" }));
+    expect(await screen.findByRole("region", { name: texts.title })).toBeTruthy();
+    expect(section().getByText(block.reason)).toBeTruthy();
+  });
+
   it("ignores an older read that ends after a save", async () => {
     render(panel({}));
     const older = Promise.withResolvers<unknown>();

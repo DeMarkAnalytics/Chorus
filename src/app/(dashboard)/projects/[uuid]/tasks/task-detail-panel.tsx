@@ -44,9 +44,9 @@ import { moveTaskToColumnAction } from "./actions";
 import { HiddenTaskLine } from "./hidden-task-line";
 import { isHiddenTaskLink, visibleTaskLinks } from "@/lib/task-links";
 import type { TaskBlocker, TaskDependencyInfo, TaskLink } from "@/services/task.service";
-import { canReopenTask, FINISHED_TASK_STATUSES } from "@/services/task-completion";
-import { readProjectTask } from "./read-project-task";
+import { canReopenTask } from "@/services/task-completion";
 import { TaskBlockSection } from "./task-block-section";
+import { useTaskBlock } from "./use-task-block";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
 import { BranchesSection } from "@/components/branches/branches-section";
@@ -82,7 +82,6 @@ import {
 import { getTaskSessionsAction } from "./session-actions";
 import type { TaskSessionInfo } from "@/services/session.service";
 import { formatDateTime } from "@/lib/format-date";
-import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { clientLogger } from "@/lib/logger-client";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { motion } from "framer-motion";
@@ -388,44 +387,9 @@ export function TaskDetailPanel({
     (roundNumber: number | null) => { if (taskUuidForRound) setOpenRoundState({ taskUuid: taskUuidForRound, roundNumber }); },
     [taskUuidForRound]
   );
-  // The host's task can be older than the block that was just saved here or read after a live event.
-  const loadedFinished = task !== null && FINISHED_TASK_STATUSES.includes(task.status);
-  const loadedBlock = { taskUuid: task?.uuid, block: task?.block ?? null, isFinished: loadedFinished };
-  const loadedBlockKey = JSON.stringify(loadedBlock);
-  const [blockState, setBlockState] = useState({ ...loadedBlock, key: loadedBlockKey });
-  if (blockState.key !== loadedBlockKey) setBlockState({ ...loadedBlock, key: loadedBlockKey });
-  const updateBlock = useCallback((taskUuid: string, change: { block: TaskBlock | null; isFinished?: boolean }) => {
-    setBlockState((previous) => {
-      const next = { ...previous, ...change };
-      return previous.taskUuid !== taskUuid || JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
-    });
-  }, []);
   const taskUuid = task?.uuid;
-  const { isFinished } = blockState;
-  const block = isFinished ? null : blockState.block;
+  const { block, isFinished, showSaved } = useTaskBlock(task, projectUuid);
   const blockKey = JSON.stringify(block);
-
-  // The list and DAG views pass the task as the page loaded it, so read its block on opening and after live events.
-  const blockRead = useRef<AbortController>(null);
-  const readBlock = useCallback(async () => {
-    if (!taskUuid || loadedFinished) return;
-    blockRead.current?.abort();
-    const controller = new AbortController();
-    blockRead.current = controller;
-    try {
-      const current = await readProjectTask(taskUuid, projectUuid, controller.signal);
-      if (controller.signal.aborted || typeof current === "string") return;
-      updateBlock(taskUuid, { block: current.block, isFinished: FINISHED_TASK_STATUSES.includes(current.status) });
-    } catch (error) {
-      if (!controller.signal.aborted) clientLogger.error("Failed to read the task's block:", error);
-    }
-  }, [taskUuid, loadedFinished, projectUuid, updateBlock]);
-  useEffect(() => {
-    readBlock();
-    return () => blockRead.current?.abort();
-  }, [readBlock]);
-  // An event can stand for several tasks, so its own task doesn't matter.
-  useRealtimeEntityTypeEvent("task", readBlock);
 
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
@@ -1212,8 +1176,7 @@ export function TaskDetailPanel({
                           block={block}
                           canEdit={canEdit}
                           onChange={(next) => {
-                            blockRead.current?.abort();
-                            updateBlock(task.uuid, { block: next });
+                            showSaved(next);
                             router.refresh();
                           }}
                         />
