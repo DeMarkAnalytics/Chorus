@@ -38,10 +38,14 @@ function readIfPresent(path) {
 }
 
 function daemonUpdate(raw, { apiKey, url, profile }) {
-  const config = JSON.parse(raw);
-  if (!config || typeof config !== "object" || Array.isArray(config)) {
-    throw new Error("Invalid daemon configuration");
+  let config;
+  try {
+    config = JSON.parse(raw);
+  } catch {
+    return null;
   }
+  if (!config || typeof config !== "object" || Array.isArray(config)) return null;
+
   const entries = Array.isArray(config.agents) ? config.agents.filter((entry) => entry && typeof entry === "object") : [];
   const selected = profile
     ? entries.filter((entry) => [entry.agentUuid, entry.agentName, entry.name, entry.label]
@@ -49,31 +53,28 @@ function daemonUpdate(raw, { apiKey, url, profile }) {
     : entries;
   if (profile && selected.length > 1) throw new Error("Ambiguous agent profile");
 
+  const defaultKey = nonEmpty(config.apiKey);
   const defaultUrl = nonEmpty(config.url);
-  const entryEndpoint = (entry) => mcpEndpoint(nonEmpty(entry.url) ?? defaultUrl ?? url);
-  const matches = selected.filter((entry) =>
-    nonEmpty(entry.apiKey) === apiKey && entryEndpoint(entry) === url,
+  const matchesDefault = defaultKey === apiKey;
+  const endpoint = (entry, fallback) => mcpEndpoint(nonEmpty(entry.url) ?? defaultUrl ?? fallback);
+  const selectedKey = selected.some((entry) =>
+    (nonEmpty(entry.apiKey) ?? defaultKey) === apiKey && endpoint(entry, url) === url,
   );
-  if (matches.length > 1) throw new Error("Ambiguous agent key");
+  const matchesFlat = entries.length === 0 && matchesDefault && endpoint(config, url) === url;
+  if (!selectedKey && !matchesFlat) return null;
 
-  let target = matches[0];
-  if (!target && nonEmpty(config.apiKey) === apiKey && mcpEndpoint(defaultUrl ?? url) === url &&
-      (entries.length === 0 || selected.some((entry) => !nonEmpty(entry.apiKey) && entryEndpoint(entry) === url))) {
-    // Other profiles inherit the key even when they override the server URL.
-    const inherited = entries.filter((entry) => !nonEmpty(entry.apiKey));
-    if (inherited.some((entry) =>
-      mcpEndpoint(nonEmpty(entry.url) ?? defaultUrl ?? (inherited.length === 1 ? url : undefined)) !== url,
-    )) {
-      throw new Error("Shared key has a consumer on another or unspecified server");
-    }
-    target = config;
+  // Both the flat resolver and the configured profiles can consume the same stored key.
+  const explicit = entries.filter((entry) => nonEmpty(entry.apiKey) === apiKey);
+  const inherited = matchesDefault ? entries.filter((entry) => !nonEmpty(entry.apiKey)) : [];
+  const consumers = [...explicit, ...inherited];
+  const fallback = consumers.length === 1 ? url : undefined;
+  if ((matchesDefault && defaultUrl && mcpEndpoint(defaultUrl) !== url) ||
+      consumers.some((entry) => endpoint(entry, fallback) !== url)) {
+    throw new Error("Shared key has a consumer on another or unspecified server");
   }
-  if (!target) return null;
-  const duplicateEntry = entries.some((entry) => entry !== target && nonEmpty(entry.apiKey) === apiKey);
-  const duplicateDefault = target !== config && nonEmpty(config.apiKey) === apiKey;
-  if (duplicateEntry || duplicateDefault) throw new Error("Key is stored in multiple daemon entries");
+  const targets = matchesDefault ? [config, ...explicit] : explicit;
   return (replacement) => {
-    target.apiKey = replacement;
+    for (const target of targets) target.apiKey = replacement;
     return JSON.stringify(config, null, 2) + "\n";
   };
 }

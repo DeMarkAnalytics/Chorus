@@ -1,17 +1,25 @@
-import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
+function canonicalParentPath(path) {
+  return join(realpathSync(dirname(path)), basename(path));
+}
 
 function canonicalCredentialPath(path) {
   try {
     return realpathSync(path);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
-    return join(realpathSync(dirname(path)), basename(path));
+    return canonicalParentPath(path);
   }
 }
 
 export function acquireCredentialFileLock(path) {
-  const destination = canonicalCredentialPath(path);
+  return acquirePathLock(path, canonicalCredentialPath);
+}
+
+function acquirePathLock(path, resolvePath) {
+  const destination = resolvePath(path);
   const directory = join(dirname(destination), `.chorus-rotation-${basename(destination)}.lock`);
   try {
     mkdirSync(directory, { mode: 0o700 });
@@ -31,7 +39,7 @@ export function acquireCredentialFileLock(path) {
   }
 
   try {
-    if (canonicalCredentialPath(path) !== destination) {
+    if (resolvePath(path) !== destination) {
       throw new Error("Credential path changed during lock acquisition. Retry the update.");
     }
   } catch (error) {
@@ -45,11 +53,22 @@ export function acquireCredentialFileLock(path) {
 export function withCredentialFileLock(path, edit, deps = {}) {
   const directory = dirname(path);
   if (!deps.acquireLock && !existsSync(directory)) mkdirSync(directory, { recursive: true });
-  const lock = (deps.acquireLock ?? acquireCredentialFileLock)(path);
+  const lock = deps.acquireLock ? deps.acquireLock(path) : acquireWriterLock(path);
   try {
     // Existing writers rename over their configured path, including symbolic links.
     return edit(path);
   } finally {
     lock.release();
+  }
+}
+
+function acquireWriterLock(path) {
+  try {
+    return acquireCredentialFileLock(path);
+  } catch (error) {
+    // A writer can replace its symlink even when rotation cannot lock the read-only target.
+    if (!["EACCES", "EPERM", "EROFS"].includes(error.code) ||
+        !lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw error;
+    return acquirePathLock(path, canonicalParentPath);
   }
 }

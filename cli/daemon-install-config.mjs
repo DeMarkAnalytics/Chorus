@@ -49,6 +49,22 @@ function readJsonSafe(path) {
   }
 }
 
+function diskCredentials(path) {
+  const file = readJsonSafe(path);
+  const readJson = (candidate) => candidate === path ? file : null;
+  const agents = Array.isArray(file?.agents) ? file.agents : [];
+  const references = JSON.stringify([file, ...agents].map((entry) => [
+    nonEmpty(entry?.url), nonEmpty(entry?.apiKey),
+  ]));
+  let selected;
+  try {
+    selected = resolveCredentials({}, { env: {}, loginPath: path, readJson });
+  } catch {
+    // A file without a usable pair can still have credential fields to compare.
+  }
+  return { selected, references };
+}
+
 /**
  * Credential preflight for `chorus daemon install`. Resolves credentials, persists
  * them (with the fetched identity) into ~/.chorus/daemon.json, and validates the
@@ -84,6 +100,7 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
   const skip = opts.skip ?? false;
   const resolve = opts.resolve ?? resolveCredentials;
   const validate = opts.validate ?? validateAndFetchIdentity;
+  const loginPath = opts.loginPath ?? loginFilePath();
   const ask = opts.prompt ?? defaultPrompt;
   const log = opts.log ?? (() => {});
   const errLog = opts.errLog ?? (() => {});
@@ -95,7 +112,7 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
   // 1. Try the layered resolver. It THROWS (does not return null) when no source
   //    yields a complete pair — catch it and decide prompt vs abort.
   try {
-    const resolved = resolve(flags, { env, loginPath: opts.loginPath });
+    const resolved = resolve(flags, { env, loginPath });
     url = resolved.url;
     apiKey = resolved.apiKey;
     source = resolved.source;
@@ -120,6 +137,7 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
 
   // 2. ALWAYS validate against the server before writing anything (Q2/Q9) — even
   //    in skip mode. A bad/expired key fails the install instead of at boot.
+  const previous = opts.writeConfig ? null : diskCredentials(loginPath);
   let identity;
   try {
     identity = await validate({ url, apiKey });
@@ -132,14 +150,13 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
   // 3. Persist into the 0600 login file so the clean boot env can read it. The
   //    field-merge writer preserves cwds / yoloAckAt / sigintTimeoutMs.
   const writeConfig = opts.writeConfig ?? ((partial) =>
-    withDaemonConfigWrite({ path: opts.loginPath }, (path, write) => {
-      // Validation is asynchronous. A disk key may have rotated while it was in grace.
-      if (source === "login-file") {
-        const current = resolve(flags, { env, loginPath: path });
-        if (current.source !== source || current.url !== url || current.apiKey !== apiKey) {
-          throw new Error("Stored credentials changed during validation.");
-        }
-      }
+    withDaemonConfigWrite({ path: loginPath }, (path, write) => {
+      // Validation can succeed with an older key while a concurrent rotation is in grace.
+      const current = diskCredentials(path);
+      const changed = current.references !== previous?.references;
+      const staleDiskSelection = source === "login-file" &&
+        (current.selected?.url !== url || current.selected?.apiKey !== apiKey);
+      if (changed || staleDiskSelection) throw new Error("Stored credentials changed during validation.");
       return write(partial);
     }));
   try {

@@ -323,13 +323,7 @@ function removeConfiguredAgent(target, loginPath, writeConfig, { out, err, readJ
 }
 
 /**
- * Dispatch the `chorus agents` subcommand.
- *   (none) / `list`   → list configured agents
- *   `add [flags]`     → runInit (the flow formerly reached via `chorus init`)
- *   `remove <n|uuid>` → removeAgent
- *   `rotate-key`     → rotateAgentKey
- * A group-level `--help`/`-h` prints the group usage. Never boots the server.
- * Returns an exit code or a Promise thereof.
+ * Dispatch without starting the server. Return an exit code or a promise for one.
  * @param {string[]} argv  argv AFTER the `agents` word.
  * @param {object} [opts]
  * @returns {number | Promise<number>}

@@ -100,10 +100,10 @@ Reload the updated dotenv for clients that use it, or clear stale exported
 `CHORUS_API_KEY` overrides before restarting a daemon that reads its config
 from disk.
 
-The command refuses daemon keys stored in multiple entries and shared defaults
-that serve different or ambiguous server origins. It serializes rotations and
-other Chorus writes to the same credential file. The lock is beside the
-resolved file, so a symlink requires a writable target directory. If an
+The command updates copies of the key in a daemon file when they all serve the
+same server. It refuses keys shared across different or ambiguous server
+origins. Chorus serializes rotation and other writes to the same credential
+file. Rotation requires a writable directory beside the resolved file. If an
 interrupted command leaves a lock behind, check that no update is running
 before removing the adjacent `.chorus-rotation-<filename>.lock` directory.
 If it contains a staged `replacement` file, contact a Chorus administrator

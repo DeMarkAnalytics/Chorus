@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,17 +80,44 @@ describe("chorus agents rotate-key", () => {
     expect(readFileSync(loginPath, "utf8")).toBe(original);
   });
 
-  it.each(["explicit", "inherited"])("refuses a key stored in both the default and an entry when %s is selected", async (profile) => {
-    env.CHORUS_AGENT_PROFILE = profile;
+  it("refuses an inherited key when the flat resolver still uses it at another origin", async () => {
+    env.CHORUS_AGENT_PROFILE = "current";
     const original = JSON.stringify({
-      url,
-      apiKey: oldKey,
-      agents: [{ agentName: "explicit", apiKey: oldKey }, { agentName: "inherited" }],
+      url: "https://other.test", apiKey: oldKey,
+      agents: [{ agentName: "current", url }],
     });
     writeFileSync(loginPath, original);
     expect(await run()).toBe(2);
     expect(client.callTool).not.toHaveBeenCalled();
     expect(readFileSync(loginPath, "utf8")).toBe(original);
+  });
+
+  it.each(["explicit", "inherited"])("rotates same-server stored copies when %s is selected", async (profile) => {
+    env.CHORUS_AGENT_PROFILE = profile;
+    const original = {
+      url, apiKey: oldKey,
+      agents: [{ agentName: "explicit", apiKey: oldKey }, { agentName: "inherited" }],
+    };
+    writeFileSync(loginPath, JSON.stringify(original));
+    expect(await run()).toBe(0);
+    expect(client.callTool).toHaveBeenCalledOnce();
+    expect(JSON.parse(readFileSync(loginPath, "utf8"))).toEqual({
+      ...original, apiKey: replacement,
+      agents: [{ ...original.agents[0], apiKey: replacement }, original.agents[1]],
+    });
+  });
+
+  it("rotates the profile and its matching defaults after daemon install", async () => {
+    const agent = { agentName: "current", url, apiKey: oldKey };
+    writeFileSync(loginPath, JSON.stringify({ agents: [agent] }));
+    expect((await resolveInstallCredentials({}, {}, {
+      loginPath,
+      validate: async () => ({ uuid: "agent", name: "Agent" }),
+    })).ok).toBe(true);
+    expect(await run()).toBe(0);
+    const saved = JSON.parse(readFileSync(loginPath, "utf8"));
+    expect(saved.apiKey).toBe(replacement);
+    expect(saved.agents).toEqual([{ ...agent, apiKey: replacement }]);
   });
 
   it("refuses a shared default without a persisted URL for multiple inheriting profiles", async () => {
@@ -178,21 +205,59 @@ describe("chorus agents rotate-key", () => {
     expect(readFileSync(linkedConfig, "utf8")).toBe(original);
   });
 
-  it("refuses to persist a disk credential rotated during daemon install validation", async () => {
-    vi.stubEnv("CHORUS_DAEMON_CONFIG_PATH", loginPath);
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "preserves existing writes through a symlink from a read-only target directory",
+    async () => {
+      const directory = join(root, "read-only");
+      const linkedConfig = join(directory, "original.json");
+      mkdirSync(directory);
+      const original = JSON.stringify({ url, apiKey: oldKey });
+      writeFileSync(linkedConfig, original);
+      symlinkSync(linkedConfig, loginPath);
+      chmodSync(directory, 0o500);
+      try {
+        expect(await run()).toBe(2);
+        expect(client.callTool).not.toHaveBeenCalled();
+        updateDaemonConfig({ browseRoots: ["/local"] }, { path: loginPath });
+        expect(lstatSync(loginPath).isSymbolicLink()).toBe(false);
+        expect(readFileSync(linkedConfig, "utf8")).toBe(original);
+      } finally {
+        chmodSync(directory, 0o700);
+      }
+    },
+  );
+
+  it.each(["login file", "the environment"])("refuses to save a key from %s rotated during install validation", async (source) => {
+    const installEnv = source === "the environment" ? { CHORUS_URL: url, CHORUS_API_KEY: oldKey } : {};
     writeFileSync(loginPath, JSON.stringify({ url, apiKey: oldKey }));
-    try {
-      const install = await resolveInstallCredentials({}, {}, {
-        validate: async () => {
-          expect(await run()).toBe(0);
-          return { uuid: "agent", name: "Agent" };
-        },
-      });
-      expect(install.ok).toBe(false);
-      expect(JSON.parse(readFileSync(loginPath, "utf8")).apiKey).toBe(replacement);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    const install = await resolveInstallCredentials({}, installEnv, {
+      loginPath,
+      validate: async () => {
+        expect(await run()).toBe(0);
+        return { uuid: "agent", name: "Agent" };
+      },
+    });
+    expect(install.ok).toBe(false);
+    expect(JSON.parse(readFileSync(loginPath, "utf8")).apiKey).toBe(replacement);
+  });
+
+  it("detects a rotated environment key stored after the first profile during install", async () => {
+    const original = { agents: [
+      { agentName: "other", url, apiKey: "cho_other" },
+      { agentName: "current", url, apiKey: oldKey },
+    ] };
+    writeFileSync(loginPath, JSON.stringify(original));
+    const install = await resolveInstallCredentials({}, { CHORUS_URL: url, CHORUS_API_KEY: oldKey }, {
+      loginPath,
+      validate: async () => {
+        expect(await run()).toBe(0);
+        return { uuid: "agent", name: "Agent" };
+      },
+    });
+    expect(install.ok).toBe(false);
+    expect(JSON.parse(readFileSync(loginPath, "utf8"))).toEqual({
+      agents: [original.agents[0], { ...original.agents[1], apiKey: replacement }],
+    });
   });
 
   it("preserves dotenv quoting, unrelated settings and CRLF in an explicit file", async () => {
@@ -212,6 +277,16 @@ describe("chorus agents rotate-key", () => {
     writeFileSync(envFile, `CHORUS_API_KEY=${oldKey}\n`);
     expect(await run()).toBe(0);
     expect(readFileSync(envFile, "utf8")).toBe(`CHORUS_API_KEY=${replacement}\n`);
+  });
+
+  it("discovers a matching Codex dotenv when the daemon JSON is malformed", async () => {
+    writeFileSync(loginPath, "{malformed");
+    mkdirSync(env.CODEX_HOME);
+    const envFile = join(env.CODEX_HOME, ".env");
+    writeFileSync(envFile, `CHORUS_API_KEY=${oldKey}\n`);
+    expect(await run()).toBe(0);
+    expect(readFileSync(envFile, "utf8")).toBe(`CHORUS_API_KEY=${replacement}\n`);
+    expect(readFileSync(loginPath, "utf8")).toBe("{malformed");
   });
 
   it.each(["transport failure", "invalid tool response"])("leaves the original file untouched on %s", async (failure) => {
