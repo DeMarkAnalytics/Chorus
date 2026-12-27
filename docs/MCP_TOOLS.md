@@ -2516,6 +2516,8 @@ Every other notification and wake has no `delivery` field. `chorus_get_notificat
 
 **How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
+**On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
+
 ### Sets of tasks
 
 A Proposal can put its tasks into ordered sets. Each set is delivered with pull requests of its own, and a set waits until the sets before it are finished and merged. This applies only when the Idea uses one feature branch. Otherwise no set waits.
@@ -2528,7 +2530,7 @@ A Proposal can put its tasks into ordered sets. Each set is delivered with pull 
 
 The pull requests of a set are the records on the set's branch and the records linked to its tasks. A set without any record is waited for by its tasks only.
 
-**Which status counts.** A merge that the Git host reported always counts. Without a connection to the host, or when the host refuses access, the newer of the host's last status and the recorded one counts. In every other case, also after a check that failed for a moment, only the host's last status counts.
+**Which status counts.** A merge that the Git host reported always counts. Without a connection to the host, when the host refuses access, or when Chorus can't read the saved token, the newer of the host's last status and the recorded one counts. In every other case, also after a check that failed for a moment, only the host's last status counts.
 
 **What is refused.** A task that has not started cannot move to `in_progress`, `to_verify` or `done` while its set waits, and `force` does not change that. A task that has started is never refused, also after a hand-off or a release. MCP tools return `isError: true` with the object below; REST returns 409 with the same code and the lists in `details`.
 
@@ -2548,8 +2550,6 @@ A task or pull request in a project you can't access is `{ "hidden": true }`.
 **Letting a set start.** A person with Editor access can let a waiting set start with `POST /api/task-sets/:uuid/allow` and a `reason` (1 to 500 characters). Chorus saves the name, the time and the reason, and logs a `task_set_allowed` activity on the Idea. An agent is refused, whatever its permissions. When you need a set to start early, ask a person.
 
 **Records of an earlier set.** While a later set is not finished, an agent cannot remove a record of an earlier set or point it to another branch or pull request (`TASK_SET_RECORD_IN_USE`). It can still report a status, add the first pull request of a branch, and record a new pull request.
-
-**On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
 
 ---
 

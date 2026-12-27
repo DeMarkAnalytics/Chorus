@@ -315,6 +315,17 @@ describe.each(backends)("sets of tasks on $name", { timeout: 30_000 }, ({ start,
       expect(await statusOf(tasks[1])).toBe("assigned");
     });
 
+    it("isn't got around by a report that asks for a status the task can't take", async () => {
+      const tools = mcpTools((server) => registerDeveloperTools(server, homer));
+      await tools.call("chorus_report_work", { taskUuid: tasks[1], report: "Finished", status: "to_verify" });
+      expect(await db.activity.findMany({ where: { targetUuid: tasks[1] } })).toMatchObject([{ action: "comment_added", value: { report: "Finished", statusUpdated: null } }]);
+      await expect(startTask(tasks[1], homer)).rejects.toMatchObject({ code: "TASK_SET_WAITING" });
+      await tools.call("chorus_report_work", { taskUuid: tasks[0], report: "Started", status: "in_progress" });
+      await tools.call("chorus_report_work", { taskUuid: tasks[0], report: "Going on", status: "in_progress" });
+      const reports = await db.activity.findMany({ where: { targetUuid: tasks[0], action: "comment_added" } });
+      expect(reports).toMatchObject([{ value: { statusUpdated: "in_progress" } }, { value: { statusUpdated: "in_progress" } }]);
+    });
+
     it("leaves closing, assigning and editing a waiting task alone", async () => {
       await updateTask(tasks[1], { title: "New title" }, actor(w.person));
       await updateTask(tasks[1], { status: "open" }, actor(w.person), "assigned");

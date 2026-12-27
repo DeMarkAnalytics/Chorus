@@ -292,7 +292,8 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         actorType: "agent",
         actorUuid: auth.actorUuid,
         action: "comment_added",
-        value: { report, statusUpdated: refused ? null : updated?.status ?? (status || null) },
+        // Only a status the task really has: this record counts as proof that work on it started.
+        value: { report, statusUpdated: updated?.status ?? (!refused && status === task.status ? status : null) },
         sessionUuid,
         sessionName,
       });
