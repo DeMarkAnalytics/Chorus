@@ -45,9 +45,10 @@ describe("agents on the dashboard", { timeout: 20_000 }, () => {
     expect((await service.getAgentDashboard(w.person, undefined, riker)).agents).toHaveLength(1);
   });
 
-  it("gives the agent page nothing to show for a built-in agent", async () => {
-    const { sessionLimits } = await import("@/app/(dashboard)/agents/[uuid]/actions");
-    expect(await sessionLimits(externalComms)).toBeNull();
-    expect(await sessionLimits(riker)).toMatchObject({ name: "Riker" });
+  it("answers not found on a built-in agent's page", async () => {
+    const { default: AgentPage } = await import("@/app/(dashboard)/agents/[uuid]/page");
+    const open = (uuid: string) => AgentPage({ params: Promise.resolve({ uuid }) });
+    await expect(open(externalComms)).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect((await open(riker)).props.name).toBe("Riker");
   });
 });
