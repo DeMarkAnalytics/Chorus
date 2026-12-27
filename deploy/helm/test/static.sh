@@ -42,16 +42,25 @@ import sys
 from pathlib import Path
 
 manifest = Path(sys.argv[1]).read_text()
-encoded = re.findall(
-    r"""(?m)^[ 	]*(?:postgres-password|default-password|nextauth-secret):[ 	]*["']?([A-Za-z0-9+/]+={1,2})["']?[ 	]*$""",
-    manifest,
-)
-credentials = set(encoded)
-for value in encoded:
+keys = {"postgres-password", "default-password", "nextauth-secret"}
+credentials = set()
+for document in re.split(r"(?m)^---[ 	]*$", manifest):
+    if not re.search(r"""(?m)^kind:[ 	]*["']?Secret["']?[ 	]*$""", document):
+        continue
+    encoded = dict(re.findall(
+        r"""(?m)^[ 	]*["']?(postgres-password|default-password|nextauth-secret)["']?"""
+        r"""[ 	]*:[ 	]*["']?([A-Za-z0-9+/]+={0,2})["']?[ 	]*(?:#[^
+]*)?$""",
+        document,
+    ))
     try:
-        credentials.add(base64.b64decode(value, validate=True).decode())
+        if encoded.keys() != keys:
+            raise ValueError("Missing rendered auth data")
+        for value in encoded.values():
+            credentials.add(value)
+            credentials.add(base64.b64decode(value, validate=True).decode())
     except ValueError:
-        pass
+        sys.exit("Schema details withheld because the rendered Secret could not be safely redacted.")
 pattern = "|".join(map(re.escape, sorted(credentials, key=len, reverse=True)))
 for path in sys.argv[2:]:
     message = Path(path).read_text()
