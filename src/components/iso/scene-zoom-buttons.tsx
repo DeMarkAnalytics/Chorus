@@ -50,7 +50,8 @@ function ZoomButton({ icon: Icon, label, keyName, shortcut, enabled, onPress }: 
       </TooltipTrigger>
       <TooltipContent side="right" className="flex items-center gap-2">
         {label}
-        <kbd className="rounded border border-background/40 px-1 font-mono text-[10px] leading-4">{keyName}</kbd>
+        {/* A square key cap, as in the approved frame: with the usual padding alone a one-character key is a circle. */}
+        <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[3px] border border-background/40 px-1 font-sans text-[11px] leading-none font-medium">{keyName}</kbd>
       </TooltipContent>
     </Tooltip>
   );
