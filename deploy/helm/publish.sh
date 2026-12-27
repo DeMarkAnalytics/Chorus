@@ -58,10 +58,14 @@ PY
 read -r name version <<<"$metadata"
 address=$registry/$name
 
+if $first && [[ $version == *-* ]]; then
+  fail '--first requires a stable chart version. Remove the pre-release suffix.'
+fi
+
 if error=$("$helm" show chart "$address" "${transport[@]}" 2>&1 >/dev/null); then
   echo "PASS Found a published version of $address"
   bootstrap=false
-elif registry_no_published_version "$error"; then
+elif registry_no_published_version_for_first "$error"; then
   $first || fail 'No published version is readable. Use --first only for the initial publication.'
   bootstrap=true
 else

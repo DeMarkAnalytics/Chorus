@@ -26,3 +26,14 @@ registry_no_published_version() {
     registry_http_status "$error" 403 ||
     [[ $error =~ (^|:\ )(name\ unknown|denied)(:|$) ]]
 }
+
+# A denied manifest can belong to an existing version. Only a denial of
+# the tag listing can be treated as a private registry during bootstrap.
+registry_no_published_version_for_first() {
+  local error=$1
+  if registry_http_status "$error" 403 || [[ $error =~ (^|:\ )denied(:|$) ]]; then
+    [[ $error =~ /tags/list([?\"[:space:]]|:|$) ]] || return 1
+    [[ ! $error =~ /manifests/ ]] || return 1
+  fi
+  registry_no_published_version "$error"
+}
