@@ -1,0 +1,46 @@
+light: 2 diagrams, page background rgb(255, 255, 255)
+  diagram 1 (flowchart-v2): 10 boxes, 11 line paths, 708x1360
+    box fill rgb(236, 236, 255), text rgb(51, 51, 51)
+    lines through boxes or titles: none
+    lines over a label: diagram-L_outside_ingress_0 through label:HTTP 或 HTTPS; diagram-L_outside_service_0 through label:端口转发; diagram-L_chorus_postgres_0 through label:端口 5432; diagram-L_chorus_redis_0 through label:端口 6379
+    cut-off texts: none
+    dashed lines drawn solid: none
+    lines that hop over a line: diagram-L_secret_postgres_0
+    boxes: 浏览器用户 | Agent 机器 | 访问地址（Ingress） | Service端口 8637 | Chorus一个实例 | /app/data存储卷 | 保存密码的Secret | PostgreSQL一个实例 | Redis | 数据库存储卷
+    titles: Kubernetes 集群 | 集群外部，由用户自行准备 | 由 Chart 安装
+    labels: HTTP 或 HTTPS | 端口转发 | 端口 5432 | 端口 6379
+    -> guide-zh-1-light.png
+  diagram 2 (flowchart-v2): 10 boxes, 8 line paths, 707x1419
+    box fill rgb(236, 236, 255), text rgb(51, 51, 51)
+    lines through boxes or titles: none
+    lines over a label: diagram-L_outside_ingress_0 through label:HTTPS; diagram-L_copies_redis_0 through label:端口 6379
+    cut-off texts: none
+    dashed lines drawn solid: none
+    lines that hop over a line: none
+    boxes: 浏览器用户 | Agent 机器 | 你提供的 Secret保存数据库地址 | 访问地址（Ingress） | Service端口 8637 | 保存密码的Secret | Chorus实例 1 | Chorus实例 2 | Redis实时更新 | 你自己的 PostgreSQL集群内外均可
+    titles: Kubernetes 集群 | 集群外部，由用户自行准备 | 由 Chart 安装 | 多个 Chorus 实例
+    labels: HTTPS | 端口 6379
+    -> guide-zh-2-light.png
+dark: 2 diagrams, page background rgb(13, 17, 23)
+  diagram 1 (flowchart-v2): 10 boxes, 11 line paths, 708x1360
+    box fill rgb(31, 32, 32), text rgb(204, 204, 204)
+    lines through boxes or titles: none
+    lines over a label: diagram-L_outside_ingress_0 through label:HTTP 或 HTTPS; diagram-L_outside_service_0 through label:端口转发; diagram-L_chorus_postgres_0 through label:端口 5432; diagram-L_chorus_redis_0 through label:端口 6379
+    cut-off texts: none
+    dashed lines drawn solid: none
+    lines that hop over a line: diagram-L_secret_postgres_0
+    boxes: 浏览器用户 | Agent 机器 | 访问地址（Ingress） | Service端口 8637 | Chorus一个实例 | /app/data存储卷 | 保存密码的Secret | PostgreSQL一个实例 | Redis | 数据库存储卷
+    titles: Kubernetes 集群 | 集群外部，由用户自行准备 | 由 Chart 安装
+    labels: HTTP 或 HTTPS | 端口转发 | 端口 5432 | 端口 6379
+    -> guide-zh-1-dark.png
+  diagram 2 (flowchart-v2): 10 boxes, 8 line paths, 707x1419
+    box fill rgb(31, 32, 32), text rgb(204, 204, 204)
+    lines through boxes or titles: none
+    lines over a label: diagram-L_outside_ingress_0 through label:HTTPS; diagram-L_copies_redis_0 through label:端口 6379
+    cut-off texts: none
+    dashed lines drawn solid: none
+    lines that hop over a line: none
+    boxes: 浏览器用户 | Agent 机器 | 你提供的 Secret保存数据库地址 | 访问地址（Ingress） | Service端口 8637 | 保存密码的Secret | Chorus实例 1 | Chorus实例 2 | Redis实时更新 | 你自己的 PostgreSQL集群内外均可
+    titles: Kubernetes 集群 | 集群外部，由用户自行准备 | 由 Chart 安装 | 多个 Chorus 实例
+    labels: HTTPS | 端口 6379
+    -> guide-zh-2-dark.png

@@ -1,0 +1,102 @@
+== helm3 v3.22.2+g408a021
+-- diagram 2 settings
+  Secret chorus-auth: keys default-password,nextauth-secret,redis-password
+  ConfigMap chorus-redis-wait: keys wait.cjs
+  Service chorus-redis: ports 6379->redis, selector component=redis
+  Service chorus: ports 8637->http, selector component=chorus
+  Deployment chorus: replicas 2
+      container wait-for-redis: ports [] REDIS_PASSWORD<-chorus-auth/redis-password; REDIS_URL=redis://default:$(REDIS_PASSWORD)@chorus-redis:6379
+      container chorus: ports [8637] DATABASE_URL<-chorus-database/database-url; REDIS_PASSWORD<-chorus-auth/redis-password; REDIS_URL=redis://default:$(REDIS_PASSWORD)@chorus-redis:6379; NEXTAUTH_SECRET<-chorus-auth/nextauth-secret; DEFAULT_PASSWORD<-chorus-auth/default-password
+      volumes redis-wait:configMap chorus-redis-wait, app-data:emptyDir
+  Deployment chorus-redis: replicas 1
+      container redis: ports [6379] REDIS_PASSWORD<-chorus-auth/redis-password
+  Ingress chorus: host chorus.example.com -> service chorus port {'name': 'http'}, tls secret chorus-tls
+-- diagram 2 with your own Redis
+  Secret chorus-auth: keys default-password,nextauth-secret
+  ConfigMap chorus-redis-wait: keys wait.cjs
+  Service chorus: ports 8637->http, selector component=chorus
+  Deployment chorus: replicas 2
+      container wait-for-redis: ports [] REDIS_URL<-chorus-redis/redis-url
+      container chorus: ports [8637] DATABASE_URL<-chorus-database/database-url; REDIS_URL<-chorus-redis/redis-url; NEXTAUTH_SECRET<-chorus-auth/nextauth-secret; DEFAULT_PASSWORD<-chorus-auth/default-password
+      volumes redis-wait:configMap chorus-redis-wait, app-data:emptyDir
+  Ingress chorus: host chorus.example.com -> service chorus port {'name': 'http'}, tls secret chorus-tls
+-- default
+  Secret chorus-auth: keys default-password,nextauth-secret,postgres-password
+  Service chorus-postgresql: ports 5432->postgres, selector component=postgresql, headless
+  Service chorus: ports 8637->http, selector component=chorus
+  Deployment chorus: replicas 1
+      container chorus: ports [8637] POSTGRES_PASSWORD<-chorus-auth/postgres-password; DATABASE_URL=postgresql://chorus:$(POSTGRES_PASSWORD)@chorus-postgresql:5432/chorus?sslmode=disable; REDIS_URL=; NEXTAUTH_SECRET<-chorus-auth/nextauth-secret; DEFAULT_PASSWORD<-chorus-auth/default-password
+      volumes app-data:emptyDir
+  StatefulSet chorus-postgresql: replicas 1
+      container postgresql: ports [5432] POSTGRES_PASSWORD<-chorus-auth/postgres-password
+      volume claim template data
+-- diagram 1 with every optional part
+  Secret chorus-auth: keys default-password,nextauth-secret,postgres-password,redis-password
+  ConfigMap chorus-redis-wait: keys wait.cjs
+  PersistentVolumeClaim chorus-app-data: 
+  Service chorus-postgresql: ports 5432->postgres, selector component=postgresql, headless
+  Service chorus-redis: ports 6379->redis, selector component=redis
+  Service chorus: ports 8637->http, selector component=chorus
+  Deployment chorus: replicas 1
+      container wait-for-redis: ports [] REDIS_PASSWORD<-chorus-auth/redis-password; REDIS_URL=redis://default:$(REDIS_PASSWORD)@chorus-redis:6379
+      container chorus: ports [8637] POSTGRES_PASSWORD<-chorus-auth/postgres-password; DATABASE_URL=postgresql://chorus:$(POSTGRES_PASSWORD)@chorus-postgresql:5432/chorus?sslmode=disable; REDIS_PASSWORD<-chorus-auth/redis-password; REDIS_URL=redis://default:$(REDIS_PASSWORD)@chorus-redis:6379; NEXTAUTH_SECRET<-chorus-auth/nextauth-secret; DEFAULT_PASSWORD<-chorus-auth/default-password
+      volumes redis-wait:configMap chorus-redis-wait, app-data:pvc chorus-app-data
+  Deployment chorus-redis: replicas 1
+      container redis: ports [6379] REDIS_PASSWORD<-chorus-auth/redis-password
+  StatefulSet chorus-postgresql: replicas 1
+      container postgresql: ports [5432] POSTGRES_PASSWORD<-chorus-auth/postgres-password
+      volume claim template data
+  Ingress chorus: host chorus.example.com -> service chorus port {'name': 'http'}, tls secret none
+-- auth.existingSecret
+0
+== helm4 v4.3.3+gcd79a89
+-- diagram 2 settings
+  Secret chorus-auth: keys default-password,nextauth-secret,redis-password
+  ConfigMap chorus-redis-wait: keys wait.cjs
+  Service chorus-redis: ports 6379->redis, selector component=redis
+  Service chorus: ports 8637->http, selector component=chorus
+  Deployment chorus: replicas 2
+      container wait-for-redis: ports [] REDIS_PASSWORD<-chorus-auth/redis-password; REDIS_URL=redis://default:$(REDIS_PASSWORD)@chorus-redis:6379
+      container chorus: ports [8637] DATABASE_URL<-chorus-database/database-url; REDIS_PASSWORD<-chorus-auth/redis-password; REDIS_URL=redis://default:$(REDIS_PASSWORD)@chorus-redis:6379; NEXTAUTH_SECRET<-chorus-auth/nextauth-secret; DEFAULT_PASSWORD<-chorus-auth/default-password
+      volumes redis-wait:configMap chorus-redis-wait, app-data:emptyDir
+  Deployment chorus-redis: replicas 1
+      container redis: ports [6379] REDIS_PASSWORD<-chorus-auth/redis-password
+  Ingress chorus: host chorus.example.com -> service chorus port {'name': 'http'}, tls secret chorus-tls
+-- diagram 2 with your own Redis
+  Secret chorus-auth: keys default-password,nextauth-secret
+  ConfigMap chorus-redis-wait: keys wait.cjs
+  Service chorus: ports 8637->http, selector component=chorus
+  Deployment chorus: replicas 2
+      container wait-for-redis: ports [] REDIS_URL<-chorus-redis/redis-url
+      container chorus: ports [8637] DATABASE_URL<-chorus-database/database-url; REDIS_URL<-chorus-redis/redis-url; NEXTAUTH_SECRET<-chorus-auth/nextauth-secret; DEFAULT_PASSWORD<-chorus-auth/default-password
+      volumes redis-wait:configMap chorus-redis-wait, app-data:emptyDir
+  Ingress chorus: host chorus.example.com -> service chorus port {'name': 'http'}, tls secret chorus-tls
+-- default
+  Secret chorus-auth: keys default-password,nextauth-secret,postgres-password
+  Service chorus-postgresql: ports 5432->postgres, selector component=postgresql, headless
+  Service chorus: ports 8637->http, selector component=chorus
+  Deployment chorus: replicas 1
+      container chorus: ports [8637] POSTGRES_PASSWORD<-chorus-auth/postgres-password; DATABASE_URL=postgresql://chorus:$(POSTGRES_PASSWORD)@chorus-postgresql:5432/chorus?sslmode=disable; REDIS_URL=; NEXTAUTH_SECRET<-chorus-auth/nextauth-secret; DEFAULT_PASSWORD<-chorus-auth/default-password
+      volumes app-data:emptyDir
+  StatefulSet chorus-postgresql: replicas 1
+      container postgresql: ports [5432] POSTGRES_PASSWORD<-chorus-auth/postgres-password
+      volume claim template data
+-- diagram 1 with every optional part
+  Secret chorus-auth: keys default-password,nextauth-secret,postgres-password,redis-password
+  ConfigMap chorus-redis-wait: keys wait.cjs
+  PersistentVolumeClaim chorus-app-data: 
+  Service chorus-postgresql: ports 5432->postgres, selector component=postgresql, headless
+  Service chorus-redis: ports 6379->redis, selector component=redis
+  Service chorus: ports 8637->http, selector component=chorus
+  Deployment chorus: replicas 1
+      container wait-for-redis: ports [] REDIS_PASSWORD<-chorus-auth/redis-password; REDIS_URL=redis://default:$(REDIS_PASSWORD)@chorus-redis:6379
+      container chorus: ports [8637] POSTGRES_PASSWORD<-chorus-auth/postgres-password; DATABASE_URL=postgresql://chorus:$(POSTGRES_PASSWORD)@chorus-postgresql:5432/chorus?sslmode=disable; REDIS_PASSWORD<-chorus-auth/redis-password; REDIS_URL=redis://default:$(REDIS_PASSWORD)@chorus-redis:6379; NEXTAUTH_SECRET<-chorus-auth/nextauth-secret; DEFAULT_PASSWORD<-chorus-auth/default-password
+      volumes redis-wait:configMap chorus-redis-wait, app-data:pvc chorus-app-data
+  Deployment chorus-redis: replicas 1
+      container redis: ports [6379] REDIS_PASSWORD<-chorus-auth/redis-password
+  StatefulSet chorus-postgresql: replicas 1
+      container postgresql: ports [5432] POSTGRES_PASSWORD<-chorus-auth/postgres-password
+      volume claim template data
+  Ingress chorus: host chorus.example.com -> service chorus port {'name': 'http'}, tls secret none
+-- auth.existingSecret
+0

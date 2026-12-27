@@ -1,0 +1,11 @@
+replicaCount: 2
+externalRedis:
+  existingSecret: chorus-redis
+postgresql:
+  enabled: false
+externalDatabase:
+  existingSecret: chorus-database
+ingress:
+  enabled: true
+  host: chorus.example.com
+  tlsSecretName: chorus-tls
