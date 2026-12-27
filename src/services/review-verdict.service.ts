@@ -106,28 +106,31 @@ export async function getReviewVersion(db: ExtendedTransactionClient, target: Re
 }
 
 /** Internal only. Callers expose review decisions, never another owner's private Team. */
-export async function reviewTeamFor(target: ReviewTarget) {
+export async function reviewTeamFor(target: ReviewTarget, db: ExtendedTransactionClient = prisma, taskIdeaUuid?: string | null) {
   const { companyUuid, targetType, targetUuid } = target;
-  const team = await getManagingIdeaTeam(companyUuid, targetType, targetUuid);
+  // A Quick Task can be relinked in the same request that verifies it.
+  const team = targetType === "task" && taskIdeaUuid !== undefined
+    ? taskIdeaUuid && await getManagingIdeaTeam(companyUuid, "idea", taskIdeaUuid, db)
+    : await getManagingIdeaTeam(companyUuid, targetType, targetUuid, db);
   if (team) return team;
 
   const where = { companyUuid, uuid: targetUuid };
   const assignment = { projectUuid: true, assigneeType: true, assigneeUuid: true } as const;
   const proposal = targetType === "proposal"
-    ? await prisma.proposal.findFirst({ where, select: { projectUuid: true, createdByType: true, createdByUuid: true } })
+    ? await db.proposal.findFirst({ where, select: { projectUuid: true, createdByType: true, createdByUuid: true } })
     : null;
   const item = proposal
     ? { projectUuid: proposal.projectUuid, assigneeType: proposal.createdByType, assigneeUuid: proposal.createdByUuid }
-    : targetType === "task" ? await prisma.task.findFirst({ where, select: assignment })
-      : targetType === "idea" ? await prisma.idea.findFirst({ where, select: assignment }) : null;
+    : targetType === "task" ? await db.task.findFirst({ where, select: assignment })
+      : targetType === "idea" ? await db.idea.findFirst({ where, select: assignment }) : null;
   if (!item) return null;
-  const author = await workAuthor(prisma, companyUuid, item.assigneeType, item.assigneeUuid);
+  const author = await workAuthor(db, companyUuid, item.assigneeType, item.assigneeUuid);
   if (!author) return null;
   const ownerUuid = author.type === "user" ? author.uuid
-    : (await prisma.agent.findFirst({ where: { companyUuid, uuid: author.uuid }, select: { ownerUuid: true } }))?.ownerUuid;
+    : (await db.agent.findFirst({ where: { companyUuid, uuid: author.uuid }, select: { ownerUuid: true } }))?.ownerUuid;
   if (!ownerUuid) return null;
   // The owner may have lost access since configuring this Team.
-  return getProjectAgentTeam({ type: "user", actorUuid: ownerUuid, companyUuid }, item.projectUuid, prisma, { missingAccess: "ignore" });
+  return getProjectAgentTeam({ type: "user", actorUuid: ownerUuid, companyUuid }, item.projectUuid, db, { missingAccess: "ignore" });
 }
 
 /** Serialize verdict writers on this target, and read its authors and version after any concurrent edits. */
@@ -177,9 +180,15 @@ export async function recordVerdictInTx(
   const requestedVersion = request ? objectValue(request.value).reviewedVersion : undefined;
   let reviewedVersion = currentVersion;
   if (request) {
-    // Older activities lack a version. Only a task has durable submission history.
-    reviewedVersion = typeof requestedVersion === "string" || requestedVersion === null ? requestedVersion
-      : target.targetType === "task" ? await taskReviewVersion(db, target, request.deliveredAt) : null;
+    if (target.targetType === "proposal" && typeof requestedVersion !== "string") {
+      // Proposal versions are hashes. A request UUID cannot match one, and
+      // keeps this fresh reply out of the historical null-version fallback.
+      reviewedVersion = request.uuid;
+    } else if (typeof requestedVersion === "string" || requestedVersion === null) {
+      reviewedVersion = requestedVersion;
+    } else if (target.targetType === "task") {
+      reviewedVersion = await taskReviewVersion(db, target, request.deliveredAt);
+    }
   }
   return db.reviewVerdict.create({
     data: {

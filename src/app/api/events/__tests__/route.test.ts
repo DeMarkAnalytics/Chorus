@@ -569,8 +569,25 @@ describe("GET /api/events (execution-state SSE)", () => {
     // Let the markDisconnected → reconcileOffline → publish chain settle.
     await flush();
 
-    expect(mockReconcileOffline).toHaveBeenCalledWith(companyUuid, connectionUuid);
+    expect(mockReconcileOffline).toHaveBeenCalledWith(companyUuid, connHandle);
     expect(mockPublishExecutionChange).toHaveBeenCalledWith(companyUuid, connectionUuid);
+  });
+
+  it("reconciles the runs with the handle of the stream that closed, not of the one that replaced it", async () => {
+    const reconnected = { uuid: connectionUuid, connectedAt: new Date(connHandle.connectedAt.getTime() + 1_000) };
+    mockRegisterConnection.mockResolvedValueOnce(connHandle).mockResolvedValueOnce(reconnected);
+    const old = new AbortController();
+    const current = new AbortController();
+    await startStream(await GET(makeRequest("clientType=claude_code", old.signal)));
+    await startStream(await GET(makeRequest("clientType=claude_code", current.signal)));
+
+    old.abort();
+    await flush();
+    expect(mockReconcileOffline.mock.calls).toEqual([[companyUuid, connHandle]]);
+
+    current.abort();
+    await flush();
+    expect(mockReconcileOffline.mock.calls).toEqual([[companyUuid, connHandle], [companyUuid, reconnected]]);
   });
 });
 

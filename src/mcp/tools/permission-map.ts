@@ -245,6 +245,7 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_list_projects: { scope: "filtered" },
   chorus_search: { scope: "filtered" },
   chorus_get_my_assignments: { scope: "filtered" },
+  chorus_get_my_queue: { scope: "filtered" },
   chorus_checkin: { scope: "filtered" },
   chorus_report_capabilities: { scope: "company" },
   chorus_rotate_api_key: { scope: "company" },

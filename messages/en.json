@@ -1,4 +1,8 @@
 {
+  "reviewWarnings": {
+    "self_pass_only": "Only the author reviewed this work and gave it a PASS.",
+    "no_current_pass": "No independent review covers the current version."
+  },
   "sessionLimit": {
     "title": "Session limit",
     "company": "Company default",

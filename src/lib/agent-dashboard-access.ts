@@ -29,8 +29,8 @@ export async function canViewAgentDashboard(auth: AuthContext): Promise<boolean>
   return isAgentDashboardAdmin(auth);
 }
 
-// Custom permissions never grant access to plan readings.
-export function hasPlanLimitAccess(auth: AgentAuthContext): boolean {
+/** The PM or admin preset. Custom permissions never count. */
+export function hasPmOrAdminPreset(auth: AgentAuthContext): boolean {
   return auth.roles.some((role) => {
     const preset = role.endsWith("_agent") ? role : `${role}_agent`;
     return preset === "admin_agent" || preset === "pm_agent";

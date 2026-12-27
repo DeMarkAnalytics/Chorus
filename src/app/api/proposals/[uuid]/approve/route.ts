@@ -58,7 +58,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       throw error instanceof DesignGateError ? await readableRefusal(auth, uuid, error) : error;
     });
 
-    await createActivity({
+    if (isUser(auth)) await createActivity({
       companyUuid: auth.companyUuid,
       projectUuid: updated.project.uuid,
       targetType: "proposal",

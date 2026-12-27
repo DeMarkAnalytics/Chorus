@@ -12,4 +12,4 @@ Read the sign-in password privately:
 
   kubectl -n {{ .Release.Namespace }} get secret {{ include "chorus.authSecret" . }} -o jsonpath='{.data.default-password}' | base64 -d
 
-Uninstalling keeps the database volume, the auth Secret, and the optional /app/data volume.
+Uninstalling keeps {{ if .Values.postgresql.enabled }}the database volume, {{ end }}the auth Secret and the optional /app/data volume.

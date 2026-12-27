@@ -18,17 +18,26 @@ import sys
 import time
 import urllib.parse
 
+import external_fixture
+from recurring_test import RecurringTest
+from scale_test import ScaleTest
+
 
 TEST_DIR = Path(__file__).resolve().parent
 AUTH_KEYS = {"postgres-password", "default-password", "nextauth-secret"}
 HELM = shlex.split(os.environ.get("HELM", "helm"))
 KUBECTL = shlex.split(os.environ.get("KUBECTL", "kubectl"))
 WAIT_SECONDS = 480
+COPIES_LIMIT_SECONDS = 30 * 60
 NAMESPACE_OWNER_LABEL = "chorus-test-owner"
 
 
 class CheckFailed(Exception):
     """A failed check with a message safe to display."""
+
+
+class TimeLimitReached(Exception):
+    """Not an OSError, which command() would swallow."""
 
 
 def result(label, passed):
@@ -38,6 +47,11 @@ def result(label, passed):
 
 def require(label, passed):
     if not result(label, passed):
+        raise CheckFailed()
+
+
+def require_api(value):
+    if value is None or value is False:
         raise CheckFailed()
 
 
@@ -64,6 +78,7 @@ class ClusterTest:
         ]
         self.sensitive = set()
         self.has_secret_snapshot = False
+        self.saved_logs = {}
 
     def k(self, *args, **kwargs):
         return command([*self.kube, *args], **kwargs)
@@ -71,20 +86,20 @@ class ClusterTest:
     def helm(self, *args, **kwargs):
         return command([*self.helm_cli, *args], **kwargs)
 
-    def remember(self, value):
+    def remember(self, value, *, mask_on_runner=True):
         if not value:
             return
         for form in (value, base64.b64encode(value.encode()).decode()):
             if form in self.sensitive:
                 continue
             self.sensitive.add(form)
-            if os.environ.get("GITHUB_ACTIONS") == "true":
+            if mask_on_runner and os.environ.get("GITHUB_ACTIONS") == "true":
                 escaped = form.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                 print(f"::add-mask::{escaped}", flush=True)
         self.sensitive.add(urllib.parse.quote(value, safe=""))
 
-    def read_secret(self):
-        reply = self.k("get", "secret", "chorus-auth", "-o", "json")
+    def read_secret(self, release="chorus"):
+        reply = self.k("get", "secret", f"{release}-auth", "-o", "json")
         try:
             data = json.loads(reply.stdout)["data"]
             values = {
@@ -95,7 +110,8 @@ class ClusterTest:
             return {}
         for value in values.values():
             self.remember(value)
-        self.has_secret_snapshot |= all(values.get(key) for key in AUTH_KEYS)
+        required = AUTH_KEYS - {"postgres-password"} if self.options.mode == "external" else AUTH_KEYS
+        self.has_secret_snapshot |= all(values.get(key) for key in required)
         return values
 
     def redact(self, output):
@@ -177,9 +193,9 @@ class ClusterTest:
                          "get secret chorus-auth")))
 
     @contextmanager
-    def forward(self):
+    def forward(self, target="svc/chorus"):
         process = subprocess.Popen(
-            [*self.kube, "port-forward", "--address", "127.0.0.1", "svc/chorus", ":8637"],
+            [*self.kube, "port-forward", "--address", "127.0.0.1", target, ":8637"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
         )
         try:
@@ -198,17 +214,31 @@ class ClusterTest:
                     process.wait()
             process.stdout.close()
 
-    def api(self, label, action, base, **payload):
-        reply = command(
+    @staticmethod
+    def request(action, base, **payload):
+        return command(
             ["node", str(TEST_DIR / "check.mjs"), action, base],
-            payload=json.dumps(payload), timeout=8,
+            payload=json.dumps(payload), timeout=22 if action in {"live", "recurring"} else 8,
         )
+
+    def api(self, label, action, base, **payload):
+        reply = self.request(action, base, **payload)
         if not result(label, reply.returncode == 0):
             return None
         value = reply.stdout
         if action == "login":
             self.remember(value)
         return value
+
+    def require_live(self, label, source, target, cookie):
+        # Chorus drops events for other copies until its Redis publisher connects,
+        # which can be a few seconds after the copy is ready.
+        deadline = time.monotonic() + 60
+        while self.request("live", source, peer=target, cookie=cookie).returncode:
+            if time.monotonic() >= deadline:
+                require(label, False)
+            time.sleep(1)
+        require(label, True)
 
     def prepare(self, upgrade):
         values = self.read_secret()
@@ -268,7 +298,180 @@ class ClusterTest:
             time.sleep(2)
         require("replacement pods ready", False)
 
+    def apply_values(self, action, values, label, *, files=(), release=None, wait=True):
+        wait_options = ("--wait", "--timeout", f"{WAIT_SECONDS}s") if wait else ()
+        reply = self.helm(action, release or self.release, self.options.chart,
+                          *(argument for file in files for argument in ("-f", str(file))),
+                          "-f", "-", *wait_options, payload=json.dumps(values),
+                          timeout=WAIT_SECONDS + 2 if wait else 120)
+        self.require_helm(label, reply)
+        self.read_secret(release or self.release)
+        self.check_private_helm_output(reply)
+
+    def check_release_workloads(self, expected):
+        reply = self.k("get", "deployment,statefulset,svc", "-l",
+                       "app.kubernetes.io/instance=chorus", "-o", "name")
+        require("release contains the expected workloads and Services",
+                reply.returncode == 0 and set(reply.stdout.split()) == expected)
+
+    def check_external_replicas(self):
+        pods = self.pods()
+        require("two distinct Chorus pods are running", len(pods) == 2)
+        targets = [f"pod/{pod['metadata']['name']}" for pod in pods]
+        login = {"email": "admin@example.com", "password": self.read_secret()["default-password"]}
+        with self.forward(targets[0]) as first, self.forward(targets[1]) as second:
+            for label, base in (("first copy", first), ("second copy", second)):
+                require_api(self.api(f"{label}: health returns 200 and database connected", "health", base))
+            cookie = self.api("sign in through first copy", "login", first, **login)
+            require_api(cookie)
+            require_api(self.api("same session works on second copy", "session", second, cookie=cookie))
+            self.require_live("live idea creation crosses to second copy", first, second, cookie)
+
+    def check_redis_rejection(self, label, values, *reasons):
+        release = f"chorus-{label}"
+        self.apply_values("install", values, f"install {label} test release", release=release, wait=False)
+        selector = f"app.kubernetes.io/instance={release},app.kubernetes.io/component=chorus"
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            logs = self.k("logs", "-l", selector, "-c", "wait-for-redis", "--tail=15")
+            reason = next((reason for reason in reasons
+                           if f"Waiting for Redis: {reason}" in logs.stdout.splitlines()), None)
+            if reason:
+                self.check_private_logs(f"{label}: Redis init", logs.stdout + logs.stderr)
+                reply = self.k("get", "pods", "-l", selector, "-o", "json")
+                pods = json.loads(reply.stdout)["items"]
+                require(f"{label}: init reports {reason} and blocks Chorus",
+                        logs.returncode == 0 and len(pods) == 1
+                        and any(status["state"].get("running") is not None
+                                for status in pods[0].get("status", {}).get("initContainerStatuses", [])
+                                if status["name"] == "wait-for-redis")
+                        and not any(status.get("started")
+                                    for status in pods[0].get("status", {}).get("containerStatuses", [])))
+                return
+            time.sleep(2)
+        require(f"{label}: Redis init reports one of {', '.join(reasons)}", False)
+
+    def check_database_rejection(self, values):
+        """The migration step reads the address with its own client, so it needs its own check."""
+        release = "chorus-wrong-database"
+        self.apply_values("install", values, "install wrong-database test release", release=release, wait=False)
+        selector = f"app.kubernetes.io/instance={release},app.kubernetes.io/component=chorus"
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            output = self.k("logs", "-l", selector, "-c", "chorus", "--tail=-1").stdout
+            if "Migration failed" in output or "Migration completed" in output:
+                self.check_private_logs("wrong-database: Chorus", output)
+                require("wrong-database: migration refuses a certificate for another server name",
+                        "certificate verify failed" in output and "Migration completed" not in output)
+                return
+            time.sleep(2)
+        require("wrong-database: migration reports a result", False)
+
+    def check_private_logs(self, label, output):
+        require(f"{label}: logs contain no test credentials or private keys",
+                not any(value in output for value in self.sensitive)
+                and "PRIVATE KEY-----" not in output)
+
+    def save_log(self, name):
+        """Keep the log of a pod that is about to be deleted."""
+        logs = self.k("logs", name, "--all-containers")
+        require(f"read the log of {name} before it is deleted", logs.returncode == 0)
+        self.keep_log(name, logs.stdout + logs.stderr)
+
+    def keep_log(self, name, output):
+        self.check_private_logs(name, output)
+        self.saved_logs[name] = "\n".join(output.splitlines()[-80:])
+
+    def check_runtime_logs(self):
+        for pod in self.pods():
+            name = pod["metadata"]["name"]
+            logs = self.k("logs", name, "--all-containers")
+            require("read release pod logs", logs.returncode == 0)
+            self.check_private_logs(name, logs.stdout + logs.stderr)
+
+    def check_external(self):
+        try:
+            values = external_fixture.create(self)
+        except ValueError as error:
+            require(str(error), False)
+        self.apply_values("install", values, "install Chorus with TLS-only external services")
+        self.check_release_workloads({"deployment.apps/chorus", "service/chorus"})
+        require("external install does not generate a database password",
+                set(self.read_secret()) == AUTH_KEYS - {"postgres-password"})
+        self.check_external_replicas()
+        self.check_runtime_logs()
+        for label, changes, *reasons in (
+            ("missing-ca", {"caCertificates": {}},
+             "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"),
+            ("wrong-password", {"externalRedis": {"existingSecret": external_fixture.REDIS_WRONG_PASSWORD_SECRET}},
+             "Redis answered WRONGPASS"),
+            ("wrong-host", {"externalRedis": {"existingSecret": external_fixture.REDIS_WRONG_HOST_SECRET}},
+             "ERR_TLS_CERT_ALTNAME_INVALID"),
+        ):
+            self.check_redis_rejection(label, {**values, "replicaCount": 1, **changes}, *reasons)
+        self.check_database_rejection({
+            **values, "replicaCount": 1,
+            "externalDatabase": {"existingSecret": external_fixture.POSTGRES_WRONG_HOST_SECRET}})
+
+    def check_service_switch(self):
+        self.install(self.options.previous, "install baseline before switching services")
+        original, login, cookie, uuid = self.prepare(True)
+        claim = ("pvc", "data-chorus-postgresql-0", "-o", "jsonpath={.metadata.uid}")
+        uid = self.k("get", *claim).stdout
+        require("capture original database claim identity", uid)
+        redis_values = {"redis": {"enabled": True}}
+        self.apply_values("upgrade", redis_values, "enable chart Redis on the existing Chorus install")
+        with_redis = self.hashes(self.read_secret())
+        require("enabling Redis adds only redis-password",
+                set(with_redis) == set(original) | {"redis-password"}
+                and all(with_redis[key] == value for key, value in original.items()))
+        require_api(self.verify_state("with chart Redis", with_redis, login, cookie, uuid))
+        user = self.k("exec", "deployment/chorus-redis", "--", "id", "-u")
+        redis = json.loads(self.k("get", "deployment", "chorus-redis", "-o", "json").stdout)
+        require("chart Redis runs without root or volumes",
+                user.returncode == 0 and user.stdout.strip() == "999"
+                and not redis["spec"]["template"]["spec"].get("volumes"))
+        chorus = json.loads(self.k("get", "deployment", "chorus", "-o", "json").stdout)
+        init = next(container for container in chorus["spec"]["template"]["spec"]["initContainers"]
+                    if container["name"] == "wait-for-redis")
+        require("Redis init requires a non-root user and drops capabilities",
+                init["securityContext"]["runAsNonRoot"] is True
+                and init["securityContext"]["runAsUser"] > 0
+                and init["securityContext"]["capabilities"]["drop"] == ["ALL"])
+        self.check_runtime_logs()
+        try:
+            values = external_fixture.create(self)
+        except ValueError as error:
+            require(str(error), False)
+        # Keep the same Redis and one copy while changing only the database.
+        del values["externalRedis"]
+        values.update(redis_values, replicaCount=1)
+        self.apply_values("upgrade", values, "switch the existing release to an external database")
+        require("external switch preserves auth and the original database claim",
+                self.hashes(self.read_secret()) == with_redis and self.k("get", *claim).stdout == uid)
+        self.check_release_workloads({"deployment.apps/chorus", "service/chorus",
+                                      "deployment.apps/chorus-redis", "service/chorus-redis"})
+        with self.forward() as base:
+            require_api(self.api("after external switch: health returns 200", "health", base))
+            require_api(self.api("after external switch: original password signs in", "login", base, **login))
+        self.apply_values("upgrade", redis_values, "switch back to the original database")
+        require("return to bundled PostgreSQL reuses the original claim", self.k("get", *claim).stdout == uid)
+        require_api(self.verify_state("back on bundled PostgreSQL", with_redis, login, cookie, uuid))
+        self.check_runtime_logs()
+
     def exercise(self):
+        if self.options.mode == "external":
+            self.check_external()
+            return
+        if self.options.mode == "service-switch":
+            self.check_service_switch()
+            return
+        if self.options.mode == "scale":
+            ScaleTest(self, require, require_api, WAIT_SECONDS).run()
+            return
+        if self.options.mode == "recurring":
+            RecurringTest(self, require, require_api, WAIT_SECONDS).run()
+            return
         upgrade = self.options.mode in {"upgrade", "retention"}
         first = self.options.previous if upgrade else self.options.chart
         self.install(first, "wait for initial install readiness", check_notes=self.options.mode != "upgrade")
@@ -391,6 +594,9 @@ class ClusterTest:
             diagnostic = self.k(*args, timeout=15)
             print(f"--- {title} ---", flush=True)
             print(self.redact(diagnostic.stdout + diagnostic.stderr), flush=True)
+        if self.has_secret_snapshot:
+            for name, log in self.saved_logs.items():
+                print(f"--- Saved log of deleted pod {name} ---\n{self.redact(log)}", flush=True)
 
     def run(self):
         manifest = {"apiVersion": "v1", "kind": "Namespace", "metadata": {
@@ -401,13 +607,18 @@ class ClusterTest:
         try:
             created = self.k("create", "-f", "-", payload=json.dumps(manifest)).returncode == 0
             require("create isolated test namespace", created)
+            if self.options.mode in {"scale", "recurring"}:
+                signal.alarm(COPIES_LIMIT_SECONDS)
             self.exercise()
             passed = True
         except CheckFailed:
             pass
+        except TimeLimitReached:
+            result(f"finish within {COPIES_LIMIT_SECONDS // 60} minutes", False)
         except (KeyError, ValueError, OSError, InterruptedError):
             result("cluster test driver", False)
         finally:
+            signal.alarm(0)
             try:
                 if created and not passed:
                     self.diagnostics()
@@ -427,23 +638,31 @@ class ClusterTest:
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("install", "upgrade", "retention"))
+    modes = ("install", "upgrade", "retention", "external", "service-switch", "scale", "recurring")
+    parser.add_argument("mode", choices=modes)
     parser.add_argument("--from", dest="previous", metavar="CHART")
     parser.add_argument("--chart", default=str(TEST_DIR.parent / "chorus"), metavar="CHART")
+    parser.add_argument("--image", metavar="REPOSITORY:TAG",
+                        help="image with recurring tasks, already loaded into the cluster")
     parser.add_argument("--allow-non-kind", action="store_true",
                         help="allow the current context on another disposable cluster")
     # Keep the earlier proof's two-chart invocation.
-    if len(argv) == 2 and argv[0] not in {"install", "upgrade", "retention"} and not argv[0].startswith("-"):
+    if len(argv) == 2 and argv[0] not in modes and not argv[0].startswith("-"):
         argv = ["retention", "--from", argv[0], "--chart", argv[1]]
     options = parser.parse_args(argv)
-    if bool(options.previous) != (options.mode != "install"):
-        parser.error("--from CHART is required for upgrade and retention only")
+    if bool(options.previous) != (options.mode in {"upgrade", "retention", "service-switch"}):
+        parser.error("--from CHART is required for upgrade, retention, and service-switch only")
+
+    if bool(options.image) != (options.mode == "recurring"):
+        parser.error("--image REPOSITORY:TAG is required for recurring only")
+    if options.image and not re.fullmatch(r"[^@]+:[A-Za-z0-9_][A-Za-z0-9_.-]*", options.image):
+        parser.error("--image needs a tag, and no digest")
 
     current = command([*KUBECTL, "config", "current-context"])
     context = current.stdout.strip()
     require("read Kubernetes context", current.returncode == 0 and context)
     require("disposable kind context or explicit --allow-non-kind",
-            context.startswith("kind-") or options.allow_non_kind)
+            context.startswith("kind-") or (options.allow_non_kind and options.mode in {"install", "upgrade", "retention"}))
     return ClusterTest(options, context).run()
 
 
@@ -451,7 +670,12 @@ def interrupt(_signum, _frame):
     raise InterruptedError()
 
 
+def time_limit(_signum, _frame):
+    raise TimeLimitReached()
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGALRM, time_limit)
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGINT, interrupt)
     try:

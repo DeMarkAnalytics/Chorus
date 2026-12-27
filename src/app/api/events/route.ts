@@ -529,12 +529,13 @@ export async function GET(request: NextRequest) {
         clearInterval(heartbeat);
         // Primary disconnect signal: mark the registry row offline, then
         // reconcile its running/queued execution rows to the `ended` terminal
-        // state (rows retained as history) and push the now-empty active set to
+        // state (rows retained as history) and push the current active set to
         // any UI viewing this connection. All fire-and-forget — never throw to
         // the client; the reconcile + publish swallow + log their own errors.
+        // Both take this stream's handle and do nothing once the daemon has reconnected.
         if (conn) {
           void markDisconnected(auth.companyUuid, conn);
-          void reconcileOffline(auth.companyUuid, conn.uuid).then(() =>
+          void reconcileOffline(auth.companyUuid, conn).then(() =>
             publishExecutionChange(auth.companyUuid, conn.uuid),
           );
           // Deferred orphan-turn reconcile: unlike executions (flipped immediately
