@@ -17,6 +17,7 @@ import { registerProviderModule } from "../external-comms/registry";
 import { createInboundRouter } from "../external-comms/routing";
 import { DEFAULT_WATCHDOG } from "../external-comms/settings";
 import { getHumanGates, type HumanGate } from "../human-gates.service";
+import { updateIdea } from "../idea.service";
 import { rejectProposal } from "../proposal.service";
 import { answerRound, applyAnswers, findRoundWithQuestions, openRound } from "../question-round.service";
 import { updateTask } from "../task.service";
@@ -178,6 +179,44 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toEqual(expected);
     expect(await mentions("task", false)).toEqual(expected);
     expect((await gates()).waiting).toEqual([]);
+  });
+
+  it.each(["task", "idea"] as const)("settles a %s description mention answered before delivery", async (sourceType) => {
+    const sourceUuid = targets[sourceType];
+    const content = `@[Reader](user:${personUuid}) Could you take a look?`;
+    const actor = { actorType: "agent", actorUuid: agentUuid };
+    const delivery = Promise.withResolvers<void>();
+    const createMany = db.mention.createMany.bind(db.mention);
+    const delayed = vi.spyOn(db.mention, "createMany").mockImplementationOnce(
+      (async (args: Parameters<typeof createMany>[0]) => {
+        await delivery.promise;
+        return createMany(args);
+      }) as typeof db.mention.createMany,
+    );
+
+    try {
+      const saved = sourceType === "task"
+        ? await updateTask(sourceUuid, { description: content }, actor)
+        : await updateIdea(sourceUuid, companyUuid, { content }, actor);
+
+      await vi.waitFor(() => expect(delayed).toHaveBeenCalledOnce());
+      const sourceWrittenAt = new Date(saved.updatedAt);
+      await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(+sourceWrittenAt));
+      const reaction = await comment(sourceType, "Reviewed.");
+      expect(+new Date(reaction.createdAt)).toBeGreaterThan(+sourceWrittenAt);
+
+      const where = { companyUuid, sourceType, sourceUuid, mentionedUuid: personUuid };
+      expect(await db.mention.count({ where })).toBe(0);
+      await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(+new Date(reaction.createdAt)));
+      delivery.resolve();
+
+      await vi.waitFor(async () => expect(await db.mention.findFirst({ where }))
+        .toMatchObject({ createdAt: sourceWrittenAt }));
+      expect(await mentions(sourceType)).toEqual([]);
+    } finally {
+      delivery.resolve();
+      delayed.mockRestore();
+    }
   });
 
   it("ignores reactions from another person or on a different item and settles an exact match", async () => {

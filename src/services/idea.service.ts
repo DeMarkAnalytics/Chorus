@@ -814,6 +814,7 @@ export async function updateIdea(
       data.content,
       actorContext.actorType,
       actorContext.actorUuid,
+      idea.updatedAt,
       actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process idea mentions"));
   }

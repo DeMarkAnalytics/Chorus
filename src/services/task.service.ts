@@ -1448,6 +1448,7 @@ async function applyTaskUpdate(
       data.description,
       actorContext.actorType,
       actorContext.actorUuid,
+      task.updatedAt,
       actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
@@ -2010,6 +2011,7 @@ export async function processNewMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
+  sourceWrittenAt: Date,
   auth?: AuthContext,
 ): Promise<void> {
   // Every old mention counts, also those past the delivery limit.
@@ -2028,6 +2030,7 @@ export async function processNewMentions(
     sourceUuid,
     content: newContent,
     excludeMentions: oldMentions,
+    sourceWrittenAt,
     actorType,
     actorUuid,
     projectUuid,

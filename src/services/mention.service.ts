@@ -276,6 +276,8 @@ export interface CreateMentionsParams {
   /** The author. Without it, a folder in the markup is ignored. */
   auth?: AuthContext;
   excludeMentions?: Pick<MentionRef, "type" | "uuid">[];
+  /** Timestamp of the exact description write that introduced these mentions. */
+  sourceWrittenAt?: Date;
   /**
    * Structured review request (chorus_request_review): the review session anchor
    * applies ONLY to this agent's wake. Free comment text never selects a review anchor.
@@ -395,6 +397,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
     entityTitle,
     auth,
     excludeMentions = [],
+    sourceWrittenAt,
     reviewAnchor,
   } = params;
 
@@ -440,6 +443,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
         mentionedUuid: m.uuid,
         actorType,
         actorUuid,
+        ...(sourceWrittenAt && { createdAt: sourceWrittenAt }),
       })),
     });
   }
