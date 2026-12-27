@@ -18,6 +18,7 @@ const withExecCommand = (works: boolean) => {
 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(document, "execCommand");
   document.body.innerHTML = "";
@@ -31,6 +32,42 @@ describe("copyText", () => {
     await copyText("idea/a");
     expect(writeText).toHaveBeenCalledExactlyOnceWith("idea/a");
     expect(copied).toEqual([]);
+  });
+
+  it("writes both native clipboard formats before reporting success", async () => {
+    class ClipboardItemStub {
+      constructor(readonly formats: Record<string, Blob>) {}
+    }
+    vi.stubGlobal("ClipboardItem", ClipboardItemStub);
+
+    let finishWrite!: () => void;
+    const write = vi.fn((_items: ClipboardItemStub[]) => new Promise<void>((resolve) => {
+      finishWrite = resolve;
+    }));
+    withClipboard({ write });
+    const fallback = withExecCommand(true);
+    const plain = "Item,Count\nÉlan,42";
+    const html = "<table><tr><td>Élan</td><td>42</td></tr></table>";
+    const completed = vi.fn();
+    const result = copyText(plain, { html, fallbackOnError: false }).then(completed);
+
+    expect(write).toHaveBeenCalledTimes(1);
+    const [items] = write.mock.calls[0];
+    expect(items).toHaveLength(1);
+    const { formats } = items[0];
+    expect(Object.keys(formats)).toEqual(["text/plain", "text/html"]);
+
+    for (const [type, text] of [["text/plain", plain], ["text/html", html]]) {
+      const blob = formats[type];
+      expect(blob.type).toBe(type);
+      expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual(Array.from(new TextEncoder().encode(text)));
+    }
+
+    expect(completed).not.toHaveBeenCalled();
+    finishWrite();
+    await result;
+    expect(completed).toHaveBeenCalledTimes(1);
+    expect(fallback).toEqual([]);
   });
 
   it.each([["has none", undefined], ["refuses", { writeText: async () => { throw new Error("denied"); } }]])("copies a selection where the browser %s, and keeps the focus", async (_name, clipboard) => {
