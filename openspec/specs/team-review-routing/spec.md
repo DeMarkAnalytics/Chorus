@@ -75,7 +75,7 @@ A call with `reviewerUuid` SHALL answer with the first form or an error.
 
 **Recipients.** The request names who receives the result, as for a call with `reviewerUuid`: a PASS goes to the agent the Idea is assigned to, and a FAIL on a task to its developer. When Chorus picks the reviewer and the Idea or the task has no agent assignee, the caller SHALL receive that result. A call with `reviewerUuid` SHALL still be refused then.
 
-**Asking again.** An open request is one that was delivered, was not replaced, and has no verdict that answers it. A call for the same target, round and version as an open request SHALL return that request, and post nothing, while its reviewer is still a candidate. For a call with `reviewerUuid` this applies when the open request went to that reviewer and the reviewer is online. Otherwise the open requests of the target SHALL be marked `replaced` and Chorus picks again, or sends the request to the named reviewer. A verdict for a replaced request SHALL still count for the version that request asked for.
+**Asking again.** An open request is one that was delivered, was not replaced, and has no verdict that answers it. A call for the same target, round and version as an open request SHALL return that request, and post nothing, while its reviewer is still a candidate. For a call with `reviewerUuid` this applies when the open request went to that reviewer and the reviewer is online. Otherwise the open requests of the target SHALL be ended and Chorus picks again, or sends the request to the named reviewer. A request that was sent is ended by marking it `replaced`; one that never got a wake turn is ended as the paragraph "Two calls at the same moment" says. A verdict for a replaced request SHALL still count for the version that request asked for.
 
 **Two calls at the same moment.** A request SHALL be stored in the transaction that stores its comment, under the lock of the target's row. A call that finds a request it did not see before SHALL post nothing and decide again. So two calls at the same moment create one request and one comment. A call that sees a request whose wake is still being sent SHALL wait for the outcome, at most 10 seconds from when that request was stored. A request that has no wake turn after that time was never sent: it SHALL NOT be returned. The next call that ends the open requests SHALL mark it `delivered: false`, so no verdict can answer it. A wake that still arrives for it SHALL be refused, and the call that sent it SHALL decide again. A call SHALL also decide again when a request it saw without a wake turn has got one since.
 
@@ -128,6 +128,14 @@ A call with `reviewerUuid` SHALL answer with the first form or an error.
 #### Scenario: Two calls at once
 - **WHEN** two agents call `chorus_request_review` for the same task and round at the same moment
 - **THEN** one `review_requested` activity and one request comment exist, and both calls return that request
+
+#### Scenario: A request that was never sent
+- **WHEN** a request has had no wake turn for more than 10 seconds, and an agent asks for a review of the same target
+- **THEN** that request gets `delivered: false`, a verdict that names it is refused, it does not make its reviewer the reviewer of the previous round, and a new request is posted
+
+#### Scenario: A wake that arrives late
+- **WHEN** the wake of a request runs after a later call has ended that request
+- **THEN** no turn is stored on it, its reviewer is not woken, and the call that sent it decides again
 
 #### Scenario: The same reviewer is asked for two versions
 - **WHEN** reviewer R is asked for version 1 of a task, the task is submitted again, R is asked for version 2, and R then posts a PASS for version 1, with or without the ID of the first request
