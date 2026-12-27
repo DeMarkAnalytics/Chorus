@@ -10,6 +10,7 @@ vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 
 import { deleteAgent } from "@/services/agent.service";
 import { assignIdea, claimIdea, moveIdea } from "@/services/idea.service";
+import { requestResearch } from "@/services/research.service";
 import {
   createWorld, isOperation, overlapCalls, startPostgresDatabase, type PausePoint, type World,
 } from "../design-plugins/__tests__/design-database-kit";
@@ -128,6 +129,61 @@ describe.skipIf(!databaseUrl)("an idea that gets an owner while something else h
       expect(given).toMatchObject(NO_AGENT);
       expect(await db.agent.count({ where: { uuid: homer.actorUuid } })).toBe(0);
       expect(await ideaRow()).toMatchObject(nobody);
+    });
+  });
+
+  describe("goes to an agent that a research request names", () => {
+    let homer: AgentAuthContext;
+    let instanceUuid: string;
+    beforeEach(async () => {
+      homer = await w.newAgent("Homer", ["pm_agent"]);
+      const place = { companyUuid: w.companyUuid, agentUuid: homer.actorUuid, host: "host", cwd: "/work" };
+      instanceUuid = (await db.agentInstance.create({ data: place })).uuid;
+      await db.daemonConnection.create({ data: { ...place, agentInstanceUuid: instanceUuid, clientType: "claude_code", status: "online" } });
+    });
+    const research = (actorUuid = w.person.actorUuid) => () => requestResearch({
+      companyUuid: w.companyUuid, actorUuid, actorType: "user", ideaUuid, selection: { agentUuid: homer.actorUuid, instanceUuid },
+    });
+    /** The request has checked the idea, the project and the agent here, and has yet to write the assignee. */
+    const beforeItsWrite = { before: isOperation("Idea", "update") };
+
+    describe("whose owner can edit only the old project, while the idea is moved", () => {
+      beforeEach(async () => {
+        await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: source, userUuid: w.outsider.actorUuid, role: "editor" } });
+        await db.agent.update({ where: { uuid: homer.actorUuid }, data: { ownerUuid: w.outsider.actorUuid } });
+      });
+
+      it("the request first: the move is refused", async () => {
+        const [asked, moved] = await overlap(research(w.outsider.actorUuid), beforeItsWrite, move());
+        expect(asked).toEqual(OK);
+        expect(moved).toMatchObject({ error: { status: 403, details: { blockedAssignees: [{ entities: [{ type: "idea", uuid: ideaUuid }] }] } } });
+        expect(await ideaRow()).toMatchObject({ projectUuid: source, assigneeType: "agent_instance", assigneeUuid: instanceUuid });
+      });
+
+      it("after the move has checked the assignees: the request is refused", async () => {
+        const [moved, asked] = await overlap(move(), { after: isOperation("Task", "findMany") }, research(w.outsider.actorUuid));
+        expect(moved).toEqual(OK);
+        expect(asked).toMatchObject({ error: { code: "target_changed" } });
+        expect(await ideaRow()).toMatchObject({ projectUuid: target, assigneeUuid: null });
+      });
+    });
+
+    const remove = () => deleteAgent(w.person, homer.actorUuid);
+    const nobody = { status: "open", assigneeType: null, assigneeUuid: null };
+
+    it("while that agent is deleted, the request first: the deletion releases the idea", async () => {
+      const results = await overlap(research(), beforeItsWrite, remove);
+      expect(results).toEqual([OK, OK]);
+      expect(await db.agent.count({ where: { uuid: homer.actorUuid } })).toBe(0);
+      expect(await ideaRow()).toMatchObject(nobody);
+    });
+
+    it("after the deletion has read the agent's ideas: the request is refused", async () => {
+      const [removed, asked] = await overlap(remove, { after: isOperation("Idea", "findMany") }, research());
+      expect(removed).toEqual(OK);
+      expect(asked).toMatchObject({ error: { code: "permission_denied" } });
+      expect(await ideaRow()).toMatchObject(nobody);
+      expect(await db.daemonSession.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
     });
   });
 });
