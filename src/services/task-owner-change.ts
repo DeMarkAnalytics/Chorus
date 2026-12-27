@@ -129,6 +129,24 @@ export async function withdrawOpenQuestions(
   return { rounds, requestUuids };
 }
 
+/**
+ * Withdraws every open approval request of an agent that is being deleted, whatever it is on, and returns their items.
+ * Call it last, so that the deletion never waits for another lock while it holds these requests.
+ */
+export async function withdrawRequestsOfAgent(tx: ExtendedTransactionClient, companyUuid: string, agentUuid: string) {
+  // Waits for an answer in progress and then checks the status again, so an answered request keeps its answer.
+  const open = await tx.$queryRaw<{ uuid: string; targetType: string; targetUuid: string }[]>`
+    SELECT "uuid", "targetType", "targetUuid" FROM "ApprovalRequest"
+    WHERE "companyUuid" = ${companyUuid} AND "createdByUuid" = ${agentUuid} AND "status" = 'open'
+    ORDER BY "id" FOR UPDATE`;
+  if (open.length > 0) {
+    await tx.approvalRequest.updateMany({
+      where: { companyUuid, uuid: { in: open.map((request) => request.uuid) } }, data: { status: "withdrawn", withdrawnAt: new Date() },
+    });
+  }
+  return open;
+}
+
 /** Recover the owner of a deleted instance from its deletion or the task's recorded assignment. */
 export async function retiredInstanceOwner(
   tx: ExtendedTransactionClient, task: OwnedTask, instanceUuid: string,

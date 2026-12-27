@@ -33,7 +33,7 @@ import { isWorkspaceAdmin } from "./design-plugins/permissions";
 import { enqueueApprovalNotices } from "./external-comms/user-notices-enqueue";
 import { createNotificationInCommit, type CommitNotification } from "./notification.service";
 import { canActorAccessProject, getProjectAccess } from "./project-access.service";
-import { lockLiveAgent } from "./task-owner-change";
+import { lockLiveAgent, tryLockLiveAgent } from "./task-owner-change";
 
 const requestLogger = logger.child({ module: "approval-request" });
 
@@ -400,7 +400,7 @@ const LOCK_TARGET: Record<ApprovalTargetType, (tx: ExtendedTransactionClient, uu
 };
 
 const alreadyClosed = () => new ApprovalRequestError("ALREADY_CLOSED", "This request was already answered or withdrawn");
-const notTheAsker = () => new ApprovalRequestError("NOT_ALLOWED", "Only the agent that asked can withdraw this request");
+const notTheAsker = () => new ApprovalRequestError("NOT_ALLOWED", "Only the agent that has this request now can withdraw it");
 
 /**
  * Locks the request while it is open, or throws ALREADY_CLOSED. `updateMany` cannot do this:
@@ -482,6 +482,8 @@ async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): 
   const commit: CommitNotification = async (write) => {
     // Every query in here must use `tx`: PGlite has one connection and would hang.
     const { stored, ...committed } = await prisma.$transaction(async (tx) => {
+      // The agent's deletion locks it first too, then removes the session that this answer writes. A request can outlive its agent.
+      await tryLockLiveAgent(tx, companyUuid, request.createdByUuid);
       requireAvailable(await lockTarget(tx, companyUuid, request, target.projectUuid), request.targetType);
       if (await lockOpenRequest(tx, requestUuid) !== request.createdByUuid) throw new AskerChanged();
       const answered = await tx.approvalRequest.update({

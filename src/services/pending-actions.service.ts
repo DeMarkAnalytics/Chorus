@@ -11,7 +11,8 @@
 //                       pending_answers and names the viewer as an addressee
 //                       (fork addition; an open round on a task or proposal
 //                       blocks its submission)
-//   approval_requested  an open ApprovalRequest names the viewer as an addressee and
+//   approval_requested  an open ApprovalRequest names the viewer as an addressee, or
+//                       nobody who is still active and the viewer is a workspace admin;
 //                       its item is not closed, deleted or a deployment
 //   exec_interrupted    DaemonExecution.status = interrupted, target not terminal
 //   exec_failed_turn    latest DaemonSessionTurn of a session carries wakeError,
@@ -380,6 +381,19 @@ export async function findPendingStop(auth: AuthContext, itemKey: string, now = 
   return stops.get(itemKey) ?? null;
 }
 
+/** For a workspace admin: the open requests whose people are all disabled or deleted. Empty for anyone else. */
+async function unattendedRequestUuids(companyUuid: string, viewer: string): Promise<string[]> {
+  // The admin flag comes from the database, because the daily summaries build this list without a session.
+  const requests = await prisma.$queryRaw<{ uuid: string }[]>`
+    SELECT r."uuid" FROM "ApprovalRequest" r
+    WHERE r."companyUuid" = ${companyUuid} AND r."status" = 'open'
+      AND EXISTS (SELECT 1 FROM "User" a WHERE a."uuid" = ${viewer} AND a."companyUuid" = ${companyUuid}
+        AND a."authType" = 'local' AND a."workspaceAdmin" AND a."status" = 'active' AND a."deletedAt" IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM "User" u WHERE u."companyUuid" = ${companyUuid} AND u."status" = 'active' AND u."deletedAt" IS NULL
+        AND r."addressees" @> jsonb_build_array(jsonb_build_object('type', 'user', 'uuid', u."uuid")))`;
+  return requests.map((request) => request.uuid);
+}
+
 type PendingList = { items: PendingItem[]; stops: Map<string, PendingStop> };
 
 async function buildList(
@@ -405,6 +419,8 @@ async function buildList(
   const projectSet = new Set(projects);
   const inProjects = { in: projects };
   const wantExec = want.has("exec_interrupted") || want.has("exec_failed_turn") || want.has("agent_offline");
+
+  const unattended = want.has("approval_requested") ? await unattendedRequestUuids(companyUuid, viewer) : [];
 
   // ---- Phase 1: waiting source rows ----
   const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds, approvalRequests] = await Promise.all([
@@ -459,7 +475,13 @@ async function buildList(
       : Promise.resolve([]),
     want.has("approval_requested")
       ? prisma.approvalRequest.findMany({
-          where: { companyUuid, status: "open", addressees: { array_contains: [{ type: "user", uuid: viewer }] } },
+          where: {
+            companyUuid, status: "open",
+            OR: [
+              { addressees: { array_contains: [{ type: "user", uuid: viewer }] } },
+              { uuid: { in: unattended } },
+            ],
+          },
           select: {
             uuid: true, targetType: true, targetUuid: true, question: true, details: true, options: true,
             recommendedOptionId: true, links: true, createdByUuid: true, createdAt: true, updatedAt: true,

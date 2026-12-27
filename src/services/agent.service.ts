@@ -12,6 +12,10 @@ import { keyIssuableAgents, manageableAgents } from "@/lib/agent-management";
 import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
 import { deleteActorCredentials } from "@/services/design-plugins/credential-cleanup";
+import { eventBus } from "@/lib/event-bus";
+import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
+import { withdrawRequestsOfAgent } from "@/services/task-owner-change";
+import type { ApprovalTargetType } from "@/types/approval-request";
 
 export interface AgentListParams {
   companyUuid: string;
@@ -208,7 +212,7 @@ export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
   const { companyUuid, actorUuid } = auth;
   const result = await prisma.$transaction(async (tx) => {
     // Take the agent lock before reading assignments: whoever gives the agent a task holds a shared lock on it
-    // until that commits. Lock order: agent, its ideas by uuid, its tasks by uuid, what it has open on them.
+    // until that commits. Lock order: agent, its ideas by uuid, its tasks by uuid, what it has open on them, other requests.
     await tx.$queryRaw`
       SELECT uuid FROM "Agent"
       WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} AND "builtInKind" IS NULL
@@ -224,12 +228,21 @@ export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
     await tx.agentPlanLimitSample.deleteMany({ where: { companyUuid, agentUuid: agent.uuid } });
     await deleteActorCredentials(tx, companyUuid, { actorType: "agent", actorUuid: agent.uuid });
     const deleted = await tx.agent.delete({ where: { uuid: agent.uuid } });
-    return { deleted, release };
+    const requests = await withdrawRequestsOfAgent(tx, companyUuid, agent.uuid);
+    const targets = await loadApprovalTargets(companyUuid, requests, tx);
+    return { deleted, release, requests, targets };
   });
 
   if (!result) return null;
   publishAccountAccessChanged({ companyUuid, agentUuid });
   result.release.publish();
+  for (const request of result.requests) {
+    const target = result.targets.get(approvalTargetKey(request));
+    if (target) eventBus.emitChange({
+      companyUuid, projectUuid: target.projectUuid, entityType: request.targetType as ApprovalTargetType, entityUuid: request.targetUuid,
+      action: "updated", actorUuid,
+    });
+  }
   return result.deleted;
 }
 
