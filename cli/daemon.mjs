@@ -287,7 +287,8 @@ export function buildDaemon(creds, deps = {}) {
         createExecutionUploadHooks({
           url: creds.url,
           apiKey: creds.apiKey,
-          getConnectionUuid: () => connectionState.connectionUuid,
+          // After a conflict, another daemon's list belongs to this connection.
+          getConnectionUuid: () => (outcome.skipped ? null : connectionState.connectionUuid),
           getSnapshot: () =>
             [...runtimeWakers.values()].flatMap((candidate) => candidate.buildExecutionSnapshot()),
           logger,
@@ -526,6 +527,8 @@ export function buildDaemon(creds, deps = {}) {
           // Terminal outcome: this path registered. recordConnectionOutcome is idempotent
           // per connection, so a reconnect's repeated connection_registered counts once.
           recordConnectionOutcome(outcome, true);
+          // The server ended this connection's runs when the last stream dropped.
+          hooks.onExecutionChange?.();
         },
         // Connection conflict (add-daemon-connection-conflict-skip, Q3/Q4): the server
         // refused to register THIS cwd because a live different-process daemon already

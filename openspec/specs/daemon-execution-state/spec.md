@@ -77,6 +77,29 @@ The server SHALL reconcile an ingested snapshot as the complete current executio
 - **WHEN** the identical snapshot is posted again
 - **THEN** the persisted running/queued set MUST be unchanged
 
+### Requirement: The daemon SHALL send its snapshot again after a failed upload and after each registration
+
+When an upload fails with a network error, a 429 or a 5xx, the daemon SHALL send its then-current snapshot again without waiting for a run to change. The number of repeats and the waits between them SHALL be limited. A newer snapshot SHALL cancel a waiting repeat. Each time a connection registers, the daemon SHALL send that connection's current snapshot, whether the connection kept its uuid or got a new one. Uploading SHALL NOT delay or break a wake, and a connection SHALL send only its own runs.
+
+#### Scenario: A failed upload is repeated
+
+- **GIVEN** a run is in progress and its upload failed with a 503
+- **WHEN** no run changes afterwards
+- **THEN** the daemon sends its current snapshot again
+- **AND** it stops after a limited number of attempts, until the next change or registration
+
+#### Scenario: A run changes while a repeat is waiting
+
+- **GIVEN** an upload failed and its repeat is waiting
+- **WHEN** a run changes
+- **THEN** the daemon sends the new snapshot at once and never sends the older one again
+
+#### Scenario: A run is still going after a reconnect
+
+- **GIVEN** the server ended a connection's active rows because its stream dropped
+- **WHEN** the daemon registers again, with the same connection uuid or a new one
+- **THEN** it sends its current snapshot and the run is shown as running again
+
 ### Requirement: Execution-state changes SHALL be pushed to the UI over a dedicated SSE event
 
 The server SHALL publish an execution-state event keyed per connection (for example `execution:{connectionUuid}`) on the existing event bus (with the existing Redis fan-out for multi-instance deployments) after a snapshot reconcile changes a connection's execution state, and after an offline transition changes it. A subscribed client viewing that connection SHALL re-render the connection's running/queued list in response, without polling on a fast interval and without a manual reload. This SHALL be additive to the existing notification/presence event types and SHALL NOT alter them.

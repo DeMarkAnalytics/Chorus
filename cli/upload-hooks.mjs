@@ -31,6 +31,9 @@ import { claudeStreamLimitsAdapter, codexLimitsAdapter } from "./plan-limit-adap
 
 const NOOP_LOGGER = { info() {}, warn() {}, error() {} };
 
+/** Waits before each repeat of a failed execution-state upload. */
+const EXECUTION_RESEND_DELAYS_MS = [1_000, 5_000, 15_000, 30_000, 60_000];
+
 /**
  * @typedef {Object} SnapshotExecution
  * @property {string} taskUuid
@@ -62,7 +65,8 @@ const NOOP_LOGGER = { info() {}, warn() {}, error() {} };
  *   No-op (`{ relayError: null, usage: null }`) in the noop hooks and the execution-only hooks.
  * @property {() => void} [onExecutionChange]  Fire-and-forget: upload a fresh
  *   execution snapshot. The waker calls this on every lifecycle transition
- *   (enqueue / wake start / wake finish). No-op in the noop hooks.
+ *   (enqueue / wake start / wake finish), the daemon after each registration.
+ *   No-op in the noop hooks.
  */
 
 /**
@@ -866,8 +870,9 @@ function createTurnTranscriptUploadHooks(opts) {
 /**
  * Build the execution-state upload hooks. The returned `onExecutionChange()` is
  * synchronous and non-throwing: it kicks off a fire-and-forget POST and returns
- * immediately, so the wake path is never blocked. The transcript/session/connect
- * hooks remain no-ops (reserved for a later observability slice).
+ * immediately, so the wake path is never blocked. After a network error, a 429 or a
+ * 5xx it sends the then-current snapshot again, a limited number of times. The
+ * transcript/session/connect hooks remain no-ops (reserved for a later slice).
  *
  * @param {{
  *   url: string,                         Chorus base URL.
@@ -897,41 +902,45 @@ export function createExecutionUploadHooks(opts) {
     logger,
   });
 
-  // Serialize uploads so two rapid transitions can't reorder on the wire (a
-  // later snapshot must not land before an earlier one). The snapshot is
-  // captured SYNCHRONOUSLY at emit time (not re-read at send time): each
-  // lifecycle transition's state is preserved even when transitions happen
-  // faster than uploads flush — so a brief "running" state is never silently
-  // collapsed into the subsequent "finished" upload.
+  // One upload at a time, so an older snapshot never lands after a newer one. Each is captured
+  // when it is emitted, so a short run still shows.
   let chain = Promise.resolve();
+  let latest = 0;
+  let resendTimer;
 
-  /** POST a captured snapshot via the shared client. Never throws. */
-  async function upload(executions) {
-    await client.executionState({ executions });
+  function send(attempt) {
+    let executions;
+    try {
+      executions = getSnapshot();
+    } catch (err) {
+      logger.warn(`[Chorus] execution snapshot build failed: ${err}`);
+      return;
+    }
+    clearTimeout(resendTimer);
+    const own = ++latest;
+    const run = async () => {
+      const result = await client.executionState({ executions });
+      // A newer snapshot is already behind this one in the chain.
+      if (!result.retryable || own !== latest) return;
+      const delay = EXECUTION_RESEND_DELAYS_MS[attempt - 1];
+      if (delay === undefined) {
+        logger.warn(`[Chorus] execution-state not sent after ${attempt} attempts; waiting for the next change or reconnect`);
+        return;
+      }
+      resendTimer = setTimeout(() => send(attempt + 1), delay);
+      resendTimer.unref?.();
+    };
+    // Chain on both fulfill and reject so one failed upload can't wedge the chain.
+    chain = chain.then(run, run);
   }
 
   return {
     async onConnect() {},
     async onSessionStart() {},
     async onTranscriptMessage() {},
-    /**
-     * Fire-and-forget upload of the current snapshot. Synchronous + non-throwing
-     * so it never blocks/breaks the wake path. The snapshot is captured here, at
-     * call time, then queued behind any in-flight upload; failures are logged
-     * inside `upload()`. A snapshot-build error is logged and skips the POST.
-     */
+    /** Fire-and-forget upload of the current snapshot. Synchronous + non-throwing. */
     onExecutionChange() {
-      let executions;
-      try {
-        executions = getSnapshot();
-      } catch (err) {
-        logger.warn(`[Chorus] execution snapshot build failed: ${err}`);
-        return;
-      }
-      // Chain on both fulfill and reject so one failed upload can't wedge the
-      // chain; `upload` already swallows its own errors, this is belt-and-braces.
-      const run = () => upload(executions);
-      chain = chain.then(run, run);
+      send(1);
     },
   };
 }
