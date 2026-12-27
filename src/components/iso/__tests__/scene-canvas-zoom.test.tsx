@@ -66,7 +66,7 @@ import { buildLayout } from "@/lib/iso/layout";
 import { settledAt } from "@/lib/iso/__tests__/settled";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { rectsTouch } from "@/lib/iso/render";
-import { onDevicePixels, pieceCount, pieceSide, piecesInView, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
+import { onDevicePixels, pieceCount, pieceSide, piecesInView, piecesKept, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
 import { limits, panBy, reveal, viewFor, viewTop, zoomAt, type ViewBox, type Viewport } from "@/lib/iso/viewport";
 
 const labels = { desks: "Desks", waiting: "Waiting", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
@@ -337,6 +337,8 @@ describe("the room picture", () => {
   const roomPictures = () => drawn.pictures.filter((picture) => picture.agents === 0);
   const piecePictures = () => roomPictures().filter((picture) => picture.cull);
   const areaPictures = () => drawn.pictures.filter((picture) => picture.agents > 0);
+  // The canvases of kept pictures that still hold pixels: one that is let go is set to no size.
+  const held = () => [...drawn.kept].filter((canvas) => (canvas as HTMLCanvasElement).width > 0);
 
   it("stretches a picture of the whole scene under the agents while the zoom moves, so no part of the view is empty", () => {
     mount();
@@ -490,11 +492,12 @@ describe("the room picture", () => {
     const made = piecePictures().length;
     // What the view at the far place may keep: its own columns and rows, and one more on every side.
     const range = piecesInView(lastView(), viewFor(null, box), 1);
-    const keep = (range.x1 - range.x0 + 3) * (range.y1 - range.y0 + 3);
-    const kept = [...start, ...middle, ...far].slice(-keep);
+    const kept = [...start, ...middle, ...far].slice(-piecesKept(range));
     const gone = start.filter((piece) => !kept.includes(piece));
     expect(gone.length).toBeGreaterThan(0);
     expect(gone.length).toBeLessThan(start.length);
+    // The pieces that were let go hold no pixels any more.
+    expect(drawn.kept.size - held().length).toBeGreaterThanOrEqual(gone.length);
     // Back at the start: the pieces that were let go are drawn again, and no other.
     expect(at(1400)).toEqual(start);
     expect(piecePictures()).toHaveLength(made + gone.length);
@@ -648,11 +651,23 @@ describe("the room picture", () => {
     expectDrawn(null);
     const whole = drawn.items[drawn.items.length - 1];
     expect([whole.over, whole.drawn, whole.cull]).toEqual([undefined, undefined, false]);
+    // Of all the pictures only the one of the whole scene still holds pixels.
+    expect(drawn.kept.size).toBeGreaterThan(pieces);
+    expect(held()).toHaveLength(1);
     zoomIn();
     rest();
     expect(piecePictures().length).toBe(2 * pieces);
     // The picture of the whole scene was kept for it.
     expect(roomPictures().length - piecePictures().length).toBe(wholes);
+  });
+
+  it("lets every picture go when the scene is taken down", () => {
+    const view = mount();
+    zoomIn();
+    rest();
+    expect(held().length).toBeGreaterThan(1);
+    view.unmount();
+    expect(held()).toHaveLength(0);
   });
 
   it("is drawn again for another device pixel ratio and for another room", async () => {

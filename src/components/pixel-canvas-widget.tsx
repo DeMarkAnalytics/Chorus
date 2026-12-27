@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
@@ -16,6 +16,7 @@ import { usePixelViewPreference } from "@/contexts/pixel-view-preference-context
 import { selectPixelViewMode, type PixelFallbackReason } from "@/lib/pixel-view-mode";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { PIXEL_VIEW_FINE_POINTER_QUERY, PIXEL_VIEW_PHONE_QUERY, PIXEL_VIEW_SIZE_KEY, PIXEL_VIEW_SIZES } from "@/lib/pixel-view-size";
+import { isImeComposing } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -84,8 +85,8 @@ const usePhoneWindow = (): boolean => useMediaQuery(PIXEL_VIEW_PHONE_QUERY);
 
 // The one condition for moving the scene on its own: a window that is not phone-size, on a device with a mouse or a
 // trackpad. Where it is false the zoom buttons are hidden, the details panel covers nothing as far as the scene knows,
-// and a selection does not move the scene, so touch works as before: zooming in would leave a finger no way to move
-// the scene. The touch build removes this condition.
+// and a selection does not move the scene: zooming in would leave a finger no way to move it. The touch build
+// removes this condition.
 function useMovableScene(phone: boolean): boolean {
   const finePointer = useMediaQuery(PIXEL_VIEW_FINE_POINTER_QUERY);
   return !phone && finePointer;
@@ -446,6 +447,9 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // the items watch for their own choice, by the same events the list selects on: the release of a mouse button, a
   // click of any other pointer, and Enter or Space. Esc closes the list and reaches none of them.
   const listPointerRef = useRef("touch");
+  const notePointer = (event: ReactPointerEvent) => {
+    listPointerRef.current = event.pointerType;
+  };
   const pickAgain = (key: string) => {
     if (key === selectedKeys[0]) revealAgent(key);
   };
@@ -459,12 +463,8 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
           <SelectItem
             key={agent.key}
             value={agent.key}
-            onPointerDown={(event) => {
-              listPointerRef.current = event.pointerType;
-            }}
-            onPointerMove={(event) => {
-              listPointerRef.current = event.pointerType;
-            }}
+            onPointerDown={notePointer}
+            onPointerMove={notePointer}
             onPointerUp={(event) => {
               // The list opens with the selected item under the pointer, so the click that opens it can end on that
               // item. The list marks that release as handled and selects nothing; neither does this.
@@ -474,6 +474,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
               if (listPointerRef.current !== "mouse") pickAgain(agent.key);
             }}
             onKeyDown={(event) => {
+              if (isImeComposing(event)) return;
               if (event.key === "Enter" || event.key === " ") pickAgain(agent.key);
             }}
           >

@@ -151,8 +151,6 @@ export function fitScene(bounds: GridBounds, width: number, floors?: readonly Ti
   const inner = Math.max(1, width - 2 * SCENE_MARGIN_PX);
   const innerH = maxHeight === undefined ? Infinity : Math.max(1, maxHeight - 2 * SCENE_MARGIN_PX);
   const scale = Math.min(MAX_SCALE, inner / contentW, innerH / contentH);
-  // Capped at the room given, so rounding in the height fit cannot add a pixel to it.
-  const height = Math.ceil(Math.min(contentH * scale, innerH) + 2 * SCENE_MARGIN_PX);
   return {
     camera: {
       pxPerM: PX_PER_M * scale,
@@ -160,7 +158,18 @@ export function fitScene(bounds: GridBounds, width: number, floors?: readonly Ti
       originY: SCENE_MARGIN_PX - top * scale,
     },
     width,
-    // A limit with no room for the margins still holds: the view is that short and shows nothing useful.
-    height: maxHeight === undefined ? height : Math.min(height, Math.max(1, Math.floor(maxHeight))),
+    height: sceneHeight(contentH, scale, maxHeight),
   };
+}
+
+/**
+ * CSS px of height the canvas takes for a scene of `contentH` (at scale 1, without its margin) drawn at `scale`.
+ * With `maxHeight` it is never above it, and `maxHeight` counts as at least 1 px.
+ */
+export function sceneHeight(contentH: number, scale: number, maxHeight?: number): number {
+  const innerH = maxHeight === undefined ? Infinity : Math.max(1, maxHeight - 2 * SCENE_MARGIN_PX);
+  // Capped at the room given, so rounding in the height fit cannot add a pixel to it.
+  const height = Math.ceil(Math.min(contentH * scale, innerH) + 2 * SCENE_MARGIN_PX);
+  // A limit with no room for the margins still holds: the view is that short and shows nothing useful.
+  return maxHeight === undefined ? height : Math.min(height, Math.max(1, Math.floor(maxHeight)));
 }

@@ -5,7 +5,7 @@
 import type { ScreenRect } from "@/lib/iso/hit";
 import type { TileRect } from "@/lib/iso/layout";
 import { PX_PER_M, gridToScreen, screenToGrid, type Camera, type GridBounds } from "@/lib/iso/projection";
-import { MAX_SCALE, SCENE_MARGIN_PX, fitScene, sceneExtent, type SceneView } from "@/lib/iso/scene";
+import { MAX_SCALE, SCENE_MARGIN_PX, fitScene, sceneExtent, sceneHeight, type SceneView } from "@/lib/iso/scene";
 
 /** null: the whole scene. Otherwise the scene scale, and the grid point in the middle of the box. */
 export type Viewport = { scale: number; gx: number; gy: number } | null;
@@ -43,7 +43,7 @@ interface Frame {
   top: number;
   contentW: number;
   contentH: number;
-  // The view of the whole scene, as it is drawn today, and where its canvas sits in the box.
+  // The view of the whole scene, and where its canvas sits in the box.
   fit: SceneView;
   fitScale: number;
   fitTop: number;
@@ -84,7 +84,7 @@ const clampScale = (scale: number, f: Frame): number => Math.min(Math.max(scale,
 
 /**
  * The one clamp: where the scene's left and top edge (margin included) may be at `scale`, per axis.
- * A scene that fits is centred, exactly where the whole scene is drawn today. A larger one cannot bring an edge inside
+ * A scene that fits is centred, exactly where the view of the whole scene draws it. A larger one cannot bring an edge inside
  * the box. `covered` widens the range on one side only: the right edge may move left until it meets the panel, and
  * the bottom edge up.
  */
@@ -93,11 +93,9 @@ function ranges(scale: number, f: Frame): { x: [number, number]; y: [number, num
   const h = f.contentH * scale + 2 * SCENE_MARGIN_PX;
   const fitsX = w <= f.width + SAME_PX;
   const fitsY = h <= f.height + SAME_PX;
-  // The same sums as `fitScene` and the canvas placement, so a scene at the fitted scale lands on the same pixel.
+  // The height `fitScene` gives and the canvas placement, so a scene at the fitted scale lands on the same pixel.
   const homeX = (f.width - w) / 2;
-  const innerH = Math.max(1, f.height - 2 * SCENE_MARGIN_PX);
-  const drawnH = Math.min(Math.ceil(Math.min(f.contentH * scale, innerH) + 2 * SCENE_MARGIN_PX), Math.max(1, Math.floor(f.height)));
-  const homeY = canvasTop(drawnH, f.height);
+  const homeY = canvasTop(sceneHeight(f.contentH, scale, f.height), f.height);
   const x: [number, number] = fitsX ? [homeX, homeX] : [f.width - w, 0];
   const y: [number, number] = fitsY ? [homeY, homeY] : [f.height - h, 0];
   x[0] = Math.min(x[0], f.width - f.covered.right - w);

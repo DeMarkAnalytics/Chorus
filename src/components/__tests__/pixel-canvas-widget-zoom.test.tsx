@@ -229,6 +229,9 @@ describe("Pixel View picked agent", () => {
     expect(again(() => fireEvent.keyDown(option("q"), { key: " " }))).toBe(true);
     expect(again(() => fireEvent.keyDown(option("q"), { key: "ArrowDown" }))).toBe(false);
     expect(again(() => fireEvent.keyDown(option("q"), { key: "Escape" }))).toBe(false);
+    // Enter that confirms a word of an input method is not a choice.
+    expect(again(() => fireEvent.keyDown(option("q"), { key: "Enter", isComposing: true }))).toBe(false);
+    expect(again(() => fireEvent.keyDown(option("q"), { key: "Enter", keyCode: 229 }))).toBe(false);
   });
 
   it("is not asked for by the release that only opened the list over the selected item", async () => {

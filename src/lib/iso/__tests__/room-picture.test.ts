@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROOM_PIECE_PX, onDevicePixels, pieceCount, pieceKey, pieceRect, pieceSide, pieceView, piecesInView, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
+import { ROOM_PIECE_PX, onDevicePixels, pieceCount, pieceKey, pieceRect, pieceSide, pieceView, piecesInView, piecesKept, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
 import { gridToScreen } from "@/lib/iso/projection";
 import type { SceneView } from "@/lib/iso/scene";
 
@@ -132,6 +132,14 @@ describe("pieces", () => {
     expect(top.y + top.h).toBe(below.y);
     // Fewer, larger pieces cover the view than at their own scale.
     expect(pieceCount(range)).toBeLessThanOrEqual(pieceCount(piecesInView(view, fit, 1)));
+  });
+
+  it("are kept for the view and one ring around it, whatever the size of the room", () => {
+    // 9 columns and 5 rows in view at 1920 x 1080: 11 x 7 are kept.
+    expect(piecesKept({ x0: 0, y0: 0, x1: 8, y1: 4 })).toBe(77);
+    // The same view far from the origin of a large room.
+    expect(piecesKept({ x0: 40, y0: -30, x1: 48, y1: -26 })).toBe(77);
+    expect(piecesKept({ x0: 2, y0: 2, x1: 2, y1: 2 })).toBe(9);
   });
 
   it("have one name each", () => {

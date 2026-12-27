@@ -2,7 +2,7 @@
 //
 // Drawing the room directly costs the area of every sprite in view: at the zoom limit about eleven times the canvas,
 // most of it floor tiles. So the room without its agents (floor, walls, furniture) is drawn once into square pieces,
-// and a frame copies the pieces in view and draws only around the agents (`drawItems` with a `patch`).
+// and a frame copies the pieces in view and draws only around the agents (`paintRoom` in `scene-canvas.tsx`).
 //
 // A piece belongs to a scale, not to a camera position: piece (ix, iy) covers the device pixels
 // [ix * side, (ix + 1) * side) counted from the camera's origin. Dragging the scene therefore moves the same pieces and
@@ -57,6 +57,12 @@ export function piecesInView(view: SceneView, fit: SceneView, dpr: number, stret
 
 /** How many pieces a range holds. */
 export const pieceCount = (range: PieceRange): number => Math.max(0, range.x1 - range.x0 + 1) * Math.max(0, range.y1 - range.y0 + 1);
+
+/**
+ * How many pieces are kept while `range` is in view: the view and one more piece on every side of it, for a drag
+ * that turns back. The number follows the size of the view, not the size of the room.
+ */
+export const piecesKept = (range: PieceRange): number => (range.x1 - range.x0 + 3) * (range.y1 - range.y0 + 3);
 
 /**
  * How many pieces one frame draws for a scale the zoom has come to rest at: about a megapixel of them, and three at

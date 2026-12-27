@@ -31,10 +31,10 @@ export interface HitDrawable extends Drawable {
   tag?: ScreenRect;
 }
 
-function inTag(sx: number, sy: number, d: HitDrawable): boolean {
-  const t = d.tag;
-  return !!t && sx >= t.x && sx <= t.x + t.w && sy >= t.y && sy <= t.y + t.h;
-}
+// Edges included.
+const inRect = (sx: number, sy: number, r: ScreenRect | null | undefined): boolean => !!r && sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h;
+
+const inTag = (sx: number, sy: number, d: HitDrawable): boolean => inRect(sx, sy, d.tag);
 
 function inFootprint(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {
   const { hw, hd } = halfExtent(d);
@@ -55,10 +55,7 @@ export function spriteRect(d: HitDrawable, camera: Camera): ScreenRect | null {
   return { x, y, w: base.sx + d.sprite.right * k - x, h: base.sy + d.sprite.bottom * k - y };
 }
 
-function inSprite(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {
-  const r = spriteRect(d, camera);
-  return !!r && sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h;
-}
+const inSprite = (sx: number, sy: number, d: HitDrawable, camera: Camera): boolean => inRect(sx, sy, spriteRect(d, camera));
 
 /**
  * Every agent whose footprint, sprite bounds or name tag contains the screen point, topmost (drawn last) first.

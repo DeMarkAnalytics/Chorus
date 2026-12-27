@@ -8,7 +8,7 @@ import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout, roomCapacity, slotsInUse } from "@/lib/iso/layout";
 import { IsoMotion, type AgentPose } from "@/lib/iso/motion";
 import { agentAreas, agentLook, drawFloor, drawItems, drawPicture, rectsTouch, sceneSpriteDpr, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
-import { onDevicePixels, pieceCount, pieceKey, pieceRect, pieceView, piecesInView, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
+import { onDevicePixels, pieceCount, pieceKey, pieceRect, pieceView, piecesInView, piecesKept, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import { between, limits, openMiddle, panBy, reveal, sameView, settled, viewFor, viewTop, zoomAt, type ViewBox, type ViewLimits, type Viewport } from "@/lib/iso/viewport";
@@ -85,9 +85,6 @@ const PIECE_BUILD_MS = 4;
 const NO_COVER = { right: 0, bottom: 0 };
 const WHOLE_LIMITS: ViewLimits = { canZoomIn: false, canZoomOut: false, canPanX: false, canPanY: false, whole: true };
 
-// What a frame drew that only changes when an agent moves or the scene changes: reused by clip-only redraws.
-// The draw order does not depend on the camera, so it is also reused while the scene is zoomed or moved; the name
-// tags are screen positions, and are placed again for a new camera.
 /**
  * The room without its agents, kept as pictures while the scene is zoomed or moved (see `room-picture.ts`).
  * - `whole`: the whole scene at its fitted scale. It lies under everything while the zoom moves, so no part of the
@@ -106,7 +103,7 @@ const WHOLE_LIMITS: ViewLimits = { canZoomIn: false, canZoomOut: false, canPanX:
  *   because each agent's own area is drawn again with its look, so the areas are copied oldest first.
  */
 interface RoomPicture {
-  whole: { key: string; bitmap: HTMLCanvasElement; fit: SceneView } | null;
+  whole: { key: string; bitmap: HTMLCanvasElement } | null;
   key: string;
   pxPerM: number;
   pieces: Map<string, HTMLCanvasElement>;
@@ -130,6 +127,33 @@ interface RoomArea {
 /** What `paintRoom` leaves for the frame to draw: the agents over a stretched picture, or only the name tags. */
 type RoomPainted = { over: ScreenRect[] } | { drawn: true };
 
+// A canvas that is let go gives its pixels back at once, without waiting to be collected.
+const release = (bitmap: HTMLCanvasElement | undefined): void => {
+  if (bitmap) bitmap.width = bitmap.height = 0;
+};
+
+const releaseArea = (area: RoomArea): void => {
+  release(area.bitmap);
+  release(area.behind.bitmap);
+};
+
+/** Lets go of the pictures of a zoomed room, and with `whole` of the picture of the whole scene too. */
+function letGoOfRoom(room: RoomPicture, whole: boolean): void {
+  room.pieces.forEach(release);
+  room.next?.pieces.forEach(release);
+  room.areas.forEach(releaseArea);
+  room.key = "";
+  room.pieces.clear();
+  room.next = null;
+  room.areas.clear();
+  if (!whole) return;
+  release(room.whole?.bitmap);
+  room.whole = null;
+}
+
+// What a frame drew that only changes when an agent moves or the scene changes: reused by clip-only redraws.
+// The draw order does not depend on the camera, so it is also reused while the scene is zoomed or moved; the name
+// tags are screen positions, and are placed again for a new camera.
 interface FrameCache {
   poses: string;
   statics: unknown;
@@ -306,8 +330,8 @@ export function SceneCanvas({
   // What the buttons, the keys and the cursor may still do. React state only for the buttons, and only when it changes.
   const limitsRef = useRef(WHOLE_LIMITS);
   const [zoomLimits, setZoomLimits] = useState(WHOLE_LIMITS);
-  // The view last drawn, and where its canvas sat in the box: the name tags in `tagsRef` are positions in it.
-  const drawnRef = useRef<{ view: SceneView; top: number } | null>(null);
+  // The view last drawn: the name tags in `tagsRef` are positions in it.
+  const drawnRef = useRef<SceneView | null>(null);
   // The sprite scale in use, and when the zoom last moved: see ZOOM_REST_MS. `due` is when a held-back scale is taken.
   const holdRef = useRef({ spriteDpr: 0, deviceDpr: 0, box: "", pxPerM: 0, movedAt: -Infinity, due: null as number | null });
   const pendingRevealRef = useRef<string | null>(null);
@@ -462,10 +486,10 @@ export function SceneCanvas({
       const drawn = drawnRef.current;
       if (tag && drawn) {
         // The tag as last drawn, carried over to this camera by the agent's feet: its height above them grows with the scale.
-        const was = gridToScreen(pose.gx, pose.gy, 0, drawn.view.camera);
+        const was = gridToScreen(pose.gx, pose.gy, 0, drawn.camera);
         const is = gridToScreen(pose.gx, pose.gy, 0, view.camera);
         const tx = is.sx + (tag.x - was.sx);
-        const ty = is.sy + ((tag.y - was.sy) * view.camera.pxPerM) / drawn.view.camera.pxPerM;
+        const ty = is.sy + ((tag.y - was.sy) * view.camera.pxPerM) / drawn.camera.pxPerM;
         x = Math.min(x, tx);
         y = Math.min(y, ty);
         right = Math.max(right, tx + tag.w);
@@ -477,8 +501,8 @@ export function SceneCanvas({
     [motion, moveTo, viewBox],
   );
 
-  // The sprite scale to draw from at `now`. It follows the view at once for a new size, room or screen, as before, but
-  // waits for a zoom to rest. The whole scene (`whole`) takes its own scale at once as well: it is the picture from
+  // The sprite scale to draw from at `now`. It follows the view at once for a new size, room or screen, but waits
+  // for a zoom to rest. The whole scene (`whole`) takes its own scale at once as well: it is the picture from
   // before the zoom, and its floor bitmap is still there.
   const holdSprites = useCallback((now: number, view: SceneView, whole: boolean): number => {
     const hold = holdRef.current;
@@ -542,7 +566,8 @@ export function SceneCanvas({
           if (room.whole?.key !== wholeKey) {
             const bitmap = roomBitmap(fit, dpr, wholeDpr, false);
             if (!bitmap) return null;
-            room.whole = { key: wholeKey, bitmap, fit };
+            release(room.whole?.bitmap);
+            room.whole = { key: wholeKey, bitmap };
           }
           const at = wholeRect(view, fit);
           ctx.drawImage(room.whole.bitmap, at.x * dpr, at.y * dpr, at.w * dpr, at.h * dpr);
@@ -566,7 +591,10 @@ export function SceneCanvas({
       if (room.key !== key) {
         // Pieces for a new scale, or from new sprites: a few per frame, for a few milliseconds, with the old ones on
         // the canvas until then.
-        if (room.next?.key !== key) room.next = { key, pieces: new Map() };
+        if (room.next?.key !== key) {
+          room.next?.pieces.forEach(release);
+          room.next = { key, pieces: new Map() };
+        }
         const { pieces } = room.next;
         let left = piecesPerFrame(dpr);
         const until = performance.now() + PIECE_BUILD_MS;
@@ -586,6 +614,8 @@ export function SceneCanvas({
           roomDueRef.current = now;
           return stretched();
         }
+        room.pieces.forEach(release);
+        room.areas.forEach(releaseArea);
         room.key = key;
         room.pxPerM = camera.pxPerM;
         room.pieces = pieces;
@@ -605,26 +635,15 @@ export function SceneCanvas({
           ctx.drawImage(piece, to.x, to.y);
         }
       }
-      // The view and one more piece on every side of it, for a drag that turns back.
-      const keep = (range.x1 - range.x0 + 3) * (range.y1 - range.y0 + 3);
-      for (const at of room.pieces.keys()) {
+      // The oldest go first.
+      const keep = piecesKept(range);
+      for (const [at, piece] of room.pieces) {
         if (room.pieces.size <= keep) break;
+        release(piece);
         room.pieces.delete(at);
       }
       // Around each agent the scene is drawn as it is without a picture, agents and all, and put in place of the room.
       // Areas that overlap hold the same pixels where they do, so each is drawn and kept on its own.
-      const agents = new Map<string, AgentItem>();
-      for (const item of order) if (item.kind === "agent") agents.set(item.id, item);
-      const looks = new Map<string, string>();
-      const lookOf = (id: string): string => {
-        let look = looks.get(id);
-        const agent = agents.get(id);
-        if (look === undefined && agent) {
-          look = agentLook(agent, selected.has(id), assets.actors, spriteDpr, reducedMotion ? undefined : now);
-          looks.set(id, look);
-        }
-        return look ?? "";
-      };
       // Where a rectangle lies in the scene, in device px: the same while the scene is only moved.
       const placeOf = (rect: ScreenRect): string =>
         [Math.round((rect.x - camera.originX) * dpr), Math.round((rect.y - camera.originY) * dpr), Math.round(rect.w * dpr), Math.round(rect.h * dpr)].join(",");
@@ -643,7 +662,9 @@ export function SceneCanvas({
         const place = placeOf(rect);
         // The area's own agent as it looks now, and where the others are: an agent that only changes its look has
         // its own area drawn again, and that one is copied over this one where they overlap.
-        const look = [atlas ? "atlas" : "flat", lookOf(area.id), ...members.map((other) => `${other.id}@${placeOf(other.rect)}`)].join(";");
+        const own = order[area.index];
+        const ownLook = own.kind === "agent" ? agentLook(own, selected.has(area.id), assets.actors, spriteDpr, reducedMotion ? undefined : now) : "";
+        const look = [atlas ? "atlas" : "flat", ownLook, ...members.map((other) => `${other.id}@${placeOf(other.rect)}`)].join(";");
         let kept = room.areas.get(area.id);
         if (kept?.look !== look) {
           const partView: SceneView = { camera: { ...camera, originX: camera.originX - rect.x, originY: camera.originY - rect.y }, width: rect.w, height: rect.h };
@@ -681,7 +702,11 @@ export function SceneCanvas({
         }
         shown.push(kept);
       }
-      for (const [id, kept] of room.areas) if (!shown.includes(kept)) room.areas.delete(id);
+      for (const [id, kept] of room.areas) {
+        if (shown.includes(kept)) continue;
+        releaseArea(kept);
+        room.areas.delete(id);
+      }
       shown.sort((a, b) => a.drawn - b.drawn);
       for (const { bitmap, x, y, w, h } of shown) {
         ctx.clearRect(x, y, w, h);
@@ -717,8 +742,7 @@ export function SceneCanvas({
       const cssHeight = `${view.height}px`;
       if (canvas.style.height !== cssHeight) canvas.style.height = cssHeight;
       // Centred in a taller box, on a whole pixel so the scene stays sharp.
-      const viewTopPx = viewTop(view, box);
-      const top = `${viewTopPx}px`;
+      const top = `${viewTop(view, box)}px`;
       if (canvas.style.top !== top) canvas.style.top = top;
       const { camera } = view;
       const poses = motion.poses(now);
@@ -754,14 +778,9 @@ export function SceneCanvas({
         // The room comes from its kept pictures, and at most the agents are drawn into it.
         painted = paintRoom(ctx, view, box, dpr, spriteDpr, now, order, atlas);
       } else {
-        // The whole scene is drawn as it always was: the floor as one bitmap per layout, size, DPR and set of
-        // sprites, and everything else onto it. The pictures of a zoomed room are let go, all but the one of the
-        // whole scene.
-        const room = roomRef.current;
-        room.key = "";
-        room.pieces.clear();
-        room.next = null;
-        room.areas.clear();
+        // The whole scene: the floor as one bitmap per layout, size, DPR and set of sprites, and everything else
+        // drawn onto it. The pictures of a zoomed room are let go, all but the one of the whole scene.
+        letGoOfRoom(roomRef.current, false);
         roomDueRef.current = null;
         const floorKey = [layout.capacity, view.width, view.height, camera.pxPerM, camera.originX, camera.originY, dpr, spriteDpr, spritesVersionRef.current].join("|");
         if (floorRef.current?.key !== floorKey) {
@@ -772,6 +791,7 @@ export function SceneCanvas({
           if (!floorCtx) return;
           floorCtx.scale(dpr, dpr);
           drawFloor(floorCtx, layout, view, dpr, assets, { spriteDpr });
+          release(floorRef.current?.bitmap);
           floorRef.current = { key: floorKey, bitmap };
         }
         ctx.drawImage(floorRef.current.bitmap, 0, 0);
@@ -783,7 +803,7 @@ export function SceneCanvas({
       if (!reuse) cache = { poses: key, statics, roster, order, labels, width: view.width, pxPerM: camera.pxPerM, originX: camera.originX, originY: camera.originY, dpr, atlas, tags };
       frameRef.current = cache;
       tagsRef.current = tags;
-      drawnRef.current = { view, top: viewTopPx };
+      drawnRef.current = view;
       // Tinting can fail partway through a frame: agents drawn before it are atlas characters, the rest 2D sprites.
       // Redraw at once so the whole scene (and its tags and click bounds) shows the fallback consistently.
       dirtyRef.current = atlas && getAssets().characters.status !== "ready";
@@ -791,6 +811,16 @@ export function SceneCanvas({
     },
     [holdSprites, motion, paintRoom, sceneView, viewBox, viewportAt],
   );
+
+  // A scene that is taken down lets go of every picture it kept.
+  useEffect(() => {
+    const room = roomRef.current;
+    return () => {
+      letGoOfRoom(room, true);
+      release(floorRef.current?.bitmap);
+      floorRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const wrap = wrapRef.current;

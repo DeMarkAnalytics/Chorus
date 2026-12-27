@@ -219,10 +219,12 @@ describe("agentAreas", () => {
       expect(inView).toBe(true);
       const foot = gridToScreen(desk.gx + 1.5, desk.gy + 2, 0, zoomed.camera);
       const scale = zoomed.camera.pxPerM / PX_PER_M;
-      // The atlas frame: 112 art px to each side of the feet and 310 above them. The ring: the agent's footprint.
-      expect(rect.x).toBeLessThanOrEqual(foot.sx - 112 * scale);
-      expect(rect.x + rect.w).toBeGreaterThanOrEqual(foot.sx + 112 * scale);
-      expect(rect.y).toBeLessThanOrEqual(foot.sy - 310 * scale);
+      // The atlas frame as the sheet gives it, around the feet at its anchor. The ring: the agent's footprint.
+      const { frameSize, anchor } = SHEET as { frameSize: { w: number; h: number }; anchor: { x: number; y: number } };
+      expect(rect.x).toBeLessThanOrEqual(foot.sx - anchor.x * scale);
+      expect(rect.x + rect.w).toBeGreaterThanOrEqual(foot.sx + (frameSize.w - anchor.x) * scale);
+      expect(rect.y).toBeLessThanOrEqual(foot.sy - anchor.y * scale);
+      expect(rect.y + rect.h).toBeGreaterThanOrEqual(foot.sy + (frameSize.h - anchor.y) * scale);
       const ring = footprintRadii(0.5, 0.5, zoomed.camera);
       expect(rect.y + rect.h).toBeGreaterThanOrEqual(foot.sy + ring.ry + 1);
       for (const v of [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h]) expect(v * dpr).toBeCloseTo(Math.round(v * dpr), 6);
