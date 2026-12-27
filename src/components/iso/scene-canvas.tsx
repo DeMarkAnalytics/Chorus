@@ -78,6 +78,9 @@ const MENU_GUARD_MS = 500;
 // Pieces of the room picture drawn at another scale are still used, stretched, while the zoom moves, down to this
 // stretch. Below it they are smaller on screen than the picture of the whole scene is sharp.
 const MIN_PIECE_STRETCH = 0.5;
+// How long a frame goes on making new pieces of the room picture, after its first: a renderer that is slow to draw
+// them makes fewer per frame, so the frames stay short while the picture gets sharp.
+const PIECE_BUILD_MS = 4;
 
 const NO_COVER = { right: 0, bottom: 0 };
 const WHOLE_LIMITS: ViewLimits = { canZoomIn: false, canZoomOut: false, canPanX: false, canPanY: false, whole: true };
@@ -474,8 +477,9 @@ export function SceneCanvas({
   );
 
   // The sprite scale to draw from at `now`. It follows the view at once for a new size, room or screen, as before, but
-  // waits for a zoom to rest.
-  const holdSprites = useCallback((now: number, view: SceneView): number => {
+  // waits for a zoom to rest. The whole scene (`whole`) takes its own scale at once as well: it is the picture from
+  // before the zoom, and its floor bitmap is still there.
+  const holdSprites = useCallback((now: number, view: SceneView, whole: boolean): number => {
     const hold = holdRef.current;
     const dpr = deviceDpr();
     const box = `${widthRef.current}|${heightRef.current}|${live.current.layout.capacity}`;
@@ -484,7 +488,7 @@ export function SceneCanvas({
     hold.pxPerM = view.camera.pxPerM;
     const wanted = sceneSpriteDpr(view, dpr);
     if (wanted === hold.spriteDpr) hold.due = null;
-    else if (hold.spriteDpr === 0 || hold.deviceDpr !== dpr || now - hold.movedAt >= ZOOM_REST_MS) {
+    else if (whole || hold.spriteDpr === 0 || hold.deviceDpr !== dpr || now - hold.movedAt >= ZOOM_REST_MS) {
       hold.spriteDpr = wanted;
       hold.due = null;
     } else hold.due = hold.movedAt + ZOOM_REST_MS;
@@ -559,10 +563,12 @@ export function SceneCanvas({
       const range = piecesInView(view, fit, dpr);
       const key = [layout.capacity, dpr, spritesVersionRef.current, spriteDpr, camera.pxPerM].join("|");
       if (room.key !== key) {
-        // Pieces for a new scale, or from new sprites: a few per frame, with the old ones on the canvas until then.
+        // Pieces for a new scale, or from new sprites: a few per frame, for a few milliseconds, with the old ones on
+        // the canvas until then.
         if (room.next?.key !== key) room.next = { key, pieces: new Map() };
         const { pieces } = room.next;
         let left = piecesPerFrame(dpr);
+        const until = performance.now() + PIECE_BUILD_MS;
         for (let iy = range.y0; iy <= range.y1 && left >= 0; iy++) {
           for (let ix = range.x0; ix <= range.x1 && left >= 0; ix++) {
             if (pieces.has(pieceKey(ix, iy))) continue;
@@ -570,6 +576,8 @@ export function SceneCanvas({
             const piece = roomBitmap(pieceView(view, ix, iy, dpr), dpr, spriteDpr, true);
             if (!piece) return null;
             pieces.set(pieceKey(ix, iy), piece);
+            // Out of time: the next piece that is missing ends this frame's share.
+            if (performance.now() >= until) left = 0;
           }
         }
         if (left < 0) {
@@ -696,7 +704,7 @@ export function SceneCanvas({
       const view = sceneView(now);
       const dpr = deviceDpr();
       dprRef.current = dpr;
-      const spriteDpr = holdSprites(now, view);
+      const spriteDpr = holdSprites(now, view, !cull);
       // At least one device pixel each way: a canvas with none cannot be drawn from.
       const w = Math.max(1, Math.round(view.width * dpr));
       const h = Math.max(1, Math.round(view.height * dpr));
@@ -803,12 +811,12 @@ export function SceneCanvas({
     // A sharper scale asked for later (a zoom, a larger window) that loses a frame is dropped by the provider instead,
     // and the scene keeps the furniture it has. The failures are the shared provider's, read when a scale settles for
     // this scene.
-    // The baked scale this scene last saw settle (null before the first): a request the held scale already covers
-    // changes no sprite, so it redraws nothing.
-    let propsScale: number | null | undefined = null;
+    // The baked scales this scene has seen settle. One that settles again brings no new sprite, so it redraws
+    // nothing: neither a request that a held scale already covers, nor a zoom that goes back to a scale it had.
+    const propsScales = new Set<number | undefined>();
     const propsSettled = (scale: number | undefined) => {
-      if (stopped || scale === propsScale) return;
-      propsScale = scale;
+      if (stopped || propsScales.has(scale)) return;
+      propsScales.add(scale);
       if (shared.failedFrames().length > 0) onFallbackRef.current?.("sprites");
       spritesVersionRef.current++;
       dirtyRef.current = true;
@@ -820,7 +828,7 @@ export function SceneCanvas({
     const loadProps = (now: number) => {
       // Without a width there is no scene scale yet, and guessing one could fetch a scale that is never drawn.
       if (widthRef.current <= 0) return;
-      const wanted = holdSprites(now, sceneView(now));
+      const wanted = holdSprites(now, sceneView(now), viewportAt(now) === null);
       if (wanted === propsDpr) return;
       propsDpr = wanted;
       void shared.loadProps(wanted).then(propsSettled);
@@ -875,7 +883,7 @@ export function SceneCanvas({
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [clipsShow, draw, holdSprites, measure, motion, revealAgent, sceneView, settle]);
+  }, [clipsShow, draw, holdSprites, measure, motion, revealAgent, sceneView, settle, viewportAt]);
 
   const hits = useCallback(
     (event: MouseEvent<HTMLCanvasElement>) => {

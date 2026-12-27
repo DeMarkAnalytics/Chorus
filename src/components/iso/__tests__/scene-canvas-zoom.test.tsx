@@ -411,6 +411,37 @@ describe("the room picture", () => {
     }
   });
 
+  it("makes fewer pieces in a frame when they are slow to draw: the first, and those begun within 4 ms of the frame's start", () => {
+    BOX.width = 1800;
+    BOX.height = 1000;
+    try {
+      const large: ViewBox = { ...box, ...BOX };
+      mount();
+      for (let i = 0; i < 8; i++) wheel(-100, { sx: 900, sy: 500 });
+      tick();
+      const count = pieceCount(piecesInView(lastView(), viewFor(null, large), 1));
+      // Every look at the clock is 3 ms after the one before: the second piece ends after the 4 ms.
+      let clock = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => (clock += 3));
+      tick(160);
+      expect(piecePictures()).toHaveLength(2);
+      expect(piecesPerFrame(1)).toBeGreaterThan(2);
+      expect(drawn.items[drawn.items.length - 1].over).toBeDefined();
+      let frames = 1;
+      while (drawn.items[drawn.items.length - 1].over) {
+        tick();
+        frames++;
+        expect(frames).toBeLessThan(60);
+      }
+      expect(frames).toBe(Math.ceil(count / 2));
+      expect(piecePictures()).toHaveLength(count);
+      expect(lastCopies().filter(isPiece)).toHaveLength(count);
+    } finally {
+      BOX.width = 900;
+      BOX.height = 500;
+    }
+  });
+
   it("draws only the pieces that a drag brings into view, and keeps the agents' areas", () => {
     mount();
     const v = zoomIn(8);
@@ -1173,6 +1204,45 @@ describe("the sprite scale", () => {
     tick(400);
     await act(async () => {});
     expect(assetState.loads).toEqual(first);
+  });
+
+  it("is the whole scene's own at once when the whole scene shows again, and a zoom back to a scale it had draws no floor or whole picture again", async () => {
+    vi.stubGlobal("devicePixelRatio", 2);
+    mount();
+    await act(async () => {});
+    tick();
+    const last = () => drawn.items[drawn.items.length - 1];
+    const whole = last().spriteDpr as number;
+    const wholePictures = () => drawn.pictures.filter((picture) => picture.agents === 0 && !picture.cull).length;
+    // In to a scale that needs the sharper props, a rest there until the room is sharp, and out again.
+    const inAndOut = async () => {
+      for (let i = 0; i < 8; i++) {
+        wheel(-100);
+        tick(40);
+      }
+      tick(160);
+      await act(async () => {});
+      for (let i = 0; i < 30 && last().over; i++) tick();
+      expect(last().drawn).toBe(true);
+      expect(last().spriteDpr).toBeGreaterThan(whole);
+      for (let i = 0; i < 8; i++) wheel(100);
+      tick();
+      expectDrawn(null);
+      // In the same frame, not 150 ms later: the floor bitmap from before the zoom is the one for this scale.
+      expect(last().spriteDpr).toBe(whole);
+      tick(200);
+      await act(async () => {});
+      tick();
+    };
+    await inAndOut();
+    // The sharper props settled once, and both scales have been drawn: nothing is new the second time.
+    const floors = drawn.floors.length;
+    const pictures = wholePictures();
+    expect(pictures).toBeGreaterThan(0);
+    await inAndOut();
+    expect(drawn.floors).toHaveLength(floors);
+    expect(wholePictures()).toBe(pictures);
+    expect(last().spriteDpr).toBe(whole);
   });
 
   it("is held during a button's slide as well", async () => {
