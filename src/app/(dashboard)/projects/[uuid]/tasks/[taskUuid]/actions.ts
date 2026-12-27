@@ -352,7 +352,11 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
 
 export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
   if (newStatus === "done") return verifyTaskAction(taskUuid);
-  return changeTaskStatus(taskUuid, newStatus);
+  const result = await changeTaskStatus(taskUuid, newStatus);
+  if ("code" in result && result.code === "stale") {
+    return { success: false, error: "Task changed during update. Refresh and try again." };
+  }
+  return result;
 }
 
 const STALE_PENDING_TASK = { success: false, code: "stale" } as const;

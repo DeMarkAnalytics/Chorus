@@ -823,15 +823,18 @@ export async function answerRound({
       throw new QuestionRoundError("INVALID_PARAM", `Question '${taken.questionId}' is already answered`);
     }
   }
-  const projectUuid = await projectUuidOf(companyUuid, targetType, targetUuid);
-  const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType), projectUuid);
+  const sourceProjectUuid = actor.type === "user" ? await projectUuidOf(companyUuid, targetType, targetUuid) : "";
+  const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType), sourceProjectUuid);
   const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
-  // markAnswered succeeds for exactly one caller, so the opener hears about the round once.
-  if (becameAnswered) {
-    await recordRoundActivity(companyUuid, round, "questions_answered", actor, projectUuid,
-      actor.type === "user" ? { answerRecorded: true } : {});
+  const projectUuid = await projectUuidOf(companyUuid, targetType, targetUuid);
+  if (projectUuid) {
+    // markAnswered succeeds for exactly one caller, so the opener hears about the round once.
+    if (becameAnswered) {
+      await recordRoundActivity(companyUuid, round, "questions_answered", actor, projectUuid,
+        actor.type === "user" ? { answerRecorded: true } : {});
+    }
+    await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, projectUuid);
   }
-  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, projectUuid);
   return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
 }
 
