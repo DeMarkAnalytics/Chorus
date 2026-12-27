@@ -74,10 +74,12 @@ def _service(name, target, port):
     }
 
 
-def _deployment(name, port, container, volumes=()):
+def _deployment(name, port, container, user, group, volumes=()):
+    """The fixtures run in the namespace of the release, which enforces the "restricted" level."""
     labels = {"chorus-test-fixture": name}
     container["name"] = name
     container["readinessProbe"] = {"tcpSocket": {"port": port}}
+    container["securityContext"] = {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}
     container.setdefault("volumeMounts", []).append(
         {"name": "settings", "mountPath": "/fixture", "readOnly": True},
     )
@@ -92,9 +94,15 @@ def _deployment(name, port, container, volumes=()):
                 "metadata": {"labels": labels},
                 "spec": {
                     "automountServiceAccountToken": False,
+                    "securityContext": {
+                        "runAsNonRoot": True, "runAsUser": user, "runAsGroup": group, "fsGroup": group,
+                        "seccompProfile": {"type": "RuntimeDefault"},
+                    },
                     "containers": [container],
                     "volumes": [
-                        {"name": "settings", "secret": {"secretName": f"{name}-settings"}},
+                        # PostgreSQL refuses a private key that everybody can read. Kubernetes
+                        # hands the files to the group of the pod: root, group, mode 0440.
+                        {"name": "settings", "secret": {"secretName": f"{name}-settings", "defaultMode": 0o440}},
                         *volumes,
                     ],
                 },
@@ -131,16 +139,10 @@ requirepass {redis_password}
 save ""
 appendonly no
 """
-    # The PostgreSQL entrypoint drops to postgres. Copy its Secret-backed key
-    # with the ownership and restricted mode required by PostgreSQL.
-    postgres_start = """install -m 0600 -o postgres /fixture/server.key /tmp/server.key
-exec docker-entrypoint.sh postgres \
-  -c ssl=on -c ssl_cert_file=/fixture/server.crt -c ssl_key_file=/tmp/server.key \
-  -c hba_file=/fixture/pg_hba.conf
-"""
     postgres = {
         "image": "postgres:17-alpine",
-        "command": ["/bin/sh", "-ec", postgres_start],
+        "args": ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/fixture/server.crt",
+                 "-c", "ssl_key_file=/fixture/server.key", "-c", "hba_file=/fixture/pg_hba.conf"],
         "env": [
             {"name": "POSTGRES_USER", "value": "chorus"},
             {"name": "POSTGRES_DB", "value": "chorus"},
@@ -171,8 +173,9 @@ exec docker-entrypoint.sh postgres \
         # These names resolve to the same pods, but are absent from their SANs.
         _service(POSTGRES_WRONG_HOST_SECRET, POSTGRES, 5432),
         _service(REDIS_WRONG_HOST_SECRET, REDIS, 6379),
-        _deployment(POSTGRES, 5432, postgres, [{"name": "data", "emptyDir": {}}]),
-        _deployment(REDIS, 6379, redis),
+        # The users of the two images.
+        _deployment(POSTGRES, 5432, postgres, 70, 70, [{"name": "data", "emptyDir": {}}]),
+        _deployment(REDIS, 6379, redis, 999, 1000),
     ]
     created = test.k("create", "-f", "-", payload=json.dumps({
         "apiVersion": "v1", "kind": "List", "items": objects,

@@ -20,6 +20,7 @@ import urllib.parse
 
 import external_fixture
 from recurring_test import RecurringTest
+from root_volumes_test import RootVolumesTest
 from scale_test import ScaleTest
 
 
@@ -27,9 +28,28 @@ TEST_DIR = Path(__file__).resolve().parent
 AUTH_KEYS = {"postgres-password", "default-password", "nextauth-secret"}
 HELM = shlex.split(os.environ.get("HELM", "helm"))
 KUBECTL = shlex.split(os.environ.get("KUBECTL", "kubectl"))
+DOCKER = shlex.split(os.environ.get("DOCKER", "docker"))
 WAIT_SECONDS = 480
 COPIES_LIMIT_SECONDS = 30 * 60
 NAMESPACE_OWNER_LABEL = "chorus-test-owner"
+ENFORCE_LABEL = "pod-security.kubernetes.io/enforce"
+# These modes prove the "restricted" level: every pod of the release starts in a namespace that enforces it.
+RESTRICTED_FROM_START = {"install", "scale", "external"}
+TIME_LIMITED = {"scale", "recurring", "root-volumes"}
+# Every process of a container, and whether its root file system and each named folder can be written.
+INSPECT = r'''for status in /proc/[0-9]*/status; do
+  grep -E "^(Uid|Gid|CapPrm|CapEff|CapBnd):" "$status" 2>/dev/null | tr "\n\t" "  " && echo
+done
+if touch /chorus-test 2>/dev/null; then echo "writable /"; rm -f /chorus-test; fi
+for folder in "$@"; do
+  if touch "$folder/.chorus-test" 2>/dev/null; then echo "writable $folder"; rm -f "$folder/.chorus-test"; fi
+done'''
+PROCESS_FIELD = re.compile(r"(Uid|Gid|CapPrm|CapEff|CapBnd):\s*([0-9a-f ]*?)\s*(?=(?:Uid|Gid|CapPrm|CapEff|CapBnd):|$)")
+WRITABLE = {
+    "chorus": ("/tmp", "/app/.next/cache", "/app/data"),
+    "postgresql": ("/tmp", "/var/run/postgresql"),
+    "redis": (),
+}
 
 
 class CheckFailed(Exception):
@@ -79,6 +99,7 @@ class ClusterTest:
         self.sensitive = set()
         self.has_secret_snapshot = False
         self.saved_logs = {}
+        self.created = False
 
     def k(self, *args, **kwargs):
         return command([*self.kube, *args], **kwargs)
@@ -130,6 +151,66 @@ class ClusterTest:
         if diagnostic:
             print(diagnostic, flush=True)
         raise CheckFailed()
+
+    def restrict(self, enforce=True):
+        """Kubernetes checks only new pods, so pods that already run stay."""
+        reply = self.k("label", "namespace", self.namespace, "--overwrite",
+                       f"{ENFORCE_LABEL}=restricted" if enforce else f"{ENFORCE_LABEL}-")
+        require(f"namespace {'enforces' if enforce else 'no longer enforces'} the restricted level",
+                reply.returncode == 0)
+        if enforce:
+            self.check_restricted()
+
+    def check_restricted(self):
+        """A misspelled label would enforce nothing, and every later check would prove nothing."""
+        pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "no-security-settings"},
+               "spec": {"containers": [{"name": "probe", "image": "probe"}]}}
+        reply = self.k("create", "--dry-run=server", "-f", "-", payload=json.dumps(pod))
+        require("the namespace refuses a pod without security settings",
+                reply.returncode != 0 and 'violates PodSecurity "restricted' in reply.stderr)
+
+    def check_protection(self, stage, users=None):
+        """Init containers have ended, so their settings are read from the pod. Running containers show their processes."""
+        problems = []
+        pods = [pod for pod in self.pods() if not pod["metadata"].get("deletionTimestamp")]
+        for pod in pods:
+            name = pod["metadata"]["name"]
+            part = pod["metadata"]["labels"]["app.kubernetes.io/component"]
+            spec = pod["spec"]
+            context = spec.get("securityContext", {})
+            if context.get("runAsNonRoot") is not True or context.get("seccompProfile") != {"type": "RuntimeDefault"}:
+                problems.append(f"{name}: the pod may run as root or has no seccomp profile")
+            for container in spec.get("initContainers", []) + spec["containers"]:
+                settings = container.get("securityContext", {})
+                if (settings.get("allowPrivilegeEscalation") is not False
+                        or settings.get("capabilities", {}).get("drop") != ["ALL"]
+                        or settings.get("readOnlyRootFilesystem") is not True):
+                    problems.append(f"{name}/{container['name']}: settings allow extra rights or a writable file system")
+            for container in spec["containers"]:
+                where = f"{name}/{container['name']}"
+                reply = self.k("exec", name, "-c", container["name"], "--",
+                               "sh", "-c", INSPECT, "sh", *WRITABLE[part])
+                lines = reply.stdout.splitlines()
+                processes = [dict(re.findall(PROCESS_FIELD, line)) for line in lines if line.startswith("Uid:")]
+                if reply.returncode or not processes or any(len(process) != 5 for process in processes):
+                    problems.append(f"{where}: could not read its processes")
+                    continue
+                user, group = (users or {}).get(part, (None, None))
+                for process in processes:
+                    uids, gids = process["Uid"].split(), process["Gid"].split()
+                    if "0" in uids or (user is not None and set(uids) != {str(user)}):
+                        problems.append(f"{where}: a process runs as user {'/'.join(sorted(set(uids)))}")
+                    if group is not None and set(gids) != {str(group)}:
+                        problems.append(f"{where}: a process runs as group {'/'.join(sorted(set(gids)))}")
+                    if any(int(process[kind], 16) for kind in ("CapPrm", "CapEff", "CapBnd")):
+                        problems.append(f"{where}: a process has extra rights")
+                writable = {line.removeprefix("writable ") for line in lines if line.startswith("writable ")}
+                if writable != set(WRITABLE[part]):
+                    problems.append(f"{where}: writable folders are {sorted(writable)}")
+        for problem in sorted(set(problems)):
+            print(f"     {problem}", flush=True)
+        require(f"{stage}: no process is root or has extra rights, and only the temporary and data folders "
+                f"can be written ({len(pods)} pods)", pods and not problems)
 
     @staticmethod
     def hashes(values):
@@ -399,6 +480,7 @@ class ClusterTest:
         require("external install does not generate a database password",
                 set(self.read_secret()) == AUTH_KEYS - {"postgres-password"})
         self.check_external_replicas()
+        self.check_protection("with external services")
         self.check_runtime_logs()
         for label, changes, *reasons in (
             ("missing-ca", {"caCertificates": {}},
@@ -426,18 +508,13 @@ class ClusterTest:
                 set(with_redis) == set(original) | {"redis-password"}
                 and all(with_redis[key] == value for key, value in original.items()))
         require_api(self.verify_state("with chart Redis", with_redis, login, cookie, uuid))
-        user = self.k("exec", "deployment/chorus-redis", "--", "id", "-u")
         redis = json.loads(self.k("get", "deployment", "chorus-redis", "-o", "json").stdout)
-        require("chart Redis runs without root or volumes",
-                user.returncode == 0 and user.stdout.strip() == "999"
-                and not redis["spec"]["template"]["spec"].get("volumes"))
+        require("chart Redis has no volumes", not redis["spec"]["template"]["spec"].get("volumes"))
         chorus = json.loads(self.k("get", "deployment", "chorus", "-o", "json").stdout)
-        init = next(container for container in chorus["spec"]["template"]["spec"]["initContainers"]
-                    if container["name"] == "wait-for-redis")
-        require("Redis init requires a non-root user and drops capabilities",
-                init["securityContext"]["runAsNonRoot"] is True
-                and init["securityContext"]["runAsUser"] > 0
-                and init["securityContext"]["capabilities"]["drop"] == ["ALL"])
+        require("Chorus waits for Redis in an init container",
+                [container["name"] for container in chorus["spec"]["template"]["spec"]["initContainers"]]
+                == ["wait-for-redis"])
+        self.check_protection("with chart Redis", {"redis": (999, 1000)})
         self.check_runtime_logs()
         try:
             values = external_fixture.create(self)
@@ -472,13 +549,19 @@ class ClusterTest:
         if self.options.mode == "recurring":
             RecurringTest(self, require, require_api, WAIT_SECONDS).run()
             return
+        if self.options.mode == "root-volumes":
+            RootVolumesTest(self.parts, self.node, require, require_api, WAIT_SECONDS).run()
+            return
         upgrade = self.options.mode in {"upgrade", "retention"}
         first = self.options.previous if upgrade else self.options.chart
         self.install(first, "wait for initial install readiness", check_notes=self.options.mode != "upgrade")
         state = self.prepare(upgrade)
         if not upgrade:
+            self.check_protection("fresh install")
             return
 
+        # The chart that is installed first may still run as root. Its pods stay, and the new ones are checked.
+        self.restrict()
         image = self.expected_image(self.options.chart)
         upgrade_reply = self.helm("upgrade", self.release, self.options.chart, timeout=120)
         self.require_helm("apply Helm upgrade", upgrade_reply)
@@ -490,6 +573,7 @@ class ClusterTest:
         self.check_image(image)
         if not self.verify_state("after upgrade", *state):
             raise CheckFailed()
+        self.check_protection("after upgrade")
 
         self.replace_pods()
         if not self.verify_state("after pod replacement", *state):
@@ -578,10 +662,14 @@ class ClusterTest:
         self.read_secret()
         pod_status = "custom-columns=NAME:.metadata.name,PHASE:.status.phase"
         event_status = "custom-columns=TYPE:.type,REASON:.reason,OBJECT:.involvedObject.name"
+        refused = "custom-columns=OBJECT:.involvedObject.name,MESSAGE:.message"
         sections = [
             ("Pods", ("get", "pods", "-o", "wide" if self.has_secret_snapshot else pod_status)),
             ("Events", ("get", "events", "--sort-by=.metadata.creationTimestamp", "-o",
                         "wide" if self.has_secret_snapshot else event_status)),
+            # A refused pod does not exist, so only its ReplicaSet or StatefulSet says why.
+            ("Pods that could not be created", ("get", "events", "--field-selector", "reason=FailedCreate",
+                                                "--sort-by=.metadata.creationTimestamp", "-o", refused)),
         ]
         if self.has_secret_snapshot:
             sections.append(("Pod descriptions", ("describe", "pods")))
@@ -592,22 +680,49 @@ class ClusterTest:
             print("Pod descriptions and logs omitted: credential snapshot unavailable", flush=True)
         for title, args in sections:
             diagnostic = self.k(*args, timeout=15)
-            print(f"--- {title} ---", flush=True)
+            print(f"--- {title} in {self.namespace} ---", flush=True)
             print(self.redact(diagnostic.stdout + diagnostic.stderr), flush=True)
         if self.has_secret_snapshot:
             for name, log in self.saved_logs.items():
                 print(f"--- Saved log of deleted pod {name} ---\n{self.redact(log)}", flush=True)
 
+    def node(self, *args):
+        """Run a command on the kind node, which is a container."""
+        return command([*DOCKER, "exec", *args])
+
+    def create_namespace(self):
+        labels = {NAMESPACE_OWNER_LABEL: self.namespace_owner}
+        if self.options.mode in RESTRICTED_FROM_START:
+            labels[ENFORCE_LABEL] = "restricted"
+        manifest = {"apiVersion": "v1", "kind": "Namespace",
+                    "metadata": {"name": self.namespace, "labels": labels}}
+        self.created = self.k("create", "-f", "-", payload=json.dumps(manifest)).returncode == 0
+        require("create isolated test namespace", self.created)
+        if self.options.mode in RESTRICTED_FROM_START:
+            self.check_restricted()
+
+    def remove_namespace(self):
+        # The API server may have created the namespace even when the
+        # client timed out. Verify ownership before deleting it.
+        owner = self.k("get", "namespace", self.namespace, "--ignore-not-found",
+                       "-o", f"jsonpath={{.metadata.labels.{NAMESPACE_OWNER_LABEL}}}")
+        cleaned = owner.returncode == 0 and not owner.stdout and not self.created
+        if owner.returncode == 0 and owner.stdout == self.namespace_owner:
+            cleanup = self.k("delete", "namespace", self.namespace,
+                             "--timeout=120s", timeout=125)
+            cleaned = cleanup.returncode == 0
+        return result("remove isolated test namespace", cleaned)
+
     def run(self):
-        manifest = {"apiVersion": "v1", "kind": "Namespace", "metadata": {
-            "name": self.namespace, "labels": {NAMESPACE_OWNER_LABEL: self.namespace_owner},
-        }}
-        created = False
+        # root-volumes installs several releases at the same time, each in its own namespace.
+        self.parts = [self]
+        if self.options.mode == "root-volumes":
+            self.parts += [ClusterTest(self.options, self.context) for _ in RootVolumesTest.PARTS[1:]]
         passed = False
         try:
-            created = self.k("create", "-f", "-", payload=json.dumps(manifest)).returncode == 0
-            require("create isolated test namespace", created)
-            if self.options.mode in {"scale", "recurring"}:
+            for part in self.parts:
+                part.create_namespace()
+            if self.options.mode in TIME_LIMITED:
                 signal.alarm(COPIES_LIMIT_SECONDS)
             self.exercise()
             passed = True
@@ -619,26 +734,23 @@ class ClusterTest:
             result("cluster test driver", False)
         finally:
             signal.alarm(0)
+            cleaned = []
             try:
-                if created and not passed:
-                    self.diagnostics()
+                for part in self.parts:
+                    if part.created and not passed:
+                        part.diagnostics()
             finally:
-                # The API server may have created the namespace even when the
-                # client timed out. Verify ownership before deleting it.
-                owner = self.k("get", "namespace", self.namespace, "--ignore-not-found",
-                               "-o", f"jsonpath={{.metadata.labels.{NAMESPACE_OWNER_LABEL}}}")
-                cleaned = owner.returncode == 0 and not owner.stdout and not created
-                if owner.returncode == 0 and owner.stdout == self.namespace_owner:
-                    cleanup = self.k("delete", "namespace", self.namespace,
-                                     "--timeout=120s", timeout=125)
-                    cleaned = cleanup.returncode == 0
-                result("remove isolated test namespace", cleaned)
-        return passed and cleaned
+                cleaned = [part.remove_namespace() for part in self.parts]
+                if self.options.mode == "root-volumes":
+                    # After the namespaces: a claim that still exists keeps its volume.
+                    cleaned.append(RootVolumesTest.remove_volumes(self.parts, self.node))
+        return passed and all(cleaned)
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    modes = ("install", "upgrade", "retention", "external", "service-switch", "scale", "recurring")
+    modes = ("install", "upgrade", "retention", "external", "service-switch", "scale", "recurring",
+             "root-volumes")
     parser.add_argument("mode", choices=modes)
     parser.add_argument("--from", dest="previous", metavar="CHART")
     parser.add_argument("--chart", default=str(TEST_DIR.parent / "chorus"), metavar="CHART")
