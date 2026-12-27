@@ -24,6 +24,7 @@ const mockPrisma = vi.hoisted(() => ({
   agentPlanLimitSample: { deleteMany: vi.fn() },
   designCredential: { deleteMany: vi.fn() },
   approvalRequest: { updateMany: vi.fn() },
+  taskSet: { updateMany: vi.fn() },
   document: { findMany: vi.fn() },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
@@ -372,6 +373,10 @@ describe("deleteAgent", () => {
     expect(mockPrisma.agent.delete).toHaveBeenCalledWith({ where: { uuid: agentUuid } });
     expect(mockPrisma.approvalRequest.updateMany).toHaveBeenCalledWith({
       where: { companyUuid, uuid: { in: ["on-doc", "on-deleted-doc"] } }, data: { status: "withdrawn", withdrawnAt: expect.any(Date) },
+    });
+    // A requested set of tasks is declined with its request.
+    expect(mockPrisma.taskSet.updateMany).toHaveBeenCalledWith({
+      where: { companyUuid, approvalRequestUuid: { in: ["on-doc", "on-deleted-doc"] }, status: "proposed" }, data: { status: "declined" },
     });
     expect(mockEmitChange).toHaveBeenCalledWith({
       companyUuid, projectUuid: "project", entityType: "document", entityUuid: "doc", action: "updated", actorUuid,

@@ -18,6 +18,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockResolveAssigneeAgentUuid, mockCreateDoc, mockCreateTasks } = vi.hoisted(() => {
   const mockPrisma = {
     questionRound: { findMany: vi.fn(async () => []) },
+    // Revoking reads the sets that an agent asked for: these proposals have none.
+    taskSet: { findMany: vi.fn(async () => []) },
     proposal: {
       create: vi.fn(),
       findFirst: vi.fn(),
@@ -1651,6 +1653,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-uuid-1", title: "PRD" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
+      taskSet: mockPrisma.taskSet,
       proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
@@ -1737,6 +1740,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-a", title: "Alpha Doc" }, { uuid: "doc-b", title: "Beta Doc" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
+      taskSet: mockPrisma.taskSet,
       proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
@@ -1764,6 +1768,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
+      taskSet: mockPrisma.taskSet,
       proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
