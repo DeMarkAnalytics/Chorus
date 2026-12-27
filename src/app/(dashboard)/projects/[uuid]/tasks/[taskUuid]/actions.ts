@@ -352,11 +352,7 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
 
 export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
   if (newStatus === "done") return verifyTaskAction(taskUuid);
-  const result = await changeTaskStatus(taskUuid, newStatus);
-  if ("code" in result && result.code === "stale") {
-    return { success: false, error: "Task changed during update. Refresh and try again." };
-  }
-  return result;
+  return changeTaskStatus(taskUuid, newStatus);
 }
 
 const STALE_PENDING_TASK = { success: false, code: "stale" } as const;
@@ -366,7 +362,15 @@ export async function sendTaskBackFromPendingAction(taskUuid: string, expectedVe
   return changeTaskStatus(taskUuid, "in_progress", expectedVersion);
 }
 
-async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion?: string) {
+type TaskStatusChangeResult =
+  | { success: true; needsAssignee?: true; openItemsPreserved?: true }
+  | { success: false; error: string; openRoundNumber?: number; blocked?: true; blockers?: UnresolvedDependenciesError["blockers"] };
+
+function changeTaskStatus(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult>;
+function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion: string):
+  Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK>;
+async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion?: string):
+  Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK> {
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
