@@ -144,9 +144,9 @@ See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/9bcdcad981
 
 Since 2026-12-27 the scene can be zoomed and moved. The target (PRD NFR-3) is that steady zooming, and dragging at full zoom, keep at least 90% of the frame rate of walking agents with the whole scene showing. **These are software-rendering figures as well. The hardware check above is still pending.**
 
-- **Build:** a local production build at `adeb50ad5`, the last commit on this branch that changes code. The commits after it change this document and bring in `demark/main`, which touches no file of the scene.
+- **Build:** the frame rates are from a local production build at `0f1193ded`, the last commit on this branch that changes code. The time until sharp and the memory are from a build at `adeb50ad5`. The commits between the two bring in `demark/main`, which touches no file of the scene, and change which pointer events end a drag and one key in the list of agents. They do not change how the scene is drawn.
 - **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero), 1920 × 1080, full size window.
-- **Host:** 32 cores, shared with other jobs. **A case begins only when the 1-minute load average is under 5.5.** The script waits until it is. A case during which the load rises above 8 is not counted and is run again. The load at the start of every run is in the second table.
+- **Host:** 32 cores, shared with other jobs. **A case begins only when the 1-minute load average is 5.5 or lower.** The script waits until it is. A case during which the load rises above 8 is not counted and is run again. The load at the start of every run is in the second table.
 - **Scene:** 20 agents. One browser session per DPR, with the four cases in turn, three times. Each case counts `requestAnimationFrame` intervals over 10 seconds.
 - **Walking:** the whole scene shows, and agents change zones every 3.5 seconds.
 - **Zooming:** one wheel step on every frame: 45 frames in, then 45 frames out, and so on. The steps reach the zoom limit and the whole scene, so each round also draws the room sharp once at the limit.
@@ -155,37 +155,40 @@ Since 2026-12-27 the scene can be zoomed and moved. The target (PRD NFR-3) is th
 
 | DPR | Canvas (device px) | Walking FPS, three runs | Zooming FPS, three runs | Dragging FPS, three runs | Dragging across the room FPS, three runs |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 1886 × 1002 | 59.7, 60.0, 60.0 | 56.5, 57.9, 54.9 | 58.9, 60.0, 59.7 | 60.0, 60.0, 60.0 |
-| 2 | 3772 × 2004 | 32.0, 30.3, 32.0 | 29.4, 29.8, 30.0 | 36.4, 52.0, 55.5 | 54.5, 56.5, 56.9 |
+| 1 | 1886 × 1002 | 59.1, 60.0, 60.0 | 57.5, 57.9, 57.9 | 60.0, 58.0, 59.6 | 60.0, 60.0, 60.0 |
+| 2 | 3772 × 2004 | 29.7, 32.3, 31.4 | 29.4, 29.7, 29.5 | 55.8, 56.1, 56.0 | 56.5, 52.1, 57.4 |
 
 Medians against the median of walking in the same session:
 
 | DPR | Walking | Zooming | Dragging | Dragging across the room |
 | --- | --- | --- | --- | --- |
-| 1 | 60.0 | 56.5 (94%) | 59.7 (100%) | 60.0 (100%) |
-| 2 | 32.0 | 29.8 (93%) | 52.0 (163%) | 56.5 (177%) |
+| 1 | 60.0 | 57.9 (97%) | 59.6 (99%) | 60.0 (100%) |
+| 2 | 31.4 | 29.5 (94%) | 56.0 (178%) | 56.5 (180%) |
 
-Host load (1 minute) when each run began. The first walking run at DPR 1 waited 215 seconds for the load to fall. No case was discarded:
+Host load (1 minute) when each run began. Three runs at DPR 1 waited 20 to 80 seconds for the load to fall. No case was discarded:
 
 | DPR | Run | Walking | Zooming | Dragging | Dragging across the room |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 1 | 5.3 | 4.9 | 4.9 | 5.1 |
-| 1 | 2 | 4.5 | 3.7 | 4.1 | 3.9 |
-| 1 | 3 | 3.4 | 3.3 | 3.6 | 4.4 |
-| 2 | 1 | 3.0 | 2.6 | 2.7 | 3.6 |
-| 2 | 2 | 3.3 | 3.0 | 2.8 | 2.6 |
-| 2 | 3 | 2.6 | 3.0 | 3.5 | 3.4 |
+| 1 | 1 | 4.2 | 5.0 | 4.4 | 3.9 |
+| 1 | 2 | 3.8 | 3.4 | 2.9 | 5.4 |
+| 1 | 3 | 5.5 | 5.3 | 5.3 | 5.2 |
+| 2 | 1 | 2.8 | 2.8 | 2.4 | 2.5 |
+| 2 | 2 | 2.1 | 2.0 | 1.9 | 1.8 |
+| 2 | 3 | 1.6 | 1.5 | 1.7 | 1.7 |
 
-The DPR 1 session ran from 17:01Z to 17:09Z on 2026-12-27 and the DPR 2 session from 17:29Z to 17:32Z. A first DPR 2 session was stopped after one case: other jobs raised the host load from 4.9 to 28 during it, and walking gave 13.5 FPS. It is not counted.
+One browser session per DPR, both on 2026-12-27: DPR 1 between 20:05Z and 20:16Z, DPR 2 from 20:47Z to 20:49Z. Between them the host was busy.
+
+- **A session that is not counted.** A first DPR 2 session, right after the DPR 1 one, was stopped after three cases: other jobs raised the load to 17 and then to 42, and its walking run gave 22.9 FPS.
+- **The same four cases on `adeb50ad5`,** an earlier commit of this branch, gave 94% and 93% for zooming at DPR 1 and 2, 100% and 163% for dragging, and 100% and 177% for dragging across the room.
 
 What it shows:
 
 - **The target is met at both DPRs** in this renderer, for zooming and for both ways of dragging, under the host load noted above.
 - **Dragging at DPR 2 is faster than walking** because a drag copies kept pictures and draws only name tags and the squares that come into view. A walking frame of the whole scene draws all furniture and agents.
-- **The first round of a drag is slower:** the first dragging run at DPR 2 gave 36.4 FPS, and it is still above walking.
+- **The first round of a drag can be slower:** in the run on `adeb50ad5` the first dragging run at DPR 2 gave 36.4 FPS, and the next two 52.0 and 55.5. All are above walking.
 - **Host load decides these figures.** An earlier run in which another job raised the load to 13 gave 51% for zooming. Compare figures only within one session on a quiet host.
 
-**Time until the room is sharp.** While a zoom moves, the kept pictures are copied stretched, so the room is soft. The time below runs from the last wheel step to the first frame that copies every square unscaled, and it includes the 150 ms rest. Same build, browser and load rule (host load 1.9 to 3.1), three runs each:
+**Time until the room is sharp.** While a zoom moves, the kept pictures are copied stretched, so the room is soft. The time below runs from the last wheel step to the first frame that copies every square unscaled, and it includes the 150 ms rest. Build at `adeb50ad5`, same browser and load rule (host load 1.9 to 3.1), three runs each:
 
 | Zoom | DPR 1, three runs | DPR 1 median | DPR 2, three runs | DPR 2 median |
 | --- | --- | --- | --- | --- |
@@ -223,4 +226,4 @@ Memory of the kept bitmaps at 4 bytes per pixel, full size window at 1920 × 108
 - **A bitmap that is dropped gives its memory back at once:** its canvas is set to 0 × 0 px instead of waiting for the garbage collector.
 - **Not counted:** the canvas itself and the tinted character strips, which this change does not touch.
 
-See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/7c7b33f6c0f5e84917573c362b9b8c22bc277bbd/evidence/pixel-zoom-pan), which has the scripts (`fps.mjs` for the frame rates, `sharp.mjs` for the time until the room is sharp, `mem.mjs` and `memdrag.mjs` for the memory, `proof.mjs` and `walkproof.mjs` for the comparison of the kept pictures with direct drawing) and the raw results.
+See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/ee564f3dec4ae60cd68c189441dcea04785f00d1/evidence/pixel-zoom-pan), which has the scripts (`fps.mjs` for the frame rates, `sharp.mjs` for the time until the room is sharp, `mem.mjs` and `memdrag.mjs` for the memory, `proof.mjs` and `walkproof.mjs` for the comparison of the kept pictures with direct drawing) and the raw results.
