@@ -37,6 +37,10 @@ jobs:
           path: ${{ env.KUBECONFORM_CACHE }}
           key: kubeconform-v0.7.0-${{ hashFiles('deploy/helm/test/static.sh', 'deploy/helm/**/*.yaml') }}
           restore-keys: kubeconform-v0.7.0-
+      - name: Set up the schema diagnostic parser
+        run: |
+          python3 -m pip install --only-binary=:all: --target "$RUNNER_TEMP/helm-schema-python" PyYAML==6.0.3
+          echo "PYTHONPATH=$RUNNER_TEMP/helm-schema-python" >> "$GITHUB_ENV"
       - name: Set up kubeconform
         run: |
           archive="$RUNNER_TEMP/kubeconform-linux-amd64.tar.gz"

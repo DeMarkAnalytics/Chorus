@@ -135,7 +135,7 @@ also be run from the Actions tab. Other workflows can call it.
   replacement.
 
 From a fresh clone checked out on the branch you want to test, install Bash,
-Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later, Node.js 22, and kubectl.
+Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later with PyYAML 6.0.3, Node.js 22, and kubectl.
 Make both Helm binaries available to the commands below and start a disposable
 kind cluster (GitHub uses kind 0.33.0 with Kubernetes 1.37.0). Point
 `KUBECONFIG` at that cluster. Both live tests create and remove their own

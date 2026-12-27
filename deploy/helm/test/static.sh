@@ -41,26 +41,32 @@ import re
 import sys
 from pathlib import Path
 
-manifest = Path(sys.argv[1]).read_text()
-keys = {"postgres-password", "default-password", "nextauth-secret"}
+try:
+    import yaml
+except ImportError:
+    sys.exit("Install PyYAML to display redacted schema diagnostics.")
+
 credentials = set()
-for document in re.split(r"(?m)^---[ 	]*$", manifest):
-    if not re.search(r"""(?m)^kind:[ 	]*["']?Secret["']?[ 	]*$""", document):
-        continue
-    encoded = dict(re.findall(
-        r"""(?m)^[ 	]*["']?(postgres-password|default-password|nextauth-secret)["']?"""
-        r"""[ 	]*:[ 	]*["']?([A-Za-z0-9+/]+={0,2})["']?[ 	]*(?:#[^
-]*)?$""",
-        document,
-    ))
-    try:
-        if encoded.keys() != keys:
-            raise ValueError("Missing rendered auth data")
-        for value in encoded.values():
+try:
+    for document in yaml.load_all(Path(sys.argv[1]).read_text(), Loader=yaml.BaseLoader):
+        if document is None:
+            continue
+        if not isinstance(document, dict):
+            raise ValueError("Expected a Kubernetes object")
+        if document.get("kind") != "Secret":
+            continue
+        for value in document.get("data", {}).values():
             credentials.add(value)
-            credentials.add(base64.b64decode(value, validate=True).decode())
-    except ValueError:
-        sys.exit("Schema details withheld because the rendered Secret could not be safely redacted.")
+            decoded = base64.b64decode(value, validate=True)
+            try:
+                credentials.add(decoded.decode())
+            except UnicodeDecodeError:
+                pass
+        credentials.update(document.get("stringData", {}).values())
+except (AttributeError, TypeError, ValueError, yaml.YAMLError):
+    sys.exit("Schema details withheld because the rendered manifest could not be safely redacted.")
+
+credentials.discard("")
 pattern = "|".join(map(re.escape, sorted(credentials, key=len, reverse=True)))
 for path in sys.argv[2:]:
     message = Path(path).read_text()
