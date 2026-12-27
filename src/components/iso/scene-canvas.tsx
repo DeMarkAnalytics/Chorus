@@ -99,7 +99,8 @@ const WHOLE_LIMITS: ViewLimits = { canZoomIn: false, canZoomOut: false, canPanX:
  *   Until they cover the view, `pieces` stays up, stretched.
  * - `areas`: around each agent in view, the scene with the agents in it, at the scale of the pieces. An agent's clip
  *   advances a few times a second and the scene is drawn sixty times, so an area is drawn again only when the `look`
- *   of its own agent changes, or when an agent in it moves, and copied in between. `behind` is the area up to its
+ *   of its own agent changes, or when an agent moves in it, comes into it or leaves it, and copied in between: an
+ *   agent that has walked out would otherwise stay in the picture where it last was. `behind` is the area up to its
  *   first agent, which is most of the drawing and does not change with a look: drawing an area again starts from it.
  *   `drawn` counts the drawings: where areas overlap, the one drawn last shows every agent there as it looks now,
  *   because each agent's own area is drawn again with its look, so the areas are copied oldest first.
