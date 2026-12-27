@@ -53,7 +53,22 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
       findFirst: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
     },
-    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[] | string) => Promise.resolve([uuids].flat().map((uuid) => ({ uuid })))),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray, _companyUuid, _projectUuid, uuids: string[] | string, ideaUuids?: string[]) => {
+      const text = sql.join("?");
+      // The agent lock of a claim or an assignment: the agent is there.
+      if (text.includes('FROM "Agent"')) return [{ uuid: "agent" }];
+      // Their idea lock answers the row that the test stored for `idea.findFirst`.
+      if (text.includes('"status", "assigneeUuid" FROM "Idea"')) return [await mockPrisma.idea.findFirst()].filter(Boolean);
+      // The idea lock of a move answers the assignees too: the root and the descendants as the move first read them.
+      if (text.includes('"assigneeType", "assigneeUuid" FROM "Idea"')) {
+        const stored: { uuid: string }[] = [
+          await mockPrisma.idea.findFirst.mock.results[0]?.value, ...(await mockPrisma.idea.findMany.mock.results[0]?.value ?? []),
+        ];
+        // In uuid order, as the query asks for.
+        return ideaUuids!.map((uuid) => stored.find((row) => row?.uuid === uuid) ?? { uuid }).sort((left, right) => left.uuid.localeCompare(right.uuid));
+      }
+      return [uuids].flat().map((uuid) => ({ uuid }));
+    }),
     $transaction: vi.fn(),
   },
   mockEventBus: { emitChange: vi.fn() },
@@ -139,6 +154,7 @@ beforeEach(() => {
   mockPrisma.user.findFirst.mockImplementation(liveRow("User"));
   mockPrisma.agent.findFirst.mockImplementation(liveRow("Agent"));
   mockPrisma.agentInstance.findFirst.mockReset();
+  mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma));
 });
 
 describe("createIdea", () => {

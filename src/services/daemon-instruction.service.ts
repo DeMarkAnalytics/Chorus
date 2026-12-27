@@ -70,6 +70,7 @@ import {
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import { CONVERSATIONAL_IDEA_DESCRIPTION_MAX_CHARS } from "@/lib/conversational-idea";
 import { toCliSessionView } from "@/services/daemon-cli-lease";
+import { tryLockLiveAgent } from "@/services/task-owner-change";
 
 // ===== Constants =====
 
@@ -881,6 +882,9 @@ export async function createConversationalIdeaSession(
 
   // (5) All-or-nothing: idea + idea-anchored session + first turn in one transaction.
   const { ideaRow, sessionRow, turnRow } = await prisma.$transaction(async (tx) => {
+    // The agent first, as its deletion takes it: the deletion waits and then releases this idea and removes the
+    // session, or the agent is gone here, which reads like an agent the caller does not own.
+    if (!(await tryLockLiveAgent(tx, auth.companyUuid, params.agentUuid))) throw new ConnectionNotVisibleError();
     const ideaRow = await tx.idea.create({
       data: {
         uuid: ideaUuid,
