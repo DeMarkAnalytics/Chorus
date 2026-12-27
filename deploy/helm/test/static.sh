@@ -194,12 +194,14 @@ reject 'The release name must start with a lowercase letter' 1chorus
 source "$test_dir/../registry-errors.sh"
 tags='GET "https://registry.example/v2/charts/chorus/tags/list"'
 manifest='GET "https://registry.example/v2/charts/chorus/manifests/0.1.0"'
+root_token='POST "https://auth.example/?scope=repository:charts/chorus:pull"'
 token='"https://auth.example/token?scope=repository:charts/chorus:pull"'
 if ! registry_version_missing "Error: $manifest: 404 Not Found" ||
     ! registry_no_published_version_from_latest "Error: $tags: response status code 403: denied" ||
     registry_no_published_version_from_latest "Error: $tags: GET $token: response status code 404: Not Found" ||
     registry_no_published_version_from_latest "Error: $tags: POST $token: response status code 403: denied" ||
     registry_no_published_version_from_latest "Error: $tags: POST $token: response status code 404: Not Found" ||
+    registry_no_published_version_from_latest "Error: $tags: $root_token: response status code 404: Not Found" ||
     registry_no_published_version "Error: $manifest: GET $token: response status code 403: denied" ||
     registry_version_missing "Error: failed to perform \"FetchReference\" on source: $manifest: GET $token: response status code 404: Not Found"; then
   echo 'FAIL registry error classification'
