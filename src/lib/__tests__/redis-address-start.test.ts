@@ -106,6 +106,22 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
     expect(result).toMatchObject({ enabled: false, client: false });
   }, 30_000);
 
+  // For these, ioredis throws when a client is created, and the error carries the address.
+  it.each([
+    ["a % in the password that starts no escape", "redis://default:made-up%pass@redis.example:6379"],
+    ["a host name that cannot be converted", "redis://default:made-up-pass@xn--a.redis.example:6379"],
+  ])("prints neither the password nor the address for %s", async (_what, address) => {
+    const { stdout, stderr, result, logLines } = await start({ REDIS_URL: address });
+
+    for (const output of [stdout, stderr]) {
+      expect(output).not.toContain("made-up");
+      expect(output).not.toContain("redis.example");
+    }
+    expect(logLines).toHaveLength(1);
+    expect(logLines[0].msg).toMatch(/^REDIS_URL is not valid, so Chorus runs without Redis\./);
+    expect(result).toMatchObject({ enabled: false, client: false });
+  }, 30_000);
+
   it("prints neither the password nor the address for a port that is not a number", async () => {
     const { stdout, stderr, result, logLines } = await start({ REDIS_HOST: "redis.example", REDIS_PORT: "63x9", REDIS_PASSWORD: "made-up/pass" });
 
@@ -177,6 +193,18 @@ describe("an address that is not valid, inside Chorus", () => {
       expect(redis.getRedisSubscriber()).toBeNull();
       expect(redis.getRedisGeneral()).toBeNull();
     }
+  });
+
+  it("is refused when ioredis cannot create a client from it", async () => {
+    vi.stubEnv("REDIS_URL", "redis://default:made-up-pass@xn--a.redis.example:6379");
+
+    const redis = await import("../redis");
+
+    expect(redis.isRedisEnabled()).toBe(false);
+    expect(redis.getRedisGeneral()).toBeNull();
+    expect(mockLogger.error).toHaveBeenCalledTimes(1);
+    expect(mockLogger.error.mock.calls[0]).toHaveLength(1);
+    expect(mockLogger.error.mock.calls[0][0]).toMatch(/^REDIS_URL is not valid/);
   });
 
   it("names the other variables when the address comes from them", async () => {

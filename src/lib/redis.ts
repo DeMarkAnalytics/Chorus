@@ -36,19 +36,34 @@ const globalForRedis = globalThis as unknown as {
 };
 
 /**
+ * ioredis reads the address when a client is created, and throws for some: a "%" in the
+ * sign-in part that starts no escape, or a host name that cannot be converted. Such an
+ * error can carry the whole address, so it is caught here and never logged. Only for an
+ * address that passed isUsableRedisAddress: for others, the attempt itself prints the address.
+ */
+function canCreateClient(url: string): boolean {
+  try {
+    new Redis(url, { lazyConnect: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The address for ioredis, or undefined when there is none or it is not usable.
  * An address that is not usable is reported once, without the address: it holds
  * the password. Chorus then runs without Redis.
  */
 function getUsableRedisUrl(): string | undefined {
   const url = getRedisUrl();
-  if (url === undefined || isUsableRedisAddress(url)) return url;
+  if (url === undefined || (isUsableRedisAddress(url) && canCreateClient(url))) return url;
   if (!globalForRedis.redisAddressRefused) {
     globalForRedis.redisAddressRefused = true;
     redisLogger.error(
       process.env.REDIS_URL
         ? "REDIS_URL is not valid, so Chorus runs without Redis. Reserved characters in the user name and the password " +
-          "(such as / ? # @ : % and \\) must be percent-encoded, and the port must be a number. " +
+          "(such as / ? # @ : % and \\) must be percent-encoded, the host must be a valid host name and the port a number. " +
           "The address is not shown because it holds the password."
         : "The Redis address from REDIS_HOST, REDIS_PORT and REDIS_USERNAME is not valid, so Chorus runs without Redis. " +
           "REDIS_HOST must be a host name and REDIS_PORT a number, and reserved characters in REDIS_USERNAME " +

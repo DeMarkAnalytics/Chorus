@@ -7,6 +7,9 @@
 // with an unencoded "/", "?" or "#" ends there, because the host part stops at that
 // character and the rest of the password is taken for the port. src/lib/redis.ts asks
 // here first and gives ioredis only an address that passes.
+//
+// This covers what the old parser misreads without an error. What makes it throw
+// is caught in src/lib/redis.ts, which can only be tried once this check has passed.
 
 // Only gives an address without a scheme something to resolve against.
 const BASE = "redis://base";
@@ -25,8 +28,6 @@ export function isUsableRedisAddress(address: string): boolean {
   try {
     // Without "//", ioredis puts it in front and reads the text as host and port.
     url = new URL(namesHost ? text : `//${text}`, BASE);
-    // ioredis decodes the sign-in part, and throws on a "%" that starts no escape.
-    decodeURIComponent(url.username + url.password);
   } catch {
     // The standard parser refuses what the old one guesses at, such as a port that is not a number.
     return false;

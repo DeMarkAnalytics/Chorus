@@ -43,8 +43,6 @@ describe("isUsableRedisAddress", () => {
     ["an unencoded # after a number", "redis://default:12345#pass@redis.example:6379"],
     ["an unencoded / without a scheme", "default:made-up/pass@redis.example:6379"],
     ["an unencoded / after a number, without a scheme", "default:12345/pass@redis.example:6379"],
-    ["a % in the password that starts no escape", "redis://default:made%up@redis.example:6379"],
-    ["a % in the user name that starts no escape", "made%up@redis.example:6379"],
     ["a port that is not a number", "redis://default:made-up-pass@redis.example:63x9"],
     ["a port that is too large", "redis://redis.example:99999"],
     ["a scheme without the two slashes", "redis:redis.example:6379"],
