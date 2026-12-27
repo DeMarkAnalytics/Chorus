@@ -523,7 +523,7 @@ describe("chorus_create_tasks — ideaUuid", () => {
     expect(result).not.toEqual(expect.objectContaining({ isError: true }));
     expect(mockTaskService.assertValidTaskIdeaLink).toHaveBeenCalledWith("company-1", {
       projectUuid: "project-1", proposalUuid: undefined, ideaUuid: "idea-1",
-    });
+    }, AUTH);
     expect(mockTaskService.createTaskBatch).toHaveBeenCalledTimes(1);
     expect(mockTaskService.createTaskBatch.mock.calls[0][0]).toEqual([
       expect.objectContaining({ title: "A", ideaUuid: "idea-1", proposalUuid: null }),
@@ -567,7 +567,7 @@ describe("chorus_create_tasks — ideaUuid", () => {
     expect(result.content[0].text).toContain("cannot also link to an idea");
     expect(mockTaskService.assertValidTaskIdeaLink).toHaveBeenCalledWith("company-1", {
       projectUuid: "project-1", proposalUuid: "prop-1", ideaUuid: "idea-1",
-    });
+    }, AUTH);
     expect(mockTaskService.createTaskBatch).not.toHaveBeenCalled();
   });
 

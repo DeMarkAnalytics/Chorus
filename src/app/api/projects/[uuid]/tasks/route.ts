@@ -97,7 +97,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
 
     // Validate priority
     const validPriorities = ["low", "medium", "high"];
-    const priority = body.priority || "medium";
+    const priority = body.priority === undefined ? "medium" : body.priority;
     if (!validPriorities.includes(priority)) {
       return errors.validationError({
         priority: "Priority must be low, medium, or high",
@@ -132,6 +132,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       ideaUuid: body.ideaUuid || null,
       ...(body.isDeploy !== undefined && { isDeploy: body.isDeploy }),
       createdByUuid: auth.actorUuid,
+      viewer: auth,
     });
 
     return success(task);

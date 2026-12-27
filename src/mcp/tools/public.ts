@@ -1527,7 +1527,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       // via the proposal). Validate once up front so the batch is all-or-nothing.
       if (ideaUuid) {
         try {
-          await taskService.assertValidTaskIdeaLink(auth.companyUuid, { projectUuid, proposalUuid, ideaUuid });
+          await taskService.assertValidTaskIdeaLink(auth.companyUuid, { projectUuid, proposalUuid, ideaUuid }, auth);
         } catch (error) {
           return { content: [{ type: "text", text: error instanceof Error ? error.message : "Invalid ideaUuid" }], isError: true };
         }
@@ -1569,6 +1569,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         ...(expectedProposalStatus !== undefined && { expectedProposalStatus }),
         ideaUuid: ideaUuid || null,
         createdByUuid: auth.actorUuid,
+        viewer: auth,
         acceptanceCriteriaItems: task.acceptanceCriteriaItems ?? [],
       }));
       // Tasks and their criteria are saved together: a failure saves none of the batch.

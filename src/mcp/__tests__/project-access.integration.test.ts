@@ -726,6 +726,18 @@ describe("MCP central project access", () => {
     expect(eventBus.emitPresence).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["chorus_create_tasks", { projectUuid: "public", ideaUuid: "", tasks: [{ title: "New" }] }],
+    ["chorus_update_task", { taskUuid: "task-public", ideaUuid: "" }],
+  ] as const)("%s checks an explicitly empty idea link", async (name, params) => {
+    const { handlers, originals } = register(auth("editor"));
+    expect(await handlers[name](params)).toEqual({
+      content: [{ type: "text", text: "Idea not found" }], isError: true,
+    });
+    expect(originals[name]).not.toHaveBeenCalled();
+    expect(eventBus.emitPresence).not.toHaveBeenCalled();
+  });
+
   it("resolves commentUuid through the stored comment target", async () => {
     await expect(authorizeToolProjectAccess("chorus_update_task", { commentUuid: "comment-private" }, auth("nonmember"),
       getToolProjectAccessPolicy("chorus_update_task"))).rejects.toThrow("Comment not found");

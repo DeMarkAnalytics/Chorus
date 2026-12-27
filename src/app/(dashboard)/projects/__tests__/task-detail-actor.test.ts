@@ -151,18 +151,32 @@ describe("task actions — direct Idea link (ideaUuid)", () => {
     mocks.createTask.mockResolvedValue({ uuid: "new-task" });
   });
 
+  it.each([
+    [{ title: "" }, "Title is required"],
+    [{ title: "   " }, "Title is required"],
+    [{ title: null as never }, "Title is required"],
+    [{ title: 42 as never }, "Title must be a string"],
+    [{ priority: "urgent" }, "Priority must be low, medium, or high"],
+    [{ priority: "" }, "Priority must be low, medium, or high"],
+  ])("rejects invalid task creation fields (%j)", async (fields, error) => {
+    expect(await createTaskAction({ projectUuid: "project", title: "Fix", ...fields }))
+      .toEqual({ success: false, error });
+    expect(mocks.createTask).not.toHaveBeenCalled();
+    expect(mocks.createTaskBatch).not.toHaveBeenCalled();
+  });
+
   it("createTaskAction passes ideaUuid through and records it in activity", async () => {
     expect(await createTaskAction({ projectUuid: "project", title: "Fix", ideaUuid: "idea-1" }))
       .toEqual({ success: true, taskUuid: "new-task" });
-    expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({ projectUuid: "project", ideaUuid: "idea-1" }));
+    expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({ projectUuid: "project", ideaUuid: "idea-1", viewer: auth }));
     expect(mocks.createActivity).toHaveBeenCalledWith(expect.objectContaining({
       action: "task_created", value: { ideaUuid: "idea-1" },
     }));
   });
 
-  it("createTaskAction defaults ideaUuid to null and omits activity value", async () => {
+  it("createTaskAction defaults the priority and omits an unset idea link from activity", async () => {
     await createTaskAction({ projectUuid: "project", title: "Fix" });
-    expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({ ideaUuid: null }));
+    expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({ ideaUuid: null, priority: "medium" }));
     expect(mocks.createActivity.mock.calls[0][0]).not.toHaveProperty("value");
   });
 
