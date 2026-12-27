@@ -6,6 +6,8 @@ import { createWorld, startDatabase, type World } from "../design-plugins/__test
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+const viewer = vi.hoisted(() => ({ auth: null as unknown }));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => viewer.auth }));
 
 describe("agents on the dashboard", { timeout: 20_000 }, () => {
   let db: PrismaClient;
@@ -13,6 +15,7 @@ describe("agents on the dashboard", { timeout: 20_000 }, () => {
   let service: typeof import("../agent-dashboard.service");
   let w: World;
   let riker: string;
+  let unowned: string;
   let externalComms: string;
 
   beforeAll(async () => {
@@ -21,25 +24,30 @@ describe("agents on the dashboard", { timeout: 20_000 }, () => {
     state.db = db;
     service = await import("../agent-dashboard.service");
     w = await createWorld(db);
+    viewer.auth = w.person;
     riker = (await w.newAgent("Riker", ["developer_agent"])).actorUuid;
+    unowned = (await db.agent.create({ data: { companyUuid: w.companyUuid, name: "Slack", roles: ["developer_agent"] } })).uuid;
     externalComms = (await db.agent.create({
       data: { companyUuid: w.companyUuid, name: "External comms", roles: [], builtInKind: "external_comms" },
     })).uuid;
   }, 60_000);
   afterAll(async () => backend?.stop());
 
-  it("lists the company's agents without the built-in ones", async () => {
-    const { agents } = await service.getAgentDashboardList(w.person);
-    expect(agents.map(agent => agent.uuid)).toEqual([riker]);
-  });
-
-  it("leaves built-in agents out of the full dashboard with tokens and plan limits", async () => {
-    const { agents } = await service.getAgentDashboard(w.person);
-    expect(agents.map(agent => agent.uuid)).toEqual([riker]);
+  it("shows the company's agents without the built-in ones", async () => {
+    for (const read of [service.getAgentDashboardList, service.getAgentDashboard]) {
+      const { agents } = await read(w.person);
+      expect(agents.map(agent => agent.uuid)).toEqual([riker, unowned]);
+    }
   });
 
   it("finds no summary for a built-in agent by its UUID", async () => {
     expect((await service.getAgentDashboard(w.person, undefined, externalComms)).agents).toEqual([]);
     expect((await service.getAgentDashboard(w.person, undefined, riker)).agents).toHaveLength(1);
+  });
+
+  it("gives the agent page nothing to show for a built-in agent", async () => {
+    const { sessionLimits } = await import("@/app/(dashboard)/agents/[uuid]/actions");
+    expect(await sessionLimits(externalComms)).toBeNull();
+    expect(await sessionLimits(riker)).toMatchObject({ name: "Riker" });
   });
 });
