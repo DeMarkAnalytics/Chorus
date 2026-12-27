@@ -103,7 +103,7 @@ function laterOf(a: Date | null | undefined, b: Date | null | undefined): Date |
   return a.getTime() >= b.getTime() ? a : b;
 }
 
-/** The Agents list: every agent in the company, without sessions, tokens or limits per login. */
+/** The Agents list: every agent in the company except built-in ones, without sessions, tokens or limits per login. */
 export async function getAgentDashboardList(auth: AuthContext, now: Date = new Date()): Promise<AgentDashboardList> {
   const agents = await findAgents(auth.companyUuid);
   const rows = agents.length > 0 ? await readListRows(auth.companyUuid, agents, now) : [];
@@ -146,8 +146,8 @@ export async function getAgentDashboard(
 
 function findAgents(companyUuid: string, agentUuid?: string) {
   return prisma.agent.findMany({
-    where: { companyUuid, ...(agentUuid !== undefined && { uuid: agentUuid }) },
-    select: { uuid: true, name: true, builtInKind: true, capabilitySnapshot: true, owner: { select: { uuid: true, name: true } } },
+    where: { companyUuid, builtInKind: null, ...(agentUuid !== undefined && { uuid: agentUuid }) },
+    select: { uuid: true, name: true, capabilitySnapshot: true, owner: { select: { uuid: true, name: true } } },
     orderBy: { name: "asc" },
   });
 }
@@ -247,7 +247,7 @@ async function readListRows(
     return {
       agent: {
         uuid: a.uuid,
-        capabilities: !a.builtInKind && a.capabilitySnapshot
+        capabilities: a.capabilitySnapshot
           ? visibleCapabilities(a.capabilitySnapshot).items?.map(({ type, name }) => ({ type, name })) ?? "unavailable"
           : null,
         name: a.name,
