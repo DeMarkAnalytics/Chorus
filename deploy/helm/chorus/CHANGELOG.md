@@ -1,5 +1,11 @@
 # Chorus Helm chart changelog
 
+## 0.2.1
+
+- Documentation only. The installed objects and the settings are the same as in 0.2.0.
+- The README has a second diagram: several Chorus copies with Redis and your own PostgreSQL.
+- In the first diagram, GitHub now draws the optional line from Chorus to Redis dashed. It was drawn solid.
+
 ## 0.2.0
 
 - Added external PostgreSQL and Redis connections from Kubernetes Secrets, with optional private CA certificates.

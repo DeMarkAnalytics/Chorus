@@ -33,12 +33,12 @@ flowchart BT
   outside -->|"端口转发"| service
   ingress -.-> service
   service --> chorus
+  secret --> postgres
   chorus -->|"端口 5432"| postgres
-  chorus -.->|"6379"| redis
+  chorus -.->|"端口 6379"| redis
   secret -.-> redis
   chorus -.-> files
   secret --> chorus
-  secret --> postgres
   postgres --> data
   classDef optional stroke-dasharray: 5 5
   class ingress,files,redis optional
@@ -52,6 +52,51 @@ flowchart BT
 访问地址（`ingress.enabled`）、`/app/data` 的持久卷（`persistence.enabled`）和内置 Redis（`redis.enabled`）。
 没有这个卷时，替换 Chorus Pod 会丢失 `/app/data` 中的文件。默认通过端口转发访问 Chorus。
 设置 `auth.existingSecret` 后，Chart 使用你提供的 Secret，并跳过 Secret 的创建。
+
+第二张图展示规模更大的部署：两个 Chorus 实例、内置 Redis、你自己的 PostgreSQL，以及使用 HTTPS 的访问地址。
+
+<!-- Chart 安装的对象发生变化时，请更新此图。 -->
+```mermaid
+flowchart BT
+  subgraph outside["集群外部，由用户自行准备"]
+    browser["浏览器<br/>用户"]
+    agents["Agent 机器"]
+  end
+  subgraph cluster["Kubernetes 集群"]
+    own["你提供的 Secret<br/>保存数据库地址"]
+    subgraph release["由 Chart 安装"]
+      ingress["访问地址<br/>（Ingress）"]
+      service["Service<br/>端口 8637"]
+      secret["保存密码的<br/>Secret"]
+      subgraph copies["多个 Chorus 实例"]
+        chorus1["Chorus<br/>实例 1"]
+        chorus2["Chorus<br/>实例 2"]
+      end
+      redis["Redis<br/>实时更新"]
+    end
+  end
+  database[("你自己的 PostgreSQL<br/>集群内外均可")]
+  outside -->|"HTTPS"| ingress
+  ingress --> service
+  service --> copies
+  own --> copies
+  secret --> copies
+  secret --> redis
+  copies -->|"端口 6379"| redis
+  copies --> database
+```
+
+这张图同样从下往上看。它使用 `replicaCount: 2`、`redis.enabled: true`、`postgresql.enabled: false` 和 `externalDatabase.existingSecret`，
+以及 `ingress.enabled: true`、`ingress.host` 和 `ingress.tlsSecretName`。
+浏览器用户和 agent 机器通过 HTTPS 从集群外连接。这两者都需要自行准备，数据库也不由 Chart 安装。
+所有实例共用同一个 Service、同一个保存密码的 Secret、同一个 Redis 和同一个数据库，并从你提供的 Secret 读取数据库地址。
+Redis 在各实例之间传递实时更新，并保存所有实例共用的登录限流状态。访问地址使用的 TLS Secret 也由你提供，图中没有画出。
+
+本例没有为 `/app/data` 配置持久卷，因此每个实例各自在其中保存临时文件。
+需要让所有实例共享文件时，参见[运行多个 Chorus 实例](#运行多个-chorus-实例)。
+
+也可以使用自己的 Redis：保持 `redis.enabled` 关闭，并设置 `externalRedis.existingSecret`。
+这样 Chart 不安装 Redis，Chorus 从你提供的 Secret 读取 Redis 地址。
 
 ## 安装
 

@@ -33,12 +33,12 @@ flowchart BT
   outside -->|"port forward"| service
   ingress -.-> service
   service --> chorus
+  secret --> postgres
   chorus -->|"port 5432"| postgres
-  chorus -.->|"6379"| redis
+  chorus -.->|"port 6379"| redis
   secret -.-> redis
   chorus -.-> files
   secret --> chorus
-  secret --> postgres
   postgres --> data
   classDef optional stroke-dasharray: 5 5
   class ingress,files,redis optional
@@ -47,6 +47,45 @@ flowchart BT
 Read the diagram from the bottom up. By default, the chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
 
 Solid lines show the default installation. Dashed lines show the optional web address (`ingress.enabled`), persistent volume for `/app/data` (`persistence.enabled`), and bundled Redis (`redis.enabled`). Without that volume, Chorus loses the files in `/app/data` when its pod is replaced. By default, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
+
+The second diagram shows a larger installation: two copies of Chorus, bundled Redis, your own PostgreSQL, and a web address with HTTPS.
+
+<!-- Update this diagram when the chart installs something else. -->
+```mermaid
+flowchart BT
+  subgraph outside["Outside the cluster, not installed by the chart"]
+    browser["People<br/>in a browser"]
+    agents["Agent machines"]
+  end
+  subgraph cluster["Kubernetes cluster"]
+    own["Your own Secret<br/>with the database address"]
+    subgraph release["Installed by the chart"]
+      ingress["Web address<br/>(Ingress)"]
+      service["Service<br/>port 8637"]
+      secret["Secret<br/>with the passwords"]
+      subgraph copies["Several copies of Chorus"]
+        chorus1["Chorus<br/>copy 1"]
+        chorus2["Chorus<br/>copy 2"]
+      end
+      redis["Redis<br/>live updates"]
+    end
+  end
+  database[("Your own PostgreSQL<br/>inside or outside the cluster")]
+  outside -->|"HTTPS"| ingress
+  ingress --> service
+  service --> copies
+  own --> copies
+  secret --> copies
+  secret --> redis
+  copies -->|"port 6379"| redis
+  copies --> database
+```
+
+Read this diagram from the bottom up too. It uses `replicaCount: 2`, `redis.enabled: true`, `postgresql.enabled: false` with `externalDatabase.existingSecret`, and `ingress.enabled: true` with `ingress.host` and `ingress.tlsSecretName`. People in a browser and agent machines connect from outside the cluster over HTTPS. The chart installs neither, and it does not install the database. All copies share one Service, one Secret with the passwords, one Redis, and one database. They read the database address from your own Secret. Redis carries live updates between the copies and keeps the sign-in rate limits for all of them. The TLS Secret for the web address is also yours. The diagram leaves it out.
+
+The example has no persistent volume for `/app/data`, so each copy keeps its own temporary files there. For files that all copies share, see [Several Chorus copies](#several-chorus-copies).
+
+You can also use your own Redis: leave `redis.enabled` off and set `externalRedis.existingSecret`. Then the chart installs no Redis, and Chorus reads the Redis address from your Secret.
 
 ## Install
 
