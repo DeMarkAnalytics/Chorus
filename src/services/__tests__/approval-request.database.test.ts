@@ -5,7 +5,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS } from "@/lib/authz/types";
-import type { AgentAuthContext, AuthContext } from "@/types/auth";
+import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
 import { APPROVAL_LIMITS, APPROVAL_TARGET_TYPES, type ApprovalTargetType } from "@/types/approval-request";
 import { buildPrompt } from "../../../cli/prompts.mjs";
 import { createWakeContext } from "../daemon-wake-context";
@@ -46,6 +46,8 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
   let comments: typeof import("../comment.service");
   let listener: typeof import("../notification-listener");
   let pendingRoute: typeof import("../../app/api/pending/route");
+  let agents: typeof import("../agent.service");
+  let digest: typeof import("../pending-digest.service");
   let createMcpServer: typeof import("@/mcp/server").createMcpServer;
 
   let companyUuid: string;
@@ -62,9 +64,9 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
   beforeAll(async () => {
     ({ db, stop } = await start());
     state.db = db;
-    [svc, notifications, comments, listener, pendingRoute, { createMcpServer }] = await Promise.all([
+    [svc, notifications, comments, listener, pendingRoute, { createMcpServer }, agents, digest] = await Promise.all([
       import("../approval-request.service"), import("../notification.service"), import("../comment.service"), import("../notification-listener"),
-      import("../../app/api/pending/route"), import("@/mcp/server"),
+      import("../../app/api/pending/route"), import("@/mcp/server"), import("../agent.service"), import("../pending-digest.service"),
     ]);
   }, 60_000);
   afterAll(async () => { await stop?.(); });
@@ -90,8 +92,8 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
     owner = await person("Olive Owner", "admin");
     viewer = await person("Vic Viewer", "viewer");
     member = await person("Mel Member", "editor");
-    admin = await person("Ada Admin", "viewer", { workspaceAdmin: true });
-    outsideAdmin = await person("Otto Outside", null, { workspaceAdmin: true });
+    admin = await person("Ada Admin", "viewer", { authType: "local", workspaceAdmin: true });
+    outsideAdmin = await person("Otto Outside", null, { authType: "local", workspaceAdmin: true });
     asker = await agent("Asker", owner);
     otherAgent = await agent("Other", owner);
     // Nobody's item: created by the member, assigned to nobody.
@@ -927,6 +929,102 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       expect(await shown()).toEqual(["idea", "proposal"]);
       const [closed] = await svc.listForTarget({ companyUuid, targetType: "task", targetUuid: targets.task });
       expect(closed).toMatchObject({ status: "open", unavailable: true });
+    });
+
+    /** Today's summaries: how many decisions each person is told about. */
+    const summaries = async () => {
+      // The digest goes through the people of every company; the other tests have left many here.
+      state.db = db.$extends({ query: { user: { findMany: ({ args, query }) => query({ ...args, where: { ...args.where, companyUuid } }) } } });
+      try {
+        await digest.runPendingDigest({ hour: 0, lock: async (fn) => ({ acquired: true, value: await fn() }) });
+      } finally {
+        state.db = db;
+      }
+      const sent = await db.notification.findMany({ where: { companyUuid, action: "pending_digest" } });
+      await db.notification.deleteMany({ where: { companyUuid, action: "pending_digest" } });
+      return Object.fromEntries(sent.map((n) => [n.recipientUuid, n.message.split(": ").at(-1)]));
+    };
+
+    it("loses every open request of a deleted agent, whatever it is on, and nothing else", async () => {
+      const open = await Promise.all(APPROVAL_TARGET_TYPES.map(async (targetType) => (await raise({ targetType })).request.uuid));
+      const answered = (await raise({ question: "Answered before?" })).request.uuid;
+      await answer(answered);
+      const withdrawn = (await raise({ question: "Withdrawn before?" })).request.uuid;
+      await svc.withdrawRequest({ companyUuid, actor: { type: "agent", uuid: asker.actorUuid }, requestUuid: withdrawn });
+      const others = (await raise({ actor: { type: "agent", uuid: otherAgent.actorUuid } })).request.uuid;
+      const kept = [answered, withdrawn, others];
+      const before = await Promise.all(kept.map(stored));
+      expect((await pending(owner)).items).toHaveLength(APPROVAL_TARGET_TYPES.length + 1);
+      state.emitChange.mockClear();
+
+      await agents.deleteAgent(owner as UserAuthContext, asker.actorUuid);
+
+      for (const uuid of open) {
+        expect(await stored(uuid)).toMatchObject({ status: "withdrawn", withdrawnAt: expect.any(Date), createdByUuid: asker.actorUuid });
+      }
+      expect(await Promise.all(kept.map(stored))).toEqual(before);
+      expect((await pending(owner)).items.map((item) => item.key)).toEqual([`approval_requested:${others}`]);
+      expect(await summaries()).toEqual({ [owner.actorUuid]: "1 approval request to answer" });
+      for (const entityType of APPROVAL_TARGET_TYPES) {
+        expect(state.emitChange).toHaveBeenCalledWith({
+          companyUuid, projectUuid, entityType, entityUuid: targets[entityType], action: "updated", actorUuid: owner.actorUuid,
+        });
+      }
+    });
+
+    it("keeps the requests when the agent's deletion fails", async () => {
+      const { uuid } = (await raise({ targetType: "document" })).request;
+      state.db = db.$extends({ query: { approvalRequest: { updateMany: async ({ args, query }) => {
+        await query(args);
+        throw new Error("Lost the connection");
+      } } } });
+      try {
+        await expect(agents.deleteAgent(owner as UserAuthContext, asker.actorUuid)).rejects.toThrow("Lost the connection");
+      } finally {
+        state.db = db;
+      }
+      expect(await stored(uuid)).toMatchObject({ status: "open", withdrawnAt: null });
+      expect(await db.agent.count({ where: { uuid: asker.actorUuid } })).toBe(1);
+    });
+
+    it.each([
+      ["disabled", { status: "disabled" }], ["deleted", { status: "deleted", deletedAt: new Date() }],
+    ])("shows a request whose people are all %s to the workspace admins who can see the project", async (_state, gone) => {
+      const { request } = await raise(address(viewer, member));
+      const shown = async () => {
+        const lists = [];
+        for (const who of [owner, admin, outsideAdmin]) lists.push((await pending(who)).items.map((item) => item.key));
+        return lists;
+      };
+      const leave = (who: AuthContext) => db.user.update({ where: { uuid: who.actorUuid }, data: gone });
+
+      await leave(viewer);
+      expect(await shown()).toEqual([[], [], []]);
+      expect((await pending(member)).counts.total).toBe(1);
+
+      await leave(member);
+      expect(await shown()).toEqual([[], [`approval_requested:${request.uuid}`], []]);
+      expect(await summaries()).toEqual({ [admin.actorUuid]: "1 approval request to answer" });
+      expect((await answer(request.uuid, admin)).status).toBe("answered");
+      expect(await shown()).toEqual([[], [], []]);
+    });
+
+    it("shows such a request to no one whose admin flag has no effect", async () => {
+      const signedInByOidc = await person("Oda Oidc", "admin", { authType: "oidc", workspaceAdmin: true });
+      await raise(address(viewer));
+      for (const { actorUuid } of [viewer, admin]) await db.user.update({ where: { uuid: actorUuid }, data: { status: "disabled" } });
+      for (const who of [signedInByOidc, admin]) expect((await pending(who)).items).toEqual([]);
+    });
+
+    it("shows such a request once to an admin with requests of their own, and takes it back when a person returns", async () => {
+      const own = (await raise(address(admin))).request;
+      const orphan = (await raise({ ...address(viewer), question: "Second?" })).request;
+      const status = (value: string) => db.user.update({ where: { uuid: viewer.actorUuid }, data: { status: value } });
+      const shown = async () => (await pending(admin)).items.map((item) => item.key).sort();
+      await status("disabled");
+      expect(await shown()).toEqual([own, orphan].map(({ uuid }) => `approval_requested:${uuid}`).sort());
+      await status("active");
+      expect(await shown()).toEqual([`approval_requested:${own.uuid}`]);
     });
 
     it("leaves the list when answered or withdrawn, and each notification follows its own request", async () => {

@@ -917,13 +917,15 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
 Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
+When everyone it names is disabled or deleted, it waits in the Pending list of each workspace admin who
+can see the project.
 When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
 it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply to
 the request's notice on a messaging service reaches it, and only it can withdraw the request. A release with a
 reason (`chorus_admin_release_task`) withdraws them. The same holds for a task that is assigned and not
 started: an assignment to a different agent (`chorus_pm_assign_task`, or `chorus_claim_task` by another
 agent) moves the previous owner's open requests, and `chorus_release_task` withdraws them. Deleting an agent
-withdraws its open requests on each task that the deletion releases.
+withdraws all its open requests, whatever they are on.
 
 **Which tool to ask a person with:**
 - One decision with fixed answers: raise an approval request (`chorus_request_approval`).
@@ -942,7 +944,7 @@ never approves a deploy.
 |------|------------------|----------------|------------|
 | `chorus_request_approval` | `<target>:write` | `editor` | The agent does not have to own the target |
 | `chorus_get_approval_requests` | `<target>:read` | `viewer` | None |
-| `chorus_withdraw_approval_request` | `<target>:write` | `editor` | Only the agent that asked. Access is checked against the request's stored target |
+| `chorus_withdraw_approval_request` | `<target>:write` | `editor` | Only the agent that has the request now: the one that asked or, after a hand-off, the new owner of the task. Access is checked against the request's stored target |
 
 No tool answers a request. Only a person can answer, in the Chorus UI: an addressee, or a workspace
 admin, who can see the project. The first answer is final. To change a decision, the person comments
@@ -985,7 +987,7 @@ It comes back when the target is reopened. A `done` target keeps its requests.
 | `DEPLOY_NOT_ALLOWED` | The target is a task marked as a deployment | `chorus_request_approval` |
 | `TOO_MANY_OPEN` | The target already has 10 open requests | `chorus_request_approval` |
 | `CONFLICT` | The target moved to another project during the call. Nothing was changed, and trying again is safe | `chorus_request_approval`, `chorus_withdraw_approval_request` |
-| `NOT_ALLOWED` | The caller is not the agent that asked | `chorus_withdraw_approval_request` |
+| `NOT_ALLOWED` | The caller is not the agent that has the request now | `chorus_withdraw_approval_request` |
 | `ALREADY_CLOSED` | The request was already answered or withdrawn | `chorus_withdraw_approval_request` |
 | `NOT_FOUND` | The request or its target was deleted during the call | `chorus_withdraw_approval_request` |
 
@@ -1048,7 +1050,7 @@ See [Approval requests](#approval-requests) for the limits on each field.
 
 ### chorus_withdraw_approval_request
 
-**Description**: The agent that asked takes back its own open request, when the decision is no longer needed. This also works while the target is closed or is a deployment task.
+**Description**: Takes back an open request when the decision is no longer needed. Only the agent that asked can do it or, after a hand-off, the new owner of the task; the previous owner cannot. This also works while the target is closed or is a deployment task.
 
 **Input**: `{ requestUuid }`
 
