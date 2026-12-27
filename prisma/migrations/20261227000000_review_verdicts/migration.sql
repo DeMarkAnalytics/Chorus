@@ -50,7 +50,7 @@ END $$;
 
 -- Match JavaScript's multiline anchors and ASCII word boundary. Keep the final
 -- matching line, including a plain PASS followed by other words.
-WITH parsed AS (
+WITH RECURSIVE parsed AS (
     SELECT c.*, replace(lower(m.label COLLATE "C"), ' ', '_') AS verdict
     FROM "Comment" c
     CROSS JOIN LATERAL (
@@ -67,6 +67,8 @@ WITH parsed AS (
     ) m
     WHERE c."targetType" IN ('idea', 'proposal', 'task')
       AND strpos(c.content, 'VERDICT: ') > 0
+      -- Schedule names can contain newlines, including a line that resembles a verdict.
+      AND (c."targetType" <> 'task' OR c.content NOT LIKE '%: tick at % skipped, because this run is still active.')
       AND strpos(c.content, 'VERDICT: ') > 0
       AND NOT EXISTS (
           SELECT 1 FROM "ExternalInboundEvent" e WHERE e."commentUuids" @> ARRAY[c.uuid]
@@ -94,6 +96,20 @@ WITH parsed AS (
     SELECT p.*
     FROM parsed p
     WHERE NOT EXISTS (SELECT 1 FROM review_verdict_legacy_reports r WHERE r.uuid = p.uuid)
+), idea_proposals AS (
+    SELECT c.uuid AS "commentUuid", p."companyUuid", p.uuid AS "proposalUuid"
+    FROM candidates c
+    JOIN "Proposal" p ON p."companyUuid" = c."companyUuid"
+        AND p."inputType" = 'idea' AND p."inputUuids" @> jsonb_build_array(c."targetUuid")
+    WHERE c."targetType" = 'idea'
+
+    UNION
+
+    SELECT origin."commentUuid", p."companyUuid", p.uuid
+    FROM idea_proposals origin
+    JOIN "Document" d ON d."companyUuid" = origin."companyUuid" AND d."proposalUuid" = origin."proposalUuid"
+    JOIN "Proposal" p ON p."companyUuid" = origin."companyUuid"
+        AND p."inputType" = 'document' AND p."inputUuids" @> jsonb_build_array(d.uuid)
 ), work_tasks AS (
     SELECT c.uuid AS "commentUuid", t."companyUuid", t.uuid AS "taskUuid", t."assigneeType", t."assigneeUuid", c."createdAt" AS "commentAt"
     FROM candidates c
@@ -112,10 +128,8 @@ WITH parsed AS (
 
     SELECT c.uuid, t."companyUuid", t.uuid, t."assigneeType", t."assigneeUuid", c."createdAt" AS "commentAt"
     FROM candidates c
-    JOIN "Proposal" p ON p."companyUuid" = c."companyUuid"
-        AND p."inputType" = 'idea' AND p.status = 'approved'
-        AND p."inputUuids" @> jsonb_build_array(c."targetUuid")
-    JOIN "Task" t ON t."companyUuid" = p."companyUuid" AND t."proposalUuid" = p.uuid
+    JOIN idea_proposals p ON p."commentUuid" = c.uuid
+    JOIN "Task" t ON t."companyUuid" = p."companyUuid" AND t."proposalUuid" = p."proposalUuid"
     WHERE c."targetType" = 'idea' AND NOT t."isDesign" AND t.status <> 'closed'
       AND t."createdAt" <= c."createdAt"
 ), task_owners AS (
@@ -172,6 +186,12 @@ WITH parsed AS (
         ORDER BY a.id DESC
         LIMIT 1
     ) retired ON TRUE
+), author_snapshots AS (
+    SELECT a."commentUuid", jsonb_agg(jsonb_build_object('type', a.type, 'uuid', a.uuid) ORDER BY a.type, a.uuid) AS authors,
+        bool_or(a.type = c."authorType" AND a.uuid = c."authorUuid") AS is_self
+    FROM authors a JOIN candidates c ON c.uuid = a."commentUuid"
+    WHERE a.type IN ('agent', 'user') AND a.uuid <> ''
+    GROUP BY a."commentUuid"
 )
 INSERT INTO "ReviewVerdict" (
     "commentUuid", "companyUuid", "targetType", "targetUuid", "verdict",
@@ -185,12 +205,7 @@ SELECT c.uuid, c."companyUuid", c."targetType", c."targetUuid", c.verdict,
         ELSE 'independent'
     END, version.uuid, c."createdAt"
 FROM candidates c
-CROSS JOIN LATERAL (
-    SELECT jsonb_agg(jsonb_build_object('type', a.type, 'uuid', a.uuid) ORDER BY a.type, a.uuid) AS authors,
-        bool_or(a.type = c."authorType" AND a.uuid = c."authorUuid") AS is_self
-    FROM authors a
-    WHERE a."commentUuid" = c.uuid AND a.type IN ('agent', 'user') AND a.uuid <> ''
-) snapshot
+LEFT JOIN author_snapshots snapshot ON snapshot."commentUuid" = c.uuid
 LEFT JOIN LATERAL (
     SELECT a.uuid
     FROM "Activity" a
@@ -215,9 +230,14 @@ BEGIN
         ORDER BY v."createdAt", c.id
     LOOP
         UPDATE "ReviewVerdict" v
-        SET requested = TRUE, "reviewRequestUuid" = request.uuid
+        SET requested = TRUE, "reviewRequestUuid" = request.uuid,
+            "reviewedVersion" = CASE WHEN verdict_row."targetType" = 'task' THEN version.uuid ELSE v."reviewedVersion" END,
+            "currentVersionOnFail" = CASE
+                WHEN v.verdict = 'fail' AND verdict_row."targetType" = 'task' AND v."reviewedVersion" IS DISTINCT FROM version.uuid
+                THEN v."reviewedVersion"
+            END
         FROM (
-            SELECT a.uuid
+            SELECT a.uuid, COALESCE(turn."createdAt", a."createdAt") AS "deliveredAt"
             FROM "Activity" a
             LEFT JOIN "DaemonSessionTurn" turn ON turn.uuid = a.value->>'turnUuid'
             WHERE a."companyUuid" = verdict_row."companyUuid"
@@ -229,6 +249,17 @@ BEGIN
             ORDER BY COALESCE(turn."createdAt", a."createdAt"), a.id
             LIMIT 1
         ) request
+        LEFT JOIN LATERAL (
+            -- A matched request covers its delivery-time submission. If a task was
+            -- resubmitted while it was in review, its late PASS must not cover the new work.
+            SELECT a.uuid FROM "Activity" a
+            WHERE verdict_row."targetType" = 'task' AND a."targetType" = 'task'
+              AND a."companyUuid" = verdict_row."companyUuid" AND a."targetUuid" = verdict_row."targetUuid"
+              AND a.action = 'execution_started' AND a.value->>'to' = 'to_verify'
+              AND a.value->>'from' <> 'to_verify' AND a."createdAt" <= request."deliveredAt"
+            ORDER BY a."createdAt" DESC, a.id DESC
+            LIMIT 1
+        ) version ON TRUE
         WHERE v."commentUuid" = verdict_row."commentUuid";
     END LOOP;
 END $$;

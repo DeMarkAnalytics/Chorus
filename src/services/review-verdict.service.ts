@@ -4,6 +4,7 @@ import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import type { Verdict } from "@/lib/review-verdict";
 import type { Prisma } from "@/generated/prisma/client";
+import { ideaSourceProposalUuids } from "./lineage.service";
 import { getManagingIdeaTeam } from "./idea-team.service";
 import { getProjectAgentTeam } from "./project-agent-team.service";
 import { retiredInstanceOwner } from "./task-owner-change";
@@ -39,16 +40,11 @@ export async function resolveWorkAuthors(db: ExtendedTransactionClient, target: 
   }
 
   const select = { uuid: true, assigneeType: true, assigneeUuid: true } as const;
-  const proposals = targetType === "idea"
-    ? await db.proposal.findMany({
-        where: { companyUuid, status: "approved", inputType: "idea", inputUuids: { array_contains: [targetUuid] } },
-        select: { uuid: true },
-      })
-    : [];
+  const proposalUuids = targetType === "idea" ? await ideaSourceProposalUuids(companyUuid, targetUuid, db) : [];
   const tasks = await db.task.findMany({
     where: targetType === "task" ? where : {
       companyUuid, isDesign: false, status: { not: "closed" },
-      OR: [{ ideaUuid: targetUuid }, { proposalUuid: { in: proposals.map(({ uuid }) => uuid) } }],
+      OR: [{ ideaUuid: targetUuid }, { proposalUuid: { in: proposalUuids } }],
     },
     select,
   });
@@ -83,7 +79,7 @@ async function taskReviewVersion(db: ExtendedTransactionClient, target: ReviewTa
       ],
       ...(asOf && { createdAt: { lte: asOf } }),
     },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: asOf ? [{ createdAt: "desc" }, { id: "desc" }] : { id: "desc" },
     select: { uuid: true },
   });
   return activity?.uuid ?? null;
@@ -133,31 +129,28 @@ export async function reviewTeamFor(target: ReviewTarget) {
 /** Serialize verdict writers on this target, and read its authors and version after any concurrent edits. */
 export async function lockReviewTarget(db: ExtendedTransactionClient, { companyUuid, targetType, targetUuid }: ReviewTarget) {
   const rows = await (targetType === "task"
-    ? db.$queryRaw<unknown[]>`SELECT "uuid" FROM "Task" WHERE "companyUuid" = ${companyUuid} AND "uuid" = ${targetUuid} FOR UPDATE`
+    ? db.$queryRaw<{ projectUuid: string }[]>`SELECT "projectUuid" FROM "Task" WHERE "companyUuid" = ${companyUuid} AND "uuid" = ${targetUuid} FOR UPDATE`
     : targetType === "proposal"
-      ? db.$queryRaw<unknown[]>`SELECT "uuid" FROM "Proposal" WHERE "companyUuid" = ${companyUuid} AND "uuid" = ${targetUuid} FOR UPDATE`
-      : db.$queryRaw<unknown[]>`SELECT "uuid" FROM "Idea" WHERE "companyUuid" = ${companyUuid} AND "uuid" = ${targetUuid} FOR UPDATE`);
+      ? db.$queryRaw<{ projectUuid: string }[]>`SELECT "projectUuid" FROM "Proposal" WHERE "companyUuid" = ${companyUuid} AND "uuid" = ${targetUuid} FOR UPDATE`
+      : db.$queryRaw<{ projectUuid: string }[]>`SELECT "projectUuid" FROM "Idea" WHERE "companyUuid" = ${companyUuid} AND "uuid" = ${targetUuid} FOR UPDATE`);
   if (rows.length === 0) throw new ApiError("NOT_FOUND", "Review target not found", 404);
+  return rows[0].projectUuid;
 }
 
 async function matchingRequest(db: ExtendedTransactionClient, target: ReviewTarget, author: WorkAuthor, requestUuid?: string) {
-  const answered = author.type === "agent" ? await db.reviewVerdict.findMany({
-    where: { ...target, startedByType: author.type, startedByUuid: author.uuid, reviewRequestUuid: { not: null } },
-    select: { reviewRequestUuid: true },
-  }) : [];
-  const requests = author.type === "agent" ? await db.activity.findMany({
-    where: {
-      ...target, action: "review_requested",
-      value: { path: ["reviewerUuid"], equals: author.uuid },
-      ...(requestUuid && { uuid: requestUuid }),
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { uuid: true, value: true, createdAt: true },
-  }) : [];
-  const used = new Set(answered.map(({ reviewRequestUuid }) => reviewRequestUuid));
-  const request = requests.find(({ uuid, value }) => {
-    return !used.has(uuid) && objectValue(value).delivered !== false;
-  });
+  const { companyUuid, targetType, targetUuid } = target;
+  const [request] = author.type === "agent" ? await db.$queryRaw<Array<{
+    uuid: string; value: Prisma.JsonValue; deliveredAt: Date;
+  }>>`SELECT a.uuid, a.value, COALESCE(turn."createdAt", a."createdAt") AS "deliveredAt"
+    FROM "Activity" a
+    LEFT JOIN "DaemonSessionTurn" turn ON turn.uuid = a.value->>'turnUuid'
+    WHERE a."companyUuid" = ${companyUuid} AND a."targetType" = ${targetType} AND a."targetUuid" = ${targetUuid}
+      AND a.action = 'review_requested' AND a.value->>'reviewerUuid' = ${author.uuid}
+      AND a.value->'delivered' IS DISTINCT FROM 'false'::jsonb
+      AND (${requestUuid ?? null}::text IS NULL OR a.uuid = ${requestUuid ?? null})
+      AND NOT EXISTS (SELECT 1 FROM "ReviewVerdict" v WHERE v."reviewRequestUuid" = a.uuid)
+    ORDER BY "deliveredAt", a.id
+    LIMIT 1` : [];
   if (requestUuid && !request) {
     throw new ApiError("BAD_REQUEST", "Review request is unavailable for this target and reviewer", 400);
   }
@@ -182,7 +175,7 @@ export async function recordVerdictInTx(
   if (request) {
     // Older activities lack a version. Only a task has durable submission history.
     reviewedVersion = typeof requestedVersion === "string" || requestedVersion === null ? requestedVersion
-      : target.targetType === "task" ? await taskReviewVersion(db, target, request.createdAt) : null;
+      : target.targetType === "task" ? await taskReviewVersion(db, target, request.deliveredAt) : null;
   }
   return db.reviewVerdict.create({
     data: {

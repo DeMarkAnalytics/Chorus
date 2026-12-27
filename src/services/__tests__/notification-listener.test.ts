@@ -408,6 +408,7 @@ describe("notification-listener", () => {
       ["no previous owner", { from: "assigned", to: "open" }],
       ["a previous owner without a UUID", { previousAssigneeType: "agent" }],
       ["a previous owner without a type", { previousAssigneeUuid: "agent-1" }],
+      ["an audit-only previous owner", { previousAssigneeType: "user", previousAssigneeUuid: "user-1", notifyPreviousOwner: false }],
     ])("notifies nobody of a release or hand-off with %s", async (_name, value) => {
       await handleActivity(makeEvent({ action: "released", value }));
       await handleActivity(makeEvent({ action: "handed_off", value }));

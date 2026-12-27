@@ -14,7 +14,7 @@ import * as activityService from "@/services/activity.service";
 import { resolveDirectIdeaUuid } from "@/services/lineage.service";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { getIdeaTeamProductDelegate } from "@/services/idea-team.service";
-import { filterRecipientsByProjectAccess } from "@/services/project-access.service";
+import { computeProjectAccess, filterRecipientsByProjectAccess, levelAtLeast } from "@/services/project-access.service";
 
 import { getReviewVersion, lockReviewTarget, type ReviewTargetType } from "./review-verdict.service";
 export type { ReviewTargetType } from "./review-verdict.service";
@@ -103,10 +103,15 @@ export async function requestReview(params: RequestReviewParams) {
     reviewAnchor: {
       agentUuid: reviewer.uuid,
       sessionAnchorHint,
+      expectedProjectUuid: target.projectUuid,
       // The daemon can post as soon as its turn commits. Persist the request with that turn.
       recordWakeInTx: async (tx, { commentUuid, turnUuid, sessionId }) => {
         if (sessionId !== sessionAnchorHint) throw new ReviewRequestError("Review wake resolved to an unexpected session");
-        await lockReviewTarget(tx, reviewTarget);
+        const lockedProjectUuid = await lockReviewTarget(tx, reviewTarget);
+        if (lockedProjectUuid !== target.projectUuid) throw new ReviewRequestError("Review target moved during dispatch");
+        if (params.auth && !levelAtLeast((await computeProjectAccess(params.auth, lockedProjectUuid, tx)).level, "editor")) {
+          throw new ReviewRequestError("Editor access required to request a review");
+        }
         const reviewedVersion = await getReviewVersion(tx, reviewTarget);
         const { publish } = await activityService.createActivityInTx(tx, {
           uuid: reviewRequestUuid, companyUuid, projectUuid: target.projectUuid, targetType, targetUuid,

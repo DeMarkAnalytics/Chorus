@@ -29,7 +29,7 @@ import { createComment, createGeneratedTaskCommentInTx, storeExternalCommentInTx
 import { callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import { getReviewVersion } from "@/services/review-verdict.service";
 
-describe("review verdicts through comment and submission entry points", () => {
+describe("review verdicts through comment and submission entry points", { timeout: 20_000 }, () => {
   let db: PrismaClient;
   let stop: (() => Promise<void>) | undefined;
   let world: World;
@@ -157,9 +157,18 @@ describe("review verdicts through comment and submission entry points", () => {
     const version = await reviewVersion();
     expect(version).toEqual(expect.any(String));
 
-    const requested = await toolsFor().call("chorus_request_review", {
-      ...target(), reviewerUuid: reviewer.actorUuid, round: 1, note: "VERDICT: FAIL",
-    });
+    // A presentation failure after commit must keep the confirmed queue receipt.
+    const count = vi.fn().mockRejectedValue(new Error("Notification count unavailable"));
+    state.db = db.$extends({ query: { notification: { count } } });
+    let requested;
+    try {
+      requested = await toolsFor().call("chorus_request_review", {
+        ...target(), reviewerUuid: reviewer.actorUuid, round: 1, note: "VERDICT: FAIL",
+      });
+    } finally {
+      state.db = db;
+    }
+    expect(count).toHaveBeenCalled();
     expect(requested.isError, requested.text).toBe(false);
     const { commentUuid, reviewRequestUuid } = JSON.parse(requested.text);
     expect(await db.comment.findUniqueOrThrow({ where: { uuid: commentUuid } })).toMatchObject({

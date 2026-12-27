@@ -4,7 +4,7 @@ const { mockPrisma, mockCreateComment, mockCreateActivityInTx, mockDirectIdea, m
   mockPrisma: {
     task: { findFirst: vi.fn() },
     activity: { findFirst: vi.fn() },
-    $queryRaw: vi.fn().mockResolvedValue([{ uuid: "review-target" }]),
+    $queryRaw: vi.fn().mockResolvedValue([{ projectUuid: "p0000000-0000-0000-0000-000000000000" }]),
     proposal: { findFirst: vi.fn() },
     idea: { findFirst: vi.fn() },
     agent: { findFirst: vi.fn() },

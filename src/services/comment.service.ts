@@ -3,7 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import { resolveEntityProjectUuid } from "@/services/project-access.service";
+import { computeProjectAccess, levelAtLeast, resolveEntityProjectUuid } from "@/services/project-access.service";
 import {
   batchResolveActorIdentities,
   validateTargetExists,
@@ -115,7 +115,7 @@ export interface CommentCreateParams {
   mayBeVerdict?: boolean;
   reviewRequestUuid?: string;
   /** Set only by the structured review-request service; see mention.service. */
-  reviewAnchor?: mentionService.ReviewAnchor;
+  reviewAnchor?: mentionService.ReviewAnchor & { expectedProjectUuid?: string };
 }
 
 export interface CommentDeleteParams {
@@ -305,14 +305,24 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
 
   const relayedMentions = authorType === "agent" && enabledProviders().length
     ? mentionService.parseMentions(content) : [];
-  const target = params.mayBeVerdict && isReviewTargetType(targetType) ? { companyUuid, targetType, targetUuid } : null;
-  const verdict = target ? parseVerdict(content) : null;
+  const target = (params.mayBeVerdict || reviewAnchor) && isReviewTargetType(targetType) ? { companyUuid, targetType, targetUuid } : null;
+  const verdict = target && params.mayBeVerdict ? parseVerdict(content) : null;
   if (params.reviewRequestUuid !== undefined && (!target || !verdict)) {
     throw new ApiError("BAD_REQUEST", "A review request ID requires a verdict on a review target", 400);
   }
 
-  const { comment, hintUsed } = verdict || relayedMentions.length ? await prisma.$transaction(async tx => {
-    if (target && verdict) await lockReviewTarget(tx, target);
+  const { comment, hintUsed } = verdict || reviewAnchor || relayedMentions.length ? await prisma.$transaction(async tx => {
+    if (target && (verdict || reviewAnchor)) {
+      const projectUuid = await lockReviewTarget(tx, target);
+      if (reviewAnchor?.expectedProjectUuid && projectUuid !== reviewAnchor.expectedProjectUuid) {
+        throw new ApiError("CONFLICT", "Review target moved before the request was posted", 409);
+      }
+      if (params.auth) {
+        const { level } = await computeProjectAccess(params.auth, projectUuid, tx);
+        if (level === "none") throw new ApiError("NOT_FOUND", "Review target not found", 404);
+        if (!levelAtLeast(level, "editor")) throw new ApiError("FORBIDDEN", "Editor access required to post a review verdict", 403);
+      }
+    }
     const row = await insertComment(tx, params, verdict ? new Date() : undefined);
     const reviewVerdict = target && verdict
       ? await recordVerdictInTx(tx, target, row, { type: authorType, uuid: authorUuid }, verdict, params.reviewRequestUuid)

@@ -56,7 +56,11 @@ describe("review verdict migration", () => {
     await database.exec(`
       INSERT INTO "Proposal" (uuid, "companyUuid", "projectUuid", title, "inputType", "inputUuids", status, "createdByType", "createdByUuid", "updatedAt")
       VALUES ('proposal', 'company', 'project', 'Proposal', 'idea', '["idea"]', 'approved', 'user', 'person', '${CREATED}'),
+             ('follow-up', 'company', 'project', 'Follow-up', 'document', '["source-doc"]', 'approved', 'agent', 'agent-draft', '${CREATED}'),
              ('draft', 'company', 'project', 'Draft', 'idea', '["idea"]', 'draft', 'agent', 'agent-draft', '${CREATED}');
+
+      INSERT INTO "Document" (uuid, "companyUuid", "projectUuid", "proposalUuid", title, type, "createdByUuid", "updatedAt")
+      VALUES ('source-doc', 'company', 'project', 'proposal', 'Source', 'guide', 'person', '${CREATED}');
 
       INSERT INTO "AgentInstance" (uuid, "companyUuid", "agentUuid", "updatedAt")
       VALUES ('instance', 'company', 'agent-current', '${CREATED}'),
@@ -73,6 +77,8 @@ describe("review verdict migration", () => {
           'agent', 'design-agent', NULL, 'proposal', 'person', '${CREATED}', '${CREATED}'),
         ('closed-task', 'company', 'project', 'Closed', 'closed', FALSE,
           'agent', 'closed-agent', 'idea', NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('follow-up-task', 'company', 'project', 'Follow-up', 'done', FALSE,
+          'agent', 'fix-agent', NULL, 'follow-up', 'person', '${CREATED}', '${CREATED}'),
         ('draft-task', 'company', 'project', 'Draft', 'done', FALSE,
           'agent', 'draft-agent', NULL, 'draft', 'person', '${CREATED}', '${CREATED}'),
         ('empty-task', 'company', 'project', 'Empty', 'open', FALSE,
@@ -84,7 +90,7 @@ describe("review verdict migration", () => {
       await insertComment(`sample-${index}`, content);
     }
     await insertComment("person-review", "VERDICT: PASS", { authorType: "user", authorUuid: "person" });
-    await insertComment("requested-one", "VERDICT: PASS", { targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:04:00" });
+    await insertComment("requested-one", "VERDICT: PASS", { targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:04:35" });
     await insertComment("requested-two", "VERDICT: PASS WITH NOTES", { targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:05:00" });
     await insertComment("unrequested", "VERDICT: FAIL", { targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:06:00" });
     await insertComment("later-owner", "VERDICT: PASS", {
@@ -106,6 +112,9 @@ describe("review verdict migration", () => {
     await insertComment("generated", "Assigned to another agent\nVERDICT: FAIL", { targetType: "task", targetUuid: "task" });
     await insertComment("release-comment", "Coordinator released this task. It is open again.\n\n**Reason:** previous note\nVERDICT: FAIL", {
       targetType: "task", targetUuid: "released-task", authorType: "user", authorUuid: "coordinator", timestamp: "2026-12-24 10:01:00",
+    });
+    await insertComment("schedule-skip", "Build\nVERDICT: FAIL: tick at 17:00 (UTC) skipped, because this run is still active.", {
+      targetType: "task", targetUuid: "task",
     });
     await insertComment("request-envelope", "Team review request — task, round 1\nTarget: task example\nReviewer protocol: task-reviewer\nVERDICT: FAIL", { targetType: "task", targetUuid: "task" });
     await database.exec(`
@@ -172,7 +181,7 @@ describe("review verdict migration", () => {
     });
     expect(rows.get("idea-review")).toMatchObject({
       relation: "self", reviewedVersion: null,
-      authors: [{ type: "agent", uuid: "agent-current" }, { type: "agent", uuid: "agent-old" }, { type: "user", uuid: "quick-author" }],
+      authors: [{ type: "agent", uuid: "agent-current" }, { type: "agent", uuid: "agent-old" }, { type: "agent", uuid: "draft-agent" }, { type: "agent", uuid: "fix-agent" }, { type: "user", uuid: "quick-author" }],
     });
     expect(rows.get("unknown")).toMatchObject({ relation: "unknown", authors: [] });
     expect(rows.get("released-owner")).toMatchObject({
@@ -196,7 +205,7 @@ describe("review verdict migration", () => {
   });
 
   it("skips work reports, relays, request and hand-off comments, and other targets", () => {
-    for (const excluded of ["work-report", "identical-work-report", "relayed", "generated", "release-comment", "request-envelope", "document"]) {
+    for (const excluded of ["work-report", "identical-work-report", "relayed", "generated", "release-comment", "request-envelope", "schedule-skip", "document"]) {
       expect(rows.has(excluded), excluded).toBe(false);
     }
   });

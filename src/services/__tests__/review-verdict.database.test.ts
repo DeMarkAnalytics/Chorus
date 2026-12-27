@@ -107,6 +107,18 @@ describe("stored review verdicts", () => {
     expect(row.authors).toHaveLength(2);
   });
 
+  it("includes contributors from document-input proposals in the whole-Idea review", async () => {
+    const source = await world.newProposal([ideaUuid], { status: "approved" });
+    const doc = await db.document.create({ data: {
+      companyUuid: world.companyUuid, projectUuid: world.projectUuid, proposalUuid: source,
+      title: "Follow-up", type: "guide", createdByUuid: world.person.actorUuid,
+    } });
+    const descendant = await world.newProposal([doc.uuid], { inputType: "document" });
+    await task({ proposalUuid: descendant });
+    const comment = await post(target("idea", ideaUuid), author);
+    expect(await saved(comment.uuid)).toMatchObject({ relation: "self", authors: authors(author) });
+  });
+
   it("records unknown for an unassigned task without history", async () => {
     const comment = await post(target("task", await task({ assigneeType: null, assigneeUuid: null })), author);
     expect(await saved(comment.uuid)).toMatchObject({ authors: [], relation: "unknown" });
@@ -144,6 +156,49 @@ describe("stored review verdicts", () => {
     const third = await post(item, reviewer);
     expect(third.review?.shownAsReviewer).toBe(true);
     expect(await saved(third.uuid)).toMatchObject({ requested: false, reviewedVersion: await getReviewVersion(prisma, item) });
+  });
+
+  it("uses a legacy wake's timestamp even if its activity was logged after a resubmission", async () => {
+    const item = target("task", await task());
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute));
+    const submission = async (minute: number) => (await db.activity.create({ data: {
+      ...item, action: "execution_started", actorType: "agent", actorUuid: author.actorUuid,
+      value: { from: "in_progress", to: "to_verify" }, createdAt: at(minute),
+    } })).uuid;
+    const first = await submission(0);
+    const { uuid: turnUuid } = await db.daemonSessionTurn.create({ data: {
+      sessionUuid: "legacy-review-session", seq: 1, trigger: "mentioned", createdAt: at(1),
+    } });
+    await submission(2);
+    await db.activity.create({ data: {
+      ...item, action: "review_requested", actorType: "agent", actorUuid: author.actorUuid,
+      value: { reviewerUuid: reviewer.actorUuid, turnUuid }, createdAt: at(3),
+    } });
+
+    const comment = await post(item, reviewer);
+    expect(await saved(comment.uuid)).toMatchObject({ requested: true, reviewedVersion: first });
+    const latestInsert = await submission(1);
+    expect(await getReviewVersion(prisma, item)).toBe(latestInsert);
+  });
+
+  it("checks editor access against the project of the locked review target", async () => {
+    const item = target("proposal", await world.newProposal([ideaUuid]));
+    const privateProject = await db.project.create({ data: {
+      companyUuid: world.companyUuid, name: "Private", visibility: "private", createdByUuid: world.outsider.actorUuid,
+    } });
+    await db.projectMember.create({ data: {
+      companyUuid: world.companyUuid, projectUuid: privateProject.uuid, userUuid: world.outsider.actorUuid, role: "admin",
+    } });
+    await db.proposal.update({ where: { uuid: item.targetUuid }, data: { projectUuid: privateProject.uuid } });
+    await expect(createComment({
+      ...item, auth: world.person, authorType: "user", authorUuid: world.person.actorUuid,
+      content: "VERDICT: FAIL", mayBeVerdict: true,
+    })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(createComment({
+      ...item, auth: world.person, authorType: "user", authorUuid: world.person.actorUuid, content: "Please review the proposal",
+      reviewAnchor: { agentUuid: reviewer.actorUuid, sessionAnchorHint: `review:proposal:${item.targetUuid}`, expectedProjectUuid: world.projectUuid },
+    })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await db.comment.count({ where: item })).toBe(0);
   });
 
   it("associates an implicit FAIL with the request and the version current at posting", async () => {

@@ -759,28 +759,35 @@ export async function createBatchWithTurns(
       wakes.push(await createTurnAndResolveTarget(context));
       continue;
     }
+    const committed: { wake?: (typeof wakes)[number]; publish?: () => void } = {};
     try {
-      let publish: (() => void) | undefined;
-      const wake = await createTurnAndResolveTarget(context, (writeWake) => prisma.$transaction(async (tx) => {
-        const stored = await writeWake(tx);
-        const { sessionId } = await tx.daemonSession.findUniqueOrThrow({
-          where: { uuid: stored.turn.sessionUuid },
-          select: { sessionId: true },
+      const wake = await createTurnAndResolveTarget(context, async (writeWake) => {
+        const receipt = await prisma.$transaction(async (tx) => {
+          const stored = await writeWake(tx);
+          const { sessionId } = await tx.daemonSession.findUniqueOrThrow({
+            where: { uuid: stored.turn.sessionUuid },
+            select: { sessionId: true },
+          });
+          const publish = await persistWake.record(tx, { turnUuid: stored.turn.uuid, sessionId });
+          return { stored, sessionId, publish };
         });
-        publish = await persistWake.record(tx, { turnUuid: stored.turn.uuid, sessionId });
-        return stored;
-      }));
-      if (wake.turn) {
-        publishTranscriptEvent({
-          companyUuid: params.companyUuid, sessionUuid: wake.turn.sessionUuid, trigger: "turn_created",
-          turn: wake.turn, messages: [],
-        });
-      }
-      publish?.();
-      wakes.push(wake);
+        // A queued turn remains durable when the subsequent live-delivery check fails.
+        committed.wake = { turn: receipt.stored.turn, sessionId: receipt.sessionId, suppressWake: true };
+        committed.publish = receipt.publish;
+        return receipt.stored;
+      });
+      wakes.push(wake.turn ? wake : committed.wake ?? wake);
     } catch (err) {
-      logger.error({ err, companyUuid: params.companyUuid, recipientUuid: params.recipientUuid }, "Failed to queue a review wake");
-      wakes.push({ suppressWake: true });
+      logger.error({ err, companyUuid: params.companyUuid, recipientUuid: params.recipientUuid }, "Review wake dispatch failed");
+      wakes.push(committed.wake ?? { suppressWake: true });
+    }
+    if (committed.wake?.turn) {
+      const { turn } = committed.wake;
+      publishTranscriptEvent({
+        companyUuid: params.companyUuid, sessionUuid: turn.sessionUuid, trigger: "turn_created",
+        turn, messages: [],
+      });
+      committed.publish?.();
     }
   }
 
@@ -788,7 +795,14 @@ export async function createBatchWithTurns(
   for (const [index, matchParams] of notifications.entries()) {
     const { recipientType, recipientUuid, companyUuid } = matchParams;
 
-    const unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
+    let unreadCount: number;
+    try {
+      unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
+    } catch (err) {
+      if (!persistWake) throw err;
+      logger.warn({ err, companyUuid, recipientUuid }, "Could not publish the review notification unread count");
+      continue;
+    }
 
     const match = created[index];
     const wake = wakes[index];
@@ -800,7 +814,12 @@ export async function createBatchWithTurns(
     publishNotification(matchParams, match.uuid, unreadCount, wake, wakeRecoveryOnly);
   }
 
-  return (await formatNotifications(created)).map((notification, index) => ({
+  const formatted = await formatNotifications(created).catch((err) => {
+    if (!persistWake) throw err;
+    logger.warn({ err }, "Could not enrich queued review notifications");
+    return created.map((notification) => formatNotification(notification, null, null));
+  });
+  return formatted.map((notification, index) => ({
     notification,
     turnUuid: wakes[index]?.turn?.uuid ?? null,
     sessionId: wakes[index]?.turn ? wakes[index].sessionId ?? null : null,

@@ -202,19 +202,7 @@ export async function releaseTaskAction(taskUuid: string) {
       return { success: false, error: "Task is not in assigned status" };
     }
 
-    // Release task
-    await releaseTask(task);
-
-    // Record activity
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: task.projectUuid,
-      targetType: "task",
-      targetUuid: taskUuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "released",
-    });
+    await releaseTask(task, { actorType: auth.type, actorUuid: auth.actorUuid });
 
     revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
     revalidatePath(`/projects/${task.projectUuid}/tasks`);

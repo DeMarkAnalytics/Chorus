@@ -1186,7 +1186,9 @@ generated comments do not record verdicts.
 Pass the request ID to associate a verdict with the version the reviewer was asked to review.
 With no ID, Chorus answers the oldest available request for this reviewer and target. If none
 exists, it records the current version. A FAIL without an ID also applies to the version
-current when the verdict was posted.
+current when the verdict was posted. For an older task request that predates stored version
+snapshots, the queued wake timestamp identifies the submission it reviewed, with the
+activity timestamp as a fallback.
 
 **Output**: Created comment JSON, including `review` for a recorded verdict. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
 
