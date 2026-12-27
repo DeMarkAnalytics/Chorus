@@ -7,6 +7,7 @@ import {
   submissionTimes, taskVerificationRequesters,
 } from "./human-gate-rules";
 import { loadHumanMentions, unresolvedHumanMentions } from "./human-gate-mentions";
+import { directIdeaUuidOfProposal } from "./lineage.service";
 import { editableProjectsByAgent } from "./project-access.service";
 
 export type HumanGateKind = "questions" | "approval_request" | "proposal_approval" | "verification" | "mention";
@@ -247,8 +248,7 @@ export async function getHumanGates(
   const reviewerForTask = new Map<string, string>();
   for (const task of toVerify) {
     const proposal = task.proposalUuid ? proposalByUuid.get(task.proposalUuid) : undefined;
-    const proposalIdea = proposal?.inputType === "idea"
-      ? stringArray(proposal.inputUuids)[0] : undefined;
+    const proposalIdea = proposal ? directIdeaUuidOfProposal(proposal) : null;
     const ideaUuid = task.ideaUuid ?? proposalIdea;
     const idea = ideaUuid ? ideaByUuid.get(ideaUuid) : undefined;
     const reviewer = idea && assigneeAgent(idea, instances);
@@ -276,7 +276,7 @@ export async function getHumanGates(
       select: { uuid: true, name: true, roles: true, permissions: true, owner: AGENT_OWNER_ACCESS },
     }),
   ]);
-  const userByUuid = new Map<string, Recipient>(users.map((u) => [u.uuid, { type: "user", uuid: u.uuid, name: u.name || u.email }]));
+  const userByUuid = new Map<string, Recipient>(users.map((u) => [u.uuid, { type: "user", uuid: u.uuid, name: u.name || u.email || "" }]));
   const agentByUuid = new Map<string, Recipient>(agents.map((a) => [a.uuid, { type: "agent", uuid: a.uuid, name: a.name }]));
   const lookups = {
     ideaByUuid, docCreatorByUuid: new Map(documents.map((d) => [d.uuid, d.createdByUuid])),

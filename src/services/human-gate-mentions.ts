@@ -7,7 +7,7 @@ import { loadIdeaTaskContexts } from "./idea-task-context.service";
 
 const REACTION_ACTIONS = [
   "elaboration_answered", "elaboration_verified", "questions_answered", "approval_answered",
-  "approved", "rejected_to_draft", "status_changed",
+  "approved", "rejected_to_draft", "status_changed", "execution_started",
 ];
 
 type Mention = {
@@ -56,10 +56,14 @@ export async function unresolvedHumanMentions(
     return idea && idea.status !== "closed" ? [idea] : [];
   });
   const contexts = ideas.length ? await loadIdeaTaskContexts(prisma, companyUuid, ideas) : new Map();
-  const unfinished = visible.filter((m) => {
-    const target = targets.get(approvalTargetKey(m))!;
-    return !isFinishedGateTarget(target.type, target.status, ideaByUuid.get(target.uuid), contexts.get(target.uuid));
-  });
+  const unfinishedTargets = new Set<string>();
+  for (const key of new Set(visible.map(approvalTargetKey))) {
+    const target = targets.get(key)!;
+    if (!isFinishedGateTarget(target.type, target.status, ideaByUuid.get(target.uuid), contexts.get(target.uuid))) {
+      unfinishedTargets.add(key);
+    }
+  }
+  const unfinished = visible.filter((m) => unfinishedTargets.has(approvalTargetKey(m)));
   if (!unfinished.length) return [];
 
   const since = unfinished[0].createdAt;
@@ -78,7 +82,7 @@ export async function unresolvedHumanMentions(
   }
   const onMentionedItems = [...byType].map(([targetType, uuids]) => ({ targetType, targetUuid: { in: [...uuids] } }));
   const mentionedUsers = [...new Set(unfinished.map((m) => m.mentionedUuid))];
-  const [comments, activities, externalActor] = await Promise.all([
+  const [comments, activities, answers, externalActor] = await Promise.all([
     prisma.comment.findMany({
       where: {
         companyUuid, OR: onMentionedItems, authorType: "user", authorUuid: { in: mentionedUsers },
@@ -91,13 +95,42 @@ export async function unresolvedHumanMentions(
         companyUuid, OR: onMentionedItems, actorType: "user", actorUuid: { in: mentionedUsers },
         action: { in: REACTION_ACTIONS }, createdAt: { gt: since },
       },
-      select: { targetType: true, targetUuid: true, actorUuid: true, action: true, createdAt: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { targetType: true, targetUuid: true, actorUuid: true, action: true, createdAt: true, value: true },
+    }),
+    prisma.question.findMany({
+      where: {
+        round: { companyUuid, OR: onMentionedItems },
+        answeredByType: "user", answeredByUuid: { in: mentionedUsers }, answeredAt: { gt: since },
+      },
+      select: {
+        answeredByUuid: true, answeredAt: true, round: { select: { targetType: true, targetUuid: true } },
+      },
     }),
     prisma.agent.findFirst({ where: { companyUuid, builtInKind: EXTERNAL_ACTOR_KIND }, select: { uuid: true } }),
   ]);
   for (const c of comments) remember(c.targetType, c.targetUuid, c.authorUuid, c.createdAt);
+  for (const answer of answers) {
+    if (answer.answeredByUuid && answer.answeredAt) {
+      remember(answer.round.targetType, answer.round.targetUuid, answer.answeredByUuid, answer.answeredAt);
+    }
+  }
+  const sendBacks = new Set<string>();
   for (const a of activities) {
-    if (a.action !== "status_changed" || a.targetType === "task") remember(a.targetType, a.targetUuid, a.actorUuid, a.createdAt);
+    const value = a.value as { from?: string; to?: string; status?: string } | null;
+    const key = keyFor(a.targetType, a.targetUuid, a.actorUuid);
+    // The detail action records status_changed after the service records the transition.
+    if (a.action === "execution_started") {
+      if (a.targetType !== "task") continue;
+      if (value?.from === "to_verify" && value.to === "in_progress") sendBacks.add(key);
+      else sendBacks.delete(key);
+      if (value?.from !== "to_verify" || value.to !== "done") continue;
+    }
+    if (a.action === "status_changed") {
+      const sentBack = sendBacks.delete(key);
+      if (a.targetType !== "task" || value?.status !== "in_progress" || !sentBack) continue;
+    }
+    remember(a.targetType, a.targetUuid, a.actorUuid, a.createdAt);
   }
 
   if (externalActor) {
@@ -115,9 +148,13 @@ export async function unresolvedHumanMentions(
         select: { provider: true, message: true, originalAt: true, commentUuids: true },
       });
       if (events.length) {
+        const liveUsers = await prisma.user.findMany({
+          where: { companyUuid, uuid: { in: mentionedUsers }, status: "active", deletedAt: null },
+          select: { uuid: true },
+        });
         const identities = await prisma.externalUserIdentity.findMany({
           where: {
-            companyUuid, userUuid: { in: mentionedUsers },
+            companyUuid, userUuid: { in: liveUsers.map((u) => u.uuid) },
             provider: { in: [...new Set(events.map((e) => e.provider))] },
           },
           select: { provider: true, externalUser: true, userUuid: true },

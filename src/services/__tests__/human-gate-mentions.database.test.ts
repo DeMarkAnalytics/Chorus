@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { approveProposalFromPending, reopenTaskFromPending, verifyTaskFromPending } from "@/app/(dashboard)/pending/actions";
+import { updateTaskStatusAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { revokeProposalAction } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
 import type { AuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
@@ -16,6 +17,7 @@ import { DEFAULT_WATCHDOG } from "../external-comms/settings";
 import { getHumanGates, type HumanGate } from "../human-gates.service";
 import { rejectProposal } from "../proposal.service";
 import { answerRound, openRound } from "../question-round.service";
+import { updateTask } from "../task.service";
 
 const state = vi.hoisted(() => ({ db: null as unknown, auth: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
@@ -227,6 +229,25 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toEqual([]);
   });
 
+  it("settles a mention when the person answers part of a round", async () => {
+    const open = await mention("task");
+    const target = { companyUuid, targetType: "task" as const, targetUuid: targets.task };
+    const round = await openRound({
+      ...target, actor: { type: "agent", uuid: agentUuid },
+      questions: [...questions, { ...questions[0], id: "q2", text: "Also proceed with the second part?" }],
+      addressees: [{ type: "user", uuid: otherPersonUuid }],
+    });
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    const partial = await answerRound({ ...target, roundUuid: round.uuid, actor: { type: "user", uuid: personUuid }, answers });
+    expect(partial.round.status).toBe("pending_answers");
+    expect(await mentions("task")).toEqual([]);
+    await answerRound({
+      ...target, roundUuid: round.uuid, actor: { type: "user", uuid: otherPersonUuid },
+      answers: [{ ...answers[0], questionId: "q2" }],
+    });
+    expect(await mentions("task")).toEqual([]);
+  });
+
   it("settles a mention through an elaboration answer", async () => {
     const open = await mention("idea");
     expect(await mentions("idea")).toMatchObject([{ uuid: open.uuid }]);
@@ -278,6 +299,22 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toEqual([]);
   });
 
+  it("keeps an unanswered mention when the person starts the task", async () => {
+    const open = await mention("task");
+    expect(await updateTaskStatusAction(targets.task, "in_progress")).toMatchObject({ success: true });
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+  });
+
+  it("keeps a mention settled when a task verified by the person returns to To Do", async () => {
+    const task = await submittedTask();
+    const open = await mention("task");
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    expect(await verifyTaskFromPending(task.uuid, task.updatedAt.toISOString())).toMatchObject({ success: true });
+    await updateTask(task.uuid, { status: "open" }, { actorType: "user", actorUuid: otherPersonUuid },
+      "done", { moveToTodo: true });
+    expect(await mentions("task")).toEqual([]);
+  });
+
   it("keeps a mention on a document when its linked proposal is finished", async () => {
     await db.document.update({ where: { uuid: targets.document }, data: { proposalUuid: targets.proposal } });
     await db.proposal.update({ where: { uuid: targets.proposal }, data: { status: "approved" } });
@@ -286,10 +323,11 @@ describe("human gate mentions with real reactions", () => {
   });
 
   it.each([
-    ["linked account after the mention", true, 1, false],
-    ["unlinked account after the mention", false, 1, true],
-    ["linked account before the mention, delivered later", true, -1, true],
-  ] as const)("processes a messenger reply with %s", async (_title, linked, offset, stillOpen) => {
+    ["linked account after the mention", true, 1, false, false],
+    ["unlinked account after the mention", false, 1, true, false],
+    ["linked account before the mention, delivered later", true, -1, true, false],
+    ["disabled linked account", true, 1, true, true],
+  ] as const)("processes a messenger reply with %s", async (_title, linked, offset, stillOpen, disabled) => {
     // The inbound reply is stored even if its target has no agent to wake.
     await db.task.update({
       where: { uuid: targets.task }, data: { assigneeType: null, assigneeUuid: null },
@@ -300,6 +338,7 @@ describe("human gate mentions with real reactions", () => {
     if (linked) {
       await db.externalUserIdentity.create({ data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser } });
     }
+    if (disabled) await db.user.update({ where: { uuid: personUuid }, data: { status: "disabled" } });
     const originalAt = new Date(+open.createdAt + offset);
     const channel = randomUUID();
     await queue.persist({
