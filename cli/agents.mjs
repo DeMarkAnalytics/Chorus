@@ -12,6 +12,7 @@
 
 import { readFileSync } from "node:fs";
 import { loginFilePath } from "./credentials.mjs";
+import { credentialLockMessage, onCredentialFileLocked } from "./credential-file-lock.mjs";
 import { withDaemonConfigWrite } from "./login.mjs";
 
 /** Read + parse a JSON file, returning null on any error (missing/malformed). */
@@ -231,9 +232,13 @@ export function removeAgent(argv = [], opts = {}) {
   }
 
   const remove = (path, writeConfig) => removeConfiguredAgent(target, path, writeConfig, { out, err, readJson });
-  return opts.writeConfig
-    ? remove(loginPath, opts.writeConfig)
-    : withDaemonConfigWrite({ path: loginPath }, remove);
+  return onCredentialFileLocked(
+    () => opts.writeConfig ? remove(loginPath, opts.writeConfig) : withDaemonConfigWrite({ path: loginPath }, remove),
+    () => {
+      err.write(`${credentialLockMessage}\n`);
+      return 1;
+    },
+  );
 }
 
 function removeConfiguredAgent(target, loginPath, writeConfig, { out, err, readJson }) {

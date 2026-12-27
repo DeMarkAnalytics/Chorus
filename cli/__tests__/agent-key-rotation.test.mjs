@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rotateAgentKey } from "../agent-key-rotation.mjs";
 import { removeAgent } from "../agents.mjs";
+import { acquireCredentialFileLock } from "../credential-file-lock.mjs";
 import { resolveInstallCredentials } from "../daemon-install-config.mjs";
 import { upsertDotenvFile } from "../init/steps/credential-seed.mjs";
-import { appendAgentConfig, updateAgentSettings, updateDaemonConfig } from "../login.mjs";
+import { appendAgentConfig, runLogin, updateAgentSettings, updateDaemonConfig } from "../login.mjs";
 
 const oldKey = "cho_" + "a".repeat(43);
 const replacement = "cho_" + "b".repeat(43);
@@ -156,7 +157,6 @@ describe("chorus agents rotate-key", () => {
     ["default fields", (path) => updateDaemonConfig({ browseRoots: ["/new"] }, { path })],
     ["agent append", (path) => appendAgentConfig({ apiKey: "cho_added" }, { path })],
     ["agent settings", (path) => updateAgentSettings({ apiKey: oldKey, daemonWake: false }, { path })],
-    ["agent removal", (path, io) => removeAgent(["other"], { loginPath: path, ...io })],
   ])("serializes rotation with writes to daemon %s", async (_operation, writeConfig) => {
     const original = JSON.stringify({ agents: [
       { agentName: "current", url, apiKey: oldKey },
@@ -174,6 +174,44 @@ describe("chorus agents rotate-key", () => {
       expect(await rotation).toBe(0);
     }
     expect(JSON.parse(readFileSync(loginPath, "utf8")).agents[0].apiKey).toBe(replacement);
+  });
+
+  it("returns a normal failure when removal encounters a locked daemon file", () => {
+    writeFileSync(loginPath, JSON.stringify({ agents: [{ agentName: "current", url, apiKey: oldKey }] }));
+    const lock = acquireCredentialFileLock(loginPath);
+    try {
+      expect(removeAgent(["current"], { loginPath, stdout, stderr })).toBe(1);
+      expect(stderr.write).toHaveBeenCalledWith(expect.stringMatching(/credential file is locked/i));
+      expect(JSON.parse(readFileSync(loginPath, "utf8")).agents).toHaveLength(1);
+    } finally {
+      lock.release();
+    }
+  });
+
+  it.each([false, true])("returns a normal lock failure from login with add=%s", async (add) => {
+    writeFileSync(loginPath, JSON.stringify({ url, apiKey: oldKey }));
+    vi.stubEnv("CHORUS_DAEMON_CONFIG_PATH", loginPath);
+    const lock = acquireCredentialFileLock(loginPath);
+    try {
+      const errLog = vi.fn();
+      expect(await runLogin({ url, apiKey: replacement, agent: "codex", add }, {
+        validate: async () => ({ uuid: "agent", name: "Agent" }),
+        errLog,
+      })).toBe(1);
+      expect(errLog).toHaveBeenCalledWith(expect.stringMatching(/credential file is locked/i));
+      expect(JSON.parse(readFileSync(loginPath, "utf8")).apiKey).toBe(oldKey);
+    } finally {
+      lock.release();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("rotates an unambiguous single inherited key when the current URL comes from the environment", async () => {
+    const original = { apiKey: oldKey, agents: [{ agentName: "current" }] };
+    writeFileSync(loginPath, JSON.stringify(original));
+    env.CHORUS_AGENT_PROFILE = "current";
+    expect(await run()).toBe(0);
+    expect(JSON.parse(readFileSync(loginPath, "utf8"))).toEqual({ ...original, apiKey: replacement });
   });
 
   it("serializes explicit dotenv rotation with the existing dotenv writer", async () => {

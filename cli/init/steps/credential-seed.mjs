@@ -53,7 +53,7 @@ import {
 } from "../../login.mjs";
 import { resolveInstallCwds as defaultResolveInstallCwds } from "../../daemon-install-config.mjs";
 import { validateAndFetchIdentity } from "../../chorus-client.mjs";
-import { withCredentialFileLock } from "../../credential-file-lock.mjs";
+import { credentialLockMessage, onCredentialFileLocked, withCredentialFileLock } from "../../credential-file-lock.mjs";
 import { agentTypeForSelection, isWakeableAgentType } from "../agent-type-map.mjs";
 import { writePiMcpServer, resolvePiMcpConfigPath } from "../pi-mcp-config.mjs";
 import { probePiBackend } from "../pi-mcp-backend.mjs";
@@ -645,7 +645,7 @@ export async function seedCredentials(ctx) {
     // (offline when the backend isn't daemon-wakeable), its OWN cwds, and the resolved
     // daemonWake (explicit boolean for wakeable backends; omitted for offline).
     // Merge-safe; dedups on key; only touches the newly-added entry.
-    const res = append({
+    const res = onCredentialFileLocked(() => append({
       url,
       apiKey,
       agentType,
@@ -653,7 +653,11 @@ export async function seedCredentials(ctx) {
       agentName: identity.name,
       ...(cwds.length ? { cwds } : {}),
       ...(daemonWake !== undefined ? { daemonWake } : {}),
-    });
+    }), () => null);
+    if (!res) {
+      outcomes.push(out(FAILED, `${id}: ${credentialLockMessage}`));
+      continue;
+    }
 
     // dsh-only: ALSO restore the retired dsh-credentials.sh channel by seeding
     // $DSH_HOME/.env, so the doc-mirror wrapper resolves creds when `chorus` is
@@ -942,7 +946,11 @@ export async function seedCredentials(ctx) {
         );
         continue;
       }
-      const upd = updateSettings({ apiKey, ...requested });
+      const upd = onCredentialFileLocked(() => updateSettings({ apiKey, ...requested }), () => null);
+      if (!upd) {
+        outcomes.push(out(FAILED, `${id}: ${credentialLockMessage}`, meta));
+        continue;
+      }
       if (!upd.ok) {
         // Settings were requested and could not be applied: report it as a failure
         // so a scripted run sees a nonzero exit instead of "Done".

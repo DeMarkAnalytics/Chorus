@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { dirname } from "node:path";
 
 import { loginFilePath } from "./credentials.mjs";
-import { withCredentialFileLock } from "./credential-file-lock.mjs";
+import { credentialLockMessage, onCredentialFileLocked, withCredentialFileLock } from "./credential-file-lock.mjs";
 import { validateAndFetchIdentity } from "./chorus-client.mjs";
 import { promptAgentBackend } from "./agent-backend-prompt.mjs";
 import { rejectSharedCliConfig } from "./agent-cli-config.mjs";
@@ -337,7 +337,7 @@ function appendLockedAgentConfig(agentObj, path, write, deps) {
 /**
  * Run the login flow: collect url + key (flags or interactive), validate
  * against the server, and on success persist + echo identity. Returns an exit
- * code (0 success, non-zero failure). Never throws.
+ * code for success, validation failure, or credential lock contention.
  *
  * With `flags.add`, the validated key is APPENDED as an additional agent
  * (daemon-multi-agent) via {@link appendAgentConfig} instead of overwriting the
@@ -401,28 +401,33 @@ export async function runLogin(flags = {}, deps = {}) {
   let agentType = nonEmpty(flags.agent);
   if (!agentType) agentType = await promptBackend({ ask, log, isTTY });
 
-  // --add: append as an additional agent (multi-agent) instead of overwriting.
-  if (flags.add) {
-    const agentObj = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
-    if (agentType) agentObj.agentType = agentType;
-    const res = appendAgent(agentObj);
-    if (!res.ok) {
-      errLog(
-        `Agent ${identity.name} (${identity.uuid}) is already configured (same API key) — nothing changed.`,
-      );
-      return 1;
+  return onCredentialFileLocked(() => {
+    // --add: append as an additional agent (multi-agent) instead of overwriting.
+    if (flags.add) {
+      const agentObj = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
+      if (agentType) agentObj.agentType = agentType;
+      const res = appendAgent(agentObj);
+      if (!res.ok) {
+        errLog(
+          `Agent ${identity.name} (${identity.uuid}) is already configured (same API key) — nothing changed.`,
+        );
+        return 1;
+      }
+      const backendNote = agentType ? ` — backend: ${agentType}` : "";
+      log(`Added agent ${identity.name} (${identity.uuid}) as agents[${res.index}] in ${res.path}${backendNote}.`);
+      log(`This daemon now serves ${res.agents.length} agent(s).`);
+      return 0;
     }
-    const backendNote = agentType ? ` — backend: ${agentType}` : "";
-    log(`Added agent ${identity.name} (${identity.uuid}) as agents[${res.index}] in ${res.path}${backendNote}.`);
-    log(`This daemon now serves ${res.agents.length} agent(s).`);
-    return 0;
-  }
 
-  const loginData = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
-  if (agentType) loginData.agent = agentType;
-  const path = write(loginData);
-  const backendNote = agentType ? ` — backend: ${agentType}` : "";
-  log(`Logged in as ${identity.name} (${identity.uuid})${backendNote}.`);
-  log(`Credentials saved to ${path}.`);
-  return 0;
+    const loginData = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
+    if (agentType) loginData.agent = agentType;
+    const path = write(loginData);
+    const backendNote = agentType ? ` — backend: ${agentType}` : "";
+    log(`Logged in as ${identity.name} (${identity.uuid})${backendNote}.`);
+    log(`Credentials saved to ${path}.`);
+    return 0;
+  }, () => {
+    errLog(credentialLockMessage);
+    return 1;
+  });
 }

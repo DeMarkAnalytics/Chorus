@@ -86,6 +86,18 @@ function baseCtx(over = {}) {
   };
 }
 
+it("reports a daemon lock as a failed credential seed", async () => {
+  const ctx = baseCtx({
+    flags: { url: "https://example.test", apiKey: "cho_fixture" },
+    appendAgent() {
+      throw Object.assign(new Error("busy"), { code: "CHORUS_CREDENTIAL_LOCKED" });
+    },
+  });
+  const outcomes = await seedCredentials(ctx);
+  expect(outcomes).toEqual([expect.objectContaining({ action: FAILED, detail: expect.stringMatching(/credential file is locked/i) })]);
+  expect(ctx.writeClaudeSettings).not.toHaveBeenCalled();
+});
+
 describe("credentialSeedStep shape", () => {
   it("is a once-scoped step ordered before plugin-install", () => {
     expect(credentialSeedStep.scope).toBe("once");

@@ -1,6 +1,17 @@
 import { existsSync, lstatSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+export const credentialLockMessage = "Credential file is locked by an active or interrupted update.";
+
+export function onCredentialFileLocked(action, onLocked) {
+  try {
+    return action();
+  } catch (error) {
+    if (error?.code !== "CHORUS_CREDENTIAL_LOCKED") throw error;
+    return onLocked();
+  }
+}
+
 function canonicalParentPath(path) {
   return join(realpathSync(dirname(path)), basename(path));
 }
@@ -25,7 +36,7 @@ function acquirePathLock(path, resolvePath) {
     mkdirSync(directory, { mode: 0o700 });
   } catch (error) {
     if (error.code !== "EEXIST") throw error;
-    const locked = new Error("Credential file is locked by an active or interrupted update.");
+    const locked = new Error(credentialLockMessage);
     locked.code = "CHORUS_CREDENTIAL_LOCKED";
     throw locked;
   }
