@@ -164,7 +164,7 @@ jobs:
           address="oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/chorus"
           if error=$(helm show chart "$address" 2>&1 >/dev/null); then
             echo "address=$address" >> "$GITHUB_OUTPUT"
-          elif registry_no_published_version "$error"; then
+          elif registry_no_published_version_from_latest "$error"; then
             echo "::notice::No published version to upgrade from."
           else
             printf '%s\n' "$error" >&2

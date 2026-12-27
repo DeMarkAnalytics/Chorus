@@ -238,9 +238,12 @@ kubectl -n "$NAMESPACE" exec deployment/chorus -- tar -C /app/data -cf - . > "$B
 
 ### Restore into another namespace
 
-Use a new namespace. The original installation can keep running. Leave
-Ingress off until you retire the original or give the restored release a
-different hostname. The restore below uses the local port forward for sign-in.
+Use a new namespace. The original installation can keep running. Leave Ingress off and use an internal ClusterIP Service until you retire
+the original or give the restored release its own address. The restore uses
+a local port forward for sign-in. Before restoring an installation with
+production integrations or scheduled jobs, use a cluster or network policy
+that prevents the restored Pods from reaching external systems. Keep the
+test isolated until you are ready to move traffic and integrations.
 Set `CHART_VERSION` to the version in the backup's `chart.yaml` if you are
 restoring from another shell. The commands use `jq` to copy the Secret's type
 and data without the original namespace or Helm ownership metadata.
@@ -248,9 +251,16 @@ and data without the original namespace or Helm ownership metadata.
 ```sh
 RESTORE_NAMESPACE=chorus-restore
 kubectl create namespace "$RESTORE_NAMESPACE"
+```
+
+If the saved settings refer to other Secrets, create them with the same
+names in the restore namespace now. This includes image pull and super admin
+Secrets if you set them.
+
+```sh
 jq '{apiVersion:"v1", kind:"Secret", metadata:{name:"chorus-restored-auth"}, type, data}' "$BACKUP_DIR/auth.json" | kubectl -n "$RESTORE_NAMESPACE" create -f -
 helm install chorus "$CHART" --version "$CHART_VERSION" -n "$RESTORE_NAMESPACE" -f "$BACKUP_DIR/chorus-values.yaml" \
-  --set auth.existingSecret=chorus-restored-auth --set ingress.enabled=false \
+  --set auth.existingSecret=chorus-restored-auth --set ingress.enabled=false --set service.type=ClusterIP \
   --set-string publicUrl=http://localhost:8637 --set cookieSecure=false --wait --timeout 10m
 ```
 
@@ -309,7 +319,7 @@ Open <http://localhost:8637> in a private browser window. Sign in with the old
 password and look for the project you created before the backup. If you
 restored app data, check that the expected files are present. Save the
 restore overrides in a values file before upgrading this release so it
-keeps using the restored Secret and its own address.
+keeps using the restored Secret, internal Service, and its own address.
 
 ## Build on the chart
 
@@ -364,8 +374,9 @@ helm upgrade chorus my-chorus -n chorus-wrapper -f my-chorus/values.yaml --wait 
 
 Use a copy when you need to edit the templates themselves. Run this from a
 directory without a `chorus` or `chorus-custom` subdirectory. Rename the
-chart directory and the `name` in `Chart.yaml`. Keep its license and pick
-your own chart version when you release modifications. Bring changes from
+chart directory and the `name` in `Chart.yaml`. Keep a copy of the
+[repository license](../LICENSE.txt) with the chart. Pick your own chart
+version when you release modifications. Bring changes from
 later chart versions into your copy by hand.
 
 ```sh

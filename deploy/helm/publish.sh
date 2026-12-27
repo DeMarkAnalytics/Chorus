@@ -65,7 +65,7 @@ fi
 if error=$("$helm" show chart "$address" "${transport[@]}" 2>&1 >/dev/null); then
   echo "PASS Found a published version of $address"
   bootstrap=false
-elif registry_no_published_version_for_first "$error"; then
+elif registry_no_published_version_from_latest "$error"; then
   $first || fail 'No published version is readable. Use --first only for the initial publication.'
   bootstrap=true
 else
