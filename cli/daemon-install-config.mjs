@@ -23,7 +23,7 @@
 
 import { homedir } from "node:os";
 import { resolveCredentials, loginFilePath } from "./credentials.mjs";
-import { updateDaemonConfig, appendAgentConfig, prompt as defaultPrompt } from "./login.mjs";
+import { updateDaemonConfig, appendAgentConfig, withDaemonConfigWrite, prompt as defaultPrompt } from "./login.mjs";
 import { validateAndFetchIdentity } from "./chorus-client.mjs";
 import { normalizeCwd, cleanCwdList } from "./daemon-config.mjs";
 import { KNOWN_AGENTS, DEFAULT_AGENT } from "./daemon-agent.mjs";
@@ -72,6 +72,7 @@ function readJsonSafe(path) {
  *   resolve?: typeof resolveCredentials,
  *   validate?: typeof validateAndFetchIdentity,
  *   writeConfig?: (partial: Record<string, unknown>) => string,
+ *   loginPath?: string,
  *   prompt?: typeof defaultPrompt,
  *   log?: (m: string) => void,
  *   errLog?: (m: string) => void,
@@ -83,20 +84,21 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
   const skip = opts.skip ?? false;
   const resolve = opts.resolve ?? resolveCredentials;
   const validate = opts.validate ?? validateAndFetchIdentity;
-  const writeConfig = opts.writeConfig ?? updateDaemonConfig;
   const ask = opts.prompt ?? defaultPrompt;
   const log = opts.log ?? (() => {});
   const errLog = opts.errLog ?? (() => {});
 
   let url;
   let apiKey;
+  let source;
 
   // 1. Try the layered resolver. It THROWS (does not return null) when no source
   //    yields a complete pair — catch it and decide prompt vs abort.
   try {
-    const resolved = resolve(flags, { env });
+    const resolved = resolve(flags, { env, loginPath: opts.loginPath });
     url = resolved.url;
     apiKey = resolved.apiKey;
+    source = resolved.source;
     log(`[Chorus] credentials resolved from: ${resolved.source}`);
   } catch (err) {
     const hint = err instanceof Error ? err.message : String(err);
@@ -129,7 +131,23 @@ export async function resolveInstallCredentials(flags = {}, env = {}, opts = {})
 
   // 3. Persist into the 0600 login file so the clean boot env can read it. The
   //    field-merge writer preserves cwds / yoloAckAt / sigintTimeoutMs.
-  writeConfig({ url, apiKey, agentUuid: identity.uuid, agentName: identity.name });
+  const writeConfig = opts.writeConfig ?? ((partial) =>
+    withDaemonConfigWrite({ path: opts.loginPath }, (path, write) => {
+      // Validation is asynchronous. A disk key may have rotated while it was in grace.
+      if (source === "login-file") {
+        const current = resolve(flags, { env, loginPath: path });
+        if (current.source !== source || current.url !== url || current.apiKey !== apiKey) {
+          throw new Error("Stored credentials changed during validation.");
+        }
+      }
+      return write(partial);
+    }));
+  try {
+    writeConfig({ url, apiKey, agentUuid: identity.uuid, agentName: identity.name });
+  } catch {
+    errLog("[Chorus] Could not save credentials. Check the credential file and retry the install.");
+    return { ok: false };
+  }
   log(`[Chorus] credentials saved for ${identity.name} (${identity.uuid}).`);
 
   // Multi-agent (daemon-multi-agent): with `--add` on a TTY, offer to add more

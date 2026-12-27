@@ -15,6 +15,7 @@ function ioHarness(existing) {
     path: "/p/daemon.json",
     read: typeof existing === "function" ? existing : () => existing,
     mkdir: (p, o) => calls.mkdirs.push([p, o]),
+    acquireLock: (path) => ({ path, release() {} }),
     write: (p, c, o) => calls.writes.push([p, c, o]),
     rename: (from, to) => calls.renames.push([from, to]),
   };

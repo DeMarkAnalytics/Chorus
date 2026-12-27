@@ -114,6 +114,7 @@ describe("runDaemon — TTY interactive credential completion", () => {
         path: "/p/daemon.json",
         read: () => store.json,
         mkdir: () => {},
+        acquireLock: (path) => ({ path, release() {} }),
         write: (_p, c) => { store.tmp = c; },
         rename: () => { store.json = store.tmp; },
       });

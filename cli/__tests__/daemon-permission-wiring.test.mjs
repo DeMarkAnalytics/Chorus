@@ -126,6 +126,7 @@ describe("recordYoloAck — preserves credentials, adds ack", () => {
       path: "/p/daemon.json",
       read: () => JSON.stringify(existing),
       mkdir: () => {},
+      acquireLock: (path) => ({ path, release() {} }),
       write: (_p, c) => { writtenContent = c; },
       rename: () => {},
     });
@@ -182,6 +183,7 @@ describe("recordYoloAck — persists even with no prior login file (env/flag cre
       path: "/p/daemon.json",
       read: () => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); },
       mkdir: () => {},
+      acquireLock: (path) => ({ path, release() {} }),
       write: (_p, c) => { writtenContent = c; },
       rename: () => {},
     });
@@ -195,6 +197,7 @@ describe("recordYoloAck — persists even with no prior login file (env/flag cre
       path: "/p/daemon.json",
       read: () => "}{ not json",
       mkdir: () => {},
+      acquireLock: (path) => ({ path, release() {} }),
       write: (_p, c) => { writtenContent = c; },
       rename: () => {},
     });
@@ -214,6 +217,7 @@ describe("writeLoginFile — a re-login PRESERVES any prior ack (field-level mer
         path: "/p/daemon.json",
         read: () => JSON.stringify(existing),
         mkdir: () => {},
+        acquireLock: (path) => ({ path, release() {} }),
         write: (_p, c) => (body = c),
         rename: () => {},
       }

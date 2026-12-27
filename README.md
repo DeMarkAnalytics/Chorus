@@ -101,8 +101,10 @@ Reload the updated dotenv for clients that use it, or clear stale exported
 from disk.
 
 The command refuses daemon keys stored in multiple entries and shared defaults
-that serve different or ambiguous server origins. It serializes rotations for the same file. If an
-interrupted command leaves a lock behind, check that no rotation is running
+that serve different or ambiguous server origins. It serializes rotations and
+other Chorus writes to the same credential file. The lock is beside the
+resolved file, so a symlink requires a writable target directory. If an
+interrupted command leaves a lock behind, check that no update is running
 before removing the adjacent `.chorus-rotation-<filename>.lock` directory.
 If it contains a staged `replacement` file, contact a Chorus administrator
 before removing it.

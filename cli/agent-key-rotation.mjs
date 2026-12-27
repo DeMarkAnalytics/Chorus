@@ -1,9 +1,10 @@
-import { chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { chmodSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseEnv } from "node:util";
 import { ChorusClient } from "./chorus-client.mjs";
 import { CODEX_FAMILY } from "./codex-family.mjs";
 import { loginFilePath, nonEmpty } from "./credentials.mjs";
+import { acquireCredentialFileLock } from "./credential-file-lock.mjs";
 import { resolveCodexEnvPath } from "./init/steps/credential-seed.mjs";
 
 const HELP = `USAGE
@@ -99,15 +100,16 @@ function findTarget(explicitPath, credentials, env, daemonPath) {
     return raw !== null && update(raw, credentials);
   };
   if (!explicitPath && matches(daemonPath, daemonUpdate)) {
-    return { path: realpathSync(daemonPath), update: daemonUpdate };
+    return { path: realpathSync(daemonPath), requestedPath: daemonPath, update: daemonUpdate };
   }
   const paths = explicitPath ? [explicitPath] : [
     resolveCodexEnvPath(env),
     resolveCodexEnvPath(env, CODEX_FAMILY.trae),
   ];
-  const targets = new Set(paths.filter((path) => matches(path, dotenvUpdate)).map((path) => realpathSync(path)));
+  const targets = new Map(paths.filter((path) => matches(path, dotenvUpdate)).map((path) => [realpathSync(path), path]));
   if (targets.size !== 1) return null;
-  return { path: [...targets][0], update: dotenvUpdate };
+  const [[path, requestedPath]] = targets;
+  return { path, requestedPath, update: dotenvUpdate };
 }
 
 // Keys from the server use the cho_ prefix followed by 32 bytes encoded as base64url.
@@ -137,25 +139,25 @@ export async function rotateAgentKey(argv, opts = {}) {
 
   const credentials = { apiKey, url, profile: nonEmpty(env.CHORUS_AGENT_PROFILE) };
   let target;
-  let scratch;
+  let lock;
   try {
     target = findTarget(argv[1], credentials, env, opts.loginPath ?? loginFilePath());
     if (!target || /[\r\n]/.test(target.path) || target.path.includes(apiKey)) {
       throw new Error("No unique credential file");
     }
-    // An exclusive directory also serializes rotations of different keys in the same file.
-    scratch = join(dirname(target.path), `.chorus-rotation-${basename(target.path)}.lock`);
-    mkdirSync(scratch, { mode: 0o700 });
+    lock = acquireCredentialFileLock(target.requestedPath);
+    if (lock.path !== target.path) throw new Error("Credential path changed before rotation");
   } catch (error) {
-    err.write(error.code === "EEXIST"
-      ? "error: Credential file is locked by an active or interrupted rotation.\n"
+    lock?.release();
+    err.write(error.code === "CHORUS_CREDENTIAL_LOCKED"
+      ? "error: Credential file is locked by an active or interrupted update.\n"
       : "error: Could not select a writable credential file matching the current key and server. Check the daemon profile or use --env-file.\n");
     return 2;
   }
 
   let client;
   try {
-    if (!target.update(readFileSync(target.path, "utf8"), credentials)) {
+    if (!target.update(readFileSync(lock.path, "utf8"), credentials)) {
       throw new Error("Credential changed before rotation");
     }
     client = opts.makeClient ? opts.makeClient({ url, apiKey }) : new ChorusClient({ url, apiKey });
@@ -167,24 +169,20 @@ export async function rotateAgentKey(argv, opts = {}) {
     }
 
     // Re-read after the request to preserve edits made while it was in flight.
-    const update = target.update(readFileSync(target.path, "utf8"), credentials);
+    const update = target.update(readFileSync(lock.path, "utf8"), credentials);
     if (!update) throw new Error("Credential changed during rotation");
-    const staged = join(scratch, "replacement");
+    const staged = join(lock.directory, "replacement");
     writeFileSync(staged, update(replacement), { flag: "wx", mode: 0o600, flush: true });
     chmodSync(staged, 0o600);
-    renameSync(staged, target.path);
-    out.write(`${target.path}\n${expiresOldKeyAt}\n`);
+    renameSync(staged, lock.path);
+    out.write(`${lock.path}\n${expiresOldKeyAt}\n`);
     return 0;
   } catch {
     // Tool, transport, parser and filesystem errors may contain credentials.
     err.write("error: Key rotation did not complete locally. The credential file was not updated. If the server rotated the key, contact a Chorus administrator before the grace window ends.\n");
     return 1;
   } finally {
-    try {
-      rmSync(scratch, { recursive: true, force: true });
-    } catch {
-      // Cleanup failure must not mask the outcome or print a filesystem error.
-    }
+    lock.release();
     try {
       await client?.disconnect();
     } catch {

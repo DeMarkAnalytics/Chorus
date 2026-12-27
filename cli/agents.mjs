@@ -12,7 +12,7 @@
 
 import { readFileSync } from "node:fs";
 import { loginFilePath } from "./credentials.mjs";
-import { updateDaemonConfig } from "./login.mjs";
+import { withDaemonConfigWrite } from "./login.mjs";
 
 /** Read + parse a JSON file, returning null on any error (missing/malformed). */
 function readJsonSafe(path) {
@@ -218,7 +218,6 @@ export function removeAgent(argv = [], opts = {}) {
   const err = opts.stderr ?? process.stderr;
   const readJson = opts.readJson ?? readJsonSafe;
   const loginPath = opts.loginPath ?? loginFilePath();
-  const writeConfig = opts.writeConfig ?? ((partial) => updateDaemonConfig(partial, { path: loginPath }));
 
   const first = argv[0];
   if (first === "--help" || first === "-h") {
@@ -231,6 +230,13 @@ export function removeAgent(argv = [], opts = {}) {
     return 2;
   }
 
+  const remove = (path, writeConfig) => removeConfiguredAgent(target, path, writeConfig, { out, err, readJson });
+  return opts.writeConfig
+    ? remove(loginPath, opts.writeConfig)
+    : withDaemonConfigWrite({ path: loginPath }, remove);
+}
+
+function removeConfiguredAgent(target, loginPath, writeConfig, { out, err, readJson }) {
   const file = readJson(loginPath);
   const agents = file && Array.isArray(file.agents) ? file.agents.filter((a) => a && typeof a === "object") : [];
   const keysOf = (a) => [a.agentUuid, a.agentName, a.label, a.name].map(nonEmpty).filter((k) => k !== undefined);

@@ -1,8 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rotateAgentKey } from "../agent-key-rotation.mjs";
+import { removeAgent } from "../agents.mjs";
+import { resolveInstallCredentials } from "../daemon-install-config.mjs";
+import { upsertDotenvFile } from "../init/steps/credential-seed.mjs";
+import { appendAgentConfig, updateAgentSettings, updateDaemonConfig } from "../login.mjs";
 
 const oldKey = "cho_" + "a".repeat(43);
 const replacement = "cho_" + "b".repeat(43);
@@ -119,6 +123,76 @@ describe("chorus agents rotate-key", () => {
     expect(JSON.parse(readFileSync(loginPath, "utf8")).agents).toEqual([
       { ...agents[0], apiKey: replacement }, agents[1],
     ]);
+  });
+
+  it.each([
+    ["default fields", (path) => updateDaemonConfig({ browseRoots: ["/new"] }, { path })],
+    ["agent append", (path) => appendAgentConfig({ apiKey: "cho_added" }, { path })],
+    ["agent settings", (path) => updateAgentSettings({ apiKey: oldKey, daemonWake: false }, { path })],
+    ["agent removal", (path, io) => removeAgent(["other"], { loginPath: path, ...io })],
+  ])("serializes rotation with writes to daemon %s", async (_operation, writeConfig) => {
+    const original = JSON.stringify({ agents: [
+      { agentName: "current", url, apiKey: oldKey },
+      { agentName: "other", url, apiKey: "cho_other" },
+    ] });
+    writeFileSync(loginPath, original);
+    const pending = Promise.withResolvers();
+    client.callTool.mockReturnValueOnce(pending.promise);
+    const rotation = run();
+    try {
+      expect(() => writeConfig(loginPath, { stdout, stderr })).toThrow(/credential file is locked/i);
+      expect(readFileSync(loginPath, "utf8")).toBe(original);
+    } finally {
+      pending.resolve({ apiKey: replacement, expiresOldKeyAt });
+      expect(await rotation).toBe(0);
+    }
+    expect(JSON.parse(readFileSync(loginPath, "utf8")).agents[0].apiKey).toBe(replacement);
+  });
+
+  it("serializes explicit dotenv rotation with the existing dotenv writer", async () => {
+    const envPath = join(root, ".env");
+    const original = `CHORUS_API_KEY=${oldKey}\n`;
+    writeFileSync(envPath, original);
+    const pending = Promise.withResolvers();
+    client.callTool.mockReturnValueOnce(pending.promise);
+    const rotation = run("--env-file", envPath);
+    try {
+      expect(() => upsertDotenvFile({ path: envPath, managed: { OTHER: "value" } }))
+        .toThrow(/credential file is locked/i);
+      expect(readFileSync(envPath, "utf8")).toBe(original);
+    } finally {
+      pending.resolve({ apiKey: replacement, expiresOldKeyAt });
+      expect(await rotation).toBe(0);
+    }
+    upsertDotenvFile({ path: envPath, managed: { OTHER: "value" } });
+    expect(readFileSync(envPath, "utf8")).toBe(`CHORUS_API_KEY=${replacement}\nOTHER=value\n`);
+  });
+
+  it.skipIf(process.platform === "win32")("preserves the existing daemon writer's symlink replacement behavior", () => {
+    const linkedConfig = join(root, "original.json");
+    const original = JSON.stringify({ url, apiKey: oldKey });
+    writeFileSync(linkedConfig, original);
+    symlinkSync(linkedConfig, loginPath);
+    updateDaemonConfig({ browseRoots: ["/local"] }, { path: loginPath });
+    expect(lstatSync(loginPath).isSymbolicLink()).toBe(false);
+    expect(readFileSync(linkedConfig, "utf8")).toBe(original);
+  });
+
+  it("refuses to persist a disk credential rotated during daemon install validation", async () => {
+    vi.stubEnv("CHORUS_DAEMON_CONFIG_PATH", loginPath);
+    writeFileSync(loginPath, JSON.stringify({ url, apiKey: oldKey }));
+    try {
+      const install = await resolveInstallCredentials({}, {}, {
+        validate: async () => {
+          expect(await run()).toBe(0);
+          return { uuid: "agent", name: "Agent" };
+        },
+      });
+      expect(install.ok).toBe(false);
+      expect(JSON.parse(readFileSync(loginPath, "utf8")).apiKey).toBe(replacement);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("preserves dotenv quoting, unrelated settings and CRLF in an explicit file", async () => {

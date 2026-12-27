@@ -53,6 +53,7 @@ import {
 } from "../../login.mjs";
 import { resolveInstallCwds as defaultResolveInstallCwds } from "../../daemon-install-config.mjs";
 import { validateAndFetchIdentity } from "../../chorus-client.mjs";
+import { withCredentialFileLock } from "../../credential-file-lock.mjs";
 import { agentTypeForSelection, isWakeableAgentType } from "../agent-type-map.mjs";
 import { writePiMcpServer, resolvePiMcpConfigPath } from "../pi-mcp-config.mjs";
 import { probePiBackend } from "../pi-mcp-backend.mjs";
@@ -162,9 +163,13 @@ export function writeDshCredentialsEnv({ dshHome, url, apiKey, agentProfile }, d
  * @returns {string} the dotenv path written
  */
 export function upsertDotenvFile({ path: envPath, managed }, deps = {}) {
+  withCredentialFileLock(envPath, (path) => writeLockedDotenv(path, managed, deps), deps);
+  return envPath;
+}
+
+function writeLockedDotenv(envPath, managed, deps) {
   const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
   const write = deps.write ?? writeFileSync;
-  const mkdir = deps.mkdir ?? mkdirSync;
   const rename = deps.rename ?? renameSync;
 
   const managedKeys = Object.keys(managed);
@@ -203,12 +208,11 @@ export function upsertDotenvFile({ path: envPath, managed }, deps = {}) {
 
   const content = outLines.join("\n") + "\n";
 
-  mkdir(dirname(envPath), { recursive: true });
+  (deps.mkdir ?? mkdirSync)(dirname(envPath), { recursive: true });
   // Atomic write: temp file (0600) in the same dir, then rename over target.
   const tmp = `${envPath}.tmp`;
   write(tmp, content, { mode: 0o600 });
   rename(tmp, envPath);
-  return envPath;
 }
 
 /**

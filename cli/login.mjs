@@ -4,10 +4,11 @@
 // Plain ESM; the only dependency is the in-repo MCP SDK (via chorus-client).
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { createInterface } from "node:readline";
+import { dirname } from "node:path";
 
 import { loginFilePath } from "./credentials.mjs";
+import { withCredentialFileLock } from "./credential-file-lock.mjs";
 import { validateAndFetchIdentity } from "./chorus-client.mjs";
 import { promptAgentBackend } from "./agent-backend-prompt.mjs";
 import { rejectSharedCliConfig } from "./agent-cli-config.mjs";
@@ -77,14 +78,27 @@ export function prompt(query, opts = {}) {
  *   write?: (p: string, c: string, o: object) => void,
  *   mkdir?: (p: string, o: object) => void,
  *   rename?: (from: string, to: string) => void,
+ *   acquireLock?: (path: string) => {path: string, release: () => void},
  * }} [deps]
  * @returns {string} the file path written
  */
 export function updateDaemonConfig(partial, deps = {}) {
+  return withDaemonConfigWrite(deps, (_path, write) => write(partial));
+}
+
+/** Let config writers read, edit and persist their changes under one lock. */
+export function withDaemonConfigWrite(deps, edit) {
   const path = deps.path ?? loginFilePath();
+  return withCredentialFileLock(path, (destination) =>
+    edit(destination, (partial) => {
+      writeDaemonConfig(destination, partial, deps);
+      return path;
+    }), deps);
+}
+
+function writeDaemonConfig(path, partial, deps) {
   const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
   const write = deps.write ?? writeFileSync;
-  const mkdir = deps.mkdir ?? mkdirSync;
   const rename = deps.rename ?? renameSync;
 
   // Defensive read: missing / unreadable / malformed → start from empty so a
@@ -99,12 +113,11 @@ export function updateDaemonConfig(partial, deps = {}) {
   }
 
   const merged = { ...current, ...partial };
-  mkdir(dirname(path), { recursive: true });
+  (deps.mkdir ?? mkdirSync)(dirname(path), { recursive: true });
   // Atomic write: temp file (0600) in the same dir, then rename over target.
   const tmp = `${path}.tmp`;
   write(tmp, JSON.stringify(merged, null, 2) + "\n", { mode: 0o600 });
   rename(tmp, path);
-  return path;
 }
 
 /**
@@ -183,7 +196,10 @@ export const UPDATABLE_AGENT_SETTINGS = ["daemonWake", "cwds"];
  *          | { ok: false, reason: "absent" }}
  */
 export function updateAgentSettings(agentObj, deps = {}) {
-  const path = deps.path ?? loginFilePath();
+  return withDaemonConfigWrite(deps, (path, write) => updateLockedAgentSettings(agentObj, path, write, deps));
+}
+
+function updateLockedAgentSettings(agentObj, path, write, deps) {
   const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
 
   let current = {};
@@ -233,10 +249,10 @@ export function updateAgentSettings(agentObj, deps = {}) {
 
   const nextAgents = agents.slice();
   nextAgents[index] = patched;
-  const writtenPath = updateDaemonConfig({
+  const writtenPath = write({
     agents: nextAgents,
     ...(migratedFlat ? { args: undefined, env: undefined } : {}),
-  }, deps);
+  });
   return { ok: true, changed: true, path: writtenPath, index, applied };
 }
 
@@ -256,7 +272,10 @@ export function updateAgentSettings(agentObj, deps = {}) {
  * @returns {{ ok: true, path: string, agents: object[], index: number } | { ok: false, reason: "duplicate" }}
  */
 export function appendAgentConfig(agentObj, deps = {}) {
-  const path = deps.path ?? loginFilePath();
+  return withDaemonConfigWrite(deps, (path, write) => appendLockedAgentConfig(agentObj, path, write, deps));
+}
+
+function appendLockedAgentConfig(agentObj, path, write, deps) {
   const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
 
   let current = {};
@@ -311,7 +330,7 @@ export function appendAgentConfig(agentObj, deps = {}) {
   // A flat file without a key cannot be folded into an original agent. Do not
   // turn that partial config into an invalid shared file by adding an agent.
   if (!migratedFlat) rejectSharedCliConfig({ ...current, agents });
-  const writtenPath = updateDaemonConfig(update, deps);
+  const writtenPath = write(update);
   return { ok: true, path: writtenPath, agents, index: agents.length - 1 };
 }
 
