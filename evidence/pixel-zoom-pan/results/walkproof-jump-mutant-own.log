@@ -1,0 +1,17 @@
+
+DPR 1, full size 1920 x 1080; mode jump; FAULT {"ownAgentOnly":true}; Vesper is moved; host load 8.1; page errors: 0
+WITHIN  0 Vesper in place, before the walk: 1670 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; 9 areas in view; time 8488 / 8488; pictures made 67 / refused 11
+DIFFERENT  leaves (working), 0.4 s into the walk: 2209 pixels differ (0.117%), 567 by more than 8, largest 124 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 8888 / 8888; pictures made 69 / refused 12
+DIFFERENT  leaves (working), 0.8 s into the walk: 2209 pixels differ (0.117%), 567 by more than 8, largest 124 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 9288 / 9288; pictures made 69 / refused 12
+DIFFERENT  leaves (working), 1.2 s into the walk: 2209 pixels differ (0.117%), 567 by more than 8, largest 124 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 9688 / 9688; pictures made 69 / refused 12
+WITHIN  comes back (planning), 0.4 s into the walk: 1670 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 10088 / 10088; pictures made 71 / refused 13
+WITHIN  comes back (planning), 0.8 s into the walk: 1670 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 10488 / 10488; pictures made 71 / refused 13
+WITHIN  comes back (planning), 1.2 s into the walk: 1670 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 10888 / 10888; pictures made 71 / refused 13
+WITHIN  in place again, 1.5 s later: 1670 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 12392 / 12392; pictures made 71 / refused 13
+WITHIN  in place again, 3.0 s later: 1670 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 13896 / 13896; pictures made 71 / refused 13
+WITHIN  in place again, 4.5 s later: 1670 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 15400 / 15400; pictures made 71 / refused 13
+DPR 1: the walker's area moved in 1 looks, reached into a sitting agent's area in 1 of them, and had just left one 0 time(s)
+DPR 1: 1 area(s) gone after the move (-20,325,185,289), which reached into 1 other area(s)
+
+3 look(s) outside the limit
+exit 1

@@ -1,0 +1,212 @@
+[
+ {
+  "name": "whole scene, before any zoom",
+  "gc": true,
+  "canvas": [
+   3772,
+   2004
+  ],
+  "by": {
+   "scene": [
+    1,
+    30236352
+   ],
+   "full": [
+    1,
+    30236352
+   ],
+   "pieces": [
+    0,
+    0
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "zoomed 1.44 times, at rest (all 20 agents in view)",
+  "gc": true,
+  "canvas": [
+   3772,
+   2004
+  ],
+  "by": {
+   "scene": [
+    1,
+    30236352
+   ],
+   "full": [
+    2,
+    60472704
+   ],
+   "pieces": [
+    45,
+    47185920
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    36,
+    9196448
+   ]
+  }
+ },
+ {
+  "name": "zoomed 3 times over the desks, at rest",
+  "gc": true,
+  "canvas": [
+   3772,
+   2004
+  ],
+  "by": {
+   "scene": [
+    1,
+    30236352
+   ],
+   "full": [
+    2,
+    60472704
+   ],
+   "pieces": [
+    40,
+    41943040
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    20,
+    24829752
+   ]
+  }
+ },
+ {
+  "name": "at the zoom limit, at rest",
+  "gc": true,
+  "canvas": [
+   3772,
+   2004
+  ],
+  "by": {
+   "scene": [
+    1,
+    30236352
+   ],
+   "full": [
+    2,
+    60472704
+   ],
+   "pieces": [
+    40,
+    41943040
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    18,
+    35821440
+   ]
+  }
+ },
+ {
+  "name": "after two drags at the limit",
+  "gc": true,
+  "canvas": [
+   3772,
+   2004
+  ],
+  "by": {
+   "scene": [
+    1,
+    30236352
+   ],
+   "full": [
+    2,
+    60472704
+   ],
+   "pieces": [
+    64,
+    67108864
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    18,
+    35821440
+   ]
+  }
+ },
+ {
+  "name": "whole scene again",
+  "gc": true,
+  "canvas": [
+   3772,
+   2004
+  ],
+  "by": {
+   "scene": [
+    1,
+    30236352
+   ],
+   "full": [
+    2,
+    60472704
+   ],
+   "pieces": [
+    0,
+    0
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "zoomed 1.44 times again",
+  "gc": true,
+  "canvas": [
+   3772,
+   2004
+  ],
+  "by": {
+   "scene": [
+    1,
+    30236352
+   ],
+   "full": [
+    2,
+    60472704
+   ],
+   "pieces": [
+    45,
+    47185920
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    36,
+    9191384
+   ]
+  }
+ }
+]

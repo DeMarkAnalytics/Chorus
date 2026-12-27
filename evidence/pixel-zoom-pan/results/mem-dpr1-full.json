@@ -1,0 +1,212 @@
+[
+ {
+  "name": "whole scene, before any zoom",
+  "gc": true,
+  "canvas": [
+   1886,
+   1002
+  ],
+  "by": {
+   "scene": [
+    1,
+    7559088
+   ],
+   "full": [
+    1,
+    7559088
+   ],
+   "pieces": [
+    0,
+    0
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "zoomed 1.44 times, at rest (all 20 agents in view)",
+  "gc": true,
+  "canvas": [
+   1886,
+   1002
+  ],
+  "by": {
+   "scene": [
+    1,
+    7559088
+   ],
+   "full": [
+    2,
+    15118176
+   ],
+   "pieces": [
+    40,
+    10485760
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    36,
+    2316728
+   ]
+  }
+ },
+ {
+  "name": "zoomed 3 times over the desks, at rest",
+  "gc": true,
+  "canvas": [
+   1886,
+   1002
+  ],
+  "by": {
+   "scene": [
+    1,
+    7559088
+   ],
+   "full": [
+    2,
+    15118176
+   ],
+   "pieces": [
+    40,
+    10485760
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    20,
+    6225408
+   ]
+  }
+ },
+ {
+  "name": "at the zoom limit, at rest",
+  "gc": true,
+  "canvas": [
+   1886,
+   1002
+  ],
+  "by": {
+   "scene": [
+    1,
+    7559088
+   ],
+   "full": [
+    2,
+    15118176
+   ],
+   "pieces": [
+    40,
+    10485760
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    18,
+    8979464
+   ]
+  }
+ },
+ {
+  "name": "after two drags at the limit",
+  "gc": true,
+  "canvas": [
+   1886,
+   1002
+  ],
+  "by": {
+   "scene": [
+    1,
+    7559088
+   ],
+   "full": [
+    2,
+    15118176
+   ],
+   "pieces": [
+    64,
+    16777216
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    20,
+    9637152
+   ]
+  }
+ },
+ {
+  "name": "whole scene again",
+  "gc": true,
+  "canvas": [
+   1886,
+   1002
+  ],
+  "by": {
+   "scene": [
+    1,
+    7559088
+   ],
+   "full": [
+    2,
+    15118176
+   ],
+   "pieces": [
+    0,
+    0
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "zoomed 1.44 times again",
+  "gc": true,
+  "canvas": [
+   1886,
+   1002
+  ],
+  "by": {
+   "scene": [
+    1,
+    7559088
+   ],
+   "full": [
+    2,
+    15118176
+   ],
+   "pieces": [
+    40,
+    10485760
+   ],
+   "strips": [
+    0,
+    0
+   ],
+   "other": [
+    36,
+    2316016
+   ]
+  }
+ }
+]

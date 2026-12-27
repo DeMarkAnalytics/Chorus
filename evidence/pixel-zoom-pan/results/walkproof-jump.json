@@ -1,0 +1,392 @@
+[
+ {
+  "dpr": 1,
+  "look": "0 Vesper in place, before the walk",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1670,
+  "share": 0.0008837044892188052,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 8488,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "leaves (working), 0.4 s into the walk",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1634,
+  "share": 0.0008646545720859448,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 8888,
+  "walkerArea": [
+   880,
+   622,
+   205,
+   302
+  ],
+  "reachesInto": 1,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "leaves (working), 0.8 s into the walk",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1634,
+  "share": 0.0008646545720859448,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 9288,
+  "walkerArea": [
+   880,
+   622,
+   205,
+   302
+  ],
+  "reachesInto": 1,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "leaves (working), 1.2 s into the walk",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1634,
+  "share": 0.0008646545720859448,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 9688,
+  "walkerArea": [
+   880,
+   622,
+   205,
+   302
+  ],
+  "reachesInto": 1,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "comes back (planning), 0.4 s into the walk",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1670,
+  "share": 0.0008837044892188052,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 10088,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "comes back (planning), 0.8 s into the walk",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1670,
+  "share": 0.0008837044892188052,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 10488,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "comes back (planning), 1.2 s into the walk",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1670,
+  "share": 0.0008837044892188052,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 10888,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "in place again, 1.5 s later",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1670,
+  "share": 0.0008837044892188052,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 12392,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "in place again, 3.0 s later",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1670,
+  "share": 0.0008837044892188052,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 13896,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 1,
+  "look": "in place again, 4.5 s later",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 1670,
+  "share": 0.0008837044892188052,
+  "byMoreThan8": 0,
+  "largest": 8,
+  "time": 15400,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "0 Vesper in place, before the walk",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3882,
+  "share": 0.0005135540160400302,
+  "byMoreThan8": 24,
+  "largest": 14,
+  "time": 8488,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "leaves (working), 0.4 s into the walk",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3799,
+  "share": 0.0005025738554703953,
+  "byMoreThan8": 16,
+  "largest": 12,
+  "time": 8888,
+  "walkerArea": [
+   1759,
+   1244,
+   410,
+   604
+  ],
+  "reachesInto": 1,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "leaves (working), 0.8 s into the walk",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3799,
+  "share": 0.0005025738554703953,
+  "byMoreThan8": 16,
+  "largest": 12,
+  "time": 9288,
+  "walkerArea": [
+   1759,
+   1244,
+   410,
+   604
+  ],
+  "reachesInto": 1,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "leaves (working), 1.2 s into the walk",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3799,
+  "share": 0.0005025738554703953,
+  "byMoreThan8": 16,
+  "largest": 12,
+  "time": 9688,
+  "walkerArea": [
+   1759,
+   1244,
+   410,
+   604
+  ],
+  "reachesInto": 1,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "comes back (planning), 0.4 s into the walk",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3882,
+  "share": 0.0005135540160400302,
+  "byMoreThan8": 24,
+  "largest": 14,
+  "time": 10088,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "comes back (planning), 0.8 s into the walk",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3882,
+  "share": 0.0005135540160400302,
+  "byMoreThan8": 24,
+  "largest": 14,
+  "time": 10488,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "comes back (planning), 1.2 s into the walk",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3882,
+  "share": 0.0005135540160400302,
+  "byMoreThan8": 24,
+  "largest": 14,
+  "time": 10888,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "in place again, 1.5 s later",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3882,
+  "share": 0.0005135540160400302,
+  "byMoreThan8": 24,
+  "largest": 14,
+  "time": 12392,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "in place again, 3.0 s later",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3882,
+  "share": 0.0005135540160400302,
+  "byMoreThan8": 24,
+  "largest": 14,
+  "time": 13896,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ },
+ {
+  "dpr": 2,
+  "look": "in place again, 4.5 s later",
+  "ok": true,
+  "px": [
+   3772,
+   2004
+  ],
+  "differing": 3882,
+  "share": 0.0005135540160400302,
+  "byMoreThan8": 24,
+  "largest": 14,
+  "time": 15400,
+  "walkerArea": null,
+  "reachesInto": null,
+  "justLeft": 0,
+  "areas": 9
+ }
+]

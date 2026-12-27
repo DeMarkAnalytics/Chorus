@@ -1,0 +1,249 @@
+[
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "0 whole scene",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 0,
+  "share": 0,
+  "byOne": 0,
+  "byMoreThan8": 0,
+  "largest": 0,
+  "selected": "",
+  "hash": "6e431f1036126f52",
+  "picturesMade": 3,
+  "refusedInDirect": 0
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "1 zoomed 1.44 times at the middle",
+  "ok": false,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 6002,
+  "share": 0.003176044517539682,
+  "byOne": 1923,
+  "byMoreThan8": 3336,
+  "largest": 168,
+  "selected": "",
+  "hash": "69129ee51fb94682",
+  "picturesMade": 80,
+  "refusedInDirect": 3
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "2 zoomed 3 times over the desks: agents behind desks, close together",
+  "ok": false,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 17338,
+  "share": 0.009174651756931523,
+  "byOne": 2571,
+  "byMoreThan8": 13918,
+  "largest": 173,
+  "selected": "",
+  "hash": "040bed7cdec83440",
+  "picturesMade": 140,
+  "refusedInDirect": 8
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "3 dragged left and up",
+  "ok": false,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 5030,
+  "share": 0.0026616967549524494,
+  "byOne": 2643,
+  "byMoreThan8": 1463,
+  "largest": 32,
+  "selected": "",
+  "hash": "7da56f150fe651cf",
+  "picturesMade": 149,
+  "refusedInDirect": 16
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "4 dragged back part of the way",
+  "ok": false,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 17628,
+  "share": 0.009328109422724011,
+  "byOne": 2667,
+  "byMoreThan8": 13926,
+  "largest": 173,
+  "selected": "",
+  "hash": "f11413e7d8eb26ab",
+  "picturesMade": 151,
+  "refusedInDirect": 24
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "5 at the zoom limit",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 2265,
+  "share": 0.0011985572862758048,
+  "byOne": 1850,
+  "byMoreThan8": 3,
+  "largest": 12,
+  "selected": "",
+  "hash": "043fb020e1abf7c5",
+  "picturesMade": 211,
+  "refusedInDirect": 36
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "6 dragged at the limit",
+  "ok": false,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 24030,
+  "share": 0.012715819686184364,
+  "byOne": 1882,
+  "byMoreThan8": 21642,
+  "largest": 173,
+  "selected": "",
+  "hash": "b48f23025b8de34d",
+  "picturesMade": 231,
+  "refusedInDirect": 44
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "7 dragged far, to other furniture",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 2154,
+  "share": 0.0011398200417828182,
+  "byOne": 1780,
+  "byMoreThan8": 2,
+  "largest": 11,
+  "selected": "",
+  "hash": "d2fe74fd6311e18e",
+  "picturesMade": 242,
+  "refusedInDirect": 52
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "8 zoomed out three notches",
+  "ok": false,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 10631,
+  "share": 0.005625546362206657,
+  "byOne": 2387,
+  "byMoreThan8": 7255,
+  "largest": 171,
+  "selected": "",
+  "hash": "224ec477fa685039",
+  "picturesMade": 317,
+  "refusedInDirect": 56
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "9 Sable picked: ring, details open, scene moved for the panel",
+  "ok": false,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 10656,
+  "share": 0.005638775471326699,
+  "byOne": 2392,
+  "byMoreThan8": 7264,
+  "largest": 171,
+  "selected": "Sable",
+  "hash": "d5a7e55e530d9a8e",
+  "picturesMade": 318,
+  "refusedInDirect": 57
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "10 zoomed in again with the panel open",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 2455,
+  "share": 0.001299098515588124,
+  "byOne": 1985,
+  "byMoreThan8": 2,
+  "largest": 11,
+  "selected": "Sable",
+  "hash": "81f23e8e65bc4afe",
+  "picturesMade": 378,
+  "refusedInDirect": 61
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "11 Orion picked",
+  "ok": true,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 2455,
+  "share": 0.001299098515588124,
+  "byOne": 1985,
+  "byMoreThan8": 2,
+  "largest": 11,
+  "selected": "Orion",
+  "hash": "96b2912936800697",
+  "picturesMade": 380,
+  "refusedInDirect": 62
+ },
+ {
+  "dpr": 1,
+  "size": "full",
+  "step": "12 zoomed out with a selection",
+  "ok": false,
+  "px": [
+   1886,
+   1002
+  ],
+  "differing": 14212,
+  "share": 0.007520483952561473,
+  "byOne": 2572,
+  "byMoreThan8": 10457,
+  "largest": 172,
+  "selected": "Orion",
+  "hash": "ad9120b1ee4eec78",
+  "picturesMade": 444,
+  "refusedInDirect": 65
+ }
+]

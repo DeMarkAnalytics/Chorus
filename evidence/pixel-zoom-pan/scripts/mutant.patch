@@ -1,0 +1,58 @@
+diff --git a/src/components/iso/scene-canvas.tsx b/src/components/iso/scene-canvas.tsx
+index 40c7e3814..8cfb3e8e5 100644
+--- a/src/components/iso/scene-canvas.tsx
++++ b/src/components/iso/scene-canvas.tsx
+@@ -642,7 +642,9 @@ export function SceneCanvas({
+         const place = placeOf(rect);
+         // The area's own agent as it looks now, and where the others are: an agent that only changes its look has
+         // its own area drawn again, and that one is copied over this one where they overlap.
+-        const look = [atlas ? "atlas" : "flat", lookOf(area.id), ...members.map((other) => `${other.id}@${placeOf(other.rect)}`)].join(";");
++        // MUTANT BUILD, NOT FOR THE BRANCH: an area that follows its own agent only, to show that the walk proof finds it.
++        const ownOnly = (globalThis as { __mutant?: { ownAgentOnly?: boolean } }).__mutant?.ownAgentOnly === true;
++        const look = [atlas ? "atlas" : "flat", lookOf(area.id), ...(ownOnly ? [placeOf(rect)] : members.map((other) => `${other.id}@${placeOf(other.rect)}`))].join(";");
+         let kept = room.areas.get(area.id);
+         if (kept?.look !== look) {
+           const partView: SceneView = { camera: { ...camera, originX: camera.originX - rect.x, originY: camera.originY - rect.y }, width: rect.w, height: rect.h };
+diff --git a/src/lib/iso/render.ts b/src/lib/iso/render.ts
+index 95a08bf57..2fc5ab3f7 100644
+--- a/src/lib/iso/render.ts
++++ b/src/lib/iso/render.ts
+@@ -406,8 +406,29 @@ interface PictureInput extends DrawOptions {
+  */
+ export function drawPicture({ ctx, layout, view, dpr, assets, order, selected = NOBODY, now, spriteDpr = sceneSpriteDpr(view, dpr), cull = false, atlas = false, to, from }: PictureInput): void {
+   if (from === undefined) drawFloor(ctx, layout, view, dpr, assets, { spriteDpr, cull });
+-  drawOrder({ ctx, view, assets, order, selected, now, spriteDpr, cull, atlas, front: false, from, to });
++  // MUTANT BUILD, NOT FOR THE BRANCH: faults put into the kept pictures on purpose, to show that the pixel proof finds them.
++  const mutant = (globalThis as { __mutant?: { leaveOut?: { assetId: string; nth: number }; swapAgent?: string } }).__mutant;
++  if (mutant?.leaveOut) {
++    const { assetId, nth } = mutant.leaveOut;
++    const found = order.filter((item) => item.kind !== "agent" && item.assetId === assetId)[nth];
++    mutantLeftOut = found?.id;
++  }
++  if (mutant?.swapAgent) {
++    const i = order.findIndex((item) => item.kind === "agent" && item.name === mutant.swapAgent);
++    const j = i < 0 ? -1 : order.findIndex((item) => item.id === order[i].under);
++    if (i >= 0 && j >= 0) {
++      const swapped = [...order];
++      [swapped[i], swapped[j]] = [swapped[j], swapped[i]];
++      order = swapped;
++    }
++  }
++  try {
++    drawOrder({ ctx, view, assets, order, selected, now, spriteDpr, cull, atlas, front: false, from, to });
++  } finally {
++    mutantLeftOut = undefined;
++  }
+ }
++let mutantLeftOut: string | undefined;
+ 
+ const NOBODY: ReadonlySet<string> = new Set();
+ 
+@@ -532,6 +553,7 @@ function drawOrder({ ctx, view, assets, order, selected, now, spriteDpr, cull, a
+   };
+   for (let i = 0; i < to; i++) {
+     const item = order[i];
++    if (mutantLeftOut !== undefined && item.id === mutantLeftOut) continue;
+     const drawn = i >= from;
+     const cover = item.under === undefined ? undefined : props.get(item.under);
+     if (cover) shadow(cover, drawn);

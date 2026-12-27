@@ -1,0 +1,78 @@
+
+DPR 1, full size 1920 x 1080; mode clips; Vesper walks; host load 174.1; page errors: 0
+WITHIN  0 Vesper in place, before the walk: 1611 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; 9 areas in view; time 8392 / 8392; pictures made 128 / refused 27
+WITHIN  leaves (working), 0.4 s into the walk: 1639 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker's area at 103,386 reaches into 1 sitting agent's area(s); time 8792 / 8792; pictures made 217 / refused 114
+WITHIN  leaves (working), 0.8 s into the walk: 1621 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 226,448 reaches into 1 sitting agent's area(s); time 9192 / 9192; pictures made 305 / refused 186
+WITHIN  leaves (working), 1.2 s into the walk: 1632 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 348,509 reaches into 0 sitting agent's area(s), has just left 1; time 9592 / 9592; pictures made 378 / refused 258
+WITHIN  leaves (working), 1.6 s into the walk: 1605 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 471,570 reaches into 0 sitting agent's area(s); time 9992 / 9992; pictures made 443 / refused 330
+WITHIN  leaves (working), 2.0 s into the walk: 1658 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker's area at 643,573 reaches into 1 sitting agent's area(s); time 10392 / 10392; pictures made 527 / refused 404
+WITHIN  leaves (working), 2.4 s into the walk: 1700 pixels differ (0.090%), 4 by more than 8, largest 11 of 255; walker's area at 804,601 reaches into 1 sitting agent's area(s); time 10792 / 10792; pictures made 615 / refused 475
+WITHIN  leaves (working), 2.8 s into the walk: 1644 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 11192 / 11192; pictures made 671 / refused 509
+WITHIN  leaves (working), 3.2 s into the walk: 1598 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 11592 / 11592; pictures made 688 / refused 517
+WITHIN  leaves (working), 3.6 s into the walk: 1628 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 11992 / 11992; pictures made 704 / refused 525
+WITHIN  leaves (working), 4.0 s into the walk: 1605 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 12392 / 12392; pictures made 721 / refused 533
+WITHIN  leaves (working), 4.4 s into the walk: 1628 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 12792 / 12792; pictures made 738 / refused 541
+WITHIN  leaves (working), 4.8 s into the walk: 1618 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 13192 / 13192; pictures made 754 / refused 549
+WITHIN  leaves (working), 5.2 s into the walk: 1627 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 13592 / 13592; pictures made 771 / refused 557
+WITHIN  leaves (working), 5.6 s into the walk: 1600 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 13992 / 13992; pictures made 787 / refused 565
+WITHIN  leaves (working), 6.0 s into the walk: 1629 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 14392 / 14392; pictures made 804 / refused 573
+WITHIN  leaves (working), 6.4 s into the walk: 1600 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 14792 / 14792; pictures made 820 / refused 581
+WITHIN  leaves (working), 6.8 s into the walk: 1648 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 15192 / 15192; pictures made 837 / refused 589
+WITHIN  leaves (working), 7.2 s into the walk: 1599 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 15592 / 15592; pictures made 853 / refused 597
+WITHIN  leaves (working), 7.6 s into the walk: 1628 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 15992 / 15992; pictures made 870 / refused 605
+WITHIN  leaves (working), 8.0 s into the walk: 1601 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 16392 / 16392; pictures made 886 / refused 614
+WITHIN  leaves (working), 8.4 s into the walk: 1600 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 16792 / 16792; pictures made 904 / refused 622
+WITHIN  leaves (working), 8.8 s into the walk: 1648 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 17192 / 17192; pictures made 920 / refused 630
+WITHIN  leaves (working), 9.2 s into the walk: 1599 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 17592 / 17592; pictures made 937 / refused 638
+WITHIN  leaves (working), 9.6 s into the walk: 1628 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 17992 / 17992; pictures made 953 / refused 646
+WITHIN  leaves (working), 10.0 s into the walk: 1601 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 18392 / 18392; pictures made 970 / refused 654
+WITHIN  leaves (working), 10.4 s into the walk: 1631 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 18792 / 18792; pictures made 986 / refused 662
+WITHIN  leaves (working), 10.8 s into the walk: 1620 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 19192 / 19192; pictures made 1003 / refused 670
+WITHIN  leaves (working), 11.2 s into the walk: 1626 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker's area at 880,622 reaches into 1 sitting agent's area(s); time 19592 / 19592; pictures made 1019 / refused 678
+WITHIN  comes back (planning), 0.4 s into the walk: 1733 pixels differ (0.092%), 1 by more than 8, largest 10 of 255; walker's area at 717,623 reaches into 1 sitting agent's area(s); time 19992 / 19992; pictures made 1109 / refused 751
+WITHIN  comes back (planning), 0.8 s into the walk: 1714 pixels differ (0.091%), 0 by more than 8, largest 8 of 255; walker's area at 554,612 reaches into 1 sitting agent's area(s); time 20392 / 20392; pictures made 1196 / refused 821
+WITHIN  comes back (planning), 1.2 s into the walk: 1609 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker's area at 431,550 reaches into 0 sitting agent's area(s), has just left 1; time 20792 / 20792; pictures made 1273 / refused 893
+WITHIN  comes back (planning), 1.6 s into the walk: 1648 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker's area at 308,489 reaches into 0 sitting agent's area(s); time 21192 / 21192; pictures made 1338 / refused 964
+WITHIN  comes back (planning), 2.0 s into the walk: 1636 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker's area at 186,428 reaches into 1 sitting agent's area(s); time 21592 / 21592; pictures made 1418 / refused 1035
+WITHIN  comes back (planning), 2.4 s into the walk: 1635 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker's area at 63,366 reaches into 1 sitting agent's area(s); time 21992 / 21992; pictures made 1506 / refused 1106
+WITHIN  comes back (planning), 2.8 s into the walk: 1640 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 22392 / 22392; pictures made 1571 / refused 1145
+WITHIN  comes back (planning), 3.2 s into the walk: 1636 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 22792 / 22792; pictures made 1587 / refused 1153
+WITHIN  comes back (planning), 3.6 s into the walk: 1652 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 23192 / 23192; pictures made 1603 / refused 1161
+WITHIN  comes back (planning), 4.0 s into the walk: 1639 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 23592 / 23592; pictures made 1619 / refused 1169
+WITHIN  comes back (planning), 4.4 s into the walk: 1639 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 23992 / 23992; pictures made 1635 / refused 1177
+WITHIN  comes back (planning), 4.8 s into the walk: 1639 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 24392 / 24392; pictures made 1651 / refused 1185
+WITHIN  comes back (planning), 5.2 s into the walk: 1637 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 24792 / 24792; pictures made 1667 / refused 1193
+WITHIN  comes back (planning), 5.6 s into the walk: 1623 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 25192 / 25192; pictures made 1684 / refused 1201
+WITHIN  comes back (planning), 6.0 s into the walk: 1667 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 25592 / 25592; pictures made 1700 / refused 1209
+WITHIN  comes back (planning), 6.4 s into the walk: 1610 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 25992 / 25992; pictures made 1716 / refused 1217
+WITHIN  comes back (planning), 6.8 s into the walk: 1668 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 26392 / 26392; pictures made 1732 / refused 1225
+WITHIN  comes back (planning), 7.2 s into the walk: 1609 pixels differ (0.085%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 26792 / 26792; pictures made 1748 / refused 1234
+WITHIN  comes back (planning), 7.6 s into the walk: 1683 pixels differ (0.089%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 27192 / 27192; pictures made 1764 / refused 1242
+WITHIN  comes back (planning), 8.0 s into the walk: 1639 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 27592 / 27592; pictures made 1781 / refused 1250
+WITHIN  comes back (planning), 8.4 s into the walk: 1666 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 27992 / 27992; pictures made 1796 / refused 1258
+WITHIN  comes back (planning), 8.8 s into the walk: 1640 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 28392 / 28392; pictures made 1813 / refused 1266
+WITHIN  comes back (planning), 9.2 s into the walk: 1666 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 28792 / 28792; pictures made 1828 / refused 1274
+WITHIN  comes back (planning), 9.6 s into the walk: 1655 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 29192 / 29192; pictures made 1845 / refused 1282
+WITHIN  comes back (planning), 10.0 s into the walk: 1635 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 29592 / 29592; pictures made 1861 / refused 1290
+WITHIN  comes back (planning), 10.4 s into the walk: 1640 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 29992 / 29992; pictures made 1877 / refused 1298
+WITHIN  comes back (planning), 10.8 s into the walk: 1640 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 30392 / 30392; pictures made 1893 / refused 1306
+WITHIN  comes back (planning), 11.2 s into the walk: 1638 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 30792 / 30792; pictures made 1909 / refused 1314
+WITHIN  in place again, 1.5 s later: 1624 pixels differ (0.086%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 32296 / 32296; pictures made 1968 / refused 1333
+WITHIN  in place again, 3.0 s later: 1637 pixels differ (0.087%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 33800 / 33800; pictures made 2030 / refused 1353
+WITHIN  in place again, 4.5 s later: 1667 pixels differ (0.088%), 0 by more than 8, largest 8 of 255; walker at rest or out of view (9 areas); time 35304 / 35304; pictures made 2090 / refused 1372
+DPR 1: the walker's area moved in 13 looks, reached into a sitting agent's area in 9 of them, and had just left one 2 time(s)
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Target crashed 
+    at advance (/home/dev/design-gen/pzp/h/walkproof.mjs:76:43)
+    at walk (/home/dev/design-gen/pzp/h/walkproof.mjs:110:13)
+    at async session (/home/dev/design-gen/pzp/h/walkproof.mjs:114:3)
+    at async file:///home/dev/design-gen/pzp/h/walkproof.mjs:145:16 {
+  log: [],
+  name: 'Error'
+}
+
+Node.js v22.23.4
+exit 1
