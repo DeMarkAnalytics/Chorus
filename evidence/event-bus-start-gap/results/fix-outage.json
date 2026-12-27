@@ -1,0 +1,43 @@
+{
+ "spawnToFirstOkMs": 5917,
+ "healthDuringOutage": {
+  "status": 200,
+  "body": "ok"
+ },
+ "oldCreated": 30,
+ "oldDelivered": 0,
+ "oldAgeAtRedisBackMs": 26608,
+ "burstCreated": 560,
+ "burstFailed": 0,
+ "burstTookMs": 11094,
+ "burstOldestAgeAtRedisBackMs": 11106,
+ "burstDelivered": 500,
+ "burstLost": 60,
+ "newestLostAnsweredMs": 18039,
+ "oldestDeliveredAnsweredMs": 18043,
+ "redisBackMs": 27494,
+ "firstArrivalMs": 30541,
+ "lastArrivalMs": 30595,
+ "warningsOfCopyB": [
+  {
+   "text": "redis/pub: Redis error",
+   "count": 17
+  },
+  {
+   "text": "redis/sub: Redis error",
+   "count": 17
+  },
+  {
+   "text": "redis/sub: Reconnecting",
+   "count": 17
+  },
+  {
+   "text": "redis/pub: Reconnecting",
+   "count": 17
+  },
+  {
+   "text": "event-bus: Redis publisher not ready: dropping events for other instances that are too old, too many or too large",
+   "count": 1
+  }
+ ]
+}

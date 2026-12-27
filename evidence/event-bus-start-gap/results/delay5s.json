@@ -1,0 +1,2060 @@
+[
+ {
+  "summary": {
+   "run": 1,
+   "spawnToFirstOkMs": 3668,
+   "healthAttempts": 45,
+   "redisConnectedMsAfterOk": {
+    "pub": -2034,
+    "sub": -2033
+   },
+   "changesMade": 92,
+   "changesFailed": 0,
+   "delivered": 48,
+   "lost": 44,
+   "firstChange": {
+    "index": 0,
+    "sent": 2,
+    "answered": 54,
+    "status": 200,
+    "uuid": "98eea558-9fbe-48de-a4e2-287f59701149",
+    "arrived": null
+   },
+   "firstDelivered": {
+    "index": 44,
+    "sent": 3001,
+    "answered": 3010,
+    "status": 200,
+    "uuid": "3fe504af-2217-41db-926b-7a09b0078803",
+    "arrived": 3010
+   },
+   "lastLost": {
+    "index": 43,
+    "sent": 2751,
+    "answered": 2760,
+    "status": 200,
+    "uuid": "61409e25-eb06-40e3-aa5d-17e6babd7df1",
+    "arrived": null
+   },
+   "gapMs": 3010
+  },
+  "changes": [
+   {
+    "index": 0,
+    "sent": 2,
+    "answered": 54,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 1,
+    "sent": 50,
+    "answered": 66,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 2,
+    "sent": 100,
+    "answered": 111,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 3,
+    "sent": 150,
+    "answered": 163,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 4,
+    "sent": 200,
+    "answered": 210,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 5,
+    "sent": 250,
+    "answered": 259,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 6,
+    "sent": 301,
+    "answered": 310,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 7,
+    "sent": 351,
+    "answered": 361,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 8,
+    "sent": 400,
+    "answered": 410,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 9,
+    "sent": 450,
+    "answered": 459,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 10,
+    "sent": 500,
+    "answered": 509,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 11,
+    "sent": 550,
+    "answered": 558,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 12,
+    "sent": 600,
+    "answered": 609,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 13,
+    "sent": 650,
+    "answered": 657,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 14,
+    "sent": 701,
+    "answered": 710,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 15,
+    "sent": 751,
+    "answered": 758,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 16,
+    "sent": 800,
+    "answered": 811,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 17,
+    "sent": 851,
+    "answered": 861,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 18,
+    "sent": 901,
+    "answered": 912,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 19,
+    "sent": 950,
+    "answered": 959,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 20,
+    "sent": 1000,
+    "answered": 1008,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 21,
+    "sent": 1051,
+    "answered": 1059,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 22,
+    "sent": 1100,
+    "answered": 1107,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 23,
+    "sent": 1151,
+    "answered": 1159,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 24,
+    "sent": 1200,
+    "answered": 1207,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 25,
+    "sent": 1250,
+    "answered": 1258,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 26,
+    "sent": 1300,
+    "answered": 1307,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 27,
+    "sent": 1350,
+    "answered": 1359,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 28,
+    "sent": 1400,
+    "answered": 1409,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 29,
+    "sent": 1450,
+    "answered": 1461,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 30,
+    "sent": 1500,
+    "answered": 1508,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 31,
+    "sent": 1550,
+    "answered": 1558,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 32,
+    "sent": 1600,
+    "answered": 1610,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 33,
+    "sent": 1651,
+    "answered": 1660,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 34,
+    "sent": 1700,
+    "answered": 1708,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 35,
+    "sent": 1750,
+    "answered": 1761,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 36,
+    "sent": 1800,
+    "answered": 1807,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 37,
+    "sent": 1851,
+    "answered": 1859,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 38,
+    "sent": 1900,
+    "answered": 1909,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 39,
+    "sent": 1950,
+    "answered": 1958,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 40,
+    "sent": 2000,
+    "answered": 2008,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 41,
+    "sent": 2251,
+    "answered": 2261,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 42,
+    "sent": 2502,
+    "answered": 2510,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 43,
+    "sent": 2751,
+    "answered": 2760,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 44,
+    "sent": 3001,
+    "answered": 3010,
+    "status": 200,
+    "arrived": 3010
+   },
+   {
+    "index": 45,
+    "sent": 3252,
+    "answered": 3261,
+    "status": 200,
+    "arrived": 3261
+   },
+   {
+    "index": 46,
+    "sent": 3502,
+    "answered": 3509,
+    "status": 200,
+    "arrived": 3510
+   },
+   {
+    "index": 47,
+    "sent": 3751,
+    "answered": 3760,
+    "status": 200,
+    "arrived": 3760
+   },
+   {
+    "index": 48,
+    "sent": 4001,
+    "answered": 4012,
+    "status": 200,
+    "arrived": 4011
+   },
+   {
+    "index": 49,
+    "sent": 4251,
+    "answered": 4263,
+    "status": 200,
+    "arrived": 4262
+   },
+   {
+    "index": 50,
+    "sent": 4501,
+    "answered": 4511,
+    "status": 200,
+    "arrived": 4510
+   },
+   {
+    "index": 51,
+    "sent": 4751,
+    "answered": 4759,
+    "status": 200,
+    "arrived": 4759
+   },
+   {
+    "index": 52,
+    "sent": 5002,
+    "answered": 5009,
+    "status": 200,
+    "arrived": 5008
+   },
+   {
+    "index": 53,
+    "sent": 5251,
+    "answered": 5259,
+    "status": 200,
+    "arrived": 5258
+   },
+   {
+    "index": 54,
+    "sent": 5501,
+    "answered": 5510,
+    "status": 200,
+    "arrived": 5510
+   },
+   {
+    "index": 55,
+    "sent": 5752,
+    "answered": 5762,
+    "status": 200,
+    "arrived": 5762
+   },
+   {
+    "index": 56,
+    "sent": 6001,
+    "answered": 6014,
+    "status": 200,
+    "arrived": 6013
+   },
+   {
+    "index": 57,
+    "sent": 6251,
+    "answered": 6262,
+    "status": 200,
+    "arrived": 6262
+   },
+   {
+    "index": 58,
+    "sent": 6501,
+    "answered": 6512,
+    "status": 200,
+    "arrived": 6511
+   },
+   {
+    "index": 59,
+    "sent": 6751,
+    "answered": 6760,
+    "status": 200,
+    "arrived": 6760
+   },
+   {
+    "index": 60,
+    "sent": 7002,
+    "answered": 7012,
+    "status": 200,
+    "arrived": 7011
+   },
+   {
+    "index": 61,
+    "sent": 7251,
+    "answered": 7258,
+    "status": 200,
+    "arrived": 7257
+   },
+   {
+    "index": 62,
+    "sent": 7501,
+    "answered": 7509,
+    "status": 200,
+    "arrived": 7508
+   },
+   {
+    "index": 63,
+    "sent": 7751,
+    "answered": 7760,
+    "status": 200,
+    "arrived": 7759
+   },
+   {
+    "index": 64,
+    "sent": 8002,
+    "answered": 8009,
+    "status": 200,
+    "arrived": 8009
+   },
+   {
+    "index": 65,
+    "sent": 8252,
+    "answered": 8261,
+    "status": 200,
+    "arrived": 8260
+   },
+   {
+    "index": 66,
+    "sent": 8501,
+    "answered": 8509,
+    "status": 200,
+    "arrived": 8509
+   },
+   {
+    "index": 67,
+    "sent": 8751,
+    "answered": 8759,
+    "status": 200,
+    "arrived": 8759
+   },
+   {
+    "index": 68,
+    "sent": 9001,
+    "answered": 9008,
+    "status": 200,
+    "arrived": 9008
+   },
+   {
+    "index": 69,
+    "sent": 9251,
+    "answered": 9258,
+    "status": 200,
+    "arrived": 9257
+   },
+   {
+    "index": 70,
+    "sent": 9501,
+    "answered": 9507,
+    "status": 200,
+    "arrived": 9507
+   },
+   {
+    "index": 71,
+    "sent": 9752,
+    "answered": 9758,
+    "status": 200,
+    "arrived": 9758
+   },
+   {
+    "index": 72,
+    "sent": 10001,
+    "answered": 10007,
+    "status": 200,
+    "arrived": 10006
+   },
+   {
+    "index": 73,
+    "sent": 10251,
+    "answered": 10259,
+    "status": 200,
+    "arrived": 10259
+   },
+   {
+    "index": 74,
+    "sent": 10502,
+    "answered": 10510,
+    "status": 200,
+    "arrived": 10509
+   },
+   {
+    "index": 75,
+    "sent": 10751,
+    "answered": 10760,
+    "status": 200,
+    "arrived": 10760
+   },
+   {
+    "index": 76,
+    "sent": 11002,
+    "answered": 11011,
+    "status": 200,
+    "arrived": 11011
+   },
+   {
+    "index": 77,
+    "sent": 11252,
+    "answered": 11263,
+    "status": 200,
+    "arrived": 11261
+   },
+   {
+    "index": 78,
+    "sent": 11501,
+    "answered": 11508,
+    "status": 200,
+    "arrived": 11508
+   },
+   {
+    "index": 79,
+    "sent": 11751,
+    "answered": 11764,
+    "status": 200,
+    "arrived": 11763
+   },
+   {
+    "index": 80,
+    "sent": 12001,
+    "answered": 12012,
+    "status": 200,
+    "arrived": 12011
+   },
+   {
+    "index": 81,
+    "sent": 12251,
+    "answered": 12259,
+    "status": 200,
+    "arrived": 12258
+   },
+   {
+    "index": 82,
+    "sent": 12502,
+    "answered": 12510,
+    "status": 200,
+    "arrived": 12510
+   },
+   {
+    "index": 83,
+    "sent": 12751,
+    "answered": 12759,
+    "status": 200,
+    "arrived": 12758
+   },
+   {
+    "index": 84,
+    "sent": 13001,
+    "answered": 13013,
+    "status": 200,
+    "arrived": 13012
+   },
+   {
+    "index": 85,
+    "sent": 13251,
+    "answered": 13262,
+    "status": 200,
+    "arrived": 13262
+   },
+   {
+    "index": 86,
+    "sent": 13501,
+    "answered": 13513,
+    "status": 200,
+    "arrived": 13512
+   },
+   {
+    "index": 87,
+    "sent": 13751,
+    "answered": 13766,
+    "status": 200,
+    "arrived": 13764
+   },
+   {
+    "index": 88,
+    "sent": 14001,
+    "answered": 14008,
+    "status": 200,
+    "arrived": 14008
+   },
+   {
+    "index": 89,
+    "sent": 14252,
+    "answered": 14261,
+    "status": 200,
+    "arrived": 14260
+   },
+   {
+    "index": 90,
+    "sent": 14501,
+    "answered": 14518,
+    "status": 200,
+    "arrived": 14517
+   },
+   {
+    "index": 91,
+    "sent": 14751,
+    "answered": 14770,
+    "status": 200,
+    "arrived": 14769
+   }
+  ]
+ },
+ {
+  "summary": {
+   "run": 2,
+   "spawnToFirstOkMs": 1744,
+   "healthAttempts": 23,
+   "redisConnectedMsAfterOk": {
+    "pub": -1020,
+    "sub": -1020
+   },
+   "changesMade": 92,
+   "changesFailed": 0,
+   "delivered": 44,
+   "lost": 48,
+   "firstChange": {
+    "index": 0,
+    "sent": 2,
+    "answered": 34,
+    "status": 200,
+    "uuid": "ce3d89ca-ab09-433d-8b72-9d5dae26f9a0",
+    "arrived": null
+   },
+   "firstDelivered": {
+    "index": 48,
+    "sent": 4000,
+    "answered": 4018,
+    "status": 200,
+    "uuid": "26a930f1-a0ba-4565-804a-1f31650e72c4",
+    "arrived": 4016
+   },
+   "lastLost": {
+    "index": 47,
+    "sent": 3750,
+    "answered": 3764,
+    "status": 200,
+    "uuid": "ac3472b5-f8bc-4f31-aa61-67b09fbf6ddd",
+    "arrived": null
+   },
+   "gapMs": 4018
+  },
+  "changes": [
+   {
+    "index": 0,
+    "sent": 2,
+    "answered": 34,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 1,
+    "sent": 50,
+    "answered": 60,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 2,
+    "sent": 100,
+    "answered": 110,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 3,
+    "sent": 150,
+    "answered": 160,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 4,
+    "sent": 200,
+    "answered": 210,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 5,
+    "sent": 250,
+    "answered": 260,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 6,
+    "sent": 300,
+    "answered": 314,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 7,
+    "sent": 350,
+    "answered": 359,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 8,
+    "sent": 401,
+    "answered": 419,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 9,
+    "sent": 450,
+    "answered": 470,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 10,
+    "sent": 500,
+    "answered": 517,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 11,
+    "sent": 550,
+    "answered": 567,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 12,
+    "sent": 600,
+    "answered": 618,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 13,
+    "sent": 651,
+    "answered": 665,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 14,
+    "sent": 701,
+    "answered": 719,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 15,
+    "sent": 751,
+    "answered": 767,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 16,
+    "sent": 800,
+    "answered": 812,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 17,
+    "sent": 850,
+    "answered": 857,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 18,
+    "sent": 900,
+    "answered": 920,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 19,
+    "sent": 950,
+    "answered": 956,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 20,
+    "sent": 1000,
+    "answered": 1014,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 21,
+    "sent": 1051,
+    "answered": 1059,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 22,
+    "sent": 1100,
+    "answered": 1107,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 23,
+    "sent": 1151,
+    "answered": 1158,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 24,
+    "sent": 1200,
+    "answered": 1210,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 25,
+    "sent": 1250,
+    "answered": 1261,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 26,
+    "sent": 1301,
+    "answered": 1310,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 27,
+    "sent": 1350,
+    "answered": 1369,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 28,
+    "sent": 1400,
+    "answered": 1409,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 29,
+    "sent": 1450,
+    "answered": 1469,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 30,
+    "sent": 1500,
+    "answered": 1517,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 31,
+    "sent": 1551,
+    "answered": 1565,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 32,
+    "sent": 1600,
+    "answered": 1620,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 33,
+    "sent": 1651,
+    "answered": 1667,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 34,
+    "sent": 1700,
+    "answered": 1713,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 35,
+    "sent": 1750,
+    "answered": 1765,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 36,
+    "sent": 1801,
+    "answered": 1813,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 37,
+    "sent": 1850,
+    "answered": 1867,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 38,
+    "sent": 1900,
+    "answered": 1909,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 39,
+    "sent": 1951,
+    "answered": 1957,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 40,
+    "sent": 2000,
+    "answered": 2018,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 41,
+    "sent": 2250,
+    "answered": 2262,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 42,
+    "sent": 2500,
+    "answered": 2516,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 43,
+    "sent": 2750,
+    "answered": 2757,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 44,
+    "sent": 3000,
+    "answered": 3006,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 45,
+    "sent": 3250,
+    "answered": 3269,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 46,
+    "sent": 3500,
+    "answered": 3516,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 47,
+    "sent": 3750,
+    "answered": 3764,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 48,
+    "sent": 4000,
+    "answered": 4018,
+    "status": 200,
+    "arrived": 4016
+   },
+   {
+    "index": 49,
+    "sent": 4250,
+    "answered": 4266,
+    "status": 200,
+    "arrived": 4265
+   },
+   {
+    "index": 50,
+    "sent": 4501,
+    "answered": 4513,
+    "status": 200,
+    "arrived": 4512
+   },
+   {
+    "index": 51,
+    "sent": 4751,
+    "answered": 4769,
+    "status": 200,
+    "arrived": 4768
+   },
+   {
+    "index": 52,
+    "sent": 5000,
+    "answered": 5017,
+    "status": 200,
+    "arrived": 5016
+   },
+   {
+    "index": 53,
+    "sent": 5250,
+    "answered": 5258,
+    "status": 200,
+    "arrived": 5257
+   },
+   {
+    "index": 54,
+    "sent": 5500,
+    "answered": 5507,
+    "status": 200,
+    "arrived": 5507
+   },
+   {
+    "index": 55,
+    "sent": 5750,
+    "answered": 5769,
+    "status": 200,
+    "arrived": 5768
+   },
+   {
+    "index": 56,
+    "sent": 6000,
+    "answered": 6018,
+    "status": 200,
+    "arrived": 6017
+   },
+   {
+    "index": 57,
+    "sent": 6250,
+    "answered": 6263,
+    "status": 200,
+    "arrived": 6262
+   },
+   {
+    "index": 58,
+    "sent": 6500,
+    "answered": 6519,
+    "status": 200,
+    "arrived": 6517
+   },
+   {
+    "index": 59,
+    "sent": 6750,
+    "answered": 6761,
+    "status": 200,
+    "arrived": 6760
+   },
+   {
+    "index": 60,
+    "sent": 7000,
+    "answered": 7014,
+    "status": 200,
+    "arrived": 7013
+   },
+   {
+    "index": 61,
+    "sent": 7250,
+    "answered": 7261,
+    "status": 200,
+    "arrived": 7260
+   },
+   {
+    "index": 62,
+    "sent": 7500,
+    "answered": 7511,
+    "status": 200,
+    "arrived": 7511
+   },
+   {
+    "index": 63,
+    "sent": 7751,
+    "answered": 7761,
+    "status": 200,
+    "arrived": 7761
+   },
+   {
+    "index": 64,
+    "sent": 8001,
+    "answered": 8010,
+    "status": 200,
+    "arrived": 8009
+   },
+   {
+    "index": 65,
+    "sent": 8250,
+    "answered": 8259,
+    "status": 200,
+    "arrived": 8259
+   },
+   {
+    "index": 66,
+    "sent": 8500,
+    "answered": 8511,
+    "status": 200,
+    "arrived": 8510
+   },
+   {
+    "index": 67,
+    "sent": 8750,
+    "answered": 8759,
+    "status": 200,
+    "arrived": 8758
+   },
+   {
+    "index": 68,
+    "sent": 9000,
+    "answered": 9009,
+    "status": 200,
+    "arrived": 9008
+   },
+   {
+    "index": 69,
+    "sent": 9250,
+    "answered": 9260,
+    "status": 200,
+    "arrived": 9259
+   },
+   {
+    "index": 70,
+    "sent": 9500,
+    "answered": 9508,
+    "status": 200,
+    "arrived": 9507
+   },
+   {
+    "index": 71,
+    "sent": 9750,
+    "answered": 9758,
+    "status": 200,
+    "arrived": 9757
+   },
+   {
+    "index": 72,
+    "sent": 10000,
+    "answered": 10008,
+    "status": 200,
+    "arrived": 10007
+   },
+   {
+    "index": 73,
+    "sent": 10250,
+    "answered": 10259,
+    "status": 200,
+    "arrived": 10258
+   },
+   {
+    "index": 74,
+    "sent": 10500,
+    "answered": 10508,
+    "status": 200,
+    "arrived": 10508
+   },
+   {
+    "index": 75,
+    "sent": 10750,
+    "answered": 10759,
+    "status": 200,
+    "arrived": 10757
+   },
+   {
+    "index": 76,
+    "sent": 11001,
+    "answered": 11010,
+    "status": 200,
+    "arrived": 11009
+   },
+   {
+    "index": 77,
+    "sent": 11250,
+    "answered": 11260,
+    "status": 200,
+    "arrived": 11260
+   },
+   {
+    "index": 78,
+    "sent": 11500,
+    "answered": 11510,
+    "status": 200,
+    "arrived": 11509
+   },
+   {
+    "index": 79,
+    "sent": 11750,
+    "answered": 11761,
+    "status": 200,
+    "arrived": 11761
+   },
+   {
+    "index": 80,
+    "sent": 12000,
+    "answered": 12010,
+    "status": 200,
+    "arrived": 12010
+   },
+   {
+    "index": 81,
+    "sent": 12250,
+    "answered": 12257,
+    "status": 200,
+    "arrived": 12257
+   },
+   {
+    "index": 82,
+    "sent": 12500,
+    "answered": 12511,
+    "status": 200,
+    "arrived": 12510
+   },
+   {
+    "index": 83,
+    "sent": 12750,
+    "answered": 12760,
+    "status": 200,
+    "arrived": 12759
+   },
+   {
+    "index": 84,
+    "sent": 13000,
+    "answered": 13010,
+    "status": 200,
+    "arrived": 13009
+   },
+   {
+    "index": 85,
+    "sent": 13250,
+    "answered": 13262,
+    "status": 200,
+    "arrived": 13261
+   },
+   {
+    "index": 86,
+    "sent": 13500,
+    "answered": 13510,
+    "status": 200,
+    "arrived": 13509
+   },
+   {
+    "index": 87,
+    "sent": 13750,
+    "answered": 13759,
+    "status": 200,
+    "arrived": 13758
+   },
+   {
+    "index": 88,
+    "sent": 14000,
+    "answered": 14009,
+    "status": 200,
+    "arrived": 14008
+   },
+   {
+    "index": 89,
+    "sent": 14250,
+    "answered": 14260,
+    "status": 200,
+    "arrived": 14260
+   },
+   {
+    "index": 90,
+    "sent": 14500,
+    "answered": 14511,
+    "status": 200,
+    "arrived": 14510
+   },
+   {
+    "index": 91,
+    "sent": 14751,
+    "answered": 14763,
+    "status": 200,
+    "arrived": 14762
+   }
+  ]
+ },
+ {
+  "summary": {
+   "run": 3,
+   "spawnToFirstOkMs": 2023,
+   "healthAttempts": 23,
+   "redisConnectedMsAfterOk": {
+    "pub": -1263,
+    "sub": -1263
+   },
+   "changesMade": 92,
+   "changesFailed": 0,
+   "delivered": 45,
+   "lost": 47,
+   "firstChange": {
+    "index": 0,
+    "sent": 1,
+    "answered": 45,
+    "status": 200,
+    "uuid": "bcfd34bb-8ed3-4f0c-87db-ae287bea4867",
+    "arrived": null
+   },
+   "firstDelivered": {
+    "index": 47,
+    "sent": 3751,
+    "answered": 3771,
+    "status": 200,
+    "uuid": "fbb2968b-579c-4566-ad62-15318fd7c044",
+    "arrived": 3769
+   },
+   "lastLost": {
+    "index": 46,
+    "sent": 3500,
+    "answered": 3511,
+    "status": 200,
+    "uuid": "e8cdc4ae-e08b-4e0b-aa43-8b08db4867eb",
+    "arrived": null
+   },
+   "gapMs": 3771
+  },
+  "changes": [
+   {
+    "index": 0,
+    "sent": 1,
+    "answered": 45,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 1,
+    "sent": 51,
+    "answered": 67,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 2,
+    "sent": 100,
+    "answered": 114,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 3,
+    "sent": 150,
+    "answered": 167,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 4,
+    "sent": 200,
+    "answered": 213,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 5,
+    "sent": 251,
+    "answered": 264,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 6,
+    "sent": 300,
+    "answered": 314,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 7,
+    "sent": 350,
+    "answered": 367,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 8,
+    "sent": 400,
+    "answered": 413,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 9,
+    "sent": 450,
+    "answered": 469,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 10,
+    "sent": 500,
+    "answered": 514,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 11,
+    "sent": 550,
+    "answered": 562,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 12,
+    "sent": 600,
+    "answered": 612,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 13,
+    "sent": 650,
+    "answered": 661,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 14,
+    "sent": 701,
+    "answered": 710,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 15,
+    "sent": 751,
+    "answered": 760,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 16,
+    "sent": 800,
+    "answered": 812,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 17,
+    "sent": 850,
+    "answered": 863,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 18,
+    "sent": 900,
+    "answered": 912,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 19,
+    "sent": 950,
+    "answered": 962,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 20,
+    "sent": 1000,
+    "answered": 1010,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 21,
+    "sent": 1050,
+    "answered": 1060,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 22,
+    "sent": 1101,
+    "answered": 1112,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 23,
+    "sent": 1150,
+    "answered": 1161,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 24,
+    "sent": 1200,
+    "answered": 1211,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 25,
+    "sent": 1250,
+    "answered": 1263,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 26,
+    "sent": 1300,
+    "answered": 1311,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 27,
+    "sent": 1350,
+    "answered": 1362,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 28,
+    "sent": 1401,
+    "answered": 1414,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 29,
+    "sent": 1450,
+    "answered": 1461,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 30,
+    "sent": 1501,
+    "answered": 1513,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 31,
+    "sent": 1550,
+    "answered": 1561,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 32,
+    "sent": 1601,
+    "answered": 1612,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 33,
+    "sent": 1651,
+    "answered": 1663,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 34,
+    "sent": 1700,
+    "answered": 1712,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 35,
+    "sent": 1750,
+    "answered": 1761,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 36,
+    "sent": 1800,
+    "answered": 1811,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 37,
+    "sent": 1851,
+    "answered": 1861,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 38,
+    "sent": 1901,
+    "answered": 1912,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 39,
+    "sent": 1950,
+    "answered": 1963,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 40,
+    "sent": 2000,
+    "answered": 2012,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 41,
+    "sent": 2250,
+    "answered": 2262,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 42,
+    "sent": 2500,
+    "answered": 2514,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 43,
+    "sent": 2750,
+    "answered": 2762,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 44,
+    "sent": 3000,
+    "answered": 3013,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 45,
+    "sent": 3250,
+    "answered": 3262,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 46,
+    "sent": 3500,
+    "answered": 3511,
+    "status": 200,
+    "arrived": null
+   },
+   {
+    "index": 47,
+    "sent": 3751,
+    "answered": 3771,
+    "status": 200,
+    "arrived": 3769
+   },
+   {
+    "index": 48,
+    "sent": 4000,
+    "answered": 4016,
+    "status": 200,
+    "arrived": 4014
+   },
+   {
+    "index": 49,
+    "sent": 4251,
+    "answered": 4265,
+    "status": 200,
+    "arrived": 4263
+   },
+   {
+    "index": 50,
+    "sent": 4500,
+    "answered": 4514,
+    "status": 200,
+    "arrived": 4513
+   },
+   {
+    "index": 51,
+    "sent": 4750,
+    "answered": 4763,
+    "status": 200,
+    "arrived": 4762
+   },
+   {
+    "index": 52,
+    "sent": 5000,
+    "answered": 5012,
+    "status": 200,
+    "arrived": 5011
+   },
+   {
+    "index": 53,
+    "sent": 5251,
+    "answered": 5263,
+    "status": 200,
+    "arrived": 5263
+   },
+   {
+    "index": 54,
+    "sent": 5500,
+    "answered": 5511,
+    "status": 200,
+    "arrived": 5510
+   },
+   {
+    "index": 55,
+    "sent": 5751,
+    "answered": 5761,
+    "status": 200,
+    "arrived": 5761
+   },
+   {
+    "index": 56,
+    "sent": 6000,
+    "answered": 6012,
+    "status": 200,
+    "arrived": 6011
+   },
+   {
+    "index": 57,
+    "sent": 6251,
+    "answered": 6262,
+    "status": 200,
+    "arrived": 6261
+   },
+   {
+    "index": 58,
+    "sent": 6500,
+    "answered": 6511,
+    "status": 200,
+    "arrived": 6511
+   },
+   {
+    "index": 59,
+    "sent": 6750,
+    "answered": 6758,
+    "status": 200,
+    "arrived": 6758
+   },
+   {
+    "index": 60,
+    "sent": 7001,
+    "answered": 7009,
+    "status": 200,
+    "arrived": 7008
+   },
+   {
+    "index": 61,
+    "sent": 7250,
+    "answered": 7260,
+    "status": 200,
+    "arrived": 7259
+   },
+   {
+    "index": 62,
+    "sent": 7501,
+    "answered": 7512,
+    "status": 200,
+    "arrived": 7510
+   },
+   {
+    "index": 63,
+    "sent": 7750,
+    "answered": 7759,
+    "status": 200,
+    "arrived": 7758
+   },
+   {
+    "index": 64,
+    "sent": 8000,
+    "answered": 8009,
+    "status": 200,
+    "arrived": 8009
+   },
+   {
+    "index": 65,
+    "sent": 8251,
+    "answered": 8261,
+    "status": 200,
+    "arrived": 8260
+   },
+   {
+    "index": 66,
+    "sent": 8500,
+    "answered": 8507,
+    "status": 200,
+    "arrived": 8507
+   },
+   {
+    "index": 67,
+    "sent": 8751,
+    "answered": 8760,
+    "status": 200,
+    "arrived": 8760
+   },
+   {
+    "index": 68,
+    "sent": 9000,
+    "answered": 9010,
+    "status": 200,
+    "arrived": 9009
+   },
+   {
+    "index": 69,
+    "sent": 9250,
+    "answered": 9260,
+    "status": 200,
+    "arrived": 9259
+   },
+   {
+    "index": 70,
+    "sent": 9500,
+    "answered": 9508,
+    "status": 200,
+    "arrived": 9508
+   },
+   {
+    "index": 71,
+    "sent": 9751,
+    "answered": 9760,
+    "status": 200,
+    "arrived": 9759
+   },
+   {
+    "index": 72,
+    "sent": 10000,
+    "answered": 10009,
+    "status": 200,
+    "arrived": 10008
+   },
+   {
+    "index": 73,
+    "sent": 10251,
+    "answered": 10260,
+    "status": 200,
+    "arrived": 10259
+   },
+   {
+    "index": 74,
+    "sent": 10500,
+    "answered": 10510,
+    "status": 200,
+    "arrived": 10509
+   },
+   {
+    "index": 75,
+    "sent": 10751,
+    "answered": 10761,
+    "status": 200,
+    "arrived": 10761
+   },
+   {
+    "index": 76,
+    "sent": 11000,
+    "answered": 11010,
+    "status": 200,
+    "arrived": 11009
+   },
+   {
+    "index": 77,
+    "sent": 11250,
+    "answered": 11259,
+    "status": 200,
+    "arrived": 11258
+   },
+   {
+    "index": 78,
+    "sent": 11500,
+    "answered": 11507,
+    "status": 200,
+    "arrived": 11506
+   },
+   {
+    "index": 79,
+    "sent": 11751,
+    "answered": 11759,
+    "status": 200,
+    "arrived": 11758
+   },
+   {
+    "index": 80,
+    "sent": 12000,
+    "answered": 12007,
+    "status": 200,
+    "arrived": 12007
+   },
+   {
+    "index": 81,
+    "sent": 12250,
+    "answered": 12260,
+    "status": 200,
+    "arrived": 12259
+   },
+   {
+    "index": 82,
+    "sent": 12501,
+    "answered": 12508,
+    "status": 200,
+    "arrived": 12508
+   },
+   {
+    "index": 83,
+    "sent": 12751,
+    "answered": 12759,
+    "status": 200,
+    "arrived": 12759
+   },
+   {
+    "index": 84,
+    "sent": 13001,
+    "answered": 13009,
+    "status": 200,
+    "arrived": 13009
+   },
+   {
+    "index": 85,
+    "sent": 13251,
+    "answered": 13258,
+    "status": 200,
+    "arrived": 13258
+   },
+   {
+    "index": 86,
+    "sent": 13500,
+    "answered": 13510,
+    "status": 200,
+    "arrived": 13509
+   },
+   {
+    "index": 87,
+    "sent": 13750,
+    "answered": 13757,
+    "status": 200,
+    "arrived": 13757
+   },
+   {
+    "index": 88,
+    "sent": 14001,
+    "answered": 14010,
+    "status": 200,
+    "arrived": 14009
+   },
+   {
+    "index": 89,
+    "sent": 14250,
+    "answered": 14256,
+    "status": 200,
+    "arrived": 14257
+   },
+   {
+    "index": 90,
+    "sent": 14500,
+    "answered": 14512,
+    "status": 200,
+    "arrived": 14512
+   },
+   {
+    "index": 91,
+    "sent": 14751,
+    "answered": 14759,
+    "status": 200,
+    "arrived": 14759
+   }
+  ]
+ }
+]
