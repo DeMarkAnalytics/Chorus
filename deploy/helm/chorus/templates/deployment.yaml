@@ -1,3 +1,4 @@
+{{- include "chorus.requireNonRootSettings" . }}
 {{- include "chorus.validateServices" . }}
 {{- $name := include "chorus.fullname" . }}
 {{- $auth := include "chorus.authSecret" . }}
@@ -9,6 +10,7 @@
 {{- $several := gt (int .Values.replicaCount) 1 }}
 {{- $redis := include "chorus.usesRedis" . }}
 {{- $image := printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) }}
+{{- $security := dict "nonRoot" .Values.nonRoot "name" "nonRoot" "fsGroupChangePolicy" "Always" }}
 {{- range .Values.extraEnv }}
   {{- if has .name $reserved }}
     {{- $hint := ternary ". For your own Redis, set externalRedis.existingSecret." "" (hasPrefix "REDIS_" .name) }}
@@ -44,6 +46,10 @@ spec:
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
+      {{- /* Always: after the protection was off, root may have written new files to /app/data. */}}
+      {{- with include "chorus.podSecurity" $security }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -77,12 +83,9 @@ spec:
           image: {{ $image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["node", "/opt/chorus-redis/wait.cjs"]
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 1000
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: [ALL]
+          {{- with include "chorus.containerSecurity" $security }}
+          {{- . | nindent 10 }}
+          {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -103,6 +106,9 @@ spec:
           ports:
             - name: http
               containerPort: 8637
+          {{- with include "chorus.containerSecurity" $security }}
+          {{- . | nindent 10 }}
+          {{- end }}
           env:
             {{- if .Values.postgresql.enabled }}
             - name: POSTGRES_PASSWORD
@@ -179,8 +185,18 @@ spec:
           volumeMounts:
             - name: app-data
               mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+            # Chorus stores resized pictures here.
+            - name: next-cache
+              mountPath: /app/.next/cache
             {{- include "chorus.caMount" . | nindent 12 }}
       volumes:
+        # Writable folders for a read-only file system. They are always there, so turning the protection on or off moves no files.
+        - name: tmp
+          emptyDir: {}
+        - name: next-cache
+          emptyDir: {}
         {{- if $redis }}
         - name: redis-wait
           configMap:

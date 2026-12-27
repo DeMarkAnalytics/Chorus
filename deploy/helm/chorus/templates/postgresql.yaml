@@ -1,3 +1,4 @@
+{{- include "chorus.requireNonRootSettings" . }}
 {{- $fullname := include "chorus.fullname" . }}
 {{- /* Older charts used a longer fullname for every retained resource. */}}
 {{- $legacy := printf "%s-chorus" (.Release.Name | trunc 43 | trimAll "-") }}
@@ -17,6 +18,7 @@
 {{- if .Values.postgresql.enabled }}
 {{- $name := printf "%s-postgresql" $fullname }}
 {{- $labels := dict "root" . "component" "postgresql" }}
+{{- $security := dict "nonRoot" .Values.postgresql.nonRoot "name" "postgresql.nonRoot" "image" .Values.postgresql.image "fsGroupChangePolicy" "OnRootMismatch" }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -51,9 +53,16 @@ spec:
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
+      {{- /* OnRootMismatch: a large database is slow only at the first start after the switch. */}}
+      {{- with include "chorus.podSecurity" $security }}
+      {{- . | nindent 6 }}
+      {{- end }}
       containers:
         - name: postgresql
           image: {{ .Values.postgresql.image | quote }}
+          {{- with include "chorus.containerSecurity" $security }}
+          {{- . | nindent 10 }}
+          {{- end }}
           ports:
             - name: postgres
               containerPort: 5432
@@ -72,6 +81,10 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
+            - name: tmp
+              mountPath: /tmp
+            - name: run
+              mountPath: /var/run/postgresql
           startupProbe:
             exec:
               command: [pg_isready, -h, 127.0.0.1, -U, chorus, -d, chorus]
@@ -87,6 +100,12 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+      volumes:
+        # Writable folders for a read-only file system. They are always there.
+        - name: tmp
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
   volumeClaimTemplates:
     - metadata:
         name: data

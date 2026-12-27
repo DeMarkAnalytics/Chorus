@@ -1,6 +1,9 @@
+{{- include "chorus.requireNonRootSettings" . }}
 {{- if .Values.redis.enabled }}
 {{- $name := printf "%s-redis" (include "chorus.fullname" .) }}
 {{- $labels := dict "root" . "component" "redis" }}
+{{- /* Redis has no volume, so the policy never applies. */}}
+{{- $security := dict "nonRoot" .Values.redis.nonRoot "name" "redis.nonRoot" "fsGroupChangePolicy" "OnRootMismatch" }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -35,6 +38,9 @@ spec:
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
+      {{- with include "chorus.podSecurity" $security }}
+      {{- . | nindent 6 }}
+      {{- end }}
       containers:
         - name: redis
           image: {{ .Values.redis.image | quote }}
@@ -62,12 +68,9 @@ spec:
           ports:
             - name: redis
               containerPort: 6379
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 999
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: [ALL]
+          {{- with include "chorus.containerSecurity" $security }}
+          {{- . | nindent 10 }}
+          {{- end }}
           readinessProbe:
             tcpSocket:
               port: redis
