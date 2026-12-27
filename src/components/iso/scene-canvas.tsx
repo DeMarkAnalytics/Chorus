@@ -1072,7 +1072,9 @@ export function SceneCanvas({
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
     dragRef.current = null;
-    if (drag.moved && drag.button === 0) skipClickRef.current = true;
+    // The click that follows a drag selects nobody. That is the click of the drag's own left button, and the click of
+    // a left button that went down during a right drag and is still down when that drag ends.
+    if (drag.moved && (drag.button === 0 || (event.buttons & 1) !== 0)) skipClickRef.current = true;
     if (drag.button === 2) {
       if (released) menuGuardRef.current?.release();
       else menuGuardRef.current?.off();

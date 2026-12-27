@@ -1080,6 +1080,73 @@ describe("dragging", () => {
     expect(fireEvent.contextMenu(canvas())).toBe(false);
   });
 
+  it("goes on with a left drag when the right button is clicked during it, and the left release selects nobody", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const v = zoomIn();
+    pointer("pointerDown", 400, 300);
+    pointer("pointerMove", 430, 300);
+    // A right click in the middle of it: two moves, no pointerdown and no pointerup. The browser's menu stays closed.
+    pointer("pointerMove", 430, 300, { button: 2, buttons: 3 });
+    pointer("pointerMove", 430, 300, { button: 2, buttons: 1 });
+    expect(fireEvent.contextMenu(canvas())).toBe(false);
+    expect(canvas().style.cursor).toBe("grabbing");
+    // The drag is still on.
+    pointer("pointerMove", 450, 300);
+    tick();
+    expectDrawn(panBy(v, box, 50, 0));
+    // The left button comes up over an agent.
+    const at = settledAt(layout, "workstation", 0);
+    const feet = gridToScreen(at.gx, at.gy, 0, lastView().camera);
+    pointer("pointerUp", feet.sx, feet.sy - 10);
+    fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+  });
+
+  it("selects nobody when the left button, pressed during a right drag, comes up after the right one", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const v = zoomIn();
+    pointer("pointerDown", 400, 300, { button: 2 });
+    pointer("pointerMove", 430, 300, { button: 2 });
+    // The left button goes down during the drag, and the drag goes on.
+    pointer("pointerMove", 430, 300, { button: 0, buttons: 3 });
+    pointer("pointerMove", 470, 300, { button: -1, buttons: 3 });
+    tick();
+    const dragged = panBy(v, box, 70, 0);
+    expectDrawn(dragged);
+    // The right button comes up first: a move with the left button only. The drag is over.
+    pointer("pointerMove", 470, 300, { button: 2, buttons: 1 });
+    expect(canvas().style.cursor).not.toBe("grabbing");
+    pointer("pointerMove", 600, 300, { button: -1, buttons: 1 });
+    tick();
+    expectDrawn(dragged);
+    // The left button comes up over an agent: the pointerup, and then its click.
+    const at = settledAt(layout, "workstation", 0);
+    const feet = gridToScreen(at.gx, at.gy, 0, lastView().camera);
+    pointer("pointerUp", feet.sx, feet.sy - 10);
+    fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    // The next click selects again.
+    fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
+    expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+  });
+
+  it("selects with a left click that follows a right press which never became a drag", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    zoomIn();
+    const at = settledAt(layout, "workstation", 0);
+    const feet = gridToScreen(at.gx, at.gy, 0, lastView().camera);
+    // Right button down, left button down, right button up, left button up: nothing moved 4 px.
+    pointer("pointerDown", feet.sx, feet.sy - 10, { button: 2 });
+    pointer("pointerMove", feet.sx, feet.sy - 10, { button: 0, buttons: 3 });
+    pointer("pointerMove", feet.sx, feet.sy - 10, { button: 2, buttons: 1 });
+    pointer("pointerUp", feet.sx, feet.sy - 10);
+    fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
+    expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+  });
+
   it("goes by the buttons the press reports, and by the button where it reports none", () => {
     mount();
     const v = zoomIn();
