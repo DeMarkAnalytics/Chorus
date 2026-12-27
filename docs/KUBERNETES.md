@@ -185,10 +185,10 @@ externalDatabase:
   key: database-url
 ```
 
-Apply these settings with [Upgrade](#upgrade). When changing an existing
-installation, back it up and prepare the external database first. Switching
-connections preserves the bundled database claim and credentials. The
-operator handles data transfer between the databases. To use the bundled
+Apply these settings with [Upgrade](#upgrade). The chart does not copy data
+between databases. When changing an existing installation, first back it up and
+restore the data into the external database yourself. Switching connections
+preserves the bundled database claim and credentials. To use the bundled
 database again, set `postgresql.enabled: true`, remove the
 `externalDatabase` settings, and upgrade the same release in the same
 namespace. The bundled database contains the data from before the switch.

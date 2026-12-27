@@ -126,11 +126,12 @@ externalDatabase:
   key: database-url
 ```
 
-When switching from bundled PostgreSQL, first back up your installation and
-prepare the external database. The existing database claim and credentials
-stay available. The operator handles any data transfer. To return to the
-bundled database, restore `postgresql.enabled: true`, remove
-`externalDatabase`, and upgrade the same release. Verify `/api/health`
+The chart does not copy data between databases. When switching from bundled
+PostgreSQL, first back up your installation and restore the data into the
+external database yourself. The existing database claim and credentials stay
+available. To return to the bundled database, transfer any newer changes you
+need, restore `postgresql.enabled: true`, remove `externalDatabase`, and
+upgrade the same release. Verify `/api/health`
 returns HTTP 200 and reports the database connected after each switch.
 Startup migrations and the running app can handle the same address differently.
 
