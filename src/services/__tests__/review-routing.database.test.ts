@@ -191,7 +191,37 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
       const unsent = await storeRequest(taskUuid, busy);
       // Busy was not the reviewer of a previous round, so the load decides.
       expect((await requested(ask(taskUuid))).reviewerUuid).toBe(idle.actorUuid);
-      expect(await requestsOf(taskUuid)).toMatchObject([{ uuid: unsent, replaced: true }, { reviewerUuid: idle.actorUuid }]);
+      // The request that was never sent is ended as not delivered, so no verdict can answer it.
+      const [retired, sent] = await requestsOf(taskUuid);
+      expect(retired).toMatchObject({ uuid: unsent, delivered: false });
+      expect(retired).not.toHaveProperty("replaced");
+      expect(sent).toMatchObject({ reviewerUuid: idle.actorUuid, turnUuid: expect.any(String) });
+      await expect(verdict(taskUuid, busy, "VERDICT: PASS", unsent)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    });
+
+    it("does not wake the reviewer of a request that another call has retired", async () => {
+      const picked = await reviewer("Picked");
+      await team([picked]);
+      const taskUuid = await newTask();
+      await submit(taskUuid);
+      // Stands for a later call that retires each request between its comment and its wake.
+      await db.$executeRawUnsafe(`CREATE FUNCTION fixture_retire_request() RETURNS trigger AS $$ BEGIN
+        IF NEW.action = 'review_requested' THEN NEW.value = NEW.value || '{"delivered": false}'::jsonb; END IF;
+        RETURN NEW; END $$ LANGUAGE plpgsql`);
+      await db.$executeRawUnsafe(`CREATE TRIGGER fixture_retire_request BEFORE INSERT ON "Activity" FOR EACH ROW EXECUTE FUNCTION fixture_retire_request()`);
+      try {
+        await expect(ask(taskUuid)).rejects.toThrow("kept arriving at the same moment");
+      } finally {
+        await db.$executeRawUnsafe(`DROP TRIGGER fixture_retire_request ON "Activity"`);
+        await db.$executeRawUnsafe(`DROP FUNCTION fixture_retire_request()`);
+      }
+      const stored = await requestsOf(taskUuid);
+      expect(stored).toHaveLength(3);
+      for (const request of stored) {
+        expect(request).toMatchObject({ reviewerUuid: picked.actorUuid, delivered: false });
+        expect(request).not.toHaveProperty("turnUuid");
+      }
+      expect(await db.daemonSessionTurn.count({ where: { session: { agentUuid: picked.actorUuid } } })).toBe(0);
     });
 
     it("never returns a tie: lowest load, then the reviewer asked longest ago, then the UUID", async () => {

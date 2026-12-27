@@ -74,7 +74,7 @@ export interface ReviewRequestRecord {
   /** Stored with the wake of the reviewer. Until then the call that made the request is still sending it. */
   turnUuid: string | null;
   createdAt: Date;
-  /** False once the wake of its reviewer failed. Such a request is never open and never answered. */
+  /** False once the wake of its reviewer failed, or a later call ended the request unsent. Such a request is never open and never answered. */
   delivered: boolean;
   /** Delivered, not replaced by a later call, and without a verdict from its reviewer. */
   open: boolean;

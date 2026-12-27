@@ -141,9 +141,9 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
   const reviewTarget = { companyUuid, targetType, targetUuid };
   const requests = await settledRequests(reviewTarget);
   const open = openOnly(requests);
-  const seenOpen = new Set(open.map(({ uuid }) => uuid));
+  const seenOpen = new Map(open.map(({ uuid, turnUuid }) => [uuid, turnUuid]));
   const version = await getReviewVersion(prisma, reviewTarget);
-  // A request without a turn was never sent: the call that stored it stopped. It is replaced like any other.
+  // A request without a turn after the wait was never sent: the call that stored it stopped, or is very late.
   const sameWork = (request: ReviewRequestRecord) =>
     request.round === round && request.reviewedVersion === version && request.turnUuid !== null;
   const alreadyRequested = (request: ReviewRequestRecord): RequestReviewResult => ({
@@ -218,6 +218,7 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
 
   const sessionAnchorHint = formatSessionAnchor("review", targetType as SessionAnchorEntityType, targetUuid);
   let recorded = false;
+  let retired = false;
   // A request whose reviewer has a wake turn was delivered, whatever failed after that turn.
   const markUndelivered = () => prisma.$executeRaw`
     UPDATE "Activity" SET value = value || ${JSON.stringify({ delivered: false })}::jsonb
@@ -251,15 +252,26 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
           if (params.auth && !levelAtLeast((await computeProjectAccess(params.auth, lockedProjectUuid, tx)).level, "editor")) {
             throw new ReviewRequestError("Editor access required to request a review");
           }
-          await patchRequests(tx, companyUuid, [reviewRequestUuid], { sessionId, turnUuid });
+          // A later call can take this request for lost and retire it. Then its reviewer is not woken.
+          const attached = await tx.$executeRaw`
+            UPDATE "Activity" SET value = value || ${JSON.stringify({ sessionId, turnUuid })}::jsonb
+            WHERE "companyUuid" = ${companyUuid} AND action = 'review_requested' AND uuid = ${reviewRequestUuid}
+              AND value->'delivered' IS DISTINCT FROM 'false'::jsonb AND value->'replaced' IS DISTINCT FROM 'true'::jsonb`;
+          if (attached !== 1) {
+            retired = true;
+            throw new ReviewRequestError("Review request was retired before its reviewer was woken");
+          }
           return () => {};
         },
       },
     });
   } catch (error) {
+    if (retired) throw new ConcurrentReviewRequest();
     if (recorded) await markUndelivered();
     throw error;
   }
+  // Another call retired this request while its wake was on the way. That call's answer counts.
+  if (retired) throw new ConcurrentReviewRequest();
   const dispatch = comment.reviewDispatch;
   if (dispatch?.turnUuid && dispatch.sessionId === sessionAnchorHint) {
     return {
@@ -277,13 +289,18 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
 }
 
 /**
- * Marks the open requests of an item as replaced. Needs the lock of the item. A request that the call
- * has not seen means that another call was first, so this call decides again.
+ * Ends the open requests of an item. Needs the lock of the item. A request that was sent is marked as
+ * replaced: a late verdict still answers it. A request without a wake turn was never sent, so it is marked
+ * as not delivered, and its wake is refused if it still arrives. A request that the call has not seen,
+ * or one that got its wake turn since, means that another call was first: this call decides again.
  */
 async function replaceOpenRequests(
-  tx: ExtendedTransactionClient, target: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string }, seen: Set<string>,
+  tx: ExtendedTransactionClient, target: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string },
+  seen: Map<string, string | null>,
 ) {
   const current = openOnly(await reviewRequestsOf(target, tx));
-  if (current.some(({ uuid }) => !seen.has(uuid))) throw new ConcurrentReviewRequest();
-  await patchRequests(tx, target.companyUuid, current.map(({ uuid }) => uuid), { replaced: true });
+  if (current.some(({ uuid, turnUuid }) => !seen.has(uuid) || seen.get(uuid) !== turnUuid)) throw new ConcurrentReviewRequest();
+  const uuids = (sent: boolean) => current.filter(({ turnUuid }) => (turnUuid !== null) === sent).map(({ uuid }) => uuid);
+  await patchRequests(tx, target.companyUuid, uuids(true), { replaced: true });
+  await patchRequests(tx, target.companyUuid, uuids(false), { delivered: false });
 }

@@ -65,6 +65,7 @@ beforeEach(() => {
   mockVerdicts.lockReviewTarget.mockResolvedValue(PROJECT);
   mockVerdicts.resolveWorkAuthors.mockResolvedValue([{ type: "agent", uuid: DEV }]);
   mockPicker.reviewRequestsOf.mockResolvedValue([]);
+  mockPrisma.$executeRaw.mockResolvedValue(1);
   mockPrisma.task.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "T1", assigneeType: "agent", assigneeUuid: DEV });
   mockPrisma.proposal.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "P1" });
   mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "I1", assigneeType: "agent", assigneeUuid: ORCH });
@@ -219,6 +220,49 @@ describe("requestReview", () => {
     await expect(requestReview(base)).rejects.toThrow("kept arriving at the same moment");
     expect(lookups).toBe(6);
     expect(mockCreateActivityInTx).not.toHaveBeenCalled();
+  });
+
+  describe("a request whose wake is late or lost", () => {
+    const stored = (uuid: string, turnUuid: string | null) => ({
+      uuid, round: 1, reviewedVersion: "submission-1", reviewerUuid: REVIEWER, commentUuid: `comment-${uuid}`,
+      sessionId: turnUuid && `review:task:${TASK}`, turnUuid, createdAt: new Date(Date.now() - 60_000), delivered: true, open: true,
+    });
+    beforeEach(() => mockVerdicts.resolveWorkAuthors.mockResolvedValue([]));
+
+    it("retires a request that was never sent as not delivered, and posts a new one", async () => {
+      mockPicker.reviewRequestsOf.mockResolvedValue([stored("stalled", null)]);
+      await expect(requestReview(base)).resolves.toMatchObject({ decision: "requested", commentUuid: "comment-1", turnUuid: "turn-1" });
+      expect(patches()).toEqual([{ delivered: false }, { sessionId: `review:task:${TASK}`, turnUuid: "turn-1" }]);
+      expect(mockPrisma.$executeRaw.mock.calls[0][3]).toEqual(["stalled"]);
+    });
+
+    it("decides again when the request got its wake turn after all", async () => {
+      mockPicker.reviewRequestsOf.mockResolvedValueOnce([stored("stalled", null)]).mockResolvedValue([stored("stalled", "late-turn")]);
+      await expect(requestReview(base)).resolves.toMatchObject({ decision: "requested", reviewRequestUuid: "stalled", turnUuid: "late-turn" });
+      expect(mockCreateActivityInTx).not.toHaveBeenCalled();
+      expect(patches()).toEqual([]);
+    });
+
+    it("does not wake the reviewer of a request that another call retired, and decides again", async () => {
+      // The wake finds its request retired: nothing is stored on it.
+      mockPrisma.$executeRaw.mockResolvedValueOnce(0);
+      mockPicker.reviewRequestsOf.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([stored("theirs", "their-turn")]);
+      await expect(requestReview(base)).resolves.toMatchObject({ decision: "requested", reviewRequestUuid: "theirs", turnUuid: "their-turn" });
+      expect(mockCreateComment).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
+
+      // The same when the comment service reports the refused wake as no wake.
+      mockPrisma.$executeRaw.mockResolvedValueOnce(0);
+      mockPicker.reviewRequestsOf.mockReset().mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([stored("theirs", "their-turn")]);
+      mockCreateComment.mockImplementationOnce(async (params) => {
+        const tx = mockPrisma as unknown as import("@/lib/prisma").ExtendedTransactionClient;
+        (await params.reviewAnchor!.recordRequestInTx!(tx, "comment-2"))();
+        await params.reviewAnchor!.recordWakeInTx!(tx, { turnUuid: "turn-2", sessionId: params.reviewAnchor!.sessionAnchorHint, commentUuid: "comment-2" }).catch(() => {});
+        return { uuid: "comment-2", reviewDispatch: { turnUuid: null, sessionId: null } };
+      });
+      await expect(requestReview(base)).resolves.toMatchObject({ decision: "requested", reviewRequestUuid: "theirs" });
+      expect(patches()).toHaveLength(2);
+    });
   });
 
   it("replaces only the requests it has seen before it answers self_review", async () => {
