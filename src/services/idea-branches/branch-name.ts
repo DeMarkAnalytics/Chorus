@@ -26,8 +26,10 @@ export function suggestBranchName(ideaUuid: string, title: string): string {
   return name;
 }
 
-// Branches that people share, and the prefix of the tasks' temporary branches. A host can compare names without regard to case.
-const RESERVED = /^(?:main|master|trunk|develop|release\/.+|chorus-task\/.+)$/i;
+// Branches that people share, and the names under which Chorus makes branches: `idea/…` for the suggested name and
+// `chorus-task/…` for a task's temporary branch. A branch with the bare name `idea`, `release` or `chorus-task` would stop git
+// from creating any branch under it. A host can compare names without regard to case.
+const RESERVED = /^(?:main|master|trunk|develop|idea|release(?:\/.+)?|chorus-task(?:\/.+)?)$/i;
 
 /**
  * Why a name can't be an idea's branch. Stricter than for a recorded branch: agents put it in shell commands, and they push

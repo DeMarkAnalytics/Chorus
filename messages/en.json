@@ -2443,7 +2443,7 @@
         "errors": {
           "characters": "A branch name may contain only letters, digits, . _ - and /",
           "invalid": "This is not a valid git branch name.",
-          "reserved": "main, master, trunk, develop, release/… and chorus-task/… can't be an idea's branch.",
+          "reserved": "main, master, trunk, develop, idea, release/… and chorus-task/… can't be an idea's branch.",
           "notSaved": "The change could not be saved. Try again."
         },
         "startedMeanwhile": "Work on this idea has started, so its branch name can't be changed any more.",
