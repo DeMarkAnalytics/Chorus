@@ -47,7 +47,7 @@
 import logger from "@/lib/logger";
 import { formatSessionAnchor, parseSessionAnchor } from "@/lib/session-anchor";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import { parseWakeContext, type WakeContext } from "@/services/daemon-wake-context";
+import { parseWakeContext, withDelivery, type WakeContext } from "@/services/daemon-wake-context";
 import { canActorAccessProject } from "@/services/project-access.service";
 import {
   resolveOrCreateSession,
@@ -66,6 +66,7 @@ import {
   resolveRootIdea,
   type LineageEntityType,
 } from "@/services/lineage.service";
+import { wakeDelivery } from "@/services/task-delivery.service";
 
 const turnLogger = logger.child({ module: "notification-turn" });
 
@@ -1112,6 +1113,13 @@ export async function createTurnAndResolveTarget(
     // resolves this key to its current project; null lineage is not an access exemption.
     if (!await canReceive()) return { ...empty, suppressWake: true };
 
+    // Where the work goes, for the agent that has it. Read here, on the global client and outside the write below: a failed
+    // read inside a transaction would end it, and with it the wake. A caller may hold a transaction of its own already
+    // (storeNotificationInTx); this read is not part of it. It never throws; without a value the agent reads `delivery` from the task.
+    const delivery = await wakeDelivery(ctx.companyUuid, ctx.recipientUuid, {
+      action: ctx.action, entityType: ctx.entityType, entityUuid: ctx.entityUuid, sessionId,
+    });
+
     const writeWake = async (
       db?: ExtendedTransactionClient,
       initialWakeContext = ctx.wakeContext ?? null,
@@ -1143,7 +1151,7 @@ export async function createTurnAndResolveTarget(
       let turn = trigger === "human_instruction" && promptText
         ? await findReusablePendingInstructionTurn(session.uuid, promptText)
         : null;
-      let wakeContext = initialWakeContext;
+      let wakeContext = initialWakeContext && withDelivery(initialWakeContext, delivery);
       if (turn && wakeContext) {
         const persisted = await client.daemonSessionTurn.findUnique({
           where: { uuid: turn.uuid }, select: { wakeContext: true },

@@ -133,6 +133,58 @@ line breaks.
 - **WHEN** a person sends an instruction with line breaks
 - **THEN** the prompt shows it with those line breaks
 
+### Requirement: A wake names the idea's branch when the work goes there
+When a wake's notification carries `delivery` with the mode `idea_branch`, the CLI
+daemon, its Hermes port and the OpenClaw plugin SHALL add one block after the event
+text, in the same words. The block SHALL name the idea's branch. For each repository
+of the idea it SHALL name the pull request, or say that there is none yet, or say
+that the repository is already merged and gets a pull request of its own, which the
+block's permission does not cover. With no
+repository it SHALL say that there is no pull request yet. The block SHALL tell the
+agent to read `delivery` with `chorus_get_task` before it pushes and to follow
+"Deliver to the idea's branch" in the develop skill, and SHALL say that turning the
+option on is the permission to push to that branch and to the task's temporary branch
+and to open the draft pull request. It SHALL end with "Never merge." A wake for an
+idea (`start_development`, `yolo_requested`) SHALL speak of each task.
+
+A wake without such a `delivery` SHALL have the text it has without the field. A
+wake in a review session SHALL NOT get the block, also when its notification carries
+`delivery`: the CLI daemon and the Hermes port SHALL check the session, and the
+OpenClaw plugin relies on the server, which leaves `delivery` out of a review
+request. In a batch, each event SHALL get the block of its own `delivery`, and a
+collapsed group SHALL show the one of its newest event.
+
+A branch name, a repository and an address SHALL be shown in a code span, and SHALL
+end at the first character that is not a visible ASCII character, and at the first
+backtick. So a value ends at white space, at a control character and at every
+character outside ASCII, which includes the ones that show nothing. A value with
+nothing left SHALL NOT be shown: without a branch name there
+is no block, and a repository without a name is left out.
+
+#### Scenario: A task whose idea has three repositories
+- **WHEN** a `task_assigned` wake carries `delivery` with one repository that has a draft pull request, one that has none and one that is merged
+- **THEN** the prompt names the branch, the first repository's pull request, "none yet" for the second and "already merged, use a PR of your own there; the permission below does not cover it" for the third, and points to `chorus_get_task` and the skill section
+
+#### Scenario: A wake without delivery
+- **WHEN** a wake has no `delivery`, or one with another mode, or one that can't be read
+- **THEN** its prompt is the same as before `delivery` existed, alone and in a batch
+
+#### Scenario: A reviewer who also has the task
+- **WHEN** a wake in a session `review:task:<uuid>` carries `delivery`
+- **THEN** its prompt is the same as without the field
+
+#### Scenario: Two tasks of two ideas in one batch
+- **WHEN** a batch holds events for two tasks whose ideas use different branches
+- **THEN** each event's block names its own idea's branch
+
+#### Scenario: A value with a line break or a backtick
+- **WHEN** a branch name, a repository or an address has a line break, a space or a backtick followed by more text
+- **THEN** the prompt shows the value up to that character, and has the same lines as for the clean value
+
+#### Scenario: A value with text that shows nothing
+- **WHEN** a branch name is followed by a sentence written in characters that show nothing, such as Unicode tag characters
+- **THEN** the prompt shows the branch name alone, in all three runtimes
+
 ### Requirement: A coalesced batch is accounted as a single turn without stuck queued rows
 
 A coalesced batch SHALL be reported as one running turn. The daemon SHALL emit an execution snapshot in which merged-away resources are no longer present as queued; the session-anchor running row SHALL be synthesized from batch attribution so server reconciliation clears merged-away execution rows.

@@ -244,7 +244,7 @@ The Agent-level **AgentSession** model (used for swarm-mode observability via `c
 
 Chorus ships **seven first-class agent-runtime plugin surfaces** that all speak to this same `/api/mcp` endpoint, plus a runtime-agnostic standalone skill for any other MCP-capable client:
 
-All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.6/chorus-aidlc-chorus-0.25.0-demark.6.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
+All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.7/chorus-aidlc-chorus-0.25.0-demark.7.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
 
 1. **Claude Code** — `public/chorus-plugin/` (marketplace-installed). See [CONNECT_CLAUDE_CODE.md](./CONNECT_CLAUDE_CODE.md).
 2. **Codex** — `plugins/chorus/`, configured via `chorus agents add`. See [CONNECT_CODEX.md](./CONNECT_CODEX.md).
@@ -600,6 +600,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 - `dependsOn` / `dependedBy`: Linked tasks, each with `uuid`, `title` and `status`. A linked task in a project you can't access is `{ "hidden": true }`
 - `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
 - `branches`: The [branch records](#chorus_record_branch) linked to this task, oldest first, each with its `repository`. Only records of the task's current Idea, in the task's own project
+- `delivery`: Where this task's work goes (see [Delivery](#delivery-where-a-tasks-work-goes)). Read it before you push
 
 ### chorus_get_activity
 
@@ -2149,7 +2150,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | parentUuid | string | No | Parent Idea UUID to derive from (must be in the same project). Establishes single-parent lineage. |
 | isContainer | boolean | No | Create the Idea as a **theme** (default `false`). A theme groups derived children and may elaborate, but MUST NOT create a proposal (see `chorus_pm_create_proposal`). Orthogonal to `parentUuid` and freely reversible. |
 | includesUi | boolean | No | Whether the idea adds or changes UI. Omit when it is not clear yet. |
-| useFeatureBranch | boolean | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. Omit to use the default of its theme or project. |
+| useFeatureBranch | boolean | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. Omit to use the default of its theme or project. Turning it on allows pushes without asking: see the note under `chorus_edit_idea`. |
 | references | array | No | Reference artifacts to attach to the new idea inline: `[{ type, url, title, notes? }]`. Fail-soft per item — a bad ref is skipped and reported in `referenceErrors`, not created. |
 
 **Output**: Created Idea JSON (`{ uuid, title, parentUuid }`; adds `referenceErrors` when an inline reference fails)
@@ -2172,9 +2173,11 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Freely reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. |
 | includesUi | boolean \| null | No | Whether the idea adds or changes UI; `null` clears it; omit to leave unchanged. Refused when a person set a different value. |
 | useFeatureBranch | boolean \| null | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. `null` uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and, except on a theme, after work on the idea has started. The stored value is always accepted. |
-| featureBranchName | string \| null | No | Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, at most 200 characters, and valid for git. `null` goes back to the suggested name; omit to leave unchanged. A name given while `featureBranch.enabled` is `false` is stored, and used once it is `true`. Refused when a person set the name, and after work on the idea has started or a branch was recorded while its name was in use. The stored value is always accepted. |
+| featureBranchName | string \| null | No | Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, at most 200 characters, and valid for git. `main`, `master`, `trunk`, `develop`, `idea`, `release`, `chorus-task`, everything under `release/` and everything under `chorus-task/` are refused, in upper or lower case, for people and agents: agents push to this branch without asking, so it is never a branch that people share, and a branch named `idea` or `chorus-task` would stop git from creating the branches that Chorus names under it. Names under `idea/` are allowed. `null` goes back to the suggested name; omit to leave unchanged. A name given while `featureBranch.enabled` is `false` is stored, and used once it is `true`. Refused when a person set the name, and after work on the idea has started or a branch was recorded while its name was in use. The stored value is always accepted. |
 
 A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
+
+**What turning `useFeatureBranch` on allows.** An agent can turn the option on, as a person can. An agent that turns it on allows itself and the Idea's other agents to push to the Idea's branch and to the tasks' temporary branches, and to open the draft pull request, all without asking. On a theme, this applies to every child Idea that uses the theme's default. It never allows a merge, and an agent still can't change a person's choice. See [Delivery](#delivery-where-a-tasks-work-goes).
 
 **Output**: Updated Idea JSON (`{ uuid, title, parentUuid }`)
 
@@ -2409,6 +2412,53 @@ Three distinct edit modes can be combined in a single call:
 
 **Output**: `{ "removed": "<branchUuid>" }`
 
+### Delivery: where a task's work goes
+
+`chorus_get_task` returns `delivery`. It says whether the task's commits go onto the branch of its Idea, or into a pull request of the task's own. Chorus works this out in one place; a client never works out a branch itself.
+
+```jsonc
+{ "mode": "own_pr" }
+
+{
+  "mode": "idea_branch",
+  "branch": "idea/3f9c2a1b-csv-export",          // the Idea's branch, the same in every repository
+  "taskBranch": "chorus-task/<task uuid>",       // the task's temporary branch for unfinished work
+  "repositories": [
+    { "repository": "acme/web", "target": "idea_branch", "pullRequestUrl": "https://github.com/acme/web/pull/12", "status": "draft" },
+    { "repository": "acme/api", "target": "own_pr", "pullRequestUrl": "https://github.com/acme/api/pull/7", "status": "merged" }
+  ]
+}
+```
+
+**Mode.** The first rule that matches applies:
+
+1. The task has no Idea, neither its own link nor through its proposal, or that Idea is in another project than the task: `own_pr`. For a proposal with several Ideas, the first one counts.
+2. The Idea does not use one feature branch (`featureBranch.enabled` of `chorus_get_idea` is `false`): `own_pr`.
+3. Otherwise: `idea_branch`.
+
+**Repositories.** `repositories` lists every repository of the Idea, also when another task recorded it. Each one is decided alone, from the pull requests recorded on the Idea's branch there:
+
+| Pull requests on the Idea's branch in that repository | `target` | `pullRequestUrl` |
+|---|---|---|
+| None, with or without a recorded branch | `idea_branch` | `null` |
+| One that is draft, open or approved, or whose status is not known yet | `idea_branch` | That pull request |
+| One merged, and none of the row above | `own_pr` | The merged pull request |
+| Only closed ones | `idea_branch` | `null`: the next delivery opens a new pull request |
+
+A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again.
+
+**In wakes.** The same object is added, as `delivery`, to a wake's notification in `chorus_get_notifications` and in the stored wake context that a Chorus daemon receives. It is present only when all of these hold:
+
+- the mode is `idea_branch`;
+- the recipient is an agent that has the task, itself or through one of its instances. For `start_development` and `yolo_requested` on an Idea, the recipient has the Idea, and `taskBranch` is `null`;
+- the wake is not a review request, and the task is not done or closed.
+
+Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
+
+**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+
+**On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
+
 ---
 
 ## Admin Agent Tools
@@ -2611,7 +2661,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_verify_task
 
-**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible). The same rule applies wherever a task can become `done`: the task page, the board, the Pending page and `PATCH /api/tasks/:uuid`, which answers 400 with the open criteria in `error.details.unresolvedCriteria`. **Design task gate**: a design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
+**Description**: Verify a Task (to_verify → done).
+
+**Acceptance criteria gate.** A proposal task needs at least one structured acceptance criterion before verification. A Quick Task can be verified without criteria. For either kind of task, every required criterion must have `status: "passed"`. The same rules apply on the task page, board, Pending page, and `PATCH /api/tasks/:uuid`.
+
+`PATCH /api/tasks/:uuid` returns HTTP 400 with `error.code: "MISSING_ACCEPTANCE_CRITERIA"` and an instruction to add a criterion when a proposal task has none. If required criteria have yet to pass, it returns HTTP 400 with those criteria in `error.details.unresolvedCriteria`.
+
+**Design task gate.** A design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
 
 **Required Permission**: `task:admin`
 

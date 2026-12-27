@@ -171,8 +171,12 @@ async function directIdeaOfProposal(
 
 /** A proposal's direct idea is its first input UUID when inputType is "idea". */
 export function directIdeaUuidOfProposal(proposal: { inputType: string; inputUuids: unknown }): string | null {
-  if (proposal.inputType !== "idea") return null;
-  return normalizeUuidArray(proposal.inputUuids)[0] ?? null;
+  return inputIdeaUuidsOfProposal(proposal)[0] ?? null;
+}
+
+/** Every input idea of a proposal, in order. Empty when inputType is not "idea". */
+export function inputIdeaUuidsOfProposal(proposal: { inputType: string; inputUuids: unknown }): string[] {
+  return proposal.inputType === "idea" ? normalizeUuidArray(proposal.inputUuids) : [];
 }
 
 /**

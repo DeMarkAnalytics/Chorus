@@ -4,7 +4,7 @@ description: Chorus Idea workflow on Hermes — claim ideas, run elaboration rou
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.6"
+  version: "0.25.0-demark.7"
   category: project-management
   mcp_server: chorus
 ---
@@ -526,5 +526,5 @@ When a theme is created via the conversational "help me break this into child id
 - Once elaboration is resolved, load the proposal skill (`skill_view("chorus:proposal")`) to create a Proposal with document and task drafts. A theme gets no proposal: propose the child ideas it still needs instead (see "Theme decompose")
 - **Human "Verify Elaborate" handoff:** when a human clicks **Verify Elaborate** on the idea-detail panel, Chorus resolves the elaboration and wakes the Idea's assigned agent (on Hermes, through `hermes gateway`) to write the proposal — so the woken agent picks up this idea→proposal handoff automatically (no human-authored proposal needed).
 - **Human "Start Development" handoff:** once the proposal is approved and unfinished tasks remain, the idea-detail panel shows a **Start Development** button (enabled while the assignee agent is online). A `start_development` wake means: claim and execute ALL remaining tasks of the idea's approved proposal in dependency order until none are claimable — not just one task.
-- **Human "Yolo" handoff:** the idea-detail panel also shows a **Yolo** button at ANY incomplete stage (enabled while the assignee agent is online), confirmed via a dialog before it fires. A `yolo_requested` wake means: drive the WHOLE idea to done via the yolo skill (`skill_view("chorus:yolo")`, the full-auto AI-DLC pipeline) — read the idea's current state first and resume from whatever phase it is in (self-elaborate + write the proposal if not yet resolved; execute if a proposal is approved with open tasks; etc.), never assuming a fixed stage. Complete through done + the completion report, but never merge or push a PR without explicit human approval.
+- **Human "Yolo" handoff:** the idea-detail panel also shows a **Yolo** button at ANY incomplete stage (enabled while the assignee agent is online), confirmed via a dialog before it fires. A `yolo_requested` wake means: drive the WHOLE idea to done via the yolo skill (`skill_view("chorus:yolo")`, the full-auto AI-DLC pipeline) — read the idea's current state first and resume from whatever phase it is in (self-elaborate + write the proposal if not yet resolved; execute if a proposal is approved with open tasks; etc.), never assuming a fixed stage. Complete through done + the completion report, but never merge or push a PR without explicit human approval. One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.
 - For platform overview and shared tools, see `skill_view("chorus:chorus")`

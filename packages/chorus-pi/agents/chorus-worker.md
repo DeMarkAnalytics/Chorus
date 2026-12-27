@@ -53,7 +53,7 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress", sessionUuid
 
 **4. Implement.** Write real code per the task description and acceptance criteria. Follow the repo's conventions (read `CLAUDE.md` / `AGENTS.md` if present). Run the project's tests / build / lint and make them pass — do not narrate tests you did not run.
 
-**5. Record your branch and pull request** when the task changes a repository: the branch when you create it, the pull request when you open it, and its status when it changes. Leave out `pullRequestUrl` and `status` until there is a pull request:
+**5. Record your branch and pull request.** First read `delivery` in `chorus_get_task`. When its `mode` is `idea_branch`, the work goes to the idea's shared branch: follow "Deliver to the idea's branch" in the develop skill instead of opening a pull request of your own. Otherwise, when the task changes a repository, record the branch when you create it, the pull request when you open it, and its status when it changes. Leave out `pullRequestUrl` and `status` until there is a pull request:
 ```
 chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
 ```

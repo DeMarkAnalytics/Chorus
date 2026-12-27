@@ -14,7 +14,7 @@
 // also names the CHORUS_DAEMON_HEADLESS=1 env signal the spawner sets.
 
 import { buildOperationPrompt } from "./operation.mjs";
-import { approvalNote, oneLine, quoteLines } from "./prompt-text.mjs";
+import { approvalNote, codeText, oneLine, quoteLines } from "./prompt-text.mjs";
 import { parseScopedAnchor } from "./session-anchor.mjs";
 
 /**
@@ -45,6 +45,11 @@ import { parseScopedAnchor } from "./session-anchor.mjs";
  * @property {string | null} [approvalRequestUuid]  Set by the server on the `mentioned` wake that
  *   carries the answer to an approval request this agent raised. Absent on ordinary mentions and
  *   on servers that do not send it.
+ * @property {{mode: "idea_branch", branch: string, taskBranch: string | null, repositories: Array<{repository: string,
+ *   target: "idea_branch" | "own_pr", pullRequestUrl: string | null, status: string | null}>}} [delivery]
+ *   Set by the server when the work of this wake's task or idea goes to the idea's branch and the recipient has
+ *   that task or idea. It is the value from the moment the wake was queued. Absent on every other wake and on
+ *   servers that do not send it.
  */
 
 /**
@@ -152,6 +157,59 @@ function wakerSessionGuidance(n) {
 }
 
 /**
+ * The one exception to "never merge or push without a person's approval": an idea that uses one feature branch.
+ * The Yolo wake below carries it after that rule. Its twins are in packages/openclaw-plugin/src/event-router.ts and
+ * packages/chorus-hermes/chorus/chorus_hermes/prompts.py — KEEP THE THREE WORDINGS IN SYNC.
+ */
+export const PUSH_RULE_EXCEPTION =
+  "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
+  "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.";
+
+/**
+ * Where the work goes, appended to a wake body when the notification carries `delivery`: the work of the wake's task, or
+ * of every task of the wake's idea (Start Development and Yolo), goes to the idea's branch. It names the branch and what
+ * is known of each repository: its pull request, none yet, or already merged.
+ *
+ * null for every other wake, so that wake keeps the text it had before delivery existed. Also null in a review session,
+ * also when the reviewer has the task: a reviewer never pushes. The server leaves `delivery` out there too.
+ *
+ * `delivery` is the value from the moment the wake was queued, and a pull request may have been opened since. The text
+ * therefore sends the agent to chorus_get_task before it pushes. Names and addresses go through `codeText`.
+ *
+ * Its twins are `buildDeliveryGuidance` in packages/openclaw-plugin/src/event-router.ts and `_delivery_guidance` in
+ * packages/chorus-hermes/chorus/chorus_hermes/prompts.py — KEEP THE THREE WORDINGS IN SYNC.
+ * @param {NotificationDetail} n
+ */
+function deliveryGuidance(n) {
+  const delivery = n.delivery;
+  if (delivery?.mode !== "idea_branch" || parseScopedAnchor(n.sessionId)?.kind === "review") return null;
+  const branch = codeText(delivery.branch);
+  if (!branch) return null;
+  // A wake for an idea starts all its tasks and names no temporary branch.
+  const oneTask = typeof delivery.taskBranch === "string" && delivery.taskBranch !== "";
+  const pullRequests = (Array.isArray(delivery.repositories) ? delivery.repositories : []).flatMap((entry) => {
+    const repository = codeText(entry?.repository);
+    if (!repository) return [];
+    if (entry.target === "own_pr") return [`\`${repository}\`: already merged, use a PR of your own there; the permission below does not cover it`];
+    const url = codeText(entry.pullRequestUrl);
+    return [`\`${repository}\`: ${url ? `\`${url}\`` : "none yet"}`];
+  });
+  return (
+    `This idea uses one shared branch: \`${branch}\`. ` +
+    (oneTask
+      ? `Deliver this task's commits there, not to a PR of your own. `
+      : `Deliver each task's commits there, not to a PR of its own. `) +
+    `PRs so far: ${pullRequests.length ? pullRequests.join("; ") : "none yet"}. ` +
+    (oneTask
+      ? `Before you push, read \`delivery\` with chorus_get_task `
+      : `Before you push for a task, read its \`delivery\` with chorus_get_task `) +
+    `and follow "Deliver to the idea's branch" in the develop skill. ` +
+    `Turning this option on is the permission to push to that branch and to ${oneTask ? "this" : "each"} task's ` +
+    `temporary branch, and to open the draft PR. Never merge.`
+  );
+}
+
+/**
  * Shared headless preamble prepended to EVERY wake prompt (add-daemon-headless-
  * interaction-guard). A daemon-woken session is a headless `claude -p` run with no
  * human at the terminal, so AskUserQuestion (and any blocking terminal prompt) reaches
@@ -227,11 +285,13 @@ function scopeHeader(sessionId) {
 export function buildPrompt(n) {
   const body = buildPromptBody(n);
   if (body == null) return null;
+  const delivery = deliveryGuidance(n);
   const handoff = orchestratorGuidance(n);
   const anchor = wakerSessionGuidance(n);
   const scope = scopeHeader(n.sessionId);
   return (
     `${HEADLESS_PREAMBLE}\n\n` + (scope ? `${scope}\n\n` : "") + body +
+    (delivery ? `\n\n${delivery}` : "") +
     (handoff ? `\n\n${handoff}` : "") +
     (anchor ? `\n\n${anchor}` : "")
   );
@@ -334,7 +394,10 @@ export function buildBatchPrompt(notifications) {
     // per block here too, keyed off the collapsed group's newest notification.
     const anchor = wakerSessionGuidance(n);
     const anchorBlock = anchor ? `\n\n${anchor}` : "";
-    return `${header}${collapseNote}\n\n${g.body}${anchorBlock}`;
+    // Where the work goes belongs to each event too: two queued tasks can belong to two ideas with two branches.
+    const delivery = deliveryGuidance(n);
+    const deliveryBlock = delivery ? `\n\n${delivery}` : "";
+    return `${header}${collapseNote}\n\n${g.body}${deliveryBlock}${anchorBlock}`;
   });
 
   const scope = scopeHeader(notifications[0].sessionId);
@@ -431,7 +494,8 @@ function buildPromptBody(n) {
       // it self-select the entry phase from the idea's current state (no proposal yet →
       // elaborate + write proposal; approved proposal with open tasks → execute; etc.).
       // Honors the "yolo never merges" rule: drive through done + completion report, but
-      // never merge or push a PR without explicit human approval.
+      // never merge or push a PR without explicit human approval. The one exception is a
+      // push to the idea's branch when a task's `delivery` sends its work there.
       return (
         `[Chorus] A human requested a YOLO run for idea '${title}' ` +
         `(ideaUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}). Drive this idea all the ` +
@@ -442,7 +506,7 @@ function buildPromptBody(n) {
         `elaboration isn't resolved, self-elaborate then write the proposal; if a proposal is ` +
         `approved with open tasks, execute them; and so on. Complete the pipeline through the ` +
         `final done state and completion report, but do NOT merge or push a pull request ` +
-        `without explicit human approval.\n${mentionGuidance(n, "idea")}`
+        `without explicit human approval. ${PUSH_RULE_EXCEPTION}\n${mentionGuidance(n, "idea")}`
       );
     case "questions_answered":
       return (

@@ -12,5 +12,3 @@ export class TaskStartBlockedError extends ApiError {
     for (const key of ["details", "blockers", "block"]) Object.defineProperty(this, key, { enumerable: false });
   }
 }
-
-export { TaskStartBlockedError as UnresolvedDependenciesError };

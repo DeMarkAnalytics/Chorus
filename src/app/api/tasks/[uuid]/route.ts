@@ -144,8 +144,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     // Status update
     if (body.status !== undefined) {
       // Check if state transition is valid
-      const startsBlockedOpenTask = isUser(auth) && task.status === "open" && task.blockedAt && body.status === "in_progress";
-      if (!startsBlockedOpenTask && !isValidTaskStatusTransition(task.status, body.status)) {
+      if (!isValidTaskStatusTransition(task.status, body.status)) {
         return errors.invalidStatusTransition(task.status, body.status);
       }
 

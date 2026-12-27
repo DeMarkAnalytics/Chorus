@@ -1,6 +1,6 @@
 # Self-host Chorus on Linux or macOS
 
-[中文](SELF_HOST.zh.md) · [Docker image reference](DOCKER.md) · [Authentication](AUTH.md) · [PG16 → PG17 migration script](POSTGRES_UPGRADE.md)
+[中文](SELF_HOST.zh.md) · [Docker image reference](DOCKER.md) · [Authentication](AUTH.md) · [PG16 → PG17 migration script](POSTGRES_UPGRADE.md) · [Run Chorus on Kubernetes](KUBERNETES.md)
 
 Run one Chorus app and PostgreSQL 17 on Linux or macOS with Docker Desktop. Start with **local HTTP**: no domain, Cloudflare account, or tunnel token is needed. Optionally publish the same stack over HTTPS through a user-created Cloudflare Named Tunnel. This is a single-instance guide, not a multi-replica or workload-capacity guarantee. Any developer workstation used for validation is only a test fixture, not a deployment prerequisite.
 

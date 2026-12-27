@@ -273,14 +273,12 @@ export class Waker {
   }
 
   /**
-   * Build the current execution snapshot for upload: one entry per tracked
-   * resource (running or queued), carrying entityType/entityUuid, the reused
-   * rootIdeaUuid, and the daemon-side status/startedAt. Returns a fresh array each
-   * call so the caller can't mutate internal state. Never throws.
+   * The current execution snapshot for upload: a fresh array with one entry per running or queued
+   * resource, without runs whose interrupt or crash is being reported. Never throws.
    * @returns {Array<{ entityType: string, entityUuid: string, sessionId: string, rootIdeaUuid: string|null, directIdeaUuid: string|null, status: "running"|"queued", startedAt: string|null }>}
    */
   buildExecutionSnapshot() {
-    return [...this.executions.values()].map((e) => ({
+    return [...this.executions.values()].filter((e) => !e.interruptReported).map((e) => ({
       entityType: e.entityType,
       entityUuid: e.entityUuid,
       sessionId: e.sessionId ?? "",
@@ -1052,13 +1050,21 @@ export class Waker {
    * @param {"user"|"crash"} reason
    */
   async #report(entity, reason, sessionId = "") {
-    try {
-      await this.reportInterrupt(entity.entityType, entity.entityUuid, reason, ...(sessionId ? [sessionId] : []));
-    } catch (err) {
-      this.logger.warn(
-        `[Chorus] reportInterrupt failed for ${entity.entityType}:${entity.entityUuid} (${reason}): ${err}`
-      );
-    }
+    // A list sent from now on would set the reported row back to "running".
+    const execution = this.executions.get(this.#execKey(entity.entityType, entity.entityUuid, sessionId));
+    if (execution) execution.interruptReported = true;
+    const report = async () => {
+      try {
+        await this.reportInterrupt(entity.entityType, entity.entityUuid, reason, ...(sessionId ? [sessionId] : []));
+      } catch (err) {
+        this.logger.warn(
+          `[Chorus] reportInterrupt failed for ${entity.entityType}:${entity.entityUuid} (${reason}): ${err}`
+        );
+      }
+    };
+    // Earlier lists still have this run, so the report goes behind them. The next wake must not wait for that.
+    if (this.hooks?.afterExecutionUploads) void this.hooks.afterExecutionUploads(report);
+    else await report();
   }
 
   /**

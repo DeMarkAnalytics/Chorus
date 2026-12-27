@@ -27,6 +27,7 @@ import {
   type LiveAssignee,
   type TaskResponse,
 } from "@/services/task.service";
+import { ideaBranchOfTask } from "@/services/task-delivery.service";
 import { approvalRequestsOf, lockLiveAgent, moveOpenQuestions, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { eventBus } from "@/lib/event-bus";
 import type { AuthContext } from "@/types/auth";
@@ -244,6 +245,8 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
     const { rounds: moved, requestUuids } = await moveOpenQuestions(tx, current, previous, { type: "agent", uuid: agentUuid });
     const movedRequests = requestUuids.length;
     const answeredRequests = await answeredApprovalRequestsOf(tx, current, previous);
+    // Unfinished work of a task that delivers to its idea's branch is saved on the task's temporary branch.
+    const taskBranch = (await ideaBranchOfTask(companyUuid, taskUuid, tx))?.taskBranch ?? null;
 
     // Only the marker at the start is a mention.
     const content = `${marker} ${plainParts([
@@ -265,9 +268,12 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
         : answeredRequests > 1
           ? `${answeredRequests} approval requests from ${ownerName(previous)} on this task were already answered. Read the answers with chorus_get_approval_requests before you ask again.`
           : null,
-      task.blockedAt
-        ? "Look for an existing branch or PR before you start. This task is blocked, and you will receive a message when the block clears."
-        : "Look for an existing branch or PR before you start, then set the task to in_progress.",
+      taskBranch
+        ? `Look for an existing branch or PR before you start, and for unfinished work on this task's temporary branch \`${taskBranch}\`.${task.blockedAt ? "" : " Then set the task to in_progress."}`
+        : task.blockedAt
+          ? "Look for an existing branch or PR before you start."
+          : "Look for an existing branch or PR before you start, then set the task to in_progress.",
+      task.blockedAt ? "This task is blocked, and you will receive a message when the block clears." : null,
     ])}`;
     const comment = {
       companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,

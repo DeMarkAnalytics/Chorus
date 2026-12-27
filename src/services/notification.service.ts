@@ -8,8 +8,9 @@ import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permiss
 import { RESOURCES } from "@/lib/authz/types";
 import type { Notification, Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
-import { createTurnAndResolveTarget } from "@/services/notification-turn";
+import { createTurnAndResolveTarget, triggerForAction } from "@/services/notification-turn";
 import { createWakeContext } from "@/services/daemon-wake-context";
+import { notificationDeliveries, type IdeaBranchDelivery } from "@/services/task-delivery.service";
 import { answerableRequestUuids } from "@/services/approval-request-target";
 import {
   publishTranscriptEvent,
@@ -123,6 +124,10 @@ export interface NotificationResponse {
   // (`approval_requested`) or the answer that wakes the asking agent (`mentioned`). The daemon
   // keeps every answer visible when it merges queued mentions, so it must not be dropped here.
   approvalRequestUuid?: string;
+  // Derived, not stored. Present ONLY on `list` results for an agent, on a wake for a task it has, or for an idea it has on
+  // `start_development` and `yolo_requested`, when that work goes to the idea's branch. A review request has none.
+  // The value is read when the list is built, so it can be newer than the one in the stored wake context.
+  delivery?: IdeaBranchDelivery;
   orchestrator: OrchestratorAttribution | null;
   // Derived, NON-persisted waker-session anchor (wake-carry-waker-session-anchor, T1). Present
   // (non-null) ONLY for an agent-caused wake on an idea/task-anchored resource whose waking
@@ -931,15 +936,20 @@ export async function list(
     countUnread(accessWhere),
   ]);
 
-  const [formatted, stillPending] = await Promise.all([
+  const [formatted, stillPending, deliveries] = await Promise.all([
     formatNotifications(rawNotifications),
     resolveStillPending(companyUuid, rawNotifications),
+    recipientType === "agent"
+      ? notificationDeliveries(companyUuid, recipientUuid, rawNotifications, (action) => triggerForAction(action) !== null)
+      : new Map<string, IdeaBranchDelivery>(),
   ]);
 
   return {
-    notifications: formatted.map((n) =>
-      stillPending.has(n.uuid) ? { ...n, stillPending: stillPending.get(n.uuid) } : n,
-    ),
+    notifications: formatted.map((n) => ({
+      ...n,
+      ...(stillPending.has(n.uuid) ? { stillPending: stillPending.get(n.uuid) } : {}),
+      ...(deliveries.has(n.uuid) ? { delivery: deliveries.get(n.uuid) } : {}),
+    })),
     total,
     unreadCount,
   };

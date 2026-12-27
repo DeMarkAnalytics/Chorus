@@ -68,6 +68,8 @@ vi.mock("@/services/notification-turn", () => ({
     targetConnectionUuid: null,
     suppressWake: false,
   }),
+  // list() asks it which notifications are wakes, to add `delivery` to those. None here: delivery has its own tests.
+  triggerForAction: () => null,
 }));
 
 // A Task has no `ideaUuid` column; formatNotifications resolves a TASK wake's DIRECT

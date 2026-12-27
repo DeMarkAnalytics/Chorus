@@ -10,6 +10,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", async (original) => ({ ...await original<object>(), getAuthContext: async () => state.auth }));
 
 import { claimTaskToAgentAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { GET as availableWork } from "@/app/api/projects/[uuid]/available/route";
 import { eventBus } from "@/lib/event-bus";
 import { DELETE, PUT } from "@/app/api/tasks/[uuid]/block/route";
@@ -73,8 +74,8 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
       companyUuid: world.companyUuid, taskUuid, ...owned, ...extra,
     }, { ...actor(), value: pinActivityValue(worker.actorUuid, extra) });
 
-  async function online(cwd: string) {
-    const place = { companyUuid: world.companyUuid, agentUuid: worker.actorUuid, host: HOST, cwd };
+  async function online(cwd: string, host = HOST) {
+    const place = { companyUuid: world.companyUuid, agentUuid: worker.actorUuid, host, cwd };
     const instance = await db.agentInstance.create({ data: place });
     const connection = await db.daemonConnection.create({
       data: { ...place, agentInstanceUuid: instance.uuid, clientType: "claude_code", status: "online" },
@@ -166,15 +167,32 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     expect(JSON.parse(audit?.value as string)).toMatchObject({ block: { reason: REASON } });
   });
 
-  it("returns a flag-only refusal and permits Start anyway for an open task", async () => {
+  it.each([false, true])("rejects starting an unassigned open task through PATCH (blocked %s)", async (blocked) => {
+    const uuid = await newTask();
+    if (blocked) await setTaskBlock(world.person, uuid, { reason: REASON });
+    for (const force of [false, true]) {
+      expect(await callRoute(PATCH, { uuid }, { status: "in_progress", force }, "PATCH"))
+        .toMatchObject({ status: 400 });
+    }
+    expect(await row(uuid)).toMatchObject({ status: "open", assigneeUuid: null });
+  });
+
+  it("offers Start anyway on the board for an unassigned task with only a flag", async () => {
     const uuid = await newTask();
     await setTaskBlock(world.person, uuid, { reason: REASON });
-    expect(await callRoute(PATCH, { uuid }, { status: "in_progress" }, "PATCH")).toMatchObject({
-      status: 409, body: { block: { reason: REASON }, blockers: [] },
-    });
-    expect(await callRoute(PATCH, { uuid }, { status: "in_progress", force: true }, "PATCH")).toMatchObject({
-      status: 200, body: { data: { status: "in_progress", block: { reason: REASON } } },
-    });
+    expect(await moveTaskToColumnAction(uuid, "in_progress", world.projectUuid, "open"))
+      .toMatchObject({ success: false, blocked: true, blockers: [], block: { reason: REASON } });
+    expect(await forceMoveTaskToColumnAction(uuid, "in_progress")).toMatchObject({ success: true });
+    expect(await row(uuid)).toMatchObject({ status: "in_progress", assigneeUuid: null, blockedReason: REASON });
+  });
+
+  it("prints the flag without an empty dependency heading for an agent start", async () => {
+    const uuid = await newTask({ status: "assigned", ...owned });
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    const result = await tool().call("chorus_update_task", { taskUuid: uuid, status: "in_progress" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(REASON);
+    expect(result.text).not.toContain("Blockers:");
   });
 
   it("filters both discovery lists before calculating totals and exposes the compact flag", async () => {
@@ -281,14 +299,17 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     expect(await row(design)).toMatchObject({ status: "closed", blockedAt: null, blockedReason: null });
   });
 
-  it.each(["plain", "task pin", "fixed project", "root pin", "idea owner"])(
+  it.each(["plain", "task pin", "fixed project", "root pin", "competing Idea pins", "idea owner"])(
     "routes an unblock with no existing task session like an assignment (%s)", async (mode) => {
-      const first = await online("/first");
+      const first = await online("/first", mode === "competing Idea pins" ? "ridge" : HOST);
       const chosen = await online("/chosen");
       const root = await world.newIdea();
       const idea = await world.newIdea();
       await db.idea.update({ where: { uuid: idea }, data: { parentUuid: root, ...(mode === "idea owner" && owned) } });
-      if (mode === "root pin") {
+      if (mode === "competing Idea pins") {
+        await db.idea.update({ where: { uuid: idea }, data: { assigneeType: "agent_instance", assigneeUuid: first.instanceUuid } });
+      }
+      if (mode === "root pin" || mode === "competing Idea pins") {
         await db.idea.update({ where: { uuid: root }, data: { assigneeType: "agent_instance", assigneeUuid: chosen.instanceUuid } });
       }
       if (mode === "fixed project") {
@@ -320,7 +341,7 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
         },
       });
       expect(assignment.session.sessionId).toBe(`task:${control}`);
-      if (mode === "root pin" || mode === "task pin") expect(unblock.session.originConnectionUuid).toBe(chosen.connectionUuid);
+      if (mode === "root pin" || mode === "competing Idea pins" || mode === "task pin") expect(unblock.session.originConnectionUuid).toBe(chosen.connectionUuid);
       if (mode === "fixed project") expect(unblock.session.runtimeCwd).toBe("/saved-work");
       if (mode === "plain") expect([first.connectionUuid, chosen.connectionUuid]).toContain(unblock.session.originConnectionUuid);
       expect(await notices(blocked)).toHaveLength(1);

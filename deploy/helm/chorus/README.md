@@ -2,6 +2,9 @@
 
 This chart runs one Chorus instance with its own PostgreSQL 17 and a persistent database volume. It supports Helm 3 and 4 and Kubernetes 1.35–1.37. You need a working volume provisioner and a default StorageClass, or you can choose a StorageClass in your settings file.
 
+For a full installation, backup, and customization guide, see
+`docs/KUBERNETES.md` or `docs/KUBERNETES.zh.md` in the source repository.
+
 ## What the chart installs
 
 <!-- Update this diagram when the chart installs something else. -->
