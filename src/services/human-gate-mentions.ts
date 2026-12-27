@@ -212,7 +212,8 @@ export async function unresolvedHumanMentions(
     }
   }
 
-  const firstOpen = new Map<string, Mention>();
+  const firstTimed = new Map<string, Mention>();
+  const firstVersioned = new Map<string, Mention>();
   for (const mention of unfinished) {
     const key = keyFor(mention.targetType, mention.targetUuid, mention.mentionedUuid);
     const localReaction = mention.sourceDescriptionRevision == null
@@ -222,11 +223,18 @@ export async function unresolvedHumanMentions(
     // Use the first time the writer knew the edit had committed.
     const externalReaction = (externalTimes.get(key) ?? -Infinity) > +(mention.sourceVisibleBy ?? mention.createdAt);
     if (localReaction || externalReaction) continue;
-    const first = firstOpen.get(key);
-    if (!first || (first.sourceDescriptionRevision != null && mention.sourceDescriptionRevision != null &&
-        mention.sourceDescriptionRevision < first.sourceDescriptionRevision)) {
-      firstOpen.set(key, mention);
+    if (mention.sourceDescriptionRevision == null) {
+      if (!firstTimed.has(key)) firstTimed.set(key, mention);
+    } else if (mention.sourceDescriptionRevision < (firstVersioned.get(key)?.sourceDescriptionRevision ?? Infinity)) {
+      firstVersioned.set(key, mention);
     }
   }
-  return [...firstOpen.values()];
+  // Revisions order edits to one description. Compare the earliest such edit
+  // with legacy or comment mentions using the timestamps those mentions have.
+  for (const [key, edit] of firstVersioned) {
+    const timed = firstTimed.get(key);
+    if (!timed || +edit.createdAt < +timed.createdAt ||
+        (+edit.createdAt === +timed.createdAt && edit.uuid.localeCompare(timed.uuid) < 0)) firstTimed.set(key, edit);
+  }
+  return [...firstTimed.values()].sort((a, b) => +a.createdAt - +b.createdAt || a.uuid.localeCompare(b.uuid));
 }

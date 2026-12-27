@@ -364,6 +364,9 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
       where: { uuid: second.uuid }, data: { createdAt: new Date(first.createdAt.getTime() - 1000) },
     });
     expect(await mentions("task")).toMatchObject([{ uuid: first.uuid }]);
+
+    const earlierComment = await mention("task", { at: new Date(first.createdAt.getTime() - 500) });
+    expect(await mentions("task")).toMatchObject([{ uuid: earlierComment.uuid }]);
   });
 
   it("ignores reactions from another person or on a different item and settles an exact match", async () => {
