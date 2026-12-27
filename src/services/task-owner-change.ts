@@ -1,6 +1,7 @@
 // src/services/task-owner-change.ts
 // The lock that keeps an agent from being deleted, taken before any idea or task lock, and what a task's old owner has
 // open on it. Move or withdraw that in the transaction that changes the owner, after it has locked the task row.
+// The deletion of an agent also withdraws its requests on every other item.
 
 import { ApiError } from "@/lib/api-handler";
 import { didUpdate } from "@/lib/conditional-update";
@@ -73,9 +74,8 @@ export const approvalRequestsOf = (task: OwnedTask, agent: TaskOwner, status: "o
 });
 
 /**
- * The open approval requests on the task that the owner raised. Only an agent raises one. Every other change to
- * a request first takes a lock on the task that waits for this transaction, so the rows read here are the rows
- * the caller then changes.
+ * The open approval requests on the task that the owner raised. Only an agent raises one. The caller can change these
+ * rows: its lock on the task, or on the agent, makes every other change to them wait.
  */
 async function openApprovalRequestsOf(tx: ExtendedTransactionClient, task: OwnedTask, owner: TaskOwner): Promise<string[]> {
   if (owner.type !== "agent") return [];
@@ -127,6 +127,24 @@ export async function withdrawOpenQuestions(
     await tx.approvalRequest.updateMany({ where: { companyUuid: task.companyUuid, uuid: { in: requestUuids } }, data: withdrawal });
   }
   return { rounds, requestUuids };
+}
+
+/**
+ * Withdraws every open approval request of an agent that is being deleted, whatever it is on, and returns their items.
+ * Call it last, so that the deletion never waits for another lock while it holds these requests.
+ */
+export async function withdrawRequestsOfAgent(tx: ExtendedTransactionClient, companyUuid: string, agentUuid: string) {
+  // Waits for an answer in progress and then checks the status again, so an answered request keeps its answer.
+  const open = await tx.$queryRaw<{ uuid: string; targetType: string; targetUuid: string }[]>`
+    SELECT "uuid", "targetType", "targetUuid" FROM "ApprovalRequest"
+    WHERE "companyUuid" = ${companyUuid} AND "createdByUuid" = ${agentUuid} AND "status" = 'open'
+    ORDER BY "id" FOR UPDATE`;
+  if (open.length > 0) {
+    await tx.approvalRequest.updateMany({
+      where: { companyUuid, uuid: { in: open.map((request) => request.uuid) } }, data: { status: "withdrawn", withdrawnAt: new Date() },
+    });
+  }
+  return open;
 }
 
 /** Recover the owner of a deleted instance from its deletion or the task's recorded assignment. */

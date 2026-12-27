@@ -22,7 +22,8 @@ Pending list, and their answer wakes you.
   or confirmation (an @mention comment, a round), follow that step.
 - **You do not have to own the item.** Raising or withdrawing needs `<target>:write` plus project
   editor access; reading needs `<target>:read` plus project viewer access. Only the agent that asked
-  can withdraw.
+  can withdraw. When a task goes to another agent, the previous owner's open requests on it go too:
+  from then on only the new owner can withdraw them.
 - **Who is asked.** `addressees` (up to 20 `{ type: "user", uuid }`) names the people. When omitted,
   the request goes to your owner. Agents cannot be addressed.
 - **People answer in Chorus.** No tool answers a request. An addressee or a workspace admin presses

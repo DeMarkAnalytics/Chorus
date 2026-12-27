@@ -19,7 +19,7 @@ import { releaseTaskAction, updateTaskStatusAction } from "@/app/(dashboard)/pro
 import { POST as releaseRoute } from "@/app/api/tasks/[uuid]/release/route";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { deleteAgent } from "@/services/agent.service";
-import { createRequest } from "@/services/approval-request.service";
+import { answerRequest, createRequest } from "@/services/approval-request.service";
 import { claimTask, claimTaskWithAssignmentActivity, updateTask } from "@/services/task.service";
 import { handoffTask } from "@/services/task-handoff.service";
 import {
@@ -87,6 +87,13 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
   const handOff = (taskUuid: string, agent: AgentAuthContext, instanceUuid?: string) => () => handoffTask({
     companyUuid: w.companyUuid, taskUuid, agentUuid: agent.actorUuid, instanceUuid, reason: "Take over", actor: { type: "user", uuid: w.person.actorUuid }, auth: w.person,
   });
+  /** Deletes the agents as a deletion did before it withdrew their requests on every item. */
+  const removeAsBefore = async (...agents: AgentAuthContext[]) => {
+    const createdByUuid = { in: agents.map((agent) => agent.actorUuid) };
+    const open = await db.approvalRequest.findMany({ where: { createdByUuid, status: "open" }, select: { uuid: true } });
+    for (const agent of agents) await remove(agent)();
+    await db.approvalRequest.updateMany({ where: { uuid: { in: open.map((r) => r.uuid) } }, data: { status: "open", withdrawnAt: null } });
+  };
   const taskLock = lockOf("Task");
 
   describe("the deletion of its owner", () => {
@@ -114,7 +121,7 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       expect(await taskRow(tasks[0])).toMatchObject({ status: "to_verify", ...ownedBy(riker) });
     });
 
-    it("leaves what anyone else has open, and what the agent has open on a task that it does not release", async () => {
+    it("leaves what anyone else has open, and the agent's question rounds on a task that it does not release", async () => {
       const released = await newTask("assigned", ownedBy(homer));
       const submitted = await newTask("to_verify", ownedBy(homer));
       const others = await newTask("in_progress", ownedBy(riker));
@@ -125,7 +132,34 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
 
       expect(await taskRow(released)).toMatchObject({ status: "open", assigneeUuid: null });
       expect(await asked(ofRiker)).toMatchObject(openFor(riker));
-      for (const each of ofHomer) expect(await asked(each)).toMatchObject(openFor(homer));
+      for (const each of ofHomer) expect(await asked(each)).toMatchObject([openFor(homer)[0], withdrawnFrom(homer)[1]]);
+    });
+
+    it.each(["the answer", "the deletion"])("while a person answers its request on a task that it does not release, %s first", async (first) => {
+      const taskUuid = await newTask("to_verify", ownedBy(riker), { ideaUuid: await w.newIdea() });
+      await db.daemonConnection.create({ data: {
+        companyUuid: w.companyUuid, agentUuid: homer.actorUuid, clientType: "claude_code", status: "online", host: "box", cwd: "/work", lastSeenAt: new Date(),
+      } });
+      const ask = async () => (await askFor(taskUuid, homer)).request.uuid;
+      const answerTo = (requestUuid: string) => answerRequest({ auth: w.person, requestUuid, optionId: "yes" });
+      // An earlier answer has woken the agent, so both calls write its session.
+      await answerTo(await ask());
+      expect(await db.daemonSession.count({ where: { agentUuid: homer.actorUuid } })).toBe(1);
+      const uuid = await ask();
+      const answer = () => answerTo(uuid);
+      const requestLock = lockOf("ApprovalRequest");
+
+      if (first === "the answer") {
+        expect(await overlap(answer, { after: requestLock }, remove(homer))).toEqual([OK, OK]);
+        expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "answered", withdrawnAt: null });
+      } else {
+        const [deleted, answered] = await overlap(remove(homer), { after: isOperation("Task", "findMany") }, answer);
+        expect(deleted).toEqual(OK);
+        expect(answered).toMatchObject({ error: { code: "ALREADY_CLOSED" } });
+        expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "withdrawn", answeredAt: null });
+      }
+      expect(await db.agent.count({ where: { uuid: homer.actorUuid } })).toBe(0);
+      expect(await db.daemonSession.count({ where: { agentUuid: homer.actorUuid } })).toBe(0);
     });
 
     it.each(["the request", "the deletion"])("while it raises a request, %s first: none is left open", async (first) => {
@@ -336,8 +370,7 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
           : { assigneeType: "agent_instance", assigneeUuid: instanceUuid, agentUuid: homer.actorUuid },
       } });
     }
-    await remove(homer)();
-    await remove(riker)();
+    await removeAsBefore(homer, riker);
     if (record !== "deletion") {
       await db.activity.deleteMany({ where: { companyUuid: w.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid } });
     }
@@ -354,8 +387,7 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
     const task = await newTask("to_verify", { assigneeType: "agent_instance", assigneeUuid: instanceUuid });
     const own = await askBoth(task, homer);
     const other = await askFor(task, riker);
-    await remove(homer)();
-    await remove(riker)();
+    await removeAsBefore(homer, riker);
     await db.activity.deleteMany({ where: { companyUuid: w.companyUuid, targetType: "agent_instance", targetUuid: instanceUuid } });
 
     const before = await asked(own);
