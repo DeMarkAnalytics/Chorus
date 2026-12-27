@@ -501,9 +501,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
                                 {/* Blocked banner */}
                                 {blocked && (
-                                  <div className="mb-2 flex items-center gap-1.5 rounded-md bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-1">
-                                    <Lock className="h-3 w-3 shrink-0 text-[#E65100] dark:text-[#F0A050]" />
-                                    <span className="text-[9px] font-medium leading-tight text-[#E65100] dark:text-[#F0A050] line-clamp-1">
+                                  <div className="mb-2 flex items-center gap-1.5 rounded-md bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-1 text-[#B33C00] dark:text-[#F0A050]">
+                                    <Lock className="h-3 w-3 shrink-0" />
+                                    <span className="text-[9px] font-medium leading-tight line-clamp-1">
                                       {t("tasks.blockedBy", { tasks: blockerNames })}
                                     </span>
                                   </div>
@@ -535,7 +535,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                       )}
                                     </span>
                                   ) : task.status === "open" && canEdit ? (
-                                    <span className="text-primary">
+                                    <span className="text-[#9F4E2C] dark:text-[#E2A27D]">
                                       {t("common.assign")}
                                     </span>
                                   ) : (
