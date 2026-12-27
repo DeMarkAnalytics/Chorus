@@ -126,7 +126,7 @@ Results can be filtered by project(s) using optional HTTP headers on the Chorus 
 - **X-Chorus-Project-Group**: Returns all projects in the group
 - **Priority**: `X-Chorus-Project-Group` takes precedence if both headers are provided
 
-**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`
+**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`, `chorus_get_my_queue`
 
 **Example (`~/.codex/config.toml`)** — auth is the keyless `bearer_token_env_var` (the key lives in `~/.codex/.env`); `http_headers` carries only the filter headers:
 ```toml

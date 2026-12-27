@@ -179,6 +179,13 @@ describe("chorus_get_my_queue", () => {
     expect((await read(worker)).leftOut).toBe(0);
   });
 
+  it("shortens a very long title instead of losing the entries after it", async () => {
+    await newTask("x".repeat(MAX_COLLECTION_JSON_BYTES), { priority: "high" });
+    await newTask("next");
+    const queue = await read(worker);
+    expect(titles(queue).nextUp).toEqual([`${"x".repeat(253)}...`, "next"]);
+  });
+
   it("cuts a queue that is too large from the end and keeps the full counts", async () => {
     const title = (name: string, i: number) => `${name} ${String(i).padStart(2, "0")} ${"界".repeat(150)}`;
     const base = { companyUuid, projectUuid: openProject, createdByUuid: owner.actorUuid, assigneeType: "agent", assigneeUuid: worker.actorUuid };

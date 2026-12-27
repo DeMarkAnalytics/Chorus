@@ -133,7 +133,7 @@ Results can be filtered by project(s) using optional HTTP headers in your backen
 - **X-Chorus-Project-Group**: Returns all projects in the group
 - **Priority**: `X-Chorus-Project-Group` takes precedence if both headers are provided
 
-**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`
+**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`, `chorus_get_my_queue`
 
 **Example server headers** (native global `mcp.json` / trusted project `.pi/mcp.json`; legacy adapter5 global `mcp-adapter.json`):
 ```json

@@ -19,6 +19,7 @@ import {
   serializeBoundedCollection,
   serializeBoundedGroups,
   truncatePreviewText,
+  truncateSummaryText,
 } from "./collection-contract";
 import type { AgentAuthContext } from "@/types/auth";
 import * as projectService from "@/services/project.service";
@@ -58,7 +59,7 @@ import { getProjectDesignSettings } from "@/services/design-plugins/project-desi
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { hasPmOrAdminPreset } from "@/lib/agent-dashboard-access";
 import { getAgentPlanLimitsForCaller } from "@/services/plan-limit.service";
-import { getAgentQueue } from "@/services/agent-queue.service";
+import { getAgentQueue, type QueueEntry } from "@/services/agent-queue.service";
 import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
 import {
@@ -730,7 +731,18 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       if (!queue) {
         return { content: [{ type: "text", text: "Agent not found" }], isError: true };
       }
-      return { content: [{ type: "text", text: serializeBoundedGroups(queue, ["nextUp", "inProgress", "now"]) }] };
+      // Titles have no length limit, and one very long title would push out every entry after it.
+      const shorten = <T extends QueueEntry>(entry: T): T => ({
+        ...entry,
+        title: entry.title && truncateSummaryText(entry.title),
+        projectName: entry.projectName && truncateSummaryText(entry.projectName),
+        ideaTitle: entry.ideaTitle && truncateSummaryText(entry.ideaTitle),
+      });
+      const text = serializeBoundedGroups(
+        { ...queue, now: queue.now.map(shorten), inProgress: queue.inProgress.map(shorten), nextUp: queue.nextUp.map(shorten) },
+        ["nextUp", "inProgress", "now"],
+      );
+      return { content: [{ type: "text", text }] };
     }
   );
 

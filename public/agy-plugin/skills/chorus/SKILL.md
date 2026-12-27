@@ -132,7 +132,7 @@ Results can be filtered by project(s) using optional HTTP headers on the `chorus
 - **X-Chorus-Project-Group**: Returns all projects in the group
 - **Priority**: `X-Chorus-Project-Group` takes precedence if both headers are provided
 
-**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`
+**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`, `chorus_get_my_queue`
 
 **Example** (agy CLI form — re-register the server with the extra header):
 ```bash

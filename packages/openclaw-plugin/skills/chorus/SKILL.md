@@ -121,7 +121,7 @@ Results can be filtered by project(s) using the `projectUuids` array in the plug
 - **Empty array (default)**: Returns all projects
 - **One or more UUIDs**: Returns only matching projects and their events
 
-**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`
+**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`, `chorus_get_my_queue`
 
 ### Session (Sub-Agents Only)
 

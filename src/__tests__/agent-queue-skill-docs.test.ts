@@ -18,8 +18,8 @@ const surfaces = [
   ["Hermes", "packages/chorus-hermes/chorus/skills/develop/SKILL.md", "packages/chorus-hermes/chorus/skills/chorus/SKILL.md"],
   ["agy", "public/agy-plugin/skills/chorus-develop/SKILL.md", "public/agy-plugin/skills/chorus/SKILL.md"],
 ];
-const findWork = (file: string) => /### Step 2: Find Work\n[\s\S]*?(?=\n### Step 3)/.exec(read(file))?.[0];
-const canonical = findWork(surfaces[0][1]);
+const findAndClaim = (file: string) => /### Step 2: Find Work\n[\s\S]*?(?=\n### Step 4)/.exec(read(file))?.[0];
+const canonical = findAndClaim(surfaces[0][1]);
 
 describe("agent queue in the skills", () => {
   it.each([
@@ -28,12 +28,13 @@ describe("agent queue in the skills", () => {
     "take the first `nextUp` entry with `ready: true`, `queued: false`, and `pinnedTo` either `null` or your own machine and folder",
     "If there is no such entry, say so and do not start a task.",
     "**To report what is next or what you wait on**, use the queue.",
+    "Skip the claim when the task is already assigned to you, as in your queue. Claiming it again removes its pin.",
   ])("says: %s", (rule) => {
     expect(canonical).toContain(rule);
   });
 
-  it.each(surfaces)("%s has the same step and names the tool in its overview", (_name, develop, overview) => {
-    expect(findWork(develop)).toBe(canonical);
+  it.each(surfaces)("%s has the same steps and names the tool in its overview", (_name, develop, overview) => {
+    expect(findAndClaim(develop)).toBe(canonical);
     expect(read(overview)).toContain("| `chorus_get_my_queue` |");
   });
 });

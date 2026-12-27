@@ -148,6 +148,7 @@ Agents can filter results by project(s) using HTTP headers during MCP connection
 The following tools respect project filtering:
 - `chorus_checkin` - Returns filtered `activeProjects` counts and personal `projectTeams` for active/request-scoped projects
 - `chorus_get_my_assignments` - Returns filtered idea/task tracker (grouped by project)
+- `chorus_get_my_queue` - Returns the filtered work queue and counts the other tasks in `leftOut`
 
 ### Usage Example
 
@@ -710,9 +711,9 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 - **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready`: `false` while a task it depends on is not finished.
 - **Order**: tasks with a queued run first (`queued`), then priority, then the task assigned first. This is the intended order. An agent may still be woken for tasks in a different one.
-- **Hidden values**: `title`, `projectName`, `ideaUuid` and `ideaTitle` are `null` for a task in a project the calling agent can't see; the task keeps its place. `pinnedTo` (`{ host, cwd }`) is `null` when the task isn't pinned or the caller may not see the agent's connections.
+- **Hidden values**: `title`, `projectName`, `ideaUuid` and `ideaTitle` are `null` for a task in a project the calling agent can't see; the task keeps its place and its other fields. The idea is also `null` when the task has none or only the idea's project is hidden. `pinnedTo` (`{ host, cwd }`) is the task's own pin, not one from its idea or project. It is `null` when the task has none or the caller may not see the agent's connections.
 - **Project filtering**: with `X-Chorus-Project` or `X-Chorus-Project-Group`, tasks outside those projects are left out and counted in `leftOut`.
-- **Size**: each group has at most 100 entries. A result over 65,536 bytes is cut from the end, first `nextUp`, then `inProgress`, then `now`. `totals` always has the full counts.
+- **Size**: titles and names are shortened to 256 characters. Each group has at most 100 entries. A result over 65,536 bytes is cut from the end, first `nextUp`, then `inProgress`, then `now`. `totals` always has the full counts.
 - `blockers` is always empty for now.
 
 ### chorus_get_available_ideas
