@@ -569,6 +569,31 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect(host.asked).toEqual([]);
     });
 
+    it("doesn't load a proposal whose later sets have no unfinished task, also while a pull request is open, and loads it again when one of them is reopened", async () => {
+      await connect();
+      await finishFirst();
+      const closed = await forgeRecord(2, read("closed"), API);
+      host.answers.set(2, { status: "closed" });
+      // The second set's own pull request is still open, so the set isn't done.
+      await seed(3, read("open"), { hostId: "forge", name: setBranchName(branch, 2) });
+      host.answers.set(3, { headBranch: setBranchName(branch, 2) });
+      await editTask(tasks[1], { status: "done" });
+      await editTask(tasks[2], { status: "closed" });
+      expect(await states()).toEqual(["in_progress", "waiting", "done"]);
+      expect(await taskSetService.findUnfinishedSets(state.db as never, w.companyUuid)).toEqual([]);
+      await refresh.runPullRequestRefresh();
+      // The regular check reads the open pull request. Nobody reads the closed one again, and nothing is told: no task can still start.
+      expect(host.asked).toEqual([[3]]);
+      expect(await notices()).toEqual([]);
+
+      await editTask(tasks[1], { status: "in_progress" });
+      expect(await taskSetService.findUnfinishedSets(state.db as never, w.companyUuid)).toEqual([{ proposalUuid, heldBackBy: [closed] }]);
+      host.asked = [];
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toEqual([[3], [2]]);
+      expect(await messages()).toEqual([CLOSED(PR(2, API), 2, "App")]);
+    });
+
     it("reads every pull request that holds back a set, once in a tick: one reported as merged, and a closed one", async () => {
       await connect();
       await finishFirst();

@@ -243,10 +243,19 @@ export async function lockSets(tx: ResearchDb, proposalUuid: string): Promise<vo
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`task-sets:${proposalUuid}`}, 0))`;
 }
 
-/** The proposals of a company with a later set that isn't finished, each with the pull requests that hold back one of its sets. */
+/**
+ * The proposals of a company with an unfinished task in a later set, each with the pull requests that hold back one of its sets.
+ * When every task of the later sets is finished, no set can still start, also while a pull request is open: such a proposal is
+ * not loaded, so the cost follows the open work and not the history.
+ */
 export async function findUnfinishedSets(db: ResearchDb, companyUuid: string): Promise<{ proposalUuid: string; heldBackBy: string[] }[]> {
+  const withOpenTask = await db.task.findMany({
+    where: { companyUuid, taskSetUuid: { not: null }, status: { notIn: [...FINISHED_TASK_STATUSES] } }, select: { taskSetUuid: true }, distinct: ["taskSetUuid"],
+  });
+  if (!withOpenTask.length) return [];
   const later = await db.taskSet.findMany({
-    where: { companyUuid, status: "active", position: { gt: 1 } }, select: { proposalUuid: true }, distinct: ["proposalUuid"],
+    where: { companyUuid, uuid: { in: withOpenTask.map(({ taskSetUuid }) => taskSetUuid!) }, status: "active", position: { gt: 1 } },
+    select: { proposalUuid: true }, distinct: ["proposalUuid"],
   });
   if (!later.length) return [];
   const sets = await loadSets(db, companyUuid, later.map(({ proposalUuid }) => proposalUuid));
