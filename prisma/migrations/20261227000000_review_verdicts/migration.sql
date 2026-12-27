@@ -104,7 +104,7 @@ WITH RECURSIVE parsed AS (
     JOIN "Task" t ON t."companyUuid" = c."companyUuid" AND t.uuid = c."targetUuid"
     WHERE c."targetType" = 'task'
 
-    UNION ALL
+    UNION
 
     SELECT c.uuid, t."companyUuid", t.uuid, t."assigneeType", t."assigneeUuid", t."assignedAt", c."createdAt" AS "commentAt"
     FROM candidates c
@@ -112,7 +112,7 @@ WITH RECURSIVE parsed AS (
     WHERE c."targetType" = 'idea' AND NOT t."isDesign" AND t.status <> 'closed'
       AND t."createdAt" <= c."createdAt"
 
-    UNION ALL
+    UNION
 
     SELECT c.uuid, t."companyUuid", t.uuid, t."assigneeType", t."assigneeUuid", t."assignedAt", c."createdAt" AS "commentAt"
     FROM candidates c
@@ -120,42 +120,14 @@ WITH RECURSIVE parsed AS (
     JOIN "Task" t ON t."companyUuid" = p."companyUuid" AND t."proposalUuid" = p."proposalUuid"
     WHERE c."targetType" = 'idea' AND NOT t."isDesign" AND t.status <> 'closed'
       AND t."createdAt" <= c."createdAt"
-), owner_at_posting AS (
-    -- Use the assignment known at posting. A later claim does not identify its
-    -- predecessor, so it also bounds how far back a handoff can explain ownership.
-    -- Conflicting recorded owners on either side indicate an unlogged change.
-    SELECT w."commentUuid", w."companyUuid", w."taskUuid",
-        CASE
-            WHEN w."assignedAt" <= w."commentAt" THEN w."assigneeType"
-            WHEN last_owner.id IS NOT NULL THEN last_owner.type
-            WHEN next_owner.id IS NOT NULL THEN next_owner.type
-            WHEN w."assignedAt" IS NULL THEN w."assigneeType"
-        END AS type,
-        CASE
-            WHEN w."assignedAt" <= w."commentAt" THEN w."assigneeUuid"
-            WHEN last_owner.id IS NOT NULL THEN last_owner.uuid
-            WHEN next_owner.id IS NOT NULL THEN next_owner.uuid
-            WHEN w."assignedAt" IS NULL THEN w."assigneeUuid"
-        END AS uuid,
-        coalesce((w."assignedAt" IS NULL OR w."assignedAt" > w."commentAt")
-            AND last_owner.uuid IS NOT NULL AND next_owner.uuid IS NOT NULL
-            AND (last_owner.type, last_owner.uuid)
-                IS DISTINCT FROM (next_owner.type, next_owner.uuid), FALSE) AS ambiguous
+), task_owner_evidence AS (
+    SELECT w."commentUuid", w."companyUuid", w."taskUuid", snapshot.source, snapshot.type, snapshot.uuid
     FROM work_tasks w
     LEFT JOIN LATERAL (
         SELECT a.id,
-            CASE
-                WHEN a.action = 'released' THEN NULL
-                WHEN pin."agentUuid" IS NOT NULL THEN 'agent'
-                ELSE a.value->>'assigneeType'
-            END AS type,
-            CASE WHEN a.action <> 'released' THEN coalesce(pin."agentUuid", a.value->>'assigneeUuid') END AS uuid
+            CASE WHEN a.action <> 'released' THEN a.value->>'assigneeType' END AS type,
+            CASE WHEN a.action <> 'released' THEN a.value->>'assigneeUuid' END AS uuid
         FROM "Activity" a
-        LEFT JOIN "AgentInstance" i ON i."companyUuid" = a."companyUuid" AND i.uuid = a.value->>'assigneeUuid'
-        LEFT JOIN LATERAL (
-            SELECT coalesce(a.value->>'agentUuid', i."agentUuid") AS "agentUuid"
-            WHERE a.value->>'assigneeType' = 'agent_instance'
-        ) pin ON TRUE
         WHERE a."companyUuid" = w."companyUuid" AND a."targetType" = 'task' AND a."targetUuid" = w."taskUuid"
           AND (a.action = 'released' OR (a.action IN ('assigned', 'handed_off') AND a.value ? 'assigneeUuid'))
           AND a."createdAt" <= w."commentAt"
@@ -164,45 +136,48 @@ WITH RECURSIVE parsed AS (
     ) last_owner ON TRUE
     LEFT JOIN LATERAL (
         SELECT a.id,
-            CASE
-                WHEN a.action = 'assigned' THEN NULL
-                WHEN i."agentUuid" IS NOT NULL THEN 'agent'
-                ELSE a.value->>'previousAssigneeType'
-            END AS type,
-            CASE WHEN a.action <> 'assigned' THEN coalesce(i."agentUuid", a.value->>'previousAssigneeUuid') END AS uuid
+            CASE WHEN a.action <> 'assigned' THEN a.value->>'previousAssigneeType' END AS type,
+            CASE WHEN a.action <> 'assigned' THEN a.value->>'previousAssigneeUuid' END AS uuid
         FROM "Activity" a
-        LEFT JOIN "AgentInstance" i ON a.value->>'previousAssigneeType' = 'agent_instance'
-            AND i."companyUuid" = a."companyUuid" AND i.uuid = a.value->>'previousAssigneeUuid'
         WHERE a."companyUuid" = w."companyUuid" AND a."targetType" = 'task' AND a."targetUuid" = w."taskUuid"
           AND a.action IN ('assigned', 'handed_off', 'released') AND a."createdAt" > w."commentAt"
         ORDER BY a."createdAt", a.id
         LIMIT 1
     ) next_owner ON TRUE
-), task_owners AS (
-    SELECT "commentUuid", "companyUuid", "taskUuid", type, uuid
-    FROM owner_at_posting
-    WHERE NOT ambiguous
+    -- Prefer a current assignment already in effect, then the last or next ownership event.
+    -- A release or later claim can bound the timeline even without naming an owner.
+    CROSS JOIN LATERAL (VALUES
+        ('posting', CASE
+            WHEN w."assignedAt" <= w."commentAt" THEN w."assigneeType"
+            WHEN last_owner.id IS NOT NULL THEN last_owner.type
+            WHEN next_owner.id IS NOT NULL THEN next_owner.type
+            WHEN w."assignedAt" IS NULL THEN w."assigneeType" END,
+        CASE
+            WHEN w."assignedAt" <= w."commentAt" THEN w."assigneeUuid"
+            WHEN last_owner.id IS NOT NULL THEN last_owner.uuid
+            WHEN next_owner.id IS NOT NULL THEN next_owner.uuid
+            WHEN w."assignedAt" IS NULL THEN w."assigneeUuid" END),
+        ('before', last_owner.type, last_owner.uuid),
+        ('after', next_owner.type, next_owner.uuid)
+    ) snapshot(source, type, uuid)
+    WHERE snapshot.source = 'posting'
+        OR ((w."assignedAt" IS NULL OR w."assignedAt" > w."commentAt")
+            AND last_owner.uuid IS NOT NULL AND next_owner.uuid IS NOT NULL)
 
     UNION ALL
 
-    SELECT w."commentUuid", w."companyUuid", w."taskUuid",
+    SELECT w."commentUuid", w."companyUuid", w."taskUuid", 'prior',
         a.value->>'previousAssigneeType', a.value->>'previousAssigneeUuid'
     FROM work_tasks w
     JOIN "Activity" a ON a."companyUuid" = w."companyUuid"
         AND a."targetType" = 'task' AND a."targetUuid" = w."taskUuid"
         AND a.action IN ('handed_off', 'released') AND a."createdAt" <= w."commentAt"
-), authors AS (
-    SELECT c.uuid AS "commentUuid", p."createdByType" AS type, p."createdByUuid" AS uuid
-    FROM candidates c
-    JOIN "Proposal" p ON p."companyUuid" = c."companyUuid" AND p.uuid = c."targetUuid"
-    WHERE c."targetType" = 'proposal'
-
-    UNION
-
-    SELECT o."commentUuid",
-        CASE WHEN o.type = 'agent_instance' THEN 'agent' ELSE o.type END,
-        CASE WHEN o.type = 'agent_instance' THEN COALESCE(i."agentUuid", retired."agentUuid") ELSE o.uuid END
-    FROM task_owners o
+), normalized_owners AS (
+    -- Apply the same live and retired pin evidence to every ownership snapshot.
+    SELECT o."commentUuid", o."taskUuid", o.source,
+        CASE WHEN agent.uuid IS NOT NULL THEN 'agent' ELSE o.type END AS type,
+        coalesce(agent.uuid, o.uuid) AS uuid
+    FROM task_owner_evidence o
     LEFT JOIN "AgentInstance" i ON o.type = 'agent_instance' AND i."companyUuid" = o."companyUuid" AND i.uuid = o.uuid
     LEFT JOIN LATERAL (
         SELECT a.value->>'agentUuid' AS "agentUuid"
@@ -220,6 +195,27 @@ WITH RECURSIVE parsed AS (
         ORDER BY a.id DESC
         LIMIT 1
     ) retired ON TRUE
+    CROSS JOIN LATERAL (VALUES (coalesce(i."agentUuid", retired."agentUuid"))) agent(uuid)
+), owner_conflicts AS (
+    SELECT earlier."commentUuid", earlier."taskUuid"
+    FROM normalized_owners earlier
+    JOIN normalized_owners later USING ("commentUuid", "taskUuid")
+    WHERE earlier.source = 'before' AND later.source = 'after'
+        AND (earlier.type, earlier.uuid) IS DISTINCT FROM (later.type, later.uuid)
+), authors AS (
+    SELECT c.uuid AS "commentUuid", p."createdByType" AS type, p."createdByUuid" AS uuid
+    FROM candidates c
+    JOIN "Proposal" p ON p."companyUuid" = c."companyUuid" AND p.uuid = c."targetUuid"
+    WHERE c."targetType" = 'proposal'
+
+    UNION
+
+    SELECT o."commentUuid", o.type, o.uuid
+    FROM normalized_owners o
+    WHERE o.source = 'prior' OR (o.source = 'posting' AND NOT EXISTS (
+        SELECT 1 FROM owner_conflicts c
+        WHERE c."commentUuid" = o."commentUuid" AND c."taskUuid" = o."taskUuid"
+    ))
 ), author_snapshots AS (
     SELECT a."commentUuid", jsonb_agg(jsonb_build_object('type', a.type, 'uuid', a.uuid) ORDER BY a.type, a.uuid) AS authors,
         bool_or(a.type = c."authorType" AND a.uuid = c."authorUuid") AS is_self
@@ -227,7 +223,7 @@ WITH RECURSIVE parsed AS (
     WHERE a.type IN ('agent', 'user') AND a.uuid <> ''
     GROUP BY a."commentUuid"
 ), ambiguous_reviews AS (
-    SELECT DISTINCT "commentUuid" FROM owner_at_posting WHERE ambiguous
+    SELECT DISTINCT "commentUuid" FROM owner_conflicts
 )
 INSERT INTO "ReviewVerdict" (
     "commentUuid", "companyUuid", "targetType", "targetUuid", "verdict",

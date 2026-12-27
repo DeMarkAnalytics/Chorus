@@ -87,6 +87,10 @@ describe("review verdict migration", () => {
           'agent', 'agent-current', NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
         ('pinned-handoff', 'company', 'project', 'Pinned handoff', 'open', FALSE,
           NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('retired-handoff', 'company', 'project', 'Retired handoff', 'open', FALSE,
+          NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('retired-assignment', 'company', 'project', 'Retired assignment', 'open', FALSE,
+          NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
         ('unlogged-reassignment', 'company', 'project', 'Unlogged reassignment', 'assigned', FALSE,
           'agent', 'agent-current', NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
         ('later-claimed-task', 'company', 'project', 'Later claim', 'open', FALSE,
@@ -118,6 +122,12 @@ describe("review verdict migration", () => {
     });
     await insertComment("during-pinned-ownership-third-party", "VERDICT: PASS", {
       targetType: "task", targetUuid: "pinned-handoff", authorUuid: "agent-reviewer", timestamp: "2026-12-24 10:02:00",
+    });
+    await insertComment("during-retired-handoff", "VERDICT: PASS", {
+      targetType: "task", targetUuid: "retired-handoff", authorUuid: "agent-current", timestamp: "2026-12-24 10:02:00",
+    });
+    await insertComment("during-retired-assignment", "VERDICT: PASS", {
+      targetType: "task", targetUuid: "retired-assignment", authorUuid: "agent-current", timestamp: "2026-12-24 10:02:00",
     });
     await insertComment("between-conflicting-owners", "VERDICT: PASS", {
       targetType: "task", targetUuid: "unlogged-reassignment", authorUuid: "later-claimant", timestamp: "2026-12-24 10:02:00",
@@ -159,6 +169,16 @@ describe("review verdict migration", () => {
           '{"previousAssigneeType":"agent","previousAssigneeUuid":"agent-old","assigneeType":"agent_instance","assigneeUuid":"instance","agentUuid":"agent-current"}', '2026-12-24 10:01:00'),
         ('historic-pin-release', 'company', 'task', 'pinned-handoff', 'user', 'coordinator', 'released',
           '{"previousAssigneeType":"agent","previousAssigneeUuid":"agent-current"}', '2026-12-24 10:04:00'),
+        ('retired-pin-handoff', 'company', 'task', 'retired-handoff', 'user', 'coordinator', 'handed_off',
+          '{"previousAssigneeType":"agent","previousAssigneeUuid":"agent-old","assigneeType":"agent_instance","assigneeUuid":"retired-pin","agentUuid":"agent-current"}', '2026-12-24 10:01:00'),
+        ('retired-pin-release', 'company', 'task', 'retired-handoff', 'user', 'coordinator', 'released',
+          '{"previousAssigneeType":"agent_instance","previousAssigneeUuid":"retired-pin"}', '2026-12-24 10:04:00'),
+        ('retired-pin-assignment', 'company', 'task', 'retired-assignment', 'user', 'coordinator', 'assigned',
+          '{"assigneeType":"agent_instance","assigneeUuid":"removed-instance"}', '2026-12-24 10:01:00'),
+        ('retired-assignment-release', 'company', 'task', 'retired-assignment', 'user', 'coordinator', 'released',
+          '{"previousAssigneeType":"agent","previousAssigneeUuid":"agent-current"}', '2026-12-24 10:04:00'),
+        ('deleted-instance', 'company', 'agent_instance', 'removed-instance', 'user', 'coordinator', 'deleted',
+          '{"agentUuid":"agent-current"}', '2026-12-24 10:05:00'),
         ('unlogged-first-owner', 'company', 'task', 'unlogged-reassignment', 'agent', 'agent-old', 'assigned',
           '{"assigneeType":"agent","assigneeUuid":"agent-old"}', '2026-12-24 10:01:00'),
         ('unlogged-owner-handoff', 'company', 'task', 'unlogged-reassignment', 'user', 'coordinator', 'handed_off',
@@ -237,6 +257,10 @@ describe("review verdict migration", () => {
     const pinnedAuthors = [{ type: "agent", uuid: "agent-current" }, { type: "agent", uuid: "agent-old" }];
     expect(rows.get("during-pinned-ownership")).toMatchObject({ relation: "self", authors: pinnedAuthors });
     expect(rows.get("during-pinned-ownership-third-party")).toMatchObject({ relation: "independent", authors: pinnedAuthors });
+    expect(rows.get("during-retired-handoff")).toMatchObject({ relation: "self", authors: pinnedAuthors });
+    expect(rows.get("during-retired-assignment")).toMatchObject({
+      relation: "self", authors: [{ type: "agent", uuid: "agent-current" }],
+    });
     expect(rows.get("between-conflicting-owners")).toMatchObject({ relation: "unknown", authors: [] });
     expect(rows.get("before-first-claim")).toMatchObject({ relation: "unknown", authors: [] });
     expect(rows.get("released-owner")).toMatchObject({
