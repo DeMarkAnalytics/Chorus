@@ -6,6 +6,7 @@ imagePullSecrets: [] # Registry Secret references, for example [{name: registry-
 
 publicUrl: "" # Inferred from Ingress, or http://localhost:8637.
 cookieSecure: "" # Follow publicUrl, or explicitly set true or false.
+allowShortenedName: false # Allow shortened names with auth.existingSecret after checking for old data.
 
 auth:
   defaultUser: admin@example.com # Email for the first sign-in.
