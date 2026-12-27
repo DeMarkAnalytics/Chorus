@@ -2,7 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { recordNotFound } from "./record-not-found";
 
 // ===== Prisma mock =====
+// What `reconcileOffline` gets inside its transaction, so a write that leaves the transaction shows.
+const mockTx = vi.hoisted(() => ({
+  $queryRaw: vi.fn(),
+  daemonExecution: { findMany: vi.fn(), update: vi.fn() },
+}));
 const mockPrisma = vi.hoisted(() => ({
+  $transaction: vi.fn(),
   daemonExecution: {
     upsert: vi.fn(),
     updateMany: vi.fn(),
@@ -57,6 +63,7 @@ import {
   STALE_THRESHOLD_MS,
   reconcileSnapshot,
   reconcileOffline,
+  reconcileReplacedProcess,
   getVisibleExecutions,
   getExecutionsForConnection,
   connectionBelongsToAgent,
@@ -94,6 +101,10 @@ function activeRow(id: number, entityType: string, entityUuid: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
+  mockPrisma.$transaction.mockImplementation(async (run: (tx: typeof mockTx) => unknown) => run(mockTx));
+  mockTx.$queryRaw.mockReset().mockResolvedValue([]);
+  mockTx.daemonExecution.findMany.mockReset().mockResolvedValue([]);
+  mockTx.daemonExecution.update.mockReset();
   mockPrisma.daemonExecution.updateMany.mockResolvedValue({ count: 0 });
   mockPrisma.daemonExecution.upsert.mockResolvedValue({});
   mockPrisma.daemonExecution.findMany.mockResolvedValue([]);
@@ -329,28 +340,94 @@ describe("reconcileSnapshot", () => {
 
 // ===== reconcileOffline =====
 describe("reconcileOffline", () => {
-  it("transitions the connection's running/queued rows to ended (retained, not deleted), companyUuid-scoped", async () => {
-    mockPrisma.daemonExecution.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]);
-    mockPrisma.daemonExecution.update
+  const connectedAt = new Date("2026-06-15T03:00:00.000Z");
+  const stream = { uuid: connectionUuid, connectedAt };
+
+  it("ends the running and queued rows of the stream that closed, inside the transaction that locks its connection", async () => {
+    mockTx.$queryRaw.mockResolvedValue([{ connectedAt: new Date(connectedAt) }]);
+    mockTx.daemonExecution.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    mockTx.daemonExecution.update
       .mockResolvedValueOnce({ id: 1 })
       .mockRejectedValueOnce(recordNotFound) // interrupted since the read
       .mockResolvedValueOnce({ id: 3 });
 
-    const count = await reconcileOffline(companyUuid, connectionUuid);
+    const count = await reconcileOffline(companyUuid, stream);
 
-    expect(mockPrisma.daemonExecution.findMany).toHaveBeenCalledWith({
+    const [sql, ...values] = mockTx.$queryRaw.mock.calls[0] as [string[], ...unknown[]];
+    expect(sql.join("?")).toMatch(/FROM "DaemonConnection"\s+WHERE "uuid" = \? AND "companyUuid" = \? FOR UPDATE/);
+    expect(values).toEqual([connectionUuid, companyUuid]);
+    expect(mockTx.daemonExecution.findMany).toHaveBeenCalledWith({
       where: { companyUuid, connectionUuid, status: { in: ["running", "queued"] } },
       select: { id: true },
     });
-    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(1, expect.any(Date))], [endCall(2, expect.any(Date))], [endCall(3, expect.any(Date))]]);
+    expect(mockTx.daemonExecution.update.mock.calls).toEqual([[endCall(1, expect.any(Date))], [endCall(2, expect.any(Date))], [endCall(3, expect.any(Date))]]);
     expect(count).toBe(2);
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { maxWait: 10_000 });
+    // Nothing is read or written outside the transaction, where a reconnect could get in between.
+    expect(mockPrisma.daemonExecution.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.daemonExecution.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["has registered again since", [{ connectedAt: new Date(connectedAt.getTime() + 1) }]],
+    ["no longer exists", []],
+  ])("changes nothing when the connection %s", async (_name, rows) => {
+    mockTx.$queryRaw.mockResolvedValue(rows);
+    mockTx.daemonExecution.findMany.mockResolvedValue([{ id: 1 }]);
+
+    expect(await reconcileOffline(companyUuid, stream)).toBe(0);
+
+    expect(mockTx.daemonExecution.findMany).not.toHaveBeenCalled();
+    expect(mockTx.daemonExecution.update).not.toHaveBeenCalled();
+    expect(mockPrisma.daemonExecution.update).not.toHaveBeenCalled();
+    expect(mockLogger.error).not.toHaveBeenCalled();
   });
 
   it("swallows + logs a persistence error and returns 0 (never throws into stream teardown)", async () => {
-    mockPrisma.daemonExecution.findMany.mockRejectedValue(new Error("db down"));
-    const count = await reconcileOffline(companyUuid, connectionUuid);
+    mockTx.$queryRaw.mockRejectedValue(new Error("db down"));
+    const count = await reconcileOffline(companyUuid, stream);
     expect(count).toBe(0);
-    expect(mockLogger.error).toHaveBeenCalledTimes(1);
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ companyUuid, connectionUuid }), "Failed to reconcile daemon execution offline",
+    );
+  });
+});
+
+// ===== reconcileReplacedProcess =====
+describe("reconcileReplacedProcess", () => {
+  it("ends the runs the previous process left, without a stream-lost mark, and tells open pages", async () => {
+    mockPrisma.daemonExecution.findMany
+      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
+      .mockResolvedValue([]); // the active set that is published afterwards
+    mockPrisma.daemonExecution.update.mockResolvedValue({ id: 1 });
+
+    expect(await reconcileReplacedProcess(companyUuid, connectionUuid)).toBe(2);
+
+    expect(mockPrisma.daemonExecution.findMany).toHaveBeenNthCalledWith(1, {
+      where: { companyUuid, connectionUuid, status: { in: ["running", "queued"] } },
+      select: { id: true },
+    });
+    expect(mockPrisma.daemonExecution.update.mock.calls).toEqual([[endCall(1)], [endCall(2)]]);
+    expect(mockEventBus.emit).toHaveBeenCalledWith(`execution:${connectionUuid}`, { companyUuid, connectionUuid, executions: [] });
+  });
+
+  it("publishes nothing when the previous process left no active run", async () => {
+    mockPrisma.daemonExecution.findMany.mockResolvedValue([]);
+
+    expect(await reconcileReplacedProcess(companyUuid, connectionUuid)).toBe(0);
+
+    expect(mockPrisma.daemonExecution.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emit).not.toHaveBeenCalled();
+  });
+
+  it("swallows + logs a persistence error and returns 0 (never throws into registration)", async () => {
+    mockPrisma.daemonExecution.findMany.mockRejectedValue(new Error("db down"));
+
+    expect(await reconcileReplacedProcess(companyUuid, connectionUuid)).toBe(0);
+
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ companyUuid, connectionUuid }), "Failed to end the daemon executions of a replaced process",
+    );
   });
 });
 
@@ -1065,6 +1142,13 @@ describe("reconcileSnapshot does not end an interrupted row (sticky)", () => {
     ];
     await reconcileSnapshot(companyUuid, agentUuid, connectionUuid, snap);
     expect(mockPrisma.daemonExecution.upsert.mock.calls[0][0].update.interruptedReason).toBeNull();
+  });
+
+  it.each(["running", "queued"] as const)("a run reported as %s again loses the mark of an earlier disconnect", async (status) => {
+    await reconcileSnapshot(companyUuid, agentUuid, connectionUuid, [{ entityType: "task", entityUuid: t1, status }]);
+    const { create, update } = mockPrisma.daemonExecution.upsert.mock.calls[0][0];
+    expect(update.streamLostAt).toBeNull();
+    expect(create).not.toHaveProperty("streamLostAt");
   });
 });
 

@@ -46,6 +46,11 @@ const mockReconcileOrphanTurns = vi.hoisted(() => vi.fn(async (..._args: unknown
 vi.mock("@/services/daemon-session.service", () => ({
   reconcileOrphanTurns: (...args: unknown[]) => mockReconcileOrphanTurns(...args),
 }));
+// The same registration ends the runs the previous process left; that import is lazy too.
+const mockReconcileReplacedProcess = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => 0));
+vi.mock("@/services/daemon-execution.service", () => ({
+  reconcileReplacedProcess: (...args: unknown[]) => mockReconcileReplacedProcess(...args),
+}));
 // cli-agent-session-sync D5: registration lazily schedules unbound CLI session binding.
 const mockBindCli = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => 0));
 vi.mock("@/services/daemon-cli-session.service", () => ({
@@ -357,6 +362,45 @@ describe("registerConnection", () => {
         });
       });
 
+      it("ends the previous process's runs before it returns the handle of a restarted process", async () => {
+        mockPrisma.daemonConnection.findFirst.mockResolvedValue({
+          uuid: connectionUuid,
+          startedAt: new Date("2026-06-15T03:00:00.000Z"), // previous generation
+        });
+        mockPrisma.daemonConnection.upsert.mockResolvedValue({ uuid: connectionUuid, connectedAt });
+        let ended = false;
+        mockReconcileReplacedProcess.mockImplementationOnce(async () => {
+          await new Promise((r) => setTimeout(r, 5));
+          ended = true;
+          return 1;
+        });
+
+        const result = await registerConnection(companyUuid, agentUuid, report);
+
+        // No flush: the new process must not get its connection while the old runs still look active.
+        expect(ended).toBe(true);
+        expect(result).toEqual({ uuid: connectionUuid, connectedAt });
+        expect(mockReconcileReplacedProcess).toHaveBeenCalledTimes(1);
+        expect(mockReconcileReplacedProcess).toHaveBeenCalledWith(companyUuid, connectionUuid);
+      });
+
+      it("registration succeeds even when ending the previous process's runs fails (logged)", async () => {
+        mockPrisma.daemonConnection.findFirst.mockResolvedValue({
+          uuid: connectionUuid,
+          startedAt: new Date("2026-06-15T03:00:00.000Z"),
+        });
+        mockPrisma.daemonConnection.upsert.mockResolvedValue({ uuid: connectionUuid, connectedAt });
+        mockReconcileReplacedProcess.mockRejectedValueOnce(new Error("executions blew up"));
+
+        const result = await registerConnection(companyUuid, agentUuid, report);
+
+        expect(result).toEqual({ uuid: connectionUuid, connectedAt });
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ companyUuid, connectionUuid }),
+          "New-generation execution reconcile failed to dispatch",
+        );
+      });
+
       it("schedules unbound CLI session binding for the registered connection", async () => {
         mockPrisma.daemonConnection.findFirst.mockResolvedValue(null);
         mockPrisma.daemonConnection.upsert.mockResolvedValue({ uuid: connectionUuid, connectedAt });
@@ -385,6 +429,7 @@ describe("registerConnection", () => {
         await registerConnection(companyUuid, agentUuid, report);
         await flush();
         expect(mockReconcileOrphanTurns).not.toHaveBeenCalled();
+        expect(mockReconcileReplacedProcess).not.toHaveBeenCalled();
       });
 
       it("does NOT fire on first connect (no prior row)", async () => {
@@ -394,6 +439,7 @@ describe("registerConnection", () => {
         await registerConnection(companyUuid, agentUuid, report);
         await flush();
         expect(mockReconcileOrphanTurns).not.toHaveBeenCalled();
+        expect(mockReconcileReplacedProcess).not.toHaveBeenCalled();
       });
 
       it("does NOT fire when either generation is unprovable (null startedAt on either side)", async () => {
@@ -406,6 +452,7 @@ describe("registerConnection", () => {
         await registerConnection(companyUuid, agentUuid, report);
         await flush();
         expect(mockReconcileOrphanTurns).not.toHaveBeenCalled();
+        expect(mockReconcileReplacedProcess).not.toHaveBeenCalled();
 
         // Stored non-null + incoming absent → conservative no-fire too.
         mockPrisma.daemonConnection.findFirst.mockResolvedValue({
@@ -415,6 +462,7 @@ describe("registerConnection", () => {
         await registerConnection(companyUuid, agentUuid, { ...report, startedAt: undefined });
         await flush();
         expect(mockReconcileOrphanTurns).not.toHaveBeenCalled();
+        expect(mockReconcileReplacedProcess).not.toHaveBeenCalled();
       });
 
       it("registration succeeds even when the reconcile dispatch fails (fire-and-forget, logged)", async () => {
