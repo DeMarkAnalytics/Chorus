@@ -78,7 +78,9 @@ flowchart BT
   copies --> database
 ```
 
-Read this diagram from the bottom up too. It uses `replicaCount: 2`, `redis.enabled: true`, `postgresql.enabled: false` with `externalDatabase.existingSecret`, and `ingress.enabled: true` with `ingress.host` and `ingress.tlsSecretName`. People in a browser and agent machines connect from outside the cluster over HTTPS. The chart installs neither, and it does not install the database. All copies share one Service, one Secret with the passwords, one Redis, and one database. They read the database address from your own Secret. Redis carries live updates between the copies. The TLS Secret for the web address is also yours. The diagram leaves it out.
+Read this diagram from the bottom up too. It uses `replicaCount: 2`, `redis.enabled: true`, `postgresql.enabled: false` with `externalDatabase.existingSecret`, and `ingress.enabled: true` with `ingress.host` and `ingress.tlsSecretName`. People in a browser and agent machines connect from outside the cluster over HTTPS. The chart installs neither, and it does not install the database. All copies share one Service, one Secret with the passwords, one Redis, and one database. They read the database address from your own Secret. Redis carries live updates between the copies and keeps the sign-in rate limits for all of them. The TLS Secret for the web address is also yours. The diagram leaves it out.
+
+The example has no persistent volume for `/app/data`, so each copy keeps its own temporary files there. For files that all copies share, see [Several Chorus copies](#several-chorus-copies).
 
 You can also use your own Redis: leave `redis.enabled` off and set `externalRedis.existingSecret`. Then the chart installs no Redis, and Chorus reads the Redis address from your Secret.
 

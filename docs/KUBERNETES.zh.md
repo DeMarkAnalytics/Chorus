@@ -86,11 +86,14 @@ flowchart BT
   copies --> database
 ```
 
-这张图同样从下往上看。它使用 `replicaCount: 2`、`redis.enabled: true`、`postgresql.enabled: false` 加 `externalDatabase.existingSecret`，
-以及 `ingress.enabled: true` 加 `ingress.host` 和 `ingress.tlsSecretName`。
+这张图同样从下往上看。它使用 `replicaCount: 2`、`redis.enabled: true`、`postgresql.enabled: false` 和 `externalDatabase.existingSecret`，
+以及 `ingress.enabled: true`、`ingress.host` 和 `ingress.tlsSecretName`。
 浏览器用户和 agent 机器通过 HTTPS 从集群外连接。这两者都需要自行准备，数据库也不由 Chart 安装。
 所有实例共用同一个 Service、同一个保存密码的 Secret、同一个 Redis 和同一个数据库，并从你提供的 Secret 读取数据库地址。
-Redis 在各实例之间传递实时更新。访问地址使用的 TLS Secret 也由你提供，图中没有画出。
+Redis 在各实例之间传递实时更新，并保存所有实例共用的登录限流状态。访问地址使用的 TLS Secret 也由你提供，图中没有画出。
+
+本例没有为 `/app/data` 配置持久卷，因此每个实例各自在其中保存临时文件。
+需要让所有实例共享文件时，参见[运行多个 Chorus 实例](#运行多个-chorus-实例)。
 
 也可以使用自己的 Redis：保持 `redis.enabled` 关闭，并设置 `externalRedis.existingSecret`。
 这样 Chart 不安装 Redis，Chorus 从你提供的 Secret 读取 Redis 地址。
