@@ -83,7 +83,7 @@ function groupingIssues(sets: TaskSetDraft[], taskDrafts: TaskDraft[]): Validati
 }
 
 /** Whether another proposal of the same idea has sets, among proposals with one of these statuses. */
-async function otherProposalHasSets(db: SetDb, proposal: SetProposal, statuses: string[]): Promise<boolean> {
+export async function otherProposalHasSets(db: SetDb, proposal: SetProposal, statuses: string[]): Promise<boolean> {
   const ideaUuid = directIdeaUuidOfProposal(proposal);
   if (!ideaUuid) return false;
   const others = await db.proposal.findMany({

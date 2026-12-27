@@ -52,6 +52,8 @@ describe("completionPatch", () => {
       "services/task-block.service.ts setTaskBlock update",
       "services/task-handoff.service.ts handoffTask update", // active only: in_progress to assigned
       "services/task-handoff.service.ts releaseInProgressTask update", // active only: in_progress to open
+      "services/task-set-change.service.ts applyTaskSetAnswer updateMany", // set only
+      "services/task-set-change.service.ts moveTaskToSet update", // set only
       "services/task.service.ts applyTaskUpdate update",
       "services/task.service.ts claimTaskInTx update",
       "services/task.service.ts releaseTask update",

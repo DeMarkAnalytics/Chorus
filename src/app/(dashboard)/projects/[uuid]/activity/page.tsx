@@ -49,6 +49,7 @@ const actionConfig: Record<string, { i18nKey: string; color: string }> = {
   pull_request_merged: { i18nKey: "activity.actionPullRequestMerged", color: "text-green-700 dark:text-green-400" },
   pull_request_closed: { i18nKey: "activity.actionPullRequestClosed", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
   task_set_allowed: { i18nKey: "activity.actionTaskSetAllowed", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
+  task_set_changed: { i18nKey: "activity.actionTaskSetChanged", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
 };
 
 const entityTypeConfig: Record<string, { i18nKey: string; color: string }> = {

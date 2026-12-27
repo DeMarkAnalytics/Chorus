@@ -36,13 +36,15 @@ import {
   resolveAssigneeAgentUuid,
 } from "@/lib/uuid-resolver";
 import { questionItemSchema, zArray } from "./schema-utils";
-import { registerPermissionedTool } from "./register-helpers";
+import { registerPermissionedTool, setRefusal } from "./register-helpers";
 import { hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { enforceToolClassification } from "./collection-contract";
 import { pinActivityValue, resolveAssignmentTarget } from "@/services/assignment-target.service";
 import { handoffTask, MAX_HANDOFF_REASON_LENGTH } from "@/services/task-handoff.service";
 import { ApiError } from "@/lib/api-handler";
+import { ApprovalRequestError } from "@/services/approval-request.service";
+import { requestTaskSet } from "@/services/task-set-change.service";
 import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 
 // chorus_move_idea error text. A move blocked by assignees names every blocked
@@ -672,6 +674,34 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           content: [{ type: "text", text: `Failed to set the task sets: ${error instanceof Error ? error.message : "Unknown error"}` }],
           isError: true,
         };
+      }
+    }
+  );
+
+  // chorus_pm_request_task_set - Ask a person for a new last set of an approved Proposal's tasks
+  registerPermissionedTool(
+    server,
+    auth,
+    "proposal:write",
+    "chorus_pm_request_task_set",
+    {
+      description: "Ask a person for a new set of tasks in an approved Proposal, when tasks turn out not to work until an earlier pull request is merged. Only the agent that the Idea is assigned to can ask. The new set is always the last one; in a Proposal without sets the other tasks become set 1. This saves the request and raises one approval request on the Idea with the answers `approve` and `decline`, and changes no task. End your turn after asking: the answer wakes you, and chorus_get_proposal then shows the set in `taskSets[]` as `active` or `declined`. Approving moves the named tasks that have not started by then. Asking again with the same title while the request is open returns it (existing: true); withdraw it with chorus_withdraw_approval_request to take the set back.",
+      inputSchema: z.object({
+        proposalUuid: z.string().describe("UUID of the approved Proposal"),
+        title: z.string().describe(`Title of the set (up to ${MAX_SET_TITLE} characters)`),
+        reason: z.string().describe(`One line on why the set can't share the earlier pull request (up to ${MAX_SET_REASON} characters)`),
+        taskUuids: zArray(z.string()).describe("UUIDs of the tasks that move into the set. None of them may have started, and no task that stays behind may depend on one of them"),
+      }),
+    },
+    async (input) => {
+      try {
+        return { content: [{ type: "text", text: JSON.stringify(await requestTaskSet(auth, input), null, 2) }] };
+      } catch (error) {
+        if (error instanceof ApiError) return setRefusal(error);
+        if (error instanceof ApprovalRequestError) {
+          return { content: [{ type: "text", text: JSON.stringify({ error: { code: error.code, message: error.message } }) }], isError: true };
+        }
+        throw error;
       }
     }
   );

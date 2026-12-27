@@ -67,7 +67,8 @@ const mockPrisma = vi.hoisted(() => {
     $queryRaw: vi.fn().mockResolvedValue([]),
     $executeRaw: vi.fn(),
     activity: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn() },
-    proposal: { findFirst: vi.fn() },
+    // findMany reads the sets of a proposal: these proposals have none.
+    proposal: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     idea: { findMany: vi.fn(), findFirst: vi.fn() },
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(txProxy)),
   };

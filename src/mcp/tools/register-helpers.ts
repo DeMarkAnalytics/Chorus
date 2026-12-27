@@ -6,6 +6,16 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { AnySchema, ZodRawShapeCompat } from "@modelcontextprotocol/sdk/server/zod-compat.js";
 import type { AgentAuthContext } from "@/types/auth";
 import type { Permission } from "@/lib/authz/types";
+import type { ApiError } from "@/lib/api-handler";
+
+/** A refused change of the sets of tasks, as {error: {code, message, ...details}}, so that a caller can branch on the code. */
+export const setRefusal = (error: ApiError) => ({
+  content: [{
+    type: "text" as const,
+    text: JSON.stringify({ error: { code: error.code, message: error.message, ...(error.details && typeof error.details === "object" ? error.details : {}) } }),
+  }],
+  isError: true,
+});
 
 type ToolInputSchema = ZodRawShapeCompat | AnySchema | undefined;
 

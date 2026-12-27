@@ -43,6 +43,8 @@ vi.mock("@/services/mention.service", () => ({}));
 vi.mock("@/services/session.service", () => ({}));
 vi.mock("@/services/search.service", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+// The sets of a proposal are read from the database; these proposals have none.
+vi.mock("@/services/task-set-change.service", () => ({ listTaskSets: vi.fn(async () => []) }));
 
 // Capture tool handlers + schemas via a fake McpServer
 type ToolHandler = (params: Record<string, unknown>) => Promise<unknown>;

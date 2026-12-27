@@ -193,6 +193,23 @@ function stateOf({ set, waitingFor, allowed, isDone, tasks }: LoadedSet, started
   };
 }
 
+// ===== What a change of the sets is checked against =====
+
+export interface SetForChange extends SetRef {
+  taskUuids: string[];
+  /** Its tasks are finished and its pull requests are merged, so its branch takes no more work. */
+  isMerged: boolean;
+}
+
+/** The active sets of a proposal, in order, with their tasks. Empty for a proposal without sets. */
+export async function loadSetsForChange(db: ResearchDb, companyUuid: string, proposalUuid: string): Promise<SetForChange[]> {
+  return (await loadSets(db, companyUuid, [proposalUuid])).map(({ set: { uuid, position, title }, tasks, records, isDone }) => ({
+    uuid, position, title,
+    taskUuids: tasks.map((task) => task.uuid),
+    isMerged: isDone && records.some(({ pullRequest }) => pullRequest.status === "merged"),
+  }));
+}
+
 // ===== What the messages to the idea's owner are decided from =====
 
 export interface NotifiedSet extends SetState {

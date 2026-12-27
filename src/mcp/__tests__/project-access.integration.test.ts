@@ -159,6 +159,7 @@ const fixture = vi.hoisted(() => {
 
 vi.mock("@/lib/prisma", () => ({ prisma: fixture.prisma }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: { emitPresence: vi.fn(), emitChange: vi.fn() } }));
+vi.mock("@/services/task-set-change.service", () => ({ listTaskSets: vi.fn(async () => []) }));
 vi.mock("@/services/project.service", () => fixture.services.project);
 vi.mock("@/services/task.service", () => fixture.services.task);
 vi.mock("@/services/idea.service", () => fixture.services.idea);

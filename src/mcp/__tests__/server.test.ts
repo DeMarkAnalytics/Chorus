@@ -231,6 +231,7 @@ const OLD_PM_TOOLS = [
   "chorus_pm_remove_task_draft",
   "chorus_pm_set_proposal_repositories",
   "chorus_pm_set_task_sets",
+  "chorus_pm_request_task_set",
   "chorus_pm_assign_task",
   "chorus_pm_start_elaboration",
   "chorus_pm_skip_elaboration",

@@ -534,6 +534,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_pm_reject_proposal: "non-collection",
   chorus_pm_remove_document_draft: "non-collection",
   chorus_pm_remove_task_draft: "non-collection",
+  chorus_pm_request_task_set: "non-collection",
   chorus_pm_revoke_proposal: "non-collection",
   chorus_pm_set_proposal_repositories: "non-collection",
   chorus_pm_set_task_sets: "non-collection",

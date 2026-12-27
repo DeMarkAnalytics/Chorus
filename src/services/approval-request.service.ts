@@ -33,6 +33,7 @@ import { isWorkspaceAdmin } from "./design-plugins/permissions";
 import { enqueueApprovalNotices } from "./external-comms/user-notices-enqueue";
 import { createNotificationInCommit, type CommitNotification } from "./notification.service";
 import { canActorAccessProject, getProjectAccess } from "./project-access.service";
+import { applyTaskSetAnswer } from "./task-set-change.service";
 import { lockLiveAgent } from "./task-owner-change";
 
 const requestLogger = logger.child({ module: "approval-request" });
@@ -336,9 +337,14 @@ function announce(request: ApprovalRequest, projectUuid: string, actorUuid: stri
   }
 }
 
-/** Raises a request, or returns the agent's open one with the same question on the same item. */
+/**
+ * Raises a request, or returns the agent's open one with the same question on the same item. `onCreated` runs in the same
+ * transaction after a new request is saved, so what it saves exists only together with the request. It doesn't run for an
+ * open request that is returned.
+ */
 export async function createRequest(
   params: CreateApprovalRequestParams,
+  onCreated?: (tx: ExtendedTransactionClient, request: ApprovalRequest) => Promise<void>,
 ): Promise<{ request: ApprovalRequestView; existing: boolean }> {
   const { companyUuid, actor, targetType, targetUuid } = params;
   if (actor.type !== "agent") throw new ApprovalRequestError("NOT_ALLOWED", "Only an agent can raise an approval request");
@@ -367,6 +373,7 @@ export async function createRequest(
       },
     });
     await enqueueApprovalNotices(tx, created, addressees.map((a) => a.uuid));
+    await onCreated?.(tx, created);
     const activity = await recordActivity(tx, created, projectUuid, "approval_requested", actor);
     return { request: created, publish: activity.publish };
   });
@@ -478,7 +485,7 @@ async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): 
   const actorName = oneLine(names.get(`user:${actor.uuid}`)?.name ?? "Unknown");
   const title = oneLine(target.title);
 
-  let saved: { request: ApprovalRequest; publish: () => void } | undefined;
+  let saved: { request: ApprovalRequest; publish: () => void; publishSets: (() => void) | null } | undefined;
   const commit: CommitNotification = async (write) => {
     // Every query in here must use `tx`: PGlite has one connection and would hang.
     const { stored, ...committed } = await prisma.$transaction(async (tx) => {
@@ -492,7 +499,9 @@ async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): 
         },
       });
       const { publish } = await recordActivity(tx, request, target.projectUuid, "approval_answered", actor);
-      return { stored: await write(tx), request: answered, publish };
+      // A request for a new set of tasks is found by its stored UUID. For every other request this does nothing.
+      const publishSets = await applyTaskSetAnswer(tx, answered, option.id);
+      return { stored: await write(tx), request: answered, publish, publishSets };
     });
     saved = committed;
     return stored;
@@ -530,6 +539,7 @@ async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): 
   }
   if (!saved) throw new Error("The approval answer was not committed");
   announce(saved.request, target.projectUuid, actor.uuid, saved.publish);
+  saved.publishSets?.();
   return toPageView(saved.request, target, names);
 }
 
@@ -565,6 +575,8 @@ export async function withdrawRequest({ companyUuid, actor, requestUuid }: {
     // A hand-off that committed after the check above gave the request to another agent.
     if (await lockOpenRequest(tx, requestUuid) !== actor.uuid) throw notTheAsker();
     const row = await tx.approvalRequest.update({ where: { uuid: requestUuid }, data: { status: "withdrawn", withdrawnAt: new Date() } });
+    // A set that this request asked for is declined: no task has moved.
+    await applyTaskSetAnswer(tx, row, null);
     const activity = await recordActivity(tx, request, target.projectUuid, "approval_withdrawn", actor);
     return { withdrawn: row, publish: activity.publish };
   });

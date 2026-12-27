@@ -262,6 +262,16 @@ function handoffValue(activity: ActivityResponse): { from: string | null; to: st
   return { from: text(stored.previousAssigneeName), to: text(stored.assigneeName), reason: text(stored.reason) };
 }
 
+/** The old and the new set of a task that was moved. An activity of another shape has neither. */
+function setChange(activity: ActivityResponse) {
+  const stored = (activity.value && typeof activity.value === "object" ? activity.value : {}) as Record<string, unknown>;
+  const set = (entry: unknown) => {
+    const { position, title } = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+    return typeof position === "number" && typeof title === "string" ? { position, title } : null;
+  };
+  return { from: set(stored.from), to: set(stored.to) };
+}
+
 /** The reason of a hand-off or release, shown under its Activity line. */
 function activityReason(activity: ActivityResponse): string | null {
   return activity.action === "handed_off" || activity.action === "released" ? handoffValue(activity).reason : null;
@@ -307,6 +317,13 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
     }
     case "task_status_changed":
       return t("activity.taskStatusChanged", { actor: actorName });
+    case "task_set_changed": {
+      const { from, to } = setChange(activity);
+      if (!to) return `${actorName}: ${action}`;
+      return from
+        ? t("activity.taskSetChanged", { actor: actorName, fromPosition: from.position, fromTitle: from.title, toPosition: to.position, toTitle: to.title })
+        : t("activity.taskSetPut", { actor: actorName, toPosition: to.position, toTitle: to.title });
+    }
     case "approval_requested":
       return t("activity.approvalRequested", { actor: actorName });
     case "approval_answered":

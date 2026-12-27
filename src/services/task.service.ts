@@ -21,6 +21,7 @@ import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { assertDependencyOrder, setOfNewTask } from "@/services/task-set-change.service";
 import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
 import { startSetRefresh } from "@/services/task-set-notice.service";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
@@ -76,6 +77,7 @@ export interface TaskCreateParams {
   proposalUuid?: string | null;
   expectedProposalStatus?: string;
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks only; see assertValidTaskIdeaLink)
+  taskSetUuid?: string | null;  // Required for a task of a proposal that has sets, except a design task
   createdByUuid: string;
   viewer?: AuthContext;  // Required when creating a direct Idea link.
 }
@@ -949,6 +951,7 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
       throw new ApiError("BAD_REQUEST", DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE, 400);
     }
   }
+  const taskSetUuid = await setOfNewTask(db, params);
   const task = await db.task.create({
     data: {
       companyUuid: params.companyUuid,
@@ -963,6 +966,7 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
       acceptanceCriteria: params.acceptanceCriteria,
       proposalUuid: params.proposalUuid,
       ideaUuid: params.ideaUuid ?? null,
+      taskSetUuid,
       createdByUuid: params.createdByUuid,
     },
     select: {
@@ -2220,9 +2224,16 @@ export async function addTaskDependency(
     throw new ApiError("CONFLICT", "Adding this dependency would create a cycle", 409);
   }
 
-  const dep = await prisma.taskDependency.create({
-    data: { taskUuid, dependsOnUuid },
-  });
+  // Tasks of one proposal can be in sets: a task must not depend on a task in a later set.
+  const { proposalUuid } = task;
+  const dep = proposalUuid && proposalUuid === dependsOnTask.proposalUuid
+    ? await prisma.$transaction(async (tx) => {
+        await assertDependencyOrder(tx, companyUuid, proposalUuid, taskUuid, dependsOnUuid);
+        return tx.taskDependency.create({ data: { taskUuid, dependsOnUuid } });
+      })
+    : await prisma.taskDependency.create({
+        data: { taskUuid, dependsOnUuid },
+      });
 
   // Notify live consumers (project Resource Graph + any other list/canvas
   // tracking the task DAG) that the dependency set changed. We use the
