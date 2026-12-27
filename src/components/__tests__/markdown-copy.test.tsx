@@ -19,7 +19,7 @@ function renderMarkdown(markdown: string) {
   );
 }
 
-function setClipboard(clipboard?: Pick<Clipboard, "writeText">) {
+function setClipboard(clipboard?: Partial<Pick<Clipboard, "writeText" | "write">>) {
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
 }
 
@@ -37,6 +37,7 @@ function mockSelectionCopy() {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(document, "execCommand");
 });
@@ -93,6 +94,27 @@ describe("Markdown copy", () => {
     expect(data.get("text/html")).toBe(dialog.getByRole("table").outerHTML);
   });
 
+  it("disables table format choices until the current write settles", async () => {
+    let finishCopy!: () => void;
+    const write = vi.fn(() => new Promise<void>((resolve) => { finishCopy = resolve; }));
+    setClipboard({ write });
+    vi.stubGlobal("ClipboardItem", class {});
+    renderMarkdown(table);
+
+    fireEvent.click(screen.getByTitle("Copy table"));
+    fireEvent.click(screen.getByTitle("Copy table as CSV"));
+
+    for (const format of ["Markdown", "CSV", "TSV"]) {
+      expect(screen.getByTitle(`Copy table as ${format}`)).toBeDisabled();
+    }
+    expect(write).toHaveBeenCalledTimes(1);
+
+    await act(async () => { finishCopy(); });
+    expect(screen.queryByTitle("Copy table as TSV")).toBeNull();
+    fireEvent.click(screen.getByTitle("Copy table"));
+    expect(screen.getByTitle("Copy table as TSV")).toBeEnabled();
+  });
+
   it("keeps the code copy icon and shows a localized error when copying is blocked", async () => {
     setClipboard();
     document.execCommand = vi.fn(() => false);
@@ -143,6 +165,25 @@ describe("Markdown copy", () => {
 
     expect(confirmation.getByRole("alert")).toHaveTextContent(en.common.copyFailed);
     expect(confirmation.queryByRole("button", { name: "Copied" })).toBeNull();
+  });
+
+  it("starts a reopened link dialog without feedback from a dismissed copy", async () => {
+    let rejectCopy!: (error: Error) => void;
+    const writeText = vi.fn(() => new Promise<void>((_, reject) => { rejectCopy = reject; }));
+    setClipboard({ writeText });
+    renderMarkdown(`[External site](${link})`);
+
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "External site" }));
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    fireEvent.click(screen.getByTitle("Close"));
+
+    await act(async () => { rejectCopy(new Error("Clipboard access denied")); });
+    open();
+
+    const confirmation = within(screen.getByRole("button", { name: /Open external link/ }));
+    expect(confirmation.queryByRole("alert")).toBeNull();
+    expect(confirmation.getByRole("button", { name: "Copy link" })).toBeEnabled();
   });
 
   it("copies external links from the Streamdown confirmation on plain HTTP", async () => {

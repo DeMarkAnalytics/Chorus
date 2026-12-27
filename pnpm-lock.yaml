@@ -50,7 +50,7 @@ overrides:
 
 patchedDependencies:
   streamdown@2.5.0:
-    hash: nxnuz2ixywkwjiqqxwnl5feip4
+    hash: xqkwlz44f7rachwhvsaqvydvbi
     path: patches/streamdown@2.5.0.patch
 
 importers:
@@ -248,7 +248,7 @@ importers:
         version: 2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       streamdown:
         specifier: 2.5.0
-        version: 2.5.0(patch_hash=nxnuz2ixywkwjiqqxwnl5feip4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 2.5.0(patch_hash=xqkwlz44f7rachwhvsaqvydvbi)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       tailwind-merge:
         specifier: ^3.4.0
         version: 3.4.0
@@ -17310,7 +17310,7 @@ snapshots:
 
   stream-replace-string@2.0.0: {}
 
-  streamdown@2.5.0(patch_hash=nxnuz2ixywkwjiqqxwnl5feip4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
+  streamdown@2.5.0(patch_hash=xqkwlz44f7rachwhvsaqvydvbi)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
       clsx: 2.1.1
       hast-util-to-jsx-runtime: 2.3.6
