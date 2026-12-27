@@ -9,7 +9,7 @@ import * as activityService from "../activity.service";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { answerRequest, createRequest } from "../approval-request.service";
 import { createComment } from "../comment.service";
-import { countLockWaits, startDatabase, startPostgresDatabase } from "../design-plugins/__tests__/design-database-kit";
+import { countLockWaits, isOperation, pauseAtQuery, startDatabase, startPostgresDatabase } from "../design-plugins/__tests__/design-database-kit";
 import { answerElaboration, startElaboration, verifyElaboration } from "../elaboration.service";
 import { InboundQueue } from "../external-comms/inbound";
 import type { ExternalChannelProvider } from "../external-comms/provider";
@@ -19,7 +19,7 @@ import { DEFAULT_WATCHDOG } from "../external-comms/settings";
 import { getHumanGates, type HumanGate } from "../human-gates.service";
 import { updateIdea } from "../idea.service";
 import { rejectProposal } from "../proposal.service";
-import { answerRound, applyAnswers, findRoundWithQuestions, openRound } from "../question-round.service";
+import { answerRound, applyAnswers, findRoundWithQuestions, openRound, resolveRound } from "../question-round.service";
 import { updateTask } from "../task.service";
 
 const state = vi.hoisted(() => ({ db: null as unknown, auth: vi.fn() }));
@@ -269,6 +269,82 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     },
   );
 
+  it.skipIf(!overlaps).each(["task", "idea"] as const)(
+    "keeps a mention on a %s open for a comment saved before the edit commits",
+    async (sourceType) => {
+      const sourceUuid = targets[sourceType];
+      const content = `@[Reader](user:${personUuid}) Could you take a look?`;
+      const actor = { actorType: "agent", actorUuid: agentUuid };
+      const paused = pauseAtQuery(db, { after: isOperation(sourceType === "task" ? "Task" : "Idea", "update") });
+      state.db = paused.client;
+      const write = sourceType === "task"
+        ? updateTask(sourceUuid, { description: content }, actor)
+        : updateIdea(sourceUuid, companyUuid, { content }, actor);
+
+      let before: Awaited<ReturnType<typeof comment>>;
+      try {
+        await Promise.race([paused.reached, write.then(() => { throw new Error("Edit completed before the pause"); })]);
+        state.db = db;
+        const visibleText = sourceType === "task"
+          ? (await db.task.findUniqueOrThrow({ where: { uuid: sourceUuid } })).description
+          : (await db.idea.findUniqueOrThrow({ where: { uuid: sourceUuid } })).content;
+        expect(visibleText).not.toBe(content);
+        const pausedAt = Date.now();
+        await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(pausedAt));
+        before = await comment(sourceType, "Written while the old text was visible.");
+      } finally {
+        state.db = db;
+        paused.resume();
+        await write;
+      }
+
+      const saved = await write;
+      const where = { companyUuid, sourceType, sourceUuid, mentionedUuid: personUuid };
+      await vi.waitFor(async () => expect(await db.mention.findFirst({ where }))
+        .toMatchObject({ sourceDescriptionRevision: 1, createdAt: new Date(saved.updatedAt) }));
+      expect(+new Date(before.createdAt)).toBeGreaterThan(+new Date(saved.updatedAt));
+      expect(await db.comment.findUnique({ where: { uuid: before.uuid } })).toMatchObject({ visibleDescriptionRevision: 0 });
+      expect(await mentions(sourceType)).toHaveLength(1);
+
+      const after = await comment(sourceType, "Reviewed the edit.");
+      // Wall-clock order need not distinguish the two writes if we observed the edit.
+      await db.comment.update({ where: { uuid: after.uuid }, data: { createdAt: new Date(saved.updatedAt) } });
+      expect(await db.comment.findUnique({ where: { uuid: after.uuid } })).toMatchObject({ visibleDescriptionRevision: 1 });
+      expect(await mentions(sourceType)).toEqual([]);
+    },
+  );
+
+  it.skipIf(!overlaps)("uses the revision visible when a question answer was saved", async () => {
+    const target = { companyUuid, targetType: "task" as const, targetUuid: targets.task };
+    const opener = { type: "agent", uuid: agentUuid };
+    const answerer = { type: "user", uuid: personUuid };
+    const round = await openRound({ ...target, actor: opener, questions });
+    const paused = pauseAtQuery(db, { after: isOperation("Task", "update") });
+    state.db = paused.client;
+    const write = updateTask(targets.task, { description: `@[Reader](user:${personUuid}) Reviewed?` }, {
+      actorType: "agent", actorUuid: agentUuid,
+    });
+    try {
+      await Promise.race([paused.reached, write.then(() => { throw new Error("Edit completed before the pause"); })]);
+      state.db = db;
+      await answerRound({ ...target, roundUuid: round.uuid, actor: answerer, answers });
+    } finally {
+      state.db = db;
+      paused.resume();
+      await write;
+    }
+
+    const where = { companyUuid, targetUuid: targets.task, action: QUESTION_ANSWER_RECORDED };
+    expect(await db.activity.findFirst({ where })).toMatchObject({ visibleDescriptionRevision: 0 });
+    await vi.waitFor(async () => expect(await mentions("task")).toHaveLength(1));
+
+    await resolveRound({ companyUuid, roundUuid: round.uuid, actor: opener });
+    const nextRound = await openRound({ ...target, actor: opener, questions });
+    await answerRound({ ...target, roundUuid: nextRound.uuid, actor: answerer, answers });
+    expect(await db.activity.findFirst({ where, orderBy: { id: "desc" } })).toMatchObject({ visibleDescriptionRevision: 1 });
+    expect(await mentions("task")).toEqual([]);
+  });
+
   it("ignores reactions from another person or on a different item and settles an exact match", async () => {
     const open = await mention("task");
     await comment("task", "I've looked at it.", otherPersonUuid);
@@ -491,6 +567,61 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     expect(await mentions("document")).toMatchObject([{ uuid: open.uuid }]);
   });
 
+  async function deliverMessengerReply(externalUser: string, originalAt: Date, deliveredLater: boolean) {
+    const channel = randomUUID();
+    await queue.persist({
+      channel, ts: String(+originalAt), originalAt, user: externalUser, directMessage: true, text: "Reviewed.", raw: {},
+    }, deliveredLater);
+    const route = createInboundRouter(provider, 86_400_000);
+    let routingError: unknown;
+    await queue.drain(async (event, tx) => {
+      try {
+        return await route(event, tx);
+      } catch (error) {
+        routingError = error;
+        throw error;
+      }
+    }, [], () => true);
+    if (routingError) throw routingError;
+
+    expect(await db.externalInboundEvent.findFirstOrThrow({ where: { provider: providerId, channel } })).toMatchObject({
+      status: "delivered", commentUuids: [expect.any(String)],
+    });
+  }
+
+  it.skipIf(!overlaps)("uses the messenger send time against observed commit visibility", async () => {
+    const externalUser = "sender";
+    await db.externalUserIdentity.create({ data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser } });
+    await db.task.update({ where: { uuid: targets.task }, data: { assigneeType: null, assigneeUuid: null } });
+    const paused = pauseAtQuery(db, { after: isOperation("Task", "update") });
+    state.db = paused.client;
+    const write = updateTask(targets.task, { description: `@[Reader](user:${personUuid}) Reviewed?` }, {
+      actorType: "agent", actorUuid: agentUuid,
+    });
+    let sentBeforeCommit: Date;
+    try {
+      await Promise.race([paused.reached, write.then(() => { throw new Error("Edit completed before the pause"); })]);
+      const pausedAt = Date.now();
+      await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(pausedAt));
+      sentBeforeCommit = new Date();
+    } finally {
+      state.db = db;
+      paused.resume();
+      await write;
+    }
+    const where = { companyUuid, sourceType: "task", sourceUuid: targets.task };
+    await vi.waitFor(async () => expect(await db.mention.count({ where })).toBe(1));
+    const open = await db.mention.findFirstOrThrow({ where });
+    expect(+sentBeforeCommit).toBeGreaterThan(+open.createdAt);
+    await deliverMessengerReply(externalUser, sentBeforeCommit, true);
+    expect(await mentions("task")).toHaveLength(1);
+
+    const firstKnownVisible = open.sourceVisibleBy!;
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(+firstKnownVisible));
+    await deliverMessengerReply(externalUser, new Date(), false);
+    expect(await mentions("task")).toEqual([]);
+  });
+
   it.each([
     ["linked account after the mention", true, 1, false, false, 0],
     ["unlinked account after the mention", false, 1, true, false, 0],
@@ -509,25 +640,7 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     }
     if (disabled) await db.user.update({ where: { uuid: personUuid }, data: { status: "disabled" } });
     const originalAt = new Date(+open.createdAt + offset);
-    const channel = randomUUID();
-    await queue.persist({
-      channel, ts: String(+originalAt), originalAt, user: externalUser, directMessage: true, text: "Reviewed.", raw: {},
-    }, offset < 0);
-    const route = createInboundRouter(provider, 86_400_000);
-    let routingError: unknown;
-    await queue.drain(async (event, tx) => {
-      try {
-        return await route(event, tx);
-      } catch (error) {
-        routingError = error;
-        throw error;
-      }
-    }, [], () => true);
-    if (routingError) throw routingError;
-
-    expect(await db.externalInboundEvent.findFirstOrThrow({ where: { provider: providerId, channel } })).toMatchObject({
-      status: "delivered", commentUuids: [expect.any(String)],
-    });
+    await deliverMessengerReply(externalUser, originalAt, offset < 0);
     expect(await mentions("task")).toEqual(stillOpen ? [expect.objectContaining({ uuid: open.uuid })] : []);
   }, 30_000);
 

@@ -769,7 +769,13 @@ export async function updateIdea(
     }
     // Mentions are compared with the text that this save replaces.
     oldContent = stored.content;
-    return tx.idea.update(update);
+    return tx.idea.update({
+      ...update,
+      data: {
+        ...update.data,
+        ...(tracksMentions && data.content !== oldContent && { descriptionMentionRevision: { increment: 1 } }),
+      },
+    });
   }) : prisma.idea.update(update)).catch(async (error: unknown) => {
     if (!isPrismaNotFound(error)) throw error;
     // Read again to refuse with the reason that applies now.
@@ -779,6 +785,7 @@ export async function updateIdea(
     throw error;
   });
 
+  const visibleBy = new Date();
   eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
 
   // Record an "edited" activity for title/content edits (status changes have
@@ -812,7 +819,7 @@ export async function updateIdea(
       data.content,
       actorContext.actorType,
       actorContext.actorUuid,
-      idea.updatedAt,
+      { writtenAt: idea.updatedAt, visibleBy, revision: idea.descriptionMentionRevision },
       actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process idea mentions"));
   }

@@ -32,6 +32,8 @@ export interface ActivityCreateParams {
   action: string;
   /** Keys that hold an instance, host or folder must match `RUN_TARGET_KEY` in assignee-access.service. */
   value?: unknown;
+  /** Revision observed by a transition that reports its activity after the write. */
+  visibleDescriptionRevision?: number;
   sessionUuid?: string;
   sessionName?: string;
 }
@@ -137,6 +139,7 @@ function buildActivityWrite({
   actorUuid,
   action,
   value,
+  visibleDescriptionRevision,
   sessionUuid,
   sessionName,
 }: ActivityCreateParams) {
@@ -150,6 +153,7 @@ function buildActivityWrite({
       actorUuid,
       action,
       value: value || undefined,
+      ...(visibleDescriptionRevision !== undefined && { visibleDescriptionRevision }),
       sessionUuid: sessionUuid || undefined,
       sessionName: sessionName || undefined,
     },

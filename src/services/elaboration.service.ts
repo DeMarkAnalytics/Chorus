@@ -267,7 +267,7 @@ export async function resolveElaboration({
     );
   }
 
-  await prisma.idea.update({
+  const updated = await prisma.idea.update({
     where: { uuid: ideaUuid },
     data: { status: "elaborated", elaborationStatus: "resolved" },
   });
@@ -290,6 +290,7 @@ export async function resolveElaboration({
     actorType,
     actorUuid,
     action: isAssignee ? "elaboration_resolved" : "elaboration_verified",
+    ...(actorType === "user" && !isAssignee && { visibleDescriptionRevision: updated.descriptionMentionRevision }),
     value: {
       totalRounds: rounds.length,
     },
@@ -342,12 +343,15 @@ const ELABORATION_VERIFIED_STAGE: StageAdvanceDefinition = {
     return { totalRounds: rounds.length };
   },
   // Same state transition as resolveElaboration.
-  transition: async ({ companyUuid, ideaUuid, actorUuid }) => {
-    await prisma.idea.update({
+  transition: async ({ companyUuid, ideaUuid, actorUuid, actorType }) => {
+    const updated = await prisma.idea.update({
       where: { uuid: ideaUuid },
       data: { status: "elaborated", elaborationStatus: "resolved" },
     });
     await questionRounds.resolveTargetRounds(companyUuid, "idea", ideaUuid, actorUuid);
+    if (actorType === "user" && updated.descriptionMentionRevision !== undefined) {
+      return { visibleDescriptionRevision: updated.descriptionMentionRevision };
+    }
   },
   // Resolution is never blocked by daemon liveness: an offline agent's wake is
   // recovered by the reconnect notification-backfill.

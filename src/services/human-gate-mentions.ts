@@ -16,12 +16,17 @@ type Mention = {
   targetUuid: string;
   mentionedUuid: string;
   createdAt: Date;
+  sourceDescriptionRevision: number | null;
+  sourceVisibleBy: Date | null;
 };
 
 export async function loadHumanMentions(companyUuid: string, agentUuid: string): Promise<Mention[]> {
   const mentions = await prisma.mention.findMany({
     where: { companyUuid, actorType: "agent", actorUuid: agentUuid, mentionedType: "user" },
-    select: { uuid: true, sourceType: true, sourceUuid: true, mentionedUuid: true, createdAt: true },
+    select: {
+      uuid: true, sourceType: true, sourceUuid: true, mentionedUuid: true, createdAt: true,
+      sourceDescriptionRevision: true, sourceVisibleBy: true,
+    },
   });
   const commentUuids = mentions.filter((m) => m.sourceType === "comment").map((m) => m.sourceUuid);
   const comments = commentUuids.length ? await prisma.comment.findMany({
@@ -69,36 +74,49 @@ export async function unresolvedHumanMentions(
   if (!unfinished.length) return [];
 
   const since = unfinished[0].createdAt;
-  const reactions = new Map<string, number>();
+  const reactionTimes = new Map<string, number>();
+  const visibleRevisions = new Map<string, number>();
+  const externalTimes = new Map<string, number>();
   const keyFor = (type: string, uuid: string, user: string) => `${type}:${uuid}:${user}`;
-  function remember(type: string, uuid: string, user: string, at: Date) {
+  function remember(type: string, uuid: string, user: string, at: Date, revision?: number | null) {
     const key = keyFor(type, uuid, user);
-    reactions.set(key, Math.max(reactions.get(key) ?? -Infinity, +at));
+    reactionTimes.set(key, Math.max(reactionTimes.get(key) ?? -Infinity, +at));
+    if (revision != null) visibleRevisions.set(key, Math.max(visibleRevisions.get(key) ?? 0, revision));
   }
 
   const byType = new Map<string, Set<string>>();
+  let earliestRevision = Infinity;
   for (const mention of unfinished) {
+    earliestRevision = Math.min(earliestRevision, mention.sourceDescriptionRevision ?? Infinity);
     const uuids = byType.get(mention.targetType) ?? new Set<string>();
     uuids.add(mention.targetUuid);
     byType.set(mention.targetType, uuids);
   }
   const onMentionedItems = [...byType].map(([targetType, uuids]) => ({ targetType, targetUuid: { in: [...uuids] } }));
   const mentionedUsers = [...new Set(unfinished.map((m) => m.mentionedUuid))];
+  // A revision proves visibility even when timestamps tie or come from different app hosts.
+  const recentOrVersioned = [
+    { createdAt: { gt: since } },
+    ...(earliestRevision < Infinity ? [{ visibleDescriptionRevision: { gte: earliestRevision } }] : []),
+  ];
   const [comments, activities, answers, externalActor] = await Promise.all([
     prisma.comment.findMany({
       where: {
         companyUuid, OR: onMentionedItems, authorType: "user", authorUuid: { in: mentionedUsers },
-        createdAt: { gt: since },
+        AND: [{ OR: recentOrVersioned }],
       },
-      select: { targetType: true, targetUuid: true, authorUuid: true, createdAt: true },
+      select: { targetType: true, targetUuid: true, authorUuid: true, createdAt: true, visibleDescriptionRevision: true },
     }),
     prisma.activity.findMany({
       where: {
         companyUuid, OR: onMentionedItems, actorType: "user", actorUuid: { in: mentionedUsers },
-        action: { in: REACTION_ACTIONS }, createdAt: { gt: since },
+        action: { in: REACTION_ACTIONS }, AND: [{ OR: recentOrVersioned }],
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { targetType: true, targetUuid: true, actorUuid: true, action: true, createdAt: true, value: true },
+      select: {
+        targetType: true, targetUuid: true, actorUuid: true, action: true, createdAt: true, value: true,
+        visibleDescriptionRevision: true,
+      },
     }),
     prisma.question.findMany({
       where: {
@@ -111,7 +129,7 @@ export async function unresolvedHumanMentions(
     }),
     prisma.agent.findFirst({ where: { companyUuid, builtInKind: EXTERNAL_ACTOR_KIND }, select: { uuid: true } }),
   ]);
-  for (const c of comments) remember(c.targetType, c.targetUuid, c.authorUuid, c.createdAt);
+  for (const c of comments) remember(c.targetType, c.targetUuid, c.authorUuid, c.createdAt, c.visibleDescriptionRevision);
   for (const answer of answers) {
     if (answer.answeredByUuid && answer.answeredAt) {
       remember(answer.round.targetType, answer.round.targetUuid, answer.answeredByUuid, answer.answeredAt);
@@ -141,7 +159,7 @@ export async function unresolvedHumanMentions(
       }
       continue;
     }
-    remember(a.targetType, a.targetUuid, a.actorUuid, a.createdAt);
+    remember(a.targetType, a.targetUuid, a.actorUuid, a.createdAt, a.visibleDescriptionRevision);
   }
 
   if (externalActor) {
@@ -178,7 +196,10 @@ export async function unresolvedHumanMentions(
           if (!user) continue;
           for (const uuid of event.commentUuids) {
             const delivery = deliveryByUuid.get(uuid);
-            if (delivery) remember(delivery.targetType, delivery.targetUuid, user, event.originalAt);
+            if (delivery) {
+              const key = keyFor(delivery.targetType, delivery.targetUuid, user);
+              externalTimes.set(key, Math.max(externalTimes.get(key) ?? -Infinity, +event.originalAt));
+            }
           }
         }
       }
@@ -188,7 +209,13 @@ export async function unresolvedHumanMentions(
   const firstOpen = new Map<string, Mention>();
   for (const mention of unfinished) {
     const key = keyFor(mention.targetType, mention.targetUuid, mention.mentionedUuid);
-    if (!firstOpen.has(key) && (reactions.get(key) ?? -Infinity) <= +mention.createdAt) firstOpen.set(key, mention);
+    const localReaction = mention.sourceDescriptionRevision == null
+      ? (reactionTimes.get(key) ?? -Infinity) > +mention.createdAt
+      : (visibleRevisions.get(key) ?? -Infinity) >= mention.sourceDescriptionRevision;
+    // The provider knows when a reply was sent, but cannot observe a local transaction.
+    // Use the first time the writer knew the edit had committed.
+    const externalReaction = (externalTimes.get(key) ?? -Infinity) > +(mention.sourceVisibleBy ?? mention.createdAt);
+    if (!firstOpen.has(key) && !localReaction && !externalReaction) firstOpen.set(key, mention);
   }
   return [...firstOpen.values()];
 }

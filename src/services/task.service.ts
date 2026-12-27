@@ -1276,6 +1276,8 @@ async function applyTaskUpdate(
     }
     // Mentions are compared with the text that this save replaces.
     if (current) oldDescription = current.description;
+    const descriptionRevision = tracksMentions && data.description !== oldDescription
+      ? { descriptionMentionRevision: { increment: 1 } } : {};
     const newCriteria = criteria && current
       ? await assertReplacementCriteria(current.companyUuid, uuid, criteria, tx)
       : undefined;
@@ -1414,11 +1416,11 @@ async function applyTaskUpdate(
         where: { uuid, ...previous },
         data: previous && status !== undefined
           ? {
-              ...data, status, ...completionPatch(previous.status, status),
+              ...data, ...descriptionRevision, status, ...completionPatch(previous.status, status),
               ...(clearAssignee && CLEAR_TASK_ASSIGNEE),
               ...(endAssignmentDelivery && { assignmentActivityUuid: null }),
             }
-          : data,
+          : { ...data, ...descriptionRevision },
         include,
       });
     } catch (error) {
@@ -1429,6 +1431,7 @@ async function applyTaskUpdate(
     }
   });
 
+  const visibleBy = new Date();
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
   publishForcedStart?.();
   for (const publish of publishFixedIdeas) publish();
@@ -1445,7 +1448,7 @@ async function applyTaskUpdate(
       data.description,
       actorContext.actorType,
       actorContext.actorUuid,
-      task.updatedAt,
+      { writtenAt: task.updatedAt, visibleBy, revision: task.descriptionMentionRevision },
       actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
@@ -2008,7 +2011,7 @@ export async function processNewMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
-  sourceWrittenAt: Date,
+  descriptionEdit: mentionService.DescriptionMentionEdit,
   auth?: AuthContext,
 ): Promise<void> {
   // Every old mention counts, also those past the delivery limit.
@@ -2027,7 +2030,7 @@ export async function processNewMentions(
     sourceUuid,
     content: newContent,
     excludeMentions: oldMentions,
-    sourceWrittenAt,
+    descriptionEdit,
     actorType,
     actorUuid,
     projectUuid,

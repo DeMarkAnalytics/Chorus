@@ -1787,7 +1787,7 @@ describe("updateIdea", () => {
         sourceUuid: IDEA_UUID,
         content: newContent,
         excludeMentions: [expect.objectContaining({ uuid: "old-user-uuid" })],
-        sourceWrittenAt: updated.updatedAt,
+        descriptionEdit: expect.objectContaining({ writtenAt: updated.updatedAt }),
         actorType: "user",
         actorUuid: ACTOR_UUID,
       })
