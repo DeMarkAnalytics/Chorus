@@ -684,8 +684,31 @@ model Comment {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  reviewVerdict ReviewVerdict?
+
   @@index([companyUuid])
   @@index([targetType, targetUuid])
+}
+
+// Review identity and work version at the time a verdict comment was made.
+model ReviewVerdict {
+  commentUuid          String @id
+  comment              Comment @relation(fields: [commentUuid], references: [uuid], onDelete: Cascade)
+  companyUuid          String
+  targetType           String
+  targetUuid           String
+  verdict              String
+  startedByType        String
+  startedByUuid        String
+  requested            Boolean
+  reviewRequestUuid    String? @unique
+  authors              Json
+  relation             String
+  reviewedVersion      String?
+  currentVersionOnFail String?
+  createdAt            DateTime
+
+  @@index([companyUuid, targetType, targetUuid, createdAt])
 }
 
 // Reference Artifact — first-class external evidence (GH #399 point 2).

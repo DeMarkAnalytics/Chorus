@@ -113,7 +113,7 @@ describe("chorus_release_task — agent_instance ownership", () => {
     const result = await toolHandlers["chorus_release_task"]({ taskUuid: "task-1" });
 
     expect(isError(result)).toBe(false);
-    expect(mockTaskService.releaseTask).toHaveBeenCalledWith(baseTask);
+    expect(mockTaskService.releaseTask).toHaveBeenCalledWith(baseTask, { actorType: "agent", actorUuid: ACTING_AGENT });
   });
 
   it("rejects an agent that does not own the pinned instance", async () => {

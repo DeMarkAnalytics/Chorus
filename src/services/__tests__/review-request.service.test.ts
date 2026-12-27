@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockPrisma, mockCreateComment, mockCreateActivity, mockDirectIdea, mockFilter, mockDelegate } = vi.hoisted(() => ({
+const { mockPrisma, mockCreateComment, mockCreateActivityInTx, mockDirectIdea, mockFilter, mockDelegate } = vi.hoisted(() => ({
   mockPrisma: {
     task: { findFirst: vi.fn() },
+    activity: { findFirst: vi.fn() },
+    $queryRaw: vi.fn().mockResolvedValue([{ projectUuid: "p0000000-0000-0000-0000-000000000000" }]),
     proposal: { findFirst: vi.fn() },
     idea: { findFirst: vi.fn() },
     agent: { findFirst: vi.fn() },
     agentInstance: { findFirst: vi.fn() },
   },
   mockCreateComment: vi.fn(),
-  mockCreateActivity: vi.fn(),
+  mockCreateActivityInTx: vi.fn(),
   mockDirectIdea: vi.fn(),
   mockFilter: vi.fn(),
   mockDelegate: vi.fn(),
@@ -17,7 +19,7 @@ const { mockPrisma, mockCreateComment, mockCreateActivity, mockDirectIdea, mockF
 
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 vi.mock("@/services/comment.service", () => ({ createComment: mockCreateComment }));
-vi.mock("@/services/activity.service", () => ({ createActivity: mockCreateActivity }));
+vi.mock("@/services/activity.service", () => ({ createActivityInTx: mockCreateActivityInTx }));
 vi.mock("@/services/lineage.service", () => ({ resolveDirectIdeaUuid: mockDirectIdea }));
 vi.mock("@/services/project-access.service", () => ({ filterRecipientsByProjectAccess: mockFilter }));
 vi.mock("@/services/idea-team.service", () => ({ getIdeaTeamProductDelegate: mockDelegate }));
@@ -37,6 +39,7 @@ const base = { companyUuid: COMPANY, actorUuid: ORCH, targetType: "task" as cons
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPrisma.activity.findFirst.mockResolvedValue({ uuid: "submission-1" });
   mockPrisma.task.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "T1", assigneeType: "agent", assigneeUuid: DEV });
   mockPrisma.proposal.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "P1" });
   mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "I1", assigneeType: "agent", assigneeUuid: ORCH });
@@ -44,8 +47,15 @@ beforeEach(() => {
     names[where.uuid] ? { uuid: where.uuid, name: names[where.uuid] } : null);
   mockDirectIdea.mockResolvedValue(IDEA);
   mockFilter.mockImplementation(async (_c: string, _p: string, r: unknown[]) => r);
-  mockCreateComment.mockImplementation(async (args: { reviewAnchor: { sessionAnchorHint: string } }) =>
-    ({ uuid: "comment-1", reviewDispatch: { turnUuid: "turn-1", sessionId: args.reviewAnchor.sessionAnchorHint } }));
+  mockCreateActivityInTx.mockResolvedValue({ publish: vi.fn() });
+  mockCreateComment.mockImplementation(async ({ reviewAnchor }: { reviewAnchor: import("../mention.service").ReviewAnchor }) => {
+    const reviewDispatch = { turnUuid: "turn-1", sessionId: reviewAnchor.sessionAnchorHint };
+    const publish = await reviewAnchor.recordWakeInTx?.(
+      mockPrisma as unknown as import("@/lib/prisma").ExtendedTransactionClient, { ...reviewDispatch, commentUuid: "comment-1" },
+    );
+    publish?.();
+    return { uuid: "comment-1", reviewDispatch };
+  });
   mockDelegate.mockResolvedValue(null);
 });
 
@@ -57,10 +67,12 @@ describe("requestReview", () => {
     expect(call.content).toContain(`Reviewer: @[Leo](agent:${DEV})`);
     expect(call.content).toContain(`PASS / PASS WITH NOTES: Clay (agent ${ORCH})`);
     expect(call.content).toContain(`FAIL: Leo (agent ${DEV}), the task developer`);
+    expect(call.content).toContain(`Review request ID: ${result.reviewRequestUuid}`);
     expect(call.content).toContain("Check AC-1.");
-    expect(call.reviewAnchor).toEqual({ agentUuid: DEV, sessionAnchorHint: `review:task:${TASK}` });
-    expect(mockCreateActivity).toHaveBeenCalledWith(expect.objectContaining({
-      action: "review_requested", value: expect.objectContaining({ kind: "task", round: 1, reviewerUuid: DEV }),
+    expect(call.reviewAnchor).toMatchObject({ agentUuid: DEV, sessionAnchorHint: `review:task:${TASK}` });
+    expect(mockCreateActivityInTx).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      uuid: result.reviewRequestUuid,
+      action: "review_requested", value: expect.objectContaining({ kind: "task", round: 1, reviewerUuid: DEV, reviewedVersion: "submission-1" }),
     }));
     expect(result).toMatchObject({ commentUuid: "comment-1", sessionId: `review:task:${TASK}` });
   });
@@ -122,7 +134,7 @@ describe("requestReview", () => {
   it("never reports success when the reviewer was not notified", async () => {
     mockCreateComment.mockResolvedValue({ uuid: "comment-2", reviewDispatch: null });
     await expect(requestReview(base)).rejects.toThrow("could not be notified");
-    expect(mockCreateActivity).not.toHaveBeenCalled();
+    expect(mockCreateActivityInTx).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -132,11 +144,11 @@ describe("requestReview", () => {
   ])("rejects visibly when %s", async (_label, dispatch) => {
     mockCreateComment.mockResolvedValue({ uuid: "comment-3", reviewDispatch: dispatch });
     await expect(requestReview(base)).rejects.toThrow("no review wake was queued");
-    expect(mockCreateActivity).not.toHaveBeenCalled();
+    expect(mockCreateActivityInTx).not.toHaveBeenCalled();
   });
 
   it("returns the queued review turn on success", async () => {
     await expect(requestReview(base)).resolves.toMatchObject({ turnUuid: "turn-1", sessionId: `review:task:${TASK}` });
-    expect(mockCreateActivity.mock.calls[0][0].value).toMatchObject({ turnUuid: "turn-1" });
+    expect(mockCreateActivityInTx.mock.calls[0][1].value).toMatchObject({ turnUuid: "turn-1" });
   });
 });

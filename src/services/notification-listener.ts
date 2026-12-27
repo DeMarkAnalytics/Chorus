@@ -1,3 +1,4 @@
+import { ideaSourceProposalUuids } from "@/services/lineage.service";
 // src/services/notification-listener.ts
 // Subscribes to EventBus "activity" events and generates notifications.
 // At job misses persist their notification in the transaction that records the event.
@@ -156,10 +157,10 @@ async function resolveAgentOwner(
 /** The types that go to a task's previous owner, which only the activity names. */
 const PREVIOUS_OWNER_NOTIFICATION_TYPES = new Set(["task_handed_off", "task_released"]);
 
-/** The previous owner a hand-off or an in-progress release stored. A release of an assigned task stores none. */
+/** Recipient of a hand-off or explicit in-progress release notice. */
 function previousOwnerOf(value: unknown): { type: string; uuid: string } | null {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
-  return typeof v.previousAssigneeType === "string" && typeof v.previousAssigneeUuid === "string"
+  return v.notifyPreviousOwner !== false && typeof v.previousAssigneeType === "string" && typeof v.previousAssigneeUuid === "string"
     ? { type: v.previousAssigneeType, uuid: v.previousAssigneeUuid }
     : null;
 }
@@ -286,8 +287,7 @@ async function resolveRecipients(
 
     case "task_handed_off":
     case "task_released": {
-      // The previous owner, as the activity stored it: the task no longer names it. A release of an
-      // assigned task stores no previous owner, so it notifies nobody, as before.
+      // The activity retains the previous owner after the task has changed hands.
       const previous = previousOwnerOf(value);
       if (!previous) return [];
       const recipient = await resolveAssigneeRecipient(companyUuid, previous.type, previous.uuid);
@@ -634,29 +634,6 @@ const TEAM_HANDOFF_LABELS: Record<string, string> = {
 // The Yolo rule for UI proposals. The yolo, orchestrate and review skills carry the same sentence.
 const TEAM_HANDOFF_DESIGN_GATE =
   "In a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design.";
-
-async function ideaSourceProposalUuids(companyUuid: string, ideaUuid: string): Promise<string[]> {
-  const proposals = await prisma.proposal.findMany({
-    where: { companyUuid, inputType: "idea", inputUuids: { array_contains: [ideaUuid] } },
-    select: { uuid: true },
-  });
-  const uuids = new Set(proposals.map((proposal) => proposal.uuid));
-  let pending = [...uuids];
-  // Document-input proposals inherit their source Ideas, including review fix tasks.
-  while (pending.length) {
-    const documents = await prisma.document.findMany({
-      where: { companyUuid, proposalUuid: { in: pending } }, select: { uuid: true },
-    });
-    if (!documents.length) break;
-    const descendants = await prisma.proposal.findMany({
-      where: { companyUuid, inputType: "document", OR: documents.map((document) => ({ inputUuids: { array_contains: [document.uuid] } })) },
-      select: { uuid: true },
-    });
-    pending = descendants.filter((proposal) => !uuids.has(proposal.uuid)).map((proposal) => proposal.uuid);
-    for (const uuid of pending) uuids.add(uuid);
-  }
-  return [...uuids];
-}
 
 /**
  * Wake the orchestrator (current assignee) of every Team-managed Idea behind this

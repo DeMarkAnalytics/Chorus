@@ -81,6 +81,34 @@ Chorus starts with an embedded PostgreSQL (PGlite), runs migrations, and opens a
 
 To turn your local machine into an agent runtime that picks up assigned tasks, run `chorus daemon` → **[Daemon operations](https://doc.chorus-ai.dev/guides/daemon-operations/)** · **[Remote control](https://doc.chorus-ai.dev/guides/remote-control/)**.
 
+### Rotate an agent API key
+
+Run `chorus agents rotate-key` from a process that has the current `CHORUS_URL`
+and `CHORUS_API_KEY`. The command first looks for the matching key in the daemon
+configuration (`~/.chorus/daemon.json` by default), respecting
+`CHORUS_AGENT_PROFILE` when set. If there is no matching daemon entry, it looks
+for a unique match in the Codex and TRAE CLI `.env` files, respecting
+`CODEX_HOME` and `TRAE_HOME`. To select a particular dotenv file, run
+`chorus agents rotate-key --env-file /path/to/.env`.
+
+On success, the command replaces the key in the selected file with mode `0600`
+and prints the file path and the UTC time when the old key stops working. If
+other clients read separately stored copies, update those copies from the new
+file during the grace window. Use HTTPS for remote rotation to encrypt both
+keys in transit. Restart the daemon and any running clients before the cutoff.
+Reload the updated dotenv for clients that use it, or clear stale exported
+`CHORUS_API_KEY` overrides before restarting a daemon that reads its config
+from disk.
+
+The command updates copies of the key in a daemon file when they all serve the
+same server. It refuses keys shared across different or ambiguous server
+origins. Chorus serializes rotation and other writes to the same credential
+file. Rotation requires a writable directory beside the resolved file. If an
+interrupted command leaves a lock behind, check that no update is running
+before removing the adjacent `.chorus-rotation-<filename>.lock` directory.
+If it contains a staged `replacement` file, contact a Chorus administrator
+before removing it.
+
 ### Upgrade the CLI and plugins
 
 ```bash

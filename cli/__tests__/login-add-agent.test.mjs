@@ -25,6 +25,7 @@ function mkIO(fileContent) {
       written.content = c;
     },
     mkdir: () => {},
+    acquireLock: (path) => ({ path, release() {} }),
     rename: (from, to) => {
       written.renamedTo = to;
     },

@@ -115,6 +115,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       targetType: body.targetType as TargetType,
       targetUuid: body.targetUuid,
       content: body.content.trim(),
+      mayBeVerdict: true,
       authorType: isUser(auth) ? "user" : "agent",
       authorUuid: auth.actorUuid,
       auth,

@@ -52,7 +52,7 @@ function readJsonSafe(path) {
 }
 
 /** A non-empty string, or undefined. Trims; empty/whitespace → undefined. */
-function nonEmpty(value) {
+export function nonEmpty(value) {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
