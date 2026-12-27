@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { clientLogger } from "@/lib/logger-client";
+import type { TaskBlock } from "@/lib/task-block";
 import type { TaskBlocker } from "@/services/task.service";
 import { forceMoveTaskToColumnAction } from "./actions";
 import { BlockerList } from "./blocker-list";
@@ -21,6 +22,7 @@ import { BlockerList } from "./blocker-list";
 export interface BlockedStart {
   taskUuid: string;
   blockers: TaskBlocker[];
+  block?: TaskBlock | null;
 }
 
 /** Shown when a task can't start because of its dependencies. The user can start it anyway. */
@@ -30,6 +32,7 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
   onForced: () => void;
 }) {
   const t = useTranslations();
+  const manualBlock = blocked?.block;
   const [forceMoving, setForceMoving] = useState(false);
 
   const handleForceMove = async () => {
@@ -55,14 +58,16 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <TriangleAlert className="h-5 w-5 text-[#E65100] dark:text-[#F0A050]" />
-            {t("tasks.dependencyBlocked")}
+            {t(manualBlock ? "tasks.manualStartBlocked" : "tasks.dependencyBlocked")}
           </DialogTitle>
           <DialogDescription>
-            {t("tasks.dependencyBlockedDescription")}
+            {manualBlock?.reason ?? t("tasks.dependencyBlockedDescription")}
           </DialogDescription>
         </DialogHeader>
 
-        <BlockerList blockers={blocked?.blockers ?? []} />
+        {manualBlock?.waitingOn && <p className="text-sm">{t("tasks.manualStartWaitingOn", { name: manualBlock.waitingOn.name })}</p>}
+        {manualBlock?.until && <p className="text-sm">{t("tasks.manualStartUntil", { until: new Date(manualBlock.until) })}</p>}
+        {!!blocked?.blockers.length && <BlockerList blockers={blocked.blockers} />}
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
@@ -73,7 +78,7 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
             onClick={handleForceMove}
             disabled={forceMoving}
           >
-            {forceMoving ? t("common.processing") : t("tasks.forceMove")}
+            {forceMoving ? t("common.processing") : t(manualBlock ? "tasks.manualStartAnyway" : "tasks.forceMove")}
           </Button>
         </DialogFooter>
       </DialogContent>

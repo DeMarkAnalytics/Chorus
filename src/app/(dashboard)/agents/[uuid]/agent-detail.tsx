@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -66,19 +66,40 @@ function SummaryMetrics({ summary }: { summary: AgentSummary }) {
   );
 }
 
-export function AgentDetail({ name, summary, backLink, capabilities, children }: {
+export function AgentDetail({ name, summary, backLink, capabilities, queue, children }: {
   name: string;
   summary: AgentSummary | null;
   backLink: ReturnType<typeof getAgentBackLink>;
   capabilities: ReactNode;
+  /** Empty when the viewer may not see the queue. */
+  queue: ReactNode;
   children: ReactNode;
 }) {
   const t = useTranslations("agentPage");
   const dashboard = useTranslations("agentsDashboard");
   const searchParams = useSearchParams();
   const requestedTab = getAgentTab({ tab: searchParams?.get("tab") ?? undefined });
-  const activeTab = requestedTab === "sessions" && !summary ? "capabilities" : requestedTab;
+  const unavailable = (requestedTab === "sessions" && !summary) || (requestedTab === "queue" && !queue);
+  const activeTab = unavailable ? "capabilities" : requestedTab;
+  const tabList = useRef<HTMLDivElement>(null);
   const generatedAt = summary && new Date(summary.generatedAt);
+
+  // Not scrollIntoView, which would also scroll the page down to the tabs.
+  useEffect(() => {
+    const list = tabList.current;
+    const tab = list?.querySelector('[role="tab"][data-state="active"]');
+    if (!list || !tab) return;
+    const reveal = () => {
+      const box = list.getBoundingClientRect();
+      const { left, right } = tab.getBoundingClientRect();
+      if (left < box.left) list.scrollLeft -= box.left - left;
+      else if (right > box.right) list.scrollLeft += right - box.right;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [activeTab]);
 
   function updateTab(value: string) {
     const url = new URL(window.location.href);
@@ -110,12 +131,20 @@ export function AgentDetail({ name, summary, backLink, capabilities, children }:
       )}
       {capabilities ? (
         <Tabs value={activeTab} onValueChange={updateTab} className="gap-4">
-          <TabsList aria-label={t("tabsLabel")}>
+          <TabsList ref={tabList} aria-label={t("tabsLabel")} className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
             <TabsTrigger value="capabilities">{t("capabilities")}</TabsTrigger>
+            {queue && <TabsTrigger value="queue">{t("queue")}</TabsTrigger>}
             {summary && <TabsTrigger value="sessions">{t("sessions")}</TabsTrigger>}
             <TabsTrigger value="limits">{t("limits")}</TabsTrigger>
           </TabsList>
           <TabsContent value="capabilities">{capabilities}</TabsContent>
+          {queue && (
+            <TabsContent value="queue">
+              <Card className="py-4">
+                <CardContent className="px-4">{queue}</CardContent>
+              </Card>
+            </TabsContent>
+          )}
           {summary && (
             <TabsContent value="sessions">
               <Card className="py-4">

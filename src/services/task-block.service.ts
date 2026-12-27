@@ -1,0 +1,307 @@
+import { z } from "zod";
+import type { Prisma, Task } from "@/generated/prisma/client";
+import { ApiError } from "@/lib/api-handler";
+import { eventBus } from "@/lib/event-bus";
+import logger from "@/lib/logger";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
+import { formatSessionAnchor } from "@/lib/session-anchor";
+import type { TaskBlock } from "@/lib/task-block";
+import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
+import { hasPermission, isAgent } from "@/lib/auth";
+import type { AuthContext } from "@/types/auth";
+import { createActivityInTx } from "./activity.service";
+import { createNotificationInCommit, type CommitNotification, type NotificationCreateParams } from "./notification.service";
+import { canActorAccessProject, requireEntityAccess } from "./project-access.service";
+import { CLEAR_TASK_BLOCK, formatTaskBlock, taskBlockActors } from "./task-block-fields";
+import { FINISHED_TASK_STATUSES } from "./task-completion";
+import { liveAssigneeOf } from "./task.service";
+
+export const taskBlockInput = z.object({
+  reason: z.string().trim().min(1).max(500),
+  waitingOn: z.object({ type: z.enum(["user", "agent"]), uuid: z.string().uuid() }).nullish(),
+  until: z.string().datetime({ offset: true }).nullish(),
+});
+
+type Actor = { type: string; uuid: string };
+type BlockChange<T> = { value: T; publish?: () => void };
+
+class TaskChanged extends Error {}
+
+function dateValue(date: Date | null) {
+  return date?.getTime() ?? null;
+}
+
+function sameBlock(a: Task, b: Task): boolean {
+  return a.blockedReason === b.blockedReason
+    && dateValue(a.blockedAt) === dateValue(b.blockedAt)
+    && a.blockedWaitingType === b.blockedWaitingType
+    && a.blockedWaitingUuid === b.blockedWaitingUuid
+    && dateValue(a.blockedUntil) === dateValue(b.blockedUntil);
+}
+
+async function retryChange<T>(operation: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      const sessionTaken = typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+      if (!(error instanceof TaskChanged) && !sessionTaken) throw error;
+      if (attempt === 3) {
+        if (error instanceof TaskChanged) throw new ApiError("CONFLICT", "The task changed. Try again.", 409);
+        throw error;
+      }
+      if (sessionTaken) await new Promise((resolve) => setTimeout(resolve, 10 * attempt));
+    }
+  }
+}
+
+function taskNotFound() {
+  return new ApiError("NOT_FOUND", "Task not found", 404);
+}
+
+async function authorize(auth: AuthContext, taskUuid: string) {
+  if (isAgent(auth) && !hasPermission(auth, "task:write")) {
+    throw new ApiError("FORBIDDEN", "Missing permission: task:write", 403);
+  }
+  return (await requireEntityAccess(auth, "task", taskUuid, "editor")).projectUuid;
+}
+
+async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, taskUuid: string) {
+  const rows = await tx.$queryRaw<Array<{ uuid: string }>>`
+    SELECT "uuid" FROM "Task" WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE
+  `;
+  return rows.length ? tx.task.findUnique({ where: { uuid: taskUuid } }) : null;
+}
+
+function oneLine(value: string) {
+  return value.replace(/[\r\n\u2028\u2029]+/g, " ");
+}
+
+async function notification(task: Task, recipient: Actor, actor: Actor, message: (actorName: string) => string): Promise<NotificationCreateParams> {
+  const { companyUuid, projectUuid } = task;
+  const [project, names] = await Promise.all([
+    prisma.project.findFirst({ where: { uuid: projectUuid, companyUuid }, select: { name: true } }),
+    batchResolveActorIdentities(companyUuid, [actor]),
+  ]);
+  const actorName = oneLine(names.get(`${actor.type}:${actor.uuid}`)?.name ?? "Someone");
+  return {
+    companyUuid, projectUuid, projectName: project?.name ?? "",
+    entityType: "task", entityUuid: task.uuid, entityTitle: oneLine(task.title),
+    recipientType: recipient.type, recipientUuid: recipient.uuid,
+    actorType: actor.type, actorUuid: actor.uuid, actorName,
+    action: "mentioned", resumeOwnSession: true, message: message(actorName),
+  };
+}
+
+function activity(tx: ExtendedTransactionClient, task: Task, actor: Actor, action: string, value: object) {
+  return createActivityInTx(tx, {
+    companyUuid: task.companyUuid, projectUuid: task.projectUuid, targetType: "task", targetUuid: task.uuid,
+    actorType: actor.type, actorUuid: actor.uuid, action, value,
+  });
+}
+
+async function commitChange<T>(
+  task: Task,
+  notify: NotificationCreateParams | null,
+  change: (tx: ExtendedTransactionClient) => Promise<BlockChange<T>>,
+): Promise<T> {
+  let committed: BlockChange<T> | undefined;
+  const commit: CommitNotification = async (write) => {
+    const { changed, stored } = await prisma.$transaction(async (tx) => {
+      const changed = await change(tx);
+      return { changed, stored: changed.publish ? await write(tx) : null };
+    });
+    committed = changed;
+    return stored;
+  };
+  try {
+    if (notify) await createNotificationInCommit(notify, commit);
+    else await commit(async () => null);
+  } catch (error) {
+    if (!committed) throw error;
+    logger.error({ err: error, taskUuid: task.uuid }, "Task block saved, but live notification delivery failed");
+  }
+  if (!committed) throw new Error("The task block change was not committed");
+  if (committed.publish) {
+    committed.publish();
+    eventBus.emitChange({
+      companyUuid: task.companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: task.uuid, action: "updated",
+    });
+  }
+  return committed.value;
+}
+
+async function resolveBlock(task: Task, tx: ExtendedTransactionClient) {
+  const names = await batchResolveActorIdentities(task.companyUuid, taskBlockActors(task), false, tx, true);
+  return formatTaskBlock(task, names);
+}
+
+export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: unknown): Promise<TaskBlock> {
+  const projectUuid = await authorize(auth, taskUuid);
+  const parsed = taskBlockInput.safeParse(input);
+  if (!parsed.success) throw new ApiError("BAD_REQUEST", "Provide a reason of 1–500 characters and, if set, a valid recipient and an end time with a time zone.", 400);
+  const { reason, waitingOn } = parsed.data;
+  const until = parsed.data.until ? new Date(parsed.data.until) : null;
+  const actor = { type: auth.type, uuid: auth.actorUuid };
+  return retryChange(async () => {
+    const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid: auth.companyUuid, projectUuid } });
+    if (!task) throw taskNotFound();
+    const waitingType = waitingOn?.type ?? null;
+    const waitingUuid = waitingOn?.uuid ?? null;
+    const recipientChanged = waitingType !== task.blockedWaitingType || waitingUuid !== task.blockedWaitingUuid;
+    const notify = waitingOn && recipientChanged && (waitingOn.type !== actor.type || waitingOn.uuid !== actor.uuid)
+      ? await notification(task, waitingOn, actor, (name) => [
+          `${name} marked "${oneLine(task.title)}" as blocked. This task waits for you.`,
+          `Reason: ${oneLine(reason)}`,
+          ...(until ? [`End time: ${until.toISOString()}`] : []),
+        ].join("\n"))
+      : null;
+    return commitChange(task, notify, async (tx) => {
+      const current = await lockTask(tx, auth.companyUuid, taskUuid);
+      if (!current || current.projectUuid !== projectUuid) throw taskNotFound();
+      if (FINISHED_TASK_STATUSES.includes(current.status)) {
+        throw new ApiError("CONFLICT", "A finished task cannot be marked as blocked.", 409);
+      }
+      if (!sameBlock(task, current) || (notify && current.title !== task.title)) {
+        throw new TaskChanged();
+      }
+      if (until && !(until.getTime() > Date.now())) {
+        throw new ApiError("BAD_REQUEST", "The end time must be in the future.", 400);
+      }
+      if (waitingOn) {
+        const [live, allowed] = await Promise.all([
+          waitingOn.type === "user" ? tx.user.findFirst({
+            where: { companyUuid: task.companyUuid, uuid: waitingOn.uuid, status: "active", deletedAt: null },
+            select: { uuid: true },
+          }) : true,
+          canActorAccessProject(task.companyUuid, waitingOn, task.projectUuid, "viewer", tx),
+        ]);
+        if (!live || !allowed) {
+          throw new ApiError("BAD_REQUEST", "The recipient must be a person or agent who can view this project.", 400);
+        }
+      }
+      if (current.blockedAt && current.blockedReason === reason && !recipientChanged && dateValue(current.blockedUntil) === dateValue(until)) {
+        return { value: (await resolveBlock(current, tx))! };
+      }
+      const updated = await tx.task.update({
+        where: { uuid: taskUuid },
+        data: {
+          blockedReason: reason,
+          blockedAt: current.blockedAt ?? new Date(),
+          blockedByType: current.blockedAt ? current.blockedByType : actor.type,
+          blockedByUuid: current.blockedAt ? current.blockedByUuid : actor.uuid,
+          blockedWaitingType: waitingType,
+          blockedWaitingUuid: waitingUuid,
+          blockedUntil: until,
+        },
+      });
+      const block = (await resolveBlock(updated, tx))!;
+      const { publish } = await activity(tx, current, actor, current.blockedAt ? "block_changed" : "blocked", {
+        reason, waitingOn: block.waitingOn, until: block.until,
+      });
+      return { value: block, publish };
+    });
+  });
+}
+
+function stillWaiting(taskUuid: string, db: Pick<typeof prisma, "taskDependency">) {
+  return db.taskDependency.findFirst({
+    where: { taskUuid, dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } } },
+    select: { id: true },
+  }).then(Boolean);
+}
+
+const SYSTEM_ACTOR = { type: "system", uuid: "" };
+const NOT_CLEARED = { cleared: false };
+
+async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, options: { dueAt?: Date; projectUuid?: string }): Promise<{ cleared: boolean }> {
+  const { dueAt, projectUuid } = options;
+  const isClearable = (task: Task) => task.blockedAt && !FINISHED_TASK_STATUSES.includes(task.status)
+    && (!dueAt || (task.blockedUntil && task.blockedUntil <= dueAt));
+  return retryChange(async () => {
+    const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid, projectUuid } });
+    if (!task) {
+      if (dueAt) return NOT_CLEARED;
+      throw taskNotFound();
+    }
+    if (!isClearable(task)) return NOT_CLEARED;
+    const canNotifyOwner = ["assigned", "in_progress"].includes(task.status);
+    const owner = canNotifyOwner || (actor.type === "agent" && task.assignmentActivityUuid)
+      ? await liveAssigneeOf(task)
+      : null;
+    const ownerCleared = owner?.type === actor.type && owner.uuid === actor.uuid;
+    const recipient = canNotifyOwner && !ownerCleared ? owner : null;
+    const hasDependencies = recipient ? await stillWaiting(taskUuid, prisma) : false;
+    const notify = recipient
+      ? {
+          ...await notification(task, recipient, actor, (name) => [
+            dueAt ? `"${oneLine(task.title)}" was unblocked because its end time was reached.`
+              : `${name} unblocked "${oneLine(task.title)}".`,
+            `Previous reason: ${oneLine(task.blockedReason ?? "")}`,
+            hasDependencies ? "This task still waits for unfinished tasks." : "You can work on it now.",
+          ].join("\n")),
+          useAssignmentPinOrder: true,
+          sessionAnchorHint: formatSessionAnchor("task", "task", taskUuid),
+        }
+      : null;
+    const cancelsAssignment = notify !== null || (owner?.type === "agent" && ownerCleared);
+    return commitChange(task, notify, async (tx) => {
+      const current = await lockTask(tx, companyUuid, taskUuid);
+      if (current && projectUuid && current.projectUuid !== projectUuid) throw taskNotFound();
+      if (!current || !isClearable(current)) return { value: NOT_CLEARED };
+      if (current.status !== task.status || current.assigneeType !== task.assigneeType || current.assigneeUuid !== task.assigneeUuid
+        || current.assignmentActivityUuid !== task.assignmentActivityUuid || current.projectUuid !== task.projectUuid
+        || !sameBlock(current, task)
+        || (notify && (current.title !== task.title || current.cwdHost !== task.cwdHost || current.runtimeCwd !== task.runtimeCwd
+          || current.ideaUuid !== task.ideaUuid || current.proposalUuid !== task.proposalUuid
+          || await stillWaiting(taskUuid, tx) !== hasDependencies))) {
+        throw new TaskChanged();
+      }
+      await tx.task.update({
+        where: { uuid: taskUuid },
+        data: { ...CLEAR_TASK_BLOCK, ...(cancelsAssignment && { assignmentActivityUuid: null }) },
+      });
+      const { publish } = await activity(tx, current, actor, "unblocked", {
+        reason: dueAt ? "end_time" : "manual", previousReason: current.blockedReason,
+      });
+      return { value: { cleared: true }, publish };
+    });
+  });
+}
+
+export async function clearTaskBlock(auth: AuthContext, taskUuid: string): Promise<{ cleared: boolean }> {
+  const projectUuid = await authorize(auth, taskUuid);
+  return clearBlock(auth.companyUuid, taskUuid, { type: auth.type, uuid: auth.actorUuid }, { projectUuid });
+}
+
+const EXPIRY_BATCH_SIZE = 100;
+
+export async function pollTaskBlocks(now = new Date()): Promise<void> {
+  let after: Prisma.TaskWhereInput["OR"];
+  for (;;) {
+    const due = await prisma.task.findMany({
+      where: {
+        blockedAt: { not: null }, blockedUntil: { lte: now }, status: { notIn: FINISHED_TASK_STATUSES },
+        OR: after,
+      },
+      orderBy: [{ blockedUntil: "asc" }, { uuid: "asc" }],
+      take: EXPIRY_BATCH_SIZE,
+      select: { uuid: true, companyUuid: true, blockedUntil: true },
+    });
+    for (const task of due) {
+      try {
+        await clearBlock(task.companyUuid, task.uuid, SYSTEM_ACTOR, { dueAt: now });
+      } catch (error) {
+        logger.error({ err: error, taskUuid: task.uuid }, "Failed to expire task block");
+      }
+    }
+    if (due.length < EXPIRY_BATCH_SIZE) break;
+
+    // Advance even if an expiry failed or another request moved the last row.
+    const last = due[due.length - 1];
+    after = [
+      { blockedUntil: { gt: last.blockedUntil! } },
+      { blockedUntil: last.blockedUntil, uuid: { gt: last.uuid } },
+    ];
+  }
+}

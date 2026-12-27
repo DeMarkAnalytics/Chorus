@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
+import { clearTaskBlock, setTaskBlock } from "@/services/task-block.service";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
+import { claimTask, claimTaskWithAssignmentActivity, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
 import { agentLimitStates } from "@/services/plan-limit.service";
@@ -22,7 +23,7 @@ import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-a
 import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError } from "@/services/edit-conflict-error";
 
 export async function claimTaskAction(taskUuid: string) {
@@ -101,7 +102,7 @@ export async function claimTaskToAgentAction(
     }
 
     const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, taskUuid);
-    await claimTask({
+    await claimTaskWithAssignmentActivity({
       taskUuid,
       companyUuid: auth.companyUuid,
       assigneeType: "agent",
@@ -109,17 +110,9 @@ export async function claimTaskToAgentAction(
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
       ...pin,
-    });
-
-    // Record activity
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: task.projectUuid,
-      targetType: "task",
-      targetUuid: taskUuid,
+    }, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
-      action: "assigned",
       value: {
         assigneeType: "agent",
         assigneeUuid: agentUuid,
@@ -353,7 +346,7 @@ export async function sendTaskBackFromPendingAction(taskUuid: string, expectedVe
 
 type TaskStatusChangeResult =
   | { success: true; needsAssignee?: true; openItemsPreserved?: true }
-  | { success: false; error: string; openRoundNumber?: number; blocked?: true; blockers?: UnresolvedDependenciesError["blockers"] };
+  | { success: false; error: string; openRoundNumber?: number; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]> };
 
 function changeTaskStatus(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult>;
 function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion: string):
@@ -411,8 +404,8 @@ async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSend
       if (pendingSendBackVersion !== undefined && error.code === "CONFLICT") return STALE_PENDING_TASK;
       return { success: false, error: error.message };
     }
-    if (error instanceof UnresolvedDependenciesError) {
-      return { success: false, error: error.message, blocked: true, blockers: error.blockers };
+    if (error instanceof TaskStartBlockedError) {
+      return { success: false, error: error.message, blocked: true, blockers: error.blockers, ...(error.block && { block: error.block }) };
     }
     logger.error({ err: error }, "Failed to update task status");
     return { success: false, error: "Failed to update task status" };
@@ -748,4 +741,21 @@ export async function getAgentInstancesAction(agentUuid: string, projectUuid?: s
   if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) return NO_AGENT_INSTANCES;
   if (taskUuid && (await denyUnlessEntityAccess(auth, "task", taskUuid, "viewer"))) return NO_AGENT_INSTANCES;
   return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid, taskUuid);
+}
+
+/** Pass null to clear the current block. */
+export async function setTaskBlockAction(taskUuid: string, input: unknown) {
+  const auth = await getServerAuthContext();
+  if (!auth) return { success: false, error: "Unauthorized" };
+  const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
+  if (denied) return denied;
+  try {
+    const data = input === null
+      ? await clearTaskBlock(auth, taskUuid)
+      : await setTaskBlock(auth, taskUuid, input);
+    return { success: true, data };
+  } catch (error) {
+    if (error instanceof ApiError) return { success: false, error: error.message };
+    throw error;
+  }
 }

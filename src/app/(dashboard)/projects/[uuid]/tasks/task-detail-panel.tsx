@@ -37,6 +37,7 @@ import {
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/assignee-section";
 import { isAssignedToActor } from "@/lib/assignee-identity";
+import type { TaskBlock } from "@/lib/task-block";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
 import { moveTaskToColumnAction } from "./actions";
@@ -526,7 +527,7 @@ export function TaskDetailPanel({
   const [blockedStart, setBlockedStart] = useState<BlockedStart | null>(null);
 
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; needsAssignee?: boolean; openItemsPreserved?: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; reason?: "statusChanged" | "designTaskStaysFinished" }>
+    action: () => Promise<{ success: boolean; needsAssignee?: boolean; openItemsPreserved?: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; block?: TaskBlock | null; reason?: "statusChanged" | "designTaskStaysFinished" }>
   ) => {
     setIsLoading(true);
     const result = await action();
@@ -536,7 +537,7 @@ export function TaskDetailPanel({
       onClose();
       router.refresh();
     } else if (task && result.blockers) {
-      setBlockedStart({ taskUuid: task.uuid, blockers: result.blockers });
+      setBlockedStart({ taskUuid: task.uuid, blockers: result.blockers, block: result.block });
     } else {
       toast.error(
         result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber })

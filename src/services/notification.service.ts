@@ -76,6 +76,8 @@ export interface NotificationCreateParams {
   resolvedCwdAgentUuid?: string | null;
   /** See WakeNotificationContext.resumeOwnSession. */
   resumeOwnSession?: boolean;
+  /** Keep the root-first Idea pin order for a task unblock wake. */
+  useAssignmentPinOrder?: boolean;
   resolvedCwdSource?: string | null;
   resolvedCwdHost?: string | null;
   resolvedRuntimeCwd?: string | null;

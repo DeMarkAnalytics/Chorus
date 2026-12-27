@@ -7,9 +7,11 @@ const { findMany, runDueSchedule } = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({ prisma: { schedule: { findMany } } }));
 vi.mock("../at-job-runner.service", () => ({ pollAtJobs: vi.fn() }));
+vi.mock("../task-block.service", () => ({ pollTaskBlocks: vi.fn(async () => {}) }));
 vi.mock("../pending-wake.service", () => ({ pollStopWakes: vi.fn() }));
 vi.mock("../schedule-runner.service", () => ({ MAX_TICK_LATENESS_MS: 90_000, runDueSchedule }));
 
+import { pollTaskBlocks } from "../task-block.service";
 import { pollAtJobs } from "../at-job-runner.service";
 import { pollSchedules, startScheduler, stopScheduler } from "../scheduler";
 
@@ -83,6 +85,21 @@ describe("scheduler", () => {
 
     expect(findMany).toHaveBeenCalledTimes(initialQueries * 2);
     expect(pollAtJobs).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows daemons one minute to reconnect before expiring task blocks after startup", async () => {
+    vi.stubEnv("CHORUS_SCHEDULER_ENABLED", "true");
+    const started = new Date("2026-12-27T10:00:00Z");
+    vi.useFakeTimers({ now: started });
+    findMany.mockResolvedValue([]);
+
+    startScheduler();
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(pollTaskBlocks).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pollTaskBlocks).toHaveBeenCalledExactlyOnceWith(new Date(started.getTime() + 60_000));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(pollTaskBlocks).toHaveBeenCalledTimes(2);
   });
 
   it("starts timely ticks before the downtime backlog", async () => {

@@ -154,11 +154,11 @@ function addProject(n: number, visibility: string, groupUuid: string | null, com
     ...common, uuid: uuid(100 + n), parentUuid: null, isContainer: false, elaborationStatus: null,
   });
   db.task.push({
-    ...common, uuid: uuid(200 + n), priority: "high", assignedAt: now,
+    ...common, uuid: uuid(200 + n), priority: "high", assignedAt: now, blockedAt: null,
     acceptanceCriteriaItems: [{ status: "passed" }, { status: "pending" }],
   }, {
     ...common, uuid: uuid(300 + n), status: "done", priority: "high",
-    assignedAt: now, acceptanceCriteriaItems: [],
+    assignedAt: now, blockedAt: null, acceptanceCriteriaItems: [],
   });
   db.proposal.push({
     ...common, uuid: uuid(400 + n), status: "pending",

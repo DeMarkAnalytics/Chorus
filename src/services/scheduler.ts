@@ -2,10 +2,13 @@ import type { Prisma, Schedule } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { pollAtJobs } from "@/services/at-job-runner.service";
+import { pollTaskBlocks } from "@/services/task-block.service";
 import { pollStopWakes } from "@/services/pending-wake.service";
 import { MAX_TICK_LATENESS_MS, runDueSchedule } from "@/services/schedule-runner.service";
 
 const POLL_INTERVAL_MS = 30_000;
+let taskBlocksReadyAt = 0;
+let pollingTaskBlocks: Promise<void> | undefined;
 const TICK_CONCURRENCY = 4;
 const TIMELY_PAGE_SIZE = TICK_CONCURRENCY * 4;
 const TICK_PAGE_SIZE = TIMELY_PAGE_SIZE + TICK_CONCURRENCY;
@@ -128,6 +131,12 @@ export async function pollSchedules(now?: Date): Promise<void> {
   const started: Promise<void>[] = [pollAtJobs(now), pollStopWakes(now)];
   try {
     const asOf = now ?? new Date();
+    if (!pollingTaskBlocks && asOf.getTime() >= taskBlocksReadyAt) {
+      pollingTaskBlocks = pollTaskBlocks(asOf)
+        .catch((err) => logger.error({ err }, "Task block poll failed"))
+        .finally(() => { pollingTaskBlocks = undefined; });
+      started.push(pollingTaskBlocks);
+    }
     const cutoff = new Date(asOf.getTime() - MAX_TICK_LATENESS_MS);
     expireTimelyQueue(asOf);
 
@@ -183,6 +192,7 @@ export async function pollSchedules(now?: Date): Promise<void> {
 
 export function startScheduler(): void {
   if (process.env.CHORUS_SCHEDULER_ENABLED === "false" || timer !== undefined) return;
+  taskBlocksReadyAt = Date.now() + 60_000;
   timer = setInterval(() => void pollSchedules(), POLL_INTERVAL_MS);
   timer.unref();
   void pollSchedules();
@@ -191,6 +201,7 @@ export function startScheduler(): void {
 export function stopScheduler(): void {
   clearInterval(timer);
   timer = undefined;
+  taskBlocksReadyAt = 0;
   timelyCursor = undefined;
   expiringCursor = undefined;
   overdueCursor = undefined;
