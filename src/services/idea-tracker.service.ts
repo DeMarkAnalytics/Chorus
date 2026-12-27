@@ -52,6 +52,7 @@ export interface TaskTrackerEntry {
   title: string;
   status: string;
   priority: string;
+  blocked?: true;
   assignedAt: string | null;
   ac: TaskAcceptanceProgress;
 }
@@ -317,6 +318,7 @@ export async function buildTaskTracker(
       status: true,
       priority: true,
       assignedAt: true,
+      blockedAt: true,
       projectUuid: true,
       project: { select: { uuid: true, name: true } },
       acceptanceCriteriaItems: { select: { status: true } },
@@ -345,6 +347,7 @@ export async function buildTaskTracker(
       title: task.title,
       status: task.status,
       priority: task.priority,
+      ...(task.blockedAt && { blocked: true }),
       assignedAt: task.assignedAt?.toISOString() ?? null,
       ac: { passed, total: items.length },
     });

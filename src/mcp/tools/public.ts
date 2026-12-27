@@ -5,7 +5,7 @@ import { capabilityReport, reportCapabilities } from "@/services/agent-capabilit
 // UUID-Based Architecture: All operations use UUIDs
 
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { getIdeaTeamContext, recommendIdeaTeamRole, delegateIdeaTeamProduct } from "@/services/idea-team.service";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -25,6 +25,7 @@ import { projectExists } from "@/services/project.service";
 import { getProjectAccess } from "@/services/project-access.service";
 import * as ideaService from "@/services/idea.service";
 import * as documentService from "@/services/document.service";
+import { clearTaskBlock, setTaskBlock, taskBlockInput } from "@/services/task-block.service";
 import * as taskService from "@/services/task.service";
 import { taskReopenMessage } from "@/services/task-completion";
 import { isHiddenTaskLink } from "@/lib/task-links";
@@ -511,11 +512,11 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
           type: "text",
           text: serializePage(
             "tasks",
-            tasks,
+            tasks.map((task) => ({ ...task, ...(task.block && { blocked: true }) })),
             total,
             page,
             pageSize,
-            ["uuid", "title", "status", "priority", "projectUuid", "proposalUuid", "assigneeUuid", "storyPoints", "createdAt", "updatedAt"],
+            ["uuid", "title", "status", "priority", "projectUuid", "proposalUuid", "assigneeUuid", "blocked", "storyPoints", "createdAt", "updatedAt"],
           ),
         }],
       };
@@ -691,7 +692,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       const taskTracker = compactTracker(
         result.taskTracker,
         "tasks",
-        ["uuid", "title", "status", "priority", "proposalUuid", "acceptanceSummary"],
+        ["uuid", "title", "status", "priority", "proposalUuid", "acceptanceSummary", "blocked"],
       );
 
       return {
@@ -1663,6 +1664,28 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
     }
   );
 
+  registerPermissionedTool(
+    server,
+    auth,
+    "task:write",
+    "chorus_set_task_block",
+    {
+      description: "Set or replace a task's manual block, or clear it with block: null. Requires project Editor access.",
+      inputSchema: z.object({ taskUuid: z.string(), block: taskBlockInput.nullable() }),
+    },
+    async ({ taskUuid, block }) => {
+      try {
+        const result = block === null
+          ? await clearTaskBlock(auth, taskUuid)
+          : await setTaskBlock(auth, taskUuid, block);
+        return { content: [{ type: "text", text: JSON.stringify(result) }] };
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        return { isError: true, content: [{ type: "text", text: error.message }] };
+      }
+    },
+  );
+
   // chorus_update_task - Full-featured task editing tool (migrated from developer.ts, enhanced)
   server.registerTool(
     "chorus_update_task",
@@ -1755,7 +1778,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
           updatedStatus = updated.status;
           if (updated.needsAssignee) reopenNotice = taskReopenMessage(updated.openItemsPreserved);
         } catch (error) {
-          if (error instanceof UnresolvedDependenciesError) {
+          if (error instanceof TaskStartBlockedError) {
             const blockerLines = error.blockers.map((b, i) => {
               if (isHiddenTaskLink(b)) return `${i + 1}. A task in a project you can't access`;
               const assigneeStr = b.assignee
@@ -1767,7 +1790,13 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
               return `${i + 1}. "${b.title}" (status: ${b.status}, assignee: ${assigneeStr}, ${sessionStr})`;
             });
             const msg = [
-              `Cannot move to in_progress: ${error.blockers.length} dependencies not resolved.`,
+              error.block ? "Cannot move to in_progress: this task is blocked."
+                : `Cannot move to in_progress: ${error.blockers.length} dependencies not resolved.`,
+              ...(error.block ? [
+                `Reason: ${error.block.reason}`,
+                `Waiting on: ${error.block.waitingOn?.name ?? "none"}`,
+                `End time: ${error.block.until ?? "none"}`,
+              ] : []),
               "",
               "Blockers:",
               ...blockerLines,

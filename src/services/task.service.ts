@@ -3,6 +3,8 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, TransactionClient } from "@/lib/prisma";
+import { formatTaskBlock, taskBlockActors, taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
+import type { TaskBlock } from "@/lib/task-block";
 import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { hasTaskStarted, lockResearchProject, EXECUTED_TASK_STATUSES, type ResearchDb } from "@/services/research-eligibility.service";
@@ -18,7 +20,7 @@ import { hasPermission, isAgent } from "@/lib/auth";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
 import { canActorAccessProject, computeProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
@@ -179,6 +181,7 @@ export interface AcceptanceSummary {
 }
 
 export interface TaskResponse {
+  block: TaskBlock | null;
   needsAssignee?: true;
   openItemsPreserved?: true;
   uuid: string;
@@ -505,7 +508,7 @@ async function linkFormatter(viewer: AuthContext | null, tasks: RawTaskLinks[]) 
   });
 }
 
-type RawTask = {
+type RawTask = TaskBlockFields & {
   companyUuid: string;
   projectUuid?: string;
   uuid: string;
@@ -539,7 +542,7 @@ export async function formatTaskResponse(
   commentCount: number = 0,
   viewer: AuthContext | null = null,
 ): Promise<TaskResponse> {
-  const [assignee, instances, createdBy, linksOf] = await Promise.all([
+  const [assignee, instances, createdBy, linksOf, blockNames] = await Promise.all([
     formatAssigneeComplete(
       task.assigneeType,
       task.assigneeUuid,
@@ -551,6 +554,7 @@ export async function formatTaskResponse(
     loadAssigneeInstances(task.companyUuid, viewer, [task]),
     formatCreatedBy(task.createdByUuid, undefined, task.companyUuid),
     linkFormatter(viewer, [task]),
+    batchResolveActorIdentities(task.companyUuid, taskBlockActors(task), false, prisma, true),
   ]);
 
   const { dependsOn, dependedBy } = linksOf(task);
@@ -562,6 +566,7 @@ export async function formatTaskResponse(
 
   return {
     uuid: task.uuid,
+    block: formatTaskBlock(task, blockNames),
     title: task.title,
     description: task.description,
     status: task.status,
@@ -597,6 +602,7 @@ async function formatTaskResponsesBatch(
   // Collect all unique actors for batch resolution
   const actors: Array<{ type: string; uuid: string }> = [];
   const createdByUuids: string[] = [];
+  const blockActors = tasks.flatMap(taskBlockActors);
 
   for (const task of tasks) {
     if (task.assigneeType && task.assigneeUuid) {
@@ -606,7 +612,7 @@ async function formatTaskResponsesBatch(
   }
 
   // Batch queries instead of N * (3-5) individual queries
-  const [actorNames, createdByMap, instances, assignedByActors, linksOf] = await Promise.all([
+  const [actorNames, createdByMap, instances, assignedByActors, linksOf, blockNames] = await Promise.all([
     batchResolveActorIdentities(tasks[0].companyUuid, actors),
     batchFormatCreatedBy(createdByUuids, tasks[0].companyUuid),
     loadAssigneeInstances(tasks[0].companyUuid, viewer, tasks),
@@ -618,6 +624,7 @@ async function formatTaskResponsesBatch(
       })),
     ),
     linkFormatter(viewer, tasks),
+    batchResolveActorIdentities(tasks[0].companyUuid, blockActors, false, prisma, true),
   ]);
 
   // Build responses synchronously from lookup maps
@@ -646,6 +653,7 @@ async function formatTaskResponsesBatch(
 
     return {
       uuid: task.uuid,
+      block: formatTaskBlock(task, blockNames),
       title: task.title,
       description: task.description,
       status: task.status,
@@ -712,6 +720,7 @@ const taskListSelect = {
   createdAt: true,
   updatedAt: true,
   ...dependencyInclude,
+  ...taskBlockSelect,
 } as const;
 
 // ===== Service Methods =====
@@ -1122,7 +1131,9 @@ export async function updateTask(
   } catch (error) {
     if (!(error instanceof StartBlocked)) throw error;
     const blockers = await describeBlockers(error.blocked, actorContext?.auth ?? null);
-    throw new UnresolvedDependenciesError(blockers.map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker)));
+    throw new TaskStartBlockedError(
+      blockers.map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker)), error.block,
+    );
   }
 }
 
@@ -1145,8 +1156,8 @@ type TaskActorContext = {
 
 /** Ends the transaction of a refused start. The viewer's access is looked up on other connections, so that waits until the locks are released. */
 class StartBlocked extends Error {
-  constructor(readonly blocked: BlockedTask) {
-    super("Dependencies not resolved");
+  constructor(readonly blocked: BlockedTask, readonly block: TaskBlock | null) {
+    super("Task start blocked");
   }
 }
 
@@ -1316,8 +1327,11 @@ async function applyTaskUpdate(
       if (status === "in_progress" && current) {
         const { companyUuid, projectUuid } = anchor;
         const dependencies = await findUnresolvedDependencies(uuid, tx);
-        const blocked = dependencies.length > 0 ? { companyUuid, projectUuid, dependencies } : null;
-        if (blocked && !force) throw new StartBlocked(blocked);
+        const blocked = { companyUuid, projectUuid, dependencies };
+        const block = current.blockedAt && ["open", "assigned"].includes(current.status)
+          ? formatTaskBlock(current, await batchResolveActorIdentities(companyUuid, taskBlockActors(current), false, tx, true))
+          : null;
+        if ((dependencies.length || block) && !force) throw new StartBlocked(blocked, block);
         if (force) {
           ({ publish: publishForcedStart } = await activityService.createActivityInTx(tx, {
             companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "force_status_change",
@@ -1325,7 +1339,8 @@ async function applyTaskUpdate(
             value: JSON.stringify({
               from: current.status,
               to: status,
-              ...(blocked && { blockers: await describeBlockers(blocked, "record", tx) }),
+              ...(dependencies.length > 0 && { blockers: await describeBlockers(blocked, "record", tx) }),
+              ...(block && { block }),
             }),
           }));
         }
@@ -2228,6 +2243,7 @@ export async function getUnblockedTasks({
     projectUuid,
     companyUuid,
     status: { in: ["open", "assigned"] },
+    blockedAt: null,
     ...(proposalUuids && proposalUuids.length > 0 && { proposalUuid: { in: proposalUuids } }),
     // Exclude tasks that have any dependency NOT in done/closed
     NOT: {
@@ -2247,30 +2263,7 @@ export async function getUnblockedTasks({
       skip,
       take,
       orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
-      select: {
-        uuid: true,
-        projectUuid: true,
-        title: true,
-        description: true,
-        status: true,
-        priority: true,
-        storyPoints: true,
-        isDeploy: true,
-        isDesign: true,
-        acceptanceCriteria: true,
-        companyUuid: true,
-        assigneeType: true,
-        assigneeUuid: true,
-        assignedAt: true,
-        assignedByType: true,
-        assignedByUuid: true,
-        proposalUuid: true,
-        ideaUuid: true,
-        createdByUuid: true,
-        createdAt: true,
-        updatedAt: true,
-        ...dependencyInclude,
-      },
+      select: taskListSelect,
     }),
     prisma.task.count({ where }),
   ]);

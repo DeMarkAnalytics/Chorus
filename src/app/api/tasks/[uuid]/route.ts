@@ -17,7 +17,7 @@ import {
 } from "@/services/task.service";
 import { FINISHED_TASK_STATUSES, taskReopenMessage } from "@/services/task-completion";
 import { requireEntityAccess } from "@/services/project-access.service";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -144,7 +144,8 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     // Status update
     if (body.status !== undefined) {
       // Check if state transition is valid
-      if (!isValidTaskStatusTransition(task.status, body.status)) {
+      const startsBlockedOpenTask = isUser(auth) && task.status === "open" && task.blockedAt && body.status === "in_progress";
+      if (!startsBlockedOpenTask && !isValidTaskStatusTransition(task.status, body.status)) {
         return errors.invalidStatusTransition(task.status, body.status);
       }
 
@@ -175,9 +176,9 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         }) : await updateTask(task.uuid, updateData, actor, task.status);
       return success(updated?.needsAssignee ? { ...updated, message: taskReopenMessage(updated.openItemsPreserved) } : updated);
     } catch (error) {
-      if (!(error instanceof UnresolvedDependenciesError)) throw error;
+      if (!(error instanceof TaskStartBlockedError)) throw error;
       return NextResponse.json(
-        { success: false, error: error.message, blocked: true, blockers: error.blockers },
+        { success: false, error: error.message, blocked: true, blockers: error.blockers, ...(error.block && { block: error.block }) },
         { status: error.status }
       );
     }

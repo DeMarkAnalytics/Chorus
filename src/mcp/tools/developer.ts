@@ -14,7 +14,7 @@ import * as sessionService from "@/services/session.service";
 import { ApiError } from "@/lib/api-handler";
 import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
 import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
@@ -310,7 +310,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         const error = {
           code: refused.code, message: refused.message,
           ...(refused instanceof OpenQuestionRoundError && { roundUuid: refused.roundUuid }),
-          ...(refused instanceof UnresolvedDependenciesError && { blockers: refused.blockers }),
+          ...(refused instanceof TaskStartBlockedError && { blockers: refused.blockers, ...(refused.block && { block: refused.block }) }),
         };
         return {
           content: [{ type: "text", text: JSON.stringify({ error, reportSaved: true }) }],

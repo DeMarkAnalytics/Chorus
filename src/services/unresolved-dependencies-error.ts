@@ -1,12 +1,16 @@
 import { ApiError } from "@/lib/api-handler";
+import type { TaskBlock } from "@/lib/task-block";
 import type { TaskBlocker } from "@/services/task.service";
 
-/** A task can't start while a dependency is unfinished. `blockers` shows only what the caller can access. */
-export class UnresolvedDependenciesError extends ApiError {
-  constructor(public readonly blockers: TaskBlocker[]) {
-    super("DEPENDENCIES_NOT_RESOLVED", "Dependencies not resolved", 409, { blockers });
-    this.name = "UnresolvedDependenciesError";
-    // Keeps task titles out of the logs, which print an error's enumerable fields.
-    for (const key of ["details", "blockers"]) Object.defineProperty(this, key, { enumerable: false });
+/** A manual block, unfinished dependencies, or both prevented a start. */
+export class TaskStartBlockedError extends ApiError {
+  constructor(public readonly blockers: TaskBlocker[], public readonly block: TaskBlock | null = null) {
+    super(block ? "TASK_START_BLOCKED" : "DEPENDENCIES_NOT_RESOLVED",
+      block ? "This task is blocked" : "Dependencies not resolved", 409, { blockers, ...(block && { block }) });
+    this.name = "TaskStartBlockedError";
+    // Keep task details out of logs that print an error's enumerable fields.
+    for (const key of ["details", "blockers", "block"]) Object.defineProperty(this, key, { enumerable: false });
   }
 }
+
+export { TaskStartBlockedError as UnresolvedDependenciesError };

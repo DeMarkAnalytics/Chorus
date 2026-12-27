@@ -36,6 +36,7 @@ export async function batchResolveActorIdentities(
   actors: Array<{ type: string; uuid: string }>,
   includeBuiltInKind = false,
   db: Pick<typeof prisma, "user" | "agent" | "agentInstance"> = prisma,
+  omitDeletedUsers = false,
 ): Promise<Map<string, ActorIdentity>> {
   const identities = new Map<string, ActorIdentity>();
   const uuids = (type: string) => [...new Set(actors.filter(actor => actor.type === type).map(actor => actor.uuid))];
@@ -44,7 +45,7 @@ export async function batchResolveActorIdentities(
   const instanceUuids = uuids("agent_instance");
   const [users, agents, instances] = await Promise.all([
     userUuids.length ? db.user.findMany({
-      where: { companyUuid, uuid: { in: userUuids } },
+      where: { companyUuid, uuid: { in: userUuids }, ...(omitDeletedUsers && { deletedAt: null }) },
       select: { uuid: true, name: true, email: true, avatarSeed: true },
     }) : [],
     agentUuids.length ? db.agent.findMany({

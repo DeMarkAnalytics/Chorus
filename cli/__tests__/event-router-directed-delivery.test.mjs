@@ -19,6 +19,7 @@
 // The router is exercised through its public API (`dispatch` / `dispatchPendingTurn`) with
 // stub mcp/waker/queue, matching the existing event-router test style.
 import { describe, it, expect, vi } from "vitest";
+import { createBackfill } from "../backfill.mjs";
 import { EventRouter } from "../event-router.mjs";
 import { WAKE_ACTIONS } from "../prompts.mjs";
 
@@ -75,6 +76,25 @@ function wire(notifications, { getConnectionUuid = () => MY_CONN, seen = new Set
 }
 
 const flush = () => new Promise((res) => setTimeout(res, 0));
+
+it("queues an unread task-unblock notification once when a daemon reconnects without a turn", async () => {
+  const notification = mentionNotif({
+    entityType: "task", entityUuid: "task-samples", entityTitle: "Prepare samples",
+    message: 'Ari unblocked "Prepare samples".\nPrevious reason: Waiting for samples.\nYou can work on it now.',
+  });
+  const { router, mcpClient, seen, enqueued } = wire([notification]);
+  const dispatches = [];
+  const backfill = createBackfill({
+    mcpClient, seen,
+    dispatch: (event) => dispatches.push(router.dispatch(event)),
+  });
+  await backfill();
+  await Promise.all(dispatches);
+  await backfill();
+  await Promise.all(dispatches);
+  expect(enqueued).toHaveLength(1);
+  expect(enqueued[0].task.notification).toMatchObject({ uuid: notification.uuid, message: notification.message });
+});
 
 describe("event-router — scoped session forwarding", () => {
   it.each(["task:task-A", "review:task:task-A", "review:proposal:proposal-A", "review:idea:idea-A"])(

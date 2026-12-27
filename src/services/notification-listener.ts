@@ -899,16 +899,19 @@ async function deliverTaskAssignment(activityUuid: string, recovering: boolean):
       if (!pending) return null;
 
       // Recovery must not wake a newer assignee or use a superseded instance pin.
-      const [assignment] = await tx.$queryRaw<Array<{ status: string }>>`
-        SELECT "status" FROM "Task"
+      const [assignment] = await tx.$queryRaw<Array<{ status: string; blockedAt: Date | null }>>`
+        SELECT "status", "blockedAt" FROM "Task"
         WHERE "uuid" = ${activity.targetUuid} AND "companyUuid" = ${activity.companyUuid}
           AND "projectUuid" = ${activity.projectUuid}
           AND "assigneeType" = ${assigneeType} AND "assigneeUuid" = ${assigneeUuid}
           AND "assignmentActivityUuid" = ${activityUuid}
         FOR UPDATE
       `;
-      const mayWake = assignment?.status === "assigned";
-      const result = assignment ? await write(tx, { notificationUuid: pending.notificationUuid, mayWake }) : null;
+      const suppressAssignment = Boolean(assignment?.blockedAt && assigneeType !== "user");
+      const mayWake = assignment?.status === "assigned" && !suppressAssignment;
+      const result = assignment && !suppressAssignment
+        ? await write(tx, { notificationUuid: pending.notificationUuid, mayWake })
+        : null;
       await tx.taskAssignmentDelivery.update({
         where: { activityUuid },
         data: defer && mayWake && result

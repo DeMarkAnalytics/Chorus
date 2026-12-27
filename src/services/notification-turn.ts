@@ -317,6 +317,8 @@ export interface WakeNotificationContext {
   temporaryAgentUuid?: string | null;
   /** Wake a `mentioned` recipient where it already works on this item: its assignment pin, else its session's origin. */
   resumeOwnSession?: boolean;
+  /** Keep the root-first Idea pin order for a task unblock wake. */
+  useAssignmentPinOrder?: boolean;
   temporaryHost?: string | null;
   temporaryRuntimeCwd?: string | null;
   resolvedCwdAgentUuid?: string | null;
@@ -502,7 +504,7 @@ async function resolvePinnedTarget(
     ctx.entityUuid,
   );
   let order = [rootIdeaUuid, directIdeaUuid];
-  if (ctx.resumeOwnSession) order = [directIdeaUuid];
+  if (ctx.resumeOwnSession && !ctx.useAssignmentPinOrder) order = [directIdeaUuid];
   else if (ctx.entityType === "idea") order = [directIdeaUuid, rootIdeaUuid];
   for (const ideaUuid of new Set(order)) {
     const pin = await resolveIdeaInstancePin(ctx, ideaUuid);
