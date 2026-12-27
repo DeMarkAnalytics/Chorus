@@ -4,6 +4,7 @@ const { mockPrisma, mockCreateComment, mockCreateActivityInTx, mockDirectIdea, m
   mockPrisma: {
     task: { findFirst: vi.fn() },
     $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
     proposal: { findFirst: vi.fn() },
     idea: { findFirst: vi.fn() },
     agent: { findFirst: vi.fn() },
@@ -218,6 +219,25 @@ describe("requestReview", () => {
     await expect(requestReview(base)).rejects.toThrow("kept arriving at the same moment");
     expect(lookups).toBe(6);
     expect(mockCreateActivityInTx).not.toHaveBeenCalled();
+  });
+
+  it("replaces only the requests it has seen before it answers self_review", async () => {
+    const request = (uuid: string) => ({
+      uuid, round: 1, reviewedVersion: "submission-1", reviewerUuid: REVIEWER, commentUuid: `comment-${uuid}`,
+      sessionId: `review:task:${TASK}`, turnUuid: `turn-${uuid}`, createdAt: new Date(), delivered: true, open: true,
+    });
+    mockPrisma.$transaction.mockImplementation(async (run: (tx: unknown) => Promise<void>) => run(mockPrisma));
+    mockPicker.reviewCandidates.mockResolvedValue({ candidates: [], reason: "offline" });
+    // First try: another call stored a request between the look and the lock. Second try: nothing new.
+    mockPicker.reviewRequestsOf
+      .mockResolvedValueOnce([request("old")]).mockResolvedValueOnce([request("new"), request("old")])
+      .mockResolvedValue([request("new"), request("old")]);
+    await expect(requestReview({ ...base, reviewerUuid: undefined })).resolves.toEqual({ decision: "self_review", reason: "offline" });
+    expect(mockPicker.reviewRequestsOf).toHaveBeenCalledTimes(4);
+    expect(mockVerdicts.lockReviewTarget).toHaveBeenCalledTimes(2);
+    expect(patches()).toEqual([{ replaced: true }]);
+    expect(mockPrisma.$executeRaw.mock.calls[0][3]).toEqual(["new", "old"]);
+    expect(mockCreateComment).not.toHaveBeenCalled();
   });
 
   it("answers self_review for an item without an idea, and for a reviewer that could not be woken", async () => {

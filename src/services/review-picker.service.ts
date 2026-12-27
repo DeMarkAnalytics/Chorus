@@ -120,6 +120,9 @@ export async function reviewRequestsOf(
   });
 }
 
+/** A request counts as delivered once its reviewer has a wake turn. One that a call stored and never sent does not. */
+const reachedReviewer = ({ delivered, turnUuid }: ReviewRequestRecord) => delivered && turnUuid !== null;
+
 /**
  * The reviewer of the previous round: the one the last delivered request went to. Without a request,
  * the agent that posted the last recorded verdict, which is how a review by a sub-agent shows up.
@@ -127,7 +130,7 @@ export async function reviewRequestsOf(
 export async function previousReviewerUuid(
   target: ReviewTarget, requests?: ReviewRequestRecord[],
 ): Promise<string | null> {
-  const requested = (requests ?? await reviewRequestsOf(target)).find(({ delivered }) => delivered)?.reviewerUuid;
+  const requested = (requests ?? await reviewRequestsOf(target)).find(reachedReviewer)?.reviewerUuid;
   if (requested) return requested;
   const verdict = await prisma.reviewVerdict.findFirst({
     where: { ...target, startedByType: "agent" },
@@ -161,7 +164,7 @@ export async function pickReviewer(
     FROM "Activity"
     WHERE "companyUuid" = ${target.companyUuid} AND action = 'review_requested'
       AND value->>'reviewerUuid' = ANY(${tied.map(({ agentUuid }) => agentUuid)}::text[])
-      AND value->'delivered' IS DISTINCT FROM 'false'::jsonb
+      AND value->'delivered' IS DISTINCT FROM 'false'::jsonb AND value->>'turnUuid' IS NOT NULL
     GROUP BY 1`;
   // A reviewer that was never asked comes first.
   const last = new Map(asked.map(({ reviewerUuid, last }) => [reviewerUuid, Number(last)]));

@@ -141,6 +141,7 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
   const reviewTarget = { companyUuid, targetType, targetUuid };
   const requests = await settledRequests(reviewTarget);
   const open = openOnly(requests);
+  const seenOpen = new Set(open.map(({ uuid }) => uuid));
   const version = await getReviewVersion(prisma, reviewTarget);
   // A request without a turn was never sent: the call that stored it stopped. It is replaced like any other.
   const sameWork = (request: ReviewRequestRecord) =>
@@ -169,7 +170,12 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
     if (existing) return alreadyRequested(existing);
     if (reason) {
       // Nobody waits for a request whose reviewer is gone or whose work has changed.
-      if (open.length) await replaceOpenRequests(reviewTarget);
+      if (open.length) {
+        await prisma.$transaction(async (tx) => {
+          await lockReviewTarget(tx, reviewTarget);
+          await replaceOpenRequests(tx, reviewTarget, seenOpen);
+        });
+      }
       return { decision: "self_review", reason };
     }
     const picked = await pickReviewer(reviewTarget, candidates, requests);
@@ -211,7 +217,6 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
   ].join("\n");
 
   const sessionAnchorHint = formatSessionAnchor("review", targetType as SessionAnchorEntityType, targetUuid);
-  const expectedOpen = new Set(open.map(({ uuid }) => uuid));
   let recorded = false;
   // A request whose reviewer has a wake turn was delivered, whatever failed after that turn.
   const markUndelivered = () => prisma.$executeRaw`
@@ -229,9 +234,7 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
         // Runs in the transaction that stores the comment, which holds the lock of the item. So of two
         // calls at the same moment, the second finds the request of the first and posts nothing.
         recordRequestInTx: async (tx, commentUuid) => {
-          const current = openOnly(await reviewRequestsOf(reviewTarget, tx));
-          if (current.some(({ uuid }) => !expectedOpen.has(uuid))) throw new ConcurrentReviewRequest();
-          await patchRequests(tx, companyUuid, current.map(({ uuid }) => uuid), { replaced: true });
+          await replaceOpenRequests(tx, reviewTarget, seenOpen);
           const reviewedVersion = await getReviewVersion(tx, reviewTarget);
           const { publish } = await activityService.createActivityInTx(tx, {
             uuid: reviewRequestUuid, companyUuid, projectUuid: target.projectUuid, targetType, targetUuid,
@@ -273,10 +276,14 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
   throw new ReviewRequestError(`request comment ${comment.uuid} was posted but no review wake was queued for ${reviewer.name} (reviewer offline, notify-only, or wake creation failed); no review was dispatched — retry when the reviewer is online`);
 }
 
-/** Marks the open requests of an item as replaced, when the call that replaces them posts no request of its own. */
-async function replaceOpenRequests(target: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string }) {
-  await prisma.$transaction(async (tx) => {
-    await lockReviewTarget(tx, target);
-    await patchRequests(tx, target.companyUuid, openOnly(await reviewRequestsOf(target, tx)).map(({ uuid }) => uuid), { replaced: true });
-  });
+/**
+ * Marks the open requests of an item as replaced. Needs the lock of the item. A request that the call
+ * has not seen means that another call was first, so this call decides again.
+ */
+async function replaceOpenRequests(
+  tx: ExtendedTransactionClient, target: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string }, seen: Set<string>,
+) {
+  const current = openOnly(await reviewRequestsOf(target, tx));
+  if (current.some(({ uuid }) => !seen.has(uuid))) throw new ConcurrentReviewRequest();
+  await patchRequests(tx, target.companyUuid, current.map(({ uuid }) => uuid), { replaced: true });
 }

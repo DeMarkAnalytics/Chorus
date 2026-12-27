@@ -104,6 +104,12 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
   const requestsOf = async (targetUuid: string) => (await db.activity.findMany({
     where: { companyUuid: world.companyUuid, targetUuid, action: "review_requested" }, orderBy: { id: "asc" },
   })).map(({ uuid, value }): Record<string, unknown> & { uuid: string } => ({ ...(value as Record<string, unknown>), uuid }));
+  /** A request as a call leaves it that stopped before the wake of the reviewer: stored a minute ago, without a turn. */
+  const storeRequest = async (targetUuid: string, to: AgentAuthContext, value: Record<string, unknown> = {}) => (await db.activity.create({ data: {
+    companyUuid: world.companyUuid, projectUuid: world.projectUuid, targetType: "task", targetUuid, action: "review_requested",
+    actorType: "agent", actorUuid: caller.actorUuid, createdAt: new Date(Date.now() - 60_000),
+    value: { kind: "task", round: 1, reviewedVersion: null, reviewerUuid: to.actorUuid, ...value },
+  } })).uuid;
   const commentsOf = (targetUuid: string) => db.comment.findMany({ where: { companyUuid: world.companyUuid, targetUuid }, orderBy: { id: "asc" } });
   const verdict = (targetUuid: string, by: AgentAuthContext, content = "VERDICT: PASS", reviewRequestUuid?: string) => createComment({
     companyUuid: world.companyUuid, targetType: "task", targetUuid, content, mayBeVerdict: true,
@@ -176,6 +182,18 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
       expect((await requested(ask(other, { round: 3 }))).reviewerUuid).toBe(idle.actorUuid);
     });
 
+    it("does not count a request that a call stored and never sent", async () => {
+      const busy = await reviewer("Busy", 2);
+      const idle = await reviewer("Idle");
+      await team([busy, idle]);
+      const taskUuid = await newTask();
+      await submit(taskUuid);
+      const unsent = await storeRequest(taskUuid, busy);
+      // Busy was not the reviewer of a previous round, so the load decides.
+      expect((await requested(ask(taskUuid))).reviewerUuid).toBe(idle.actorUuid);
+      expect(await requestsOf(taskUuid)).toMatchObject([{ uuid: unsent, replaced: true }, { reviewerUuid: idle.actorUuid }]);
+    });
+
     it("never returns a tie: lowest load, then the reviewer asked longest ago, then the UUID", async () => {
       const three = [await reviewer("One"), await reviewer("Two"), await reviewer("Three")];
       const loaded = await reviewer("Loaded", 1);
@@ -184,6 +202,12 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
       const picks: string[] = [];
       for (let index = 0; index < 4; index++) picks.push((await requested(ask(await newTask()))).reviewerUuid);
       expect(picks).toEqual([...byUuid, byUuid[0]]);
+
+      // The second one is now asked longest ago. A request that never reached it does not change that.
+      const next = three.find(({ actorUuid }) => actorUuid === byUuid[1])!;
+      await storeRequest(await newTask(), next);
+      await storeRequest(await newTask(), next, { delivered: false, turnUuid: randomUUID() });
+      expect((await requested(ask(await newTask()))).reviewerUuid).toBe(next.actorUuid);
     });
 
     it("uses the Team of the author's owner on an idea that no Team manages, and the managing Team on a managed one", async () => {

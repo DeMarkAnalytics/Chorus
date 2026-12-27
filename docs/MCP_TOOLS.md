@@ -1269,7 +1269,7 @@ An invalid request returns an `isError` result, and no comment is posted.
 **How Chorus picks** (without `reviewerUuid`):
 1. The Team is the one that manages the target's Idea. For an Idea that no Team manages, it is the Team that the owner of the author has in the project. The review warnings look at the same Team.
 2. The candidates are the eligible members of its review role who can reach the project, without the authors of the target and the caller, without offline agents, and without agents at their plan-limit stop.
-3. Among them: the reviewer of the previous round, then the lowest load, then the reviewer whose last delivered request is oldest, then the lowest UUID. There is never a tie.
+3. Among them: the reviewer of the previous round, then the lowest load, then the reviewer whose last delivered request is oldest, then the lowest UUID. There is never a tie. A request counts as delivered once its reviewer has a wake turn.
 
 `chorus_recommend_team_agent` with `role: "review"` uses the same candidates.
 

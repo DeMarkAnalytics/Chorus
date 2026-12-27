@@ -221,8 +221,10 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
         companyUuid: owner.companyUuid, projectUuid, targetType: "task", targetUuid: target.targetUuid, action: "review_requested",
         actorType: "agent", actorUuid: lead.actorUuid, value: { reviewerUuid, ...value },
       } });
-      await request(first.actorUuid);
-      await request(second.actorUuid, { delivered: false });
+      await request(first.actorUuid, { turnUuid: "turn-1" });
+      await request(second.actorUuid, { delivered: false, turnUuid: "turn-2" });
+      // A request that a call stored and never sent.
+      await request(second.actorUuid);
       await verdict("task", target.targetUuid, second);
       expect(await target.recommend()).toMatchObject({ reason: "rereview_affinity", agentUuid: first.actorUuid });
     });
