@@ -18,6 +18,7 @@ const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
       findFirst: vi.fn(),
     },
     $queryRaw: vi.fn(),
+    $executeRaw: vi.fn().mockResolvedValue(1),
     $transaction: vi.fn((ops: unknown[] | ((tx: unknown) => unknown)) =>
       typeof ops === "function" ? ops(mockPrisma) : Promise.all(ops)),
     daemonConnection: {
