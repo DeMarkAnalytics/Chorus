@@ -410,12 +410,9 @@ export async function reconcileSnapshot(
   connectionUuid: string,
   executions: SnapshotExecution[],
 ): Promise<number> {
-  // 1. End every running/queued row for this connection whose resource is absent
-  //    from the snapshot. Identify the kept rows by (entityType, entityUuid) and
-  //    end the rest. Done first so a resource that moved off the snapshot is
-  //    terminal before (and independent of) the upserts below. A row is "kept"
-  //    only when BOTH its type and uuid match a reported entry — so a uuid that
-  //    appears under a different type is not accidentally preserved.
+  const receivedAt = new Date();
+  // 1. End every active row that is not in the snapshot. A row is the same run only when entity
+  //    type, entity uuid and session all match.
   const executionKey = (e: { entityType: string; entityUuid: string; sessionId?: string }) => JSON.stringify([e.entityType, e.entityUuid, e.sessionId ?? ""]);
   const keptKeys = new Set(executions.map(executionKey));
   const activeRows = await prisma.daemonExecution.findMany({
@@ -430,16 +427,8 @@ export async function reconcileSnapshot(
     .filter((r) => !keptKeys.has(executionKey(r)))
     .map((r) => r.id);
   const endedCount = await endActiveExecutions(endIds, null);
-  // This report is newer than the disconnect that ended these rows.
-  await prisma.daemonExecution.updateMany({
-    where: { companyUuid, connectionUuid, status: ENDED_EXECUTION_STATUS, streamLostAt: { not: null } },
-    data: { streamLostAt: null },
-  });
 
-  // 2. Upsert each reported resource to its reported status. The unique
-  //    (connectionUuid, entityType, entityUuid) guarantees a resource appears at
-  //    most once per connection — re-dispatch updates the existing row
-  //    (queued → running → ended) rather than inserting a duplicate.
+  // 2. Upsert each reported run on that same key, so a new dispatch updates its row.
   for (const exec of executions) {
     await prisma.daemonExecution.upsert({
       where: {
@@ -479,6 +468,13 @@ export async function reconcileSnapshot(
       },
     });
   }
+
+  // Clears the marks of disconnects before this report. It comes last: a run that is still queued
+  // must not look finished in between.
+  await prisma.daemonExecution.updateMany({
+    where: { companyUuid, connectionUuid, status: ENDED_EXECUTION_STATUS, streamLostAt: { lt: receivedAt } },
+    data: { streamLostAt: null },
+  });
 
   return endedCount + executions.length;
 }
