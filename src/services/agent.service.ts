@@ -176,6 +176,8 @@ export async function syncApiKeyNames(agentUuid: string, name: string) {
 // instances. Returns null when the agent is not in this company.
 export async function deleteAgent(companyUuid: string, agentUuid: string, actorUuid: string) {
   const result = await prisma.$transaction(async (tx) => {
+    // Lock before Prisma reads the capability snapshot for its emulated cascade.
+    await tx.$queryRaw`SELECT uuid FROM "Agent" WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
     const agent = await tx.agent.findFirst({
       where: { uuid: agentUuid, companyUuid },
       select: { uuid: true },
