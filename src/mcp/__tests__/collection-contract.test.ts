@@ -219,6 +219,13 @@ describe("serializeBoundedGroups", () => {
     expect(JSON.parse(serializeBoundedGroups(queue, order, bytes(two)))).toEqual(two);
   });
 
+  it("keeps as many entries as fit, for every limit", () => {
+    for (let kept = 0; kept <= 15; kept += 1) {
+      const cut = { ...queue, first: rows(Math.min(kept, 5)), second: rows(Math.min(Math.max(kept - 5, 0), 5)), last: rows(Math.max(kept - 10, 0)) };
+      expect(JSON.parse(serializeBoundedGroups(queue, order, bytes(cut)))).toEqual(cut);
+    }
+  });
+
   it("measures bytes, not characters", () => {
     const wide = { ...queue, last: [{ title: "界".repeat(100) }] };
     const text = serializeBoundedGroups(wide, order, bytes(wide) - 1);

@@ -267,20 +267,30 @@ export function serializeBoundedGroups<Key extends string>(
   cutOrder: readonly Key[],
   maxBytes: number = MAX_COLLECTION_JSON_BYTES,
 ): string {
-  const copy: Record<string, unknown> = { ...value };
-  const groups = cutOrder.map((key) => {
-    const rows = [...value[key]];
-    copy[key] = rows;
-    return rows;
-  });
+  const serializeWithout = (count: number): string => {
+    const copy: Record<string, unknown> = { ...value };
+    let left = count;
+    for (const key of cutOrder) {
+      const kept = Math.max(0, value[key].length - left);
+      left -= value[key].length - kept;
+      copy[key] = value[key].slice(0, kept);
+    }
+    return JSON.stringify(copy, null, JSON_INDENT);
+  };
+  const fits = (text: string) => Buffer.byteLength(text, "utf8") <= maxBytes;
 
-  let text = JSON.stringify(copy, null, JSON_INDENT);
-  while (Buffer.byteLength(text, "utf8") > maxBytes) {
-    const group = groups.find((rows) => rows.length > 0);
-    if (!group) throw new CollectionPayloadTooLargeError(cutOrder.join("/"));
-    group.pop();
-    text = JSON.stringify(copy, null, JSON_INDENT);
+  const whole = serializeWithout(0);
+  if (fits(whole)) return whole;
+  // Binary search for the smallest number of removed entries that fits.
+  let low = 1;
+  let high = cutOrder.reduce((sum, key) => sum + value[key].length, 0);
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(serializeWithout(middle))) high = middle;
+    else low = middle + 1;
   }
+  const text = serializeWithout(high);
+  if (!fits(text)) throw new CollectionPayloadTooLargeError(cutOrder.join("/"));
   return text;
 }
 

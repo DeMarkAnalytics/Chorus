@@ -1,7 +1,6 @@
 /** chorus_get_my_queue on the real MCP server, with the real queue service on an in-memory database. */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
@@ -22,7 +21,7 @@ import type { Permission } from "@/lib/authz/types";
 import { MAX_COLLECTION_JSON_BYTES } from "@/mcp/tools/collection-contract";
 import { createMcpServer } from "@/mcp/server";
 import type { AgentQueue } from "@/services/agent-queue.service";
-import { startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
+import { callRoute, startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
 
 const TOOL = "chorus_get_my_queue";
 let db: PrismaClient;
@@ -158,8 +157,7 @@ describe("chorus_get_my_queue", () => {
   it("returns what the web API returns for the same agent", async () => {
     await fillQueue();
     state.auth = owner;
-    const response = await getQueueRoute(new NextRequest("http://chorus.test/api"), { params: Promise.resolve({ uuid: worker.actorUuid }) });
-    const { data } = await response.json();
+    const { body: { data } } = await callRoute(getQueueRoute, { uuid: worker.actorUuid }, undefined, "GET");
     expect(titles(data)).toEqual(FULL);
     expect({ ...(await read(worker)), generatedAt: null }).toEqual({ ...data, generatedAt: null });
   });
