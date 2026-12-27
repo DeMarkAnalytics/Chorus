@@ -23,6 +23,8 @@ const mockPrisma = vi.hoisted(() => ({
   },
   agentPlanLimitSample: { deleteMany: vi.fn() },
   designCredential: { deleteMany: vi.fn() },
+  approvalRequest: { updateMany: vi.fn() },
+  document: { findMany: vi.fn() },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
 }));
@@ -34,6 +36,9 @@ const mockReleaseAgentAssignments = vi.hoisted(() => vi.fn());
 vi.mock("@/services/agent-assignment-release.service", () => ({
   releaseAgentAssignments: (...args: unknown[]) => mockReleaseAgentAssignments(...args),
 }));
+
+const mockEmitChange = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/event-bus", () => ({ eventBus: { emit: vi.fn(), emitChange: mockEmitChange } }));
 
 // ===== API Key mock =====
 const mockGenerateApiKey = vi.fn();
@@ -345,6 +350,11 @@ describe("deleteAgent", () => {
       order.push("delete");
       return makeAgent();
     });
+    const on = (targetUuid: string) => ({ uuid: `on-${targetUuid}`, targetType: "document", targetUuid });
+    mockPrisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([on("doc"), on("deleted-doc")]);
+    mockPrisma.approvalRequest.updateMany.mockImplementation(async () => { order.push("withdraw"); });
+    mockPrisma.document.findMany.mockResolvedValue([{ uuid: "doc", projectUuid: "project", title: "Spec" }]);
+    mockEmitChange.mockImplementation(() => { order.push("change"); });
 
     const result = await deleteAgent(auth, agentUuid);
 
@@ -360,7 +370,13 @@ describe("deleteAgent", () => {
     expect(mockPrisma.designCredential.deleteMany).toHaveBeenCalledWith({ where: { companyUuid, actorType: "agent", actorUuid: agentUuid } });
     expect(mockPrisma.designCredential.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.agent.delete.mock.invocationCallOrder[0]);
     expect(mockPrisma.agent.delete).toHaveBeenCalledWith({ where: { uuid: agentUuid } });
-    expect(order).toEqual(["release", "delete", "publish"]);
+    expect(mockPrisma.approvalRequest.updateMany).toHaveBeenCalledWith({
+      where: { companyUuid, uuid: { in: ["on-doc", "on-deleted-doc"] } }, data: { status: "withdrawn", withdrawnAt: expect.any(Date) },
+    });
+    expect(mockEmitChange).toHaveBeenCalledWith({
+      companyUuid, projectUuid: "project", entityType: "document", entityUuid: "doc", action: "updated", actorUuid,
+    });
+    expect(order).toEqual(["release", "delete", "withdraw", "publish", "change"]);
   });
 
   it("returns null without releasing or deleting when the user may not manage the agent", async () => {

@@ -61,6 +61,14 @@ describe("approval request guidance in the shipped skills", () => {
     for (const tree of trees) expect(section(tree[kind], kind), `${tree.name} ${kind}`).toBe(reference);
   });
 
+  it("says who can withdraw a request, also after a hand-off, in the overview and the tools reference", () => {
+    const overview = section(trees[0].overview, "overview").replace(/\s+/g, " ");
+    expect(overview).toContain("Only the agent that asked can withdraw. When a task goes to another agent, the previous owner's open requests on it go too: from then on only the new owner can withdraw them.");
+    const reference = read("docs/MCP_TOOLS.md");
+    expect(reference).toContain("Only the agent that has the request now: the one that asked or, after a hand-off, the new owner of the task.");
+    expect(reference).not.toMatch(/\| Only the agent that asked\. |The caller is not the agent that asked/);
+  });
+
   it("names the three tools and the limits and refusals of the service in the overview", () => {
     const overview = section(trees[0].overview, "overview");
     for (const tool of TOOLS) expect(overview).toContain(`\`${tool}\``);
