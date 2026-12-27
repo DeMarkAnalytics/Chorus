@@ -13,6 +13,7 @@ import { findOpenRoundUuid } from "./question-round-gate";
 import { resolveEntityProjectUuid } from "./project-access.service";
 import { lockResearchProject } from "./research-eligibility.service";
 import { createActivity } from "./activity.service";
+import { visibleDescriptionRevision } from "./description-mention-revision";
 import type {
   AnswerInput,
   ElaborationDepth,
@@ -494,6 +495,8 @@ export async function applyAnswers(
           throw new QuestionRoundError("ROUND_NOT_FOUND", "The question target moved or was deleted");
         }
       }
+      const revision = actor.type === "user"
+        ? await visibleDescriptionRevision(tx, round.companyUuid, round.targetType, round.targetUuid) : undefined;
       const now = new Date();
       // Locks the round while open so concurrent close/withdraw cannot interleave.
       await tx.questionRound.update({ where: { uuid: round.uuid, status: { in: openStatuses } }, data: { updatedAt: now } });
@@ -522,6 +525,7 @@ export async function applyAnswers(
             action: QUESTION_ANSWER_RECORDED,
             value: { roundUuid: round.uuid },
             createdAt: now,
+            ...(revision !== undefined && { visibleDescriptionRevision: revision }),
           },
         });
       }

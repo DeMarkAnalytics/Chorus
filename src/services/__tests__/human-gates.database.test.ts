@@ -240,6 +240,9 @@ describe("human gates on an isolated database", () => {
       since: activity.createdAt.toISOString(), waitingFor: [recipient], holdsStart: false,
     }]);
 
+    await db.acceptanceCriterion.create({
+      data: { taskUuid: t.uuid, description: "Deliver the task", required: true, status: "passed" },
+    });
     await updateTask(t.uuid, { status: "done" }, { actorType: "user", actorUuid: w.person.uuid });
     expect((await w.get()).waiting).toEqual([]);
   });

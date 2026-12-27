@@ -1096,7 +1096,7 @@ async function preserveIdeaExecution(
  */
 export async function recordTaskExecution(
   tx: ResearchDb,
-  task: Parameters<typeof preserveIdeaExecution>[1] & { status: string },
+  task: Parameters<typeof preserveIdeaExecution>[1] & { status: string; descriptionMentionRevision: number },
   to: string,
   actorContext?: { actorType: string; actorUuid: string },
   sentBackFromPending = false,
@@ -1109,6 +1109,8 @@ export async function recordTaskExecution(
     targetType: "task", targetUuid: task.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
     value: { from: task.status, to, ...(isHumanReviewReturn && { sentBackFromPending }) },
+    ...(actorContext?.actorType === "user" && task.status === "to_verify" &&
+      { visibleDescriptionRevision: task.descriptionMentionRevision }),
     // The transaction may have waited for the task lock after it started.
     ...(isHumanReviewReturn && sentBackFromPending && { createdAt: new Date() }),
   } });

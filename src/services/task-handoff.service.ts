@@ -275,7 +275,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
     const comment = {
       companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,
     };
-    const stored = await createGeneratedTaskCommentInTx(tx, comment, current.projectUuid);
+    const stored = await createGeneratedTaskCommentInTx(tx, comment, current.projectUuid, current.descriptionMentionRevision);
     const activity = await activityService.createActivityInTx(tx, {
       companyUuid,
       projectUuid: current.projectUuid,
@@ -356,7 +356,7 @@ export async function releaseInProgressTask(params: ReleaseInProgressTaskParams)
     ]);
     const stored = await createGeneratedTaskCommentInTx(tx, {
       companyUuid, targetUuid: taskUuid, content, authorType: actor.type, authorUuid: actor.uuid,
-    }, current.projectUuid);
+    }, current.projectUuid, current.descriptionMentionRevision);
     const activity = await activityService.createActivityInTx(tx, {
       companyUuid,
       projectUuid: current.projectUuid,

@@ -85,9 +85,14 @@ export async function unresolvedHumanMentions(
   }
 
   const byType = new Map<string, Set<string>>();
-  let earliestRevision = Infinity;
+  const earliestRevisions = new Map<string, { targetType: string; targetUuid: string; revision: number }>();
   for (const mention of unfinished) {
-    earliestRevision = Math.min(earliestRevision, mention.sourceDescriptionRevision ?? Infinity);
+    const { targetType, targetUuid, sourceDescriptionRevision } = mention;
+    const key = approvalTargetKey(mention);
+    if (sourceDescriptionRevision != null &&
+        sourceDescriptionRevision < (earliestRevisions.get(key)?.revision ?? Infinity)) {
+      earliestRevisions.set(key, { targetType, targetUuid, revision: sourceDescriptionRevision });
+    }
     const uuids = byType.get(mention.targetType) ?? new Set<string>();
     uuids.add(mention.targetUuid);
     byType.set(mention.targetType, uuids);
@@ -96,21 +101,22 @@ export async function unresolvedHumanMentions(
   const mentionedUsers = [...new Set(unfinished.map((m) => m.mentionedUuid))];
   // A revision proves visibility even when timestamps tie or come from different app hosts.
   const recentOrVersioned = [
-    { createdAt: { gt: since } },
-    ...(earliestRevision < Infinity ? [{ visibleDescriptionRevision: { gte: earliestRevision } }] : []),
+    { OR: onMentionedItems, createdAt: { gt: since } },
+    ...Array.from(earliestRevisions.values(), ({ targetType, targetUuid, revision }) => ({
+      targetType, targetUuid, visibleDescriptionRevision: { gte: revision },
+    })),
   ];
   const [comments, activities, answers, externalActor] = await Promise.all([
     prisma.comment.findMany({
       where: {
-        companyUuid, OR: onMentionedItems, authorType: "user", authorUuid: { in: mentionedUsers },
-        AND: [{ OR: recentOrVersioned }],
+        companyUuid, authorType: "user", authorUuid: { in: mentionedUsers }, OR: recentOrVersioned,
       },
       select: { targetType: true, targetUuid: true, authorUuid: true, createdAt: true, visibleDescriptionRevision: true },
     }),
     prisma.activity.findMany({
       where: {
-        companyUuid, OR: onMentionedItems, actorType: "user", actorUuid: { in: mentionedUsers },
-        action: { in: REACTION_ACTIONS }, AND: [{ OR: recentOrVersioned }],
+        companyUuid, actorType: "user", actorUuid: { in: mentionedUsers },
+        action: { in: REACTION_ACTIONS }, OR: recentOrVersioned,
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: {

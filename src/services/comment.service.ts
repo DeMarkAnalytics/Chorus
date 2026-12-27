@@ -3,6 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
+import { visibleDescriptionRevision } from "./description-mention-revision";
 import { resolveEntityProjectUuid } from "@/services/project-access.service";
 import {
   batchResolveActorIdentities,
@@ -228,9 +229,13 @@ type StoredCommentParams = Omit<CommentCreateParams, "targetType"> & { targetTyp
 async function insertComment(
   db: Pick<typeof prisma, "comment">,
   { companyUuid, targetType, targetUuid, content, authorType, authorUuid }: StoredCommentParams,
+  revision?: number,
 ) {
   return db.comment.create({
-    data: { companyUuid, targetType, targetUuid, content, authorType, authorUuid },
+    data: {
+      companyUuid, targetType, targetUuid, content, authorType, authorUuid,
+      ...(revision !== undefined && { visibleDescriptionRevision: revision }),
+    },
     select: COMMENT_SELECT,
   });
 }
@@ -255,9 +260,10 @@ export async function createGeneratedTaskCommentInTx(
   db: Pick<typeof prisma, "comment">,
   params: Omit<CommentCreateParams, "targetType" | "reviewAnchor">,
   projectUuid: string,
+  revision?: number,
 ) {
   const taskComment = { ...params, targetType: "task" } as const;
-  const { uuid } = await insertComment(db, taskComment);
+  const { uuid } = await insertComment(db, taskComment, params.authorType === "user" ? revision : undefined);
   return { uuid, publish: () => publishCommentChange(taskComment, projectUuid) };
 }
 
@@ -288,6 +294,8 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
+  const revision = authorType === "user"
+    ? await visibleDescriptionRevision(prisma, companyUuid, targetType, targetUuid) : undefined;
   const relayedMentions = authorType === "agent" && enabledProviders().length
     ? mentionService.parseMentions(content) : [];
   const { comment, hintUsed } = relayedMentions.length ? await prisma.$transaction(async tx => {
@@ -296,7 +304,7 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
     }, relayedMentions);
     return { comment: row, hintUsed };
-  }) : { comment: await insertComment(prisma, params), hintUsed: false };
+  }) : { comment: await insertComment(prisma, params, revision), hintUsed: false };
   const [response] = await toCommentResponses([comment], companyUuid);
   if (params.replyToCommentUuid !== undefined) response.replyToCommentUuidUsed = hintUsed === true;
 

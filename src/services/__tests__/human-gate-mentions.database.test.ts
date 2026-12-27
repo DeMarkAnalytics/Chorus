@@ -136,6 +136,15 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     return { ...row, createdAt: at };
   }
 
+  async function mentionInTaskDescription() {
+    await updateTask(targets.task, { description: `@[Reader](user:${personUuid}) Could you review?` }, {
+      actorType: "agent", actorUuid: agentUuid,
+    });
+    const where = { companyUuid, sourceType: "task", sourceUuid: targets.task, mentionedUuid: personUuid };
+    await vi.waitFor(async () => expect(await db.mention.findFirst({ where })).toMatchObject({ sourceDescriptionRevision: 1 }));
+    return db.mention.findFirstOrThrow({ where });
+  }
+
   async function gates(includeTask = true) {
     const task = await db.task.findUniqueOrThrow({ where: { uuid: targets.task } });
     return getHumanGates(companyUuid, agentUuid, includeTask ? [task] : [], { visibleProjects: new Set([projectUuid]) });
@@ -376,8 +385,8 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     }
   });
 
-  it("settles a mention through an approval answer", async () => {
-    const open = await mention("task");
+  it("settles a description mention through an approval answer", async () => {
+    const open = await mentionInTaskDescription();
     expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
     const { request } = await raiseApproval(personUuid);
     await answerRequest({ auth, requestUuid: request.uuid, optionId: "yes" });
@@ -496,9 +505,9 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     expect(await mentions("proposal")).toEqual([]);
   });
 
-  it("settles a mention when the person sends the task back from Pending", async () => {
+  it("settles a description mention when the person sends the task back from Pending", async () => {
+    const open = await mentionInTaskDescription();
     const task = await submittedTask();
-    const open = await mention("task");
     expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
     expect(await reopenTaskFromPending(task.uuid, task.updatedAt.toISOString())).toMatchObject({ success: true });
     expect(await mentions("task")).toEqual([]);
