@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePanelUrl } from "@/hooks/use-panel-url";
 import { ProposalFilter } from "@/components/proposal-filter";
+import type { TaskBlock } from "@/lib/task-block";
 import type { BoardTasks, TaskLink, TaskResponse } from "@/services/task.service";
 import { clientLogger } from "@/lib/logger-client";
 import { KanbanBoard } from "./kanban-board";
@@ -43,6 +44,7 @@ interface Task {
     assignedBy: { type: string; uuid: string; name: string } | null;
   } | null;
   dependsOn?: TaskLink[];
+  block?: TaskBlock | null;
   acceptanceStatus?: string;
   acceptanceSummary?: { total: number; required: number; passed: number; failed: number; pending: number; requiredPassed: number; requiredFailed: number; requiredPending: number };
 }

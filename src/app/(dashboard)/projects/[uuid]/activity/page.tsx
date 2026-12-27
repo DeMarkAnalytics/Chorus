@@ -37,6 +37,9 @@ const actionConfig: Record<string, { i18nKey: string; color: string }> = {
   approval_requested: { i18nKey: "activity.actionApprovalRequested", color: "text-amber-700 dark:text-amber-400" },
   approval_answered: { i18nKey: "activity.actionApprovalAnswered", color: "text-green-700 dark:text-green-400" },
   approval_withdrawn: { i18nKey: "activity.actionApprovalWithdrawn", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
+  blocked: { i18nKey: "activity.actionBlocked", color: "text-[#B33C00] dark:text-[#F0A050]" },
+  block_changed: { i18nKey: "activity.actionBlockChanged", color: "text-[#B33C00] dark:text-[#F0A050]" },
+  unblocked: { i18nKey: "activity.actionUnblocked", color: "text-green-700 dark:text-green-400" },
   completed: { i18nKey: "activity.actionCompleted", color: "text-[#00796B] dark:text-[#4FD1C0]" },
   // "No design needed" on a proposal, and its Undo.
   design_waived: { i18nKey: "activity.actionDesignWaived", color: "text-amber-700 dark:text-amber-400" },
@@ -83,6 +86,12 @@ function activityDetail(activity: ActivityWithActor, t: Awaited<ReturnType<typeo
     const failures: { title?: unknown }[] = Array.isArray(value.failures) ? value.failures : [];
     const designs = failures.map((failure) => failure?.title).filter((title) => typeof title === "string" && title).join(", ");
     return designs ? t("activity.designSnapshotFailures", { designs }) : null;
+  }
+  if ((activity.action === "blocked" || activity.action === "block_changed") && typeof value.reason === "string") {
+    return t("activity.taskHandoffReason", { reason: value.reason });
+  }
+  if (activity.action === "unblocked") {
+    return value.reason === "end_time" ? t("activity.taskUnblockedAtEndTime") : null;
   }
   // A recorded branch or pull request.
   if (typeof value.repo === "string") {

@@ -1,7 +1,11 @@
+export const TASK_BLOCK_REASON_MAX = 500;
+
 export interface TaskBlockActor {
   type: "user" | "agent";
   uuid: string;
   name: string;
+  /** Set for people only. */
+  avatarSeed?: string | null;
 }
 
 export interface TaskBlock {
