@@ -252,7 +252,9 @@ describe('eventBus', () => {
       expect(listener).toHaveBeenLastCalledWith({ task: 'remote-after-recovery', _remote: true });
 
       eventBus.emit('change', { task: 'local-after-recovery' });
-      expect(publisher.publish).toHaveBeenCalledWith('chorus:events', expect.stringContaining('local-after-recovery'));
+      // The change from the outage was kept and goes first.
+      expect(publisher.publish.mock.calls.map(([, message]) => JSON.parse(message).data.task))
+        .toEqual(['local-during-outage', 'local-after-recovery']);
     } finally {
       eventBus.off('change', listener);
     }
@@ -798,6 +800,23 @@ describe('eventBus', () => {
       expect(mockLogger.warn).toHaveBeenCalledOnce();
     });
 
+    it('does not keep an event that is longer than 16,000 characters', async () => {
+      const { eventBus, publisher } = await startBus();
+      const envelopeLength = (data: unknown) =>
+        JSON.stringify({ _origin: '00000000-0000-4000-8000-000000000000', channel: 'notification:agent:agent-1', data }).length;
+      const notification = (id: string, entityTitle: string) => ({ type: 'new_notification', notificationUuid: id, entityTitle });
+      const fill = 16_000 - envelopeLength(notification('at-the-limit', ''));
+
+      eventBus.emit('notification:agent:agent-1', notification('at-the-limit', 'x'.repeat(fill)));
+      eventBus.emit('notification:agent:agent-1', notification('too-large-01', 'x'.repeat(fill + 1)));
+      eventBus.emit('notification:agent:agent-1', notification('too-large-02', 'x'.repeat(50_000)));
+      expect(mockLogger.warn).toHaveBeenCalledOnce();
+      becomeReady(publisher);
+
+      expect(published(publisher).map(({ data }) => data.notificationUuid)).toEqual(['at-the-limit']);
+      expect(publisher.publish.mock.calls[0][1]).toHaveLength(16_000);
+    });
+
     it('keeps only events that are still right a few seconds later', async () => {
       const { eventBus, publisher } = await startBus();
 
@@ -830,7 +849,7 @@ describe('eventBus', () => {
       expect(mockLogger.warn).not.toHaveBeenCalled();
     });
 
-    it('still sends every event type at once while the publisher is ready', async () => {
+    it('sends event types that are never kept at once while the publisher is ready', async () => {
       const { eventBus, publisher } = await startBus();
       becomeReady(publisher);
 

@@ -116,9 +116,12 @@ interface RedisEnvelope {
 }
 
 // While the publisher is not ready, events for other instances wait in a short list
-// instead of being dropped. Both limits keep a long Redis outage from filling memory.
+// instead of being dropped. The limits keep a long Redis outage from filling memory.
 const KEPT_EVENTS_MAX = 500;
 const KEPT_EVENTS_MAX_AGE_MS = 15_000;
+// Serialized length. A notification can carry free text (titles, an instruction),
+// so the number of events alone does not limit the memory.
+const KEPT_EVENT_MAX_LENGTH = 16_000;
 
 /** A serialized envelope waiting for the publisher, with the time it was emitted. */
 interface KeptEvent {
@@ -127,7 +130,7 @@ interface KeptEvent {
 }
 
 /**
- * Only small events that are still correct a few seconds later are kept.
+ * Only events that are still correct a few seconds later, and normally small, are kept.
  * Everything else is dropped for other instances while the publisher is not ready:
  * a late `interrupt` or `resume` could hit a newer run, `browse_directory` has its
  * own deadline, presence is short-lived, an old execution snapshot could replace a
@@ -163,7 +166,7 @@ class ChorusEventBus extends EventEmitter {
   private _disconnecting: Promise<unknown> | null = null;
   /** Events emitted while the publisher was not ready, oldest first */
   private _keptEvents: KeptEvent[] = [];
-  /** One warning per outage, not one per dropped event */
+  /** Set by the first dropped event of an outage */
   private _keptEventsDropWarned = false;
   /** Unique per-process ID to deduplicate own messages from Redis */
   private readonly _instanceId = randomUUID();
@@ -223,14 +226,19 @@ class ChorusEventBus extends EventEmitter {
     });
   }
 
-  private _dropOldestKeptEvent() {
-    this._keptEvents.shift();
+  /** One warning per outage, however many events are dropped. */
+  private _warnKeptEventDropped() {
     if (this._keptEventsDropWarned) return;
     this._keptEventsDropWarned = true;
     ebLogger.warn(
-      { maxEvents: KEPT_EVENTS_MAX, maxAgeMs: KEPT_EVENTS_MAX_AGE_MS },
-      "Redis publisher not ready: dropping events for other instances that are too old or too many",
+      { maxEvents: KEPT_EVENTS_MAX, maxAgeMs: KEPT_EVENTS_MAX_AGE_MS, maxLength: KEPT_EVENT_MAX_LENGTH },
+      "Redis publisher not ready: dropping events for other instances that are too old, too many or too large",
     );
+  }
+
+  private _dropOldestKeptEvent() {
+    this._keptEvents.shift();
+    this._warnKeptEventDropped();
   }
 
   private _dropExpiredKeptEvents(now: number) {
@@ -240,6 +248,10 @@ class ChorusEventBus extends EventEmitter {
   }
 
   private _keepEvent(message: string) {
+    if (message.length > KEPT_EVENT_MAX_LENGTH) {
+      this._warnKeptEventDropped();
+      return;
+    }
     const now = Date.now();
     this._dropExpiredKeptEvents(now);
     if (this._keptEvents.length >= KEPT_EVENTS_MAX) this._dropOldestKeptEvent();
