@@ -1,0 +1,409 @@
+# Run Chorus on Kubernetes
+
+[简体中文](KUBERNETES.zh.md) · [Docker Compose guide](SELF_HOST.md)
+
+## Before you start
+
+Use Helm 3 or 4 and Kubernetes 1.35–1.37. You need `kubectl` pointed at your
+cluster, a volume provisioner, and a default StorageClass or one you can name
+in your settings. This chart runs one Chorus instance with PostgreSQL 17. It
+restarts Chorus during upgrades. The cluster must allow containers to run as
+root.
+
+<!-- Update this diagram when the chart installs something else. -->
+```mermaid
+flowchart BT
+  subgraph outside["Outside the cluster, not installed by the chart"]
+    browser["People<br/>in a browser"]
+    agents["Agent machines"]
+  end
+  subgraph cluster["Kubernetes cluster"]
+    subgraph release["Installed by the chart"]
+      ingress["Web address<br/>(Ingress)"]
+      service["Service<br/>port 8637"]
+      chorus["Chorus<br/>one copy"]
+      files[("Volume for<br/>/app/data")]
+      secret["Secret<br/>with the passwords"]
+      postgres["PostgreSQL<br/>one copy"]
+      data[("Database<br/>volume")]
+    end
+  end
+  outside -.->|"HTTP or HTTPS"| ingress
+  outside -->|"port forward"| service
+  ingress -.-> service
+  service --> chorus
+  chorus -->|"port 5432"| postgres
+  chorus -.-> files
+  secret --> chorus
+  secret --> postgres
+  postgres --> data
+  classDef optional stroke-dasharray: 5 5
+  class ingress,files optional
+```
+
+Read the diagram from the bottom up. The chart installs Chorus and its own PostgreSQL, one copy of each. The database keeps its data on a volume, and both read their passwords from one Secret. People in a browser and agent machines connect from outside the cluster. The chart installs neither.
+
+Solid lines show the default installation. Dashed parts exist only when you turn them on: the web address (`ingress.enabled`) and the persistent volume for `/app/data` (`persistence.enabled`). Without that volume, Chorus loses the files in `/app/data` when its pod is replaced. By default, you reach Chorus through a port forward. With `auth.existingSecret`, the chart uses your own Secret and creates none.
+
+## Install
+
+Run the examples in Bash from a private working directory. If a command fails,
+stop and fix the error before continuing. Keep your settings
+in `chorus-values.yaml` and pass it with `-f` on every install and upgrade.
+The examples use release name `chorus` and a dedicated namespace.
+
+```sh
+CHART=oci://ghcr.io/demarkanalytics/charts/chorus
+CHART_VERSION=0.1.0
+NAMESPACE=chorus
+set -o pipefail
+umask 077
+cat > chorus-values.yaml <<'YAML'
+auth:
+  defaultUser: admin@example.com
+persistence:
+  enabled: true
+YAML
+helm install chorus "$CHART" --version "$CHART_VERSION" -n "$NAMESPACE" --create-namespace -f chorus-values.yaml --wait --timeout 10m
+```
+
+Leave `persistence.enabled` on to keep the files Chorus writes to `/app/data`.
+Each install needs a database volume even when app data storage is off.
+
+## First sign-in
+
+Read the password in a private terminal and keep it out of logs and chat. If
+you set `auth.existingSecret`, use that name in place of `chorus-auth`.
+
+```sh
+kubectl -n "$NAMESPACE" get secret chorus-auth -o jsonpath='{.data.default-password}' | base64 -d
+kubectl -n "$NAMESPACE" port-forward svc/chorus 8637:8637
+```
+
+Leave the port forward running and open <http://localhost:8637>. Sign in with
+the email in `auth.defaultUser` and the password you read. To exercise the
+restore later, create a project now and remember its name. Stop the port
+forward with Ctrl+C when you are done.
+
+## Settings people usually change
+
+Add the settings you need to `chorus-values.yaml`. Keep each top-level key
+once and merge any settings already under it. See the
+[chart README](../deploy/helm/chorus/README.md) for the full settings table, or
+ask Helm for the defaults for your version.
+
+```sh
+helm show values "$CHART" --version "$CHART_VERSION"
+```
+
+### Web address with HTTPS
+
+Point your DNS name at an Ingress controller. Create a TLS Secret named
+`chorus-tls` in the release namespace with a certificate for the host. Use
+your actual controller class, host, and Secret name.
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  host: chorus.example.com
+  tlsSecretName: chorus-tls
+```
+
+Chorus uses the resulting HTTPS address for sign-in. If HTTPS terminates
+elsewhere or users reach a different address, set `publicUrl` to the address
+they actually open, including `https://`. The Secure cookie flag follows that
+URL unless you override it with `cookieSecure`.
+
+### Storage class
+
+Choose a StorageClass before installing. Use a class that exists in your
+cluster in place of `standard`. The database claim's size and class are fixed
+at installation. The app data claim also keeps its class and can grow only
+if that class supports volume expansion.
+
+```yaml
+postgresql:
+  persistence:
+    storageClass: standard
+persistence:
+  enabled: true
+  storageClass: standard
+```
+
+### Use your own Secret
+
+Create the namespace before creating the Secret. In the example below,
+`private/` contains three files without trailing newlines. Use only letters
+and digits for the PostgreSQL password so it can appear literally in the
+database URL. Use a long random session secret. On an existing installation,
+keep the original database password and session secret. Changing the
+Kubernetes Secret alone does not change the database's password.
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-credentials \
+  --from-file=postgres-password=private/postgres-password \
+  --from-file=default-password=private/default-password \
+  --from-file=nextauth-secret=private/nextauth-secret
+```
+
+```yaml
+auth:
+  existingSecret: chorus-credentials
+```
+
+### Image and resources
+
+Set an explicit tag when you need a different image. The example shows the
+bundled Chorus version. For a private registry, also set `imagePullSecrets`
+to the names of pull Secrets in the release namespace.
+
+```yaml
+image:
+  repository: chorusaidlc/chorus-app
+  tag: v0.25.0
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+```
+
+Set `postgresql.resources` to size PostgreSQL separately. Choose requests and
+limits for your workload.
+
+## Upgrade
+
+Read the [chart changelog](../deploy/helm/chorus/CHANGELOG.md) and
+[back up your installation](#backup-and-restore) first. If the new version
+changes a setting, update your copy of the settings file after saving the
+backup. Use the same release name, namespace, and email domain. Replace the
+example version below with the published version you want.
+
+```sh
+NEW_VERSION=0.1.1
+helm upgrade chorus "$CHART" --version "$NEW_VERSION" -n "$NAMESPACE" -f chorus-values.yaml --wait --timeout 10m
+helm history chorus -n "$NAMESPACE"
+```
+
+Keep `CHART_VERSION` and the backup files together for the restore. After the
+upgrade, open Chorus and check that you can sign in and see your projects.
+
+## Go back
+
+Use `helm history` to identify the earlier revision. For the first upgrade in
+this example, the original install is revision 1.
+
+```sh
+helm rollback chorus 1 -n "$NAMESPACE" --wait --timeout 10m
+```
+
+A Helm rollback restores the earlier Kubernetes configuration. It leaves
+the current database and app files in place. Chorus can migrate the database
+at startup, and Helm cannot undo those migrations. If the database changed
+or the older app cannot use it, recover with the backup in a new namespace.
+
+## Backup and restore
+
+### Back up
+
+Pause changes to Chorus while taking the backup so the database and the app
+files describe the same state. This includes writes from people, agents, and
+automated jobs. Keep the backup directory private. The Secret contains
+passwords, and changing `nextauth-secret` ends all existing sessions.
+
+The examples assume the chart generated `chorus-auth`. If you use your own
+Secret, set `AUTH_SECRET` to that name. Keep any additional Secrets you need
+for your settings, such as image pull credentials, separately. Save the
+settings and installed chart version with the backup. If you have already
+upgraded, set `CHART_VERSION` to the installed version shown in `helm history`
+before running these commands.
+
+```sh
+AUTH_SECRET=chorus-auth
+BACKUP_DIR=$(mktemp -d ./chorus-backup.XXXXXX)
+cp chorus-values.yaml "$BACKUP_DIR/chorus-values.yaml"
+helm show chart "$CHART" --version "$CHART_VERSION" > "$BACKUP_DIR/chart.yaml"
+kubectl -n "$NAMESPACE" get secret "$AUTH_SECRET" -o json > "$BACKUP_DIR/auth.json"
+kubectl -n "$NAMESPACE" exec statefulset/chorus-postgresql -- pg_dump -U chorus -d chorus -Fc > "$BACKUP_DIR/chorus.dump"
+```
+
+With `persistence.enabled: true`, also back up the app files. Keep the
+database dump, Secret, settings, chart metadata, and app archive together.
+
+```sh
+kubectl -n "$NAMESPACE" exec deployment/chorus -- tar -C /app/data -cf - . > "$BACKUP_DIR/app-data.tar"
+```
+
+### Restore into another namespace
+
+Use a new namespace. The original installation can keep running. Leave
+Ingress off until you retire the original or give the restored release a
+different hostname. The restore below uses the local port forward for sign-in.
+Set `CHART_VERSION` to the version in the backup's `chart.yaml` if you are
+restoring from another shell. The commands use `jq` to copy the Secret's type
+and data without the original namespace or Helm ownership metadata.
+
+```sh
+RESTORE_NAMESPACE=chorus-restore
+kubectl create namespace "$RESTORE_NAMESPACE"
+jq '{apiVersion:"v1", kind:"Secret", metadata:{name:"chorus-restored-auth"}, type, data}' "$BACKUP_DIR/auth.json" | kubectl -n "$RESTORE_NAMESPACE" create -f -
+helm install chorus "$CHART" --version "$CHART_VERSION" -n "$RESTORE_NAMESPACE" -f "$BACKUP_DIR/chorus-values.yaml" \
+  --set auth.existingSecret=chorus-restored-auth --set ingress.enabled=false \
+  --set-string publicUrl=http://localhost:8637 --set cookieSecure=false --wait --timeout 10m
+```
+
+Chorus creates tables on its first start. Stop it before replacing the
+database. These commands address only the restored release.
+
+```sh
+kubectl -n "$RESTORE_NAMESPACE" scale deployment/chorus --replicas=0
+kubectl -n "$RESTORE_NAMESPACE" wait --for=delete pod \
+  -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus --timeout=5m
+kubectl -n "$RESTORE_NAMESPACE" exec statefulset/chorus-postgresql -- dropdb -U chorus --force chorus
+kubectl -n "$RESTORE_NAMESPACE" exec statefulset/chorus-postgresql -- createdb -U chorus chorus
+kubectl -n "$RESTORE_NAMESPACE" exec -i statefulset/chorus-postgresql -- pg_restore -U chorus -d chorus --exit-on-error < "$BACKUP_DIR/chorus.dump"
+```
+
+If you took an app data backup, use a temporary Pod to write the files to
+the restored claim while Chorus is stopped. A fresh claim may contain files
+from the first start. The command clears that claim before unpacking the
+backup.
+
+```sh
+kubectl -n "$RESTORE_NAMESPACE" create -f - <<'YAML'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: chorus-restore-files
+spec:
+  restartPolicy: Never
+  containers:
+    - name: restore
+      image: postgres:17-alpine
+      command: [sleep, "3600"]
+      volumeMounts:
+        - name: app-data
+          mountPath: /restore
+  volumes:
+    - name: app-data
+      persistentVolumeClaim:
+        claimName: chorus-app-data
+YAML
+kubectl -n "$RESTORE_NAMESPACE" wait --for=condition=Ready pod/chorus-restore-files --timeout=5m
+kubectl -n "$RESTORE_NAMESPACE" exec -i chorus-restore-files -- sh -ec 'find /restore -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xf - -C /restore' < "$BACKUP_DIR/app-data.tar"
+kubectl -n "$RESTORE_NAMESPACE" delete pod chorus-restore-files
+```
+
+Start Chorus again. Stop the original port forward if it is still using port
+8637, then open a port forward to the restored release.
+
+```sh
+kubectl -n "$RESTORE_NAMESPACE" scale deployment/chorus --replicas=1
+kubectl -n "$RESTORE_NAMESPACE" rollout status deployment/chorus --timeout=10m
+kubectl -n "$RESTORE_NAMESPACE" port-forward svc/chorus 8637:8637
+```
+
+Open <http://localhost:8637> in a private browser window. Sign in with the old
+password and look for the project you created before the backup. If you
+restored app data, check that the expected files are present. Save the
+restore overrides in a values file before upgrading this release so it
+keeps using the restored Secret and its own address.
+
+## Build on the chart
+
+### Use it as a dependency
+
+Use this approach to keep your own objects and take new Chorus chart
+versions by updating a dependency. Make a small chart named `my-chorus`.
+Dependency settings go under `chorus:`. This example changes the sign-in
+email and adds a ConfigMap owned by your chart.
+
+```sh
+mkdir -p my-chorus/templates
+cat > my-chorus/Chart.yaml <<YAML
+apiVersion: v2
+name: my-chorus
+version: 0.1.0
+dependencies:
+  - name: chorus
+    version: "$CHART_VERSION"
+    repository: "${CHART%/*}"
+YAML
+cat > my-chorus/values.yaml <<'YAML'
+chorus:
+  auth:
+    defaultUser: owner@example.com
+YAML
+cat > my-chorus/templates/local-config.yaml <<'YAML'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chorus-local-config
+data:
+  owner: platform-team
+YAML
+helm dependency update my-chorus
+helm install chorus my-chorus -n chorus-wrapper --create-namespace -f my-chorus/values.yaml --wait --timeout 10m
+kubectl -n chorus-wrapper get configmap chorus-local-config
+kubectl -n chorus-wrapper get secret chorus-auth -o jsonpath='{.data.default-password}' | base64 -d
+```
+
+The dependency's install notes may be hidden, so read its password with the
+command above. For a new version, read its changelog, back up your release,
+edit the dependency version in `my-chorus/Chart.yaml`, then run these
+commands. Keep `Chart.lock` with your chart.
+
+```sh
+helm dependency update my-chorus
+helm upgrade chorus my-chorus -n chorus-wrapper -f my-chorus/values.yaml --wait --timeout 10m
+```
+
+### Copy the chart
+
+Use a copy when you need to edit the templates themselves. Run this from a
+directory without a `chorus` or `chorus-custom` subdirectory. Rename the
+chart directory and the `name` in `Chart.yaml`. Keep its license and pick
+your own chart version when you release modifications. Bring changes from
+later chart versions into your copy by hand.
+
+```sh
+helm pull "$CHART" --version "$CHART_VERSION" --untar
+mv chorus chorus-custom
+sed 's/^name: chorus$/name: chorus-custom/' chorus-custom/Chart.yaml > chorus-custom/Chart.yaml.new
+mv chorus-custom/Chart.yaml.new chorus-custom/Chart.yaml
+helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-values.yaml --wait --timeout 10m
+```
+
+## Common problems
+
+| Problem | What to check |
+| --- | --- |
+| Helm cannot download the chart | The package may still be private. If you have access, sign in to the registry. If a public package is refused, remove any stale Helm login with the command below and retry. |
+| PostgreSQL waits for storage | Check the claim status and namespace events. Check for a working provisioner and a default StorageClass, or use an available class in your settings. |
+| Chorus takes minutes to start | Wait for the first database setup and migrations. Check the Chorus logs and Pod status if it is still starting after several minutes. |
+| The browser forgets your sign-in | Open the URL configured in `publicUrl` or inferred from Ingress. Use HTTPS with Secure cookies. For the local HTTP port forward, leave Ingress off and use the local URL and non-Secure cookies. |
+| Settings disappear after an upgrade | Pass the same values file with `-f` at every upgrade. Check whether the new version changed any setting names. |
+| Install says the password Secret is missing | Check the Secret's name, namespace and required keys. If the database claim already exists, restore its original database password before starting Chorus. |
+| Argo CD keeps regenerating credentials | Create an Opaque Secret with the three keys and set `auth.existingSecret`. Argo CD renders templates without reading the live generated Secret. |
+| The cluster refuses the containers | Read the namespace events for the policy that rejected the Pod. This chart version requires a policy that permits running as root. |
+
+```sh
+helm registry logout ghcr.io
+kubectl -n "$NAMESPACE" get pvc,pods
+kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp
+kubectl -n "$NAMESPACE" logs deployment/chorus
+```
+
+## Version numbers
+
+| Change | Before 1.0.0 | From 1.0.0 |
+| --- | --- | --- |
+| A user must take action, or a setting is renamed or removed | 0.**x**.0 | **x**.0.0 |
+| New setting or feature, or a new default Chorus version | 0.**x**.0 | 1.**x**.0 |
+| Correction only | 0.1.**x** | 1.0.**x** |
+
+`version` is the chart version used with `--version`. `appVersion` is the
+Chorus version that the chart installs by default. Each chart version bump
+has an entry in the [chart changelog](../deploy/helm/chorus/CHANGELOG.md).

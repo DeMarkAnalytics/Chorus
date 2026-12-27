@@ -1,6 +1,6 @@
 # 在 Linux 或 macOS 上自托管 Chorus
 
-[English](SELF_HOST.md) · [Docker 镜像说明](DOCKER.md) · [认证说明](AUTH.md) · [PG16 → PG17 迁移脚本](POSTGRES_UPGRADE.zh.md)
+[English](SELF_HOST.md) · [Docker 镜像说明](DOCKER.md) · [认证说明](AUTH.md) · [PG16 → PG17 迁移脚本](POSTGRES_UPGRADE.zh.md) · [在 Kubernetes 上运行 Chorus](KUBERNETES.zh.md)
 
 在 Linux 或 macOS + Docker Desktop 上运行单个 Chorus 应用和 PostgreSQL 17。建议先用**本地 HTTP**：不需要域名、Cloudflare 账号或 Tunnel token。之后可以通过用户自行创建的 Cloudflare Named Tunnel 提供 HTTPS。本指南面向单实例，不承诺多副本支持或特定并发容量；用于验证的开发工作站只是测试环境，不是读者部署的前提。
 
