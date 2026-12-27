@@ -221,7 +221,12 @@ export async function unresolvedHumanMentions(
     // The provider knows when a reply was sent, but cannot observe a local transaction.
     // Use the first time the writer knew the edit had committed.
     const externalReaction = (externalTimes.get(key) ?? -Infinity) > +(mention.sourceVisibleBy ?? mention.createdAt);
-    if (!firstOpen.has(key) && !localReaction && !externalReaction) firstOpen.set(key, mention);
+    if (localReaction || externalReaction) continue;
+    const first = firstOpen.get(key);
+    if (!first || (first.sourceDescriptionRevision != null && mention.sourceDescriptionRevision != null &&
+        mention.sourceDescriptionRevision < first.sourceDescriptionRevision)) {
+      firstOpen.set(key, mention);
+    }
   }
   return [...firstOpen.values()];
 }

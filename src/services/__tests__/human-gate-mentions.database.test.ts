@@ -136,12 +136,14 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     return { ...row, createdAt: at };
   }
 
-  async function mentionInTaskDescription() {
+  async function mentionInTaskDescription(revision = 1) {
     await updateTask(targets.task, { description: `@[Reader](user:${personUuid}) Could you review?` }, {
       actorType: "agent", actorUuid: agentUuid,
     });
-    const where = { companyUuid, sourceType: "task", sourceUuid: targets.task, mentionedUuid: personUuid };
-    await vi.waitFor(async () => expect(await db.mention.findFirst({ where })).toMatchObject({ sourceDescriptionRevision: 1 }));
+    const where = {
+      companyUuid, sourceType: "task", sourceUuid: targets.task, mentionedUuid: personUuid, sourceDescriptionRevision: revision,
+    };
+    await vi.waitFor(async () => expect(await db.mention.count({ where })).toBe(1));
     return db.mention.findFirstOrThrow({ where });
   }
 
@@ -352,6 +354,16 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     await answerRound({ ...target, roundUuid: nextRound.uuid, actor: answerer, answers });
     expect(await db.activity.findFirst({ where, orderBy: { id: "desc" } })).toMatchObject({ visibleDescriptionRevision: 1 });
     expect(await mentions("task")).toEqual([]);
+  });
+
+  it("orders unread description mentions by revision when edit clocks disagree", async () => {
+    const first = await mentionInTaskDescription();
+    await updateTask(targets.task, { description: null }, { actorType: "agent", actorUuid: agentUuid });
+    const second = await mentionInTaskDescription(2);
+    await db.mention.update({
+      where: { uuid: second.uuid }, data: { createdAt: new Date(first.createdAt.getTime() - 1000) },
+    });
+    expect(await mentions("task")).toMatchObject([{ uuid: first.uuid }]);
   });
 
   it("ignores reactions from another person or on a different item and settles an exact match", async () => {
