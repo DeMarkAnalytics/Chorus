@@ -139,3 +139,64 @@ What it shows:
 - **Not measured:** the cost of building tinted character strips. Wandering agents use more of them: the walk in up to five views for each colour. By the strip sizes, a full size scene on a DPR 2 display with ten or more waiting agents can fill the 96 MiB strip cache, which then builds strips again as agents set off. This is an estimate from a simulation, not from a browser.
 
 See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/9bcdcad981be9bf77b99a51c7ff2f3e9e90b1421/evidence/pixel-wait), which has the scripts (`scripts/fps-wander.mjs` for the frame rates, `scripts/walking-share.test.ts` for the table of frames, `scripts/walk-through.test.ts` for the passes in the table, `scripts/walk-through-left.test.ts` for the passes that are left and their causes, `scripts/plan-cost.test.ts` for the plan times) and the raw results (`fps-wander.json`, `walk-through-before.txt`, `walk-through-after.txt`, `walk-through-72-hours.txt`, `walk-through-72-hours-60fps.txt`, `plan-cost.txt`, `js-size.json`, `js-size-second-build.json`).
+
+### Zooming and moving the scene
+
+Since 2026-12-27 the scene can be zoomed and moved. The target (PRD NFR-3) is that steady zooming, and dragging at full zoom, keep at least 90% of the frame rate of walking agents with the whole scene showing. **These are software-rendering figures as well. The hardware check above is still pending.**
+
+- **Build:** a local production build at `1b7bbf56`. The commits after it on this branch change tests, a comment, the key cap in a tooltip and this document, and bring in `demark/main`. None of them changes how the scene is drawn.
+- **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero), 1920 × 1080, full size window.
+- **Host:** 32 cores, shared with other jobs. **A case begins only when the 1-minute load average is under 5.5.** The script waits until it is. The load at the start of every run is in the second table.
+- **Scene:** 20 agents. One browser session per DPR, with the three cases in turn, three times. Each case counts `requestAnimationFrame` intervals over 10 seconds.
+- **Walking:** the whole scene shows, and agents change zones every 3.5 seconds.
+- **Zooming:** one wheel step on every frame: 45 frames in, then 45 frames out, and so on. The steps reach the zoom limit and the whole scene, so each round also draws the room sharp once at the limit.
+- **Dragging:** at the zoom limit, a pressed pointer that moves 24 px on every frame, round a circle.
+
+| DPR | Canvas (device px) | Walking FPS, three runs | Zooming FPS, three runs | Dragging FPS, three runs | Zooming, median against walking | Dragging, median against walking |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1886 × 1002 | 60.0, 60.0, 57.0 | 57.8, 58.1, 55.7 | 60.0, 59.7, 60.0 | 57.8 of 60.0 (96%) | 60.0 of 60.0 (100%) |
+| 2 | 3772 × 2004 | 31.7, 31.0, 31.6 | 28.2, 29.7, 30.0 | 55.3, 55.4, 54.2 | 29.7 of 31.6 (94%) | 55.3 of 31.6 (175%) |
+
+Host load (1 minute) when each run began. The first walking run at DPR 2 waited 250 seconds for the load to fall, and the last dragging run at DPR 1 waited 85 seconds:
+
+| DPR | Run | Walking | Zooming | Dragging |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 2.3 | 2.0 | 1.6 |
+| 1 | 2 | 2.2 | 2.1 | 2.7 |
+| 1 | 3 | 2.7 | 3.5 | 5.3 |
+| 2 | 1 | 5.4 | 5.0 | 4.7 |
+| 2 | 2 | 4.4 | 4.4 | 4.0 |
+| 2 | 3 | 3.5 | 3.3 | 3.0 |
+
+What it shows:
+
+- **The target is met at both DPRs** in this renderer, under the host load noted above.
+- **Dragging at DPR 2 is faster than walking** because a drag at rest copies kept pictures and draws only name tags. A walking frame of the whole scene draws all furniture and agents.
+- **Host load decides these figures.** A run in which another job raised the load to 13 gave 51% for zooming. Compare figures only within one session on a quiet host.
+
+How the rate is reached: drawing a zoomed room directly paints 21.6 million pixels per frame at the zoom limit at DPR 1, onto a canvas of 1.9 million. One run of that, under a host load of 50 to 70, gave 21% to 35% of the walking rate. So a zoomed or moved scene is copied from pictures it keeps:
+
+- **The room in pieces:** floor, walls and furniture as squares of 256 CSS px at the scale the zoom rests at. A drag draws only the squares that come into view.
+- **The area around each agent:** the scene with its agents, kept as a bitmap. It is drawn again when that agent's look changes, and when any agent moves in the area, comes into it or leaves it. Areas that overlap are copied oldest first, so the newest shows.
+- **The whole scene at its fitted scale:** stretched under everything while a zoom moves, so no part of the view is empty. The pieces are stretched over it, and drawn sharp once the zoom has been still for 150 ms, for about 4 ms per frame.
+
+With the whole scene showing, a frame is drawn as before.
+
+Memory of the kept bitmaps at 4 bytes per pixel, full size window at 1920 × 1080. Canvases made by the page and still alive after a garbage collection were counted. The scene was zoomed to its limit and dragged across the whole room in rows, until it no longer moved (36 drags with 20 agents, 50 with 60). The highest values after any of these drags:
+
+| Kept bitmaps | 20 agents, DPR 1 | 20 agents, DPR 2 | 60 agents, DPR 2 |
+| --- | --- | --- | --- |
+| The floor bitmap, as before this change | 7.2 MiB | 28.8 MiB | 21.4 MiB |
+| Added from the first zoom on, and kept: the whole scene's picture | 7.2 MiB | 28.8 MiB | 21.4 MiB |
+| Added while zoomed: the pieces (75 at most in these runs; the limit is 77) | 18.8 MiB | 75.0 MiB | 75.0 MiB |
+| Added while zoomed: the areas around the agents in view, two bitmaps each | 7.8 MiB | 31.1 MiB | 52.4 MiB |
+| **Highest total at one moment, without the floor bitmap** | **33.5 MiB** | **133.9 MiB** | **148.9 MiB** |
+
+- **The pieces have a fixed limit.** The view keeps its own pieces and one more on every side: 77 pieces at this window size, which is 77 MiB at DPR 2. Older pieces are let go as the drag moves on, so a larger room does not add to it.
+- **The areas follow the agents in view,** not the size of the room. They are largest at the zoom limit, where an agent is drawn at the art's own size. With 60 agents the view at the limit held up to 13 agents.
+- **At rest at the zoom limit,** with 20 agents at DPR 2, the pieces take 40 MiB.
+- **Back at the whole scene,** only the whole scene's picture stays: 28.8 MiB more than before at DPR 2.
+- **While the pieces for a new scale are made,** the old ones are still held: up to 45 MiB more at DPR 2.
+- **Not counted:** the canvas itself and the tinted character strips, which this change does not touch.
+
+See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/1619a5717e67a2ee2a69a7bb02d51c85ec184fa0/evidence/pixel-zoom-pan), which has the scripts (`fps.mjs` for the frame rates, `mem.mjs` and `memdrag.mjs` for the memory, `proof.mjs` and `walkproof.mjs` for the comparison of the kept pictures with direct drawing) and the raw results.
