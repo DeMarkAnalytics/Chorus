@@ -12,9 +12,10 @@ registry_version_missing() {
     return 1
   fi
   [[ ! $error =~ (^|:\ )denied(:|$) ]] || return 1
-  [[ $error == 'Error: not found' ||
-     $error =~ ^Error:\ .*FetchReference.*:\ not\ found$ ||
-     $error =~ (^|:\ )manifest\ unknown(:|$) ]]
+  registry_http_status "$error" 404 ||
+    [[ $error == 'Error: not found' ||
+       $error =~ ^Error:\ .*FetchReference.*:\ not\ found$ ||
+       $error =~ (^|:\ )manifest\ unknown(:|$) ]]
 }
 
 registry_no_published_version() {

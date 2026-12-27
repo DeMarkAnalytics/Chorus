@@ -293,6 +293,8 @@ spec:
   containers:
     - name: restore
       image: postgres:17-alpine
+      securityContext:
+        runAsUser: 0
       command: [sleep, "3600"]
       volumeMounts:
         - name: app-data
