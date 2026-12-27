@@ -80,6 +80,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",
   "src/app/api/agents/[uuid]/route.ts": "agent management (owner or workspace admin)",
   "src/app/api/agents/[uuid]/capabilities/route.ts": "company agent inventory (dashboard allow-listed users only)",
+  "src/app/api/agents/[uuid]/queue/route.ts": "agent work queue (dashboard allow-listed users only); titles filtered by accessibleProjectUuids in agent-queue.service",
   "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner or workspace admin)",
   "src/app/api/agents/dashboard/route.ts": "company agent list with presence, busy time and limits (env allow-listed user UUIDs; no project data)",
   "src/app/api/agents/route.ts": "company agent list; create for the caller",

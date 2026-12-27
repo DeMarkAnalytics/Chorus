@@ -7,12 +7,9 @@
 // viewports; the resolver stays shared so any future consumer remains
 // color-identical to the canvas, which paints raw hex via Path2D.)
 //
-// Vocabularies (verbatim from the existing per-entity surfaces — do not
-// re-pick colors here):
-//   - idea  → derived `badgeHint` (8 values), reusing idea-card.tsx's
-//             `badgeHintI18n` (→ ideaTracker.badge.*) and `badgeHintColor`.
-//             Those consts are FILE-LOCAL in idea-card.tsx (not exported),
-//             so the entries are COPIED verbatim here.
+// Vocabularies from the existing per-entity surfaces:
+//   - idea  → derived `badgeHint`, using the tracker's label keys and
+//             color families with graph-specific contrast on the chip.
 //   - proposal/task → raw lifecycle status, reusing node-tooltip.tsx's
 //             PROPOSAL_STATUS_COLOR / TASK_STATUS_COLOR + STATUS_I18N maps
 //             (now lifted into this module — node-tooltip imports them
@@ -59,14 +56,8 @@ export interface NodeStatusVisual {
 }
 
 // ---------------------------------------------------------------------------
-// Idea badgeHint vocabulary — COPIED verbatim from idea-card.tsx
-// (badgeHintI18n + badgeHintColor; both file-local consts there).
-//
-// idea-card.tsx applies these via `<span className={`... text-only color ...`}>`
-// so only the foreground is given. The card visually wraps it in a neutral
-// chip background (`bg-[#F0EEEA]`). We carry the same `bg-[#F0EEEA]` here so
-// the graph badge reads identical to the tracker — same chip + same color.
-// ---------------------------------------------------------------------------
+// Idea badgeHint vocabulary from idea-card.tsx. Light foregrounds use
+// darker shades of the tracker hues to reach 4.5:1 on the graph chip.
 const IDEA_BADGE_HINT_CHIP_BG = "#F0EEEA";
 // Dark-mode neutral chip background for the idea badge — matches the app's
 // `bg-secondary` under `.dark` (24 7% 20% → ~#332e29), so the graph chip reads
@@ -78,22 +69,22 @@ const IDEA_BADGE_HINT_CHIP_BG_DARK = "#332e29";
 interface IdeaHintEntry {
   /** key suffix under `ideaTracker.badge.*` */
   labelKeySuffix: string;
-  /** foreground (text-[#..]) hex from idea-card.tsx's badgeHintColor */
+  /** Light-mode foreground on the graph's neutral chip. */
   fg: string;
   /** dark foreground (dark:text-[#..]) — lighter same-hue value for the dark canvas */
   darkFg: string;
 }
 
 const IDEA_BADGE_HINT: Record<string, IdeaHintEntry> = {
-  open: { labelKeySuffix: "open", fg: "#888780", darkFg: "#aba29a" },
-  researching: { labelKeySuffix: "researching", fg: "#7F77DD", darkFg: "#A99FF0" },
-  answer_questions: { labelKeySuffix: "answerQuestions", fg: "#C47A20", darkFg: "#E0A050" },
-  planning: { labelKeySuffix: "planning", fg: "#7F77DD", darkFg: "#A99FF0" },
-  review_proposal: { labelKeySuffix: "reviewProposal", fg: "#C47A20", darkFg: "#E0A050" },
-  building: { labelKeySuffix: "building", fg: "#7F77DD", darkFg: "#A99FF0" },
-  verify_work: { labelKeySuffix: "verifyWork", fg: "#C47A20", darkFg: "#E0A050" },
-  done: { labelKeySuffix: "done", fg: "#1D9E75", darkFg: "#4FD1A0" },
-  closed: { labelKeySuffix: "closed", fg: "#888780", darkFg: "#aba29a" },
+  open: { labelKeySuffix: "open", fg: "#686760", darkFg: "#aba29a" },
+  researching: { labelKeySuffix: "researching", fg: "#5E55B5", darkFg: "#A99FF0" },
+  answer_questions: { labelKeySuffix: "answerQuestions", fg: "#935710", darkFg: "#E0A050" },
+  planning: { labelKeySuffix: "planning", fg: "#5E55B5", darkFg: "#A99FF0" },
+  review_proposal: { labelKeySuffix: "reviewProposal", fg: "#935710", darkFg: "#E0A050" },
+  building: { labelKeySuffix: "building", fg: "#5E55B5", darkFg: "#A99FF0" },
+  verify_work: { labelKeySuffix: "verifyWork", fg: "#935710", darkFg: "#E0A050" },
+  done: { labelKeySuffix: "done", fg: "#127553", darkFg: "#4FD1A0" },
+  closed: { labelKeySuffix: "closed", fg: "#686760", darkFg: "#aba29a" },
 };
 
 // ---------------------------------------------------------------------------

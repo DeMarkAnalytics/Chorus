@@ -223,13 +223,20 @@ A `yolo_requested` activity SHALL produce a notification whose only recipient is
 
 ### Requirement: The daemon SHALL drive the idea via the yolo skill on a `yolo_requested` wake
 
-The daemon client SHALL treat `yolo_requested` as a wake action with server/daemon parity: the daemon's action-to-trigger map, wake-action set, directed re-dispatch trigger list, and wake prompt SHALL all recognize `yolo_requested`. The wake prompt SHALL instruct the woken agent to drive the Idea to completion following the yolo skill (the full-auto AI-DLC pipeline), self-selecting the entry phase from the Idea's current state rather than assuming a fixed stage. The wake prompt SHALL NOT hard-code a single stage, and it SHALL NOT instruct the agent to merge or push a pull request without explicit human approval.
+The daemon client SHALL treat `yolo_requested` as a wake action with server/daemon parity: the daemon's action-to-trigger map, wake-action set, directed re-dispatch trigger list, and wake prompt SHALL all recognize `yolo_requested`. The wake prompt SHALL instruct the woken agent to drive the Idea to completion following the yolo skill (the full-auto AI-DLC pipeline), self-selecting the entry phase from the Idea's current state rather than assuming a fixed stage. The wake prompt SHALL NOT hard-code a single stage. It SHALL tell the agent not to merge or push a pull request without explicit human approval, and SHALL give one exception: when a task's `delivery` sends its work to the Idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft pull request. The exception SHALL NOT cover a merge. The CLI daemon, its Hermes port and the OpenClaw plugin SHALL word the exception the same.
 
 #### Scenario: The wake prompt points at the yolo skill and is stage-adaptive
 
 - **WHEN** the daemon builds the prompt for a `yolo_requested` wake
 - **THEN** the prompt MUST instruct the agent to follow the yolo skill / full AI-DLC pipeline
 - **AND** it MUST NOT hard-code a single fixed stage as the only action
+
+#### Scenario: The wake prompt keeps the push rule and names its one exception
+
+- **WHEN** the daemon builds the prompt for a `yolo_requested` wake, with or without `delivery`
+- **THEN** the prompt MUST tell the agent not to merge or push a pull request without explicit human approval
+- **AND** it MUST say that a push to the Idea's branch and to a task's temporary branch, and opening the draft pull request, are approved when a task's `delivery` sends its work to the Idea's branch
+- **AND** it MUST say that this never covers a merge
 
 #### Scenario: Server and daemon trigger surfaces stay in parity
 
@@ -238,7 +245,7 @@ The daemon client SHALL treat `yolo_requested` as a wake action with server/daem
 
 ### Requirement: The Idea detail panels SHALL show a Yolo button gated on assignee and agent presence with a confirmation step
 
-Both idea-detail panels (the `/ideas` route panel and the dashboard idea-tracker panel) SHALL render a Yolo button in the header action area (the same action slot as Start Development), gated by ONE shared predicate: the Idea's assignee is an agent (or agent instance), the Idea is not already in a done state, and the assignee agent is online according to the client-side agent-presence data. The button SHALL NOT be gated on the existence of an approved Proposal or on task state, so it MAY appear alongside the Start Development button. Clicking the button SHALL open a confirmation dialog explaining that Yolo drives the whole Idea automatically; the wake SHALL be triggered only after the user confirms. When the presence data says the agent is offline the confirm control SHALL be disabled with an explanatory hint; when the server rejects the click, the UI SHALL surface the specific error (including the agent-offline case) rather than a generic failure. The button SHALL be user-facing-localized in both locales, and both panels SHALL evaluate the same shared predicate so the two surfaces cannot drift.
+Both idea-detail panels (the `/ideas` route panel and the dashboard idea-tracker panel) SHALL render a Yolo button in the header action area (the same action slot as Start Development), gated by ONE shared predicate: the Idea's assignee is an agent (or agent instance), the Idea is not already in a done state, and the assignee agent is online according to the client-side agent-presence data. The button SHALL NOT be gated on the existence of an approved Proposal or on task state, so it MAY appear alongside the Start Development button. Clicking the button SHALL open a confirmation dialog explaining that Yolo drives the whole Idea automatically. The dialog SHALL say, in plain words, that the agent won't merge without the user's approval, and that it pushes without asking only when the Idea uses one feature branch: then it pushes to that branch and to a temporary branch for each task, and opens a draft pull request. The wake SHALL be triggered only after the user confirms. When the presence data says the agent is offline the confirm control SHALL be disabled with an explanatory hint; when the server rejects the click, the UI SHALL surface the specific error (including the agent-offline case) rather than a generic failure. The button SHALL be user-facing-localized in both locales, and both panels SHALL evaluate the same shared predicate so the two surfaces cannot drift.
 
 #### Scenario: The button appears at any incomplete stage for an online agent
 

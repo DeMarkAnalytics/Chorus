@@ -69,7 +69,7 @@ The labels under each stage are the **permissions** an actor needs there — gra
 Two commands. No database, no Docker, no config files.
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.6/chorus-aidlc-chorus-0.25.0-demark.6.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.7/chorus-aidlc-chorus-0.25.0-demark.7.tgz
 chorus
 ```
 
@@ -165,6 +165,7 @@ To show the real status of pull requests on ideas and tasks, a workspace admin o
 - [Plugins & commands](https://doc.chorus-ai.dev/guides/plugin-commands/)
 - [MCP tools reference](https://doc.chorus-ai.dev/reference/mcp-tools/)
 - [Deploy & self-host](https://doc.chorus-ai.dev/guides/deployment-overview/)
+- [Run Chorus on Kubernetes](docs/KUBERNETES.md)
 - [Local self-hosting & Cloudflare Tunnel](https://doc.chorus-ai.dev/guides/deploy-local/)
 
 ---

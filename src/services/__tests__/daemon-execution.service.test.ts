@@ -136,6 +136,24 @@ const endCall = (id: number, streamLostAt: unknown = null) => ({
 
 // ===== reconcileSnapshot =====
 describe("reconcileSnapshot", () => {
+  it("keeps the disconnect mark until the reported runs are active again", async () => {
+    const { findMany, upsert, updateMany } = mockPrisma.daemonExecution;
+    findMany.mockResolvedValue([]);
+    let nextDisconnect = 0;
+    upsert.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      nextDisconnect = Date.now();
+    });
+    await reconcileSnapshot(companyUuid, agentUuid, connectionUuid, [
+      { entityType: "task", entityUuid: t1, rootIdeaUuid: null, status: "queued", startedAt: null },
+    ]);
+    const { where, data } = updateMany.mock.calls[0][0];
+    expect(data).toEqual({ streamLostAt: null });
+    // A disconnect during the upserts keeps its own mark.
+    expect(where.streamLostAt.lt.getTime()).toBeLessThan(nextDisconnect);
+    expect(upsert.mock.invocationCallOrder[0]).toBeLessThan(updateMany.mock.invocationCallOrder[0]);
+  });
+
   it("ends active rows absent from the snapshot, then upserts the reported resource", async () => {
     // Connection had task t1 (absent now) + task t2 (still reported). t1 ends.
     mockPrisma.daemonExecution.findMany.mockResolvedValue([

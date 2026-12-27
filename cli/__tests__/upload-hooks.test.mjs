@@ -5,7 +5,7 @@
 // start → wake finish), against a FAKE server (injected fetch). Also asserts the
 // fire-and-forget contract: an upload failure is logged and never throws into
 // the wake path; and that uploads are skipped until the connectionUuid is known.
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   createExecutionUploadHooks,
   createNoopUploadHooks,
@@ -153,6 +153,117 @@ describe("createExecutionUploadHooks snapshot upload", () => {
 
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(warns.join("")).toMatch(/snapshot build failed/i);
+  });
+});
+
+describe("createExecutionUploadHooks resend after a failed upload", () => {
+  const run = (entityUuid, status = "running") => ({ entityType: "task", entityUuid, rootIdeaUuid: null, status, startedAt: null });
+
+  /** Hooks over a mutable run list and a server that answers from `answers`, then 200. */
+  function setup(answers) {
+    const state = { list: [run("task-1")], connectionUuid: "conn-1" };
+    const posts = [];
+    const warns = [];
+    const fetchImpl = vi.fn(async (url, init) => {
+      posts.push(JSON.parse(init.body));
+      const answer = answers.length > 0 ? answers.shift() : 200;
+      if (typeof answer === "function") return answer();
+      if (answer instanceof Error) throw answer;
+      return { ok: answer === 200, status: answer };
+    });
+    const hooks = createExecutionUploadHooks({
+      url: "https://c",
+      apiKey: "k",
+      getConnectionUuid: () => state.connectionUuid,
+      getSnapshot: () => [...state.list],
+      logger: { ...silent, warn: (m) => warns.push(m) },
+      fetchImpl,
+    });
+    return { state, posts, warns, hooks };
+  }
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each([["a network error", new Error("ECONNREFUSED")], ["a 503", 503]])("sends the list again after %s, without a new run change", async (_name, answer) => {
+    const { posts, hooks } = setup([answer]);
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(posts).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(posts).toEqual([posts[0], { connectionUuid: "conn-1", executions: [run("task-1")] }]);
+  });
+
+  it("stops after a limited number of attempts and starts over on the next change", async () => {
+    const { posts, warns, hooks } = setup(Array(100).fill(503));
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(posts).toHaveLength(6);
+    expect(warns.at(-1)).toMatch(/not sent after 6 attempts/);
+
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+    expect(posts).toHaveLength(6);
+
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(posts).toHaveLength(12);
+  });
+
+  it("does not repeat an upload the server refused", async () => {
+    const { posts, hooks } = setup([404]);
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(posts).toHaveLength(1);
+  });
+
+  it("sends the list once more after a recovery, in case the server stores the failed upload late", async () => {
+    const { state, posts, hooks } = setup([new Error("ECONNRESET")]);
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(0);
+    state.list = [];
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(posts).toHaveLength(2);
+
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+    expect(posts.map((p) => p.executions.length)).toEqual([1, 0, 0]);
+  });
+
+  it("drops the waiting repeat when a run changes, so the older list is never sent again", async () => {
+    const { state, posts, hooks } = setup([503]);
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(0);
+
+    state.list = [run("task-2")];
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(posts.map((p) => p.executions[0].entityUuid)).toEqual(["task-1", "task-2", "task-2"]);
+  });
+
+  it("does not repeat a failed upload when a newer list is already queued behind it", async () => {
+    let fail;
+    const { state, posts, hooks } = setup([() => new Promise((resolve, reject) => { fail = reject; })]);
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(0);
+    state.list = [run("task-2")];
+    hooks.onExecutionChange();
+
+    fail(new Error("ECONNRESET"));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(posts.map((p) => p.executions[0].entityUuid)).toEqual(["task-1", "task-2", "task-2"]);
+  });
+
+  it("repeats with the list and the connection of that moment", async () => {
+    const { state, posts, hooks } = setup([503]);
+    hooks.onExecutionChange();
+    await vi.advanceTimersByTimeAsync(0);
+    state.list = [run("task-1"), run("task-2", "queued")];
+    state.connectionUuid = "conn-2";
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual({ connectionUuid: "conn-2", executions: state.list });
   });
 });
 

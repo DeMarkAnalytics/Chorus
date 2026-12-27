@@ -4,7 +4,7 @@ description: Chorus Development workflow — claim tasks, report work, manage se
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.4"
+  version: "0.25.0-demark.5"
   category: project-management
   mcp_server: chorus
 ---
@@ -229,6 +229,8 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
 
 ### Step 5.1: Record Your Branch and Pull Request
+
+**First read where the work goes:** `delivery` in `chorus_get_task`. When its `mode` is `idea_branch`, the work goes to the idea's shared branch, and you follow the section "Deliver to the idea's branch" of this skill instead of the three steps here. That section also says what to record.
 
 People see the branches and pull requests of an idea and its tasks in Chorus, but only those that were recorded. When the task changes a repository, record yours:
 

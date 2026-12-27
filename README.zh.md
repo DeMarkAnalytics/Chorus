@@ -60,7 +60,7 @@ Idea ──> Proposal ──> [Document + Task DAG] ──> Execute ──> Veri
 两条命令即可，无需数据库、无需 Docker、无需配置文件。
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.6/chorus-aidlc-chorus-0.25.0-demark.6.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.7/chorus-aidlc-chorus-0.25.0-demark.7.tgz
 chorus
 ```
 
@@ -156,6 +156,7 @@ Kanban 看板随 Agent 工作进度自动更新，任务卡片在 To Do → In P
 - [插件与命令](https://doc.chorus-ai.dev/zh/guides/plugin-commands/)
 - [MCP 工具参考](https://doc.chorus-ai.dev/zh/reference/mcp-tools/)
 - [部署与自托管](https://doc.chorus-ai.dev/zh/guides/deployment-overview/)
+- [在 Kubernetes 上运行 Chorus](docs/KUBERNETES.zh.md)
 - [本机自托管与 Cloudflare Tunnel](https://doc.chorus-ai.dev/zh/guides/deploy-local/)
 
 ---

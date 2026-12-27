@@ -24,6 +24,8 @@ const enrichment = vi.hoisted(() => ({
 vi.mock("@/services/orchestrator.service", () => enrichment);
 vi.mock("@/services/daemon-session.service", () => ({ resolveDirectIdeaUuid: vi.fn(async () => null) }));
 vi.mock("@/services/idea-tracker.service", () => ({ buildActiveProjectDistribution: vi.fn(async () => ({})) }));
+// Where the work goes is read from tables this fixture does not have. It has its own tests.
+vi.mock("@/services/task-delivery.service", () => ({ notificationDeliveries: vi.fn(async () => new Map()), getTaskDelivery: vi.fn() }));
 const requestAuth = vi.hoisted(() => ({ current: null as AuthContext | null }));
 vi.mock("@/lib/auth", () => ({
   getAuthContext: async () => requestAuth.current,

@@ -573,6 +573,53 @@ into Chorus or an explicit human instruction for the intended agent; never copy
 a mixed O/R/D transcript into a reviewer's isolated session. No legacy records
 are deleted, rewritten, or silently assigned to whichever agent wakes first.
 
+### Delivery to an Idea's branch
+
+When an Idea uses one feature branch, the server adds `delivery` to the wakes of the
+agent that has the work: every wake on one of its tasks, and Start Development and
+Yolo on the Idea (see "Delivery: where a task's work goes" in `docs/MCP_TOOLS.md`).
+The daemon then adds one block after the event text:
+
+> This idea uses one shared branch: `idea/3f9c2a1b-csv-export`. Deliver this task's
+> commits there, not to a PR of your own. PRs so far: `acme/web`:
+> `https://github.com/acme/web/pull/12`; `acme/docs`: none yet; `acme/api`: already
+> merged, use a PR of your own there; the permission below does not cover it. Before
+> you push, read `delivery` with chorus_get_task and follow "Deliver to the idea's
+> branch" in the develop skill. Turning this option on is the permission to push to
+> that branch and to this task's temporary branch, and to open the draft PR. Never
+> merge.
+
+- **Each repository** of the Idea is listed with its pull request, with "none yet",
+  or as already merged. Work for a merged repository goes into a pull request of its
+  own, and the entry says that the block's permission does not cover that one.
+  Without a repository the block says "PRs so far: none yet".
+- **A wake for the Idea** (Start Development, Yolo) speaks of each task instead of
+  this task.
+- **A batch** of queued events shows the block under each event that has `delivery`,
+  so two tasks of two Ideas each name their own branch.
+- **No `delivery`, no block.** A wake of a task that gets a pull request of its own,
+  a wake from a server that does not send the field, and a wake whose `delivery`
+  can't be read keep the text they had before.
+- **A review session gets no block**, also when the reviewer has the task. The server
+  leaves `delivery` out of a review request, and the daemon checks the `review:`
+  anchor as well.
+- **The value can be old.** It is from the moment the wake was queued, and a pull
+  request may have been opened since. The block therefore sends the agent to
+  `chorus_get_task`, whose `delivery` wins.
+- **Names are cleaned.** A branch name, a repository and an address are shown in a
+  code span and end at the first character that is not visible ASCII, and at the
+  first backtick. White space, control characters and characters outside ASCII
+  (also the ones that show nothing) end a value, so a recorded value can't add a
+  line or an instruction to the prompt.
+
+The Hermes plugin and the OpenClaw plugin add the same block. OpenClaw has no review
+sessions of its own and relies on the server for that rule.
+
+The Yolo wake still says not to merge or push a pull request without explicit human
+approval. It names one exception: when a task's `delivery` sends its work to the
+Idea's branch, turning that option on is the approval to push to that branch and to
+the task's temporary branch, and to open the draft PR. It never covers a merge.
+
 ---
 
 ## Agent backend (`--agent`)

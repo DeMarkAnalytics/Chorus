@@ -82,6 +82,24 @@ describe("buildMultiAgentDaemon — fan-out composition", () => {
     expect(built.map((b) => b.calls.stop)).toEqual([1, 1]);
   });
 
+  it("stop() does not wait for one agent before it stops the next", async () => {
+    let finishFirst;
+    const stopped = [];
+    const build = ({ apiKey }) => ({
+      ...fakeDaemon(apiKey),
+      stop: () => {
+        stopped.push(apiKey);
+        return apiKey === "k1" ? new Promise((resolve) => { finishFirst = resolve; }) : Promise.resolve();
+      },
+    });
+    const d = buildMultiAgentDaemon([CFG({ apiKey: "k1" }), CFG({ apiKey: "k2" })], { build, logger: silent });
+    const all = d.stop();
+    await Promise.resolve();
+    expect(stopped).toEqual(["k1", "k2"]);
+    finishFirst();
+    await all;
+  });
+
   it("isolates a build failure — the failed agent is skipped, the rest build", () => {
     const errSpy = vi.fn();
     const build = (creds) => {

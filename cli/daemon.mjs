@@ -287,7 +287,8 @@ export function buildDaemon(creds, deps = {}) {
         createExecutionUploadHooks({
           url: creds.url,
           apiKey: creds.apiKey,
-          getConnectionUuid: () => connectionState.connectionUuid,
+          // After a conflict, another daemon's list belongs to this connection.
+          getConnectionUuid: () => (outcome.skipped ? null : connectionState.connectionUuid),
           getSnapshot: () =>
             [...runtimeWakers.values()].flatMap((candidate) => candidate.buildExecutionSnapshot()),
           logger,
@@ -526,6 +527,8 @@ export function buildDaemon(creds, deps = {}) {
           // Terminal outcome: this path registered. recordConnectionOutcome is idempotent
           // per connection, so a reconnect's repeated connection_registered counts once.
           recordConnectionOutcome(outcome, true);
+          // The server ended this connection's runs when the last stream dropped.
+          hooks.onExecutionChange?.();
         },
         // Connection conflict (add-daemon-connection-conflict-skip, Q3/Q4): the server
         // refused to register THIS cwd because a live different-process daemon already
@@ -633,7 +636,19 @@ export function buildDaemon(creds, deps = {}) {
           "[Chorus] shutdown: in-flight wake(s) did not finish within the bound — exiting anyway (server reconcile will finalize their turns)",
         );
       }
-      // 4. The MCP client is process-wide (shared) — disconnect it once.
+      // 4. Crash and interrupt reports wait behind the run list uploads: let them out, bounded.
+      let flushTimer;
+      await Promise.race([
+        Promise.all(connections.map((c) => c.hooks.afterExecutionUploads?.(() => {}))),
+        new Promise((resolve) => {
+          flushTimer = setTimeout(() => {
+            logger.warn("[Chorus] shutdown: run list uploads did not finish; a crash or interrupt report behind them is lost");
+            resolve();
+          }, 5_000);
+        }),
+      ]);
+      clearTimeout(flushTimer);
+      // 5. The MCP client is process-wide (shared) — disconnect it once.
       await mcpClient.disconnect?.();
     },
   };
@@ -797,7 +812,8 @@ export function buildMultiAgentDaemon(agentConfigs, deps = {}) {
       }
     },
     async stop() {
-      for (const a of agents) {
+      // Together, so that the bounded waits of the agents don't add up.
+      await Promise.all(agents.map(async (a) => {
         try {
           await a.daemon.stop();
         } catch (err) {
@@ -806,7 +822,7 @@ export function buildMultiAgentDaemon(agentConfigs, deps = {}) {
               `${err instanceof Error ? err.message : String(err)}`,
           );
         }
-      }
+      }));
     },
   };
 }

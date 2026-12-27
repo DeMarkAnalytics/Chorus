@@ -4,7 +4,7 @@ description: Full-auto AI-DLC pipeline — from prompt to done. Automates the en
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.4"
+  version: "0.25.0-demark.5"
   category: project-management
   mcp_server: chorus
 ---
@@ -239,7 +239,8 @@ In `/chorus-yolo` mode, the agent generates elaboration questions and answers th
      // description: "<summary>\n\nSpec-lite: .chorus/specs/<slug>/<YYYY-MM-DD>-<change-slug>/", // spec-lite (2c)
      // description: "<summary>",                                                        // free-form (2b)
      inputType: "idea",
-     inputUuids: ["<idea-uuid>"]
+     inputUuids: ["<idea-uuid>"],
+     repositories: ["<Owner/Name>"]   // every repository that the tasks change (proposal skill: "List the Repositories")
    })
    ```
 
@@ -453,6 +454,9 @@ for each task in unblocked:
 
   # ... implement the task: read context, write code, run tests ...
 
+  # Record the branch and the pull request. Read `delivery` in chorus_get_task first: it says whether the work
+  # goes to the idea's shared branch. The develop skill has the steps (Step 5.1 and "Deliver to the idea's branch").
+  chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
   chorus_report_work({ taskUuid: "<task-uuid>", report: "..." })
   chorus_report_criteria_self_check({ taskUuid: "<task-uuid>", criteria: [...] })
   chorus_submit_for_verify({ taskUuid: "<task-uuid>", summary: "..." })

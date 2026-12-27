@@ -1,0 +1,400 @@
+# 在 Kubernetes 上运行 Chorus
+
+[English](KUBERNETES.md) · [Docker Compose 自托管指南](SELF_HOST.zh.md)
+
+如果本指南与英文版有出入，以英文版为准。
+
+## 开始之前
+
+使用 Helm 3 或 4，以及 Kubernetes 1.35–1.37。让 `kubectl` 指向目标集群。
+集群需要能创建存储卷，并且需要有默认 StorageClass，或允许你在配置文件中指定一个。
+此 Chart 运行一个 Chorus 实例和 PostgreSQL 17。升级时会重启 Chorus。
+集群必须允许容器以 root 身份运行。
+
+<!-- Chart 安装的对象发生变化时，请更新此图。 -->
+```mermaid
+flowchart BT
+  subgraph outside["集群外部，由用户自行准备"]
+    browser["浏览器<br/>用户"]
+    agents["Agent 机器"]
+  end
+  subgraph cluster["Kubernetes 集群"]
+    subgraph release["由 Chart 安装"]
+      ingress["访问地址<br/>（Ingress）"]
+      service["Service<br/>端口 8637"]
+      chorus["Chorus<br/>一个实例"]
+      files[("/app/data<br/>存储卷")]
+      secret["保存密码的<br/>Secret"]
+      postgres["PostgreSQL<br/>一个实例"]
+      data[("数据库<br/>存储卷")]
+    end
+  end
+  outside -.->|"HTTP 或 HTTPS"| ingress
+  outside -->|"端口转发"| service
+  ingress -.-> service
+  service --> chorus
+  chorus -->|"端口 5432"| postgres
+  chorus -.-> files
+  secret --> chorus
+  secret --> postgres
+  postgres --> data
+  classDef optional stroke-dasharray: 5 5
+  class ingress,files optional
+```
+
+从下往上看这张图。Chart 安装一个 Chorus 实例和一个自带的 PostgreSQL 实例。
+数据库将数据保存在存储卷中。Chorus 和数据库都从同一个 Secret 读取密码。
+浏览器用户和 agent 机器从集群外连接。这两者都需要自行准备。
+
+实线表示默认安装的连接。打开对应设置后，才会用到虚线标出的部分：
+访问地址（`ingress.enabled`）和 `/app/data` 的持久卷（`persistence.enabled`）。
+没有这个卷时，替换 Chorus Pod 会丢失 `/app/data` 中的文件。默认通过端口转发访问 Chorus。
+设置 `auth.existingSecret` 后，Chart 使用你提供的 Secret，并跳过 Secret 的创建。
+
+## 安装
+
+在只有自己能访问的工作目录中，用 Bash 运行示例。如果命令执行失败，请先解决错误再继续。
+将配置保存在 `chorus-values.yaml` 中，每次安装或升级时都通过 `-f` 指定该文件。
+示例使用同名的 Helm release `chorus` 和专用命名空间。
+
+```sh
+CHART=oci://ghcr.io/demarkanalytics/charts/chorus
+CHART_VERSION=0.1.0
+NAMESPACE=chorus
+set -o pipefail
+umask 077
+cat > chorus-values.yaml <<'YAML'
+auth:
+  defaultUser: admin@example.com
+persistence:
+  enabled: true
+YAML
+helm install chorus "$CHART" --version "$CHART_VERSION" -n "$NAMESPACE" --create-namespace -f chorus-values.yaml --wait --timeout 10m
+```
+
+保持 `persistence.enabled` 开启，以保留 Chorus 写入 `/app/data` 的文件。
+即使关闭应用数据存储，每次安装仍需要一个数据库卷。
+
+## 首次登录
+
+在私有终端中读取密码，避免将其写入日志或聊天消息。如果设置了 `auth.existingSecret`，
+请用该名称替换 `chorus-auth`。
+
+```sh
+kubectl -n "$NAMESPACE" get secret chorus-auth -o jsonpath='{.data.default-password}' | base64 -d
+kubectl -n "$NAMESPACE" port-forward svc/chorus 8637:http
+```
+
+保持端口转发运行，然后打开 <http://localhost:8637>。
+用 `auth.defaultUser` 中的邮箱和刚读取的密码登录。
+如果你打算演练恢复，现在就创建一个项目，并记下项目名。
+用完后按 Ctrl+C 停止端口转发。
+
+## 常用设置
+
+把需要的设置加入 `chorus-values.yaml`。每个顶层键只写一次，把已有的设置合并到同一键下。
+完整设置表见 [Chart README](../deploy/helm/chorus/README.md)。
+也可以用 Helm 查看当前 Chart 版本的默认值。
+
+```sh
+helm show values "$CHART" --version "$CHART_VERSION"
+```
+
+### 使用 HTTPS 访问地址
+
+将 DNS 名称指向 Ingress 控制器。在 release 的命名空间中创建名为 `chorus-tls` 的 TLS Secret，
+并为该域名提供证书。请替换为实际的控制器类、域名和 Secret 名称。
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  host: chorus.example.com
+  tlsSecretName: chorus-tls
+```
+
+Chorus 使用生成的 HTTPS 地址处理登录。如果 HTTPS 在其他位置终止，或者用户使用不同的地址，
+请将 `publicUrl` 设为用户实际打开的地址，包括 `https://`。
+默认根据该地址设置 cookie 的 Secure 标记，也可以用 `cookieSecure` 覆盖。
+
+### 存储类
+
+安装前选好 StorageClass。用集群中已有的类替换 `standard`。
+数据库 PVC 的大小和存储类在安装时确定。应用数据 PVC 也会保留原有存储类，
+只有该类支持卷扩容时才能增大容量。
+
+```yaml
+postgresql:
+  persistence:
+    storageClass: standard
+persistence:
+  enabled: true
+  storageClass: standard
+```
+
+### 使用自己的 Secret
+
+先创建命名空间，再创建 Secret。下例中的 `private/` 包含三个文件，文件末尾不要加换行。
+PostgreSQL 密码只用英文字母和数字，这样可以原样插入数据库 URL。会话密钥应使用足够长的随机值。
+对于已有安装，沿用原有数据库密码和会话密钥。单独修改 Kubernetes Secret 不会更改数据库密码。
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-credentials \
+  --from-file=postgres-password=private/postgres-password \
+  --from-file=default-password=private/default-password \
+  --from-file=nextauth-secret=private/nextauth-secret
+```
+
+```yaml
+auth:
+  existingSecret: chorus-credentials
+```
+
+### 镜像和资源
+
+需要使用其他镜像时，请明确指定镜像标签。下例使用 Chart 自带的 Chorus 版本。
+如果使用私有镜像仓库，还需设置 `imagePullSecrets`，列出 release 命名空间中的拉取凭据 Secret 名称。
+
+```yaml
+image:
+  repository: chorusaidlc/chorus-app
+  tag: v0.25.0
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+```
+
+可以通过 `postgresql.resources` 单独设置 PostgreSQL 的资源。
+请根据实际负载选择资源请求和限制。
+
+## 升级
+
+先读 [Chart 变更日志](../deploy/helm/chorus/CHANGELOG.md)，再[备份安装](#备份与恢复)。
+如果新版本调整了配置项，先完成备份，再更新手头的配置文件。
+保留原有的 release 名称、命名空间和邮箱域名。将下例的版本号替换为要安装的已发布版本。
+
+```sh
+NEW_VERSION=0.1.1
+helm upgrade chorus "$CHART" --version "$NEW_VERSION" -n "$NAMESPACE" -f chorus-values.yaml --wait --timeout 10m
+helm history chorus -n "$NAMESPACE"
+```
+
+保留备份对应的 `CHART_VERSION` 和全部备份文件，以便恢复。
+升级后打开 Chorus，确认可以登录并看到原有项目。
+
+## 回滚
+
+用 `helm history` 查找旧修订号。本示例首次升级前的安装修订号为 1。
+
+```sh
+helm rollback chorus 1 -n "$NAMESPACE" --wait --timeout 10m
+```
+
+Helm 回滚会还原旧版 Kubernetes 配置。数据库和应用文件仍是当前状态。
+Chorus 启动时可能执行数据库迁移，Helm 无法撤销这些迁移。
+如果数据库已变更，或者旧版应用无法使用当前数据库，请在新命名空间中从备份恢复。
+
+## 备份与恢复
+
+### 备份
+
+备份期间暂停对 Chorus 的写入，使数据库和应用文件对应同一状态。
+暂停用户、agent 和自动化任务的写入。将备份目录保存在私有位置。
+Secret 包含密码。更改 `nextauth-secret` 会使所有现有会话失效。
+
+示例假设 Chart 生成了 `chorus-auth`。如果使用自己的 Secret，请将 `AUTH_SECRET` 设为实际名称。
+另行保存配置需要的其他 Secret，例如镜像拉取凭据。
+备份时一并保存配置和已安装的 Chart 版本。如果已经升级，请先把 `CHART_VERSION`
+设为 `helm history` 显示的当前安装版本。
+
+```sh
+AUTH_SECRET=chorus-auth
+BACKUP_DIR=$(mktemp -d ./chorus-backup.XXXXXX)
+cp chorus-values.yaml "$BACKUP_DIR/chorus-values.yaml"
+helm show chart "$CHART" --version "$CHART_VERSION" > "$BACKUP_DIR/chart.yaml"
+kubectl -n "$NAMESPACE" get secret "$AUTH_SECRET" -o json > "$BACKUP_DIR/auth.json"
+kubectl -n "$NAMESPACE" exec statefulset/chorus-postgresql -- pg_dump -U chorus -d chorus -Fc > "$BACKUP_DIR/chorus.dump"
+```
+
+如果设置了 `persistence.enabled: true`，还要备份应用文件。
+将数据库转储、Secret、配置、Chart 元数据和应用文件归档一并保存。
+
+```sh
+kubectl -n "$NAMESPACE" exec deployment/chorus -- tar -C /app/data -cf - . > "$BACKUP_DIR/app-data.tar"
+```
+
+### 恢复到另一个命名空间
+
+使用新命名空间。恢复期间原安装可以继续运行。停用原安装或为恢复后的 release 设置独立地址之前，请关闭 Ingress，并使用集群内的 ClusterIP Service。
+下面通过本地端口转发登录恢复的实例。如果备份的安装启用了生产集成或定时任务，请先使用隔离集群
+或网络策略，阻止恢复后的 Pod 访问外部系统。共享集群中的其他工作负载仍可能访问 ClusterIP；
+使用网络策略限制它们的访问。切换流量和集成之前，保持演练环境隔离。
+如果在新的 Bash 终端中恢复，请将 `CHART` 设为[安装](#安装)一节中的 Chart 地址，
+将 `BACKUP_DIR` 设为存放备份的目录，并将 `CHART_VERSION` 设为备份目录中 `chart.yaml` 的版本。
+开始恢复前执行 `set -o pipefail`。命令用 `jq` 复制 Secret 的类型和数据，去掉原有命名空间和 Helm 管理元数据。
+
+```sh
+RESTORE_NAMESPACE=chorus-restore
+kubectl create namespace "$RESTORE_NAMESPACE"
+```
+
+如果备份的配置引用了其他 Secret，请先在恢复命名空间中用原名称重建。
+例如，重建已配置的镜像拉取凭据和超级管理员 Secret。
+
+```sh
+jq '{apiVersion:"v1", kind:"Secret", metadata:{name:"chorus-restored-auth"}, type, data}' "$BACKUP_DIR/auth.json" | kubectl -n "$RESTORE_NAMESPACE" create -f -
+helm install chorus "$CHART" --version "$CHART_VERSION" -n "$RESTORE_NAMESPACE" -f "$BACKUP_DIR/chorus-values.yaml" \
+  --set auth.existingSecret=chorus-restored-auth --set ingress.enabled=false --set service.type=ClusterIP \
+  --set-string publicUrl=http://localhost:8637 --set cookieSecure=false --wait --timeout 10m
+```
+
+Chorus 首次启动时会建表。替换数据库之前，先停止 Chorus。
+这些命令只作用于恢复后的 release。
+
+```sh
+kubectl -n "$RESTORE_NAMESPACE" scale deployment/chorus --replicas=0
+kubectl -n "$RESTORE_NAMESPACE" wait --for=delete pod \
+  -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus --timeout=5m
+kubectl -n "$RESTORE_NAMESPACE" exec statefulset/chorus-postgresql -- dropdb -U chorus --force chorus
+kubectl -n "$RESTORE_NAMESPACE" exec statefulset/chorus-postgresql -- createdb -U chorus chorus
+kubectl -n "$RESTORE_NAMESPACE" exec -i statefulset/chorus-postgresql -- pg_restore -U chorus -d chorus --exit-on-error < "$BACKUP_DIR/chorus.dump"
+```
+
+如果备份了应用数据，请在 Chorus 停止时用临时 Pod 将文件写入恢复后的 PVC。
+新建的 PVC 中可能有首次启动留下的文件。命令会先清空此 PVC，再解包备份。
+
+```sh
+kubectl -n "$RESTORE_NAMESPACE" create -f - <<'YAML'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: chorus-restore-files
+spec:
+  restartPolicy: Never
+  containers:
+    - name: restore
+      image: postgres:17-alpine
+      securityContext:
+        runAsUser: 0
+      command: [sleep, "3600"]
+      volumeMounts:
+        - name: app-data
+          mountPath: /restore
+  volumes:
+    - name: app-data
+      persistentVolumeClaim:
+        claimName: chorus-app-data
+YAML
+kubectl -n "$RESTORE_NAMESPACE" wait --for=condition=Ready pod/chorus-restore-files --timeout=5m
+kubectl -n "$RESTORE_NAMESPACE" exec -i chorus-restore-files -- sh -ec 'find /restore -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xf - -C /restore' < "$BACKUP_DIR/app-data.tar"
+kubectl -n "$RESTORE_NAMESPACE" delete pod chorus-restore-files
+```
+
+重新启动 Chorus。如果原来的端口转发仍占用 8637 端口，先将它停掉，
+再为恢复后的 release 启动端口转发。
+
+```sh
+kubectl -n "$RESTORE_NAMESPACE" scale deployment/chorus --replicas=1
+kubectl -n "$RESTORE_NAMESPACE" rollout status deployment/chorus --timeout=10m
+kubectl -n "$RESTORE_NAMESPACE" port-forward svc/chorus 8637:http
+```
+
+在浏览器的隐私窗口中打开 <http://localhost:8637>。
+使用旧密码登录，查找备份前创建的项目。如果恢复了应用数据，也检查预期的文件是否存在。
+将恢复时覆盖的设置保存到 values 文件，再升级这个 release。这样可继续使用恢复后的 Secret、集群内 Service 和独立地址。
+
+## 在 Chart 基础上定制
+
+### 将其作为依赖
+
+这种方式可以保留自己定义的对象，并通过更新依赖来使用新版 Chorus Chart。
+创建一个名为 `my-chorus` 的小 Chart。依赖的配置放在 `chorus:` 下。
+示例更改登录邮箱，并添加一个由自己的 Chart 管理的 ConfigMap。
+
+```sh
+mkdir -p my-chorus/templates
+cat > my-chorus/Chart.yaml <<YAML
+apiVersion: v2
+name: my-chorus
+version: 0.1.0
+dependencies:
+  - name: chorus
+    version: "$CHART_VERSION"
+    repository: "${CHART%/*}"
+YAML
+cat > my-chorus/values.yaml <<'YAML'
+chorus:
+  auth:
+    defaultUser: owner@example.com
+YAML
+cat > my-chorus/templates/local-config.yaml <<'YAML'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chorus-local-config
+data:
+  owner: platform-team
+YAML
+helm dependency update my-chorus
+helm install chorus my-chorus -n chorus-wrapper --create-namespace -f my-chorus/values.yaml --wait --timeout 10m
+kubectl -n chorus-wrapper get configmap chorus-local-config
+kubectl -n chorus-wrapper get secret chorus-auth -o jsonpath='{.data.default-password}' | base64 -d
+```
+
+依赖 Chart 的安装提示可能不会显示，因此用上面的命令读取密码。
+要升级到新版本，先阅读变更日志并备份当前 release，再修改 `my-chorus/Chart.yaml` 中的依赖版本。
+运行以下命令，并把 `Chart.lock` 与自己的 Chart 一起保存。
+
+```sh
+helm dependency update my-chorus
+helm upgrade chorus my-chorus -n chorus-wrapper -f my-chorus/values.yaml --wait --timeout 10m
+```
+
+### 复制 Chart
+
+需要修改模板本身时，可以复制 Chart。在没有 `chorus` 和 `chorus-custom` 子目录的目录中运行。
+重命名 Chart 目录和 `Chart.yaml` 中的 `name`。将[代码库许可证](../LICENSE.txt)
+与 Chart 一起保存。发布自定义修改时使用自己的 Chart 版本号。
+之后需要手动将新版 Chart 的变更合入副本。
+
+```sh
+helm pull "$CHART" --version "$CHART_VERSION" --untar
+mv chorus chorus-custom
+sed 's/^name: chorus$/name: chorus-custom/' chorus-custom/Chart.yaml > chorus-custom/Chart.yaml.new
+mv chorus-custom/Chart.yaml.new chorus-custom/Chart.yaml
+helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-values.yaml --wait --timeout 10m
+```
+
+## 常见问题
+
+| 问题 | 排查方法 |
+| --- | --- |
+| Helm 无法下载 Chart | 软件包可能仍是私有的。如果有访问权限，请先登录镜像仓库。如果拉取公开软件包也被拒绝，用下面的命令清除 Helm 中保存的旧登录信息，再试一次。 |
+| PostgreSQL 一直等待存储 | 检查 PVC 状态和命名空间事件。确认存储卷供应器正常，且有默认 StorageClass，或在配置中指定可用的存储类。 |
+| Chorus 要几分钟才能启动 | 等待首次初始化数据库并完成迁移。如果几分钟后仍在启动，请查看 Chorus 日志和 Pod 状态。 |
+| 浏览器没有记住登录状态 | 打开 `publicUrl` 中配置的地址，或从 Ingress 推导出的地址。使用 HTTPS 和 Secure cookie。用端口转发访问本机 HTTP 时，保持 Ingress 关闭，并使用本机地址及非 Secure cookie。 |
+| 升级后丢失配置 | 每次升级都用 `-f` 传入同一个配置文件。检查新版是否更改了配置项名称。 |
+| 安装时提示找不到密码 Secret | 检查 Secret 名称、命名空间和必需键。如果数据库 PVC 已存在，先恢复其原有数据库密码，再启动 Chorus。 |
+| Argo CD 反复生成新凭据 | 创建含三个必需键的 Opaque Secret，并设置 `auth.existingSecret`。Argo CD 渲染模板时无法读取已生成的 Secret。 |
+| 集群拒绝容器 | 在命名空间事件中查看是哪条策略拒绝了 Pod。此版本的 Chart 需要允许容器以 root 身份运行的策略。 |
+
+```sh
+helm registry logout ghcr.io
+kubectl -n "$NAMESPACE" get pvc,pods
+kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp
+kubectl -n "$NAMESPACE" logs deployment/chorus
+```
+
+## 版本号
+
+| 变更 | 1.0.0 之前 | 从 1.0.0 开始 |
+| --- | --- | --- |
+| 用户需要采取操作，或配置项被改名或移除 | 0.**x**.0 | **x**.0.0 |
+| 新配置、新功能或新的默认 Chorus 版本 | 0.**x**.0 | 1.**x**.0 |
+| 只有修正 | 0.1.**x** | 1.0.**x** |
+
+`version` 是 `--version` 使用的 Chart 版本。`appVersion` 是 Chart 默认安装的 Chorus 版本。
+每次提高 Chart 版本号，都要在 [Chart 变更日志](../deploy/helm/chorus/CHANGELOG.md) 中添加一条记录。

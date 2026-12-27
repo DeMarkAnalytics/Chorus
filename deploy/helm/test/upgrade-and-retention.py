@@ -293,6 +293,7 @@ class ClusterTest:
             raise CheckFailed()
         if self.options.mode == "retention":
             self.check_retention(state)
+            self.check_legacy_claim_guard()
 
     def check_retention(self, state):
         claim = ("pvc", "data-chorus-postgresql-0")
@@ -329,6 +330,11 @@ class ClusterTest:
                        "--ignore-not-found").returncode == 0
                 and self.k("delete", "secret", "chorus-auth",
                            "--ignore-not-found").returncode == 0)
+        # Deployment garbage collection can outlive Helm's wait on uninstall.
+        removed_pods = self.k("wait", "--for=delete", "pod", "-l",
+                              "app.kubernetes.io/instance=chorus", "--timeout=90s",
+                              timeout=92)
+        require("uninstalled release pods are gone", removed_pods.returncode == 0)
         for resources in (
             ("deployment,statefulset,pod,svc,pvc,secret,ingress", "-l", "app.kubernetes.io/instance=chorus"),
             ("secret", "-l", "owner=helm,name=chorus"),
@@ -338,6 +344,30 @@ class ClusterTest:
             remaining = self.k("get", *resources, "-o", "name")
             require(f"README deletion leaves no resources for {resources[0]}",
                     remaining.returncode == 0 and not remaining.stdout.strip())
+
+    def check_legacy_claim_guard(self):
+        # The old chart kept the full release name in the database claim name.
+        release = "chorus-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        claim = f"data-{release}-postgresql-0"
+        self.require_helm("install long-name release for legacy guard",
+                          self.helm("install", release, self.options.chart, timeout=120))
+        manifest = {
+            "apiVersion": "v1", "kind": "PersistentVolumeClaim", "metadata": {"name": claim},
+            "spec": {"accessModes": ["ReadWriteOnce"], "storageClassName": "",
+                     "resources": {"requests": {"storage": "1Mi"}}},
+        }
+        created = self.k("create", "-f", "-", "-o", "jsonpath={.metadata.uid}",
+                         payload=json.dumps(manifest))
+        uid = created.stdout.strip()
+        require("create claim with the old PostgreSQL name", created.returncode == 0 and uid)
+
+        rejected = self.helm("upgrade", release, self.options.chart, timeout=120)
+        require("upgrade rejects a retained PostgreSQL claim under the old name",
+                rejected.returncode != 0
+                and f"Retained resources for the old Chorus name {release} exist" in rejected.stderr)
+        remaining = self.k("get", "pvc", claim, "-o", "jsonpath={.metadata.uid}")
+        require("refused upgrade leaves the original claim intact",
+                remaining.returncode == 0 and remaining.stdout.strip() == uid)
 
     def diagnostics(self):
         # Capture the live values before displaying any diagnostics. Previous snapshots
