@@ -161,6 +161,42 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
         .toEqual({ session: { agentUuid: good.actorUuid, sessionId: answer.sessionId } });
     });
 
+    it("picks a reviewer for a proposal and for the whole idea, as the handoff text asks", async () => {
+      const picked = await reviewer("Picked");
+      await online(author);
+      await team([author, picked]);
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "agent", assigneeUuid: caller.actorUuid } });
+      const proposalUuid = await world.newProposal([ideaUuid]);
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { createdByType: "agent", createdByUuid: author.actorUuid } });
+      const taskUuid = await newTask();
+      const proposal = { targetType: "proposal" } as const;
+      const idea = { targetType: "idea" } as const;
+
+      const forProposal = await requested(ask(proposalUuid, proposal));
+      expect(forProposal).toMatchObject({
+        targetType: "proposal", targetUuid: proposalUuid, reviewerUuid: picked.actorUuid, sessionId: `review:proposal:${proposalUuid}`, turnUuid: expect.any(String),
+      });
+      const [proposalComment] = await commentsOf(proposalUuid);
+      expect(proposalComment.content).toContain("Team review request — proposal, round 1");
+      expect(proposalComment.content).toContain(`Expected recipient on PASS / PASS WITH NOTES: Caller (agent ${caller.actorUuid}), the orchestrator`);
+      // The version of a proposal is its content: the same content returns the open request, an edit ends it.
+      expect(await ask(proposalUuid, proposal)).toEqual(forProposal);
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { description: "Revised scope" } });
+      const revised = await requested(ask(proposalUuid, proposal));
+      expect(await requestsOf(proposalUuid)).toMatchObject([{ uuid: forProposal.reviewRequestUuid, replaced: true }, { uuid: revised.reviewRequestUuid }]);
+
+      const forIdea = await requested(ask(ideaUuid, idea));
+      expect(forIdea).toMatchObject({
+        targetType: "idea", targetUuid: ideaUuid, reviewerUuid: picked.actorUuid, sessionId: `review:idea:${ideaUuid}`, turnUuid: expect.any(String),
+      });
+      expect((await commentsOf(ideaUuid))[0].content).toContain("Team review request — code, round 1");
+      // An idea has no version. The round alone decides, also after one of its tasks is submitted again.
+      await submit(taskUuid);
+      expect(await ask(ideaUuid, idea)).toEqual(forIdea);
+      const nextRound = await requested(ask(ideaUuid, { ...idea, round: 2 }));
+      expect(await requestsOf(ideaUuid)).toMatchObject([{ uuid: forIdea.reviewRequestUuid, replaced: true }, { uuid: nextRound.reviewRequestUuid, round: 2 }]);
+    });
+
     it("prefers the reviewer of the previous round to a reviewer with less load", async () => {
       const busy = await reviewer("Busy", 2);
       const idle = await reviewer("Idle");
@@ -406,6 +442,16 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
       expect(await requestsOf(taskUuid)).toHaveLength(1);
       expect(await commentsOf(taskUuid)).toHaveLength(1);
       expect(await db.daemonSessionTurn.count({ where: { session: { sessionId: first.sessionId! } } })).toBe(1);
+    });
+
+    it("ends the open request when its own reviewer asks, because the caller is never a candidate", async () => {
+      const only = await reviewer("Only");
+      await team([only]);
+      const taskUuid = await newTask();
+      const first = await requested(ask(taskUuid));
+      expect(first.reviewerUuid).toBe(only.actorUuid);
+      expect(await ask(taskUuid, { actorUuid: only.actorUuid, auth: only })).toEqual({ decision: "self_review", reason: "only_author" });
+      expect(await requestsOf(taskUuid)).toMatchObject([{ uuid: first.reviewRequestUuid, replaced: true }]);
     });
 
     it("picks again when the reviewer has gone offline, and says so when nobody is left", async () => {
