@@ -72,6 +72,7 @@ export const TOOL_PERMISSIONS = {
 
   // ===== developer.ts =====
   chorus_claim_task: "task:write",
+  chorus_set_task_block: "task:write",
   chorus_release_task: "task:write",
   chorus_submit_for_verify: "task:write",
   chorus_report_criteria_self_check: "task:write",
@@ -218,6 +219,7 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_withdraw_approval_request: { scope: "resource", required: "editor" },
   chorus_create_tasks: { scope: "resource", required: "editor" },
   chorus_update_task: { scope: "resource", required: "editor" },
+  chorus_set_task_block: { scope: "resource", required: "editor" },
   chorus_get_session: { scope: "resource", required: "viewer" },
   chorus_close_session: { scope: "resource", required: "editor" },
   chorus_reopen_session: { scope: "resource", required: "editor" },

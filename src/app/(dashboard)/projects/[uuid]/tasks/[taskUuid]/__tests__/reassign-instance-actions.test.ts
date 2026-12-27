@@ -14,6 +14,7 @@ vi.mock("@/lib/auth-server", () => ({
   getServerAuthContext: mockGetServerAuthContext,
 }));
 
+const mockClaimTaskWithAssignmentActivity = vi.hoisted(() => vi.fn());
 const mockClaimTask = vi.hoisted(() => vi.fn());
 const mockGetTaskByUuid = vi.hoisted(() => vi.fn());
 vi.mock("@/services/task.service", () => ({
@@ -21,6 +22,7 @@ vi.mock("@/services/task.service", () => ({
   // Sibling actions in the same module import these; stub them so the module
   // loads without pulling in prisma transitively.
   claimTask: mockClaimTask,
+  claimTaskWithAssignmentActivity: mockClaimTaskWithAssignmentActivity,
   getTaskByUuid: mockGetTaskByUuid,
   updateTask: vi.fn(),
   releaseTask: vi.fn(),
@@ -253,21 +255,18 @@ describe("claimTaskToAgentAction fixed cwd", () => {
       host: "fixed-host",
       cwd: "/discovered/task",
     });
-    mockClaimTask.mockResolvedValue(undefined);
-    mockCreateActivity.mockResolvedValue(undefined);
 
     await claimTaskToAgentAction(TASK_UUID, AGENT_UUID, "agent-a-instance");
 
-    expect(mockClaimTask).toHaveBeenCalledWith(
+    expect(mockClaimTaskWithAssignmentActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         instanceUuid: "agent-b-fixed-instance",
         cwdSource: "project_fixed",
         cwdHost: "fixed-host",
         runtimeCwd: "/discovered/task",
       }),
-    );
-    expect(mockCreateActivity).toHaveBeenCalledWith(
       expect.objectContaining({
+        actorType: "user",
         value: expect.objectContaining({
           instanceUuid: "agent-b-fixed-instance",
           resolvedCwdSource: "project_fixed",
@@ -290,8 +289,9 @@ describe("claimTaskToAgentAction fixed cwd", () => {
 
     await claimTaskToAgentAction(TASK_UUID, AGENT_UUID, INSTANCE_UUID);
 
-    expect(mockClaimTask).toHaveBeenCalledWith(
+    expect(mockClaimTaskWithAssignmentActivity).toHaveBeenCalledWith(
       expect.objectContaining({ instanceUuid: INSTANCE_UUID }),
+      expect.objectContaining({ actorType: "user" }),
     );
   });
 });

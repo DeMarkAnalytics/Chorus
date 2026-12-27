@@ -1,3 +1,5 @@
+import { CLEAR_TASK_BLOCK } from "./task-block-fields";
+
 // Client components import this file, so keep it free of server-only modules.
 export function taskReopenMessage(openItemsPreserved?: boolean): string {
   const message = "Task moved to To Do and needs a new owner.";
@@ -22,9 +24,9 @@ export function canReopenTask(status: string): boolean {
   return FINISHED_TASK_STATUSES.includes(status) && (TASK_STATUS_TRANSITIONS[status]?.length ?? 0) > 0;
 }
 
-export function completionPatch(previous: string, next: string): { completedAt?: Date | null } {
+export function completionPatch(previous: string, next: string) {
   const wasFinished = FINISHED_TASK_STATUSES.includes(previous);
   const isFinished = FINISHED_TASK_STATUSES.includes(next);
-  if (wasFinished === isFinished) return {};
-  return { completedAt: isFinished ? new Date() : null };
+  if (isFinished) return { ...CLEAR_TASK_BLOCK, ...(!wasFinished && { completedAt: new Date() }) };
+  return wasFinished ? { completedAt: null } : {};
 }

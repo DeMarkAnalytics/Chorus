@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { CLEAR_TASK_BLOCK } from "../task-block-fields";
 import { completionPatch } from "../task-completion";
 
 describe("completionPatch", () => {
@@ -15,7 +16,9 @@ describe("completionPatch", () => {
           const expected = active.includes(previous) === active.includes(next)
             ? {}
             : { completedAt: active.includes(next) ? null : now };
-          expect(completionPatch(previous, next), `${previous} -> ${next}`).toEqual(expected);
+          expect(completionPatch(previous, next), `${previous} -> ${next}`).toEqual({
+            ...expected, ...(finished.includes(next) && CLEAR_TASK_BLOCK),
+          });
         }
       }
     } finally {
@@ -45,6 +48,8 @@ describe("completionPatch", () => {
       "services/proposal.service.ts deleteProposal updateMany", // unlink
       "services/proposal.service.ts revokeProposal updateMany", // preserve
       "services/proposal.service.ts revokeProposal updateMany", // stamp
+      "services/task-block.service.ts clearBlock update",
+      "services/task-block.service.ts setTaskBlock update",
       "services/task-handoff.service.ts handoffTask update", // active only: in_progress to assigned
       "services/task-handoff.service.ts releaseInProgressTask update", // active only: in_progress to open
       "services/task.service.ts applyTaskUpdate update",

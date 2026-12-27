@@ -1,3 +1,4 @@
+import { CLEAR_TASK_BLOCK } from "../task-block-fields";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import {
   makeTask,
@@ -1934,7 +1935,7 @@ describe("updateTask", () => {
     await updateTask(TASK_UUID, { status });
 
     expect(mockPrisma.task.update.mock.calls[0][0].where).toEqual({ uuid: TASK_UUID, projectUuid: PROJECT_UUID, status: previous });
-    expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ status, ...patch });
+    expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ status, ...patch, ...(["done", "closed"].includes(status) && CLEAR_TASK_BLOCK) });
   });
 
   it("rejects a project move before recording history, even if a later write could succeed", async () => {

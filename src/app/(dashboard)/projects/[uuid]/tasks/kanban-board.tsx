@@ -320,7 +320,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       // Check if blocked by dependencies
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
         if (!canShowMoveDialog) return;
-        setBlockedMove({ taskUuid, blockers: result2.blockers });
+        setBlockedMove({ taskUuid, blockers: result2.blockers, block: result2.block });
         return;
       }
 
