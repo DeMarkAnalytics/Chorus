@@ -19,6 +19,7 @@ function mergeBackedWrite(initialJson) {
         return store.json;
       },
       mkdir: () => {},
+      acquireLock: (path) => ({ path, release() {} }),
       write: (_p, c) => { store.tmp = c; },
       rename: () => { store.json = store.tmp; },
     });
@@ -148,6 +149,7 @@ describe("writeLoginFile", () => {
         // no prior file → defensive parse yields {}, so only the creds are written
         read: () => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); },
         mkdir: (p, o) => mkdirCalls.push([p, o]),
+        acquireLock: (path) => ({ path, release() {} }),
         write: (p, c, o) => writeCalls.push([p, c, o]),
         rename: (from, to) => renameCalls.push([from, to]),
       }

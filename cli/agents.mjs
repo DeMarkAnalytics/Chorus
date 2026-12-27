@@ -12,7 +12,8 @@
 
 import { readFileSync } from "node:fs";
 import { loginFilePath } from "./credentials.mjs";
-import { updateDaemonConfig } from "./login.mjs";
+import { onCredentialWriteRejected } from "./credential-file-lock.mjs";
+import { withDaemonConfigWrite } from "./login.mjs";
 
 /** Read + parse a JSON file, returning null on any error (missing/malformed). */
 function readJsonSafe(path) {
@@ -55,7 +56,7 @@ function originOf(url) {
   }
 }
 
-/** Group help for `chorus agents` (list / add / remove). */
+/** Group help for `chorus agents`. */
 export function agentsHelpText(version = "") {
   const v = version ? ` v${version}` : "";
   return `\
@@ -73,6 +74,8 @@ USAGE
                                     through verbatim; synced as a Chorus session unless
                                     --no-sync (see \`chorus agents run --help\`)
   chorus agents remove <name|uuid>  Remove a configured agent from ~/.chorus/daemon.json
+  chorus agents rotate-key         Rotate the current key and update its credential file
+                                    (see 'chorus agents rotate-key --help')
 
 Each listed UUID or name is a valid value for \`chorus mcp --agent <name|uuid>\` or the
 CHORUS_AGENT_PROFILE environment variable. The API key is never printed.
@@ -216,7 +219,6 @@ export function removeAgent(argv = [], opts = {}) {
   const err = opts.stderr ?? process.stderr;
   const readJson = opts.readJson ?? readJsonSafe;
   const loginPath = opts.loginPath ?? loginFilePath();
-  const writeConfig = opts.writeConfig ?? ((partial) => updateDaemonConfig(partial, { path: loginPath }));
 
   const first = argv[0];
   if (first === "--help" || first === "-h") {
@@ -229,6 +231,17 @@ export function removeAgent(argv = [], opts = {}) {
     return 2;
   }
 
+  const remove = (path, writeConfig) => removeConfiguredAgent(target, path, writeConfig, { out, err, readJson });
+  return onCredentialWriteRejected(
+    () => opts.writeConfig ? remove(loginPath, opts.writeConfig) : withDaemonConfigWrite({ path: loginPath }, remove),
+    (message) => {
+      err.write(`${message}\n`);
+      return 1;
+    },
+  );
+}
+
+function removeConfiguredAgent(target, loginPath, writeConfig, { out, err, readJson }) {
   const file = readJson(loginPath);
   const agents = file && Array.isArray(file.agents) ? file.agents.filter((a) => a && typeof a === "object") : [];
   const keysOf = (a) => [a.agentUuid, a.agentName, a.label, a.name].map(nonEmpty).filter((k) => k !== undefined);
@@ -315,12 +328,7 @@ export function removeAgent(argv = [], opts = {}) {
 }
 
 /**
- * Run `chorus agents [list|add|remove] …`. Dispatches the sub-verb:
- *   (none) / `list`   → list configured agents
- *   `add [flags]`     → runInit (the flow formerly reached via `chorus init`)
- *   `remove <n|uuid>` → removeAgent
- * A group-level `--help`/`-h` prints the group usage. Never boots the server.
- * Returns an exit code (or a Promise thereof for `add`).
+ * Dispatch without starting the server. Return an exit code or a promise for one.
  * @param {string[]} argv  argv AFTER the `agents` word.
  * @param {object} [opts]
  * @returns {number | Promise<number>}
@@ -351,6 +359,9 @@ export function runAgents(argv = [], opts = {}) {
   }
   if (first === "remove") {
     return removeAgent(argv.slice(1), opts);
+  }
+  if (first === "rotate-key") {
+    return import("./agent-key-rotation.mjs").then(({ rotateAgentKey }) => rotateAgentKey(argv.slice(1), opts));
   }
   // An unknown positional sub-verb (not `list`, not a flag) is a usage error.
   if (first !== undefined && first !== "list" && !first.startsWith("-")) {

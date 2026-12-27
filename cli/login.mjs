@@ -4,10 +4,11 @@
 // Plain ESM; the only dependency is the in-repo MCP SDK (via chorus-client).
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { createInterface } from "node:readline";
+import { dirname } from "node:path";
 
 import { loginFilePath } from "./credentials.mjs";
+import { checkCredentialReferences, onCredentialWriteRejected, withCredentialFileLock } from "./credential-file-lock.mjs";
 import { validateAndFetchIdentity } from "./chorus-client.mjs";
 import { promptAgentBackend } from "./agent-backend-prompt.mjs";
 import { rejectSharedCliConfig } from "./agent-cli-config.mjs";
@@ -77,34 +78,61 @@ export function prompt(query, opts = {}) {
  *   write?: (p: string, c: string, o: object) => void,
  *   mkdir?: (p: string, o: object) => void,
  *   rename?: (from: string, to: string) => void,
+ *   acquireLock?: (path: string) => {path: string, release: () => void},
  * }} [deps]
  * @returns {string} the file path written
  */
 export function updateDaemonConfig(partial, deps = {}) {
-  const path = deps.path ?? loginFilePath();
-  const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
-  const write = deps.write ?? writeFileSync;
-  const mkdir = deps.mkdir ?? mkdirSync;
-  const rename = deps.rename ?? renameSync;
+  return withDaemonConfigWrite(deps, (_path, write) => write(partial));
+}
 
-  // Defensive read: missing / unreadable / malformed → start from empty so a
-  // re-login over a corrupt file still writes a valid one (no silent abort).
-  let current = {};
+/** Let config writers read, edit and persist their changes under one lock. */
+export function withDaemonConfigWrite(deps, edit) {
+  const path = deps.path ?? loginFilePath();
+  return withCredentialFileLock(path, (destination) => {
+    if (deps.expectedCredentials !== undefined) {
+      checkCredentialReferences(deps.expectedCredentials, daemonCredentialReferences(readDaemonConfig(destination, deps)));
+    }
+    return edit(destination, (partial) => {
+      writeDaemonConfig(destination, partial, deps);
+      return path;
+    });
+  }, deps);
+}
+
+/** Capture credential fields before an async step so the writer can check for rotation under lock. */
+export function daemonCredentialWriteOptions(path = loginFilePath()) {
+  return { path, expectedCredentials: daemonCredentialReferences(readDaemonConfig(path)) };
+}
+
+function daemonCredentialReferences(config) {
+  const agents = Array.isArray(config.agents) ? config.agents : [];
+  return JSON.stringify([config, ...agents].map((entry) => [
+    nonEmpty(entry?.url), nonEmpty(entry?.apiKey),
+  ]));
+}
+
+function readDaemonConfig(path, deps = {}) {
+  const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
   try {
     const parsed = JSON.parse(read(path));
-    // Only a plain object is a valid config; arrays / scalars → start fresh.
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) current = parsed;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
   } catch {
-    // treat as empty
+    // Login can replace an unreadable or corrupt config.
   }
+  return {};
+}
 
+function writeDaemonConfig(path, partial, deps) {
+  const write = deps.write ?? writeFileSync;
+  const rename = deps.rename ?? renameSync;
+  const current = readDaemonConfig(path, deps);
   const merged = { ...current, ...partial };
-  mkdir(dirname(path), { recursive: true });
+  (deps.mkdir ?? mkdirSync)(dirname(path), { recursive: true });
   // Atomic write: temp file (0600) in the same dir, then rename over target.
   const tmp = `${path}.tmp`;
   write(tmp, JSON.stringify(merged, null, 2) + "\n", { mode: 0o600 });
   rename(tmp, path);
-  return path;
 }
 
 /**
@@ -183,7 +211,10 @@ export const UPDATABLE_AGENT_SETTINGS = ["daemonWake", "cwds"];
  *          | { ok: false, reason: "absent" }}
  */
 export function updateAgentSettings(agentObj, deps = {}) {
-  const path = deps.path ?? loginFilePath();
+  return withDaemonConfigWrite(deps, (path, write) => updateLockedAgentSettings(agentObj, path, write, deps));
+}
+
+function updateLockedAgentSettings(agentObj, path, write, deps) {
   const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
 
   let current = {};
@@ -233,10 +264,10 @@ export function updateAgentSettings(agentObj, deps = {}) {
 
   const nextAgents = agents.slice();
   nextAgents[index] = patched;
-  const writtenPath = updateDaemonConfig({
+  const writtenPath = write({
     agents: nextAgents,
     ...(migratedFlat ? { args: undefined, env: undefined } : {}),
-  }, deps);
+  });
   return { ok: true, changed: true, path: writtenPath, index, applied };
 }
 
@@ -256,7 +287,10 @@ export function updateAgentSettings(agentObj, deps = {}) {
  * @returns {{ ok: true, path: string, agents: object[], index: number } | { ok: false, reason: "duplicate" }}
  */
 export function appendAgentConfig(agentObj, deps = {}) {
-  const path = deps.path ?? loginFilePath();
+  return withDaemonConfigWrite(deps, (path, write) => appendLockedAgentConfig(agentObj, path, write, deps));
+}
+
+function appendLockedAgentConfig(agentObj, path, write, deps) {
   const read = deps.read ?? ((p) => readFileSync(p, "utf8"));
 
   let current = {};
@@ -311,14 +345,14 @@ export function appendAgentConfig(agentObj, deps = {}) {
   // A flat file without a key cannot be folded into an original agent. Do not
   // turn that partial config into an invalid shared file by adding an agent.
   if (!migratedFlat) rejectSharedCliConfig({ ...current, agents });
-  const writtenPath = updateDaemonConfig(update, deps);
+  const writtenPath = write(update);
   return { ok: true, path: writtenPath, agents, index: agents.length - 1 };
 }
 
 /**
  * Run the login flow: collect url + key (flags or interactive), validate
  * against the server, and on success persist + echo identity. Returns an exit
- * code (0 success, non-zero failure). Never throws.
+ * code for success, validation failure, or a concurrent credential update.
  *
  * With `flags.add`, the validated key is APPENDED as an additional agent
  * (daemon-multi-agent) via {@link appendAgentConfig} instead of overwriting the
@@ -347,13 +381,13 @@ export function appendAgentConfig(agentObj, deps = {}) {
  */
 export async function runLogin(flags = {}, deps = {}) {
   const validate = deps.validate ?? validateAndFetchIdentity;
-  const write = deps.write ?? writeLoginFile;
-  const appendAgent = deps.appendAgent ?? appendAgentConfig;
   const ask = deps.prompt ?? prompt;
   const promptBackend = deps.promptBackend ?? promptAgentBackend;
   const isTTY = deps.isTTY ?? Boolean(process.stdin.isTTY);
   const log = deps.log ?? ((m) => process.stdout.write(m + "\n"));
   const errLog = deps.errLog ?? ((m) => process.stderr.write(m + "\n"));
+  const customWriter = flags.add ? deps.appendAgent : deps.write;
+  const writeOptions = customWriter ? undefined : daemonCredentialWriteOptions();
 
   let url = typeof flags.url === "string" && flags.url.trim() ? flags.url.trim() : "";
   let apiKey = typeof flags.apiKey === "string" && flags.apiKey.trim() ? flags.apiKey.trim() : "";
@@ -382,28 +416,33 @@ export async function runLogin(flags = {}, deps = {}) {
   let agentType = nonEmpty(flags.agent);
   if (!agentType) agentType = await promptBackend({ ask, log, isTTY });
 
-  // --add: append as an additional agent (multi-agent) instead of overwriting.
-  if (flags.add) {
-    const agentObj = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
-    if (agentType) agentObj.agentType = agentType;
-    const res = appendAgent(agentObj);
-    if (!res.ok) {
-      errLog(
-        `Agent ${identity.name} (${identity.uuid}) is already configured (same API key) — nothing changed.`,
-      );
-      return 1;
+  return onCredentialWriteRejected(() => {
+    // --add: append as an additional agent (multi-agent) instead of overwriting.
+    if (flags.add) {
+      const agentObj = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
+      if (agentType) agentObj.agentType = agentType;
+      const res = deps.appendAgent ? deps.appendAgent(agentObj) : appendAgentConfig(agentObj, writeOptions);
+      if (!res.ok) {
+        errLog(
+          `Agent ${identity.name} (${identity.uuid}) is already configured (same API key) — nothing changed.`,
+        );
+        return 1;
+      }
+      const backendNote = agentType ? ` — backend: ${agentType}` : "";
+      log(`Added agent ${identity.name} (${identity.uuid}) as agents[${res.index}] in ${res.path}${backendNote}.`);
+      log(`This daemon now serves ${res.agents.length} agent(s).`);
+      return 0;
     }
-    const backendNote = agentType ? ` — backend: ${agentType}` : "";
-    log(`Added agent ${identity.name} (${identity.uuid}) as agents[${res.index}] in ${res.path}${backendNote}.`);
-    log(`This daemon now serves ${res.agents.length} agent(s).`);
-    return 0;
-  }
 
-  const loginData = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
-  if (agentType) loginData.agent = agentType;
-  const path = write(loginData);
-  const backendNote = agentType ? ` — backend: ${agentType}` : "";
-  log(`Logged in as ${identity.name} (${identity.uuid})${backendNote}.`);
-  log(`Credentials saved to ${path}.`);
-  return 0;
+    const loginData = { url, apiKey, agentUuid: identity.uuid, agentName: identity.name };
+    if (agentType) loginData.agent = agentType;
+    const path = deps.write ? deps.write(loginData) : writeLoginFile(loginData, writeOptions);
+    const backendNote = agentType ? ` — backend: ${agentType}` : "";
+    log(`Logged in as ${identity.name} (${identity.uuid})${backendNote}.`);
+    log(`Credentials saved to ${path}.`);
+    return 0;
+  }, (message) => {
+    errLog(message);
+    return 1;
+  });
 }

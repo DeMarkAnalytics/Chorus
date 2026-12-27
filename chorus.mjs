@@ -189,6 +189,8 @@ USAGE
                                    list (default), add (detect + install plugin + seed
                                    creds; formerly 'chorus init'), remove <name|uuid>
                                    (see 'chorus agents --help')
+  chorus agents rotate-key [--env-file <path>]
+                                   Rotate the current key and update its credential file
   chorus login [--url --api-key]   Authenticate as an agent; saves ~/.chorus/daemon.json
   chorus daemon [--url --api-key]  Connect to a remote Chorus server, subscribe to the
                                    agent notification stream, and wake a local headless
