@@ -401,7 +401,7 @@ describe("Scenario 1: custom permissions agent end-to-end (AC1)", () => {
     // they don't surface here — they're always visible to any authenticated agent.
     const auth = makeAgentAuth(customPermissions);
     const tools = enumerateGatedMcpTools(auth);
-    expect(tools).toEqual(new Set(OLD_DEVELOPER_TOOLS));
+    expect(tools).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block"]));
   });
 
   it("MCP tools/list must NOT expose pm-write / admin / proposal-read tools", () => {
@@ -482,19 +482,20 @@ describe("Scenario 1: custom permissions agent end-to-end (AC1)", () => {
 // ============================================================
 
 describe("Scenario 2: preset parity with 0.6.x baseline (AC2)", () => {
-  it("developer_agent preset registers exactly the 0.6.x developer tool set", () => {
+  it("developer_agent preset registers the baseline tools and manual blocking", () => {
     const auth = makeAgentAuth([...ROLE_PRESETS.developer_agent], ["developer_agent"]);
     const tools = enumerateGatedMcpTools(auth);
-    expect(tools).toEqual(new Set(OLD_DEVELOPER_TOOLS));
+    expect(tools).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block"]));
   });
 
-  it("admin_agent preset registers exactly the 0.6.x admin ∪ pm ∪ developer tool set plus 0.9.0 chorus_create_report and 0.9.4 chorus_pm_validate_elaboration", () => {
+  it("admin_agent preset registers the admin, PM and developer tools and their additions", () => {
     const auth = makeAgentAuth([...ROLE_PRESETS.admin_agent], ["admin_agent"]);
     const tools = enumerateGatedMcpTools(auth);
     const expected = new Set([
       ...OLD_ADMIN_TOOLS,
       ...OLD_PM_TOOLS,
       ...OLD_DEVELOPER_TOOLS,
+      "chorus_set_task_block",
       // 0.9.0 addition (document:write-gated, public-namespaced).
       "chorus_create_report",
       // 0.9.4 (simplify-elaboration-flow): chorus_pm_validate_elaboration is
@@ -528,12 +529,12 @@ describe("Scenario 2: preset parity with 0.6.x baseline (AC2)", () => {
     }
   });
 
-  it("pm_agent diff vs 0.6.x pm baseline is exactly the 10 expected 0.7.0 tools plus the 0.9.0 chorus_create_report and 0.10.0 chorus_edit_idea", () => {
+  it("pm_agent preset includes the expected additions to the 0.6.x baseline", () => {
     const auth = makeAgentAuth([...ROLE_PRESETS.pm_agent], ["pm_agent"]);
     const tools = enumerateGatedMcpTools(auth);
     const baseline = new Set(OLD_PM_TOOLS);
     const diff = Array.from(tools).filter((t) => !baseline.has(t)).sort();
-    expect(diff).toEqual([...PM_AGENT_ADDED_IN_0_7_0, ...PM_AGENT_ADDED_IN_0_9_0, ...PM_AGENT_ADDED_IN_0_10_0, ...PM_AGENT_ADDED_IN_0_14_0, ...PM_AGENT_ADDED_WITH_HANDOFF].sort());
+    expect(diff).toEqual([...PM_AGENT_ADDED_IN_0_7_0, ...PM_AGENT_ADDED_IN_0_9_0, ...PM_AGENT_ADDED_IN_0_10_0, ...PM_AGENT_ADDED_IN_0_14_0, ...PM_AGENT_ADDED_WITH_HANDOFF, "chorus_set_task_block"].sort());
   });
 
   it("pm_agent preset does not leak any *:admin-gated tool", () => {

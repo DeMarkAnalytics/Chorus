@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import type { AuthContext } from "@/types/auth";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -246,7 +246,7 @@ describe("getAgentQueue against an isolated database", () => {
     expect(queue.nextUp.map((e) => e.ready)).toEqual([false, false, false, false, true, true, true]);
     for (const { taskUuid, ready } of queue.nextUp) {
       const refused = await updateTask(taskUuid, { status: "in_progress" }).then(() => false, (error: unknown) => {
-        expect(error).toBeInstanceOf(UnresolvedDependenciesError);
+        expect(error).toBeInstanceOf(TaskStartBlockedError);
         return true;
       });
       expect(ready).toBe(!refused);
