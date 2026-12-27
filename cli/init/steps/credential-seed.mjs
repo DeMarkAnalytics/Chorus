@@ -54,7 +54,13 @@ import {
 } from "../../login.mjs";
 import { resolveInstallCwds as defaultResolveInstallCwds } from "../../daemon-install-config.mjs";
 import { validateAndFetchIdentity } from "../../chorus-client.mjs";
-import { checkCredentialReferences, onCredentialWriteRejected, withCredentialFileLock } from "../../credential-file-lock.mjs";
+import {
+  acquireCredentialFileLock,
+  checkCredentialReferences,
+  isCredentialLockPermissionError,
+  onCredentialWriteRejected,
+  withCredentialFileLock,
+} from "../../credential-file-lock.mjs";
 import { agentTypeForSelection, isWakeableAgentType } from "../agent-type-map.mjs";
 import { writePiMcpServer, resolvePiMcpConfigPath } from "../pi-mcp-config.mjs";
 import { probePiBackend } from "../pi-mcp-backend.mjs";
@@ -239,6 +245,22 @@ function seedDotenvSnapshot(id, env, ctx) {
   if (family && !ctx.writeCodexEnv) return dotenvCredentialSnapshot(resolveCodexEnvPath(env, family));
   if (isHermesSelection(id) && !ctx.writeHermesEnv) return dotenvCredentialSnapshot(resolveHermesEnvPath(env));
   if (isDshSelection(id) && !ctx.writeDshEnv) return dotenvCredentialSnapshot(join(resolveDshHome(env), ".env"));
+}
+
+function withDotenvCredentialCheck(dotenv, append) {
+  let lock;
+  try {
+    lock = acquireCredentialFileLock(dotenv.path);
+  } catch (error) {
+    // A read-only dotenv must not prevent daemon seeding. Rotation also needs this lock.
+    if (!isCredentialLockPermissionError(error)) throw error;
+  }
+  try {
+    checkCredentialReferences(dotenv.expectedCredentials, dotenvCredentialSnapshot(dotenv.path).expectedCredentials);
+    return append();
+  } finally {
+    lock?.release();
+  }
 }
 
 /**
@@ -689,10 +711,7 @@ export async function seedCredentials(ctx) {
       () => {
         // If the validated key came from this dotenv, verify it before adding a daemon copy.
         if (dotenv?.apiKey !== apiKey) return append();
-        return withCredentialFileLock(dotenv.path, (path) => {
-          checkCredentialReferences(dotenv.expectedCredentials, dotenvCredentialSnapshot(path).expectedCredentials);
-          return append();
-        });
+        return withDotenvCredentialCheck(dotenv, append);
       },
       (message) => {
         outcomes.push(out(FAILED, `${id}: ${message}`));

@@ -32,7 +32,7 @@ function readIfPresent(path) {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    if (error.code !== "ENOENT" && error.code !== "EISDIR") throw error;
+    if (!["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code)) throw error;
     return null;
   }
 }
@@ -60,7 +60,8 @@ function daemonUpdate(raw, { apiKey, url, profile }) {
   const selectedKey = selected.some((entry) =>
     (nonEmpty(entry.apiKey) ?? defaultKey) === apiKey && endpoint(entry, url) === url,
   );
-  const matchesFlat = (!profile || entries.length === 0) && matchesDefault && endpoint(config, url) === url;
+  const matchesFlat = matchesDefault && endpoint(config, url) === url &&
+    (entries.length === 0 || (!profile && Boolean(defaultUrl)));
   if (!selectedKey && !matchesFlat) return null;
 
   // Both the flat resolver and the configured profiles can consume the same stored key.

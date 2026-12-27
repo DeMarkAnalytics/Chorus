@@ -21,6 +21,10 @@ export function onCredentialWriteRejected(action, onRejected) {
   }
 }
 
+export function isCredentialLockPermissionError(error) {
+  return ["EACCES", "EPERM", "EROFS"].includes(error?.code);
+}
+
 function canonicalParentPath(path) {
   return join(realpathSync(dirname(path)), basename(path));
 }
@@ -87,7 +91,7 @@ function acquireWriterLock(path) {
     return acquireCredentialFileLock(path);
   } catch (error) {
     // A writer can replace its symlink even when rotation cannot lock the read-only target.
-    if (!["EACCES", "EPERM", "EROFS"].includes(error.code) ||
+    if (!isCredentialLockPermissionError(error) ||
         !lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw error;
     return acquirePathLock(path, canonicalParentPath);
   }

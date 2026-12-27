@@ -287,6 +287,33 @@ describe("chorus agents rotate-key", () => {
     }
   });
 
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "seeds daemon credentials when the optional dotenv directory is read-only",
+    async () => {
+      mkdirSync(env.CODEX_HOME);
+      const envPath = join(env.CODEX_HOME, ".env");
+      const content = `CHORUS_URL=${url}\nCHORUS_API_KEY=${oldKey}\n`;
+      writeFileSync(envPath, content);
+      vi.stubEnv("CHORUS_DAEMON_CONFIG_PATH", loginPath);
+      chmodSync(env.CODEX_HOME, 0o500);
+      try {
+        const outcomes = await seedCredentials({
+          selection: ["codex"], env, io: { isTTY: false },
+          resolveInstallCwds: async () => ({ cwds: [] }),
+          validateCredentials: async () => ({ uuid: "agent", name: "Agent" }),
+        });
+        expect(outcomes).toEqual([expect.objectContaining({
+          action: "seeded", detail: expect.stringMatching(/could not write/i),
+        })]);
+        expect(JSON.parse(readFileSync(loginPath, "utf8")).agents[0].apiKey).toBe(oldKey);
+        expect(readFileSync(envPath, "utf8")).toBe(content);
+      } finally {
+        chmodSync(env.CODEX_HOME, 0o700);
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it("serializes explicit dotenv rotation with the existing dotenv writer", async () => {
     const envPath = join(root, ".env");
     const original = `CHORUS_API_KEY=${oldKey}\n`;
@@ -430,6 +457,27 @@ describe("chorus agents rotate-key", () => {
     writeFileSync(envFile, `CHORUS_API_KEY=${oldKey}\n`);
     expect(await run()).toBe(0);
     expect(readFileSync(envFile, "utf8")).toBe(`CHORUS_API_KEY=${replacement}\n`);
+  });
+
+  it("discovers matching dotenv when the daemon config parent is a file", async () => {
+    writeFileSync(loginPath, "not a directory");
+    loginPath = join(loginPath, "daemon.json");
+    mkdirSync(env.CODEX_HOME);
+    const envFile = join(env.CODEX_HOME, ".env");
+    writeFileSync(envFile, `CHORUS_API_KEY=${oldKey}\n`);
+    expect(await run()).toBe(0);
+    expect(readFileSync(envFile, "utf8")).toBe(`CHORUS_API_KEY=${replacement}\n`);
+  });
+
+  it("prefers the matching dotenv to an incomplete flat daemon credential beside other profiles", async () => {
+    const daemon = JSON.stringify({ apiKey: oldKey, agents: [{ url, apiKey: "cho_other" }] });
+    writeFileSync(loginPath, daemon);
+    mkdirSync(env.CODEX_HOME);
+    const envFile = join(env.CODEX_HOME, ".env");
+    writeFileSync(envFile, `CHORUS_URL=${url}\nCHORUS_API_KEY=${oldKey}\n`);
+    expect(await run()).toBe(0);
+    expect(readFileSync(envFile, "utf8")).toContain(`CHORUS_API_KEY=${replacement}\n`);
+    expect(readFileSync(loginPath, "utf8")).toBe(daemon);
   });
 
   it("discovers a matching Codex dotenv when the daemon JSON is malformed", async () => {
