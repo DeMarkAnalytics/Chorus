@@ -180,10 +180,13 @@ WITH RECURSIVE parsed AS (
     FROM task_owner_evidence o
     LEFT JOIN "AgentInstance" i ON o.type = 'agent_instance' AND i."companyUuid" = o."companyUuid" AND i.uuid = o.uuid
     LEFT JOIN LATERAL (
-        SELECT a.value->>'agentUuid' AS "agentUuid"
+        SELECT evidence.uuid AS "agentUuid"
         FROM "Activity" a
+        CROSS JOIN LATERAL (VALUES (coalesce(a.value->>'agentUuid',
+            CASE WHEN a.action = 'assigned' AND a.value->>'assigneeType' = 'agent' THEN a.value->>'assigneeUuid' END
+        ))) evidence(uuid)
         WHERE o.type = 'agent_instance' AND i.uuid IS NULL AND a."companyUuid" = o."companyUuid"
-          AND a.value->>'agentUuid' IS NOT NULL
+          AND evidence.uuid IS NOT NULL
           AND (
             (a."targetType" = 'agent_instance' AND a."targetUuid" = o.uuid AND a.action = 'deleted')
             OR (a."targetType" = 'task' AND a."targetUuid" = o."taskUuid" AND (

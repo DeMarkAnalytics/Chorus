@@ -91,12 +91,15 @@ describe("review verdict migration", () => {
           NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
         ('retired-assignment', 'company', 'project', 'Retired assignment', 'open', FALSE,
           NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('legacy-pinned-assignment', 'company', 'project', 'Legacy pinned assignment', 'done', FALSE,
+          'agent_instance', 'dashboard-pin', NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
         ('unlogged-reassignment', 'company', 'project', 'Unlogged reassignment', 'assigned', FALSE,
           'agent', 'agent-current', NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
         ('later-claimed-task', 'company', 'project', 'Later claim', 'open', FALSE,
           NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
         ('released-task', 'company', 'project', 'Released', 'open', FALSE,
           NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}');
+      UPDATE "Task" SET "assignedAt" = '2026-12-24 10:01:00' WHERE uuid = 'legacy-pinned-assignment';
     `);
     for (const [index, { content }] of cases.entries()) {
       await insertComment(`sample-${index}`, content);
@@ -128,6 +131,9 @@ describe("review verdict migration", () => {
     });
     await insertComment("during-retired-assignment", "VERDICT: PASS", {
       targetType: "task", targetUuid: "retired-assignment", authorUuid: "agent-current", timestamp: "2026-12-24 10:02:00",
+    });
+    await insertComment("dashboard-pin-review", "VERDICT: PASS", {
+      targetType: "task", targetUuid: "legacy-pinned-assignment", authorUuid: "agent-current", timestamp: "2026-12-24 10:02:00",
     });
     await insertComment("between-conflicting-owners", "VERDICT: PASS", {
       targetType: "task", targetUuid: "unlogged-reassignment", authorUuid: "later-claimant", timestamp: "2026-12-24 10:02:00",
@@ -179,6 +185,8 @@ describe("review verdict migration", () => {
           '{"previousAssigneeType":"agent","previousAssigneeUuid":"agent-current"}', '2026-12-24 10:04:00'),
         ('deleted-instance', 'company', 'agent_instance', 'removed-instance', 'user', 'coordinator', 'deleted',
           '{"agentUuid":"agent-current"}', '2026-12-24 10:05:00'),
+        ('dashboard-pin-assignment', 'company', 'task', 'legacy-pinned-assignment', 'user', 'coordinator', 'assigned',
+          '{"assigneeType":"agent","assigneeUuid":"agent-current","instanceUuid":"dashboard-pin"}', '2026-12-24 10:01:00'),
         ('unlogged-first-owner', 'company', 'task', 'unlogged-reassignment', 'agent', 'agent-old', 'assigned',
           '{"assigneeType":"agent","assigneeUuid":"agent-old"}', '2026-12-24 10:01:00'),
         ('unlogged-owner-handoff', 'company', 'task', 'unlogged-reassignment', 'user', 'coordinator', 'handed_off',
@@ -259,6 +267,9 @@ describe("review verdict migration", () => {
     expect(rows.get("during-pinned-ownership-third-party")).toMatchObject({ relation: "independent", authors: pinnedAuthors });
     expect(rows.get("during-retired-handoff")).toMatchObject({ relation: "self", authors: pinnedAuthors });
     expect(rows.get("during-retired-assignment")).toMatchObject({
+      relation: "self", authors: [{ type: "agent", uuid: "agent-current" }],
+    });
+    expect(rows.get("dashboard-pin-review")).toMatchObject({
       relation: "self", authors: [{ type: "agent", uuid: "agent-current" }],
     });
     expect(rows.get("between-conflicting-owners")).toMatchObject({ relation: "unknown", authors: [] });
