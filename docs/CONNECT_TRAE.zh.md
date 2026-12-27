@@ -23,7 +23,7 @@ export CHORUS_API_KEY="cho_your_api_key"
 ## 第 2 步：运行 chorus agents add
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.7/chorus-aidlc-chorus-0.25.0-demark.7.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.8/chorus-aidlc-chorus-0.25.0-demark.8.tgz
 chorus agents add --agents trae
 ```
 
