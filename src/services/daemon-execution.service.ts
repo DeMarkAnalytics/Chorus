@@ -518,22 +518,26 @@ export async function reconcileOffline(
   stream: ConnectionHandle,
 ): Promise<number> {
   try {
-    return await prisma.$transaction(async (tx) => {
-      const [connection] = await tx.$queryRaw<Array<{ connectedAt: Date }>>`
-        SELECT "connectedAt" FROM "DaemonConnection"
-        WHERE "uuid" = ${stream.uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
-      if (connection?.connectedAt.getTime() !== stream.connectedAt.getTime()) return 0;
-      const active = await tx.daemonExecution.findMany({
-        where: {
-          companyUuid,
-          connectionUuid: stream.uuid,
-          status: { in: [...ACTIVE_EXECUTION_STATUSES] },
-        },
-        select: { id: true },
-      });
-      return endActiveExecutions(active.map((row) => row.id), new Date(), tx);
-    // The embedded database has one connection, so the cleanup can wait for it longer than the default 2 s.
-    }, { maxWait: 10_000 });
+    return await prisma.$transaction(
+      async (tx) => {
+        const [connection] = await tx.$queryRaw<Array<{ connectedAt: Date }>>`
+          SELECT "connectedAt" FROM "DaemonConnection"
+          WHERE "uuid" = ${stream.uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+        if (connection?.connectedAt.getTime() !== stream.connectedAt.getTime()) return 0;
+        const active = await tx.daemonExecution.findMany({
+          where: {
+            companyUuid,
+            connectionUuid: stream.uuid,
+            status: { in: [...ACTIVE_EXECUTION_STATUSES] },
+          },
+          select: { id: true },
+        });
+        return endActiveExecutions(active.map((row) => row.id), new Date(), tx);
+      },
+      // Longer than the default 2 s: with a pool of one connection (the embedded database) the cleanup
+      // can wait that long for its turn, and one that gives up ends no runs.
+      { maxWait: 10_000 },
+    );
   } catch (err) {
     // Lazy import to avoid a hard dep at module load; mirrors the registry's
     // swallow-and-log regime for write functions on the disconnect path.
