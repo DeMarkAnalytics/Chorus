@@ -5,16 +5,22 @@ import type { AgentAuthContext, AuthContext } from "@/types/auth";
 
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as AuthContext | null }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", async (original) => ({ ...await original<object>(), getAuthContext: async () => state.auth }));
 
+import { claimTaskToAgentAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import { GET as availableWork } from "@/app/api/projects/[uuid]/available/route";
+import { eventBus } from "@/lib/event-bus";
 import { DELETE, PUT } from "@/app/api/tasks/[uuid]/block/route";
 import { PATCH } from "@/app/api/tasks/[uuid]/route";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { enablePresence } from "@/mcp/tools/presence";
 import { pinActivityValue, resolveAssignmentTarget, type AssignmentPin } from "@/services/assignment-target.service";
-import { recoverTaskAssignments } from "@/services/notification-listener";
+import { handleActivity, recoverTaskAssignments } from "@/services/notification-listener";
 import { closeProposal } from "@/services/proposal.service";
+import { handoffTask } from "@/services/task-handoff.service";
 import { clearTaskBlock, pollTaskBlocks, setTaskBlock } from "@/services/task-block.service";
 import { claimTaskWithAssignmentActivity, getTask, updateTask } from "@/services/task.service";
 import { callRoute, createWorld, mcpTools, migrationSql, isOperation, pauseAtQuery, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
@@ -187,6 +193,72 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
       .toContainEqual(expect.objectContaining({ uuid: blocked, blocked: true }));
   });
 
+  it("lists manually blocked work for a person and omits it for an agent key", async () => {
+    const blocked = await newTask();
+    const available = await newTask();
+    await setTaskBlock(world.person, blocked, { reason: REASON });
+    const params = { uuid: world.projectUuid };
+    const forPerson = await callRoute(availableWork, params, undefined, "GET");
+    expect(forPerson.status).toBe(200);
+    expect(forPerson.body.data.tasks.map((task: Task) => task.uuid)).toEqual(expect.arrayContaining([blocked, available]));
+
+    state.auth = worker;
+    const forAgent = await callRoute(availableWork, params, undefined, "GET");
+    expect(forAgent.status).toBe(200);
+    expect(forAgent.body.data.tasks).toMatchObject([{ uuid: available }]);
+  });
+
+  it.each([false, true])("honors the dashboard assignment pin and block (blocked %s)", async (blocked) => {
+    const uuid = await newTask({ ideaUuid: await world.newIdea() });
+    await online("/other");
+    const picked = await online("/picked");
+    if (blocked) await setTaskBlock(world.person, uuid, { reason: REASON });
+
+    const emitted = vi.spyOn(eventBus, "emit");
+    try {
+      expect(await claimTaskToAgentAction(uuid, worker.actorUuid, picked.instanceUuid)).toEqual({ success: true });
+      type ActivityEvent = Parameters<typeof handleActivity>[0] & { durableAssignment?: boolean };
+      for (const [channel, payload] of emitted.mock.calls) {
+        const event = payload as ActivityEvent;
+        if (channel === "activity" && event.targetUuid === uuid && !event.durableAssignment) await handleActivity(event);
+      }
+      await recoverTaskAssignments();
+
+      if (blocked) {
+        expect(await notices(uuid)).toEqual([]);
+        expect(await turns(uuid)).toEqual([]);
+        await db.daemonConnection.update({ where: { uuid: picked.connectionUuid }, data: { status: "offline" } });
+        await db.daemonConnection.update({ where: { uuid: picked.connectionUuid }, data: { status: "online" } });
+        await recoverTaskAssignments();
+        expect(await notices(uuid)).toEqual([]);
+        expect(await turns(uuid)).toEqual([]);
+        expect(await clearTaskBlock(world.person, uuid)).toEqual({ cleared: true });
+      }
+
+      await recoverTaskAssignments();
+      const action = blocked ? "mentioned" : "task_assigned";
+      expect(await notices(uuid)).toMatchObject([{ action, recipientUuid: worker.actorUuid }]);
+      expect(await turns(uuid)).toMatchObject([{
+        trigger: action, session: { originConnectionUuid: picked.connectionUuid, runtimeCwd: "/picked" },
+      }]);
+    } finally {
+      emitted.mockRestore();
+    }
+  });
+
+  it("keeps branch and PR guidance when handing off a blocked task", async () => {
+    const uuid = await newTask({ status: "in_progress", ...owned });
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    await handoffTask({
+      companyUuid: world.companyUuid, taskUuid: uuid, agentUuid: helper.actorUuid,
+      reason: "Sage will look after the sample files.", actor: { type: "user", uuid: world.person.actorUuid }, auth: world.person,
+    });
+    const comment = await db.comment.findFirstOrThrow({ where: { targetUuid: uuid } });
+    expect(comment.content).toContain("Look for an existing branch or PR before you start.");
+    expect(comment.content).toContain("This task is blocked, and you will receive a message when the block clears.");
+    expect(comment.content).not.toContain("then set the task to in_progress");
+  });
+
   it("keeps the flag on reassignment and review return and clears it on finishing and reopening", async () => {
     const uuid = await newTask({ status: "assigned", ...owned });
     await setTaskBlock(world.person, uuid, { reason: REASON });
@@ -292,6 +364,35 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     expect((await row(uuid)).assignmentActivityUuid).toBeNull();
   });
 
+  it("cancels a pending assignment when the pinned agent clears its own flag", async () => {
+    const uuid = await newTask();
+    const { instanceUuid } = await online("/samples");
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    await assign(uuid, { instanceUuid });
+    expect((await row(uuid)).assignmentActivityUuid).not.toBeNull();
+
+    expect(await clearTaskBlock(worker, uuid)).toEqual({ cleared: true });
+    expect((await row(uuid)).assignmentActivityUuid).toBeNull();
+    await recoverTaskAssignments();
+    expect(await notices(uuid)).toEqual([]);
+    expect(await turns(uuid)).toEqual([]);
+  });
+
+  it("preserves a person's pending assignment notification after self-clear", async () => {
+    const uuid = await newTask();
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    await claimTaskWithAssignmentActivity({
+      companyUuid: world.companyUuid, taskUuid: uuid, assigneeType: "user", assigneeUuid: world.person.actorUuid,
+    }, { actorType: "agent", actorUuid: helper.actorUuid });
+    const { assignmentActivityUuid } = await row(uuid);
+    expect(assignmentActivityUuid).not.toBeNull();
+
+    expect(await clearTaskBlock(world.person, uuid)).toEqual({ cleared: true });
+    expect((await row(uuid)).assignmentActivityUuid).toBe(assignmentActivityUuid);
+    await recoverTaskAssignments();
+    expect(await notices(uuid)).toMatchObject([{ action: "task_assigned", recipientUuid: world.person.actorUuid }]);
+  });
+
   it.each(["reassigned", "closed"])("checks the locked task if it was %s after the clear read", async (change) => {
     const uuid = await newTask({ status: "assigned", ...owned });
     await setTaskBlock(world.person, uuid, { reason: REASON });
@@ -323,16 +424,25 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     expect(await notices(uuid)).toHaveLength(["assigned", "in_progress"].includes(status) ? 1 : 0);
   });
 
-  it("keeps expiring later blocks when one clear fails", async () => {
+  it("expires subsequent pages in one run even when the first page has failures", async () => {
     const failed = await newTask();
     const next = await newTask();
     const firstEnd = endTime();
     const laterEnd = new Date(new Date(firstEnd).getTime() + 1_000);
     await setTaskBlock(world.person, failed, { reason: REASON, until: firstEnd });
     await setTaskBlock(world.person, next, { reason: REASON, until: laterEnd.toISOString() });
+    await db.task.createMany({ data: Array.from({ length: 105 }, (_, index) => ({
+      companyUuid: world.companyUuid, projectUuid: world.projectUuid, createdByUuid: world.person.actorUuid,
+      title: `Backlog item ${index}`, blockedAt: new Date(), blockedUntil: laterEnd, blockedReason: REASON,
+    })) });
+
+    const failure = vi.fn();
     state.db = db.$extends({ query: { task: {
       update({ args, query }) {
-        if (args.where.uuid === failed) throw new Error("Fixture write failed");
+        if (args.where.uuid === failed) {
+          failure();
+          throw new Error("Fixture write failed");
+        }
         return query(args);
       },
     } } });
@@ -341,8 +451,10 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     } finally {
       state.db = db;
     }
-    expect((await row(failed)).blockedAt).not.toBeNull();
-    expect((await row(next)).blockedAt).toBeNull();
+    expect(failure).toHaveBeenCalledTimes(1);
+    expect(await db.task.findMany({
+      where: { companyUuid: world.companyUuid, blockedAt: { not: null } }, select: { uuid: true },
+    })).toEqual([{ uuid: failed }]);
   });
 
   it("expires only due flags and wakes a single connection after a server restart", async () => {

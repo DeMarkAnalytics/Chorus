@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Task } from "@/generated/prisma/client";
+import type { Prisma, Task } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
@@ -225,8 +225,12 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
       throw taskNotFound();
     }
     if (!isClearable(task)) return NOT_CLEARED;
-    const owner = ["assigned", "in_progress"].includes(task.status) ? await liveAssigneeOf(task) : null;
-    const recipient = owner && (owner.uuid !== actor.uuid || owner.type !== actor.type) ? owner : null;
+    const canNotifyOwner = ["assigned", "in_progress"].includes(task.status);
+    const owner = canNotifyOwner || (actor.type === "agent" && task.assignmentActivityUuid)
+      ? await liveAssigneeOf(task)
+      : null;
+    const ownerCleared = owner?.type === actor.type && owner.uuid === actor.uuid;
+    const recipient = canNotifyOwner && !ownerCleared ? owner : null;
     const hasDependencies = recipient ? await stillWaiting(taskUuid, prisma) : false;
     const notify = recipient
       ? {
@@ -240,6 +244,7 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
           sessionAnchorHint: formatSessionAnchor("task", "task", taskUuid),
         }
       : null;
+    const cancelsAssignment = notify !== null || (owner?.type === "agent" && ownerCleared);
     return commitChange(task, notify, async (tx) => {
       const current = await lockTask(tx, companyUuid, taskUuid);
       if (current && projectUuid && current.projectUuid !== projectUuid) throw taskNotFound();
@@ -254,7 +259,7 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
       }
       await tx.task.update({
         where: { uuid: taskUuid },
-        data: { ...CLEAR_TASK_BLOCK, ...(notify && { assignmentActivityUuid: null }) },
+        data: { ...CLEAR_TASK_BLOCK, ...(cancelsAssignment && { assignmentActivityUuid: null }) },
       });
       const { publish } = await activity(tx, current, actor, "unblocked", {
         reason: dueAt ? "end_time" : "manual", previousReason: current.blockedReason,
@@ -269,18 +274,34 @@ export async function clearTaskBlock(auth: AuthContext, taskUuid: string): Promi
   return clearBlock(auth.companyUuid, taskUuid, { type: auth.type, uuid: auth.actorUuid }, { projectUuid });
 }
 
+const EXPIRY_BATCH_SIZE = 100;
+
 export async function pollTaskBlocks(now = new Date()): Promise<void> {
-  const due = await prisma.task.findMany({
-    where: { blockedAt: { not: null }, blockedUntil: { lte: now }, status: { notIn: FINISHED_TASK_STATUSES } },
-    orderBy: [{ blockedUntil: "asc" }, { uuid: "asc" }],
-    take: 100,
-    select: { uuid: true, companyUuid: true },
-  });
-  for (const task of due) {
-    try {
-      await clearBlock(task.companyUuid, task.uuid, SYSTEM_ACTOR, { dueAt: now });
-    } catch (error) {
-      logger.error({ err: error, taskUuid: task.uuid }, "Failed to expire task block");
+  let after: Prisma.TaskWhereInput["OR"];
+  for (;;) {
+    const due = await prisma.task.findMany({
+      where: {
+        blockedAt: { not: null }, blockedUntil: { lte: now }, status: { notIn: FINISHED_TASK_STATUSES },
+        OR: after,
+      },
+      orderBy: [{ blockedUntil: "asc" }, { uuid: "asc" }],
+      take: EXPIRY_BATCH_SIZE,
+      select: { uuid: true, companyUuid: true, blockedUntil: true },
+    });
+    for (const task of due) {
+      try {
+        await clearBlock(task.companyUuid, task.uuid, SYSTEM_ACTOR, { dueAt: now });
+      } catch (error) {
+        logger.error({ err: error, taskUuid: task.uuid }, "Failed to expire task block");
+      }
     }
+    if (due.length < EXPIRY_BATCH_SIZE) break;
+
+    // Advance even if an expiry failed or another request moved the last row.
+    const last = due[due.length - 1];
+    after = [
+      { blockedUntil: { gt: last.blockedUntil! } },
+      { blockedUntil: last.blockedUntil, uuid: { gt: last.uuid } },
+    ];
   }
 }

@@ -141,7 +141,7 @@ export async function getAvailableItems(
   const baseWhere = { projectUuid, companyUuid, status: "open" };
   const taskWhere = {
     ...baseWhere,
-    blockedAt: null,
+    ...(auth?.type !== "user" && { blockedAt: null }),
     ...(proposalUuids && proposalUuids.length > 0 && { proposalUuid: { in: proposalUuids } }),
   };
 

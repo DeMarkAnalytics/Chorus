@@ -266,7 +266,7 @@ export async function handoffTask(params: HandoffTaskParams): Promise<TaskRespon
           ? `${answeredRequests} approval requests from ${ownerName(previous)} on this task were already answered. Read the answers with chorus_get_approval_requests before you ask again.`
           : null,
       task.blockedAt
-        ? "This task is blocked. Wait for the block to clear before starting work."
+        ? "Look for an existing branch or PR before you start. This task is blocked, and you will receive a message when the block clears."
         : "Look for an existing branch or PR before you start, then set the task to in_progress.",
     ])}`;
     const comment = {

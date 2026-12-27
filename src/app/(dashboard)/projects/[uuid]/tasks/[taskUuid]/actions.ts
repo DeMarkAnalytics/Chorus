@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { clearTaskBlock, setTaskBlock } from "@/services/task-block.service";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
+import { claimTask, claimTaskWithAssignmentActivity, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
 import { agentLimitStates } from "@/services/plan-limit.service";
@@ -101,7 +101,7 @@ export async function claimTaskToAgentAction(
     }
 
     const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, taskUuid);
-    await claimTask({
+    await claimTaskWithAssignmentActivity({
       taskUuid,
       companyUuid: auth.companyUuid,
       assigneeType: "agent",
@@ -109,17 +109,9 @@ export async function claimTaskToAgentAction(
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
       ...pin,
-    });
-
-    // Record activity
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: task.projectUuid,
-      targetType: "task",
-      targetUuid: taskUuid,
+    }, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
-      action: "assigned",
       value: {
         assigneeType: "agent",
         assigneeUuid: agentUuid,
