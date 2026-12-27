@@ -718,7 +718,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
     "chorus_get_my_queue",
     collectionToolConfig({
       description:
-        "Get your work queue: the tasks you work on now, those in progress but not active, and what comes next, in the intended order. When a long group is cut, `totals` still has the full counts.",
+        "Get your work queue: the tasks you work on now, those in progress but not active, and what comes next, in the intended order. A `nextUp` task that is not `ready` names the unfinished tasks it waits for in `blockers`. When a long group is cut, `totals` still has the full counts.",
       inputSchema: z.object({
         agentUuid: z.string().uuid().optional()
           .describe("Another agent's UUID; only agents with the PM or admin preset may name one. Omit for your own queue."),
@@ -733,11 +733,16 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         return { content: [{ type: "text", text: "Agent not found" }], isError: true };
       }
       // Titles have no length limit, and one very long title would push out every entry after it.
+      const shortTitle = <T extends object>(task: T): T =>
+        "title" in task && typeof task.title === "string" ? { ...task, title: truncateSummaryText(task.title) } : task;
       const shorten = <T extends QueueEntry>(entry: T): T => ({
         ...entry,
         title: entry.title && truncateSummaryText(entry.title),
         projectName: entry.projectName && truncateSummaryText(entry.projectName),
         ideaTitle: entry.ideaTitle && truncateSummaryText(entry.ideaTitle),
+        blockers: entry.blockers.map((blocker) => "clearFirst" in blocker
+          ? { ...blocker, task: shortTitle(blocker.task), clearFirst: blocker.clearFirst.map(shortTitle) }
+          : blocker),
       });
       const text = serializeBoundedGroups(
         { ...queue, now: queue.now.map(shorten), inProgress: queue.inProgress.map(shorten), nextUp: queue.nextUp.map(shorten) },

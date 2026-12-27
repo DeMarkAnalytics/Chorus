@@ -240,17 +240,129 @@ describe("getAgentQueue against an isolated database", () => {
     const statuses = ["open", "assigned", "in_progress", "to_verify", "done", "closed"];
     for (const [i, status] of statuses.entries()) await blockedBy(status, status, 50 - i);
     await newTask("free", { assignedAt: ago(1) });
+    // Chorus refuses a dependency on a task of another company. This row stands for damaged data.
+    const elsewhere = (await db.company.create({ data: { name: "Elsewhere" } })).uuid;
+    await db.taskDependency.create({ data: {
+      taskUuid: await newTask("damaged", { assignedAt: ago(0) }),
+      dependsOnUuid: await newTask("Foreign", { companyUuid: elsewhere, projectUuid: randomUUID(), status: "in_progress" }),
+    } });
 
     const queue = await read();
-    expect(queue.nextUp.map((e) => e.title)).toEqual([...statuses, "free"]);
-    expect(queue.nextUp.map((e) => e.ready)).toEqual([false, false, false, false, true, true, true]);
-    for (const { taskUuid, ready } of queue.nextUp) {
+    expect(queue.nextUp.map((e) => e.title)).toEqual([...statuses, "free", "damaged"]);
+    expect(queue.nextUp.map((e) => e.ready)).toEqual([false, false, false, false, true, true, true, false]);
+    expect(queue.nextUp.map((e) => e.blockers.map((blocker) => "clearFirst" in blocker && blocker.task.state))).toEqual([
+      ["ready"], ["ready"], ["in_progress"], ["waits_for_review"], [], [], [], [false],
+    ]);
+    expect(JSON.stringify(queue)).not.toContain("Foreign");
+    for (const { taskUuid, ready, blockers } of queue.nextUp) {
       const refused = await updateTask(taskUuid, { status: "in_progress" }).then(() => false, (error: unknown) => {
         expect(error).toBeInstanceOf(TaskStartBlockedError);
         return true;
       });
       expect(ready).toBe(!refused);
+      expect(ready).toBe(!blockers.some((blocker) => blocker.kind === "dependency"));
     }
+  });
+
+  const depend = (taskUuid: string, dependsOnUuid: string) => db.taskDependency.create({ data: { taskUuid, dependsOnUuid } });
+  const HIDDEN_BLOCKER = { kind: "dependency", task: { hidden: true } };
+
+  it("says what blocks a Next up task and what to clear first, and nothing in the other groups", async () => {
+    const moving = await newTask("moving", { status: "in_progress", assigneeType: "user", assigneeUuid: owner.actorUuid });
+    const waiting = await newTask("waiting", { assigneeUuid: otherAgentUuid, projectUuid: privateProject });
+    await depend(waiting, moving);
+    const now = await newTask("now", { status: "in_progress" });
+    await checkIn(now);
+    for (const taskUuid of [now, await newTask("active", { status: "in_progress" }), await newTask("blocked", { priority: "high" })]) {
+      await depend(taskUuid, waiting);
+    }
+    await newTask("free", { priority: "low" });
+
+    const queue = await read(owner, { projectUuids: [publicProject] });
+    expect(groups(queue)).toEqual({ now: ["now"], inProgress: ["active"], nextUp: ["blocked", "free"] });
+    // The blocker is outside the projects the queue is limited to, and still has its details.
+    expect(queue.nextUp[0]).toMatchObject({
+      ready: false,
+      blockers: [{
+        kind: "dependency",
+        task: {
+          uuid: waiting, projectUuid: privateProject, title: "waiting", state: "waiting",
+          assignee: { type: "agent", uuid: otherAgentUuid, name: "Zed" },
+        },
+        clearFirst: [{
+          uuid: moving, projectUuid: publicProject, title: "moving", state: "in_progress",
+          assignee: { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) },
+        }],
+      }],
+    });
+    expect(queue.nextUp[1]).toMatchObject({ ready: true, blockers: [] });
+    expect([queue.now[0].blockers, queue.inProgress[0].blockers]).toEqual([[], []]);
+  });
+
+  it("returns one hidden blocker for a blocked task or a blocking task the reader cannot see", async () => {
+    const open = await newTask("Open blocker", { status: "in_progress", assigneeUuid: otherAgentUuid });
+    const secret = await newTask("Secret blocker", { status: "in_progress", projectUuid: privateProject, assigneeUuid: otherAgentUuid });
+    const hiddenBlocked = await newTask("Secret blocked", { projectUuid: privateProject, priority: "high" });
+    await depend(hiddenBlocked, open);
+    await depend(hiddenBlocked, secret);
+    await newTask("Secret free", { projectUuid: privateProject });
+    const blocked = await newTask("blocked", { priority: "low" });
+    await depend(blocked, secret);
+    await depend(blocked, await newTask("Secret second", { status: "to_verify", projectUuid: privateProject }));
+
+    const hidden = await read(stranger);
+    expect(hidden.nextUp.map((e) => [e.title, e.ready, e.blockers])).toEqual([
+      [null, false, [HIDDEN_BLOCKER]],
+      [null, true, []],
+      ["blocked", false, [HIDDEN_BLOCKER]],
+    ]);
+    expect(JSON.stringify(hidden)).not.toMatch(/Secret|Open blocker|Zed/);
+
+    const shown = await read(owner);
+    expect(shown.nextUp.map((e) => [e.title, e.ready, e.blockers.map((b) => "clearFirst" in b && b.task.title)])).toEqual([
+      ["Secret blocked", false, ["Open blocker", "Secret blocker"]],
+      ["Secret free", true, []],
+      ["blocked", false, ["Secret blocker", "Secret second"]],
+    ]);
+  });
+
+  it("runs the same number of queries for 2 and for 50 Next up tasks with chains of the same length", async () => {
+    /** Tasks in Next up, each at the top of its own chain of three unfinished tasks. */
+    const otherInstance = await db.agentInstance.create({ data: { companyUuid, agentUuid: otherAgentUuid, host: "other", cwd: "/work" } });
+    async function fillChains(count: number) {
+      const rows = Array.from({ length: count }, (_, i) => {
+        const base = { companyUuid, projectUuid: i % 2 ? publicProject : privateProject, createdByUuid: owner.actorUuid };
+        const pinned = { assigneeType: "agent_instance", assigneeUuid: otherInstance.uuid };
+        return [
+          { ...base, uuid: randomUUID(), title: `top ${i}`, status: "assigned", assigneeType: "agent", assigneeUuid: agentUuid, assignedAt: ago(i) },
+          { ...base, uuid: randomUUID(), title: `first ${i}`, status: "assigned", ...pinned },
+          { ...base, uuid: randomUUID(), title: `second ${i}`, status: "open" },
+          { ...base, uuid: randomUUID(), title: `third ${i}`, status: "to_verify", assigneeType: "user", assigneeUuid: owner.actorUuid },
+        ];
+      });
+      await db.task.createMany({ data: rows.flat() });
+      await db.taskDependency.createMany({
+        data: rows.flatMap((chain) => chain.slice(0, -1).map((task, i) => ({ taskUuid: task.uuid, dependsOnUuid: chain[i + 1].uuid }))),
+      });
+    }
+    const count = async (viewer: AuthContext) => {
+      // The first read of a viewer also looks up the company's first user, which the access check then caches.
+      await read(viewer);
+      queries = 0;
+      const { totals, nextUp } = await read(viewer);
+      expect(nextUp.every((e) => !e.ready && e.blockers.length === 1)).toBe(true);
+      return { nextUp: totals.nextUp, queries };
+    };
+    await fillChains(2);
+    const few = [await count(owner), await count(stranger)];
+    await fillChains(48);
+    const many = [await count(owner), await count(stranger)];
+    expect(few.map((read) => read.nextUp)).toEqual([2, 2]);
+    expect(many.map((read) => read.nextUp)).toEqual([50, 50]);
+    expect(many.map((read) => read.queries)).toEqual(few.map((read) => read.queries));
+    // The owner's read follows the chain: one query for each of its three steps, and one that finds its end.
+    const direct = (await read(owner)).nextUp[0].blockers[0];
+    expect(direct).toMatchObject({ task: { state: "waiting" }, clearFirst: [{ state: "waits_for_review" }] });
   });
 
   it("hides titles, projects and ideas the reader cannot see, and keeps the places", async () => {
