@@ -12,6 +12,7 @@ const deliverySchema: z.ZodType<IdeaBranchDelivery> = z.object({
     pullRequestUrl: z.string().nullable(),
     status: z.string().nullable(),
   })),
+  taskSet: z.object({ position: z.number().int(), title: z.string(), waiting: z.boolean() }).optional(),
 });
 
 const notificationSchema = z.object({

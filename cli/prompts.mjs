@@ -46,7 +46,8 @@ import { parseScopedAnchor } from "./session-anchor.mjs";
  *   carries the answer to an approval request this agent raised. Absent on ordinary mentions and
  *   on servers that do not send it.
  * @property {{mode: "idea_branch", branch: string, taskBranch: string | null, repositories: Array<{repository: string,
- *   target: "idea_branch" | "own_pr", pullRequestUrl: string | null, status: string | null}>}} [delivery]
+ *   target: "idea_branch" | "own_pr", pullRequestUrl: string | null, status: string | null}>,
+ *   taskSet?: {position: number, title: string, waiting: boolean}}} [delivery]
  *   Set by the server when the work of this wake's task or idea goes to the idea's branch and the recipient has
  *   that task or idea. It is the value from the moment the wake was queued. Absent on every other wake and on
  *   servers that do not send it.
@@ -187,6 +188,8 @@ function deliveryGuidance(n) {
   if (!branch) return null;
   // A wake for an idea starts all its tasks and names no temporary branch.
   const oneTask = typeof delivery.taskBranch === "string" && delivery.taskBranch !== "";
+  // A later set of the idea's tasks has a branch of its own. Its title is left out: it is free text.
+  const set = oneTask && Number.isInteger(delivery.taskSet?.position) ? delivery.taskSet : null;
   const pullRequests = (Array.isArray(delivery.repositories) ? delivery.repositories : []).flatMap((entry) => {
     const repository = codeText(entry?.repository);
     if (!repository) return [];
@@ -195,10 +198,16 @@ function deliveryGuidance(n) {
     return [`\`${repository}\`: ${url ? `\`${url}\`` : "none yet"}`];
   });
   return (
-    `This idea uses one shared branch: \`${branch}\`. ` +
+    (set
+      ? `This task is in set ${set.position} of this idea's tasks, which share one branch: \`${branch}\`. `
+      : `This idea uses one shared branch: \`${branch}\`. `) +
     (oneTask
       ? `Deliver this task's commits there, not to a PR of your own. `
       : `Deliver each task's commits there, not to a PR of its own. `) +
+    (set?.waiting === true
+      ? `Do not start it yet: this set waits until the tasks of the earlier sets are finished and their PRs are merged, ` +
+        `and Chorus refuses the start until then. `
+      : "") +
     `PRs so far: ${pullRequests.length ? pullRequests.join("; ") : "none yet"}. ` +
     (oneTask
       ? `Before you push, read \`delivery\` with chorus_get_task `

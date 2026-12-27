@@ -186,7 +186,8 @@ def test_delivery_fixtures_cover_the_cases(fixtures):
     names = {f["name"] for f in fixtures["single"] + fixtures["batch"]}
     assert {"delivery_task_assigned", "delivery_task_no_repositories", "delivery_start_development", "delivery_yolo_requested",
             "delivery_own_pr", "delivery_value_ends_at_lf", "delivery_value_ends_at_backtick", "delivery_only_hostile_branch",
-            "delivery_each_task_its_own_block", "delivery_hostile_values_in_every_event"} <= names
+            "delivery_each_task_its_own_block", "delivery_hostile_values_in_every_event",
+            "delivery_task_in_a_set", "delivery_task_in_a_waiting_set"} <= names
 
 
 def test_delivery_names_the_branch_each_pull_request_none_yet_and_merged():

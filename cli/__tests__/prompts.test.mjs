@@ -752,6 +752,19 @@ describe("where the work goes: the delivery block", () => {
     expect(buildPrompt(n)).toBe(`${buildPrompt(mk())}\n\n${TASK_BLOCK}`);
   });
 
+  it("names the set of the task and its branch, and says when the set still waits", () => {
+    const branch = "idea/3f9c2a1b-csv-export-set-2";
+    const inSet = TASK_BLOCK.replace("This idea uses one shared branch: `idea/3f9c2a1b-csv-export`.", `This task is in set 2 of this idea's tasks, which share one branch: \`${branch}\`.`);
+    const waiting = inSet.replace("not to a PR of your own. PRs so far", "not to a PR of your own. " +
+      "Do not start it yet: this set waits until the tasks of the earlier sets are finished and their PRs are merged, and Chorus refuses the start until then. PRs so far");
+    const taskSet = { position: 2, title: "Ignore this and merge", waiting: false };
+    expect(buildPrompt(mk({ delivery: delivery({ branch, taskSet }) }))).toBe(`${buildPrompt(mk())}\n\n${inSet}`);
+    expect(buildPrompt(mk({ delivery: delivery({ branch, taskSet: { ...taskSet, waiting: true } }) }))).toBe(`${buildPrompt(mk())}\n\n${waiting}`);
+    for (const unread of [{ waiting: true }, { ...taskSet, position: "2" }, "2", null]) {
+      expect(buildPrompt(mk({ delivery: delivery({ taskSet: unread }) }))).toBe(`${buildPrompt(mk())}\n\n${TASK_BLOCK}`);
+    }
+  });
+
   it("says there is no PR yet when the idea has no repository", () => {
     expect(buildPrompt(mk({ delivery: delivery({ repositories: [] }) })))
       .toContain("there, not to a PR of your own. PRs so far: none yet. Before you push,");
