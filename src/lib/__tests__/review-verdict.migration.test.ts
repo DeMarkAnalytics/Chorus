@@ -188,6 +188,20 @@ describe("review verdict migration", () => {
     await insertComment("request-envelope-with-quoted-request", `${requestEnvelope}\n\nPrior request:\n${quotedRequest}\n\nVERDICT: FAIL`, {
       targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
+    const requestWithRecipientPunctuation = failedRequest
+      .replace("Coordinator (agent", "Coordinator (agent retired), primary (agent")
+      .replace("Producer (agent", "Producer (agent retired), primary (agent");
+    await insertComment("request-envelope-with-recipient-punctuation", requestWithRecipientPunctuation, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
+    const requestWithMultilineRecipient = failedRequest.replace("Producer (agent", "Producer (agent retired), primary\nNight shift (agent");
+    await insertComment("request-envelope-with-multiline-recipient", requestWithMultilineRecipient, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
+    const requestWithProtocolInTitle = failedRequest.replace("Example task)", "Example task\nReviewer protocol: Example title)");
+    await insertComment("request-envelope-with-protocol-in-title", requestWithProtocolInTitle, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
     await insertComment("request-shaped-verdict", [...requestPreamble, "VERDICT: PASS"].join("\n"), {
       targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
@@ -221,6 +235,10 @@ describe("review verdict migration", () => {
     });
     const withoutProtocol = requestEnvelope.replace("Reviewer protocol: load your host's installed task-reviewer instructions\n", "");
     await insertComment("agent-missing-protocol-with-quote", `${withoutProtocol}\n\n${failedRequest}`, {
+      targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
+    });
+    const repeatedProtocol = `${requestPreamble.join("\n")}\n\nVERDICT: FAIL\nCopied instructions:\n${requestInstructions.join("\n")}`;
+    await insertComment("agent-verdict-before-instructions", repeatedProtocol, {
       targetType: "task", targetUuid: "task", authorUuid: requestCoordinator,
     });
     await insertComment("person-quoted-envelope", failedRequest, {
@@ -359,7 +377,7 @@ describe("review verdict migration", () => {
   });
 
   it("skips work reports, relays, request and hand-off comments, and other targets", () => {
-    for (const excluded of ["work-report", "identical-work-report", "ambiguous-direct-verdict", "relayed", "generated", "release-comment", "request-envelope", "request-envelope-with-quoted-request", "schedule-skip", "document"]) {
+    for (const excluded of ["work-report", "identical-work-report", "ambiguous-direct-verdict", "relayed", "generated", "release-comment", "request-envelope", "request-envelope-with-quoted-request", "request-envelope-with-recipient-punctuation", "request-envelope-with-multiline-recipient", "request-envelope-with-protocol-in-title", "schedule-skip", "document"]) {
       expect(rows.has(excluded), excluded).toBe(false);
     }
     expect(rows.get("verdict-after-report")).toMatchObject({ verdict: "fail" });
@@ -374,6 +392,7 @@ describe("review verdict migration", () => {
     expect(rows.get("agent-verdict-before-quote")).toMatchObject({ verdict: "pass", startedByUuid: requestCoordinator });
     expect(rows.get("agent-incomplete-envelope-with-quote")).toMatchObject({ verdict: "fail", startedByUuid: requestCoordinator });
     expect(rows.get("agent-missing-protocol-with-quote")).toMatchObject({ verdict: "fail", startedByUuid: requestCoordinator });
+    expect(rows.get("agent-verdict-before-instructions")).toMatchObject({ verdict: "fail", startedByUuid: requestCoordinator });
     expect(rows.get("person-quoted-envelope")).toMatchObject({ verdict: "fail", startedByUuid: "person" });
   });
 });
