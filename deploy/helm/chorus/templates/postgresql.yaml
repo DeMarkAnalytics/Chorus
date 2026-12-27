@@ -14,6 +14,7 @@
 {{- fail (printf "Retained resources for the old Chorus name %s exist. Back up the database, any app data, and the auth Secret before migrating to a new release." $legacy) }}
 {{- end }}
 {{- end }}
+{{- if .Values.postgresql.enabled }}
 {{- $name := printf "%s-postgresql" $fullname }}
 {{- $labels := dict "root" . "component" "postgresql" }}
 apiVersion: v1
@@ -99,3 +100,4 @@ spec:
         resources:
           requests:
             storage: {{ .Values.postgresql.persistence.size | quote }}
+{{- end }}

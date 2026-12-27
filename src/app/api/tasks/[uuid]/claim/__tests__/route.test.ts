@@ -34,9 +34,11 @@ vi.mock("@/services/project-agent-cwd.service", () => ({
 
 const mockGetTaskByUuid = vi.fn();
 const mockClaimTask = vi.fn();
+const mockClaimOwnTask = vi.fn();
 vi.mock("@/services/task.service", () => ({
   getTaskByUuid: (...args: unknown[]) => mockGetTaskByUuid(...args),
   claimTask: (...args: unknown[]) => mockClaimTask(...args),
+  claimOwnTask: (...args: unknown[]) => mockClaimOwnTask(...args),
 }));
 
 vi.mock("@/lib/auth", async () => {
@@ -225,16 +227,13 @@ describe("POST /api/tasks/[uuid]/claim — agent selection gating", () => {
       roles: ["developer_agent"],
       permissions: ["task:read", "task:write"],
     });
-    mockClaimTask.mockResolvedValue({ uuid: taskUuid, assigneeUuid: agentUuid });
+    mockClaimOwnTask.mockResolvedValue({ task: { uuid: taskUuid, assigneeUuid: agentUuid }, changed: true });
 
     // Even if a body carries instanceUuid, the agent branch never reads the body.
     await POST(jsonRequest({ instanceUuid }), ctx());
-    const claimArgs = mockClaimTask.mock.calls[0][0];
-    expect(claimArgs).not.toHaveProperty("instanceUuid");
-    expect(claimArgs.assigneeType).toBe("agent");
-    expect(claimArgs.assigneeUuid).toBe(agentUuid);
-    expect(claimArgs.assignedByType).toBeNull();
-    expect(claimArgs.assignedByUuid).toBeNull();
+    // The agent's own claim takes no pin and no assigner.
+    expect(mockClaimOwnTask.mock.calls).toEqual([[{ taskUuid, companyUuid, agentUuid, viewer: expect.objectContaining({ type: "agent" }) }]]);
+    expect(mockClaimTask).not.toHaveBeenCalled();
   });
 
   it("looks up the agent scoped by companyUuid (no cross-tenant leakage)", async () => {
@@ -267,16 +266,26 @@ describe("POST /api/tasks/[uuid]/claim — agent self-claim", () => {
       roles: ["developer_agent"],
       permissions: ["task:read", "task:write"],
     });
-    mockClaimTask.mockResolvedValue({ uuid: taskUuid, assigneeUuid: agentUuid });
+    mockClaimOwnTask.mockResolvedValue({ task: { uuid: taskUuid, assigneeUuid: agentUuid }, changed: true });
 
     const res = await POST(jsonRequest({}), ctx());
     expect(res.status).toBe(200);
-    expect(mockClaimTask).toHaveBeenCalledWith(
-      expect.objectContaining({
-        assigneeType: "agent",
-        assigneeUuid: agentUuid,
-      }),
-    );
+    expect(mockClaimOwnTask).toHaveBeenCalledWith(expect.objectContaining({ taskUuid, agentUuid }));
+  });
+
+  it("gives the same answer for a task that was already the agent's own", async () => {
+    mockGetAuthContext.mockResolvedValue({
+      type: "agent",
+      companyUuid,
+      actorUuid: agentUuid,
+      roles: ["developer_agent"],
+      permissions: ["task:read", "task:write"],
+    });
+    mockClaimOwnTask.mockResolvedValue({ task: { uuid: taskUuid, assigneeUuid: agentUuid }, changed: false });
+
+    const res = await POST(jsonRequest({}), ctx());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, data: { uuid: taskUuid, assigneeUuid: agentUuid } });
   });
 
   it("rejects 403 when self-claiming agent lacks task:write", async () => {
@@ -291,5 +300,6 @@ describe("POST /api/tasks/[uuid]/claim — agent self-claim", () => {
     const res = await POST(jsonRequest({}), ctx());
     expect(res.status).toBe(403);
     expect(mockClaimTask).not.toHaveBeenCalled();
+    expect(mockClaimOwnTask).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ExternalLink, Frame, ImageOff, Loader2, Pin, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -122,8 +122,8 @@ export function DesignLinkCard(props: DesignLinkCardProps) {
     };
   }, [link.uuid, latestSnapshotUuid, canWrite, embeddable, errorText, reload]);
 
-  // A document created here gets its first saved revision in a separate editor tab.
-  useEffect(() => {
+  // Start listening before the save hint is painted so a return from the editor is not missed.
+  useLayoutEffect(() => {
     if (session?.embedReason !== "not_saved") return;
     const retry = () => setReload((n) => n + 1);
     window.addEventListener("focus", retry);

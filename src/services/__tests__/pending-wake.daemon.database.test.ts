@@ -180,7 +180,7 @@ describe("wakes from the Pending list with the real daemon", { timeout: 20_000 }
   /** The stream drops and returns; the daemon process, and so its queue, stays. */
   const reconnect = async () => {
     await connections.markDisconnected(w.companyUuid, handle);
-    await executions.reconcileOffline(w.companyUuid, connectionUuid);
+    await executions.reconcileOffline(w.companyUuid, handle);
     connection.sseListener.onReconnect();
     await register();
     expect(handle.uuid).toBe(connectionUuid);

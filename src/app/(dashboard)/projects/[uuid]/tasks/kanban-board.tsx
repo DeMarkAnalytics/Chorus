@@ -10,7 +10,7 @@ import {
   DropResult,
 } from "@hello-pangea/dnd";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
-import { Lock, TriangleAlert } from "lucide-react";
+import { Ban, Lock, TriangleAlert } from "lucide-react";
 import { AssigneeInstanceLine } from "@/components/agent-presence";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { UserIdentityAvatar as UserAvatar } from "@/components/user-identity-avatar";
@@ -19,6 +19,7 @@ import { motion, LayoutGroup } from "framer-motion";
 import { ANIM } from "@/lib/animation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,6 +36,7 @@ import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
+import { BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import { visibleUnresolvedLinks } from "@/lib/task-links";
 import { totalTaskStoryPoints } from "@/lib/task-story-points";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
@@ -64,6 +66,7 @@ interface Task {
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
   dependsOn?: TaskLink[];
+  block?: TaskBlock | null;
   acceptanceCriteriaItems?: TaskResponse["acceptanceCriteriaItems"];
   acceptanceStatus?: string;
   acceptanceSummary?: { total: number; required: number; passed: number; failed: number; pending: number; requiredPassed: number; requiredFailed: number; requiredPending: number };
@@ -317,10 +320,10 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       // Only an active board in the original scope can present a move dialog.
       const canShowMoveDialog = mounted.current && currentRefetch.current === refetchTasks;
 
-      // Check if blocked by dependencies
+      // A manual block or unfinished dependencies refuse a start.
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
         if (!canShowMoveDialog) return;
-        setBlockedMove({ taskUuid, blockers: result2.blockers, block: result2.block });
+        setBlockedMove({ taskUuid, title: task.title, blockers: result2.blockers, block: result2.block });
         return;
       }
 
@@ -417,7 +420,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                     ) : (
                       columnTasks.map((task, index) => {
                         const unresolvedDeps = getUnresolvedDeps(task);
-                        const blocked = unresolvedDeps.length > 0;
+                        const waits = unresolvedDeps.length > 0;
+                        const blocked = waits || !!task.block;
                         const blockerNames = unresolvedDeps.map((d) => d.title).join(", ");
 
                         return (
@@ -501,11 +505,30 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
                                 {/* Blocked banner */}
                                 {blocked && (
-                                  <div className="mb-2 flex items-center gap-1.5 rounded-md bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-1 text-[#B33C00] dark:text-[#F0A050]">
-                                    <Lock className="h-3 w-3 shrink-0" />
-                                    <span className="text-[9px] font-medium leading-tight line-clamp-1">
-                                      {t("tasks.blockedBy", { tasks: blockerNames })}
-                                    </span>
+                                  <div className={`mb-2 space-y-0.5 rounded-md px-2 py-1 ${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
+                                    {task.block && (
+                                      <TooltipProvider delayDuration={300}>
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <div className="flex items-center gap-1.5">
+                                              <Ban className="h-3 w-3 shrink-0" />
+                                              <span className="min-w-0 truncate text-[9px] font-medium leading-tight">
+                                                {t("tasks.block.cardReason", { reason: task.block.reason })}
+                                              </span>
+                                            </div>
+                                          </TooltipTrigger>
+                                          <TooltipContent className="max-w-72 whitespace-pre-wrap break-words">{task.block.reason}</TooltipContent>
+                                        </Tooltip>
+                                      </TooltipProvider>
+                                    )}
+                                    {waits && (
+                                      <div className="flex items-center gap-1.5">
+                                        <Lock className="h-3 w-3 shrink-0" />
+                                        <span className="text-[9px] font-medium leading-tight line-clamp-1">
+                                          {t("tasks.blockedBy", { tasks: blockerNames })}
+                                        </span>
+                                      </div>
+                                    )}
                                   </div>
                                 )}
 

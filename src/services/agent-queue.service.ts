@@ -30,7 +30,7 @@ export interface QueueEntry {
   ideaUuid: string | null;
   ideaTitle: string | null;
   assignedAt: string | null;
-  /** Null when the task is not pinned, or the reader may not see the agent's connections. */
+  /** The task's own pin. Null when it has none, or the reader may not see the agent's connections. */
   pinnedTo: { host: string; cwd: string | null } | null;
   queued: boolean;
   blockers: QueueBlocker[];

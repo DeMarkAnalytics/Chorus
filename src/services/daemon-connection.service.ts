@@ -59,8 +59,9 @@ export interface SelfReport {
  * Handle returned by `registerConnection`, identifying a specific connection
  * *generation*. `connectedAt` is a fencing token: each (re)registration stamps a
  * fresh `connectedAt` on the row, and the per-connection lifecycle calls
- * (`touchConnection` / `markDisconnected`) only act on the row while it still
- * carries the same `connectedAt`. This isolates connection generations: once a
+ * (`touchConnection` / `markDisconnected`, and `reconcileOffline` in
+ * `daemon-execution.service` for the connection's runs) only act while the row
+ * still carries the same `connectedAt`. This isolates connection generations: once a
  * newer connection refreshes the row, an older generation's lingering heartbeat
  * or late `abort` becomes a no-op instead of corrupting the newer row's status.
  */
@@ -726,6 +727,16 @@ export async function registerConnection(
       incomingStartedAt !== null &&
       priorStartedAt.getTime() !== incomingStartedAt.getTime()
     ) {
+      // The previous process is gone, and so are its runs. Awaited: the new process learns its
+      // connection from the handle returned below, so it cannot have reported a run of its own yet.
+      await import("@/services/daemon-execution.service")
+        .then(({ reconcileReplacedProcess }) => reconcileReplacedProcess(companyUuid, row.uuid))
+        .catch((err) => {
+          logger.error(
+            { err, companyUuid, connectionUuid: row.uuid },
+            "New-generation execution reconcile failed to dispatch",
+          );
+        });
       void import("@/services/daemon-session.service")
         .then(({ reconcileOrphanTurns }) =>
           reconcileOrphanTurns(companyUuid, row.uuid, { force: true }),

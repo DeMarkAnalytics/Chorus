@@ -98,6 +98,29 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s Activity page: failed desi
   });
 });
 
+describe.each(Object.entries({ en, zh, ja, ko }))("%s Activity page: blocked tasks", (locale, raw) => {
+  const messages = raw as typeof en;
+  const text = messages.activity;
+
+  it("names each change of the flag, with its reason or the reached end time", async () => {
+    const onTask = (uuid: string, action: string, value: unknown) => ({ ...activity(uuid, action, value), targetType: "task" });
+    const { container, errors } = await renderPage(locale, messages, [
+      onTask("set", "blocked", { reason: REASON, waitingOn: null, until: null }),
+      onTask("changed", "block_changed", { reason: REASON, waitingOn: null, until: null }),
+      onTask("cleared", "unblocked", { reason: "manual", previousReason: REASON }),
+      onTask("ended", "unblocked", { reason: "end_time", previousReason: REASON }),
+    ]);
+    const reason = text.taskHandoffReason.replace("{reason}", REASON);
+    expect([0, 1, 2, 3].map((index) => [row(container, index).sentence[1], row(container, index).detail])).toEqual([
+      [text.actionBlocked, reason],
+      [text.actionBlockChanged, reason],
+      [text.actionUnblocked, null],
+      [text.actionUnblocked, text.taskUnblockedAtEndTime],
+    ]);
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("Activity page: design waivers", () => {
   it("has its own wording in each language", () => {
     for (const key of ["actionDesignWaived", "actionDesignWaiverRemoved", "actionDesignSnapshotFailed", "designSnapshotFailures"] as const) {

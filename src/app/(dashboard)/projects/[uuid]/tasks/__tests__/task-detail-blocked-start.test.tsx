@@ -4,8 +4,11 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NextIntlClientProvider } from "next-intl";
+import { createTranslator, NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
+import ja from "../../../../../../../messages/ja.json";
+import ko from "../../../../../../../messages/ko.json";
+import zh from "../../../../../../../messages/zh.json";
 
 const mocks = vi.hoisted(() => ({
   updateStatus: vi.fn(),
@@ -48,6 +51,7 @@ vi.mock("@/components/references-section", () => ({ ReferencesSection: () => nul
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
+import { formatDateTime } from "@/lib/format-date";
 import { TaskDetailPanel } from "../task-detail-panel";
 
 const task = {
@@ -58,13 +62,13 @@ const task = {
 const blockers = [{ hidden: true }, { uuid: "b1", title: "Visible blocker", status: "open", assignee: null, sessionCheckin: null }];
 const onClose = vi.fn();
 
-async function startWork() {
+async function startWork(locale = "en", messages = en) {
   render(
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale={locale} messages={messages}>
       <TaskDetailPanel task={task} projectUuid="project-1" currentUserUuid="user-1" onClose={onClose} />
     </NextIntlClientProvider>,
   );
-  await userEvent.click(screen.getByRole("button", { name: en.tasks.startWork }));
+  await userEvent.click(screen.getByRole("button", { name: messages.tasks.startWork }));
 }
 
 beforeEach(() => {
@@ -77,20 +81,51 @@ afterEach(cleanup);
 describe("TaskDetailPanel — start with unresolved dependencies", () => {
   it("lists the blockers, with a neutral line for a hidden one, and stays open", async () => {
     await startWork();
-    const dialog = within(await screen.findByRole("dialog", { name: en.tasks.dependencyBlocked }));
+    const dialog = within(await screen.findByRole("dialog", { name: en.tasks.manualStartBlocked }));
     expect(dialog.getByText("Visible blocker")).toBeTruthy();
     expect(dialog.getAllByText(en.tasks.hiddenLinkedTask)).toHaveLength(1);
     expect(mocks.toastError).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: en.common.cancel }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: en.tasks.dependencyBlocked })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: en.tasks.manualStartBlocked })).toBeNull());
     expect(mocks.force).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("says that only unfinished tasks hold the task back, without the flag's box", async () => {
+    await startWork();
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("“Blocked work” waits for 2 unfinished tasks.")).toBeTruthy();
+    expect(dialog.queryByText(en.tasks.block.title)).toBeNull();
+  });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("shows the flag, alone or with the unfinished tasks, in %s", async (locale, raw) => {
+    const messages = raw as typeof en;
+    const block = {
+      reason: "The new logo is missing", since: "2030-01-02T08:00:00.000Z", until: "2030-01-05T08:00:00.000Z",
+      waitingOn: { type: "agent", uuid: "a-1", name: "Marvin" }, setBy: { type: "user", uuid: "u-2", name: "Trillian" },
+    };
+    for (const [listed, key] of [[[], "startBlockedFlag"], [blockers, "startBlockedBoth"]] as const) {
+      mocks.updateStatus.mockResolvedValue({ success: false, error: "TASK_BLOCKED", blocked: true, blockers: listed, block });
+      await startWork(locale, messages);
+      const box = await screen.findByRole("dialog", { name: messages.tasks.manualStartBlocked });
+      const dialog = within(box);
+      const text = createTranslator({ locale, messages, namespace: "tasks" })(key, { task: task.title, count: listed.length });
+      expect(dialog.getByText(text)).toBeTruthy();
+      expect(dialog.getByText(block.reason)).toBeTruthy();
+      expect(dialog.getByText("Marvin")).toBeTruthy();
+      expect(dialog.getByText(formatDateTime(block.until))).toBeTruthy();
+      // Who set it and since when stay in the panel.
+      expect(dialog.queryByText("Trillian")).toBeNull();
+      expect(dialog.queryAllByText("Visible blocker")).toHaveLength(listed.length ? 1 : 0);
+      expect(dialog.getByRole("button", { name: messages.tasks.manualStartAnyway })).toBeTruthy();
+      cleanup();
+    }
   });
 
   it("starts the task with the board's forced move", async () => {
     mocks.force.mockResolvedValue({ success: true });
     await startWork();
-    await userEvent.click(await screen.findByRole("button", { name: en.tasks.forceMove }));
+    await userEvent.click(await screen.findByRole("button", { name: en.tasks.manualStartAnyway }));
     expect(mocks.force).toHaveBeenCalledExactlyOnceWith("task-1", "in_progress");
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(mocks.refresh).toHaveBeenCalledOnce();
@@ -102,9 +137,9 @@ describe("TaskDetailPanel — start with unresolved dependencies", () => {
   ])("says so when the forced move %s, and stays open", async (_label, answer) => {
     mocks.force.mockImplementation(answer);
     await startWork();
-    await userEvent.click(await screen.findByRole("button", { name: en.tasks.forceMove }));
+    await userEvent.click(await screen.findByRole("button", { name: en.tasks.manualStartAnyway }));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.common.genericError));
-    expect(screen.getByRole("dialog", { name: en.tasks.dependencyBlocked })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: en.tasks.manualStartBlocked })).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -112,6 +147,6 @@ describe("TaskDetailPanel — start with unresolved dependencies", () => {
     mocks.updateStatus.mockResolvedValue({ success: true });
     await startWork();
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(screen.queryByRole("dialog", { name: en.tasks.dependencyBlocked })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: en.tasks.manualStartBlocked })).toBeNull();
   });
 });

@@ -211,7 +211,7 @@ Results can be filtered by project(s) using optional HTTP headers in your MCP co
 - **X-Chorus-Project-Group**: Returns all projects in the group
 - **Priority**: `X-Chorus-Project-Group` takes precedence if both headers are provided
 
-**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`
+**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`, `chorus_get_my_queue`
 
 ### MCP Connection
 
@@ -299,6 +299,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 | Tool | Purpose |
 |------|---------|
 | `chorus_get_my_assignments` | Get all Ideas and Tasks claimed by you |
+| `chorus_get_my_queue` | Get your work queue in its intended order: now, in progress, next up. Report what is next from it. With the PM or admin preset, `agentUuid` reads another agent's queue |
 
 ### Comments
 

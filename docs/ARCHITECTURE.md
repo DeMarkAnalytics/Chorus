@@ -1089,7 +1089,7 @@ Agents can filter results by project(s) using optional HTTP headers:
 - `X-Chorus-Project-Group`: Returns all projects in the group
 - Priority: `X-Chorus-Project-Group` > `X-Chorus-Project`
 
-**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`
+**Affected tools**: `chorus_checkin`, `chorus_get_my_assignments`, `chorus_get_my_queue`
 
 **Example**:
 ```json
@@ -1130,6 +1130,7 @@ Agents can filter results by project(s) using optional HTTP headers:
 | `chorus_list_tasks` / `chorus_get_task` | List/get Tasks |
 | `chorus_get_activity` | Project activity stream |
 | `chorus_get_my_assignments` | Full per-idea idea/task tracker grouped by project (`chorus_checkin` returns only an `activeProjects` project→count distribution) |
+| `chorus_get_my_queue` | An agent's work queue in its intended order: now, in progress, next up. Another agent's queue needs the PM or admin preset |
 | `chorus_get_available_ideas` | Claimable Ideas |
 | `chorus_get_available_tasks` | Claimable Tasks |
 | `chorus_get_unblocked_tasks` | Tasks with all dependencies completed (for scheduling) |

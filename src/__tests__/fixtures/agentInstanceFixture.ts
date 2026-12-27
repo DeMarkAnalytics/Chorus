@@ -831,6 +831,12 @@ export function buildMockPrisma() {
     projectAgentCwdPreference: makeModel<ProjectAgentCwdPreferenceRow & Record<string, unknown>>(
       () => agentInstanceStore.projectAgentCwdPreferences as (ProjectAgentCwdPreferenceRow & Record<string, unknown>)[],
     ),
+    // claimIdea and assignIdea run in a transaction, lock the agent, and read the idea from the row they lock:
+    // SELECT ... FROM "Agent" or "Idea" WHERE "uuid" = $1 AND "companyUuid" = $2 FOR ...
+    $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(mockPrisma),
+    $queryRaw: async (sql: TemplateStringsArray, uuid: string, companyUuid: string) =>
+      (sql.join("").includes('FROM "Agent"') ? agentInstanceStore.agents : agentInstanceStore.ideas)
+        .filter((row) => row.uuid === uuid && row.companyUuid === companyUuid).map((row) => ({ ...row })),
   };
 
   return mockPrisma;

@@ -10,6 +10,7 @@ import { createPendingTurn, resolveOrCreateSession, publishTranscriptEvent, STAL
 import { deliverTurnPing } from "@/services/daemon-instruction.service";
 import { filterRecipientsByProjectAccess } from "@/services/project-access.service";
 import { getResearchEligibility, lockResearchProject, type ResearchReason } from "@/services/research-eligibility.service";
+import { tryLockLiveAgent } from "@/services/task-owner-change";
 
 export type ResearchErrorCode = ResearchReason | "unauthorized" | "assignment_required" |
   "permission_denied" | "agent_offline" | "origin_conflict" | "target_changed" | "unknown";
@@ -102,6 +103,9 @@ export async function requestResearch(params: {
   const instruction = composeResearchInstruction(ideaUuid);
   const dedicated = dedicatedOperationWrites();
   const result = await retryTurnConflict(() => prisma.$transaction(async (tx) => {
+    // The agent before the project and the idea, as its deletion and an assignment take them. The deletion waits and
+    // then removes the session and releases the idea, or the agent is gone here.
+    if (!(await tryLockLiveAgent(tx, companyUuid, agentUuid))) throw new ResearchError("permission_denied");
     await lockResearchProject(tx, companyUuid, idea.projectUuid);
     await tx.$queryRaw`SELECT uuid FROM "Idea" WHERE uuid = ${ideaUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
     const current = await tx.idea.findFirst({ where: { companyUuid, uuid: ideaUuid } });

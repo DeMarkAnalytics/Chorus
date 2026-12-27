@@ -148,6 +148,7 @@ Agents can filter results by project(s) using HTTP headers during MCP connection
 The following tools respect project filtering:
 - `chorus_checkin` - Returns filtered `activeProjects` counts and personal `projectTeams` for active/request-scoped projects
 - `chorus_get_my_assignments` - Returns filtered idea/task tracker (grouped by project)
+- `chorus_get_my_queue` - Returns the filtered work queue and counts the other tasks in `leftOut`
 
 ### Usage Example
 
@@ -244,7 +245,7 @@ The Agent-level **AgentSession** model (used for swarm-mode observability via `c
 
 Chorus ships **seven first-class agent-runtime plugin surfaces** that all speak to this same `/api/mcp` endpoint, plus a runtime-agnostic standalone skill for any other MCP-capable client:
 
-All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.7/chorus-aidlc-chorus-0.25.0-demark.7.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
+All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.8/chorus-aidlc-chorus-0.25.0-demark.8.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
 
 1. **Claude Code** — `public/chorus-plugin/` (marketplace-installed). See [CONNECT_CLAUDE_CODE.md](./CONNECT_CLAUDE_CODE.md).
 2. **Codex** — `plugins/chorus/`, configured via `chorus agents add`. See [CONNECT_CODEX.md](./CONNECT_CODEX.md).
@@ -667,6 +668,53 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 Each idea entry's `status` is the derived status (`todo` / `in_progress` / `human_conduct_required`); each task entry's `ac` reports admin-verified acceptance-criteria progress. Each idea entry also carries the stored single-parent lineage edge as `parentUuid` (or `null` for top-level ideas) — this lightweight surface exposes `parentUuid` ONLY, not `childCount` (which stays exclusive to `chorus_get_ideas` / `chorus_get_idea`).
 
 > **BREAKING (0.7.2)**: prior to 0.7.2 this tool returned a flat `{ ideas: [], tasks: [] }`. **Since 0.17.0** `chorus_checkin` returns an `activeProjects` project→count distribution instead of a per-idea `ideaTracker`, so this tool is the authoritative per-idea list — the two surfaces are no longer identical (checkin = distribution, this = full list).
+
+### chorus_get_my_queue
+
+**Description**: Get an agent's work queue: what it works on now, what it has in progress, and what comes next. Read-only. `GET /api/agents/[uuid]/queue` returns the same groups in the same order.
+
+**Access**: Every agent can read its own queue. Only agents with the PM or admin preset can name another agent, and then any agent in the company, whoever owns it. For all others another agent's UUID returns `Forbidden`, also with custom permissions. An unknown agent, or one in another company, returns `Agent not found`.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| agentUuid | string | No | The agent whose queue to read. Omit it for your own |
+
+**Output**:
+```json
+{
+  "generatedAt": "2026-03-01T12:00:00.000Z",
+  "agent": { "uuid": "...", "name": "Worker" },
+  "now": [],
+  "inProgress": [],
+  "nextUp": [
+    {
+      "taskUuid": "...",
+      "title": "...",
+      "status": "assigned",
+      "priority": "high",
+      "projectUuid": "...",
+      "projectName": "...",
+      "ideaUuid": "...",
+      "ideaTitle": "...",
+      "assignedAt": "2026-03-01T11:00:00.000Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [],
+      "ready": true
+    }
+  ],
+  "totals": { "now": 0, "inProgress": 0, "nextUp": 1 },
+  "leftOut": 0
+}
+```
+
+- **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready`: `false` while a task it depends on is not finished.
+- **Order**: tasks with a queued run first (`queued`), then priority, then the task assigned first. This is the intended order. An agent may still be woken for tasks in a different one.
+- **Hidden values**: `title`, `projectName`, `ideaUuid` and `ideaTitle` are `null` for a task in a project the calling agent can't see; the task keeps its place and its other fields. The idea is also `null` when the task has none or only the idea's project is hidden. `pinnedTo` (`{ host, cwd }`) is the task's own pin, not one from its idea or project. It is `null` when the task has none or the caller may not see the agent's connections.
+- **Project filtering**: with `X-Chorus-Project` or `X-Chorus-Project-Group`, tasks outside those projects are left out and counted in `leftOut`.
+- **Size**: task titles, idea titles and project names are shortened to 256 characters. Each group has at most 100 entries. A result over 65,536 bytes is cut from the end, first `nextUp`, then `inProgress`, then `now`. `totals` always has the full counts.
+- `blockers` is always empty for now.
 
 ### chorus_get_available_ideas
 
@@ -2243,7 +2291,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 ### chorus_claim_task
 
-**Description**: Claim a Task (open → assigned). A task that is assigned to someone else can be claimed too: the open question rounds that owner opened and the open approval requests it raised on the task then move to you, as in `chorus_pm_assign_task`.
+**Description**: Claim a Task (open → assigned). A task in `assigned` status that is already yours, directly or through a pin to one of your places, stays as it is: its pin, its folder and its assigned time are kept, and no new "assigned" activity is recorded. A task that is assigned to someone else can be claimed too: the open question rounds that owner opened and the open approval requests it raised on the task then move to you, as in `chorus_pm_assign_task`.
 
 **Required Permission**: `task:write`
 
@@ -2635,7 +2683,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | proposalUuid | string | Yes | Proposal UUID |
 | reviewNote | string | No | Review note |
 
-**Output**: Updated Proposal JSON
+**Output**: Updated Proposal JSON. Approval by an agent can also return a [review warning](#review-warnings).
 
 ### chorus_admin_close_proposal
 
@@ -2696,7 +2744,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 
-**Output**: Updated Task JSON (or error if acceptance criteria gate blocks verification)
+**Output**: Updated Task JSON (or error if acceptance criteria gate blocks verification). Verification by an agent can also return a [review warning](#review-warnings).
+
+#### Review warnings
+
+When the Team that supplies reviewers has an eligible reviewer who did not author the work, an agent who approves or verifies without an independent PASS for the current version receives an optional `reviewWarning: { code, message }`. The code is `self_pass_only` when a current self-review passed, or `no_current_pass` when there is no current PASS or its reviewer is unknown. The action succeeds and the `approved` or `verified` activity stores the code under `value.reviewWarning`.
+
+This also applies to agent calls to `POST /api/proposals/:uuid/approve` and `PATCH /api/tasks/:uuid` when the PATCH moves the task to `done`. Human approvals and verifications omit the warning from the response and activity.
 
 ### chorus_admin_reopen_task
 

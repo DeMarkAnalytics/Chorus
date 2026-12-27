@@ -123,7 +123,21 @@ describe("KanbanBoard — refused move", () => {
     expect(dialog.getAllByText("tasks.hiddenLinkedTask")).toHaveLength(2);
     expect(dialog.getByText("Visible blocker")).toBeTruthy();
     expect(dialog.getAllByText(/^status\./)).toHaveLength(1);
-    expect(dialog.getByText("tasks.forceMove")).toBeTruthy();
+    expect(dialog.getByText("tasks.manualStartBlocked")).toBeTruthy();
+    expect(dialog.getByText("tasks.startBlockedDependencies")).toBeTruthy();
+    expect(dialog.getByText("tasks.manualStartAnyway")).toBeTruthy();
+  });
+
+  it("shows the flag and the unfinished tasks of a refused start in one dialog", async () => {
+    const blocker = { uuid: "b1", title: "Visible blocker", status: "open", assignee: null, sessionCheckin: null };
+    const block = { reason: "Waiting for the logo", waitingOn: null, until: null, since: "2030-01-02T08:00:00.000Z", setBy: null };
+    mocks.move.mockResolvedValue({ success: false, error: "TASK_BLOCKED", blocked: true, blockers: [blocker], block });
+    await drag("todo");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("tasks.startBlockedBoth")).toBeTruthy();
+    expect(dialog.getByText("Waiting for the logo")).toBeTruthy();
+    expect(dialog.getByText("Visible blocker")).toBeTruthy();
   });
 
   it("forces the blocked move and refetches the board", async () => {
@@ -131,7 +145,7 @@ describe("KanbanBoard — refused move", () => {
     mocks.force.mockResolvedValue({ success: true });
     mocks.fetchBoard.mockResolvedValue({ success: true, data: { tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 } });
     await drag("todo");
-    await act(async () => { screen.getByText("tasks.forceMove").click(); });
+    await act(async () => { screen.getByText("tasks.manualStartAnyway").click(); });
     expect(mocks.force).toHaveBeenCalledExactlyOnceWith("t1", "in_progress");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocks.fetchBoard).toHaveBeenCalled();

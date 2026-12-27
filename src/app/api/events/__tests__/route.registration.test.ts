@@ -28,7 +28,7 @@ vi.mock("@/services/project-group-access.service", () => ({ accessibleGroupUuids
 vi.mock("@/services/project-group-implicit-admin.service", () => ({ firstCompanyUser: async () => null, invalidateImplicitGroupAdminCache: vi.fn() }));
 vi.mock("@/services/daemon-execution.service", () => ({
   listVisibleConnectionUuids: async () => [], executionEventName: (uuid: string) => `execution:${uuid}`,
-  reconcileOffline: async () => 0, publishExecutionChange: async () => {},
+  reconcileOffline: async () => 0, reconcileReplacedProcess: async () => 0, publishExecutionChange: async () => {},
 }));
 vi.mock("@/services/daemon-session.service", () => ({
   isSessionVisibleToCaller: async () => false, transcriptEventName: (uuid: string) => `transcript:${uuid}`,

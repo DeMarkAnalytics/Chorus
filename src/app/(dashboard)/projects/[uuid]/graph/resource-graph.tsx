@@ -41,6 +41,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
+import type { TaskBlock } from "@/lib/task-block";
 import type { TaskLink } from "@/services/task.service";
 import {
   Lightbulb,
@@ -182,6 +183,7 @@ interface TaskForPanel {
     assignedBy: { type: string; uuid: string; name: string } | null;
   } | null;
   dependsOn?: TaskLink[];
+  block?: TaskBlock | null;
   dependedBy?: TaskLink[];
 }
 

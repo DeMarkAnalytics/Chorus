@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, useId } from "react"
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
+import type { TaskBlock } from "@/lib/task-block";
 import type { TaskLink } from "@/services/task.service";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
@@ -111,6 +112,7 @@ interface TaskForPanel {
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
   dependsOn?: TaskLink[];
+  block?: TaskBlock | null;
   dependedBy?: TaskLink[];
 }
 
