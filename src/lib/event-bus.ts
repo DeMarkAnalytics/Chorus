@@ -94,13 +94,13 @@ export interface ControlEvent {
   orchestrator?: OrchestratorAttribution | null;
 }
 
+const CONTROL_EVENT_PREFIX = "control:";
+
 /**
  * EventBus channel name for a daemon connection's reverse control commands.
  * Keyed per connection (NOT per agent) so an interrupt reaches only the one daemon
  * stream holding the subprocess, never every connection of the agent.
  */
-const CONTROL_EVENT_PREFIX = "control:";
-
 export function controlEventName(connectionUuid: string): string {
   return `${CONTROL_EVENT_PREFIX}${connectionUuid}`;
 }

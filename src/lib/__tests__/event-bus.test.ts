@@ -817,6 +817,22 @@ describe('eventBus', () => {
       expect(publisher.publish.mock.calls[0][1]).toHaveLength(16_000);
     });
 
+    it('warns once when one outage drops events for all three reasons', async () => {
+      vi.useFakeTimers({ now: Date.now() });
+      const { eventBus, publisher } = await startBus();
+
+      eventBus.emitChange(change('too-old'));
+      vi.advanceTimersByTime(15_001);
+      eventBus.emit('notification:agent:agent-1', { type: 'new_notification', entityTitle: 'x'.repeat(16_000) });
+      for (let index = 0; index < 501; index++) eventBus.emitChange(change(`change-${index}`));
+      becomeReady(publisher);
+
+      const sent = published(publisher).map(({ data }) => data.entityUuid);
+      expect(sent).toHaveLength(500);
+      expect(sent[0]).toBe('change-1');
+      expect(mockLogger.warn).toHaveBeenCalledOnce();
+    });
+
     it('keeps only events that are still right a few seconds later', async () => {
       const { eventBus, publisher } = await startBus();
 
@@ -849,7 +865,7 @@ describe('eventBus', () => {
       expect(mockLogger.warn).not.toHaveBeenCalled();
     });
 
-    it('sends event types that are never kept at once while the publisher is ready', async () => {
+    it('sends event types that are never kept immediately while the publisher is ready', async () => {
       const { eventBus, publisher } = await startBus();
       becomeReady(publisher);
 
