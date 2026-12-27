@@ -2,6 +2,7 @@
 // Redis client singleton for Pub/Sub — lazy-initialized, graceful fallback
 import Redis, { type RedisOptions } from "ioredis";
 import logger from "@/lib/logger";
+import { isUsableRedisAddress } from "@/lib/redis-address";
 import { redisErrorForLog } from "@/lib/redis-error";
 
 const redisLogger = logger.child({ module: "redis" });
@@ -26,18 +27,42 @@ function getRedisUrl(): string | undefined {
   return `${protocol}://${host}:${port}`;
 }
 
-const REDIS_URL = getRedisUrl();
-
-export function isRedisEnabled(): boolean {
-  return !!REDIS_URL;
-}
-
 // globalThis singleton pattern (same as event-bus.ts) to survive Next.js HMR
 const globalForRedis = globalThis as unknown as {
   redisPub: Redis | undefined;
   redisSub: Redis | undefined;
   redisGeneral: Redis | undefined;
+  redisAddressRefused: boolean | undefined;
 };
+
+/**
+ * The address for ioredis, or undefined when there is none or it is not usable.
+ * An address that is not usable is reported once, without the address: it holds
+ * the password. Chorus then runs without Redis.
+ */
+function getUsableRedisUrl(): string | undefined {
+  const url = getRedisUrl();
+  if (url === undefined || isUsableRedisAddress(url)) return url;
+  if (!globalForRedis.redisAddressRefused) {
+    globalForRedis.redisAddressRefused = true;
+    redisLogger.error(
+      process.env.REDIS_URL
+        ? "REDIS_URL is not valid, so Chorus runs without Redis. Reserved characters in the user name and the password " +
+          "(such as / ? # @ : % and \\) must be percent-encoded, and the port must be a number. " +
+          "The address is not shown because it holds the password."
+        : "The Redis address from REDIS_HOST, REDIS_PORT and REDIS_USERNAME is not valid, so Chorus runs without Redis. " +
+          "REDIS_HOST must be a host name and REDIS_PORT a number, and reserved characters in REDIS_USERNAME " +
+          "(such as / ? # @ : % and \\) must be percent-encoded. The address is not shown because it holds the password.",
+    );
+  }
+  return undefined;
+}
+
+const REDIS_URL = getUsableRedisUrl();
+
+export function isRedisEnabled(): boolean {
+  return !!REDIS_URL;
+}
 
 function createClient(name: string, overrides: RedisOptions = {}): Redis {
   const client = new Redis(REDIS_URL!, {
