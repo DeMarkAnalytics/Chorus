@@ -668,6 +668,53 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 > **BREAKING (0.7.2)**: prior to 0.7.2 this tool returned a flat `{ ideas: [], tasks: [] }`. **Since 0.17.0** `chorus_checkin` returns an `activeProjects` project→count distribution instead of a per-idea `ideaTracker`, so this tool is the authoritative per-idea list — the two surfaces are no longer identical (checkin = distribution, this = full list).
 
+### chorus_get_my_queue
+
+**Description**: Get an agent's work queue: what it works on now, what it has in progress, and what comes next. Read-only. `GET /api/agents/[uuid]/queue` returns the same groups in the same order.
+
+**Access**: Every agent can read its own queue. Only agents with the PM or admin preset can name another agent, and then any agent in the company, whoever owns it. For all others another agent's UUID returns `Forbidden`, also with custom permissions. An unknown agent, or one in another company, returns `Agent not found`.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| agentUuid | string | No | The agent whose queue to read. Omit it for your own |
+
+**Output**:
+```json
+{
+  "generatedAt": "2026-03-01T12:00:00.000Z",
+  "agent": { "uuid": "...", "name": "Worker" },
+  "now": [],
+  "inProgress": [],
+  "nextUp": [
+    {
+      "taskUuid": "...",
+      "title": "...",
+      "status": "assigned",
+      "priority": "high",
+      "projectUuid": "...",
+      "projectName": "...",
+      "ideaUuid": "...",
+      "ideaTitle": "...",
+      "assignedAt": "2026-03-01T11:00:00.000Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [],
+      "ready": true
+    }
+  ],
+  "totals": { "now": 0, "inProgress": 0, "nextUp": 1 },
+  "leftOut": 0
+}
+```
+
+- **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready`: `false` while a task it depends on is not finished.
+- **Order**: tasks with a queued run first (`queued`), then priority, then the task assigned first. This is the intended order. An agent may still be woken for tasks in a different one.
+- **Hidden values**: `title`, `projectName`, `ideaUuid` and `ideaTitle` are `null` for a task in a project the calling agent can't see; the task keeps its place. `pinnedTo` (`{ host, cwd }`) is `null` when the task isn't pinned or the caller may not see the agent's connections.
+- **Project filtering**: with `X-Chorus-Project` or `X-Chorus-Project-Group`, tasks outside those projects are left out and counted in `leftOut`.
+- **Size**: each group has at most 100 entries. A result over 65,536 bytes is cut from the end, first `nextUp`, then `inProgress`, then `now`. `totals` always has the full counts.
+- `blockers` is always empty for now.
+
 ### chorus_get_available_ideas
 
 **Description**: Get claimable Ideas in a project (status=open)

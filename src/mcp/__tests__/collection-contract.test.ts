@@ -14,6 +14,7 @@ import {
   collectionPageSizeSchema,
   serializeBoundedCollection,
   serializeBoundedAggregate,
+  serializeBoundedGroups,
   truncatePreviewText,
   truncateSummaryText,
 } from "@/mcp/tools/collection-contract";
@@ -196,5 +197,35 @@ describe("MCP collection contract", () => {
       "chorus_get_comments",
       "chorus_get_notifications",
     ]);
+  });
+});
+
+describe("serializeBoundedGroups", () => {
+  const rows = (count: number) => Array.from({ length: count }, (_, id) => ({ id }));
+  const queue = { agent: "a", first: rows(5), second: rows(5), last: rows(5), totals: 15 };
+  const order = ["last", "second", "first"] as const;
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value, null, 2));
+
+  it("returns a value that fits unchanged, and does not change its input", () => {
+    expect(JSON.parse(serializeBoundedGroups(queue, order, bytes(queue)))).toEqual(queue);
+    expect(JSON.parse(serializeBoundedGroups(queue, order, bytes(queue) - 1))).toEqual({ ...queue, last: rows(4) });
+    expect(queue.last).toHaveLength(5);
+  });
+
+  it("empties each group from its end before it cuts the next one", () => {
+    const one = { ...queue, last: [], second: rows(3) };
+    expect(JSON.parse(serializeBoundedGroups(queue, order, bytes(one)))).toEqual(one);
+    const two = { ...queue, last: [], second: [], first: rows(1) };
+    expect(JSON.parse(serializeBoundedGroups(queue, order, bytes(two)))).toEqual(two);
+  });
+
+  it("measures bytes, not characters", () => {
+    const wide = { ...queue, last: [{ title: "界".repeat(100) }] };
+    const text = serializeBoundedGroups(wide, order, bytes(wide) - 1);
+    expect(JSON.parse(text)).toEqual({ ...wide, last: [] });
+  });
+
+  it("throws when the rest does not fit without any entry", () => {
+    expect(() => serializeBoundedGroups(queue, order, 10)).toThrow(CollectionPayloadTooLargeError);
   });
 });

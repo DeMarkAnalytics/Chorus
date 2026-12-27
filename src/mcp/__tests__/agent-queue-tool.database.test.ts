@@ -1,0 +1,206 @@
+/** chorus_get_my_queue on the real MCP server, with the real queue service on an in-memory database. */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { Prisma, PrismaClient } from "../../generated/prisma/client";
+import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
+
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
+vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
+vi.mock("@/lib/auth", async (original) => ({
+  ...(await original<typeof import("@/lib/auth")>()),
+  getAuthContext: async () => state.auth,
+}));
+
+import { GET as getQueueRoute } from "@/app/api/agents/[uuid]/queue/route";
+import { AGENT_DASHBOARD_ADMINS_ENV } from "@/lib/agent-dashboard-access";
+import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import type { Permission } from "@/lib/authz/types";
+import { MAX_COLLECTION_JSON_BYTES } from "@/mcp/tools/collection-contract";
+import { createMcpServer } from "@/mcp/server";
+import type { AgentQueue } from "@/services/agent-queue.service";
+import { startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
+
+const TOOL = "chorus_get_my_queue";
+let db: PrismaClient;
+let stop: (() => Promise<void>) | undefined;
+let companyUuid: string;
+let owner: UserAuthContext;
+let otherOwner: UserAuthContext;
+let worker: AgentAuthContext;
+let openProject: string;
+let privateProject: string;
+
+const newUser = async (name: string, company = companyUuid): Promise<UserAuthContext> => ({
+  type: "user", companyUuid: company,
+  actorUuid: (await db.user.create({ data: { companyUuid: company, name, oidcSub: randomUUID() } })).uuid,
+});
+
+async function newAgent(name: string, user: UserAuthContext, role = "developer_agent", custom: Permission[] = []): Promise<AgentAuthContext> {
+  const roles = [role] as AgentAuthContext["roles"];
+  const { uuid } = await db.agent.create({
+    data: { companyUuid: user.companyUuid, name, ownerUuid: user.actorUuid, roles, permissions: custom },
+  });
+  return {
+    type: "agent", companyUuid: user.companyUuid, actorUuid: uuid, ownerUuid: user.actorUuid, agentName: name, roles,
+    permissions: [...computeEffectivePermissions(roles, custom)],
+  };
+}
+
+async function newTask(title: string, data: Partial<Prisma.TaskUncheckedCreateInput> = {}) {
+  const { uuid } = await db.task.create({ data: {
+    companyUuid, projectUuid: openProject, title, status: "assigned", createdByUuid: owner.actorUuid,
+    assigneeType: "agent", assigneeUuid: worker.actorUuid, assignedAt: new Date(), ...data,
+  } });
+  return uuid;
+}
+
+async function checkIn(taskUuid: string) {
+  const session = await db.agentSession.create({ data: { companyUuid, agentUuid: worker.actorUuid, name: "s", lastActiveAt: new Date() } });
+  await db.sessionTaskCheckin.create({ data: { sessionUuid: session.uuid, taskUuid } });
+}
+
+/** Calls the tool through a real MCP client, so inputs are validated as they are for an agent. */
+async function call(auth: AgentAuthContext, input: Record<string, unknown> = {}) {
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "test", version: "1.0.0" });
+  await createMcpServer(auth).connect(serverTransport);
+  await client.connect(clientTransport);
+  const result = await client.callTool({ name: TOOL, arguments: input });
+  await client.close();
+  return { isError: result.isError ?? false, text: (result.content as { text: string }[])[0].text };
+}
+const read = async (auth: AgentAuthContext, input?: Record<string, unknown>): Promise<AgentQueue> => {
+  const { isError, text } = await call(auth, input);
+  expect(isError, text).toBe(false);
+  return JSON.parse(text);
+};
+const titles = (queue: AgentQueue) => ({
+  now: queue.now.map((e) => e.title), inProgress: queue.inProgress.map((e) => e.title), nextUp: queue.nextUp.map((e) => e.title),
+});
+
+beforeAll(async () => {
+  ({ db, stop } = await startDatabase());
+  state.db = db;
+}, 60_000);
+afterAll(() => stop?.());
+
+beforeEach(async () => {
+  companyUuid = (await db.company.create({ data: { name: "Queue" } })).uuid;
+  // The first user of a company can see every project, so neither owner is the first.
+  await newUser("First");
+  owner = await newUser("Owner");
+  otherOwner = await newUser("Other owner");
+  worker = await newAgent("Worker", owner);
+  const newProject = async (name: string, visibility: string) =>
+    (await db.project.create({ data: { companyUuid, name, visibility, createdByUuid: owner.actorUuid } })).uuid;
+  openProject = await newProject("Open", "public");
+  privateProject = await newProject("Private", "private");
+  await db.projectMember.create({ data: { companyUuid, projectUuid: privateProject, userUuid: owner.actorUuid, role: "admin" } });
+  vi.stubEnv(AGENT_DASHBOARD_ADMINS_ENV, owner.actorUuid);
+});
+
+/** One task or more in every group, across both projects. */
+async function fillQueue() {
+  await checkIn(await newTask("now", { status: "in_progress" }));
+  await newTask("active", { status: "in_progress", projectUuid: privateProject });
+  await newTask("next low", { priority: "low" });
+  await newTask("next high", { priority: "high", projectUuid: privateProject });
+}
+const FULL = { now: ["now"], inProgress: ["active"], nextUp: ["next high", "next low"] };
+
+describe("chorus_get_my_queue", () => {
+  it.each<[string, string, Permission[]]>([
+    ["developer", "developer_agent", []],
+    ["PM", "pm_agent", []],
+    ["admin", "admin_agent", []],
+    ["developer with custom permissions", "developer_agent", ["proposal:write", "project:admin", "task:admin"]],
+  ])("returns the caller's own queue to a %s", async (_name, role, custom) => {
+    worker = await newAgent("Self", owner, role, custom);
+    await fillQueue();
+    const queue = await read(worker);
+    expect(queue.agent).toEqual({ uuid: worker.actorUuid, name: "Self" });
+    expect(titles(queue)).toEqual(FULL);
+    expect(titles(await read(worker, { agentUuid: worker.actorUuid }))).toEqual(FULL);
+  });
+
+  it.each(["pm_agent", "admin_agent"])("lets a %s read any agent of the company, whoever owns it", async (role) => {
+    await fillQueue();
+    for (const user of [owner, otherOwner]) {
+      const queue = await read(await newAgent("Reader", user, role), { agentUuid: worker.actorUuid });
+      expect(queue.agent.uuid).toBe(worker.actorUuid);
+      expect(queue.totals).toEqual({ now: 1, inProgress: 1, nextUp: 2 });
+    }
+  });
+
+  it("refuses another agent to agents without the preset, and never answers with their own queue", async () => {
+    const forbidden = { isError: true, text: "Forbidden" };
+    const custom: Permission[] = ["proposal:write", "project:admin", "task:admin"];
+    for (const reader of [await newAgent("Sibling", owner), await newAgent("Custom", owner, "developer_agent", custom)]) {
+      expect(await call(reader, { agentUuid: worker.actorUuid })).toEqual(forbidden);
+      expect(await call(reader, { agentUuid: randomUUID() })).toEqual(forbidden);
+    }
+  });
+
+  it("answers the same for an unknown agent and one of another company", async () => {
+    const admin = await newAgent("Admin", owner, "admin_agent");
+    const elsewhere = (await db.company.create({ data: { name: "Elsewhere" } })).uuid;
+    const foreign = await newAgent("Foreign", await newUser("Foreign owner", elsewhere));
+    for (const agentUuid of [randomUUID(), foreign.actorUuid]) {
+      expect(await call(admin, { agentUuid })).toEqual({ isError: true, text: "Agent not found" });
+    }
+    expect((await call(admin, { agentUuid: "not-a-uuid" })).isError).toBe(true);
+  });
+
+  it("returns what the web API returns for the same agent", async () => {
+    await fillQueue();
+    state.auth = owner;
+    const response = await getQueueRoute(new NextRequest("http://chorus.test/api"), { params: Promise.resolve({ uuid: worker.actorUuid }) });
+    const { data } = await response.json();
+    expect(titles(data)).toEqual(FULL);
+    expect({ ...(await read(worker)), generatedAt: null }).toEqual({ ...data, generatedAt: null });
+  });
+
+  it("hides titles by what the calling agent can see, not the agent it asks about", async () => {
+    await fillQueue();
+    const reader = await newAgent("Outside PM", otherOwner, "pm_agent");
+    const queue = await read(reader, { agentUuid: worker.actorUuid });
+    expect(titles(queue)).toEqual({ now: ["now"], inProgress: [null], nextUp: [null, "next low"] });
+  });
+
+  it("leaves out and counts tasks outside the projects of the connection", async () => {
+    await fillQueue();
+    const limited = await read({ ...worker, projectUuids: [openProject] });
+    expect(titles(limited)).toEqual({ now: ["now"], inProgress: [], nextUp: ["next low"] });
+    expect(limited).toMatchObject({ leftOut: 2, totals: { now: 1, inProgress: 0, nextUp: 1 } });
+    // An empty list means no projects, not all of them.
+    expect(await read({ ...worker, projectUuids: [] })).toMatchObject({ leftOut: 4, now: [], inProgress: [], nextUp: [] });
+    expect((await read(worker)).leftOut).toBe(0);
+  });
+
+  it("cuts a queue that is too large from the end and keeps the full counts", async () => {
+    const title = (name: string, i: number) => `${name} ${String(i).padStart(2, "0")} ${"界".repeat(150)}`;
+    const base = { companyUuid, projectUuid: openProject, createdByUuid: owner.actorUuid, assigneeType: "agent", assigneeUuid: worker.actorUuid };
+    const tasks = (name: string, status: string) => Array.from({ length: 60 }, (_, i) => ({
+      ...base, uuid: randomUUID(), title: title(name, i), status, assignedAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+    }));
+    const now = tasks("now", "in_progress");
+    await db.task.createMany({ data: [...now, ...tasks("active", "in_progress"), ...tasks("next", "assigned")] });
+    const session = await db.agentSession.create({ data: { companyUuid, agentUuid: worker.actorUuid, name: "s", lastActiveAt: new Date() } });
+    await db.sessionTaskCheckin.createMany({ data: now.map((task) => ({ sessionUuid: session.uuid, taskUuid: task.uuid })) });
+
+    const { text } = await call(worker);
+    const queue: AgentQueue = JSON.parse(text);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    expect(queue.totals).toEqual({ now: 60, inProgress: 60, nextUp: 60 });
+    // Now fits whole, In progress in part, and Next up went first.
+    expect(queue.now).toHaveLength(60);
+    expect(queue.nextUp).toEqual([]);
+    expect(queue.inProgress.length).toBeGreaterThan(0);
+    expect(queue.inProgress.length).toBeLessThan(60);
+    expect(queue.inProgress.map((e) => e.title)).toEqual(queue.inProgress.map((_, i) => title("active", i)));
+  });
+});

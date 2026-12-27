@@ -258,6 +258,32 @@ export function serializeBoundedAggregate(
   return text;
 }
 
+/**
+ * Serializes an aggregate of ordered groups. When it is too large, entries are removed from the end of the
+ * first group in `cutOrder` until it is empty, then from the next one.
+ */
+export function serializeBoundedGroups<Key extends string>(
+  value: Record<Key, readonly unknown[]>,
+  cutOrder: readonly Key[],
+  maxBytes: number = MAX_COLLECTION_JSON_BYTES,
+): string {
+  const copy: Record<string, unknown> = { ...value };
+  const groups = cutOrder.map((key) => {
+    const rows = [...value[key]];
+    copy[key] = rows;
+    return rows;
+  });
+
+  let text = JSON.stringify(copy, null, JSON_INDENT);
+  while (Buffer.byteLength(text, "utf8") > maxBytes) {
+    const group = groups.find((rows) => rows.length > 0);
+    if (!group) throw new CollectionPayloadTooLargeError(cutOrder.join("/"));
+    group.pop();
+    text = JSON.stringify(copy, null, JSON_INDENT);
+  }
+  return text;
+}
+
 export type CollectionContractEntry =
   | {
       mode: "page";
@@ -347,6 +373,13 @@ export const COLLECTION_TOOL_INVENTORY = {
     collectionKey: "taskTracker",
     maximumRows: 100,
     reason: "The tracker is a bounded workflow aggregate, not a browsable collection.",
+    detailSource: "aggregate",
+  },
+  chorus_get_my_queue: {
+    mode: "aggregate",
+    collectionKey: "nextUp",
+    maximumRows: 100,
+    reason: "The queue service returns at most 100 entries in each of its three groups.",
     detailSource: "aggregate",
   },
   chorus_external_read_channel: {
@@ -460,6 +493,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_get_idea_team_context: "non-collection",
   chorus_get_ideas: "collection",
   chorus_get_my_assignments: "collection",
+  chorus_get_my_queue: "collection",
   chorus_get_notifications: "collection",
   chorus_get_project: "non-collection",
   chorus_get_agent_plan_limits: "non-collection",
