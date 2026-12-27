@@ -44,6 +44,7 @@ import {
   assertFeatureBranchNameEditable, featureBranchNameData, featureBranchNameFields, featureBranchNameOf, type FeatureBranchName,
 } from "@/services/idea-branches/feature-branch-name";
 import { lockProjects } from "@/services/project-group-mutation.service";
+import { lockLiveAgent } from "@/services/task-owner-change";
 
 // ===== Derived Status =====
 
@@ -849,7 +850,7 @@ export async function getDescendantUuids(
   return (await getDescendants(uuid, companyUuid)).map((d) => d.uuid);
 }
 
-// Same BFS, also returning each descendant's assignee (used by moveIdea so the
+// Same BFS, also returning each descendant's assignee (used by the move preview so the
 // subtree's assignees can be access-checked without an extra query).
 type DescendantRow = { uuid: string; title?: string; assigneeType?: string | null; assigneeUuid?: string | null };
 
@@ -967,58 +968,55 @@ export async function setIdeaParent(
   return response;
 }
 
-// Claim Idea (self-claim: only works when no assignee)
-export async function claimIdea({
-  ideaUuid,
-  companyUuid,
-  assigneeType,
-  assigneeUuid,
-  assignedByUuid,
-  assignedByType,
-  instanceUuid,
-  cwdSource,
-  cwdHost,
-  runtimeCwd,
-  viewer,
-}: IdeaClaimParams): Promise<IdeaResponse> {
-  const existing = await prisma.idea.findFirst({
-    where: { uuid: ideaUuid, companyUuid },
-  });
-  if (!existing) throw new AlreadyClaimedError("Idea");
-  if (existing.assigneeUuid) {
-    throw new AlreadyClaimedError("Idea");
-  }
-  const normalizedStatus = normalizeIdeaStatus(existing.status);
-  if (normalizedStatus === "elaborated") {
-    throw new Error("Cannot claim an elaborated Idea");
-  }
+/** The idea row as it is under its lock. */
+type HeldIdea = { projectUuid: string; status: string; assigneeUuid: string | null };
 
-  // Resolve the polymorphic assignee, applying an optional durable instance pin
-  // (validates company ownership and may promote to assigneeType="agent_instance").
-  const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, prisma);
-  const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
-  // The assignee must have editor access to the idea's project (private project isolation).
-  await assertAssigneeProjectAccess(
-    companyUuid,
-    resolved.accessActor,
-    existing.projectUuid,
-  );
+/**
+ * Gives the idea to its new owner in one transaction, with the status that `statusFor` answers for the locked row;
+ * `missing` is the refusal for an idea that this company does not have.
+ * Lock order: the new owner if it is an agent, then the idea row, as an agent's deletion and a claim of a task take them.
+ * The agent lock makes a deletion wait and then release this idea, or refuses an agent that is gone. The idea lock makes
+ * a move, a delete and a second claim wait, so the project and the assignee read here are the ones the write meets.
+ */
+async function giveIdea(
+  {
+    ideaUuid, companyUuid, assigneeType, assigneeUuid, assignedByUuid, assignedByType, instanceUuid,
+    cwdSource, cwdHost, runtimeCwd, viewer,
+  }: IdeaClaimParams,
+  statusFor: (held: HeldIdea) => string,
+  missing: () => Error,
+): Promise<IdeaResponse> {
+  const idea = await prisma.$transaction(async (tx) => {
+    if (assigneeType === "agent") await lockLiveAgent(tx, companyUuid, assigneeUuid);
+    const [held] = await tx.$queryRaw<HeldIdea[]>`
+      SELECT "projectUuid", "status", "assigneeUuid" FROM "Idea"
+      WHERE "uuid" = ${ideaUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    if (!held) throw missing();
+    const status = statusFor(held);
 
-  const idea = await prisma.idea.update({
-    where: { uuid: ideaUuid },
-    data: {
-      status: "elaborating",
-      assigneeType: resolved.assigneeType,
-      assigneeUuid: resolved.assigneeUuid,
-      cwdSource: runtimeCwd && cwdSource?.trim() ? cwdSource : null,
-      cwdHost: runtimeCwd ? cwdHost : null,
-      runtimeCwd: runtimeCwd ?? null,
-      assignedAt: new Date(),
-      ...provenance,
-    },
-    include: {
-      project: { select: { uuid: true, name: true } },
-    },
+    // An instance pins the idea to that (agent, host, cwd): stored as assigneeType "agent_instance".
+    // Assigning again without one puts a pinned idea back on the plain agent.
+    const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, tx);
+    const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
+    // The assignee must have editor access to the project the idea is in now (private project isolation).
+    await assertAssigneeProjectAccess(companyUuid, resolved.accessActor, held.projectUuid, tx);
+
+    return tx.idea.update({
+      where: { uuid: ideaUuid },
+      data: {
+        status,
+        assigneeType: resolved.assigneeType,
+        assigneeUuid: resolved.assigneeUuid,
+        cwdSource: runtimeCwd && cwdSource?.trim() ? cwdSource : null,
+        cwdHost: runtimeCwd ? cwdHost : null,
+        runtimeCwd: runtimeCwd ?? null,
+        assignedAt: new Date(),
+        ...provenance,
+      },
+      include: {
+        project: { select: { uuid: true, name: true } },
+      },
+    });
   });
 
   eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
@@ -1026,60 +1024,19 @@ export async function claimIdea({
   return formatIdeaResponse(idea, viewer ?? null);
 }
 
+// Claim Idea (self-claim: only works when no assignee)
+export async function claimIdea(params: IdeaClaimParams): Promise<IdeaResponse> {
+  return giveIdea(params, (held) => {
+    if (held.assigneeUuid) throw new AlreadyClaimedError("Idea");
+    if (normalizeIdeaStatus(held.status) === "elaborated") throw new Error("Cannot claim an elaborated Idea");
+    return "elaborating";
+  }, () => new AlreadyClaimedError("Idea")); // An idea that this company does not have reads as not claimable.
+}
+
 // Assign Idea (reassign: works regardless of current assignee or lifecycle)
-export async function assignIdea({
-  ideaUuid,
-  companyUuid,
-  assigneeType,
-  assigneeUuid,
-  assignedByUuid,
-  assignedByType,
-  instanceUuid,
-  cwdSource,
-  cwdHost,
-  runtimeCwd,
-  viewer,
-}: IdeaClaimParams): Promise<IdeaResponse> {
-  const existing = await prisma.idea.findFirst({
-    where: { uuid: ideaUuid, companyUuid },
-  });
-  if (!existing) throw new Error("Idea not found");
+export async function assignIdea(params: IdeaClaimParams): Promise<IdeaResponse> {
   // If currently open, move to elaborating; otherwise keep current status
-  const newStatus = existing.status === "open" ? "elaborating" : existing.status;
-
-  // Re-assignment honors the optional instance pin the same way as claimIdea.
-  // Omitting `instanceUuid` reverts an instance-pinned idea back to a plain
-  // assignment (agent→agent, instance→instance, or instance→agent revert), since
-  // the caller's `assigneeType`/`assigneeUuid` are persisted as-is when no pin.
-  const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, prisma);
-  const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
-  // The assignee must have editor access to the idea's project (private project isolation).
-  await assertAssigneeProjectAccess(
-    companyUuid,
-    resolved.accessActor,
-    existing.projectUuid,
-  );
-
-  const idea = await prisma.idea.update({
-    where: { uuid: ideaUuid },
-    data: {
-      status: newStatus,
-      assigneeType: resolved.assigneeType,
-      assigneeUuid: resolved.assigneeUuid,
-      cwdSource: runtimeCwd && cwdSource?.trim() ? cwdSource : null,
-      cwdHost: runtimeCwd ? cwdHost : null,
-      runtimeCwd: runtimeCwd ?? null,
-      assignedAt: new Date(),
-      ...provenance,
-    },
-    include: {
-      project: { select: { uuid: true, name: true } },
-    },
-  });
-
-  eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
-
-  return formatIdeaResponse(idea, viewer ?? null);
+  return giveIdea(params, (held) => (held.status === "open" ? "elaborating" : held.status), () => new Error("Idea not found"));
 }
 
 // Release Idea. Terminal lifecycle and elaboration state are preserved.
@@ -1257,11 +1214,8 @@ export function formatBlockedAssigneesMessage(blocked: BlockedAssignee[]): strin
   return `${ASSIGNEE_ACCESS_DENIED_MESSAGE}: ${parts.join(", ")}`;
 }
 
-function ideaAssigneeRows(
-  root: { uuid: string; title: string; assigneeType: string | null; assigneeUuid: string | null },
-  descendants: DescendantRow[],
-): MoveAssigneeRow[] {
-  return [root, ...descendants].map((i) => ({
+function ideaAssigneeRows(ideas: DescendantRow[]): MoveAssigneeRow[] {
+  return ideas.map((i) => ({
     entityType: "idea" as const,
     uuid: i.uuid,
     title: i.title ?? "",
@@ -1341,10 +1295,6 @@ export async function moveIdea(
   const descendantUuids = descendants.map((d) => d.uuid);
   const movedIdeaUuids = [ideaUuid, ...descendantUuids];
 
-  // Moved ideas keep their assignees (root + descendants). Gathered here and
-  // access-checked together with the cascaded tasks inside the transaction.
-  const ideaRows = ideaAssigneeRows(idea, descendants);
-
   // Transaction: cascade-update the moved Idea subtree + their linked Proposals
   // + those Proposals' Documents/Tasks + the Activity stream that targets any of
   // those rows. Counts are returned so REST/MCP/UI can render a summary.
@@ -1378,12 +1328,17 @@ export async function moveIdea(
     // An input that is in the target already can get its first started task from this move.
     const affectedIdeaUuids = [...new Set([...movedIdeaUuids, ...lockedProposals.flatMap(inputUuidsOf)])];
 
-    // Ideas before tasks, as every path locks them.
-    await tx.$queryRaw`SELECT "uuid" FROM "Idea"
+    // Ideas before tasks, as every path locks them. Moved ideas keep their assignees (root and descendants), so the
+    // lock reads them: a claim and an assignment of an idea take this lock too, so one that came first is seen here,
+    // and a later one meets the new project.
+    const lockedIdeas = await tx.$queryRaw<DescendantRow[]>`SELECT "uuid", "title", "assigneeType", "assigneeUuid" FROM "Idea"
       WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
         AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
-    // A claim takes no project or idea lock, so without this it could change an assignee after the check below.
+    // Listed as the preview lists them: the root, then its descendants.
+    const lockedByUuid = new Map(lockedIdeas.map((locked) => [locked.uuid, locked]));
+    const ideaRows = ideaAssigneeRows(movedIdeaUuids.flatMap((uuid) => lockedByUuid.get(uuid) ?? []));
+    // A claim of a task takes no project or idea lock, so without this it could change an assignee after the check below.
     await tx.$queryRaw`SELECT "uuid" FROM "Task"
       WHERE "companyUuid" = ${companyUuid} AND ("proposalUuid" = ANY(${proposalUuids}::text[])
         OR ("projectUuid" = ${fromProjectUuid} AND "ideaUuid" = ANY(${movedIdeaUuids}::text[])))
@@ -1609,7 +1564,7 @@ export async function moveIdeaPreview(
   // Same blocked-assignee rule as moveIdea (dangling assignees skipped).
   const blockedAssignees = await collectBlockedAssignees(
     companyUuid,
-    [...ideaAssigneeRows(idea, descendants), ...taskAssigneeRows(taskRows)],
+    [...ideaAssigneeRows([idea, ...descendants]), ...taskAssigneeRows(taskRows)],
     targetProjectUuid,
     viewer,
   );

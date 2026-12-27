@@ -248,7 +248,7 @@ describe("closeSession", () => {
     expect(mockPrisma.agentSessionInterval.updateMany).not.toHaveBeenCalled();
   });
 
-  it("reads the session FOR UPDATE and checks out inside the close transaction", async () => {
+  it("locks the agent, reads the session FOR UPDATE and checks out inside the close transaction", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
     mockPrisma.$queryRaw.mockResolvedValue([{ status: "active", lastActiveAt: now }]);
     mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
@@ -258,8 +258,12 @@ describe("closeSession", () => {
 
     await closeSession(companyUuid, sessionUuid, {});
 
-    expect(mockPrisma.$queryRaw.mock.calls[0][0].join("")).toMatch(/FOR UPDATE/);
-    const txStart = mockPrisma.$queryRaw.mock.invocationCallOrder[0];
+    // The agent before the session, as the agent's deletion locks them.
+    const [agentLock, sessionLock] = mockPrisma.$queryRaw.mock.calls;
+    expect(agentLock[0].join("?")).toMatch(/FROM "Agent"[\s\S]*FOR KEY SHARE/);
+    expect(agentLock.slice(1)).toEqual([agentUuid, companyUuid]);
+    expect(sessionLock[0].join("?")).toMatch(/FROM "AgentSession"[\s\S]*FOR UPDATE/);
+    const txStart = mockPrisma.$queryRaw.mock.invocationCallOrder[1];
     expect(mockPrisma.sessionTaskCheckin.updateMany.mock.invocationCallOrder[0]).toBeGreaterThan(txStart);
     expect(mockPrisma.agentSession.update.mock.calls[0][0].where).toEqual({ uuid: sessionUuid, status: "active", agent: {} });
   });
@@ -267,6 +271,15 @@ describe("closeSession", () => {
   it("should throw when session not found", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(null);
     await expect(closeSession(companyUuid, "missing", {})).rejects.toThrow("Session not found");
+  });
+
+  it("finds no session when its agent was deleted meanwhile", async () => {
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.$queryRaw.mockResolvedValue([]);
+
+    await expect(closeSession(companyUuid, sessionUuid, {})).rejects.toThrow("Session not found");
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.agentSession.update).not.toHaveBeenCalled();
   });
 });
 

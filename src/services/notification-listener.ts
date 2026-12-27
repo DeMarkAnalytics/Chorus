@@ -868,13 +868,9 @@ async function deliverTaskAssignment(activityUuid: string, recovering: boolean):
       write: (tx: ExtendedTransactionClient, state: AssignmentDeliveryState) => Promise<T | null>,
       defer = false,
     ) => prisma.$transaction(async (tx) => {
-      const [pending] = await tx.$queryRaw<Array<{ notificationUuid: string | null }>>`
-        SELECT "notificationUuid" FROM "TaskAssignmentDelivery"
-        WHERE "activityUuid" = ${activityUuid} AND "deliveredAt" IS NULL AND "nextAttemptAt" <= ${new Date()}
-        FOR UPDATE SKIP LOCKED
-      `;
-      if (!pending) return null;
-
+      // The task before the delivery row, as a delete of its project takes them: that delete locks its tasks first, and
+      // the delivery rows go with the activities afterwards. A company delete removes the delivery rows before its
+      // tasks; this transaction never waits for its own row (SKIP LOCKED), so the two cannot hold each other up.
       // Recovery must not wake a newer assignee or use a superseded instance pin.
       const [assignment] = await tx.$queryRaw<Array<{ status: string; blockedAt: Date | null }>>`
         SELECT "status", "blockedAt" FROM "Task"
@@ -884,6 +880,13 @@ async function deliverTaskAssignment(activityUuid: string, recovering: boolean):
           AND "assignmentActivityUuid" = ${activityUuid}
         FOR UPDATE
       `;
+      const [pending] = await tx.$queryRaw<Array<{ notificationUuid: string | null }>>`
+        SELECT "notificationUuid" FROM "TaskAssignmentDelivery"
+        WHERE "activityUuid" = ${activityUuid} AND "deliveredAt" IS NULL AND "nextAttemptAt" <= ${new Date()}
+        FOR UPDATE SKIP LOCKED
+      `;
+      if (!pending) return null;
+
       const suppressAssignment = Boolean(assignment?.blockedAt && assigneeType !== "user");
       const mayWake = assignment?.status === "assigned" && !suppressAssignment;
       const result = assignment && !suppressAssignment

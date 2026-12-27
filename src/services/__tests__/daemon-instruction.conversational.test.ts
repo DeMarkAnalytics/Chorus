@@ -15,6 +15,8 @@ import { composeResearchInstruction } from "@/services/research.service";
 
 // ===== Prisma mock (global client + the $transaction tx client) =====
 const mockTx = vi.hoisted(() => ({
+  // The agent lock, taken first: the agent is there unless a test says otherwise.
+  $queryRaw: vi.fn(),
   idea: { create: vi.fn() },
   daemonSession: { create: vi.fn() },
   daemonSessionTurn: { create: vi.fn() },
@@ -138,6 +140,7 @@ beforeEach(() => {
   mockPrisma.$transaction.mockImplementation(
     async (fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx),
   );
+  mockTx.$queryRaw.mockResolvedValue([{ uuid: agentUuid }]);
   mockTx.idea.create.mockImplementation(async ({ data, select: _select }) => ({
     uuid: data.uuid,
     title: data.title,
@@ -718,6 +721,15 @@ describe("createConversationalIdeaSession gates", () => {
       });
       await expectNoMutation();
     }
+  });
+
+  it("an agent that was deleted meanwhile reads like one the caller does not own, and nothing is created", async () => {
+    mockTx.$queryRaw.mockResolvedValue([]);
+    await expect(createConversationalIdeaSession(userAuth, validParams)).rejects.toBeInstanceOf(ConnectionNotVisibleError);
+    expect(mockTx.$queryRaw.mock.calls[0][0].join("?")).toContain('FROM "Agent" WHERE "uuid" = ? AND "companyUuid" = ? FOR KEY SHARE');
+    expect(mockTx.idea.create).not.toHaveBeenCalled();
+    expect(mockDispatchControl).not.toHaveBeenCalled();
+    expect(mockEmitChange).not.toHaveBeenCalled();
   });
 
   it("mid-transaction failure propagates and persists nothing after it", async () => {
