@@ -4,7 +4,7 @@ import { useState, useEffect, useLayoutEffect, useId, useCallback, useRef } from
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { X, Pencil, CheckCircle, Play, Eye, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb, RotateCcw } from "lucide-react";
+import { X, Pencil, CheckCircle, Play, Eye, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb, RotateCcw, Ban } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DeploymentBadge } from "@/components/deployment-badge";
 import { Card } from "@/components/ui/card";
@@ -37,7 +37,7 @@ import {
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/assignee-section";
 import { isAssignedToActor } from "@/lib/assignee-identity";
-import type { TaskBlock } from "@/lib/task-block";
+import { BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
 import { moveTaskToColumnAction } from "./actions";
@@ -45,6 +45,8 @@ import { HiddenTaskLine } from "./hidden-task-line";
 import { isHiddenTaskLink, visibleTaskLinks } from "@/lib/task-links";
 import type { TaskBlocker, TaskDependencyInfo, TaskLink } from "@/services/task.service";
 import { canReopenTask } from "@/services/task-completion";
+import { TaskBlockSection } from "./task-block-section";
+import { useTaskBlock } from "./use-task-block";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
 import { BranchesSection } from "@/components/branches/branches-section";
@@ -80,7 +82,7 @@ import {
 import { getTaskSessionsAction } from "./session-actions";
 import type { TaskSessionInfo } from "@/services/session.service";
 import { formatDateTime } from "@/lib/format-date";
-import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
+import { clientLogger } from "@/lib/logger-client";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
@@ -149,6 +151,7 @@ interface Task {
   } | null;
   dependsOn?: TaskLink[];
   dependedBy?: TaskLink[];
+  block?: TaskBlock | null;
 }
 
 interface TaskDetailPanelProps {
@@ -246,25 +249,35 @@ function getActivityDotColor(action: string): string {
     case "released":
     case "task_released":
       return "bg-[#E65100] dark:bg-[#F0A050]";
+    case "blocked":
+    case "block_changed":
+      return "bg-[#B33C00] dark:bg-[#F0A050]";
+    case "unblocked":
+      return "bg-[#5A9E6F] dark:bg-[#6FD19A]";
     default:
       return "bg-muted-foreground";
   }
 }
 
-/** The stored value of a hand-off or a release with a reason. Older rows store nothing, or a JSON string. */
-function handoffValue(activity: ActivityResponse): { from: string | null; to: string | null; reason: string | null } {
+const storedText = (entry: unknown) => (typeof entry === "string" && entry.trim() ? entry.trim() : null);
+
+/** What an activity stored with it. Older rows store nothing, or a JSON string. */
+function storedValue(activity: ActivityResponse): Record<string, unknown> {
   let value: unknown = activity.value;
   if (typeof value === "string") {
     try { value = JSON.parse(value); } catch { value = null; }
   }
-  const stored = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
-  const text = (entry: unknown) => (typeof entry === "string" && entry.trim() ? entry.trim() : null);
-  return { from: text(stored.previousAssigneeName), to: text(stored.assigneeName), reason: text(stored.reason) };
+  return (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+}
+
+function handoffValue(activity: ActivityResponse): { from: string | null; to: string | null } {
+  const stored = storedValue(activity);
+  return { from: storedText(stored.previousAssigneeName), to: storedText(stored.assigneeName) };
 }
 
 /** The old and the new set of a task that was moved. An activity of another shape has neither. */
 function setChange(activity: ActivityResponse) {
-  const stored = (activity.value && typeof activity.value === "object" ? activity.value : {}) as Record<string, unknown>;
+  const stored = storedValue(activity);
   const set = (entry: unknown) => {
     const { position, title } = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
     return typeof position === "number" && typeof title === "string" ? { position, title } : null;
@@ -272,9 +285,19 @@ function setChange(activity: ActivityResponse) {
   return { from: set(stored.from), to: set(stored.to) };
 }
 
-/** The reason of a hand-off or release, shown under its Activity line. */
-function activityReason(activity: ActivityResponse): string | null {
-  return activity.action === "handed_off" || activity.action === "released" ? handoffValue(activity).reason : null;
+/** The lines under an Activity line: the reason of a hand-off, release or block, then whom a block waits for and until when. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function activityDetails(activity: ActivityResponse, t: any): string[] {
+  if (!["handed_off", "released", "blocked", "block_changed"].includes(activity.action)) return [];
+  const stored = storedValue(activity);
+  const reason = storedText(stored.reason);
+  const name = storedText((stored.waitingOn as { name?: unknown } | null | undefined)?.name);
+  const until = storedText(stored.until);
+  const waiting = [
+    name && t("activity.taskBlockWaitingOn", { name }),
+    until && t("activity.taskBlockUntil", { time: formatDateTime(until) }),
+  ].filter(Boolean).join(" · ");
+  return [reason && t("activity.taskHandoffReason", { reason }), waiting].filter(Boolean);
 }
 
 // Format Activity message
@@ -315,6 +338,14 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
         ? t("activity.taskReleasedFrom", { actor: actorName, from })
         : t("activity.taskReleased", { actor: actorName });
     }
+    case "blocked":
+      return t("activity.taskBlocked", { actor: actorName });
+    case "block_changed":
+      return t("activity.taskBlockChanged", { actor: actorName });
+    case "unblocked":
+      return storedValue(activity).reason === "end_time"
+        ? t("activity.taskUnblockedAtEndTime")
+        : t("activity.taskUnblocked", { actor: actorName });
     case "task_status_changed":
       return t("activity.taskStatusChanged", { actor: actorName });
     case "task_set_changed": {
@@ -373,6 +404,10 @@ export function TaskDetailPanel({
     (roundNumber: number | null) => { if (taskUuidForRound) setOpenRoundState({ taskUuid: taskUuidForRound, roundNumber }); },
     [taskUuidForRound]
   );
+  const taskUuid = task?.uuid;
+  const { block, isFinished, showSaved } = useTaskBlock(task, projectUuid);
+  const blockKey = JSON.stringify(block);
+
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
   const [source, setSource] = useState<ProposalSource | null>(null);
@@ -451,16 +486,27 @@ export function TaskDetailPanel({
   const canMarkDone = task?.status === "to_verify";
   const canReopen = task !== null && canReopenTask(task.status);
 
-  // Load comments, activities, and source
+  // Setting, changing or clearing the block adds an activity, so read the list again then.
+  useEffect(() => {
+    setActivities([]);
+    setIsLoadingActivities(true);
+  }, [taskUuid]);
+  useEffect(() => {
+    if (!taskUuid) return;
+    let cancelled = false;
+    getTaskActivitiesAction(taskUuid).then((result) => {
+      if (cancelled) return;
+      setActivities(result.activities);
+    }).catch((error) => clientLogger.error("Failed to load task activities:", error)).finally(() => {
+      if (!cancelled) setIsLoadingActivities(false);
+    });
+    return () => { cancelled = true; };
+  }, [taskUuid, blockKey]);
+
+  // Load source, dependencies and workers
   useEffect(() => {
     if (!task) return;
 
-    async function loadActivities() {
-      setIsLoadingActivities(true);
-      const result = await getTaskActivitiesAction(task!.uuid);
-      setActivities(result.activities);
-      setIsLoadingActivities(false);
-    }
     async function loadSource() {
       if (task!.proposalUuid) {
         const result = await getTaskSourceAction(task!.proposalUuid);
@@ -494,7 +540,6 @@ export function TaskDetailPanel({
         setActiveWorkers(result.data);
       }
     }
-    loadActivities();
     loadSource();
     loadIdeaSource();
     loadDependencies();
@@ -554,7 +599,7 @@ export function TaskDetailPanel({
       onClose();
       router.refresh();
     } else if (task && result.blockers) {
-      setBlockedStart({ taskUuid: task.uuid, blockers: result.blockers, block: result.block });
+      setBlockedStart({ taskUuid: task.uuid, title: task.title, blockers: result.blockers, block: result.block });
     } else {
       toast.error(
         result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber })
@@ -1068,6 +1113,12 @@ export function TaskDetailPanel({
                   <Badge className={priorityColors[task.priority] || ""}>
                     {t(`priority.${priorityI18nKeys[task.priority] || task.priority}`)}
                   </Badge>
+                  {block && (
+                    <Badge className={`${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
+                      <Ban aria-hidden />
+                      {t("tasks.block.title")}
+                    </Badge>
+                  )}
                   {task.isDeploy && <DeploymentBadge />}
                   {task.storyPoints != null && task.storyPoints > 0 && (
                     <span className="rounded bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -1134,6 +1185,19 @@ export function TaskDetailPanel({
                         editable={canEdit && task.status !== "done" && task.status !== "closed"}
                         onReassign={() => setShowAssignModal(true)}
                       />
+
+                      {!isFinished && (
+                        <TaskBlockSection
+                          key={`block-${task.uuid}`}
+                          taskUuid={task.uuid}
+                          block={block}
+                          canEdit={canEdit}
+                          onChange={(next) => {
+                            showSaved(next);
+                            router.refresh();
+                          }}
+                        />
+                      )}
 
                       {/* Active Workers Section */}
                       {activeWorkers.length > 0 && (
@@ -1588,9 +1652,7 @@ export function TaskDetailPanel({
                       ) : activities.length === 0 ? (
                         <p className="text-sm text-muted-foreground italic">{t("common.noActivity")}</p>
                       ) : (
-                        activities.map((activity) => {
-                          const reason = activityReason(activity);
-                          return (
+                        activities.map((activity) => (
                           <div key={activity.uuid} className="flex items-start gap-2.5">
                             <div className="flex h-5 w-5 items-center justify-center rounded-full bg-secondary">
                               <div className={`h-2 w-2 rounded-full ${getActivityDotColor(activity.action)}`} />
@@ -1599,16 +1661,15 @@ export function TaskDetailPanel({
                               <p className="text-xs text-foreground">
                                 {formatActivityMessage(activity, t)}
                               </p>
-                              {reason && (
-                                <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-muted-foreground">
-                                  {t("activity.taskHandoffReason", { reason })}
+                              {activityDetails(activity, t).map((line, index) => (
+                                <p key={index} className="mt-0.5 whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                                  {line}
                                 </p>
-                              )}
+                              ))}
                               <p className="text-[10px] text-muted-foreground">{formatRelativeTime(activity.createdAt, t)}</p>
                             </div>
                           </div>
-                          );
-                        })
+                        ))
                       )}
                     </div>
                   </div>

@@ -10,6 +10,7 @@ import { listActivities } from "@/services/activity.service";
 import { requireProjectPageAccess } from "../access-guard";
 import { prisma } from "@/lib/prisma";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
+import { BLOCKED_TEXT } from "@/lib/task-block";
 import { AnimatedEmptyState } from "@/components/animated-empty-state";
 
 interface ActivityWithActor {
@@ -37,6 +38,9 @@ const actionConfig: Record<string, { i18nKey: string; color: string }> = {
   approval_requested: { i18nKey: "activity.actionApprovalRequested", color: "text-amber-700 dark:text-amber-400" },
   approval_answered: { i18nKey: "activity.actionApprovalAnswered", color: "text-green-700 dark:text-green-400" },
   approval_withdrawn: { i18nKey: "activity.actionApprovalWithdrawn", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
+  blocked: { i18nKey: "activity.actionBlocked", color: BLOCKED_TEXT },
+  block_changed: { i18nKey: "activity.actionBlockChanged", color: BLOCKED_TEXT },
+  unblocked: { i18nKey: "activity.actionUnblocked", color: "text-green-700 dark:text-green-400" },
   completed: { i18nKey: "activity.actionCompleted", color: "text-[#00796B] dark:text-[#4FD1C0]" },
   // "No design needed" on a proposal, and its Undo.
   design_waived: { i18nKey: "activity.actionDesignWaived", color: "text-amber-700 dark:text-amber-400" },
@@ -74,7 +78,7 @@ function formatRelativeOrNull(date: Date, t: Awaited<ReturnType<typeof getTransl
   return null;
 }
 
-// The line under the sentence: the reason of a design waiver, the designs without a snapshot, or the title.
+// The line under the sentence: the reason of a design waiver or a block, the designs without a snapshot, or the title.
 function activityDetail(activity: ActivityWithActor, t: Awaited<ReturnType<typeof getTranslations>>): string | null {
   if (!activity.value || typeof activity.value !== "object") return null;
   const value = activity.value as { title?: unknown; reason?: unknown; failures?: unknown; repo?: unknown; branch?: unknown; pullRequest?: unknown };
@@ -85,6 +89,12 @@ function activityDetail(activity: ActivityWithActor, t: Awaited<ReturnType<typeo
     const failures: { title?: unknown }[] = Array.isArray(value.failures) ? value.failures : [];
     const designs = failures.map((failure) => failure?.title).filter((title) => typeof title === "string" && title).join(", ");
     return designs ? t("activity.designSnapshotFailures", { designs }) : null;
+  }
+  if ((activity.action === "blocked" || activity.action === "block_changed") && typeof value.reason === "string") {
+    return t("activity.taskHandoffReason", { reason: value.reason });
+  }
+  if (activity.action === "unblocked") {
+    return value.reason === "end_time" ? t("activity.taskUnblockedAtEndTime") : null;
   }
   // A recorded branch or pull request.
   if (typeof value.repo === "string") {

@@ -53,7 +53,22 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
       findFirst: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
     },
-    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[] | string) => Promise.resolve([uuids].flat().map((uuid) => ({ uuid })))),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray, _companyUuid, _projectUuid, uuids: string[] | string, ideaUuids?: string[]) => {
+      const text = sql.join("?");
+      // The agent lock of a claim or an assignment: the agent is there.
+      if (text.includes('FROM "Agent"')) return [{ uuid: "agent" }];
+      // Their idea lock answers the row that the test stored for `idea.findFirst`.
+      if (text.includes('"status", "assigneeUuid" FROM "Idea"')) return [await mockPrisma.idea.findFirst()].filter(Boolean);
+      // The idea lock of a move answers the assignees too: the root and the descendants as the move first read them.
+      if (text.includes('"assigneeType", "assigneeUuid" FROM "Idea"')) {
+        const stored: { uuid: string }[] = [
+          await mockPrisma.idea.findFirst.mock.results[0]?.value, ...(await mockPrisma.idea.findMany.mock.results[0]?.value ?? []),
+        ];
+        // In uuid order, as the query asks for.
+        return ideaUuids!.map((uuid) => stored.find((row) => row?.uuid === uuid) ?? { uuid }).sort((left, right) => left.uuid.localeCompare(right.uuid));
+      }
+      return [uuids].flat().map((uuid) => ({ uuid }));
+    }),
     $transaction: vi.fn(),
   },
   mockEventBus: { emitChange: vi.fn() },
@@ -139,6 +154,7 @@ beforeEach(() => {
   mockPrisma.user.findFirst.mockImplementation(liveRow("User"));
   mockPrisma.agent.findFirst.mockImplementation(liveRow("Agent"));
   mockPrisma.agentInstance.findFirst.mockReset();
+  mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma));
 });
 
 describe("createIdea", () => {
@@ -1755,10 +1771,10 @@ describe("updateIdea", () => {
     const oldContent = "Old content with @user[old-user-uuid]";
     const newContent = "New content with @user[new-user-uuid] and @agent[agent-uuid]";
 
-    const existing = makeIdeaRecord({ content: oldContent });
     const updated = makeIdeaRecord({ content: newContent });
 
-    mockPrisma.idea.findUnique.mockResolvedValue(existing);
+    const stored = { uuid: IDEA_UUID, content: oldContent };
+    mockPrisma.$queryRaw.mockResolvedValueOnce([stored]);
     mockPrisma.idea.update.mockResolvedValue(updated);
 
     mockParseMentions
@@ -1787,6 +1803,7 @@ describe("updateIdea", () => {
         sourceUuid: IDEA_UUID,
         content: newContent,
         excludeMentions: [expect.objectContaining({ uuid: "old-user-uuid" })],
+        descriptionEdit: expect.objectContaining({ writtenAt: updated.updatedAt }),
         actorType: "user",
         actorUuid: ACTOR_UUID,
       })
@@ -1844,10 +1861,8 @@ describe("updateIdea", () => {
   });
 
   it("should skip mention processing when content is null", async () => {
-    const existing = makeIdeaRecord({ content: "Old content" });
     const updated = makeIdeaRecord({ content: null });
 
-    mockPrisma.idea.findUnique.mockResolvedValue(existing);
     mockPrisma.idea.update.mockResolvedValue(updated);
 
     await updateIdea(
@@ -1857,16 +1872,13 @@ describe("updateIdea", () => {
       { actorType: "user", actorUuid: ACTOR_UUID }
     );
 
-    // findUnique is called to fetch old content, but then processing is skipped because new content is null/falsy
-    expect(mockPrisma.idea.findUnique).toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     expect(mockCreateMentions).not.toHaveBeenCalled();
   });
 
   it("should skip mention processing when content is empty string", async () => {
-    const existing = makeIdeaRecord({ content: "Old content" });
     const updated = makeIdeaRecord({ content: "" });
 
-    mockPrisma.idea.findUnique.mockResolvedValue(existing);
     mockPrisma.idea.update.mockResolvedValue(updated);
 
     await updateIdea(
@@ -1876,8 +1888,7 @@ describe("updateIdea", () => {
       { actorType: "user", actorUuid: ACTOR_UUID }
     );
 
-    // findUnique is called, but processing is skipped because content is empty
-    expect(mockPrisma.idea.findUnique).toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     expect(mockCreateMentions).not.toHaveBeenCalled();
   });
 });

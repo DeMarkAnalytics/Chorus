@@ -2,8 +2,10 @@
 // Comment Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { randomUUID } from "node:crypto";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { computeProjectAccess, levelAtLeast, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { visibleDescriptionRevision } from "./description-mention-revision";
 import {
   batchResolveActorIdentities,
   validateTargetExists,
@@ -248,12 +250,45 @@ type StoredCommentParams = Omit<CommentCreateParams, "targetType" | "authorType"
 async function insertComment(
   db: Pick<typeof prisma, "comment">,
   { companyUuid, targetType, targetUuid, content, authorType, authorUuid }: StoredCommentParams,
-  createdAt?: Date,
+  { createdAt, revision }: { createdAt?: Date; revision?: number } = {},
 ) {
   return db.comment.create({
-    data: { companyUuid, targetType, targetUuid, content, authorType, authorUuid, ...(createdAt && { createdAt }) },
+    data: {
+      companyUuid, targetType, targetUuid, content, authorType, authorUuid,
+      ...(createdAt && { createdAt }),
+      ...(revision !== undefined && { visibleDescriptionRevision: revision }),
+    },
     select: COMMENT_SELECT,
   });
+}
+
+async function insertOrdinaryComment(params: StoredCommentParams): Promise<RawComment> {
+  const { companyUuid, targetType, targetUuid, content, authorType, authorUuid } = params;
+  if (authorType !== "user" || (targetType !== "task" && targetType !== "idea")) {
+    return insertComment(prisma, params);
+  }
+
+  // Read the committed revision in the insert's snapshot. A separate read could
+  // become stale while a description edit commits before this comment is saved.
+  const createdAt = new Date().toISOString();
+  const [row] = await prisma.$queryRaw<RawComment[]>`
+    INSERT INTO "Comment" (
+      "uuid", "companyUuid", "targetType", "targetUuid", "content", "authorType", "authorUuid",
+      "createdAt", "updatedAt", "visibleDescriptionRevision"
+    )
+    SELECT ${randomUUID()}, ${companyUuid}, ${targetType}, ${targetUuid}, ${content}, ${authorType}, ${authorUuid},
+      ${createdAt}::timestamptz AT TIME ZONE 'UTC', ${createdAt}::timestamptz AT TIME ZONE 'UTC', "descriptionMentionRevision"
+    FROM (
+      SELECT "descriptionMentionRevision" FROM "Task"
+        WHERE ${targetType} = 'task' AND "uuid" = ${targetUuid} AND "companyUuid" = ${companyUuid}
+      UNION ALL
+      SELECT "descriptionMentionRevision" FROM "Idea"
+        WHERE ${targetType} = 'idea' AND "uuid" = ${targetUuid} AND "companyUuid" = ${companyUuid}
+    ) AS source
+    RETURNING "uuid", "targetType", "targetUuid", "content", "authorType", "authorUuid", "createdAt", "updatedAt"
+  `;
+  if (!row) throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
+  return row;
 }
 
 function publishCommentChange(
@@ -276,9 +311,10 @@ export async function createGeneratedTaskCommentInTx(
   db: Pick<typeof prisma, "comment">,
   params: Omit<CommentCreateParams, "targetType" | "reviewAnchor">,
   projectUuid: string,
+  revision?: number,
 ) {
   const taskComment = { ...params, targetType: "task" } as const;
-  const { uuid } = await insertComment(db, taskComment);
+  const { uuid } = await insertComment(db, taskComment, { revision: params.authorType === "user" ? revision : undefined });
   return { uuid, publish: () => publishCommentChange(taskComment, projectUuid) };
 }
 
@@ -343,7 +379,8 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
         if (!levelAtLeast(level, "editor")) throw new ApiError("FORBIDDEN", "Editor access required to post a review verdict", 403);
       }
     }
-    const row = await insertComment(tx, params, verdict ? new Date() : undefined);
+    const revision = authorType === "user" ? await visibleDescriptionRevision(tx, companyUuid, targetType, targetUuid) : undefined;
+    const row = await insertComment(tx, params, { createdAt: verdict ? new Date() : undefined, revision });
     const reviewVerdict = target && verdict
       ? await recordVerdictInTx(tx, target, row, { type: authorType, uuid: authorUuid }, verdict, params.reviewRequestUuid)
       : null;
@@ -351,7 +388,10 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
     }, relayedMentions) : false;
     return { comment: { ...row, reviewVerdict }, hintUsed };
-  }) : { comment: await insertComment(prisma, params), hintUsed: false };
+  }) : {
+    comment: await insertOrdinaryComment(params),
+    hintUsed: false,
+  };
   const [response] = await toCommentResponses([comment], companyUuid);
   if (params.replyToCommentUuid !== undefined) response.replyToCommentUuidUsed = hintUsed === true;
 

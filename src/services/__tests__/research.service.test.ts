@@ -36,6 +36,7 @@ vi.mock("@/services/project-access.service", () => ({
 }));
 
 import { requestResearch } from "@/services/research.service";
+import { lockResearchProject } from "@/services/research-eligibility.service";
 
 const companyUuid = "company-1";
 const actorUuid = "owner-1";
@@ -81,13 +82,14 @@ describe("requestResearch — project access", () => {
 describe("requestResearch — access re-checked under the project lock", () => {
   // Membership is revoked AFTER the pre-transaction gate passed but BEFORE the
   // project lock was acquired; the transaction must observe the committed removal.
-  function reachTransaction(member: { role: string } | null, visibility = "private") {
+  function reachTransaction(member: { role: string } | null, visibility = "private", agentThere = true) {
     mockFilterRecipients.mockImplementation(async (_c: string, _p: string, r: unknown[]) => r);
     mockResolveTarget.mockResolvedValue({ source: "unconfigured", connectionUuid: "conn-1", availability: "ready" });
     mockPrisma.daemonSession.findFirst.mockResolvedValue(null);
     mockPrisma.daemonConnection.count.mockResolvedValue(1);
     const tx = {
-      $queryRaw: vi.fn(async () => []),
+      // The lock on the agent finds it, unless it was deleted meanwhile; the lock on the idea needs no answer.
+      $queryRaw: vi.fn(async (sql: TemplateStringsArray) => (agentThere && sql.join("?").includes('FROM "Agent"') ? [{ uuid: agentUuid }] : [])),
       idea: { findFirst: mockPrisma.idea.findFirst, update: vi.fn() },
       agent: { findFirst: mockPrisma.agent.findFirst },
       project: { findFirst: vi.fn(async () => ({ visibility })) },
@@ -106,6 +108,14 @@ describe("requestResearch — access re-checked under the project lock", () => {
     expect(tx.projectMember.findUnique).toHaveBeenCalled();
     expect(tx.notification.create).not.toHaveBeenCalled();
     expect(tx.daemonConnection.findFirst).not.toHaveBeenCalled(); // stopped before origin / turn
+  });
+
+  it("rejects with permission_denied when the agent was deleted meanwhile, before it locks the project", async () => {
+    const tx = reachTransaction({ role: "admin" }, "private", false);
+    await expect(requestResearch(params)).rejects.toMatchObject({ code: "permission_denied" });
+    expect(tx.$queryRaw.mock.calls[0][0].join("?")).toMatch(/FROM "Agent"[\s\S]*FOR KEY SHARE/);
+    expect(lockResearchProject).not.toHaveBeenCalled();
+    expect(tx.notification.create).not.toHaveBeenCalled();
   });
 
   it("rejects a user actor who was demoted to viewer meanwhile", async () => {

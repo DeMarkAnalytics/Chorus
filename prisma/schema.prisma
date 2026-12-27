@@ -381,6 +381,7 @@ model Idea {
   project           Project   @relation(fields: [projectUuid], references: [uuid], onDelete: Cascade)
   title             String
   content           String? // Text content
+  descriptionMentionRevision Int @default(0)
   attachments       Json? // Attachment list [{type, url, name}]
   // Status and assignment (ARCHITECTURE.md §7.3)
   status            String    @default("open") // open | elaborating | elaborated (3-state model; post-elaboration status derived from Proposal+Task)
@@ -454,6 +455,7 @@ model Task {
   project                 Project               @relation(fields: [projectUuid], references: [uuid], onDelete: Cascade)
   title                   String
   description             String?
+  descriptionMentionRevision Int @default(0)
   // Status and assignment (ARCHITECTURE.md §7.2)
   status                  String                @default("open") // open | assigned | in_progress | to_verify | done | closed
   completedAt             DateTime?
@@ -708,6 +710,7 @@ model Comment {
   content     String
   authorType  String // user | agent | system (written by Chorus itself; no route or tool can create one)
   authorUuid  String // User or Agent UUID; "system" for a system comment
+  visibleDescriptionRevision Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -778,6 +781,7 @@ model Activity {
   actorUuid   String // Actor UUID
   action      String // created | assigned | released | status_changed | submitted | approved | rejected | comment_added
   value       Json? // Action result value (e.g., new status, assignment target info)
+  visibleDescriptionRevision Int?
   // Session attribution (denormalized to avoid joins)
   sessionUuid String?
   sessionName String?
@@ -1345,6 +1349,8 @@ model Mention {
   actorType     String // user | agent
   actorUuid     String
   createdAt     DateTime @default(now())
+  sourceDescriptionRevision Int?
+  sourceVisibleMicros BigInt?
 
   @@index([companyUuid])
   @@index([mentionedType, mentionedUuid])

@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 
 const ACTIONS = new Set([
   "created", "updated", "approved", "rejected", "claimed", "completed",
-  "verified", "submitted", "assigned", "deleted", "status_changed",
+  "verified", "submitted", "assigned", "deleted", "status_changed", "blocked", "block_changed", "unblocked",
   "project_member_added", "project_member_role_changed", "project_member_removed",
   "project_visibility_changed", "project_group_changed", "project_reordered", "group_created",
   "group_updated", "group_deleted", "group_access_initialized",

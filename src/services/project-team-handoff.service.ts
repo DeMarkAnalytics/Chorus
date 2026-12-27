@@ -8,7 +8,9 @@ import { pinActivityValue } from "@/services/assignment-target.service";
 import { computeIdeaDerivedStatus, rollupThemeDerivedStatus, type DerivedIdeaStatus } from "@/services/idea.service";
 import { loadIdeaTaskData } from "@/services/idea-task-context.service";
 import { computeProjectAccess, levelAtLeast } from "@/services/project-access.service";
-import { getProjectAgentTeam, ProjectTeamError, projectTeamTransaction, type ProjectTeamClient } from "@/services/project-agent-team.service";
+import { getProjectAgentTeam, isTransactionConflict, ProjectTeamError, projectTeamTransaction, type ProjectTeamClient } from "@/services/project-agent-team.service";
+import { lockProjects } from "@/services/project-group-mutation.service";
+import { tryLockLiveAgent } from "@/services/task-owner-change";
 
 const uuidSchema = z.string().uuid().transform((value) => value.toLowerCase());
 const inputSchema = z.union([
@@ -204,6 +206,11 @@ export async function handoffProjectTeam(auth: AuthContext, projectUuid: string,
       return { result: { candidates, count: candidates.length, confirmationToken: `${payload}.${signature(payload)}`, expiresAt: new Date(expiresAt).toISOString() }, publish: [] };
     }
     if (confirmed.expiresAt <= Date.now() || confirmed.fingerprint !== state.fingerprint) conflict();
+    // Before the first write, in the order of every path that gives work to an agent: the lead, then the project. The
+    // ideas are then written in uuid order. A deletion of the lead waits and releases these ideas, or the lead is
+    // refused. A delete of the project waits, or this transaction is run again and finds no project.
+    if (!(await tryLockLiveAgent(client, auth.companyUuid, request.leadAgentUuid))) conflict();
+    await lockProjects(client, auth.companyUuid, [projectUuid]);
     const changed = state.candidates.filter((idea) =>
       !(idea.assigneeType === "agent" && idea.assigneeUuid === request.leadAgentUuid)
       && !(idea.assigneeType === "agent_instance" && state.instanceAgents.get(idea.assigneeUuid!) === request.leadAgentUuid));
@@ -251,7 +258,7 @@ export async function handoffProjectTeam(auth: AuthContext, projectUuid: string,
     if (saved.count !== 1) conflict();
     return { result: { candidates, count: candidates.length, changedCount: changed.length }, publish };
   }).catch((caught: unknown) => {
-    if (caught && typeof caught === "object" && "code" in caught && caught.code === "P2034") conflict();
+    if (isTransactionConflict(caught)) conflict();
     throw caught;
   });
   for (const publish of committed.publish) publish();

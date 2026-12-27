@@ -28,7 +28,17 @@ const {
     activity: { updateMany: vi.fn(), count: vi.fn() },
     designLink: { updateMany: vi.fn() },
     referenceArtifact: { groupBy: vi.fn() },
-    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[] | string) => Promise.resolve([uuids].flat().map((uuid) => ({ uuid })))),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray, _companyUuid, _projectUuid, uuids: string[] | string, ideaUuids?: string[]) => {
+      // The idea lock of a move answers the assignees too: the root and the descendants as the move first read them.
+      if (sql.join("?").includes('"assigneeType", "assigneeUuid" FROM "Idea"')) {
+        const stored: { uuid: string }[] = [
+          await mockPrisma.idea.findFirst.mock.results[0]?.value, ...(await Promise.all(mockPrisma.idea.findMany.mock.results.map((read) => read.value))).flat(),
+        ];
+        // In uuid order, as the query asks for.
+        return ideaUuids!.map((uuid) => stored.find((row) => row?.uuid === uuid) ?? { uuid }).sort((left, right) => left.uuid.localeCompare(right.uuid));
+      }
+      return [uuids].flat().map((uuid) => ({ uuid }));
+    }),
     $transaction: vi.fn(),
   },
   mockEventBus: { emitChange: vi.fn() },

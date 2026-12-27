@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { clearTaskBlock, setTaskBlock } from "@/services/task-block.service";
+import { clearTaskBlock, setTaskBlock, TaskBlockRefused } from "@/services/task-block.service";
+import type { TaskBlock, TaskBlockRefusal } from "@/lib/task-block";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { claimTask, claimTaskWithAssignmentActivity, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
@@ -333,8 +334,27 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   }
 }
 
-export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
+export async function updateTaskStatusAction(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult> {
   if (newStatus === "done") return verifyTaskAction(taskUuid);
+  return changeTaskStatus(taskUuid, newStatus);
+}
+
+const STALE_PENDING_TASK = { success: false, code: "stale" } as const;
+
+export async function sendTaskBackFromPendingAction(taskUuid: string, expectedVersion: string) {
+  if (typeof expectedVersion !== "string") return STALE_PENDING_TASK;
+  return changeTaskStatus(taskUuid, "in_progress", expectedVersion);
+}
+
+type TaskStatusChangeResult =
+  | { success: true; needsAssignee?: true; openItemsPreserved?: true }
+  | { success: false; error: string; openRoundNumber?: number; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]> };
+
+function changeTaskStatus(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult>;
+function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion: string):
+  Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK>;
+async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion?: string):
+  Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK> {
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
@@ -346,14 +366,18 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     // Validate task exists and belongs to this company
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);
     if (!task) {
-      return { success: false, error: "Task not found" };
+      return pendingSendBackVersion !== undefined ? STALE_PENDING_TASK : { success: false, error: "Task not found" };
     }
 
     const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
-    const updated = task.status === "assigned" && newStatus === "open"
-      ? await updateTask(taskUuid, { status: newStatus }, actor, task.status, {
-        releaseAssignee: { assigneeType: task.assigneeType, assigneeUuid: task.assigneeUuid },
-      })
+    let edit;
+    if (pendingSendBackVersion !== undefined) {
+      edit = { pendingSendBackVersion };
+    } else if (task.status === "assigned" && newStatus === "open") {
+      edit = { releaseAssignee: { assigneeType: task.assigneeType, assigneeUuid: task.assigneeUuid } };
+    }
+    const updated = edit
+      ? await updateTask(taskUuid, { status: newStatus }, actor, task.status, edit)
       : await updateTask(taskUuid, { status: newStatus }, actor, task.status);
 
     // Record activity
@@ -378,7 +402,10 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
-    if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) return { success: false, error: error.message };
+    if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) {
+      if (pendingSendBackVersion !== undefined && error.code === "CONFLICT") return STALE_PENDING_TASK;
+      return { success: false, error: error.message };
+    }
     if (error instanceof TaskSetWaitingError) {
       const t = await getTranslations("tasks");
       return { success: false, error: t("setWaiting", { position: error.refusal.set.position }) };
@@ -392,7 +419,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
 }
 
 // Verify task (to_verify -> done) - Human only
-export async function verifyTaskAction(taskUuid: string) {
+export async function verifyTaskAction(taskUuid: string): Promise<TaskStatusChangeResult> {
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Only humans can verify tasks" };
@@ -723,17 +750,20 @@ export async function getAgentInstancesAction(agentUuid: string, projectUuid?: s
 }
 
 /** Pass null to clear the current block. */
-export async function setTaskBlockAction(taskUuid: string, input: unknown) {
+export async function setTaskBlockAction(
+  taskUuid: string,
+  input: unknown,
+): Promise<{ success: true; data: TaskBlock | null } | { success: false; error: string; reason?: TaskBlockRefusal }> {
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
   try {
-    const data = input === null
-      ? await clearTaskBlock(auth, taskUuid)
-      : await setTaskBlock(auth, taskUuid, input);
-    return { success: true, data };
+    if (input !== null) return { success: true, data: await setTaskBlock(auth, taskUuid, input) };
+    await clearTaskBlock(auth, taskUuid);
+    return { success: true, data: null };
   } catch (error) {
+    if (error instanceof TaskBlockRefused) return { success: false, error: error.message, reason: error.reason };
     if (error instanceof ApiError) return { success: false, error: error.message };
     throw error;
   }

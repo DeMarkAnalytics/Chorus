@@ -8,7 +8,7 @@ import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
-import { getTaskByUuid, claimTask } from "@/services/task.service";
+import { getTaskByUuid, claimTask, claimOwnTask } from "@/services/task.service";
 import { resolveAssignmentTarget } from "@/services/assignment-target.service";
 import { areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { AlreadyClaimedError } from "@/lib/errors";
@@ -101,7 +101,19 @@ export const POST = withErrorHandler<{ uuid: string }>(
     }
 
     try {
-      // A self-claim is never pinned: the agent runs wherever it already is.
+      // An agent's own claim is never pinned: the agent runs wherever it already is. A task that is already its own
+      // stays as it is.
+      if (isAgent(auth)) {
+        const { task: claimed } = await claimOwnTask({
+          taskUuid: task.uuid,
+          companyUuid: auth.companyUuid,
+          agentUuid: auth.actorUuid,
+          viewer: auth,
+        });
+        return success(claimed);
+      }
+
+      // A person's claim for themselves has no pin either.
       const pin = isUser(auth) && assigneeType === "agent"
         ? await resolveAssignmentTarget(auth, task, assigneeUuid, instanceUuid, task.uuid)
         : {};

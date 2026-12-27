@@ -3,6 +3,7 @@ import { isIP } from "net";
 import { NextRequest, NextResponse } from "next/server";
 import { RateLimiterMemory, RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 import { getRedisGeneral } from "@/lib/redis";
+import { redisErrorForLog } from "@/lib/redis-error";
 import logger from "@/lib/logger";
 
 const authLogger = logger.child({ module: "auth-throttle" });
@@ -152,7 +153,7 @@ async function consume(limiter: Limiter, key: string, action: Action, scope: key
   } catch (err) {
     if (err instanceof RateLimiterRes) return rateLimitResponse(err.msBeforeNext);
     // Unexpected backend error (insurance normally absorbs Redis failures) — fail-open.
-    authLogger.warn({ err, action, scope }, "Auth rate limiter: backend error, allowing request (fail-open)");
+    authLogger.warn({ err: redisErrorForLog(err), action, scope }, "Auth rate limiter: backend error, allowing request (fail-open)");
     return null;
   }
 }

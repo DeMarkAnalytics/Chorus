@@ -39,6 +39,7 @@ export async function startElaboration({
   questions,
   projectUuid,
   addressees,
+  selfOnly,
 }: {
   companyUuid: string;
   ideaUuid: string;
@@ -48,6 +49,7 @@ export async function startElaboration({
   questions: QuestionInput[];
   projectUuid?: string;
   addressees?: Addressee[];
+  selfOnly?: boolean;
 }): Promise<ElaborationRoundResponse> {
   // Validate questions format
   questionRounds.validateQuestionsFormat(questions);
@@ -95,6 +97,7 @@ export async function startElaboration({
         await questionRounds.loadTarget(companyUuid, "idea", ideaUuid),
         { type: actorType, uuid: actorUuid }
       )),
+    ...(selfOnly && { selfOnly }),
   });
 
   // Update idea status + elaboration fields.
@@ -170,15 +173,18 @@ export async function answerIdeaRound({
     throw new ApiError("CONFLICT", `Round is '${round.status}', expected 'pending_answers'`, 409);
   }
 
+  const target = await prisma.idea.findUnique({
+    where: { uuid: ideaUuid, companyUuid }, select: { projectUuid: true },
+  });
+  if (!target) throw new ApiError("NOT_FOUND", "Idea not found", 404);
+
   const allRequiredAnswered = await questionRounds.applyAnswers(round, answers, {
     type: actorType,
     uuid: actorUuid,
-  }, openStatusesFor("idea"));
+  }, openStatusesFor("idea"), target.projectUuid);
 
-  // Load idea (needed for project UUID and the resolved-state guard below)
-  const idea = await prisma.idea.findFirst({
-    where: { uuid: ideaUuid, companyUuid },
-  });
+  const idea = await prisma.idea.findFirst({ where: { uuid: ideaUuid, companyUuid } });
+  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
 
   // Update round status if all answered; a round closed meanwhile stays closed.
   const becameAnswered = allRequiredAnswered && (await questionRounds.markAnswered(resolvedRoundUuid));
@@ -196,7 +202,7 @@ export async function answerIdeaRound({
   // Log activity
   await activityService.createActivity({
     companyUuid,
-    projectUuid: idea!.projectUuid,
+    projectUuid: idea.projectUuid,
     targetType: "idea",
     targetUuid: ideaUuid,
     actorType,
@@ -205,10 +211,11 @@ export async function answerIdeaRound({
     value: {
       roundNumber: round.roundNumber,
       answeredCount: answers.length,
+      ...(actorType === "user" && { answerRecorded: true }),
     },
   });
 
-  eventBus.emitChange({ companyUuid, projectUuid: idea!.projectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
+  eventBus.emitChange({ companyUuid, projectUuid: idea.projectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
 
   // Return updated round
   const updatedRound = await questionRounds.findRoundWithQuestions(resolvedRoundUuid);
@@ -260,7 +267,7 @@ export async function resolveElaboration({
     );
   }
 
-  await prisma.idea.update({
+  const updated = await prisma.idea.update({
     where: { uuid: ideaUuid },
     data: { status: "elaborated", elaborationStatus: "resolved" },
   });
@@ -283,6 +290,7 @@ export async function resolveElaboration({
     actorType,
     actorUuid,
     action: isAssignee ? "elaboration_resolved" : "elaboration_verified",
+    ...(actorType === "user" && !isAssignee && { visibleDescriptionRevision: updated.descriptionMentionRevision }),
     value: {
       totalRounds: rounds.length,
     },
@@ -335,12 +343,15 @@ const ELABORATION_VERIFIED_STAGE: StageAdvanceDefinition = {
     return { totalRounds: rounds.length };
   },
   // Same state transition as resolveElaboration.
-  transition: async ({ companyUuid, ideaUuid, actorUuid }) => {
-    await prisma.idea.update({
+  transition: async ({ companyUuid, ideaUuid, actorUuid, actorType }) => {
+    const updated = await prisma.idea.update({
       where: { uuid: ideaUuid },
       data: { status: "elaborated", elaborationStatus: "resolved" },
     });
     await questionRounds.resolveTargetRounds(companyUuid, "idea", ideaUuid, actorUuid);
+    if (actorType === "user" && updated.descriptionMentionRevision !== undefined) {
+      return { visibleDescriptionRevision: updated.descriptionMentionRevision };
+    }
   },
   // Resolution is never blocked by daemon liveness: an offline agent's wake is
   // recovered by the reconnect notification-backfill.

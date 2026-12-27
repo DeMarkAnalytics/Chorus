@@ -2,6 +2,7 @@
 // Task Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { confirmDescriptionVisible } from "./description-mention-revision";
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { formatTaskBlock, taskBlockActors, taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
 import type { TaskBlock } from "@/lib/task-block";
@@ -145,6 +146,8 @@ export interface TaskEdit {
   /** MCP verification records an activity even when it has no warning. */
   recordVerification?: boolean;
   releaseAssignee?: Omit<AssigneeColumns, "companyUuid">;
+  /** The version of the submitted task viewed in Pending. */
+  pendingSendBackVersion?: string;
 }
 
 // Dependency summary info
@@ -1114,16 +1117,23 @@ async function preserveIdeaExecution(
  */
 export async function recordTaskExecution(
   tx: ResearchDb,
-  task: Parameters<typeof preserveIdeaExecution>[1] & { status: string },
+  task: Parameters<typeof preserveIdeaExecution>[1] & { status: string; descriptionMentionRevision: number },
   to: string,
   actorContext?: { actorType: string; actorUuid: string },
+  sentBackFromPending = false,
 ): Promise<() => void> {
   if (!EXECUTED_TASK_STATUSES.includes(to) && !EXECUTED_TASK_STATUSES.includes(task.status)) return () => {};
+  const isHumanReviewReturn = actorContext?.actorType === "user" && task.status === "to_verify" &&
+    (to === "in_progress" || to === "open");
   await tx.activity.create({ data: {
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
     targetType: "task", targetUuid: task.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
-    value: { from: task.status, to },
+    value: { from: task.status, to, ...(isHumanReviewReturn && { sentBackFromPending }) },
+    ...(actorContext?.actorType === "user" && task.status === "to_verify" &&
+      { visibleDescriptionRevision: task.descriptionMentionRevision }),
+    // The transaction may have waited for the task lock after it started.
+    ...(isHumanReviewReturn && sentBackFromPending && { createdAt: new Date() }),
   } });
   return preserveIdeaExecution(tx, task, actorContext);
 }
@@ -1213,7 +1223,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-  { criteria, loaded, moveToTodo, recordVerification, releaseAssignee }: TaskEdit = {},
+  { criteria, loaded, moveToTodo, recordVerification, releaseAssignee, pendingSendBackVersion }: TaskEdit = {},
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
@@ -1229,13 +1239,10 @@ async function applyTaskUpdate(
   if (criteria) assertReplacementLimits(criteria);
 
   const links = data.ideaUuid !== undefined;
-  const locks = Boolean(data.status || criteria || loaded || links);
-  // If description is being updated and we have actor context, capture old description for mention diffing
+  // Lock before Prisma timestamps the update and read the description this save actually replaces.
+  const tracksMentions = Boolean(actorContext && data.description);
+  const locks = Boolean(data.status || criteria || loaded || links || tracksMentions);
   let oldDescription: string | null = null;
-  if (data.description !== undefined && actorContext && !locks) {
-    const existing = await prisma.task.findUnique({ where: { uuid }, select: { description: true } });
-    oldDescription = existing?.description ?? null;
-  }
 
   const returnsToWork = (from: string) => moveToTodo ||
     (data.status === "in_progress" && (from === "to_verify" || from === "done"));
@@ -1268,7 +1275,7 @@ async function applyTaskUpdate(
           }))?.agentUuid : null;
         if (agentUuid) assigneeLocked = await tryLockLiveAgent(tx, anchor.companyUuid, agentUuid);
       }
-      // A text-only edit with a loaded snapshot locks only the task row.
+      // Text-only edits take the task row lock without taking the project lock.
       if (data.status || criteria || links) await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
       if (checkAssignee && anchor.assigneeType === "user") {
         // Company deletion locks projects before user rows.
@@ -1305,6 +1312,11 @@ async function applyTaskUpdate(
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
     }
+    if (pendingSendBackVersion !== undefined &&
+        (data.status !== "in_progress" || current?.status !== "to_verify" ||
+          current.updatedAt.toISOString() !== pendingSendBackVersion)) {
+      throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+    }
     if (criteria && !current) throw new ApiError("NOT_FOUND", "Task not found", 404);
     if (current && loaded) {
       assertLoaded("Task", data.title, loaded.title, current.title);
@@ -1312,6 +1324,8 @@ async function applyTaskUpdate(
     }
     // Mentions are compared with the text that this save replaces.
     if (current) oldDescription = current.description;
+    const descriptionRevision = tracksMentions && data.description !== oldDescription
+      ? { descriptionMentionRevision: { increment: 1 } } : {};
     const newCriteria = criteria && current
       ? await assertReplacementCriteria(current.companyUuid, uuid, criteria, tx)
       : undefined;
@@ -1391,6 +1405,7 @@ async function applyTaskUpdate(
           data.ideaUuid !== undefined ? { ...current, ideaUuid: data.ideaUuid } : current,
           status,
           actorContext,
+          pendingSendBackVersion !== undefined,
         ));
       }
       if (current && verificationAuth) {
@@ -1473,11 +1488,11 @@ async function applyTaskUpdate(
         where: { uuid, ...previous },
         data: previous && status !== undefined
           ? {
-              ...data, status, ...completionPatch(previous.status, status),
+              ...data, ...descriptionRevision, status, ...completionPatch(previous.status, status),
               ...(clearAssignee && CLEAR_TASK_ASSIGNEE),
               ...(endAssignmentDelivery && { assignmentActivityUuid: null }),
             }
-          : data,
+          : { ...data, ...descriptionRevision },
         include,
       });
     } catch (error) {
@@ -1488,6 +1503,8 @@ async function applyTaskUpdate(
     }
   });
 
+  const visibility = actorContext?.actorType === "agent" && tracksMentions && data.description !== oldDescription
+    ? confirmDescriptionVisible(prisma) : null;
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
   publishForcedStart?.();
   publishRelease?.();
@@ -1511,6 +1528,7 @@ async function applyTaskUpdate(
       data.description,
       actorContext.actorType,
       actorContext.actorUuid,
+      { writtenAt: task.updatedAt, visibility, revision: task.descriptionMentionRevision },
       actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
@@ -1529,6 +1547,19 @@ export async function claimTask(params: TaskClaimParams): Promise<TaskResponse> 
   const { task, publish } = await prisma.$transaction((tx) => claimTaskInTx(tx, params));
   publish();
   return formatTaskResponse(task, 0, params.viewer ?? null);
+}
+
+/**
+ * An agent's claim for itself. A task that is already its own, directly or through a pin to one of its places,
+ * stays as it is: `changed` is false, and the caller records no assignment.
+ */
+export async function claimOwnTask(
+  { agentUuid, ...params }: Pick<TaskClaimParams, "taskUuid" | "companyUuid" | "viewer"> & { agentUuid: string },
+): Promise<{ task: TaskResponse; changed: boolean }> {
+  const claim = { ...params, assigneeType: "agent", assigneeUuid: agentUuid };
+  const { task, publish, changed } = await prisma.$transaction((tx) => claimTaskInTx(tx, claim, { keepOwn: true }));
+  publish();
+  return { task: await formatTaskResponse(task, 0, params.viewer ?? null), changed };
 }
 
 export async function claimTaskWithAssignmentActivity(
@@ -1557,7 +1588,7 @@ export async function claimTaskInTx(db: ResearchDb, {
   cwdSource,
   cwdHost,
   runtimeCwd,
-}: TaskClaimParams) {
+}: TaskClaimParams, { keepOwn = false }: { keepOwn?: boolean } = {}) {
   try {
     if (assigneeType === "agent") await lockLiveAgent(db, companyUuid, assigneeUuid);
     // An instance override pins the task to that instance (assigneeType "agent_instance").
@@ -1580,6 +1611,19 @@ export async function claimTaskInTx(db: ResearchDb, {
       anchor.projectUuid,
       db,
     );
+
+    // With `keepOwn`, an assigned task that the assignee already has, also through a pin to one of its places, is
+    // not written again: its pin, its folder, its assigned time and its pending assignment delivery stay.
+    if (keepOwn && anchor.status === "assigned") {
+      const owner = await liveAssigneeOf(anchor, db);
+      if (owner?.type === resolved.accessActor.type && owner.uuid === resolved.accessActor.uuid) {
+        const task = await db.task.findUniqueOrThrow({
+          where: { uuid: taskUuid },
+          include: { project: { select: { uuid: true, name: true } } },
+        });
+        return { task, changed: false, publish: () => {} };
+      }
+    }
 
     const task = await db.task.update({
       where: { uuid: taskUuid, status: { in: ["open", "assigned"] } },
@@ -1607,6 +1651,7 @@ export async function claimTaskInTx(db: ResearchDb, {
 
     return {
       task,
+      changed: true,
       publish: () => eventBus.emitChange({
         companyUuid: task.companyUuid,
         projectUuid: task.project.uuid,
@@ -2102,6 +2147,8 @@ export async function processNewMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
+  { writtenAt, visibility, revision }: Omit<mentionService.DescriptionMentionEdit, "visibleMicros">
+    & { visibility: Promise<bigint | null> | null },
   auth?: AuthContext,
 ): Promise<void> {
   // Every old mention counts, also those past the delivery limit.
@@ -2114,12 +2161,15 @@ export async function processNewMentions(
 
   if (brandNewMentions.length === 0) return;
 
+  const visibleMicros = brandNewMentions.some((mention) => mention.type === "user") ? await visibility : null;
+
   await mentionService.createMentions({
     companyUuid,
     sourceType,
     sourceUuid,
     content: newContent,
     excludeMentions: oldMentions,
+    descriptionEdit: { writtenAt, visibleMicros, revision },
     actorType,
     actorUuid,
     projectUuid,

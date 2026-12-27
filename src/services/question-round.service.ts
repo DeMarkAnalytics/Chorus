@@ -2,6 +2,7 @@
 // Generic question rounds keyed by (targetType, targetUuid): the single owner of
 // QuestionRound/Question rows. Idea rounds keep their elaboration semantics.
 
+import { randomUUID } from "node:crypto";
 import { didUpdate } from "@/lib/conditional-update";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
@@ -10,6 +11,8 @@ import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { normalizeUuidArray } from "./lineage.service";
 import * as elaborationService from "./elaboration.service";
 import { findOpenRoundUuid } from "./question-round-gate";
+import { resolveEntityProjectUuid } from "./project-access.service";
+import { lockResearchProject } from "./research-eligibility.service";
 import { createActivity } from "./activity.service";
 import type {
   AnswerInput,
@@ -18,7 +21,9 @@ import type {
   QuestionOption,
 } from "@/types/elaboration";
 import {
+  QUESTION_ANSWER_RECORDED,
   QUESTION_TARGET_TYPES,
+  SELF_ONLY_QUESTION_ADDRESSEES,
   isQuestionTargetType,
   openStatusesFor,
   type Addressee,
@@ -368,6 +373,7 @@ export async function createRound({
   isAppended = false,
   actor,
   addressees,
+  selfOnly = false,
   db = prisma,
 }: {
   companyUuid: string;
@@ -378,6 +384,7 @@ export async function createRound({
   isAppended?: boolean;
   actor: QuestionActor;
   addressees?: Addressee[];
+  selfOnly?: boolean;
   /** The caller's transaction, when the round must be saved together with something else. */
   db?: ExtendedTransactionClient;
 }): Promise<RoundRow> {
@@ -391,7 +398,8 @@ export async function createRound({
       isAppended,
       createdByType: actor.type,
       createdByUuid: actor.uuid,
-      ...(addressees ? { addressees: JSON.parse(JSON.stringify(addressees)) } : {}),
+      ...(selfOnly ? { addressees: SELF_ONLY_QUESTION_ADDRESSEES }
+        : addressees ? { addressees: JSON.parse(JSON.stringify(addressees)) } : {}),
       questions: {
         create: questions.map((q) => ({
           questionId: q.id,
@@ -454,9 +462,9 @@ export async function applyAnswers(
   round: RoundRow,
   answers: AnswerInput[],
   actor: QuestionActor,
-  openStatuses: string[]
+  openStatuses: string[],
+  projectUuid: string,
 ): Promise<boolean> {
-  const now = new Date();
   const writes = answers.map((answer) => {
     const question = round.questions.find((q) => q.questionId === answer.questionId);
     if (!question) {
@@ -479,11 +487,19 @@ export async function applyAnswers(
     return { uuid: question.uuid, answer };
   });
   try {
-    await prisma.$transaction([
-      // Locks the round while it is still open, so a concurrent resolve/withdraw cannot interleave with the writes.
-      prisma.questionRound.update({ where: { uuid: round.uuid, status: { in: openStatuses } }, data: { updatedAt: now } }),
-      ...writes.map(({ uuid, answer }) =>
-        prisma.question.update({
+    await prisma.$transaction(async (tx) => {
+      if (actor.type === "user") {
+        // Coordinate the answer activity with project moves and deletion.
+        await lockResearchProject(tx, round.companyUuid, projectUuid);
+        if (!projectUuid || await resolveEntityProjectUuid(round.companyUuid, round.targetType, round.targetUuid, tx) !== projectUuid) {
+          throw new QuestionRoundError("ROUND_NOT_FOUND", "The question target moved or was deleted");
+        }
+      }
+      const now = new Date();
+      // Locks the round while open so concurrent close/withdraw cannot interleave.
+      await tx.questionRound.update({ where: { uuid: round.uuid, status: { in: openStatuses } }, data: { updatedAt: now } });
+      for (const { uuid, answer } of writes) {
+        await tx.question.update({
           where: { uuid },
           data: {
             selectedOptionId: answer.selectedOptionId,
@@ -492,9 +508,28 @@ export async function applyAnswers(
             answeredByType: actor.type,
             answeredByUuid: actor.uuid,
           },
-        })
-      ),
-    ]);
+        });
+      }
+      // Keep the human attribution when a later answer replaces the question row.
+      if (actor.type === "user") {
+        // The evidence insert must see the current revision in its own snapshot.
+        await tx.$executeRaw`
+          INSERT INTO "Activity" (
+            "uuid", "companyUuid", "projectUuid", "targetType", "targetUuid", "actorType", "actorUuid", "action",
+            "value", "createdAt", "visibleDescriptionRevision"
+          ) VALUES (
+            ${randomUUID()}, ${round.companyUuid}, ${projectUuid}, ${round.targetType}, ${round.targetUuid},
+            ${actor.type}, ${actor.uuid}, ${QUESTION_ANSWER_RECORDED}, jsonb_build_object('roundUuid', ${round.uuid}::text),
+            ${now.toISOString()}::timestamptz AT TIME ZONE 'UTC',
+            (SELECT "descriptionMentionRevision" FROM "Task"
+              WHERE ${round.targetType} = 'task' AND "uuid" = ${round.targetUuid} AND "companyUuid" = ${round.companyUuid}
+             UNION ALL
+             SELECT "descriptionMentionRevision" FROM "Idea"
+              WHERE ${round.targetType} = 'idea' AND "uuid" = ${round.targetUuid} AND "companyUuid" = ${round.companyUuid})
+          )
+        `;
+      }
+    });
   } catch (error) {
     if ((error as { code?: string }).code !== "P2025") throw error;
     const current = await prisma.questionRound.findUnique({ where: { uuid: round.uuid }, select: { status: true } });
@@ -710,6 +745,8 @@ export async function openRound({
   const effectiveAddressees = named
     ? dedupeAddressees(named, actor.uuid)
     : await defaultAddressees(companyUuid, target, actor);
+  const selfOnly = actor.type === "agent" && !!named?.length
+    && named.every((a) => a.type === "agent" && a.uuid === actor.uuid);
 
   const existing = await countRounds(companyUuid, targetType, targetUuid);
   if (existing >= MAX_ROUNDS_PER_TARGET) {
@@ -729,11 +766,12 @@ export async function openRound({
       depth: depth ?? ((idea?.elaborationDepth as ElaborationDepth | null) || "standard"),
       questions,
       addressees: effectiveAddressees,
+      selfOnly,
     });
     return formatQuestionRound(await loadRoundOrThrow(companyUuid, started.uuid));
   }
 
-  const fields = { companyUuid, targetUuid, roundNumber: existing + 1, questions, actor, addressees: effectiveAddressees };
+  const fields = { companyUuid, targetUuid, roundNumber: existing + 1, questions, actor, addressees: effectiveAddressees, selfOnly };
   // Only a task changes hands with its rounds, so only a task needs its owner checked again when the round is saved.
   const round = targetType === "task" ? await createTaskRound(fields) : await createRound({ ...fields, targetType });
   await recordRoundActivity(companyUuid, round, "questions_opened", actor, target.projectUuid, {
@@ -789,12 +827,18 @@ export async function answerRound({
       throw new QuestionRoundError("INVALID_PARAM", `Question '${taken.questionId}' is already answered`);
     }
   }
-  const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType));
+  const sourceProjectUuid = actor.type === "user" ? await projectUuidOf(companyUuid, targetType, targetUuid) : "";
+  const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType), sourceProjectUuid);
   const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
   const projectUuid = await projectUuidOf(companyUuid, targetType, targetUuid);
-  // markAnswered succeeds for exactly one caller, so the opener hears about the round once.
-  if (becameAnswered) await recordRoundActivity(companyUuid, round, "questions_answered", actor, projectUuid);
-  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, projectUuid);
+  if (projectUuid) {
+    // markAnswered succeeds for exactly one caller, so the opener hears about the round once.
+    if (becameAnswered) {
+      await recordRoundActivity(companyUuid, round, "questions_answered", actor, projectUuid,
+        actor.type === "user" ? { answerRecorded: true } : {});
+    }
+    await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, projectUuid);
+  }
   return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
 }
 
