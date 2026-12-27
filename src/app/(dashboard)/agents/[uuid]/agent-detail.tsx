@@ -89,10 +89,16 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
     const list = tabList.current;
     const tab = list?.querySelector('[role="tab"][data-state="active"]');
     if (!list || !tab) return;
-    const box = list.getBoundingClientRect();
-    const { left, right } = tab.getBoundingClientRect();
-    if (left < box.left) list.scrollLeft -= box.left - left;
-    else if (right > box.right) list.scrollLeft += right - box.right;
+    const reveal = () => {
+      const box = list.getBoundingClientRect();
+      const { left, right } = tab.getBoundingClientRect();
+      if (left < box.left) list.scrollLeft -= box.left - left;
+      else if (right > box.right) list.scrollLeft += right - box.right;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [activeTab]);
 
   function updateTab(value: string) {

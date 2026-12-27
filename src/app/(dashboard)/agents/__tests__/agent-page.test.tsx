@@ -92,8 +92,16 @@ function dashboardWith(effective: typeof builtin) {
   };
 }
 
+let resize = () => {};
+
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
   window.history.replaceState(null, "", "/agents/agent");
   const replaceState = window.history.replaceState.bind(window.history);
   vi.spyOn(window.history, "replaceState").mockImplementation((...args) => {
@@ -116,6 +124,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 async function page(search: AgentSearchParams = {}) {
@@ -204,7 +213,9 @@ describe("Agent detail", () => {
     expect(screen.getByText("Example owner")).toBeVisible();
     await user.click(screen.getByRole("tab", { name: "Sessions" }));
     expect(screen.getByRole("link", { name: "Example task" })).toBeVisible();
-    if (failure === "rejects") expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ err: error }), expect.any(String));
+    expect(mocks.log).toHaveBeenCalledWith(
+      failure === "rejects" ? expect.objectContaining({ err: error }) : { agentUuid: "agent" }, expect.any(String),
+    );
   });
 
   it("keeps the Queue tab when only the summary can't be read", async () => {
@@ -227,6 +238,19 @@ describe("Agent detail", () => {
     expect(list.scrollLeft).toBe(76);
     await user.click(screen.getByRole("tab", { name: "Capabilities" }));
     expect(list.scrollLeft).toBe(60);
+  });
+
+  it("keeps the selected tab in view when the row gets narrower", async () => {
+    let rowEnd = 400;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return (this.getAttribute("role") === "tablist" ? { left: 16, right: rowEnd } : { left: 280, right: 380 }) as DOMRect;
+    });
+    window.history.replaceState(null, "", "/agents/agent?tab=limits");
+    await openPage({ tab: "limits" });
+    expect(screen.getByRole("tablist").scrollLeft).toBe(0);
+    rowEnd = 304;
+    resize();
+    expect(screen.getByRole("tablist").scrollLeft).toBe(76);
   });
 
   it("opens Capabilities for an unknown tab", async () => {

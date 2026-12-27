@@ -38,7 +38,9 @@ async function readSummary(auth: AuthContext, uuid: string): Promise<AgentSummar
 
 async function readQueue(auth: AuthContext, uuid: string): Promise<AgentQueue | null> {
   try {
-    return await getAgentQueue(auth, uuid);
+    const queue = await getAgentQueue(auth, uuid);
+    if (!queue) logger.error({ agentUuid: uuid }, "Agent queue not found");
+    return queue;
   } catch (error) {
     logger.error({ err: error, agentUuid: uuid }, "Failed to read agent queue");
     return null;

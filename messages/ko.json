@@ -549,7 +549,7 @@
   },
   "agentQueue": {
     "now": "지금",
-    "inProgress": "진행 중, 현재 작업 없음",
+    "inProgress": "진행 중, 현재 활동 없음",
     "nextUp": "다음 작업",
     "tasks": "작업 {count, number}개",
     "waiting": "{count, number}개 대기 중",
