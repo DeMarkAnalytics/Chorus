@@ -158,6 +158,20 @@ export function viewTop(view: SceneView, box: ViewBox): number {
   return canvasTop(view.height, box.height > 0 ? box.height : view.height);
 }
 
+/** The middle of the part of the box that is not covered: where the zoom buttons and keys zoom. */
+export function openMiddle(box: ViewBox): { sx: number; sy: number } {
+  const f = frameOf(box);
+  return { sx: (f.width - f.covered.right) / 2, sy: (f.height - f.covered.bottom) / 2 };
+}
+
+/** Whether two states are drawn the same in this box. */
+export function sameView(a: Viewport, b: Viewport, box: ViewBox): boolean {
+  const f = frameOf(box);
+  const p = place(a, f);
+  const q = place(b, f);
+  return p.whole === q.whole && Math.abs(p.scale / q.scale - 1) < SAME_SCALE && Math.abs(p.ox - q.ox) < SAME_PX && Math.abs(p.oy - q.oy) < SAME_PX;
+}
+
 /** The state as it is drawn in this box: clamped, and null once that is the whole scene. Call it when the box changes. */
 export function settled(v: Viewport, box: ViewBox): Viewport {
   const f = frameOf(box);

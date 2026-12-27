@@ -66,6 +66,21 @@ const sceneScale = (view: SceneView): number => view.camera.pxPerM / PX_PER_M;
 /** The sprite DPR every prop and character of a view is asked for: scene scale x device pixel ratio, snapped. */
 export const sceneSpriteDpr = (view: SceneView, dpr: number): number => snapDpr(sceneScale(view) * dpr);
 
+/** What a frame may leave out: with `cull`, everything that lies entirely outside the view's canvas. */
+export interface DrawOptions {
+  // The sprite DPR to draw props and characters from, when it is not the one the view asks for: a scene that is being
+  // zoomed keeps the one it had until the zoom rests.
+  spriteDpr?: number;
+  cull?: boolean;
+}
+
+// Whether a rectangle in CSS px lies entirely outside the view's canvas.
+const outside = (view: SceneView, x: number, y: number, w: number, h: number): boolean => x >= view.width || y >= view.height || x + w <= 0 || y + h <= 0;
+
+// Room around an agent's feet that covers its sprite in every clip and facing, its shadow and its selection ring, in
+// art px (scene scale 1): the atlas frame reaches 112 px to each side of the anchor and 310 px above it.
+const AGENT_REACH = { side: 130, up: 340, down: 60 };
+
 function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, sy: number, scale: number): void {
   if (!sprite.src && !sprite.flip) {
     const r = spriteDrawRect(sprite, sx, sy, scale);
@@ -107,9 +122,16 @@ function drawSeated(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, s
 }
 
 /** The floor tiles: static for a layout and view, so the caller can keep the result as a bitmap. */
-export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view: SceneView, dpr: number, assets: Assets): void {
+export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view: SceneView, dpr: number, assets: Assets, options: DrawOptions = {}): void {
   const scale = sceneScale(view);
-  const spriteDpr = sceneSpriteDpr(view, dpr);
+  const spriteDpr = options.spriteDpr ?? sceneSpriteDpr(view, dpr);
+  const draw = (sprite: Sprite, sx: number, sy: number, k: number) => {
+    if (options.cull) {
+      const r = spriteDrawRect(sprite, sx, sy, k);
+      if (outside(view, r.x, r.y, r.w, r.h)) return;
+    }
+    drawSprite(ctx, sprite, sx, sy, k);
+  };
   const zones = Object.values(layout.zones);
   const tiles = new Map<string, Sprite>();
   // Only the room's own floor: an L-shaped room leaves a corner of its bounds bare.
@@ -122,7 +144,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view
         let sprite = tiles.get(id);
         if (!sprite) tiles.set(id, (sprite = assets.props.get(id, 0, spriteDpr)));
         const at = gridToScreen(tx + 0.5, ty + 0.5, 0, view.camera);
-        drawSprite(ctx, sprite, at.sx, at.sy, scale * FLOOR_OVERLAP);
+        draw(sprite, at.sx, at.sy, scale * FLOOR_OVERLAP);
       }
     }
   }
@@ -136,7 +158,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view
     if (!sprite) tiles.set(key, (sprite = assets.props.get(id, facing, spriteDpr)));
     const { gx, gy } = propDrawable(p);
     const at = gridToScreen(gx, gy, 0, view.camera);
-    drawSprite(ctx, sprite, at.sx, at.sy, scale);
+    draw(sprite, at.sx, at.sy, scale);
   }
 }
 
@@ -282,7 +304,7 @@ export function placeNameTags(
   return placed;
 }
 
-interface FrameInput {
+interface FrameInput extends DrawOptions {
   ctx: CanvasRenderingContext2D;
   layout: IsoLayout;
   labels: ZoneLabels;
@@ -296,6 +318,9 @@ interface FrameInput {
   now?: number;
   // Name tag placement from an earlier frame with the same agents, poses and labels, to reuse instead of re-placing.
   tags?: Map<string, PlacedTag>;
+  // Whether the characters draw from the atlases. Only read for an agent that `cull` leaves out: its name tag is
+  // still placed, at the head height it would be drawn with, so tags do not jump at the edge of the view.
+  atlas?: boolean;
 }
 
 // Agents do not animate in lockstep: each clip starts at an offset from the agent's key.
@@ -321,9 +346,8 @@ function drawLeaders(ctx: CanvasRenderingContext2D, tags: Iterable<PlacedTag>): 
  * Walls, props, agents, name tags, then zone labels above everything. The floor is drawn by the caller.
  * Returns each agent's name tag rectangle as drawn, so hit tests target exactly what is on screen.
  */
-export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now, tags }: FrameInput): Map<string, PlacedTag> {
+export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now, tags, spriteDpr = sceneSpriteDpr(view, dpr), cull = false, atlas = false }: FrameInput): Map<string, PlacedTag> {
   const scale = sceneScale(view);
-  const spriteDpr = sceneSpriteDpr(view, dpr);
   const heads = new Map<string, number>();
   // Furniture drawn over something else: a seat over its occupant, a desk over the chair and the agent pulled up to it.
   // It casts its shadow before what it covers is drawn, or the shadow would lie across the occupant's legs.
@@ -334,27 +358,66 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   const shadow = (item: StaticItem) => {
     if (item.kind !== "prop" || item.mounted || !item.w || !item.d || shadowed.has(item.id)) return;
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
-    drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
     // Once only: not again when its own turn comes, over what it covers.
     shadowed.add(item.id);
+    if (cull) {
+      const { rx, ry } = footprintRadii(item.w, item.d, view.camera);
+      if (outside(view, at.sx - rx, at.sy - ry, 2 * rx, 2 * ry)) return;
+    }
+    drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
   };
   for (const item of order) {
     const cover = item.under === undefined ? undefined : props.get(item.under);
     if (cover) shadow(cover);
     if (item.kind === "agent") {
-      heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
+      // Before the sprite is asked for: a character that is not drawn must not build its tinted frames either.
+      if (cull && agentOutside(view, item, scale)) heads.set(item.id, agentHeadM(item, atlas));
+      else heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
       continue;
     }
     shadow(item);
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
-    drawSprite(ctx, assets.props.get(item.assetId, item.facing, spriteDpr), at.sx, at.sy, scale);
+    const sprite = assets.props.get(item.assetId, item.facing, spriteDpr);
+    if (cull) {
+      const r = spriteDrawRect(sprite, at.sx, at.sy, scale);
+      if (outside(view, r.x, r.y, r.w, r.h)) continue;
+    }
+    drawSprite(ctx, sprite, at.sx, at.sy, scale);
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
   const placed = tags ?? placeNameTags(order.filter((item): item is AgentItem => item.kind === "agent"), view, assets.actors, dpr, boxes, heads);
   drawLeaders(ctx, placed.values());
-  for (const { sprite, rect } of placed.values()) ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
+  for (const { sprite, rect } of placed.values()) {
+    if (cull && outside(view, rect.x, rect.y, rect.w, rect.h)) continue;
+    ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
+  }
   drawZoneLabels(ctx, boxes);
   return placed;
+}
+
+// Whether nothing of an agent can show in the view: its sprite, shadow and ring all lie within AGENT_REACH of its feet.
+function agentOutside(view: SceneView, agent: AgentItem, scale: number): boolean {
+  const { pose } = agent;
+  const foot = gridToScreen(pose.gx, pose.gy, 0, view.camera);
+  // A body lifted onto a seat reaches higher than one on the floor.
+  const lift = foot.sy - gridToScreen(pose.gx, pose.gy, Math.max(0, pose.gz), view.camera).sy;
+  const side = AGENT_REACH.side * scale;
+  const up = AGENT_REACH.up * scale + lift;
+  return outside(view, foot.sx - side, foot.sy - up, 2 * side, up + AGENT_REACH.down * scale);
+}
+
+/** The clip an agent plays: a place can name its own (a watcher at a whiteboard stands); otherwise the activity picks it. */
+const agentClip = ({ pose, activity }: AgentItem) => (!pose.walking && pose.clip) || clipFor(activity, pose.walking);
+
+/**
+ * Height of an agent's head in metres, where its name tag goes: `atlas` for a character from the atlases, else the
+ * 2D placeholder. What `drawAgent` returns for the agent it draws.
+ */
+export function agentHeadM(agent: AgentItem, atlas: boolean): number {
+  const { pose } = agent;
+  // Lowered onto its seat: only the atlas has a seated body; the placeholder block is drawn as it is.
+  const sit = atlas && !pose.walking ? (pose.sit ?? 0) : 0;
+  return (atlas ? CLIP_HEAD_M[agentClip(agent)] : AGENT_HEIGHT_M) + pose.gz - sit;
 }
 
 /** Draw one agent and return the height of its head in metres, where its name tag goes. */
@@ -369,8 +432,7 @@ function drawAgent(
   now: number | undefined,
 ): number {
   const { pose } = agent;
-  // A place can name its own clip (a watcher at a whiteboard stands); otherwise the activity picks it.
-  const clip = (!pose.walking && pose.clip) || clipFor(agent.activity, pose.walking);
+  const clip = agentClip(agent);
   const timeMs = now === undefined ? 0 : now + (hashKey(agent.id) % CLIP_PHASE_MS);
   const sprite = actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name), clip, timeMs });
   const atlas = sprite.source === "character";
@@ -394,5 +456,5 @@ function drawAgent(
   const sit = atlas && !pose.walking ? (pose.sit ?? 0) : 0;
   if (sit) drawSeated(ctx, sprite, at.sx, at.sy, scale, sit);
   else drawSprite(ctx, sprite, at.sx, at.sy, scale);
-  return (atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M) + pose.gz - sit;
+  return agentHeadM(agent, atlas);
 }

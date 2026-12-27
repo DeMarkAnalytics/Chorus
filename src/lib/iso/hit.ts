@@ -43,18 +43,21 @@ function inFootprint(sx: number, sy: number, d: HitDrawable, camera: Camera): bo
   return Math.abs(g.gx - d.gx) <= hw && Math.abs(g.gy - d.gy) <= hd;
 }
 
-function inSprite(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {
-  if (!d.sprite) return false;
+/** The rectangle an agent's sprite bounds cover on screen at `camera`, or null for a drawable without them. */
+export function spriteRect(d: HitDrawable, camera: Camera): ScreenRect | null {
+  if (!d.sprite) return null;
   const z = (d.gz ?? 0) + (d.lift ?? 0);
   const base = gridToScreen(d.gx, d.gy, z, camera);
   const k = camera.pxPerM / DEFAULT_CAMERA.pxPerM;
   const drop = d.sit ? base.sy - gridToScreen(d.gx, d.gy, z + d.sit, camera).sy : 0;
-  return (
-    sx >= base.sx + d.sprite.left * k &&
-    sx <= base.sx + d.sprite.right * k &&
-    sy >= base.sy + d.sprite.top * k + drop &&
-    sy <= base.sy + d.sprite.bottom * k
-  );
+  const x = base.sx + d.sprite.left * k;
+  const y = base.sy + d.sprite.top * k + drop;
+  return { x, y, w: base.sx + d.sprite.right * k - x, h: base.sy + d.sprite.bottom * k - y };
+}
+
+function inSprite(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {
+  const r = spriteRect(d, camera);
+  return !!r && sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h;
 }
 
 /**

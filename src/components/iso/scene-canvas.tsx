@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from "react";
+import { SceneZoomButtons, type SceneZoomLabels } from "@/components/iso/scene-zoom-buttons";
 import { CharacterProvider, DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
-import { hitTest } from "@/lib/iso/hit";
-import { PX_PER_M } from "@/lib/iso/projection";
+import { hitTest, spriteRect } from "@/lib/iso/hit";
+import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout, roomCapacity, slotsInUse } from "@/lib/iso/layout";
 import { IsoMotion, type AgentPose } from "@/lib/iso/motion";
 import { drawFloor, drawItems, sceneSpriteDpr, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
-import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type StaticItem } from "@/lib/iso/scene";
+import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
+import { between, limits, openMiddle, panBy, reveal, sameView, settled, viewFor, viewTop, zoomAt, type ViewBox, type ViewLimits, type Viewport } from "@/lib/iso/viewport";
 import type { BoardCrew } from "@/lib/iso/targets";
 import { Waiting, settleScene, waitersAndReaders } from "@/lib/iso/waiting";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -30,6 +32,19 @@ export interface SceneCanvasProps {
   // The scene cannot be drawn here: no 2D context, a baked sprite failed to load, or the draw loop threw.
   // The loop stops on "canvas" and "render"; the parent is expected to swap in the flat view.
   onFallback?: (reason: PixelFallbackReason, error?: unknown) => void;
+  // The whole scene shows again when this changes: the scope the parent shows.
+  viewKey?: string | null;
+  // CSS px of the scene box under an open panel, from the right and the bottom edge. The scene may move out from
+  // under it, and the zoom buttons zoom at the middle of what is left.
+  covered?: { right: number; bottom: number };
+  // An agent to bring into view. A new object asks again, also for the same agent.
+  reveal?: { key: string } | null;
+  // The scene's name for screen readers, already translated.
+  sceneLabel?: string;
+  // The zoom buttons' names, already translated. Without them the buttons are hidden.
+  zoomLabels?: SceneZoomLabels | null;
+  // Receives the scene box, which takes the keys: for the parent to focus.
+  boxRef?: Ref<HTMLDivElement>;
 }
 
 // Character clips redraw at this rate when nothing walks; the fastest clip runs under 7 fps.
@@ -38,18 +53,80 @@ const CLIP_REDRAW_MS = 1000 / 12;
 // waiting agents stay where they are.
 const CLIP_MIN_HEIGHT_PX = 20;
 
+// A slide to a new zoom or position takes this long at most, and none at all with reduced motion.
+const SLIDE_MS = 200;
+// The sprite scale follows a zoom only once the zoom has been still this long: every quarter step on the way would
+// otherwise build a new set of tinted characters, and a zoom that only passes through would fetch the sharper props.
+const ZOOM_REST_MS = 150;
+// A press that moves less than this is a click.
+const DRAG_START_PX = 4;
+// One press of a zoom button or key, and one of an arrow key.
+const ZOOM_STEP = 1.5;
+const ARROW_STEP_PX = 80;
+// Room kept around an agent that is brought into view.
+const REVEAL_PAD_PX = 16;
+// One notch of a mouse wheel zooms by about this, and no single wheel event by more. A notch arrives as 50 px or more
+// (Chrome: 53 px on Linux, 100 px on Windows) or as three lines (Firefox).
+const WHEEL_NOTCH = 1.2;
+const WHEEL_RATE = Math.log(WHEEL_NOTCH) / 50;
+const WHEEL_LINE_PX = 100 / 3;
+// A trackpad pinch arrives as wheel events with `ctrlKey` and much smaller steps.
+const PINCH_RATE = 0.01;
+// How long after a right-drag ends the browser's menu is still held back, on systems that open it on release.
+const MENU_GUARD_MS = 500;
+
+const NO_COVER = { right: 0, bottom: 0 };
+const WHOLE_LIMITS: ViewLimits = { canZoomIn: false, canZoomOut: false, canPanX: false, canPanY: false, whole: true };
+
 // What a frame drew that only changes when an agent moves or the scene changes: reused by clip-only redraws.
+// The draw order does not depend on the camera, so it is also reused while the scene is zoomed or moved; the name
+// tags are screen positions, and are placed again for a new camera.
 interface FrameCache {
   poses: string;
   statics: unknown;
   roster: unknown;
+  order: (StaticItem | AgentItem)[];
   labels: unknown;
   width: number;
   pxPerM: number;
+  originX: number;
+  originY: number;
   dpr: number;
   atlas: boolean;
-  order: (StaticItem | AgentItem)[];
   tags: Map<string, PlacedTag>;
+}
+
+/**
+ * Holds back the browser's menu for one press of the right button, wherever the pointer is when the menu would open.
+ * Some systems open it on the press and some on the release, which for a drag can be outside the scene.
+ * Call `release` when the button comes up, and `off` to stop at once.
+ */
+function guardContextMenu(): { release: () => void; off: () => void } {
+  let seen = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = () => {
+    clearTimeout(timer);
+    document.removeEventListener("contextmenu", onMenu, true);
+    document.removeEventListener("pointerdown", off, true);
+  };
+  const onMenu = (event: Event) => {
+    event.preventDefault();
+    seen = true;
+    // The menu that came with the release: nothing more to hold back.
+    if (timer !== undefined) off();
+  };
+  document.addEventListener("contextmenu", onMenu, true);
+  return {
+    release: () => {
+      // The menu came with the press, so none follows the release.
+      if (seen) return off();
+      // Otherwise it follows at once, if at all: a later press of any button, or a moment's wait, ends the guard so it
+      // cannot take a menu the person asks for elsewhere.
+      document.addEventListener("pointerdown", off, true);
+      timer = setTimeout(off, MENU_GUARD_MS);
+    },
+    off,
+  };
 }
 
 // Everything of a pose that moves the agent, its tag or its place in the draw order.
@@ -107,8 +184,23 @@ export function resetSceneAssetsForTests() {
   sharedAssets = undefined;
 }
 
-export function SceneCanvas({ agents, countText, labels, collapsed = false, fill = false, onAgentsSelect, selectedKeys, onFallback }: SceneCanvasProps) {
-  const wrapRef = useRef<HTMLDivElement>(null);
+export function SceneCanvas({
+  agents,
+  countText,
+  labels,
+  collapsed = false,
+  fill = false,
+  onAgentsSelect,
+  selectedKeys,
+  onFallback,
+  viewKey = null,
+  covered = NO_COVER,
+  reveal: revealRequest = null,
+  sceneLabel,
+  zoomLabels = null,
+  boxRef,
+}: SceneCanvasProps) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [motion] = useState(() => new IsoMotion());
   // Where the waiting agents sit and wander. Each viewer's browser decides for itself.
@@ -120,6 +212,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
   const dirtyRef = useRef(true);
   // The floor, drawn once per layout, size, DPR and set of loaded sprites.
   const floorRef = useRef<{ key: string; bitmap: HTMLCanvasElement } | null>(null);
+  // The floor a zoomed frame last wanted and drew without a bitmap: wanted twice running, the camera rests.
+  const floorWantedRef = useRef("");
   const spritesVersionRef = useRef(0);
   const dprRef = useRef(1);
   const onFallbackRef = useRef(onFallback);
@@ -145,8 +239,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
   const roster = useMemo(() => new Map(agents.map((a) => [a.key, a])), [agents]);
   const { waiters, readers } = useMemo(() => waitersAndReaders(agents), [agents]);
 
-  const live = useRef({ agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) });
-  live.current = { agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) };
+  const live = useRef({ agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, covered, selected: new Set(selectedKeys ?? []) });
+  live.current = { agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, covered, selected: new Set(selectedKeys ?? []) };
   const lastDrawRef = useRef(-Infinity);
   const frameRef = useRef<FrameCache | null>(null);
   // Who holds which spot at each whiteboard, so a roster refresh moves nobody without need.
@@ -156,10 +250,83 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
     dirtyRef.current = true;
   }, [selectedKeys, labels]);
 
-  const sceneView = useCallback(
-    () => fitScene(live.current.layout.bounds, widthRef.current, live.current.layout.floors, heightRef.current > 0 ? heightRef.current : undefined),
-    [],
+  // Zoom and position: where the scene is going (null is the whole scene), and the slide that takes it there.
+  const viewportRef = useRef<Viewport>(null);
+  const slideRef = useRef<{ from: Viewport; start: number } | null>(null);
+  // What the buttons, the keys and the cursor may still do. React state only for the buttons, and only when it changes.
+  const limitsRef = useRef(WHOLE_LIMITS);
+  const [zoomLimits, setZoomLimits] = useState(WHOLE_LIMITS);
+  // The view last drawn, and where its canvas sat in the box: the name tags in `tagsRef` are positions in it.
+  const drawnRef = useRef<{ view: SceneView; top: number } | null>(null);
+  // The sprite scale in use, and when the zoom last moved: see ZOOM_REST_MS. `due` is when a held-back scale is taken.
+  const holdRef = useRef({ spriteDpr: 0, deviceDpr: 0, box: "", pxPerM: 0, movedAt: -Infinity, due: null as number | null });
+  const pendingRevealRef = useRef<string | null>(null);
+
+  const viewBox = useCallback((): ViewBox => {
+    const { layout, covered } = live.current;
+    return { bounds: layout.bounds, floors: layout.floors, width: widthRef.current, height: heightRef.current, covered };
+  }, []);
+
+  // The state at `now`: on its way while a slide runs, which ends here.
+  const viewportAt = useCallback(
+    (now: number): Viewport => {
+      const slide = slideRef.current;
+      if (!slide) return viewportRef.current;
+      const t = (now - slide.start) / SLIDE_MS;
+      if (t >= 1) {
+        slideRef.current = null;
+        // Whoever asks first ends the slide; the loop still has to draw where it ended.
+        dirtyRef.current = true;
+        return viewportRef.current;
+      }
+      // Fast at first, then slowing into place.
+      return between(slide.from, viewportRef.current, viewBox(), 1 - (1 - Math.max(0, t)) ** 3);
+    },
+    [viewBox],
   );
+
+  // The one camera for drawing, clicking and choosing sprites.
+  const sceneView = useCallback((now: number = performance.now()) => viewFor(viewportAt(now), viewBox()), [viewBox, viewportAt]);
+
+  const syncLimits = useCallback(() => {
+    const next = limits(viewportRef.current, viewBox());
+    const was = limitsRef.current;
+    if (next.canZoomIn === was.canZoomIn && next.canZoomOut === was.canZoomOut && next.canPanX === was.canPanX && next.canPanY === was.canPanY && next.whole === was.whole) return;
+    limitsRef.current = next;
+    setZoomLimits(next);
+  }, [viewBox]);
+
+  // Goes to a new state: in a slide from where the scene is drawn now, or at once.
+  const moveTo = useCallback(
+    (next: Viewport, slide: boolean) => {
+      const now = performance.now();
+      const from = viewportAt(now);
+      slideRef.current = slide && !live.current.reducedMotion && !sameView(from, next, viewBox()) ? { from, start: now } : null;
+      viewportRef.current = next;
+      dirtyRef.current = true;
+      syncLimits();
+    },
+    [syncLimits, viewBox, viewportAt],
+  );
+
+  // A new box (size, room, or panel) keeps the scale and the middle point as far as the scene's edges allow.
+  const rebox = useCallback(() => {
+    viewportRef.current = settled(viewportRef.current, viewBox());
+    dirtyRef.current = true;
+    syncLimits();
+  }, [syncLimits, viewBox]);
+
+  // Each step counts from where the scene is going, not from where a running slide has got to: two fast presses zoom
+  // as far as two slow ones.
+  const zoomStep = useCallback(
+    (factor: number) => {
+      const box = viewBox();
+      const { sx, sy } = openMiddle(box);
+      moveTo(zoomAt(viewportRef.current, box, factor, sx, sy), true);
+    },
+    [moveTo, viewBox],
+  );
+  const showWholeScene = useCallback(() => moveTo(null, true), [moveTo]);
 
   // Whether the characters are drawn large enough for a clip's motion to be seen.
   const clipsShow = useCallback(() => characterHeightPx(sceneView().camera.pxPerM / PX_PER_M) >= CLIP_MIN_HEIGHT_PX, [sceneView]);
@@ -196,12 +363,80 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
     if (width !== widthRef.current || height !== heightRef.current) {
       widthRef.current = width;
       heightRef.current = height;
-      dirtyRef.current = true;
+      rebox();
     }
-  }, []);
+  }, [rebox]);
 
   // A new layout wants a new height, and a switch between filling and not changes the box, both without a resize.
   useEffect(measure, [measure, layout, fill]);
+
+  // A new room or panel is a new box as well, without a new size.
+  useEffect(rebox, [rebox, layout, covered.right, covered.bottom]);
+
+  // A new scope starts with the whole scene. Opening the view mounts the scene, which does the same.
+  const viewKeyRef = useRef(viewKey);
+  useEffect(() => {
+    if (viewKeyRef.current === viewKey) return;
+    viewKeyRef.current = viewKey;
+    moveTo(null, false);
+  }, [viewKey, moveTo]);
+
+  // Carried out by the next frame: by then the parent has measured the panel that the selection opened.
+  useEffect(() => {
+    if (revealRequest) pendingRevealRef.current = revealRequest.key;
+  }, [revealRequest]);
+
+  // Moves the scene just enough to show an agent and its name tag. The scene does not follow the agent afterwards.
+  const revealAgent = useCallback(
+    (key: string, now: number) => {
+      const pose = motion.poses(now).find((p) => p.key === key);
+      if (!pose || widthRef.current <= 0) return;
+      const box = viewBox();
+      // Where the scene is going, so a selection during a slide is shown where the slide ends.
+      const view = viewFor(viewportRef.current, box);
+      const top = viewTop(view, box);
+      const body = spriteRect(agentItem(pose, "", view.camera.pxPerM / PX_PER_M, undefined, getAssets().characters.status === "ready"), view.camera);
+      if (!body) return;
+      let { x, y } = body;
+      let right = body.x + body.w;
+      let bottom = body.y + body.h;
+      const tag = tagsRef.current.get(key)?.rect;
+      const drawn = drawnRef.current;
+      if (tag && drawn) {
+        // The tag as last drawn, carried over to this camera by the agent's feet: its height above them grows with the scale.
+        const was = gridToScreen(pose.gx, pose.gy, 0, drawn.view.camera);
+        const is = gridToScreen(pose.gx, pose.gy, 0, view.camera);
+        const tx = is.sx + (tag.x - was.sx);
+        const ty = is.sy + ((tag.y - was.sy) * view.camera.pxPerM) / drawn.view.camera.pxPerM;
+        x = Math.min(x, tx);
+        y = Math.min(y, ty);
+        right = Math.max(right, tx + tag.w);
+        bottom = Math.max(bottom, ty + tag.h);
+      }
+      const rect = { x: x - REVEAL_PAD_PX, y: y + top - REVEAL_PAD_PX, w: right - x + 2 * REVEAL_PAD_PX, h: bottom - y + 2 * REVEAL_PAD_PX };
+      moveTo(reveal(viewportRef.current, box, rect), true);
+    },
+    [motion, moveTo, viewBox],
+  );
+
+  // The sprite scale to draw from at `now`. It follows the view at once for a new size, room or screen, as before, but
+  // waits for a zoom to rest.
+  const holdSprites = useCallback((now: number, view: SceneView): number => {
+    const hold = holdRef.current;
+    const dpr = deviceDpr();
+    const box = `${widthRef.current}|${heightRef.current}|${live.current.layout.capacity}`;
+    if (hold.box === box && hold.pxPerM !== view.camera.pxPerM) hold.movedAt = now;
+    hold.box = box;
+    hold.pxPerM = view.camera.pxPerM;
+    const wanted = sceneSpriteDpr(view, dpr);
+    if (wanted === hold.spriteDpr) hold.due = null;
+    else if (hold.spriteDpr === 0 || hold.deviceDpr !== dpr || now - hold.movedAt >= ZOOM_REST_MS) {
+      hold.spriteDpr = wanted;
+      hold.due = null;
+    } else hold.due = hold.movedAt + ZOOM_REST_MS;
+    hold.deviceDpr = dpr;
+    return hold.spriteDpr;
+  }, []);
 
   const draw = useCallback(
     (now: number) => {
@@ -210,9 +445,14 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       if (!canvas || !ctx || widthRef.current <= 0) return;
       const { assets } = getAssets();
       const { layout, statics, roster, labels, selected, reducedMotion } = live.current;
-      const view = sceneView();
+      const box = viewBox();
+      const viewport = viewportAt(now);
+      const view = viewFor(viewport, box);
+      // Zoomed or moved, the canvas covers the box and much of the scene can lie outside it.
+      const cull = viewport !== null;
       const dpr = deviceDpr();
       dprRef.current = dpr;
+      const spriteDpr = holdSprites(now, view);
       // At least one device pixel each way: a canvas with none cannot be drawn from.
       const w = Math.max(1, Math.round(view.width * dpr));
       const h = Math.max(1, Math.round(view.height * dpr));
@@ -224,40 +464,53 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       const cssHeight = `${view.height}px`;
       if (canvas.style.height !== cssHeight) canvas.style.height = cssHeight;
       // Centred in a taller box, on a whole pixel so the scene stays sharp.
-      const top = `${Math.max(0, Math.floor((heightRef.current - view.height) / 2))}px`;
+      const viewTopPx = viewTop(view, box);
+      const top = `${viewTopPx}px`;
       if (canvas.style.top !== top) canvas.style.top = top;
-      const floorKey = [layout.capacity, view.width, view.height, view.camera.pxPerM, dpr, spritesVersionRef.current].join("|");
+      const { camera } = view;
+      const floorKey = [layout.capacity, view.width, view.height, camera.pxPerM, camera.originX, camera.originY, dpr, spriteDpr, spritesVersionRef.current].join("|");
+      // The floor is kept as a bitmap once the camera rests. While the scene is being zoomed or moved every frame has
+      // its own camera, and a bitmap that is used once would cost a canvas of the scene's size per frame: the tiles in
+      // view are then drawn straight onto the scene.
+      let direct = false;
       if (floorRef.current?.key !== floorKey) {
-        const bitmap = document.createElement("canvas");
-        bitmap.width = w;
-        bitmap.height = h;
-        const floorCtx = bitmap.getContext("2d");
-        if (!floorCtx) return;
-        floorCtx.scale(dpr, dpr);
-        drawFloor(floorCtx, layout, view, dpr, assets);
-        floorRef.current = { key: floorKey, bitmap };
+        if (cull && floorWantedRef.current !== floorKey) {
+          floorWantedRef.current = floorKey;
+          direct = true;
+        } else {
+          const bitmap = document.createElement("canvas");
+          bitmap.width = w;
+          bitmap.height = h;
+          const floorCtx = bitmap.getContext("2d");
+          if (!floorCtx) return;
+          floorCtx.scale(dpr, dpr);
+          drawFloor(floorCtx, layout, view, dpr, assets, { spriteDpr, cull });
+          floorRef.current = { key: floorKey, bitmap };
+        }
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(floorRef.current.bitmap, 0, 0);
+      if (!direct && floorRef.current) ctx.drawImage(floorRef.current.bitmap, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (direct) drawFloor(ctx, layout, view, dpr, assets, { spriteDpr, cull });
       const poses = motion.poses(now);
       const atlas = getAssets().characters.status === "ready";
       // Depth order and tag placement cost O(agents x statics); a frame that only advances clips reuses the last ones.
       const key = poseKey(poses);
       let cache = frameRef.current;
+      const sameOrder = cache !== null && cache.poses === key && cache.statics === statics && cache.roster === roster;
       const reuse =
+        sameOrder &&
         cache !== null &&
-        cache.poses === key &&
-        cache.statics === statics &&
-        cache.roster === roster &&
         cache.labels === labels &&
         cache.width === view.width &&
-        cache.pxPerM === view.camera.pxPerM &&
+        cache.pxPerM === camera.pxPerM &&
+        cache.originX === camera.originX &&
+        cache.originY === camera.originY &&
         cache.dpr === dpr &&
         cache.atlas === atlas;
       const order =
-        reuse && cache
+        sameOrder && cache
           ? cache.order
           : mergeDrawables(
               statics,
@@ -266,16 +519,17 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
                 return agentItem(pose, agent?.name, 1, agent?.activity);
               }),
             );
-      const tags = drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now: reducedMotion ? undefined : now, tags: reuse ? cache?.tags : undefined });
-      if (!reuse) cache = { poses: key, statics, roster, labels, width: view.width, pxPerM: view.camera.pxPerM, dpr, atlas, order, tags };
+      const tags = drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now: reducedMotion ? undefined : now, tags: reuse ? cache?.tags : undefined, spriteDpr, cull, atlas });
+      if (!reuse) cache = { poses: key, statics, roster, order, labels, width: view.width, pxPerM: camera.pxPerM, originX: camera.originX, originY: camera.originY, dpr, atlas, tags };
       frameRef.current = cache;
       tagsRef.current = tags;
+      drawnRef.current = { view, top: viewTopPx };
       // Tinting can fail partway through a frame: agents drawn before it are atlas characters, the rest 2D sprites.
       // Redraw at once so the whole scene (and its tags and click bounds) shows the fallback consistently.
       dirtyRef.current = atlas && getAssets().characters.status !== "ready";
       lastDrawRef.current = now;
     },
-    [sceneView, motion],
+    [holdSprites, motion, viewBox, viewportAt],
   );
 
   useEffect(() => {
@@ -294,9 +548,10 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
     });
     observer?.observe(wrap);
     const shared = getAssets();
-    // All or flat: one prop frame that fails, at the first scale or a later one, hands the view to the parent.
-    // The failures are the shared provider's, read when a new scale settles for this scene: a frame lost from a
-    // higher scale that only another scene draws at is not reported here until this scene changes scale too.
+    // All or flat for the first scale the page asks for: one prop frame of it that fails hands the view to the parent.
+    // A sharper scale asked for later (a zoom, a larger window) that loses a frame is dropped by the provider instead,
+    // and the scene keeps the furniture it has. The failures are the shared provider's, read when a scale settles for
+    // this scene.
     // The baked scale this scene last saw settle (null before the first): a request the held scale already covers
     // changes no sprite, so it redraws nothing.
     let propsScale: number | null | undefined = null;
@@ -308,17 +563,18 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       dirtyRef.current = true;
     };
     // Only the prop frames of the scale the scene draws at are loaded (scene scale x DPR, as the renderer asks for
-    // them). A resize, a roster change or a new DPR can raise that; the frames held draw until the larger ones settle.
+    // them). A resize, a roster change, a new DPR or a zoom that has come to rest can raise that; the frames held draw
+    // until the larger ones settle.
     let propsDpr = 0;
-    const loadProps = () => {
+    const loadProps = (now: number) => {
       // Without a width there is no scene scale yet, and guessing one could fetch a scale that is never drawn.
       if (widthRef.current <= 0) return;
-      const wanted = sceneSpriteDpr(sceneView(), deviceDpr());
+      const wanted = holdSprites(now, sceneView(now));
       if (wanted === propsDpr) return;
       propsDpr = wanted;
       void shared.loadProps(wanted).then(propsSettled);
     };
-    loadProps();
+    loadProps(performance.now());
     let frame = 0;
     const loop = (now: number) => {
       if (resized) {
@@ -329,8 +585,16 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
       try {
         settle(now, false);
-        // A new size, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.
-        if (dirtyRef.current) loadProps();
+        const asked = pendingRevealRef.current;
+        if (asked !== null) {
+          pendingRevealRef.current = null;
+          revealAgent(asked, now);
+        }
+        // The zoom has rested long enough for the sprite scale it was held back from.
+        const { due } = holdRef.current;
+        if (due !== null && now >= due) dirtyRef.current = true;
+        // A new size, roster, DPR or zoom marks the scene dirty, so an idle frame has nothing new to ask for.
+        if (dirtyRef.current) loadProps(now);
         const { collapsed, reducedMotion, roster } = live.current;
         // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
         const clipsDue =
@@ -339,7 +603,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
           getAssets().characters.status === "ready" &&
           now - lastDrawRef.current >= CLIP_REDRAW_MS &&
           clipsShow();
-        if (!collapsed && (dirtyRef.current || motion.walking || clipsDue)) draw(now);
+        if (!collapsed && (dirtyRef.current || motion.walking || clipsDue || slideRef.current !== null)) draw(now);
       } catch (error) {
         // A bug in the agents' step or the renderer would otherwise throw every frame, or stop the loop with a
         // frozen picture; stop and let the parent show the flat view.
@@ -358,7 +622,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [clipsShow, draw, measure, motion, sceneView, settle]);
+  }, [clipsShow, draw, holdSprites, measure, motion, revealAgent, sceneView, settle]);
 
   const hits = useCallback(
     (event: MouseEvent<HTMLCanvasElement>) => {
@@ -383,24 +647,175 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
     [sceneView, motion],
   );
 
+  // A position in the scene box, in the box's own CSS px: wheel and keys are measured from the box, not from the
+  // canvas, which is shorter than the box while the whole scene shows.
+  const boxPoint = useCallback((clientX: number, clientY: number) => {
+    const wrap = wrapRef.current;
+    const rect = wrap?.getBoundingClientRect();
+    if (!wrap || !rect) return { sx: 0, sy: 0 };
+    // The window opens in a scale animation: the box is then drawn smaller than it is laid out.
+    const width = wrap.clientWidth || rect.width;
+    const height = wrap.clientHeight || rect.height;
+    return { sx: ((clientX - rect.left) * width) / (rect.width || width || 1), sy: ((clientY - rect.top) * height) / (rect.height || height || 1) };
+  }, []);
+
+  // The wheel zooms at the pointer. React's own wheel listener is passive and cannot stop the window from scrolling,
+  // which it would do at normal size with the details open.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      // Always: the page must not scroll or zoom from the scene, also at a zoom limit and for a sideways movement.
+      event.preventDefault();
+      if (event.deltaY === 0 || widthRef.current <= 0) return;
+      const box = viewBox();
+      const px = event.deltaMode === 1 ? event.deltaY * WHEEL_LINE_PX : event.deltaMode === 2 ? event.deltaY * Math.max(1, wrap.clientHeight) : event.deltaY;
+      const factor = Math.min(WHEEL_NOTCH, Math.max(1 / WHEEL_NOTCH, Math.exp(-px * (event.ctrlKey ? PINCH_RATE : WHEEL_RATE))));
+      const { sx, sy } = boxPoint(event.clientX, event.clientY);
+      // From where the scene is drawn, so the point under the pointer stays also when the wheel interrupts a slide.
+      moveTo(zoomAt(viewportAt(performance.now()), box, factor, sx, sy), false);
+    };
+    wrap.addEventListener("wheel", onWheel, { passive: false });
+    return () => wrap.removeEventListener("wheel", onWheel);
+  }, [boxPoint, moveTo, viewBox, viewportAt]);
+
+  // A press of the left or right button that moves DRAG_START_PX or more drags the scene.
+  const dragRef = useRef<{ id: number; button: number; x: number; y: number; from: Viewport; moved: boolean } | null>(null);
+  // A left drag ends in a click on the canvas, which must not select what the pointer was released on.
+  const skipClickRef = useRef(false);
+  const menuGuardRef = useRef<ReturnType<typeof guardContextMenu> | null>(null);
+  useEffect(() => () => menuGuardRef.current?.off(), []);
+
+  const cursorAt = (event: MouseEvent<HTMLCanvasElement>): string => {
+    if (dragRef.current?.moved) return "grabbing";
+    if (onAgentsSelect && hits(event).length > 0) return "pointer";
+    return limitsRef.current.canPanX || limitsRef.current.canPanY ? "grab" : "";
+  };
+
+  const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+    // Touch is left alone for now: a tap still selects through the click.
+    if (event.pointerType === "touch" || (event.button !== 0 && event.button !== 2) || dragRef.current) return;
+    skipClickRef.current = false;
+    dragRef.current = { id: event.pointerId, button: event.button, x: event.clientX, y: event.clientY, from: viewportAt(performance.now()), moved: false };
+    // The drag goes on when the pointer leaves the scene.
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // The pointer is already gone: the drag ends with the events that follow.
+    }
+    if (event.button === 2) {
+      menuGuardRef.current?.off();
+      menuGuardRef.current = guardContextMenu();
+    }
+  };
+
+  const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < DRAG_START_PX) return;
+      drag.moved = true;
+      // Where the scene is now, should a slide have gone on under the press.
+      drag.from = viewportAt(performance.now());
+      event.currentTarget.style.cursor = "grabbing";
+    }
+    // From where the drag began: the scene stays under the pointer, and waits at an edge until the pointer is back.
+    moveTo(panBy(drag.from, viewBox(), dx, dy), false);
+  };
+
+  const endDrag = (event: PointerEvent<HTMLCanvasElement>, released: boolean) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    dragRef.current = null;
+    if (drag.moved && drag.button === 0) skipClickRef.current = true;
+    if (drag.button === 2) {
+      if (released) menuGuardRef.current?.release();
+      else menuGuardRef.current?.off();
+      menuGuardRef.current = null;
+    }
+    try {
+      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Already released.
+    }
+    event.currentTarget.style.cursor = cursorAt(event);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Ctrl and Cmd combinations (the browser's own zoom) and Alt stay with the browser.
+    if (event.ctrlKey || event.metaKey || event.altKey || widthRef.current <= 0) return;
+    // An arrow shows what lies in its direction, as scrolling does. Where the scene cannot move on that axis the key
+    // is left to the browser, so the window can still scroll.
+    const arrows: Record<string, [number, number, "canPanX" | "canPanY"]> = {
+      ArrowLeft: [ARROW_STEP_PX, 0, "canPanX"],
+      ArrowRight: [-ARROW_STEP_PX, 0, "canPanX"],
+      ArrowUp: [0, ARROW_STEP_PX, "canPanY"],
+      ArrowDown: [0, -ARROW_STEP_PX, "canPanY"],
+    };
+    const arrow = Object.hasOwn(arrows, event.key) ? arrows[event.key] : undefined;
+    if (arrow) {
+      if (!limitsRef.current[arrow[2]]) return;
+      moveTo(panBy(viewportAt(performance.now()), viewBox(), arrow[0], arrow[1]), false);
+    } else if (event.key === "+" || event.key === "=") zoomStep(ZOOM_STEP);
+    else if (event.key === "-" || event.key === "_") zoomStep(1 / ZOOM_STEP);
+    else if (event.key === "0") showWholeScene();
+    else return;
+    event.preventDefault();
+  };
+
+  const setBox = useCallback(
+    (node: HTMLDivElement | null) => {
+      wrapRef.current = node;
+      if (typeof boxRef === "function") boxRef(node);
+      else if (boxRef) boxRef.current = node;
+    },
+    [boxRef],
+  );
+
   return (
-    <div ref={wrapRef} className={cn("relative min-h-0 w-full", fill ? "flex-1" : "shrink")}>
+    // The box takes the keys and the wheel. It draws no focus ring of its own: the parent cuts off what lies outside
+    // the box, and draws the ring around it while the box has `:focus-visible`.
+    <div
+      ref={setBox}
+      role="group"
+      aria-label={sceneLabel}
+      tabIndex={0}
+      data-slot="pixel-scene"
+      className={cn("relative min-h-0 w-full outline-none", fill ? "flex-1" : "shrink")}
+      onKeyDown={onKeyDown}
+      // The browser's menu does not open over the scene: the right button drags it.
+      onContextMenu={(event) => event.preventDefault()}
+    >
       <canvas
         ref={canvasRef}
         className="absolute left-0 top-0 block w-full"
         aria-hidden="true"
         data-testid="pixel-canvas"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(event) => endDrag(event, true)}
+        onPointerCancel={(event) => endDrag(event, false)}
+        onLostPointerCapture={(event) => endDrag(event, false)}
         onClick={(event) => {
+          if (skipClickRef.current) {
+            skipClickRef.current = false;
+            return;
+          }
           const keys = hits(event);
           if (keys.length > 0) onAgentsSelect?.(keys);
         }}
         onMouseMove={(event) => {
-          event.currentTarget.style.cursor = onAgentsSelect && hits(event).length > 0 ? "pointer" : "";
+          event.currentTarget.style.cursor = cursorAt(event);
         }}
       />
       <span className="pointer-events-none absolute left-2 top-2 rounded bg-background/80 px-2 py-0.5 text-xs text-muted-foreground">
         {countText}
       </span>
+      {zoomLabels && (
+        <SceneZoomButtons labels={zoomLabels} limits={zoomLimits} onZoomIn={() => zoomStep(ZOOM_STEP)} onZoomOut={() => zoomStep(1 / ZOOM_STEP)} onWholeScene={showWholeScene} />
+      )}
     </div>
   );
 }

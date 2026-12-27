@@ -187,14 +187,50 @@ describe("ManifestProvider", () => {
     expectFrames(loaded, TWO_X);
   });
 
-  it("records a frame that fails in a higher scale fetched later", async () => {
-    const { provider, loaded } = setup({ failImage: (u) => u.endsWith("180@2x.png") });
-    await provider.load(1);
+  it("drops a higher scale fetched later when one of its frames fails, and keeps the scale already drawn", async () => {
+    const { provider, loaded, onWarn } = setup({ failImage: (u) => u.endsWith("180@2x.png") });
+    await expect(provider.load(1)).resolves.toBe(1);
+    // The request is served from the scale that did load, and no failure is recorded: the scene stays isometric.
+    await expect(provider.load(2)).resolves.toBe(1);
     expect(provider.failedFrames).toEqual([]);
-    await provider.load(2);
+    expect(loaded).toHaveLength(8);
+    expect(onWarn).toHaveBeenCalledWith("Iso sprite /iso/props/fixture-orb/180@2x.png failed to load; keeping the scale already drawn", expect.any(Error));
+    // Not a mix: every facing draws from 1x, also the three whose 2x frame did load.
+    for (const facing of [0, 90, 180, 270] as const) expect(tag(provider.get("desk-a", facing, 2))).toBe(`/iso/props/fixture-orb/${facing}@1x.png`);
+    // The dropped scale is not fetched again.
+    await expect(provider.load(2)).resolves.toBe(1);
+    expect(loaded).toHaveLength(8);
+  });
+
+  it("drops a failed later scale also while the first one is still loading", async () => {
+    const pending: Array<() => void> = [];
+    const { provider } = setup({
+      failImage: (u) => u.endsWith("180@2x.png"),
+      // 2x frames settle at once; 1x frames wait.
+      loadImage: (url) => (url.includes("@2x") ? Promise.resolve({ tag: url } as unknown as CanvasImageSource) : new Promise((resolve) => pending.push(() => resolve({ tag: url } as unknown as CanvasImageSource)))),
+    });
+    const first = provider.load(1);
+    const second = provider.load(2);
+    let settled = false;
+    void second.then(() => (settled = true));
+    await vi.waitFor(() => expect(pending).toHaveLength(4));
+    // The later scale has failed, but nothing is served until the first one is in.
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(provider.get("desk-a", 0, 2).source).toBe("placeholder");
+    pending.forEach((resolve) => resolve());
+    await expect(first).resolves.toBe(1);
+    await expect(second).resolves.toBe(1);
+    expect(provider.failedFrames).toEqual([]);
+    expect(tag(provider.get("desk-a", 0, 2))).toBe("/iso/props/fixture-orb/0@1x.png");
+  });
+
+  it("still records a failed frame of the first scale requested, whichever scale that is", async () => {
+    const { provider } = setup({ failImage: (u) => u.endsWith("180@2x.png") });
+    await expect(provider.load(2)).resolves.toBe(2);
     expect(provider.failedFrames).toEqual(["/iso/props/fixture-orb/180@2x.png"]);
     expect(provider.get("desk-a", 180, 2).source).toBe("placeholder");
-    expect(loaded).toHaveLength(8);
+    expect(tag(provider.get("desk-a", 0, 2))).toBe("/iso/props/fixture-orb/0@2x.png");
   });
 
   it("requests no frames when the manifest fails, at any DPR", async () => {
