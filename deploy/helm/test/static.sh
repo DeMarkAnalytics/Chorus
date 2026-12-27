@@ -189,3 +189,19 @@ reject 'extraEnv cannot redefine DEFAULT_PASSWORD' chorus --set 'extraEnv[0].nam
 reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \
   --set 'extraEnv[0].name=FEATURE_FLAG,extraEnv[1].name=FEATURE_FLAG'
 reject 'The release name must start with a lowercase letter' 1chorus
+
+# shellcheck source=deploy/helm/registry-errors.sh
+source "$test_dir/../registry-errors.sh"
+tags='GET "https://registry.example/v2/charts/chorus/tags/list"'
+manifest='GET "https://registry.example/v2/charts/chorus/manifests/0.1.0"'
+token='GET "https://auth.example/token?scope=repository:charts/chorus:pull"'
+if ! registry_version_missing "Error: $manifest: 404 Not Found" ||
+    ! registry_no_published_version_from_latest "Error: $tags: response status code 403: denied" ||
+    registry_no_published_version_from_latest "Error: $tags: $token: response status code 404: Not Found" ||
+    registry_no_published_version_from_latest "Error: $tags: $token: response status code 403: denied" ||
+    registry_no_published_version "Error: $manifest: $token: response status code 403: denied" ||
+    registry_version_missing "Error: failed to perform \"FetchReference\" on source: $manifest: $token: response status code 404: Not Found"; then
+  echo 'FAIL registry error classification'
+  exit 1
+fi
+echo 'PASS registry lookup errors stay distinct from authentication failures'

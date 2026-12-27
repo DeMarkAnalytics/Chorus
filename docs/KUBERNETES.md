@@ -245,8 +245,10 @@ production integrations or scheduled jobs, use a cluster or network policy
 that prevents the restored Pods from reaching external systems. In a shared
 cluster, use a network policy to keep other workloads from reaching the restore.
 Keep the test isolated until you are ready to move traffic and integrations.
-Set `CHART_VERSION` to the version in the backup's `chart.yaml` if you are
-restoring from another shell. The commands use `jq` to copy the Secret's type
+In a fresh Bash shell, set `CHART` to the chart address from
+[Install](#install), `BACKUP_DIR` to the directory holding the backup, and
+`CHART_VERSION` to the version in the backup's `chart.yaml`. Enable
+`set -o pipefail` before running the restore. The commands use `jq` to copy the Secret's type
 and data without the original namespace or Helm ownership metadata.
 
 ```sh

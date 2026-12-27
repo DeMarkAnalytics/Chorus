@@ -232,8 +232,9 @@ kubectl -n "$NAMESPACE" exec deployment/chorus -- tar -C /app/data -cf - . > "$B
 下面通过本地端口转发登录恢复的实例。如果备份的安装启用了生产集成或定时任务，请先使用隔离集群
 或网络策略，阻止恢复后的 Pod 访问外部系统。共享集群中的其他工作负载仍可能访问 ClusterIP；
 使用网络策略限制它们的访问。切换流量和集成之前，保持演练环境隔离。
-如果在另一个终端中恢复，请把 `CHART_VERSION` 设为备份目录中 `chart.yaml` 的版本。
-命令用 `jq` 复制 Secret 的类型和数据，去掉原有命名空间和 Helm 管理元数据。
+如果在新的 Bash 终端中恢复，请将 `CHART` 设为[安装](#安装)一节中的 Chart 地址，
+将 `BACKUP_DIR` 设为存放备份的目录，并将 `CHART_VERSION` 设为备份目录中 `chart.yaml` 的版本。
+开始恢复前执行 `set -o pipefail`。命令用 `jq` 复制 Secret 的类型和数据，去掉原有命名空间和 Helm 管理元数据。
 
 ```sh
 RESTORE_NAMESPACE=chorus-restore
