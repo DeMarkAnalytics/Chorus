@@ -305,7 +305,8 @@ also be run from the Actions tab. Other workflows can call it.
 - **install** checks the default image, health endpoint, and sign-in on kind.
 - **upgrade** installs the default branch's chart first. It checks that
   credentials, a session, and a saved project survive the upgrade and pod
-  replacement.
+  replacement. It also turns on Redis for that installation, switches it to an
+  external database and back, and checks that the original data is still there.
 - **external** checks PostgreSQL and Redis over TLS with a private CA, health,
   sign-in, and live updates across two Chorus Pods.
 - **scale** goes from one copy to two and back. It checks shared sign-in and

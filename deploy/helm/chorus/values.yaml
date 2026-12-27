@@ -12,7 +12,7 @@ allowShortenedName: false # Allow shortened names with auth.existingSecret after
 
 auth:
   defaultUser: admin@example.com # Email for the first sign-in.
-  existingSecret: "" # Supply the three auth keys in this existing Secret.
+  existingSecret: "" # Existing Secret with the auth keys. The README lists which keys your settings need.
 
 superAdmin:
   email: "" # Empty disables super admin.

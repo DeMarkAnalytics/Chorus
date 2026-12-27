@@ -11,7 +11,8 @@
 {{- $image := printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) }}
 {{- range .Values.extraEnv }}
   {{- if has .name $reserved }}
-    {{- fail (printf "extraEnv cannot redefine %s" .name) }}
+    {{- $hint := ternary ". For your own Redis, set externalRedis.existingSecret." "" (hasPrefix "REDIS_" .name) }}
+    {{- fail (printf "extraEnv cannot redefine %s%s" .name $hint) }}
   {{- end }}
   {{- $reserved = append $reserved .name }}
 {{- end }}

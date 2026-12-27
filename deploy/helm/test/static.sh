@@ -244,6 +244,8 @@ reject 'superAdmin.existingSecret is required when superAdmin.email is set' chor
   --set superAdmin.email=super-admin@example.com
 reject 'cookieSecure must be empty, true, or false' chorus --set-string cookieSecure=invalid
 reject 'extraEnv cannot redefine DEFAULT_PASSWORD' chorus --set 'extraEnv[0].name=DEFAULT_PASSWORD'
+reject 'extraEnv cannot redefine REDIS_HOST. For your own Redis, set externalRedis.existingSecret.' chorus \
+  --set 'extraEnv[0].name=REDIS_HOST'
 reject 'extraEnv cannot redefine SSL_CERT_FILE' chorus \
   --set 'caCertificates.existingSecret=ca,extraEnv[0].name=SSL_CERT_FILE'
 reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \

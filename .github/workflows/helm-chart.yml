@@ -181,6 +181,8 @@ jobs:
         run: deploy/helm/test/cluster.sh upgrade --from baseline/deploy/helm/chorus
       - name: Test storage and credential retention
         run: deploy/helm/test/cluster.sh retention --from baseline/deploy/helm/chorus
+      - name: Test switching to an external database and back
+        run: deploy/helm/test/cluster.sh service-switch --from baseline/deploy/helm/chorus
 
   upgrade-published:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
