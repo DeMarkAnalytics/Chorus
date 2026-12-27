@@ -57,7 +57,7 @@ The examples use release name `chorus` and a dedicated namespace.
 
 ```sh
 CHART=oci://ghcr.io/demarkanalytics/charts/chorus
-CHART_VERSION=0.1.0
+CHART_VERSION=0.2.0
 NAMESPACE=chorus
 set -o pipefail
 umask 077
@@ -157,12 +157,14 @@ auth:
 
 ### External PostgreSQL
 
-For external services on a fresh install, set `CHART_VERSION` to 0.2.0 or
-later. On an upgrade, set `NEW_VERSION` to 0.2.0 or later. Create the Secret
-in the release namespace before upgrading or installing. Put the complete
-address in `private/database-url` without a trailing newline. For an
+The settings from here to [Several Chorus copies](#several-chorus-copies) need
+chart version 0.2.0 or later. An older chart ignores them without an error.
+Create the Secret in the release namespace before upgrading or installing. Put
+the complete address in `private/database-url` without a trailing newline. For an
 encrypted connection use the form
-`postgresql://user:password@postgres.example.com:5432/chorus?sslmode=verify-full`.
+`postgresql://user:password@postgres.example.com:5432/chorus?sslmode=require&sslaccept=strict`.
+Keep both parameters: with `sslmode=verify-full`, the migration step at startup
+does not check the certificate and can fall back to an unencrypted connection.
 Percent-encode any reserved characters in the credentials. Use a direct
 connection or a session-mode pooler.
 
@@ -187,6 +189,8 @@ database again, set `postgresql.enabled: true`, remove the
 `externalDatabase` settings, and upgrade the same release in the same
 namespace. The bundled database contains the data from before the switch.
 Transfer any changes you need from the external database before switching back.
+Switch by changing the settings, not with `helm rollback`, which can remove the
+password of a retained database from the Secret.
 
 Check `/api/health` after switching in either direction. A successful migration
 can be followed by a connection failure in the running app. With the port
@@ -246,11 +250,13 @@ caCertificates:
   key: ca.crt
 ```
 
-The bundle adds trust roots for the running Chorus process and its Redis
-startup check. Enable TLS in the connection addresses as shown above. The
-running app checks the database certificate with `sslmode=verify-full` and
-the Redis certificate with `rediss://`. After changing a referenced Secret,
-restart Chorus so it reads the updated environment or certificate bundle.
+The running app and the Redis startup check trust this bundle in addition to the
+public authorities. The migration step trusts only the bundle, so if just one
+service uses a private authority, add the CA certificates of the other one to
+the same file. Enable TLS in the connection addresses as shown above. After
+changing a referenced Secret, restart Chorus so it reads the updated environment
+or certificate bundle. If you changed `redis-password` for the bundled Redis,
+restart `deployment/chorus-redis` first.
 
 ```sh
 kubectl -n "$NAMESPACE" rollout restart deployment/chorus
@@ -291,7 +297,8 @@ shared volume, pause writes and back up the app files, then upgrade with
 `replicaCount: 0` and wait for the Chorus Pods to stop. Delete only the app
 data claim (`chorus-app-data` in these examples) after verifying the backup.
 Keep the database claim. Upgrade with the shared StorageClass and access mode,
-keeping `replicaCount: 0`, and restore the app files with a temporary Pod as in
+keeping `replicaCount: 0` and leaving out `--wait`, because some storage waits
+for the first Pod. Then restore the app files with a temporary Pod as in
 [Backup and restore](#backup-and-restore). Set the desired `replicaCount` and
 upgrade again.
 
@@ -310,7 +317,10 @@ kubectl -n "$NAMESPACE" logs "$POD" -c chorus
 
 If Chorus logs
 `Redis connect failed` or persistent `Redis error` messages, restore Redis
-connectivity and then replace the affected Pod.
+connectivity and then replace the affected Pod. This can also happen when only
+the container restarts during a Redis outage, because Kubernetes does not repeat
+the startup check then. `Redis error` lines can contain the Redis password.
+Remove it before you share a log.
 
 ```sh
 kubectl -n "$NAMESPACE" delete pod "$POD"

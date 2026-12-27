@@ -111,8 +111,10 @@ To enable the super admin, set `superAdmin.email` and `superAdmin.existingSecret
 ## External PostgreSQL
 
 Create a Secret in the release namespace that contains the complete connection
-address under `database-url`. For TLS use `sslmode=verify-full` in its query
-string and add the private CA if needed. Percent-encode reserved characters in
+address under `database-url`. For TLS use `sslmode=require&sslaccept=strict` in
+its query string and add the private CA if needed. With `sslmode=verify-full`,
+the migration step at startup does not check the certificate and can fall back
+to an unencrypted connection. Percent-encode reserved characters in
 credentials.
 
 ```yaml
@@ -162,9 +164,11 @@ caCertificates:
   key: ca.crt
 ```
 
-The bundle adds trust roots for Chorus and its Redis startup check. Restart
-the Chorus Deployment after changing the contents of a referenced Secret or
-CA bundle.
+The running app and the Redis startup check trust the bundle in addition to the
+public authorities. The migration step trusts only the bundle, so it must cover
+the database too. Restart the Chorus Deployment after changing the contents of a
+referenced Secret or CA bundle. If you changed `redis-password` for the bundled
+Redis, restart its Deployment first.
 
 ```sh
 kubectl -n chorus rollout restart deployment/chorus
@@ -290,8 +294,8 @@ On GitHub, the **Helm chart** workflow runs for pull requests that touch
 also be run from the Actions tab. Other workflows can call it.
 
 - **static** lints and renders the chart with Helm 3 and 4, checks invalid
-  settings, and validates the rendered objects against Kubernetes 1.35 and 1.37
-  schemas.
+  settings and the Redis startup check, and validates the rendered objects
+  against Kubernetes 1.35 and 1.37 schemas.
 - **install** checks the default image, health endpoint, and sign-in on kind.
 - **upgrade** installs the default branch's chart first. It checks that
   credentials, a session, and a saved project survive the upgrade and pod

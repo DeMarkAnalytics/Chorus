@@ -245,6 +245,8 @@ for expected in "$needs_shared_storage" "$no_database"; do
 done
 echo 'PASS combined chart guards report all problems'
 
+node "$test_dir/redis-wait.mjs" "$chart/files/wait-for-redis.cjs"
+
 # shellcheck source=deploy/helm/registry-errors.sh
 source "$test_dir/../registry-errors.sh"
 tags='GET "https://registry.example/v2/charts/chorus/tags/list"'

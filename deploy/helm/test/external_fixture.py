@@ -10,6 +10,7 @@ import tempfile
 POSTGRES = "external-postgres"
 REDIS = "external-redis"
 CA_SECRET = "external-ca"
+POSTGRES_WRONG_HOST_SECRET = "external-postgres-wrong-host"
 REDIS_WRONG_HOST_SECRET = "external-redis-wrong-host"
 REDIS_WRONG_PASSWORD_SECRET = "external-redis-wrong-password"
 
@@ -106,11 +107,12 @@ def create(test):
     """Provision the fixtures and return values for the normal external test."""
     ca, certificates = _certificates()
     postgres_password, redis_password, wrong_password = (secrets.token_hex(16) for _ in range(3))
-    database_url = f"postgresql://chorus:{postgres_password}@{POSTGRES}:5432/chorus?sslmode=verify-full"
+    database_url = f"postgresql://chorus:{postgres_password}@{POSTGRES}:5432/chorus?sslmode=require&sslaccept=strict"
     redis_url = f"rediss://:{redis_password}@{REDIS}:6379"
     wrong_password_url = f"rediss://:{wrong_password}@{REDIS}:6379"
     wrong_host_url = f"rediss://:{redis_password}@{REDIS_WRONG_HOST_SECRET}:6379"
-    for value in (postgres_password, redis_password, wrong_password, database_url,
+    wrong_database_url = database_url.replace(f"@{POSTGRES}:", f"@{POSTGRES_WRONG_HOST_SECRET}:")
+    for value in (postgres_password, redis_password, wrong_password, database_url, wrong_database_url,
                   redis_url, wrong_password_url, wrong_host_url):
         test.remember(value, mask_on_runner=False)
     for certificate in certificates.values():
@@ -156,6 +158,7 @@ exec docker-entrypoint.sh postgres \
     objects = [
         _secret(CA_SECRET, **{"ca.crt": ca}),
         _secret(POSTGRES, **{"database-url": database_url}),
+        _secret(POSTGRES_WRONG_HOST_SECRET, **{"database-url": wrong_database_url}),
         _secret(REDIS, **{"redis-url": redis_url}),
         _secret(REDIS_WRONG_HOST_SECRET, **{"redis-url": wrong_host_url}),
         _secret(REDIS_WRONG_PASSWORD_SECRET, **{"redis-url": wrong_password_url}),
@@ -165,7 +168,8 @@ exec docker-entrypoint.sh postgres \
                 **{"ca.crt": ca, "redis.conf": redis_config}),
         _service(POSTGRES, POSTGRES, 5432),
         _service(REDIS, REDIS, 6379),
-        # This name resolves to the same Redis pod, but is absent from its SAN.
+        # These names resolve to the same pods, but are absent from their SANs.
+        _service(POSTGRES_WRONG_HOST_SECRET, POSTGRES, 5432),
         _service(REDIS_WRONG_HOST_SECRET, REDIS, 6379),
         _deployment(POSTGRES, 5432, postgres, [{"name": "data", "emptyDir": {}}]),
         _deployment(REDIS, 6379, redis),

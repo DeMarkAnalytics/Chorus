@@ -110,7 +110,8 @@ class ClusterTest:
             return {}
         for value in values.values():
             self.remember(value)
-        self.has_secret_snapshot |= all(values.get(key) for key in AUTH_KEYS)
+        required = AUTH_KEYS - {"postgres-password"} if self.options.mode == "external" else AUTH_KEYS
+        self.has_secret_snapshot |= all(values.get(key) for key in required)
         return values
 
     def redact(self, output):
@@ -350,6 +351,22 @@ class ClusterTest:
             time.sleep(2)
         require(f"{label}: Redis init reports one of {', '.join(reasons)}", False)
 
+    def check_database_rejection(self, values):
+        """The migration step reads the address with its own client, so it needs its own check."""
+        release = "chorus-wrong-database"
+        self.apply_values("install", values, "install wrong-database test release", release=release, wait=False)
+        selector = f"app.kubernetes.io/instance={release},app.kubernetes.io/component=chorus"
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            output = self.k("logs", "-l", selector, "-c", "chorus", "--tail=-1").stdout
+            if "Migration failed" in output or "Migration completed" in output:
+                self.check_private_logs("wrong-database: Chorus", output)
+                require("wrong-database: migration refuses a certificate for another server name",
+                        "certificate verify failed" in output and "Migration completed" not in output)
+                return
+            time.sleep(2)
+        require("wrong-database: migration reports a result", False)
+
     def check_private_logs(self, label, output):
         require(f"{label}: logs contain no test credentials or private keys",
                 not any(value in output for value in self.sensitive)
@@ -392,6 +409,9 @@ class ClusterTest:
              "ERR_TLS_CERT_ALTNAME_INVALID"),
         ):
             self.check_redis_rejection(label, {**values, "replicaCount": 1, **changes}, *reasons)
+        self.check_database_rejection({
+            **values, "replicaCount": 1,
+            "externalDatabase": {"existingSecret": external_fixture.POSTGRES_WRONG_HOST_SECRET}})
 
     def check_service_switch(self):
         self.install(self.options.previous, "install baseline before switching services")

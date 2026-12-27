@@ -61,7 +61,7 @@ flowchart BT
 
 ```sh
 CHART=oci://ghcr.io/demarkanalytics/charts/chorus
-CHART_VERSION=0.1.0
+CHART_VERSION=0.2.0
 NAMESPACE=chorus
 set -o pipefail
 umask 077
@@ -154,10 +154,11 @@ auth:
 
 ### 外部 PostgreSQL
 
-如果首次安装就使用外部服务，请将 `CHART_VERSION` 设为 0.2.0 或更高版本。升级时将
-`NEW_VERSION` 设为 0.2.0 或更高版本。安装或升级前，先在 release 命名空间中创建 Secret。
-将完整地址写入 `private/database-url`，文件末尾不要加换行。加密连接可使用
-`postgresql://user:password@postgres.example.com:5432/chorus?sslmode=verify-full`。
+从本节到[运行多个 Chorus 实例](#运行多个-chorus-实例)一节的配置都需要 0.2.0 或更高版本的 Chart，旧版 Chart 会忽略这些配置且不报错。
+安装或升级前，先在 release 命名空间中创建 Secret。
+将完整地址写入 `private/database-url`，文件末尾不要加换行。加密连接请使用
+`postgresql://user:password@postgres.example.com:5432/chorus?sslmode=require&sslaccept=strict`。
+两个参数都要保留：使用 `sslmode=verify-full` 时，启动阶段的数据库迁移不会校验证书，还可能退回到未加密的连接。
 对凭据中的保留字符做百分号编码。使用直连或会话模式的连接池。
 
 ```sh
@@ -178,6 +179,7 @@ externalDatabase:
 要恢复使用内置数据库，将 `postgresql.enabled` 设为 `true`，移除 `externalDatabase` 配置，
 然后在原命名空间中升级原 release。内置数据库保留的是切换前的数据。
 如果需要保留外部数据库中的变更，请在切回前迁移这些数据。
+请通过修改配置来切换，不要使用 `helm rollback`，它可能会从 Secret 中移除所保留数据库的密码。
 
 不论切换方向，都要检查 `/api/health`。即使数据库迁移成功，运行中的 Chorus 仍可能连接失败。
 使用[首次登录](#首次登录)一节的端口转发时，下列请求应返回 HTTP 200，且响应包含
@@ -233,9 +235,10 @@ caCertificates:
   key: ca.crt
 ```
 
-此证书包为运行中的 Chorus 和 Redis 启动检查添加信任根。按上例在连接地址中启用 TLS。
-运行中的 Chorus 使用 `sslmode=verify-full` 校验数据库证书，使用 `rediss://` 校验 Redis 证书。
+运行中的 Chorus 和 Redis 启动检查除公共 CA 外还信任此证书包，而数据库迁移只信任此证书包。
+因此，如果只有一个服务使用私有 CA，请把另一个服务的 CA 证书也加入同一文件。按上例在连接地址中启用 TLS。
 修改所引用的 Secret 后，重启 Chorus，使其读取更新后的环境变量或证书包。
+如果修改了内置 Redis 的 `redis-password`，请先重启 `deployment/chorus-redis`。
 
 ```sh
 kubectl -n "$NAMESPACE" rollout restart deployment/chorus
@@ -270,7 +273,7 @@ persistence:
 已有的 `ReadWriteOnce` PVC 无法就地更改访问模式。切换到共享存储时，先暂停写入并备份应用文件，
 再用 `replicaCount: 0` 升级，等待 Chorus Pod 全部停止。验证备份后，只删除应用数据 PVC
 （本例为 `chorus-app-data`），保留数据库 PVC。配置共享的 StorageClass 和访问模式后再次升级，
-继续保持 `replicaCount: 0`，并参照[备份与恢复](#备份与恢复)使用临时 Pod 恢复应用文件。
+继续保持 `replicaCount: 0`，并去掉 `--wait`，因为有些存储要等第一个 Pod 出现才会就绪。然后参照[备份与恢复](#备份与恢复)使用临时 Pod 恢复应用文件。
 最后将 `replicaCount` 设为所需值，再次升级。
 
 ### 部分实例收不到实时更新
@@ -287,6 +290,8 @@ kubectl -n "$NAMESPACE" logs "$POD" -c chorus
 
 如果 Chorus 日志中出现 `Redis connect failed`，
 或持续出现 `Redis error`，请先恢复 Redis 连接，再替换受影响的 Pod。
+如果在 Redis 中断期间只有容器重启，也会出现这种情况，因为此时 Kubernetes 不会重新执行启动检查。
+`Redis error` 日志行可能包含 Redis 密码，分享日志前请将其删除。
 
 ```sh
 kubectl -n "$NAMESPACE" delete pod "$POD"

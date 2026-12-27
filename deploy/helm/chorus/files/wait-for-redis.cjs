@@ -25,7 +25,7 @@ const attempt = () => new Promise((resolve, reject) => {
   socket.on("data", (data) => {
     reply += data;
     // Chorus also works with an unneeded password, and without the right to run PING.
-    const error = reply.match(/^-(?!ERR AUTH .*without any password)(\S+)/m);
+    const error = reply.match(/^-(?!ERR (?:AUTH .*without any password|Client sent AUTH, but no password is set|wrong number of arguments for 'auth'))(\S+)/m);
     if (error?.[1] === "NOPERM") done();
     else if (error) done(new Error(`Redis answered ${error[1]}`));
     else if (reply.includes("+PONG\r\n")) done();

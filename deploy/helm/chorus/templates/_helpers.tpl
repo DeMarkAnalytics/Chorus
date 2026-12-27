@@ -100,6 +100,9 @@ http://localhost:8637
 {{- if .Values.caCertificates.existingSecret -}}
 - name: NODE_EXTRA_CA_CERTS
   value: /etc/chorus-ca/ca.crt
+{{- /* The migration tool ignores NODE_EXTRA_CA_CERTS and reads this instead. */}}
+- name: SSL_CERT_FILE
+  value: /etc/chorus-ca/ca.crt
 {{- end -}}
 {{- end -}}
 
