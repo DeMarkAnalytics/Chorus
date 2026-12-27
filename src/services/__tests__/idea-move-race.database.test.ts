@@ -51,10 +51,15 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
   const newTask = async (over: { assigneeType?: string; assigneeUuid?: string; ideaUuid?: string } = {}) => (await db.task.create({ data: {
     companyUuid: w.companyUuid, projectUuid: source, title: "Quick", createdByUuid: w.person.actorUuid, ...over,
   } })).uuid;
-  const link = (taskUuid: string) => () => updateTask(taskUuid, { ideaUuid }, { actorType: "user", actorUuid: w.person.actorUuid });
+  const link = (taskUuid: string) => () => updateTask(taskUuid, { ideaUuid }, {
+    actorType: "user", actorUuid: w.person.actorUuid, auth: w.person,
+  });
   const projectOf = async (table: "idea" | "task" | "proposal", uuid: string) =>
     (await (db[table] as typeof db.task).findUnique({ where: { uuid }, select: { projectUuid: true } }))?.projectUuid;
-  const input = () => ({ companyUuid: w.companyUuid, projectUuid: source, ideaUuid, title: "Quick", createdByUuid: w.person.actorUuid });
+  const input = () => ({
+    companyUuid: w.companyUuid, projectUuid: source, ideaUuid, title: "Quick",
+    createdByUuid: w.person.actorUuid, viewer: w.person,
+  });
 
   describe.each([
     { how: "linked", at: { after: isOperation("Task", "update") }, run: async () => link(await newTask()) },

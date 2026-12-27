@@ -13,6 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
+import { ApiError } from "@/lib/api-handler";
 import type { AuthContext } from "@/types/auth";
 
 // ===== In-memory access fixture =====
@@ -486,6 +487,23 @@ describe("cross-entity checks", () => {
     expect(res.status).toBe(400);
     expect(JSON.stringify(await res.json())).toContain("Parent idea not found");
     expect(svc.setIdeaParent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new ApiError("CONFLICT", "Cannot set parent: would create a cycle", 409), 400, "Cannot set parent: would create a cycle"],
+    [new ApiError("NOT_FOUND", "Parent idea not found", 404), 400, "Parent idea not found"],
+    [new Error("Unexpected write failure"), 500, "Internal server error"],
+    [Object.assign(new Error("Unexpected database failure"), { code: "P2025" }), 500, "Internal server error"],
+  ])("parent PATCH returns the appropriate response for service errors (%#)", async (error, status, message) => {
+    authState.current = EDITOR;
+    svc.setIdeaParent.mockRejectedValueOnce(error);
+    const uuid = id("idea", "priv");
+    const res = await h(ideaParentRoute.PATCH)(
+      req("PATCH", `/api/ideas/${uuid}/parent`, { parentUuid: null }),
+      ctx({ uuid }),
+    );
+    expect(res.status).toBe(status);
+    expect(await res.json()).toMatchObject({ success: false, error: { message } });
   });
 
   it("parent PATCH: detaching (null parent) only checks the child", async () => {
