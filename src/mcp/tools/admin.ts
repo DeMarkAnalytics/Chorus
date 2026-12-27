@@ -17,7 +17,7 @@ import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
-import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { zArray } from "./schema-utils";
 import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
@@ -218,7 +218,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         const start = force === true ? taskService.forceUpdateTask : taskService.updateTask;
         updated = await start(task.uuid, { status: "in_progress" }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
       } catch (error) {
-        if (!(error instanceof UnresolvedDependenciesError)) throw error;
+        if (!(error instanceof TaskStartBlockedError)) throw error;
         return {
           content: [{
             type: "text",

@@ -1,3 +1,4 @@
+import { CLEAR_TASK_BLOCK } from "./task-block-fields";
 // src/services/proposal.service.ts
 // Proposal Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
@@ -1349,7 +1350,7 @@ export async function revokeProposal(
       });
       await tx.task.updateMany({
         where: { ...lockedTaskScope, status: { notIn: FINISHED_TASK_STATUSES } },
-        data: { status: "closed", completedAt: new Date() },
+        data: { status: "closed", completedAt: new Date(), ...CLEAR_TASK_BLOCK },
       });
     }
 
@@ -1405,7 +1406,7 @@ async function closeDesignTasksInTx(tx: ExtendedTransactionClient, companyUuid: 
     ORDER BY "uuid" FOR UPDATE`;
   const closed = await tx.task.updateManyAndReturn({
     where: { companyUuid, proposalUuid, isDesign: true, status: { notIn: FINISHED_TASK_STATUSES } },
-    data: { status: "closed", completedAt: new Date() },
+    data: { status: "closed", completedAt: new Date(), ...CLEAR_TASK_BLOCK },
     select: { uuid: true },
   });
   return closed.map((task) => task.uuid);
