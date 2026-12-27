@@ -202,7 +202,10 @@ if ! registry_version_missing "Error: $manifest: 404 Not Found" ||
     registry_no_published_version_from_latest "Error: $tags: POST $token: response status code 403: denied" ||
     registry_no_published_version_from_latest "Error: $tags: POST $token: response status code 404: Not Found" ||
     registry_no_published_version_from_latest "Error: $tags: $root_token: response status code 404: Not Found" ||
+    registry_no_published_version_from_latest "Error: $tags: POST $tags: response status code 404: Not Found" ||
+    registry_no_published_version_from_latest "Error: $tags: POST $tags: response status code 403: denied" ||
     registry_no_published_version "Error: $manifest: GET $token: response status code 403: denied" ||
+    registry_version_missing "Error: $manifest: $manifest: response status code 404: Not Found" ||
     registry_version_missing "Error: failed to perform \"FetchReference\" on source: $manifest: GET $token: response status code 404: Not Found"; then
   echo 'FAIL registry error classification'
   exit 1

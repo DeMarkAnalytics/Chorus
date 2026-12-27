@@ -5,18 +5,22 @@ registry_http_status() {
   [[ $error =~ (status[[:space:]]code[:[:space:]]+|:[[:space:]]+)$status([[:space:]:]|$) ]]
 }
 
-# The greedy prefix finds the last, innermost request in a chained error.
-registry_error_request_path() {
-  local error=$1
-  local request='.*[[:alpha:]]+[[:space:]]+"https?://[^/?"[:space:]]+(/[^?"[:space:]]*)?([?][^"]*)?"'
+# A second HTTP request in a chart error can be token retrieval. Its
+# status cannot establish chart absence, even if its path looks like a chart.
+registry_lookup_request_path() {
+  local error=$1 path remainder
+  local request='[[:alpha:]]+[[:space:]]+"https?://[^/?"[:space:]]+(/[^?"[:space:]]*)?([?][^"]*)?"'
   if [[ $error =~ $request ]]; then
-    printf '%s\n' "${BASH_REMATCH[1]:-/}"
+    path=${BASH_REMATCH[1]:-/}
+    remainder=${error#*"${BASH_REMATCH[0]}"}
+    [[ ! $remainder =~ $request ]] || return 1
+    printf '%s\n' "$path"
   fi
 }
 
 registry_chart_lookup_error() {
   local path
-  path=$(registry_error_request_path "$1")
+  path=$(registry_lookup_request_path "$1") || return 1
   [[ -z $path || $path == /v2/*/tags/list || $path =~ ^/v2/.+/manifests/[^/]+$ ]]
 }
 
@@ -52,9 +56,10 @@ registry_read_denied() {
 # A denied manifest can belong to an existing version. Only a denial of
 # the tag listing can look like an unpublished chart during bootstrap.
 registry_no_published_version_from_latest() {
-  local error=$1
+  local error=$1 path
   if registry_read_denied "$error"; then
-    [[ $(registry_error_request_path "$error") == /v2/*/tags/list ]] || return 1
+    path=$(registry_lookup_request_path "$error") || return 1
+    [[ $path == /v2/*/tags/list ]] || return 1
   fi
   [[ $error == "Error: unable to locate any tags in provided repository: "* ]] ||
     registry_no_published_version "$error"
