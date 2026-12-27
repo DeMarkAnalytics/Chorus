@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
 import type { AuthContext } from "@/types/auth";
@@ -609,7 +610,7 @@ export async function getGroupDashboard(
 
   // Recent activity across all projects in the group
   const recentActivity = await activitiesForViewer(actor, projectUuids, await prisma.activity.findMany({
-    where: { projectUuid: { in: projectUuids }, companyUuid },
+    where: { projectUuid: { in: projectUuids }, companyUuid, action: { not: QUESTION_ANSWER_RECORDED } },
     orderBy: { createdAt: "desc" },
     take: 20,
   }));

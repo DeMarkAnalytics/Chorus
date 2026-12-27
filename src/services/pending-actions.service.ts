@@ -50,6 +50,10 @@ import {
   SAME_STOP_WINDOW_MS, WAKE_NOT_STARTED, conversationTarget, interruptedRunOf, isGivenAway, runContinuesRun, runContinuesTurn,
   runErrorText, runWakeTarget, turnStoppedAt, turnWakeTarget, wakeErrorText, type AgentRun, type Assignment, type WakeTarget,
 } from "@/services/pending-stops";
+import {
+  ideaRequesterUuids, isFinishedGateTarget, latestPendingIdeaRounds, proposalRequesterUuids,
+  RESOLVED_TASK_STATUSES, stringArray, submissionTimes, taskVerificationRequesters, type HandlerLookups,
+} from "@/services/human-gate-rules";
 import { addressesUser } from "@/types/question-round";
 import type { ApprovalLink, ApprovalOption, ApprovalRequestView, ApprovalTargetType } from "@/types/approval-request";
 
@@ -189,10 +193,6 @@ export interface BuildPendingOptions {
 // ===== Helpers =====
 
 const UNFINISHED_TASK_STATUSES = ["assigned", "in_progress"];
-const RESOLVED_TASK_STATUSES = new Set(["done", "closed"]);
-/** A Proposal still being worked on; anything else (approved/rejected/closed/revised) is terminal. */
-const OPEN_PROPOSAL_STATUSES = new Set(["draft", "pending"]);
-
 const projectHref = (projectUuid: string) => `/projects/${projectUuid}`;
 const proposalHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/proposals/${uuid}`;
 const taskHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/tasks/${uuid}`;
@@ -218,10 +218,6 @@ const FAILED_TURN_SELECT = {
   wakeError: true, endedAt: true, createdAt: true,
 } as const;
 const SESSION_SELECT = { agentUuid: true, sessionId: true, directIdeaUuid: true, originConnectionUuid: true } as const;
-
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
-}
 
 function jsonLength(value: unknown): number {
   return Array.isArray(value) ? value.length : 0;
@@ -272,35 +268,6 @@ interface IdeaRow extends Assignment {
 }
 
 // ===== Handler resolution (D2) — shared with the proposal_submitted notification =====
-
-interface HandlerLookups {
-  ideaByUuid: Map<string, Pick<IdeaRow, "createdByUuid" | "assignedByType" | "assignedByUuid">>;
-  docCreatorByUuid: Map<string, string>;
-  isUserUuid: (uuid: string | null | undefined) => boolean;
-}
-
-/** An Idea's requesters: its creator when that uuid is a User, plus a user assigner. */
-function ideaRequesterUuids(ideaUuid: string, lookups: HandlerLookups): string[] {
-  const idea = lookups.ideaByUuid.get(ideaUuid);
-  if (!idea) return [];
-  const out: string[] = [];
-  if (lookups.isUserUuid(idea.createdByUuid)) out.push(idea.createdByUuid);
-  if (idea.assignedByType === "user" && idea.assignedByUuid) out.push(idea.assignedByUuid);
-  return out;
-}
-
-/** A Proposal's handlers: its input Ideas' requesters, or its input Documents' user creators. */
-function proposalRequesterUuids(p: { inputType: string; inputUuids: unknown }, lookups: HandlerLookups): Set<string> {
-  const out = new Set<string>();
-  for (const input of stringArray(p.inputUuids)) {
-    if (p.inputType === "idea") for (const u of ideaRequesterUuids(input, lookups)) out.add(u);
-    else if (p.inputType === "document") {
-      const creator = lookups.docCreatorByUuid.get(input);
-      if (creator && lookups.isUserUuid(creator)) out.add(creator);
-    }
-  }
-  return out;
-}
 
 /**
  * The USER handlers of one Proposal — exactly the audience that sees its
@@ -576,19 +543,7 @@ async function buildList(
     ...(instanceToAgent.size > 0 ? [{ assigneeType: "agent_instance", assigneeUuid: { in: [...instanceToAgent.keys()] } }] : []),
   ];
 
-  // Latest round per idea; only the pending latest round makes an item.
-  const roundsByIdea = new Map<string, typeof allRounds>();
-  for (const r of allRounds) {
-    const list = roundsByIdea.get(r.ideaUuid) ?? [];
-    list.push(r);
-    roundsByIdea.set(r.ideaUuid, list);
-  }
-  const latestPendingRounds = [...roundsByIdea.values()]
-    .map((list) => ({
-      latest: list.reduce((a, b) => (b.roundNumber > a.roundNumber ? b : a)),
-      unanswered: list.filter((r) => r.status === "pending_answers").length,
-    }))
-    .filter(({ latest }) => latest.status === "pending_answers");
+  const latestPendingRounds = latestPendingIdeaRounds(allRounds);
 
   const newestTurns = failedSessions
     .filter((s) => s.turns[0] && s.turns[0].wakeError !== null && s.turns[0].wakeError !== undefined)
@@ -838,17 +793,7 @@ async function buildList(
   const ideaRequesters = (ideaUuid: string) => ideaRequesterUuids(ideaUuid, handlerLookups);
   const proposalRequesters = (p: { inputType: string; inputUuids: unknown }) => proposalRequesterUuids(p, handlerLookups);
 
-  // waitingSince for proposals/tasks (activities are createdAt desc → first hit wins).
-  const submittedAt = new Map<string, Date>();
-  for (const a of activities) {
-    const k = `${a.targetType}:${a.targetUuid}`;
-    if (submittedAt.has(k)) continue;
-    if (a.targetType === "task" && a.action === "status_changed") {
-      const status = (a.value as { status?: unknown } | null)?.status;
-      if (status !== "to_verify") continue;
-    }
-    submittedAt.set(k, a.createdAt);
-  }
+  const submittedAt = submissionTimes(activities);
 
   // Task unblock impact: dependents whose every OTHER dependency is resolved.
   const depsOfDependent = new Map<string, Array<{ dependsOnUuid: string; status: string }>>();
@@ -908,20 +853,8 @@ async function buildList(
 
   const taskProposalByUuid = new Map(taskProposals.map((p) => [p.uuid, p]));
   for (const t of tasks) {
-    let handlers: Set<string>;
-    if (t.proposalUuid) {
-      const source = taskProposalByUuid.get(t.proposalUuid);
-      // Nobody can verify it before then (updateTask refuses).
-      if (t.isDesign && source?.status !== "approved") continue;
-      handlers = source ? proposalRequesters(source) : new Set();
-    } else if (t.ideaUuid) {
-      handlers = new Set(ideaRequesters(t.ideaUuid));
-    } else {
-      handlers = new Set<string>();
-      if (isUserUuid(t.createdByUuid)) handlers.add(t.createdByUuid);
-      if (t.assignedByType === "user" && t.assignedByUuid) handlers.add(t.assignedByUuid);
-    }
-    if (!handlers.has(viewer)) continue;
+    const handlers = taskVerificationRequesters(t, taskProposalByUuid, handlerLookups);
+    if (!handlers?.has(viewer)) continue;
     const href = taskHref(t.projectUuid, t.uuid);
     const ac = acByTask.get(t.uuid) ?? { total: 0, passed: 0, devPassed: 0, requiredUnmet: 0 };
     drafts.push({
@@ -1033,24 +966,10 @@ async function buildList(
   // Documents have no lifecycle, so their items stay until resumed.
   const execTaskStatus = new Map(execTasks.map((t) => [t.uuid, t.status]));
   const execProposalStatus = new Map(execProposals.map((p) => [p.uuid, p.status]));
-  const ideaIsTerminal = (uuid: string): boolean => {
-    const i = ideaByUuid.get(uuid);
-    if (!i) return false;
-    if (i.status === "closed") return true;
-    return computeIdeaDerivedStatus(i, ideaContexts.get(uuid)).derivedStatus === "done";
-  };
-  const execTargetIsTerminal = (entityType: string, entityUuid: string): boolean => {
-    if (entityType === "task") {
-      const status = execTaskStatus.get(entityUuid);
-      return !!status && RESOLVED_TASK_STATUSES.has(status);
-    }
-    if (entityType === "proposal") {
-      const status = execProposalStatus.get(entityUuid);
-      return !!status && !OPEN_PROPOSAL_STATUSES.has(status);
-    }
-    if (entityType === "idea") return ideaIsTerminal(entityUuid);
-    return false;
-  };
+  const ideaIsTerminal = (uuid: string) => isFinishedGateTarget("idea", undefined, ideaByUuid.get(uuid), ideaContexts.get(uuid));
+  const execTargetIsTerminal = (entityType: string, entityUuid: string): boolean =>
+    isFinishedGateTarget(entityType, entityType === "task" ? execTaskStatus.get(entityUuid) : execProposalStatus.get(entityUuid),
+      ideaByUuid.get(entityUuid), ideaContexts.get(entityUuid));
 
   // Given to someone else after the stop. Only tasks and ideas have an assignee.
   const execTaskByUuid = new Map(execTasks.map((t) => [t.uuid, t]));

@@ -1,6 +1,7 @@
 // Approval requests: an agent asks a person for one decision on an item; the answer wakes the agent.
 
 import { eventBus } from "@/lib/event-bus";
+import { visibleDescriptionRevision } from "./description-mention-revision";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
@@ -310,12 +311,15 @@ export async function listForViewer(
 
 type RequestActivity = "approval_requested" | "approval_answered" | "approval_withdrawn";
 
-function recordActivity(
+async function recordActivity(
   tx: ExtendedTransactionClient, request: ApprovalRequest, projectUuid: string,
   action: RequestActivity, actor: ApprovalRequestActor,
 ) {
+  const revision = action === "approval_answered"
+    ? await visibleDescriptionRevision(tx, request.companyUuid, request.targetType, request.targetUuid) : undefined;
   return createActivityInTx(tx, {
     companyUuid: request.companyUuid, projectUuid,
+    ...(revision !== undefined && { visibleDescriptionRevision: revision }),
     targetType: request.targetType as ApprovalTargetType, targetUuid: request.targetUuid,
     actorType: actor.type, actorUuid: actor.uuid, action, value: { requestUuid: request.uuid, question: request.question },
   });

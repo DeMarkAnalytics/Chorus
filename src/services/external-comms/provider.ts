@@ -1,6 +1,8 @@
 import type { ProviderConfigDeclaration } from "./config/schema";
 import type { CommonSettings, ConfigValues } from "./settings";
 
+export const EXTERNAL_ACTOR_KIND = "external_comms";
+
 export interface Conversation {
   channel: string;
   thread?: string;
@@ -12,6 +14,8 @@ export interface ExternalMessage extends Conversation {
    * collation: give numeric IDs a fixed length. */
   ts: string;
   originalAt: Date;
+  /** Provider send time in decimal epoch microseconds when available. */
+  originalAtMicros?: string;
   user?: string;
   directMessage: boolean;
   text: string;

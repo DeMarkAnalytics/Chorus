@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
@@ -39,7 +40,9 @@ describe("project activity identity seeds", () => {
       where: { companyUuid: "company", uuid: { in: ["shared", "missing"] } },
       select: { uuid: true, name: true, email: true, avatarSeed: true },
     });
-    expect(mocks.activity.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyUuid: "company", projectUuid: "project" } }));
+    const where = { companyUuid: "company", projectUuid: "project", action: { not: QUESTION_ANSWER_RECORDED } };
+    expect(mocks.activity.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(mocks.activity.count).toHaveBeenCalledWith({ where });
   });
 
   it("does not resolve any identities before project access succeeds", async () => {

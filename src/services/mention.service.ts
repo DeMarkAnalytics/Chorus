@@ -264,6 +264,12 @@ async function resolveMentionTarget(params: {
   });
 }
 
+export interface DescriptionMentionEdit {
+  writtenAt: Date;
+  visibleMicros: bigint | null;
+  revision: number;
+}
+
 export interface ReviewAnchor {
   agentUuid: string;
   sessionAnchorHint: string;
@@ -285,6 +291,7 @@ export interface CreateMentionsParams {
   /** The author. Without it, a folder in the markup is ignored. */
   auth?: AuthContext;
   excludeMentions?: Pick<MentionRef, "type" | "uuid">[];
+  descriptionEdit?: DescriptionMentionEdit;
   /**
    * Structured review request (chorus_request_review): the review session anchor
    * applies ONLY to this agent's wake. Free comment text never selects a review anchor.
@@ -404,6 +411,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
     entityTitle,
     auth,
     excludeMentions = [],
+    descriptionEdit,
     reviewAnchor,
   } = params;
 
@@ -449,6 +457,11 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
         mentionedUuid: m.uuid,
         actorType,
         actorUuid,
+        ...(descriptionEdit && {
+          createdAt: descriptionEdit.writtenAt,
+          sourceDescriptionRevision: descriptionEdit.revision,
+          sourceVisibleMicros: descriptionEdit.visibleMicros,
+        }),
       })),
     });
   }

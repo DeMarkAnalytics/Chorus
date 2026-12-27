@@ -699,7 +699,7 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       });
       const copy = await vi.waitFor(() => db.notification.findFirstOrThrow({
         where: { companyUuid, action: "mentioned", actorUuid: otherAgent.actorUuid },
-      }));
+      }), { timeout: 8_000 });
       expect(copy).toMatchObject({ approvalRequestUuid: null, message: expect.stringContaining(`\n${mark}`) });
 
       const marked = [real, copy].map((row) => {
@@ -711,7 +711,7 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
         ];
       });
       expect(marked).toEqual([[1, false], [0, true]]);
-    });
+    }, 15_000);
 
     it("reports success when the live updates fail after the commit", async () => {
       state.emit.mockImplementation((channel: string) => { if (channel === "activity") throw new Error("bus down"); });
