@@ -190,6 +190,30 @@ describe.each(backends)("an agent's claim of a task on $name", { timeout: 30_000
       expect(bus.emitChange).toHaveBeenCalledWith(expect.objectContaining({ entityType: "task", entityUuid: taskUuid, action: "updated" }));
     });
 
+    it("takes an assigned task of a person as before", async () => {
+      const taskUuid = await assignedTask(riker);
+      await db.task.update({ where: { uuid: taskUuid }, data: { assigneeType: "user", assigneeUuid: w.person.actorUuid } });
+
+      expect(await claim(taskUuid, homer)).toMatchObject({ task: { uuid: taskUuid, status: "assigned" } });
+
+      expect(await taskRow(taskUuid)).toMatchObject({ status: "assigned", ...ownedBy(homer), ...NO_PIN, assignmentActivityUuid: null });
+      expect(await assignedActivities(taskUuid)).toHaveLength(recordsActivity ? 2 : 1);
+    });
+
+    it("puts its own task back on the plain agent when the pinned place no longer exists, as before", async () => {
+      const instanceUuid = await instanceOf(homer);
+      const taskUuid = await assignedTask(homer, { instanceUuid });
+      await db.agentInstance.delete({ where: { uuid: instanceUuid } });
+      const before = await taskRow(taskUuid);
+      expect(before).toMatchObject({ assigneeType: "agent_instance", assigneeUuid: instanceUuid });
+
+      expect(await claim(taskUuid, homer)).toMatchObject({ task: { uuid: taskUuid, status: "assigned" } });
+
+      const row = await taskRow(taskUuid);
+      expect(row).toMatchObject({ status: "assigned", ...ownedBy(homer), ...NO_PIN });
+      expect(row.assignedAt!.getTime()).toBeGreaterThan(before.assignedAt!.getTime());
+    });
+
     it.each(["in_progress", "to_verify", "done"])("refuses its own task that is %s, as before", async (status) => {
       const taskUuid = await assignedTask(homer, { instanceUuid: await instanceOf(homer) });
       await db.task.update({ where: { uuid: taskUuid }, data: { status } });

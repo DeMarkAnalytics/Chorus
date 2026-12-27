@@ -31,7 +31,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
     "task:write",
     "chorus_claim_task",
     {
-      description: "Claim a Task (open -> assigned). A task that is already assigned to you stays as it is. If the task was assigned to someone else, that owner's open question rounds and approval requests on it become yours.",
+      description: "Claim a Task (open -> assigned). An assigned task that is already yours stays as it is. If the task was assigned to someone else, that owner's open question rounds and approval requests on it become yours.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
