@@ -74,7 +74,7 @@ const panel = (task: Partial<typeof baseTask>, messages = en, locale = "en") => 
 const section = (name = texts.title) => within(screen.getByRole("region", { name }));
 const button = (name: string) => screen.queryByRole("button", { name });
 const respond = (data: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => ({ success: ok, data }) });
-const blockAnswer = (value: TaskBlock | null) => respond({ ...baseTask, project: { uuid: "project-1" }, block: value });
+const blockAnswer = (value: TaskBlock | null, status = "in_progress") => respond({ ...baseTask, project: { uuid: "project-1" }, block: value, status });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -330,6 +330,17 @@ describe("the flag in the task panel", () => {
     await act(async () => { await mocks.taskEvent!(); });
     expect(section().getByText(block.reason)).toBeTruthy();
     mocks.fetch.mockResolvedValue(answer(null));
+    await act(async () => { await mocks.taskEvent!(); });
+    expect(button(texts.mark)).toBeTruthy();
+  });
+
+  it("hides the controls when the task is finished elsewhere, and shows them again once it is reopened", async () => {
+    render(panel({ block }));
+    mocks.fetch.mockResolvedValue(blockAnswer(null, "done"));
+    await act(async () => { await mocks.taskEvent!(); });
+    expect(screen.queryByText(texts.title)).toBeNull();
+    expect(button(texts.mark)).toBeNull();
+    mocks.fetch.mockResolvedValue(blockAnswer(null));
     await act(async () => { await mocks.taskEvent!(); });
     expect(button(texts.mark)).toBeTruthy();
   });

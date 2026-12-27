@@ -389,33 +389,37 @@ export function TaskDetailPanel({
     [taskUuidForRound]
   );
   // The host's task can be older than the block that was just saved here or read after a live event.
-  const loadedBlockKey = JSON.stringify([task?.uuid, task?.block ?? null]);
-  const loadedBlock = { key: loadedBlockKey, taskUuid: task?.uuid, block: task?.block ?? null };
-  const [blockState, setBlockState] = useState(loadedBlock);
-  if (blockState.key !== loadedBlockKey) setBlockState(loadedBlock);
-  const updateBlock = useCallback((taskUuid: string, next: TaskBlock | null) => {
-    setBlockState((previous) => previous.taskUuid === taskUuid && JSON.stringify(previous.block) !== JSON.stringify(next)
-      ? { ...previous, block: next } : previous);
+  const loadedFinished = task !== null && FINISHED_TASK_STATUSES.includes(task.status);
+  const loadedBlock = { taskUuid: task?.uuid, block: task?.block ?? null, isFinished: loadedFinished };
+  const loadedBlockKey = JSON.stringify(loadedBlock);
+  const [blockState, setBlockState] = useState({ ...loadedBlock, key: loadedBlockKey });
+  if (blockState.key !== loadedBlockKey) setBlockState({ ...loadedBlock, key: loadedBlockKey });
+  const updateBlock = useCallback((taskUuid: string, change: { block: TaskBlock | null; isFinished?: boolean }) => {
+    setBlockState((previous) => {
+      const next = { ...previous, ...change };
+      return previous.taskUuid !== taskUuid || JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
+    });
   }, []);
   const taskUuid = task?.uuid;
-  const isFinished = task !== null && FINISHED_TASK_STATUSES.includes(task.status);
+  const { isFinished } = blockState;
   const block = isFinished ? null : blockState.block;
   const blockKey = JSON.stringify(block);
 
   // The list and DAG views pass the task as the page loaded it, so read its block on opening and after live events.
   const blockRead = useRef<AbortController>(null);
   const readBlock = useCallback(async () => {
-    if (!taskUuid || isFinished) return;
+    if (!taskUuid || loadedFinished) return;
     blockRead.current?.abort();
     const controller = new AbortController();
     blockRead.current = controller;
     try {
       const current = await readProjectTask(taskUuid, projectUuid, controller.signal);
-      if (!controller.signal.aborted && typeof current !== "string") updateBlock(taskUuid, current.block);
+      if (controller.signal.aborted || typeof current === "string") return;
+      updateBlock(taskUuid, { block: current.block, isFinished: FINISHED_TASK_STATUSES.includes(current.status) });
     } catch (error) {
       if (!controller.signal.aborted) clientLogger.error("Failed to read the task's block:", error);
     }
-  }, [taskUuid, isFinished, projectUuid, updateBlock]);
+  }, [taskUuid, loadedFinished, projectUuid, updateBlock]);
   useEffect(() => {
     readBlock();
     return () => blockRead.current?.abort();
@@ -1209,7 +1213,7 @@ export function TaskDetailPanel({
                           canEdit={canEdit}
                           onChange={(next) => {
                             blockRead.current?.abort();
-                            updateBlock(task.uuid, next);
+                            updateBlock(task.uuid, { block: next });
                             router.refresh();
                           }}
                         />
